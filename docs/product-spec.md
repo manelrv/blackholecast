@@ -1,0 +1,94 @@
+# BlackholeCast — Product spec (draft v0.1)
+
+BlackholeCast is an open-source podcast player for iOS, Android, macOS, Windows and Linux, built from one codebase.
+This document defines the MVP and the decisions behind it. It was written after a clean-room study of PulsarCast (see `research/pulsarcast-study.md`).
+
+## Clean-room rule
+
+We take **ideas and public standards**, never another product's code, text, icons, screenshots, name or visual design.
+Every feature here is described in our own words and built from public specifications (RSS, Podcasting 2.0, Podcast Index API, OPML).
+
+## Decisions
+
+| ID | Decision | Status |
+|----|----------|--------|
+| D1 | Mobile first: iOS and Android in the MVP. Desktop (macOS, Windows, Linux) follows from the same codebase. | Decided |
+| D2 | MVP = podcast player + cross-device sync. | Decided |
+| D3 | Sync through our own backend. | Decided |
+| D4 | Open source, with optional paid hosted services (open-core / hosted model). | Proposed — see "Business model" |
+| D5 | Client framework: Flutter. Apple Watch / Wear OS companions, when they come, are native apps. | Decided — see `architecture.md` |
+| D6 | Server in Go. Own sync protocol whose data model follows gpodder (subscription changes + episode actions), so a gpodder-compatible layer can be added later. Hosting provider still open. | Decided — see `architecture.md` |
+| D7 | UI languages for the MVP: English, Spanish, Catalan. More languages from the community through Weblate. No hard-coded UI strings; ARB files with ICU plurals from day one. | Decided |
+
+## MVP scope (v1.0, iOS + Android)
+
+Each `S#` is a requirement the MVP must meet.
+
+### Library
+- **S1** Find podcasts by name (Podcast Index API, Apple iTunes Search API as fallback).
+- **S2** Add a podcast by pasting an RSS feed URL, including private feeds (HTTP basic auth or tokenized URLs).
+- **S3** Import and export subscriptions as OPML.
+- **S4** Library view: subscribed podcasts, per-podcast episode list, new/played/in-progress state, mark played/unplayed.
+
+### Playback
+- **S5** Background audio with lock-screen / notification controls and headset buttons.
+- **S6** Variable speed (0.5×–3×), configurable skip back/forward, sleep timer (time or end of episode).
+- **S7** Resume each episode where it was left.
+- **S8** Chapters (`podcast:chapters` JSON and embedded ID3 chapters) with chapter navigation.
+- **S9** Up Next queue: add next / add last / reorder / remove.
+- **S10** Per-podcast settings: default speed, skip intro/outro seconds.
+
+### Downloads and offline
+- **S11** Download episodes manually; play fully offline.
+- **S12** Auto-download new episodes for chosen podcasts, with a per-podcast keep limit and deletion after playing.
+- **S13** Background feed refresh with an optional notification for new episodes.
+
+### Podcasting 2.0
+- **S14** Show transcripts when the feed provides `podcast:transcript`.
+- **S15** Use `podcast:season` / `podcast:episode` for ordering and display.
+
+### Account and sync
+- **S16** The app works fully **without an account**.
+- **S17** Optional passwordless account: sign in with a one-time code sent by email.
+- **S18** Sync subscriptions, playback position, played state, queue and per-podcast settings between devices.
+- **S19** Conflict rule: the most recent change wins per item (see `architecture.md`).
+- **S20** Delete account and all server data from the app.
+
+### Privacy
+- **S21** No ads, no third-party trackers, no analytics SDKs in the client.
+
+## After the MVP
+
+| Version | Content |
+|---------|---------|
+| v1.1 | Android Auto, CarPlay, home-screen widgets |
+| v1.2 | Desktop builds: macOS, Windows, Linux (keyboard shortcuts, media keys, tray) |
+| v1.3 | Live radio (radio-browser.info), smart lists / filters |
+| Later | YouTube channels as feeds, article/RSS reader, EPUB, Apple Watch / Wear OS companions |
+
+### Paid hosted services (candidates)
+
+Anything that costs us money to run per user:
+
+- AI: episode summaries, questions about an episode, chapter generation, ad/segment skip detection.
+- Server-side transcription for feeds without transcripts.
+- Text-to-speech: turn articles into episodes.
+- Larger sync quotas, uploads of personal audio files.
+
+## Business model (D4, proposed)
+
+Open-core / hosted model, as used by Bitwarden, Plausible or Ghost:
+
+1. **Everything is open source**, client and server.
+2. **Anyone can self-host** the server for free and point the app to it.
+3. **We sell the hosted service**: the official server, plus the costly features above.
+
+Points to settle before the first public release:
+
+- **Licenses.** Proposal: client under **MPL-2.0 or Apache-2.0** (GPL-style licenses conflict with App Store terms), server under **AGPL-3.0** (anyone who runs a modified hosted copy must publish their changes).
+- **In-app payments.** Selling digital subscriptions inside iOS and Android apps normally goes through Apple / Google billing (15–30% fee). Web checkout links are allowed only in some regions. Decide per store before monetizing.
+- **Free tier for sync.** Proposal: basic sync free on the official server (low cost), paid tier for AI and heavy features.
+
+## Out of scope for the MVP
+
+Video podcasts, social features, comments, creator dashboards, smart-speaker integrations, paid podcast feeds.

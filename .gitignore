@@ -1,0 +1,27 @@
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+*.swp
+.vscode/*
+!.vscode/extensions.json
+
+# Local environment and secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+key.properties
+
+# Go server build output
+server/bin/
+server/dist/
+server/*.db
+server/*.db-*
+coverage.out
+
+# Flutter: app/.gitignore covers the generated project files
