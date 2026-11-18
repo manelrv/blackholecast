@@ -25,6 +25,98 @@ paths:
                 $ref: "#/components/schemas/Health"
               example:
                 status: ok
+  /v1/search/podcasts:
+    get:
+      operationId: searchPodcasts
+      summary: Search podcasts by name
+      description: >
+        Proxies the Podcast Index `search/byterm` endpoint so the Podcast Index
+        credentials never ship in the app. Entries without an http(s) feed URL
+        are dropped and results are de-duplicated by feed URL. Answers are
+        cached in memory for 5 minutes per normalized query and limit, and
+        requests are rate limited per client IP. Queries are never logged.
+      tags: [search]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Search text. Trimmed; 1 to 200 characters after trimming.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          example: batman university
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of results.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+          example: 20
+      responses:
+        "200":
+          description: Matching podcasts (possibly none).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
+              example:
+                results:
+                  - feedUrl: https://feeds.example.com/batman-university
+                    title: Batman University
+                    author: Tony Sindelar
+                    imageUrl: https://www.example.com/logo.jpg
+                    description: A seasonal podcast about you know who.
+                    episodeCount: 19
+                    language: en-us
+        "400":
+          description: Invalid `q` or `limit` (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_request
+                  message: q must be between 1 and 200 characters
+        "429":
+          description: Too many requests from this client IP (code `rate_limited`). `Retry-After` gives seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: rate_limited
+                  message: too many requests
+        "502":
+          description: Podcast Index failed or timed out (code `search_upstream_failed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: search_upstream_failed
+                  message: search provider failed
+        "503":
+          description: Server has no Podcast Index credentials configured (code `search_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: search_unavailable
+                  message: search is not configured on this server
 components:
   schemas:
     Health:
@@ -35,3 +127,50 @@ components:
         status:
           type: string
           enum: [ok]
+    # Open objects (additionalProperties: true): the server may add fields later
+    # and older apps must keep decoding.
+    SearchResponse:
+      type: object
+      additionalProperties: true
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/PodcastSearchResult"
+    PodcastSearchResult:
+      type: object
+      additionalProperties: true
+      required: [feedUrl, title, author, imageUrl, description, episodeCount, language]
+      properties:
+        feedUrl:
+          type: string
+          description: RSS feed URL, always http or https.
+        title:
+          type: string
+        author:
+          type: [string, "null"]
+        imageUrl:
+          type: [string, "null"]
+        description:
+          type: [string, "null"]
+        episodeCount:
+          type: [integer, "null"]
+        language:
+          type: [string, "null"]
+    ErrorResponse:
+      type: object
+      additionalProperties: true
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: true
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable code.
+            message:
+              type: string
+              description: Human-readable description, not for localization.

@@ -1,0 +1,180 @@
+// Package podcastindex is a minimal client for the Podcast Index API
+// (https://podcastindex-org.github.io/docs-api/), limited to search/byterm.
+//
+// Errors returned by this package never contain the API secret, the
+// authorization headers or the search text.
+package podcastindex
+
+import (
+	"context"
+	"crypto/sha1" //nolint:gosec // SHA-1 is mandated by the Podcast Index auth scheme.
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	// DefaultBaseURL is the production API root.
+	DefaultBaseURL = "https://api.podcastindex.org/api/1.0"
+	// DefaultTimeout bounds a whole upstream request.
+	DefaultTimeout = 10 * time.Second
+
+	maxResponseBytes = 8 << 20
+)
+
+// ErrUpstream wraps every failure talking to Podcast Index (network, timeout,
+// non-200 status, undecodable body).
+var ErrUpstream = errors.New("podcastindex: upstream failure")
+
+// Podcast is one search result. Optional fields are nil when upstream has no
+// (or an empty) value.
+type Podcast struct {
+	FeedURL      string
+	Title        string
+	Author       *string
+	ImageURL     *string
+	Description  *string
+	EpisodeCount *int
+	Language     *string
+}
+
+// Client calls Podcast Index with the documented auth headers.
+type Client struct {
+	apiKey    string
+	apiSecret string
+	baseURL   string
+	userAgent string
+	http      *http.Client
+	now       func() time.Time
+}
+
+// Option customizes a Client.
+type Option func(*Client)
+
+// WithBaseURL overrides the API root (tests).
+func WithBaseURL(u string) Option { return func(c *Client) { c.baseURL = strings.TrimRight(u, "/") } }
+
+// WithClock injects the time source used for X-Auth-Date (tests).
+func WithClock(now func() time.Time) Option { return func(c *Client) { c.now = now } }
+
+// WithUserAgent sets the User-Agent header.
+func WithUserAgent(ua string) Option { return func(c *Client) { c.userAgent = ua } }
+
+// WithTimeout sets the per-request timeout (default DefaultTimeout).
+func WithTimeout(d time.Duration) Option { return func(c *Client) { c.http.Timeout = d } }
+
+// New builds a client for the given credentials.
+func New(apiKey, apiSecret string, opts ...Option) *Client {
+	c := &Client{
+		apiKey:    apiKey,
+		apiSecret: apiSecret,
+		baseURL:   DefaultBaseURL,
+		userAgent: "BlackholeCast-server/dev",
+		http:      &http.Client{Timeout: DefaultTimeout},
+		now:       time.Now,
+	}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
+}
+
+type feed struct {
+	URL          string `json:"url"`
+	Title        string `json:"title"`
+	Author       string `json:"author"`
+	Image        string `json:"image"`
+	Artwork      string `json:"artwork"`
+	Description  string `json:"description"`
+	EpisodeCount *int   `json:"episodeCount"`
+	Language     string `json:"language"`
+}
+
+// SearchByTerm calls GET /search/byterm?q=<q>&max=<limit>, drops entries
+// without an http(s) feed URL and de-duplicates by feed URL (first wins).
+func (c *Client) SearchByTerm(ctx context.Context, q string, limit int) ([]Podcast, error) {
+	params := url.Values{}
+	params.Set("q", q)
+	params.Set("max", strconv.Itoa(limit))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/search/byterm?"+params.Encode(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w: build request", ErrUpstream)
+	}
+	// Per the docs: X-Auth-Date is the UTC unix time in whole seconds and
+	// Authorization is lowercase hex sha1(key + secret + date).
+	date := strconv.FormatInt(c.now().Unix(), 10)
+	sum := sha1.Sum([]byte(c.apiKey + c.apiSecret + date)) //nolint:gosec
+	req.Header.Set("User-Agent", c.userAgent)
+	req.Header.Set("X-Auth-Key", c.apiKey)
+	req.Header.Set("X-Auth-Date", date)
+	req.Header.Set("Authorization", hex.EncodeToString(sum[:]))
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		// url.Error embeds the request URL (with the query); keep only the cause.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, fmt.Errorf("%w: request failed: %v", ErrUpstream, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
+	}
+	var body struct {
+		Feeds []feed `json:"feeds"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&body); err != nil {
+		return nil, fmt.Errorf("%w: decode response", ErrUpstream)
+	}
+
+	out := make([]Podcast, 0, len(body.Feeds))
+	seen := make(map[string]struct{}, len(body.Feeds))
+	for _, f := range body.Feeds {
+		if !isHTTPURL(f.URL) {
+			continue
+		}
+		if _, dup := seen[f.URL]; dup {
+			continue
+		}
+		seen[f.URL] = struct{}{}
+		image := f.Image
+		if image == "" {
+			image = f.Artwork
+		}
+		out = append(out, Podcast{
+			FeedURL:      f.URL,
+			Title:        f.Title,
+			Author:       nonEmpty(f.Author),
+			ImageURL:     nonEmpty(image),
+			Description:  nonEmpty(f.Description),
+			EpisodeCount: f.EpisodeCount,
+			Language:     nonEmpty(f.Language),
+		})
+	}
+	return out, nil
+}
+
+func isHTTPURL(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return u.Scheme == "http" || u.Scheme == "https"
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

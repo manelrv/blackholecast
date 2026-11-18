@@ -1,0 +1,279 @@
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"blackholecast/server/internal/podcastindex"
+)
+
+const (
+	defaultSearchLimit = 20
+	maxSearchLimit     = 50
+	maxQueryRunes      = 200
+
+	searchCacheTTL    = 5 * time.Minute
+	defaultCacheSize  = 500
+	defaultRateLimit  = 30
+	defaultRateWindow = time.Minute
+	maxTrackedClients = 10000
+)
+
+// Searcher looks podcasts up by name. *podcastindex.Client implements it.
+type Searcher interface {
+	SearchByTerm(ctx context.Context, q string, limit int) ([]podcastindex.Podcast, error)
+}
+
+type config struct {
+	searcher   Searcher
+	logger     *slog.Logger
+	now        func() time.Time
+	cacheSize  int
+	rateLimit  int
+	rateWindow time.Duration
+}
+
+// Option customizes NewHandler.
+type Option func(*config)
+
+// WithSearcher enables GET /v1/search/podcasts. Without it the endpoint
+// answers 503 search_unavailable.
+func WithSearcher(s Searcher) Option { return func(c *config) { c.searcher = s } }
+
+// WithLogger sets the logger (default slog.Default()). Search queries are
+// never logged regardless of the logger.
+func WithLogger(l *slog.Logger) Option { return func(c *config) { c.logger = l } }
+
+// WithClock injects the time source for cache expiry and rate limiting (tests).
+func WithClock(now func() time.Time) Option { return func(c *config) { c.now = now } }
+
+// WithCacheSize bounds the number of cached search answers (default 500).
+func WithCacheSize(n int) Option { return func(c *config) { c.cacheSize = n } }
+
+// WithRateLimit sets the per-client-IP budget for search (default 30 per minute).
+func WithRateLimit(n int, window time.Duration) Option {
+	return func(c *config) { c.rateLimit, c.rateWindow = n, window }
+}
+
+type errorBody struct {
+	Error errorDetail `json:"error"`
+}
+
+type errorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, errorBody{Error: errorDetail{Code: code, Message: message}})
+}
+
+type searchResult struct {
+	FeedURL      string  `json:"feedUrl"`
+	Title        string  `json:"title"`
+	Author       *string `json:"author"`
+	ImageURL     *string `json:"imageUrl"`
+	Description  *string `json:"description"`
+	EpisodeCount *int    `json:"episodeCount"`
+	Language     *string `json:"language"`
+}
+
+type searchResponse struct {
+	Results []searchResult `json:"results"`
+}
+
+type searchHandler struct {
+	cfg   config
+	cache *searchCache
+	limit *rateLimiter
+}
+
+func newSearchHandler(cfg config) *searchHandler {
+	return &searchHandler{
+		cfg:   cfg,
+		cache: newSearchCache(cfg.cacheSize, searchCacheTTL, cfg.now),
+		limit: newRateLimiter(cfg.rateLimit, cfg.rateWindow, cfg.now),
+	}
+}
+
+func (h *searchHandler) serve(w http.ResponseWriter, r *http.Request) {
+	if ok, retry := h.limit.allow(clientIP(r)); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry/time.Second)+1))
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
+		return
+	}
+
+	query := r.URL.Query()
+	q := strings.TrimSpace(query.Get("q"))
+	if n := utf8.RuneCountInString(q); n < 1 || n > maxQueryRunes || !utf8.ValidString(q) {
+		writeError(w, http.StatusBadRequest, "invalid_request", "q must be between 1 and 200 characters")
+		return
+	}
+	limit := defaultSearchLimit
+	if query.Has("limit") {
+		n, err := strconv.Atoi(query.Get("limit"))
+		if err != nil || n < 1 || n > maxSearchLimit {
+			writeError(w, http.StatusBadRequest, "invalid_request", "limit must be an integer between 1 and 50")
+			return
+		}
+		limit = n
+	}
+
+	if h.cfg.searcher == nil {
+		writeError(w, http.StatusServiceUnavailable, "search_unavailable", "search is not configured on this server")
+		return
+	}
+
+	key := cacheKey(q, limit)
+	results, ok := h.cache.get(key)
+	if !ok {
+		found, err := h.cfg.searcher.SearchByTerm(r.Context(), q, limit)
+		if err != nil {
+			// The error text is produced by the client package and carries
+			// neither the query nor credentials; the query is never logged.
+			h.cfg.logger.Warn("search upstream failed", "err", err)
+			writeError(w, http.StatusBadGateway, "search_upstream_failed", "search provider failed")
+			return
+		}
+		results = make([]searchResult, 0, len(found))
+		for _, p := range found {
+			results = append(results, searchResult{
+				FeedURL: p.FeedURL, Title: p.Title, Author: p.Author, ImageURL: p.ImageURL,
+				Description: p.Description, EpisodeCount: p.EpisodeCount, Language: p.Language,
+			})
+		}
+		h.cache.put(key, results)
+	}
+	writeJSON(w, http.StatusOK, searchResponse{Results: results})
+}
+
+// cacheKey normalizes the query (case and inner whitespace) plus the limit.
+func cacheKey(q string, limit int) string {
+	return strings.ToLower(strings.Join(strings.Fields(q), " ")) + "\x00" + strconv.Itoa(limit)
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+type cacheEntry struct {
+	results []searchResult
+	stored  time.Time
+}
+
+// searchCache is a TTL cache bounded by entry count; when full the oldest
+// entry is evicted.
+type searchCache struct {
+	mu      sync.Mutex
+	max     int
+	ttl     time.Duration
+	now     func() time.Time
+	entries map[string]cacheEntry
+}
+
+func newSearchCache(max int, ttl time.Duration, now func() time.Time) *searchCache {
+	return &searchCache{max: max, ttl: ttl, now: now, entries: make(map[string]cacheEntry)}
+}
+
+func (c *searchCache) get(key string) ([]searchResult, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[key]
+	if !ok {
+		return nil, false
+	}
+	if c.now().Sub(e.stored) >= c.ttl {
+		delete(c.entries, key)
+		return nil, false
+	}
+	return e.results, true
+}
+
+func (c *searchCache) put(key string, results []searchResult) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.now()
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= c.max {
+		for k, e := range c.entries { // drop expired first
+			if now.Sub(e.stored) >= c.ttl {
+				delete(c.entries, k)
+			}
+		}
+		if len(c.entries) >= c.max {
+			var oldestKey string
+			var oldest time.Time
+			first := true
+			for k, e := range c.entries {
+				if first || e.stored.Before(oldest) {
+					oldestKey, oldest, first = k, e.stored, false
+				}
+			}
+			delete(c.entries, oldestKey)
+		}
+	}
+	c.entries[key] = cacheEntry{results: results, stored: now}
+}
+
+type window struct {
+	start time.Time
+	count int
+}
+
+// rateLimiter is a fixed-window counter per client IP with a bounded table.
+type rateLimiter struct {
+	mu      sync.Mutex
+	max     int
+	window  time.Duration
+	now     func() time.Time
+	clients map[string]*window
+}
+
+func newRateLimiter(max int, w time.Duration, now func() time.Time) *rateLimiter {
+	return &rateLimiter{max: max, window: w, now: now, clients: make(map[string]*window)}
+}
+
+// allow reports whether ip may proceed; when not, retry is the time left in
+// the current window.
+func (l *rateLimiter) allow(ip string) (ok bool, retry time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	win, exists := l.clients[ip]
+	if !exists || now.Sub(win.start) >= l.window {
+		if !exists && len(l.clients) >= maxTrackedClients {
+			l.prune(now)
+		}
+		l.clients[ip] = &window{start: now, count: 1}
+		return true, 0
+	}
+	if win.count >= l.max {
+		return false, win.start.Add(l.window).Sub(now)
+	}
+	win.count++
+	return true, 0
+}
+
+func (l *rateLimiter) prune(now time.Time) {
+	for ip, w := range l.clients {
+		if now.Sub(w.start) >= l.window {
+			delete(l.clients, ip)
+		}
+	}
+	for ip := range l.clients { // still full: make room by dropping one arbitrary client
+		if len(l.clients) < maxTrackedClients {
+			break
+		}
+		delete(l.clients, ip)
+	}
+}
