@@ -186,4 +186,7 @@ Server layout: `cmd/blackholecast-server` (entry point), `internal/httpapi` (HTT
 ## Open questions
 
 - Hosting provider for the official service.
+- Podcast Index API key: signups with free email providers (Gmail, Outlook…) are not accepted, so the key waits for a project-domain address (e.g. on blackholecast.com). Until then the server answers 503 and the app searches iTunes.
+- Before the search endpoint is publicly hosted: Podcast Index's terms forbid re-exposing their API as a public service, so restrict `/v1/search/podcasts` to our app (e.g. an app token) on top of the existing rate limit and cache.
+- Own search index (D10 future option): import Podcast Index's public data dumps into the server and search locally, removing the runtime dependency on their API and on iTunes. Cost: storage (several GB) and periodic refresh.
 - PocketBase spike: adopt as the server base or build auth/admin directly in Go.
