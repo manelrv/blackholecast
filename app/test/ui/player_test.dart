@@ -180,7 +180,7 @@ void main() {
       tester,
       position: const Duration(minutes: 1),
     );
-    await tester.tap(find.byTooltip(l10n.playerForward30));
+    await tester.tap(find.byTooltip(l10n.playerForward(30)));
     await tester.pumpAndSettle();
     expect(player.seekCalls, [const Duration(minutes: 1, seconds: 30)]);
   });
@@ -190,7 +190,7 @@ void main() {
       tester,
       position: const Duration(minutes: 1),
     );
-    await tester.tap(find.byTooltip(l10n.playerBack15));
+    await tester.tap(find.byTooltip(l10n.playerBack(15)));
     await tester.pumpAndSettle();
     expect(player.seekCalls, [const Duration(seconds: 45)]);
   });
@@ -200,7 +200,7 @@ void main() {
       tester,
       position: const Duration(seconds: 5),
     );
-    await tester.tap(find.byTooltip(l10n.playerBack15));
+    await tester.tap(find.byTooltip(l10n.playerBack(15)));
     await tester.pumpAndSettle();
     expect(player.seekCalls, [Duration.zero]);
   });
@@ -212,7 +212,7 @@ void main() {
       tester,
       position: const Duration(minutes: 9, seconds: 50),
     );
-    await tester.tap(find.byTooltip(l10n.playerForward30));
+    await tester.tap(find.byTooltip(l10n.playerForward(30)));
     await tester.pumpAndSettle();
     expect(player.seekCalls, [const Duration(minutes: 10)]);
   });
@@ -256,8 +256,8 @@ void main() {
       final l = lookupAppLocalizations(Locale(code));
       expect(l.playerPlay, isNot(l10n.playerPlay));
       expect(l.playerError, isNot(l10n.playerError));
-      expect(l.playerBack15, isNotEmpty);
-      expect(l.playerForward30, isNotEmpty);
+      expect(l.playerBack(15), isNot(l10n.playerBack(15)));
+      expect(l.playerForward(30), isNot(l10n.playerForward(30)));
     }
   });
 }

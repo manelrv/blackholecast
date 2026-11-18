@@ -3,6 +3,8 @@ import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
+import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_episode_player.dart';
+import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
 
 void main() {
@@ -78,6 +81,30 @@ void main() {
     expect(container.read(episodePlayerProvider), same(player));
   });
 
+  test('the handler skips by the settings stored in the database', () async {
+    final overrides = await boot(initService: (builder) async => builder());
+    final container = ProviderContainer(overrides: overrides);
+    addTearDown(container.dispose);
+    final handler = container.read(audioHandlerProvider);
+    await container.read(playbackSettingsRepositoryProvider).setSkipForward(90);
+    await pumpEventQueue();
+    await player.play(
+      Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P'),
+      Episode(
+        guid: 'g',
+        title: 'E',
+        enclosure: Enclosure(url: Uri.parse('https://x.test/e.mp3')),
+        duration: const Duration(minutes: 30),
+      ),
+    );
+    await handler.fastForward();
+    expect(player.seekCalls, [const Duration(seconds: 90)]);
+    expect(
+      await container.read(playbackSettingsRepositoryProvider).watch().first,
+      const PlaybackSettings(skipForward: 90),
+    );
+  });
+
   testWidgets('the app builds after a failed init', (tester) async {
     final overrides = await boot(
       initService: (_) async => throw StateError('no service'),
@@ -88,6 +115,9 @@ void main() {
         overrides: [
           ...overrides,
           podcastRepositoryProvider.overrideWithValue(FakePodcastRepository()),
+          playbackSettingsRepositoryProvider.overrideWithValue(
+            FakePlaybackSettingsRepository(),
+          ),
         ],
         child: const BlackholeCastApp(),
       ),

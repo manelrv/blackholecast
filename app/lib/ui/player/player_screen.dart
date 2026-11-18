@@ -2,14 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_player.dart';
+import '../../domain/playback_settings.dart';
+import '../../domain/sleep_timer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../widgets/cover_image.dart';
 import 'mini_player.dart' show PlayPauseButton;
-
-const _back = Duration(seconds: -15);
-const _forward = Duration(seconds: 30);
+import 'sleep_timer_sheet.dart';
+import 'speed_sheet.dart';
 
 /// Full player: cover, titles, seek bar and transport controls.
 class PlayerScreen extends ConsumerStatefulWidget {
@@ -29,6 +30,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final theme = Theme.of(context);
     final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
     final player = ref.read(episodePlayerProvider);
+    final settings =
+        ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
+    final sleep =
+        ref.watch(sleepTimerStateProvider).value ??
+        ref.read(sleepTimerProvider).state;
     final episode = state.episode;
     final duration = state.duration;
     final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
@@ -93,28 +99,123 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      IconButton(
-                        iconSize: 36,
-                        tooltip: l10n.playerBack15,
-                        icon: const Icon(Icons.replay),
+                      _SkipButton(
+                        tooltip: l10n.playerBack(settings.skipBack),
+                        seconds: settings.skipBack,
+                        forward: false,
                         onPressed: () => player.seek(
-                          skipBy(state.position, _back, duration),
+                          skipBy(
+                            state.position,
+                            -settings.skipBackDuration,
+                            duration,
+                          ),
                         ),
                       ),
                       PlayPauseButton(state: state, player: player, size: 48),
-                      IconButton(
-                        iconSize: 36,
-                        tooltip: l10n.playerForward30,
-                        icon: const Icon(Icons.forward_30),
+                      _SkipButton(
+                        tooltip: l10n.playerForward(settings.skipForward),
+                        seconds: settings.skipForward,
+                        forward: true,
                         onPressed: () => player.seek(
-                          skipBy(state.position, _forward, duration),
+                          skipBy(
+                            state.position,
+                            settings.skipForwardDuration,
+                            duration,
+                          ),
                         ),
                       ),
                     ],
                   ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _SpeedButton(speed: state.speed),
+                      IconButton(
+                        tooltip: l10n.playerSleepTimer,
+                        icon: Icon(
+                          sleep is SleepTimerOff
+                              ? Icons.bedtime_outlined
+                              : Icons.bedtime,
+                        ),
+                        onPressed: () => showSleepTimerSheet(context),
+                      ),
+                    ],
+                  ),
+                  if (sleep is! SleepTimerOff)
+                    Text(switch (sleep) {
+                      SleepTimerCountdown(:final remaining) =>
+                        l10n.sleepTimerRemaining(formatDuration(remaining)),
+                      _ => l10n.sleepTimerEndOfEpisodeActive,
+                    }, style: theme.textTheme.bodySmall),
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// A skip button: a replay/forward arrow with the seconds on it.
+class _SkipButton extends StatelessWidget {
+  const _SkipButton({
+    required this.tooltip,
+    required this.seconds,
+    required this.forward,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final int seconds;
+  final bool forward;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      iconSize: 36,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Stack(
+        alignment: Alignment.center,
+        children: [
+          Transform.flip(
+            flipX: forward,
+            child: const Icon(Icons.replay, size: 36),
+          ),
+          ExcludeSemantics(
+            child: Text(
+              '$seconds',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Opens the speed sheet; shows the speed next to the icon when it is not 1.0.
+class _SpeedButton extends StatelessWidget {
+  const _SpeedButton({required this.speed});
+
+  final double speed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (speed == 1.0) {
+      return IconButton(
+        tooltip: l10n.playerSpeed,
+        icon: const Icon(Icons.speed),
+        onPressed: () => showSpeedSheet(context),
+      );
+    }
+    return Tooltip(
+      message: l10n.playerSpeed,
+      child: TextButton.icon(
+        icon: const Icon(Icons.speed),
+        label: Text(l10n.playerSpeedValue(speed)),
+        onPressed: () => showSpeedSheet(context),
+      ),
     );
   }
 }

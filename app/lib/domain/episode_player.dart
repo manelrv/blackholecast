@@ -19,6 +19,7 @@ class PlaybackState {
     this.completed = false,
     this.seekCount = 0,
     this.loadId = 0,
+    this.speed = 1.0,
   });
 
   /// Nothing loaded.
@@ -49,6 +50,9 @@ class PlaybackState {
   /// observers can tell a reload of the same episode from rebuffering.
   final int loadId;
 
+  /// Playback speed, `0.5..3.0`; 1.0 is normal.
+  final double speed;
+
   PlaybackState copyWith({
     Podcast? podcast,
     Episode? episode,
@@ -60,6 +64,7 @@ class PlaybackState {
     bool? completed,
     int? seekCount,
     int? loadId,
+    double? speed,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -72,6 +77,7 @@ class PlaybackState {
     completed: completed ?? this.completed,
     seekCount: seekCount ?? this.seekCount,
     loadId: loadId ?? this.loadId,
+    speed: speed ?? this.speed,
   );
 }
 
@@ -91,6 +97,11 @@ abstract interface class EpisodePlayer {
   Future<void> resume();
 
   Future<void> seek(Duration position);
+
+  /// Sets the playback speed, clamped to 0.5–3.0 and rounded to 0.1 steps
+  /// (pitch is preserved). It applies to the loaded episode now and to every
+  /// episode played afterwards.
+  Future<void> setSpeed(double speed);
 
   Future<void> dispose();
 }

@@ -1,14 +1,17 @@
 import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_episode_player.dart';
 import 'fake_episode_state_repository.dart';
+import 'fake_playback_settings_repository.dart';
 import 'fake_podcast_repository.dart';
 
 Future<void> pumpApp(
@@ -18,6 +21,8 @@ Future<void> pumpApp(
   void Function(Podcast, Episode)? onEpisodeTap,
   EpisodePlayer? player,
   EpisodeStateRepository? episodeStates,
+  PlaybackSettingsRepository? settings,
+  List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -27,6 +32,10 @@ Future<void> pumpApp(
         episodeStateRepositoryProvider.overrideWithValue(
           episodeStates ?? FakeEpisodeStateRepository(),
         ),
+        playbackSettingsRepositoryProvider.overrideWithValue(
+          settings ?? FakePlaybackSettingsRepository(),
+        ),
+        ...overrides,
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),
       ],

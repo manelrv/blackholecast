@@ -3,12 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart' as audio;
 
 import '../../domain/episode_player.dart';
-
-/// How far the rewind button and the headset "previous" button go back.
-const rewindStep = Duration(seconds: 15);
-
-/// How far the fast-forward button and the headset "next" button go ahead.
-const fastForwardStep = Duration(seconds: 30);
+import '../../domain/playback_settings.dart';
 
 /// The system media item for [state]; null while nothing is loaded.
 ///
@@ -59,7 +54,7 @@ audio.PlaybackState playbackStateFor(PlaybackState state) {
         : audio.AudioProcessingState.ready,
     playing: playing,
     updatePosition: state.position,
-    speed: 1.0,
+    speed: state.speed,
     errorMessage: failed ? '${state.error}' : null,
   );
 }
@@ -69,15 +64,20 @@ audio.PlaybackState playbackStateFor(PlaybackState state) {
 /// system commands into player calls.
 ///
 /// [flush] saves the listening position right away; it runs on [stop].
+///
+/// Rewind, fast-forward and the headset previous/next buttons skip by the
+/// intervals in [settings], read at the moment of each skip; without
+/// [settings] the defaults (15 s back, 30 s ahead) apply.
 class EpisodeAudioHandler extends audio.BaseAudioHandler
     with audio.SeekHandler {
-  EpisodeAudioHandler(this._player, {required this._flush}) {
+  EpisodeAudioHandler(this._player, {required this._flush, this._settings}) {
     _publish(_player.state);
     _sub = _player.states.listen(_publish);
   }
 
   final EpisodePlayer _player;
   final Future<void> Function() _flush;
+  final PlaybackSettingsRepository? _settings;
   late final StreamSubscription<PlaybackState> _sub;
 
   void _publish(PlaybackState state) {
@@ -108,17 +108,32 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   @override
   Future<void> seek(Duration position) => _player.seek(position);
 
-  Future<void> _skip(Duration delta) async {
+  Future<PlaybackSettings> _currentSettings() async {
+    final settings = _settings;
+    if (settings == null) return const PlaybackSettings();
+    try {
+      return await settings.watch().first;
+    } catch (_) {
+      return const PlaybackSettings();
+    }
+  }
+
+  Future<void> _skip({required bool forward}) async {
     if (!_loaded) return;
+    final settings = await _currentSettings();
+    if (!_loaded) return;
+    final delta = forward
+        ? settings.skipForwardDuration
+        : -settings.skipBackDuration;
     final state = _player.state;
     await _player.seek(skipBy(state.position, delta, state.duration));
   }
 
   @override
-  Future<void> rewind() => _skip(-rewindStep);
+  Future<void> rewind() => _skip(forward: false);
 
   @override
-  Future<void> fastForward() => _skip(fastForwardStep);
+  Future<void> fastForward() => _skip(forward: true);
 
   @override
   Future<void> skipToPrevious() => rewind();

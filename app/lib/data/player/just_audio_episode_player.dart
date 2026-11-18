@@ -4,6 +4,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
+import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import 'playback_mapping.dart';
 
@@ -49,6 +50,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   final _changes = StreamController<PlaybackState>.broadcast();
   PlaybackState _state = PlaybackState.idle;
   var _disposed = false;
+
+  /// Speed of the loaded episode and of every later one.
+  var _speed = defaultSpeed;
 
   /// Identifies the latest [play] call; older loads are ignored.
   var _generation = 0;
@@ -102,6 +106,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _set(
       PlaybackState(
         loadId: generation,
+        speed: _speed,
         podcast: podcast,
         episode: episode,
         playing: true,
@@ -170,6 +175,16 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     await _audio.seek(position);
     _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
   });
+
+  @override
+  Future<void> setSpeed(double speed) {
+    _speed = normalizeSpeed(speed);
+    final applied = _speed;
+    return _guard(() async {
+      await _audio.setSpeed(applied);
+      _update((s) => s.copyWith(speed: applied));
+    });
+  }
 
   @override
   Future<void> dispose() async {

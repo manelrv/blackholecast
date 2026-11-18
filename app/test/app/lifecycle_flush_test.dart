@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
+import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
 
@@ -95,6 +96,9 @@ void main() {
         overrides: [
           podcastRepositoryProvider.overrideWithValue(FakePodcastRepository()),
           episodePlayerProvider.overrideWithValue(FakeEpisodePlayer()),
+          playbackSettingsRepositoryProvider.overrideWithValue(
+            FakePlaybackSettingsRepository(),
+          ),
           episodeStateRepositoryProvider.overrideWithValue(
             FakeEpisodeStateRepository(),
           ),

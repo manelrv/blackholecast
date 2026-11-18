@@ -51,6 +51,8 @@ class ControlledAudio implements AudioPlayer {
     return c.future;
   }
 
+  final speeds = <double>[];
+  Object? speedError;
   int playCalls = 0;
   int pauseCalls = 0;
 
@@ -72,6 +74,13 @@ class ControlledAudio implements AudioPlayer {
   Future<void> seek(Duration? position, {int? index}) async {
     final e = seekError;
     if (e != null) throw e;
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    final e = speedError;
+    if (e != null) throw e;
+    speeds.add(speed);
   }
 
   @override
@@ -127,6 +136,59 @@ void main() {
     expect(audio.setUrlCalls, ['https://cdn.test/A.mp3']);
     expect(player.state.loading, isTrue);
     expect(player.state.episode, same(epA));
+  });
+
+  group('speed', () {
+    test('a new player plays at 1.0', () async {
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      expect(player.state.speed, 1.0);
+    });
+
+    test('setSpeed changes the loaded episode at once', () async {
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      final seen = <double>[];
+      final sub = player.states.listen((s) => seen.add(s.speed));
+      addTearDown(sub.cancel);
+
+      await player.setSpeed(1.5);
+      await pumpEventQueue();
+      expect(audio.speeds, [1.5]);
+      expect(player.state.speed, 1.5);
+      expect(seen, [1.5]);
+    });
+
+    test('is clamped to 0.5-3.0 and rounded to 0.1', () async {
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      await player.setSpeed(0.1);
+      await player.setSpeed(7);
+      await player.setSpeed(1.26);
+      expect(audio.speeds, [0.5, 3.0, 1.3]);
+      expect(player.state.speed, 1.3);
+    });
+
+    test('is kept for the next episode and set before any play', () async {
+      await player.setSpeed(2.0);
+      expect(audio.speeds, [2.0]);
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      expect(player.state.speed, 2.0);
+
+      await player.setSpeed(1.2);
+      unawaited(player.play(podcast, epB));
+      await pumpEventQueue();
+      expect(player.state.speed, 1.2);
+    });
+
+    test('a failure sets the error instead of throwing', () async {
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      audio.speedError = StateError('no speed');
+      await player.setSpeed(1.5);
+      expect(player.state.error, contains('no speed'));
+    });
   });
 
   test('failed load sets the error and stops loading', () async {
