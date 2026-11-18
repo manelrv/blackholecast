@@ -1,0 +1,263 @@
+import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/player/mini_player.dart';
+import 'package:blackholecast/ui/player/player_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/fake_episode_player.dart';
+import '../support/fake_podcast_repository.dart';
+import '../support/pump_app.dart';
+
+final l10n = lookupAppLocalizations(const Locale('en'));
+
+final podcast = podcastOf(
+  'Alpha',
+  episodes: [episodeOf('Pilot', duration: const Duration(minutes: 10))],
+);
+final episode = podcast.episodes.single;
+
+Future<FakeEpisodePlayer> openLibrary(WidgetTester tester) async {
+  final player = FakeEpisodePlayer();
+  await pumpApp(tester, FakePodcastRepository([podcast]), player: player);
+  return player;
+}
+
+Future<FakeEpisodePlayer> openPodcast(WidgetTester tester) async {
+  final player = await openLibrary(tester);
+  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.pumpAndSettle();
+  return player;
+}
+
+Future<void> tapEpisode(WidgetTester tester) async {
+  await tester.tap(find.text('Pilot'));
+  await tester.pumpAndSettle();
+}
+
+PlaybackState playingAt(Duration position) => PlaybackState(
+  podcast: podcast,
+  episode: episode,
+  playing: true,
+  position: position,
+  duration: episode.duration,
+);
+
+Future<FakeEpisodePlayer> openPlayerScreen(
+  WidgetTester tester, {
+  Duration position = Duration.zero,
+}) async {
+  final player = await openPodcast(tester);
+  player.emit(playingAt(position));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byType(MiniPlayer));
+  await tester.pumpAndSettle();
+  return player;
+}
+
+Finder inMini(Finder f) =>
+    find.descendant(of: find.byType(MiniPlayer), matching: f);
+
+void main() {
+  testWidgets('tapping an episode plays it with its podcast', (tester) async {
+    final player = await openPodcast(tester);
+    await tapEpisode(tester);
+
+    expect(player.playCalls, hasLength(1));
+    expect(player.playCalls.single.$1.title, 'Alpha');
+    expect(player.playCalls.single.$2.title, 'Pilot');
+  });
+
+  testWidgets('mini player is hidden while idle', (tester) async {
+    await openLibrary(tester);
+    expect(find.byTooltip(l10n.playerPause), findsNothing);
+    expect(find.byTooltip(l10n.playerPlay), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+
+    await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byTooltip(l10n.playerPlay), findsNothing);
+  });
+
+  testWidgets('mini player appears on the podcast screen after play', (
+    tester,
+  ) async {
+    await openPodcast(tester);
+    await tapEpisode(tester);
+
+    expect(find.byType(MiniPlayer), findsOneWidget);
+    expect(find.byTooltip(l10n.playerPause), findsOneWidget);
+    expect(inMini(find.text('Pilot')), findsOneWidget);
+  });
+
+  testWidgets('mini player appears on the library with both titles', (
+    tester,
+  ) async {
+    final player = await openLibrary(tester);
+    player.emit(playingAt(Duration.zero));
+    await tester.pumpAndSettle();
+
+    expect(inMini(find.text('Pilot')), findsOneWidget);
+    expect(inMini(find.text('Alpha')), findsOneWidget);
+  });
+
+  testWidgets('play/pause button pauses then resumes', (tester) async {
+    final player = await openLibrary(tester);
+    player.emit(playingAt(Duration.zero));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip(l10n.playerPause));
+    await tester.pumpAndSettle();
+    expect(player.pauseCalls, 1);
+    expect(player.resumeCalls, 0);
+
+    await tester.tap(find.byTooltip(l10n.playerPlay));
+    await tester.pumpAndSettle();
+    expect(player.resumeCalls, 1);
+    expect(player.pauseCalls, 1);
+  });
+
+  testWidgets('mini player shows a loading indicator while loading', (
+    tester,
+  ) async {
+    final player = await openLibrary(tester);
+    player.emit(playingAt(Duration.zero).copyWith(loading: true));
+    await tester.pump();
+    await tester.pump();
+
+    expect(inMini(find.byType(CircularProgressIndicator)), findsOneWidget);
+    expect(find.byTooltip(l10n.playerPause), findsNothing);
+
+    player.emit(playingAt(Duration.zero));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('mini player shows progress', (tester) async {
+    final player = await openLibrary(tester);
+    player.emit(playingAt(const Duration(minutes: 5)));
+    await tester.pumpAndSettle();
+
+    final bar = tester.widget<LinearProgressIndicator>(
+      inMini(find.byType(LinearProgressIndicator)),
+    );
+    expect(bar.value, 0.5);
+  });
+
+  testWidgets('mini player opens the player screen', (tester) async {
+    await openPlayerScreen(tester);
+
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.text('0:00'), findsOneWidget);
+    expect(find.text('10:00'), findsOneWidget);
+  });
+
+  testWidgets('player screen play/pause toggles', (tester) async {
+    final player = await openPlayerScreen(tester);
+    await tester.tap(find.byTooltip(l10n.playerPause));
+    await tester.pumpAndSettle();
+    expect(player.pauseCalls, 1);
+    await tester.tap(find.byTooltip(l10n.playerPlay));
+    await tester.pumpAndSettle();
+    expect(player.resumeCalls, 1);
+  });
+
+  testWidgets('slider seek calls seek', (tester) async {
+    final player = await openPlayerScreen(tester);
+    await tester.tap(find.byType(Slider));
+    await tester.pumpAndSettle();
+
+    expect(player.seekCalls, hasLength(1));
+    final ms = player.seekCalls.single.inMilliseconds;
+    expect(ms, closeTo(const Duration(minutes: 5).inMilliseconds, 10000));
+  });
+
+  testWidgets('forward 30 s seeks ahead', (tester) async {
+    final player = await openPlayerScreen(
+      tester,
+      position: const Duration(minutes: 1),
+    );
+    await tester.tap(find.byTooltip(l10n.playerForward30));
+    await tester.pumpAndSettle();
+    expect(player.seekCalls, [const Duration(minutes: 1, seconds: 30)]);
+  });
+
+  testWidgets('back 15 s seeks back', (tester) async {
+    final player = await openPlayerScreen(
+      tester,
+      position: const Duration(minutes: 1),
+    );
+    await tester.tap(find.byTooltip(l10n.playerBack15));
+    await tester.pumpAndSettle();
+    expect(player.seekCalls, [const Duration(seconds: 45)]);
+  });
+
+  testWidgets('back 15 s near the start clamps to 0', (tester) async {
+    final player = await openPlayerScreen(
+      tester,
+      position: const Duration(seconds: 5),
+    );
+    await tester.tap(find.byTooltip(l10n.playerBack15));
+    await tester.pumpAndSettle();
+    expect(player.seekCalls, [Duration.zero]);
+  });
+
+  testWidgets('forward 30 s near the end clamps to the duration', (
+    tester,
+  ) async {
+    final player = await openPlayerScreen(
+      tester,
+      position: const Duration(minutes: 9, seconds: 50),
+    );
+    await tester.tap(find.byTooltip(l10n.playerForward30));
+    await tester.pumpAndSettle();
+    expect(player.seekCalls, [const Duration(minutes: 10)]);
+  });
+
+  testWidgets('player screen shows loading indicator while loading', (
+    tester,
+  ) async {
+    final player = await openPlayerScreen(tester);
+    player.emit(playingAt(Duration.zero).copyWith(loading: true));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byType(PlayerScreen),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('error message is shown on the player screen', (tester) async {
+    final player = await openPlayerScreen(tester);
+    player.emit(
+      playingAt(Duration.zero).copyWith(playing: false, error: 'boom'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.playerError), findsOneWidget);
+  });
+
+  testWidgets('error message is shown in the mini player', (tester) async {
+    final player = await openLibrary(tester);
+    player.emit(
+      playingAt(Duration.zero).copyWith(playing: false, error: 'boom'),
+    );
+    await tester.pumpAndSettle();
+    expect(inMini(find.text(l10n.playerError)), findsOneWidget);
+  });
+
+  test('player strings are translated (es, ca)', () {
+    for (final code in ['es', 'ca']) {
+      final l = lookupAppLocalizations(Locale(code));
+      expect(l.playerPlay, isNot(l10n.playerPlay));
+      expect(l.playerError, isNot(l10n.playerError));
+      expect(l.playerBack15, isNotEmpty);
+      expect(l.playerForward30, isNotEmpty);
+    }
+  });
+}

@@ -1,0 +1,105 @@
+/// Playback of one episode at a time.
+///
+/// Pure Dart: implementations (just_audio, fakes) live outside `domain/`.
+library;
+
+import 'podcast.dart';
+
+/// What the player is doing right now. Immutable; [idle] means nothing is
+/// loaded.
+class PlaybackState {
+  const PlaybackState({
+    this.podcast,
+    this.episode,
+    this.playing = false,
+    this.loading = false,
+    this.position = Duration.zero,
+    this.duration,
+    this.error,
+    this.completed = false,
+    this.seekCount = 0,
+    this.loadId = 0,
+  });
+
+  /// Nothing loaded.
+  static const idle = PlaybackState();
+
+  final Podcast? podcast;
+  final Episode? episode;
+  final bool playing;
+
+  /// True while the media loads or rebuffers.
+  final bool loading;
+  final Duration position;
+
+  /// Null while unknown.
+  final Duration? duration;
+
+  /// Set when loading or playing failed; null otherwise.
+  final Object? error;
+
+  /// True once the episode played to its end; reset by the next [play].
+  final bool completed;
+
+  /// How many times the user sought in the loaded episode; lets observers tell
+  /// a jump from normal progress.
+  final int seekCount;
+
+  /// Identifies the [EpisodePlayer.play] call that produced this state, so
+  /// observers can tell a reload of the same episode from rebuffering.
+  final int loadId;
+
+  PlaybackState copyWith({
+    Podcast? podcast,
+    Episode? episode,
+    bool? playing,
+    bool? loading,
+    Duration? position,
+    Duration? duration,
+    Object? error,
+    bool? completed,
+    int? seekCount,
+    int? loadId,
+    bool clearError = false,
+  }) => PlaybackState(
+    podcast: podcast ?? this.podcast,
+    episode: episode ?? this.episode,
+    playing: playing ?? this.playing,
+    loading: loading ?? this.loading,
+    position: position ?? this.position,
+    duration: duration ?? this.duration,
+    error: clearError ? null : (error ?? this.error),
+    completed: completed ?? this.completed,
+    seekCount: seekCount ?? this.seekCount,
+    loadId: loadId ?? this.loadId,
+  );
+}
+
+abstract interface class EpisodePlayer {
+  /// The latest state.
+  PlaybackState get state;
+
+  /// Every state change, after [state] is updated.
+  Stream<PlaybackState> get states;
+
+  /// Loads [episode] and starts playing it.
+  Future<void> play(Podcast podcast, Episode episode);
+
+  Future<void> pause();
+
+  /// Continues the loaded episode; retries it after an error.
+  Future<void> resume();
+
+  Future<void> seek(Duration position);
+
+  Future<void> dispose();
+}
+
+/// [position] moved by [delta] (negative goes back), kept within
+/// `0..duration`; only the lower bound applies when [duration] is unknown.
+Duration skipBy(Duration position, Duration delta, Duration? duration) {
+  var target = position + delta;
+  if (target < Duration.zero) target = Duration.zero;
+  if (duration != null && target > duration) target = duration;
+  return target;
+}

@@ -1,0 +1,264 @@
+import 'dart:async';
+
+import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/fake_podcast_repository.dart';
+import '../support/pump_app.dart';
+
+final l10n = lookupAppLocalizations(const Locale('en'));
+
+Future<void> openAdd(WidgetTester tester) async {
+  await tester.tap(find.byType(FloatingActionButton));
+  await tester.pumpAndSettle();
+}
+
+Future<void> typeUrl(WidgetTester tester, String url) async {
+  await tester.enterText(
+    find.widgetWithText(TextField, l10n.feedUrlLabel),
+    url,
+  );
+}
+
+Future<void> submit(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, l10n.subscribeButton));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('library', () {
+    testWidgets('empty state explains how to add a podcast', (tester) async {
+      await pumpApp(tester, FakePodcastRepository());
+
+      expect(find.text('BlackholeCast'), findsOneWidget);
+      expect(find.text(l10n.homeEmptyLibrary), findsOneWidget);
+      expect(find.text(l10n.homeEmptyLibraryHint), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('lists subscriptions with author and episode count, by title', (
+      tester,
+    ) async {
+      final repo = FakePodcastRepository([
+        podcastOf('beta', author: 'Bea', episodes: [episodeOf('a')]),
+        podcastOf(
+          'Alpha',
+          author: 'Al',
+          episodes: [episodeOf('a'), episodeOf('b')],
+        ),
+      ]);
+      await pumpApp(tester, repo);
+
+      expect(find.text(l10n.homeEmptyLibrary), findsNothing);
+      final titles = tester
+          .widgetList<ListTile>(find.byType(ListTile))
+          .map((t) => (t.title! as Text).data);
+      expect(titles, ['Alpha', 'beta']);
+      expect(find.text('Al'), findsOneWidget);
+      expect(find.text(l10n.episodeCount(2)), findsOneWidget);
+      expect(find.text(l10n.episodeCount(1)), findsOneWidget);
+    });
+
+    testWidgets('tapping a podcast opens it', (tester) async {
+      await pumpApp(
+        tester,
+        FakePodcastRepository([
+          podcastOf('Alpha', episodes: [episodeOf('Pilot')]),
+        ]),
+      );
+      await tester.tap(find.text('Alpha'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pilot'), findsOneWidget);
+    });
+
+    testWidgets('cover falls back to a placeholder when the image fails', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        FakePodcastRepository([
+          podcastOf('Alpha', imageUrl: Uri.parse('https://example.com/c.jpg')),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.podcasts), findsOneWidget);
+    });
+  });
+
+  group('add podcast', () {
+    testWidgets('has an autofocused URL field and hides credentials', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakePodcastRepository());
+      await openAdd(tester);
+
+      final field = tester.widget<TextField>(
+        find.widgetWithText(TextField, l10n.feedUrlLabel),
+      );
+      expect(field.autofocus, isTrue);
+      expect(field.keyboardType, TextInputType.url);
+      expect(find.text(l10n.privateFeedLabel), findsOneWidget);
+      expect(find.widgetWithText(TextField, l10n.usernameLabel), findsNothing);
+      expect(find.widgetWithText(TextField, l10n.passwordLabel), findsNothing);
+    });
+
+    testWidgets('success returns to the library and opens the podcast', (
+      tester,
+    ) async {
+      final repo = FakePodcastRepository()
+        ..result = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
+      await pumpApp(tester, repo);
+      await openAdd(tester);
+      await typeUrl(tester, 'https://example.com/alpha.xml');
+      await submit(tester);
+
+      // Podcast screen on top, add screen gone.
+      expect(find.text('Pilot'), findsOneWidget);
+      expect(find.text(l10n.subscribeButton), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.homeEmptyLibraryHint), findsNothing);
+      expect(find.widgetWithText(ListTile, 'Alpha'), findsOneWidget);
+    });
+
+    testWidgets('a URL without scheme gets https://', (tester) async {
+      final repo = FakePodcastRepository();
+      await pumpApp(tester, repo);
+      await openAdd(tester);
+      await typeUrl(tester, '  example.com/feed.xml ');
+      await submit(tester);
+
+      expect(
+        repo.subscribeCalls.single.feedUrl.toString(),
+        'https://example.com/feed.xml',
+      );
+      expect(repo.subscribeCalls.single.credentials, isNull);
+    });
+
+    testWidgets('an explicit http:// scheme is kept', (tester) async {
+      final repo = FakePodcastRepository();
+      await pumpApp(tester, repo);
+      await openAdd(tester);
+      await typeUrl(tester, 'http://example.com/feed.xml');
+      await submit(tester);
+
+      expect(repo.subscribeCalls.single.feedUrl.scheme, 'http');
+    });
+
+    for (final input in ['', '   ', 'not a url']) {
+      testWidgets('invalid URL "$input" shows validation, no request', (
+        tester,
+      ) async {
+        final repo = FakePodcastRepository();
+        await pumpApp(tester, repo);
+        await openAdd(tester);
+        await typeUrl(tester, input);
+        await submit(tester);
+
+        expect(find.text(l10n.feedUrlInvalid), findsOneWidget);
+        expect(repo.subscribeCalls, isEmpty);
+      });
+    }
+
+    testWidgets('private feed toggle passes credentials', (tester) async {
+      final repo = FakePodcastRepository();
+      await pumpApp(tester, repo);
+      await openAdd(tester);
+      await typeUrl(tester, 'https://example.com/p.xml');
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, l10n.usernameLabel),
+        'user',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, l10n.passwordLabel),
+        'secret',
+      );
+      final password = tester.widget<TextField>(
+        find.widgetWithText(TextField, l10n.passwordLabel),
+      );
+      expect(password.obscureText, isTrue);
+      await submit(tester);
+
+      final credentials = repo.subscribeCalls.single.credentials!;
+      expect(credentials.username, 'user');
+      expect(credentials.password, 'secret');
+    });
+
+    testWidgets('turning the toggle off drops the credentials', (tester) async {
+      final repo = FakePodcastRepository();
+      await pumpApp(tester, repo);
+      await openAdd(tester);
+      await typeUrl(tester, 'https://example.com/p.xml');
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, l10n.usernameLabel),
+        'user',
+      );
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      await submit(tester);
+
+      expect(repo.subscribeCalls.single.credentials, isNull);
+    });
+
+    testWidgets('shows progress while subscribing and disables the button', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final repo = FakePodcastRepository()..gate = gate.future;
+      await pumpApp(tester, repo);
+      await openAdd(tester);
+      await typeUrl(tester, 'https://example.com/p.xml');
+      await tester.tap(find.widgetWithText(FilledButton, l10n.subscribeButton));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    final messages = <FeedFetchErrorKind, String Function(AppLocalizations)>{
+      FeedFetchErrorKind.invalidUrl: (l) => l.feedErrorInvalidUrl,
+      FeedFetchErrorKind.network: (l) => l.feedErrorNetwork,
+      FeedFetchErrorKind.timeout: (l) => l.feedErrorTimeout,
+      FeedFetchErrorKind.unauthorized: (l) => l.feedErrorUnauthorized,
+      FeedFetchErrorKind.notFound: (l) => l.feedErrorNotFound,
+      FeedFetchErrorKind.httpStatus: (l) => l.feedErrorHttpStatus,
+      FeedFetchErrorKind.tooManyRedirects: (l) => l.feedErrorTooManyRedirects,
+      FeedFetchErrorKind.tooLarge: (l) => l.feedErrorTooLarge,
+      FeedFetchErrorKind.notAFeed: (l) => l.feedErrorNotAFeed,
+    };
+    test('every error kind has a message', () {
+      expect(messages.keys.toSet(), FeedFetchErrorKind.values.toSet());
+      expect(messages.values.map((m) => m(l10n)).toSet(), hasLength(9));
+    });
+    for (final MapEntry(key: kind, value: message) in messages.entries) {
+      testWidgets('${kind.name} shows its message and stays on the form', (
+        tester,
+      ) async {
+        final repo = FakePodcastRepository()
+          ..error = FeedFetchException(kind, 'boom');
+        await pumpApp(tester, repo);
+        await openAdd(tester);
+        await typeUrl(tester, 'https://example.com/p.xml');
+        await submit(tester);
+
+        expect(find.text(message(l10n)), findsOneWidget);
+        expect(find.text(l10n.subscribeButton), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+      });
+    }
+  });
+}

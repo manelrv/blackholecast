@@ -1,0 +1,3 @@
+// Copy to Signing.xcconfig (git-ignored) to run on a physical iPhone.
+// Team ID: Xcode > Settings > Accounts > your Apple ID > team.
+DEVELOPMENT_TEAM = YOURTEAMID

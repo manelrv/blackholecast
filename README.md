@@ -33,10 +33,24 @@ macOS with:
 ```sh
 cd app
 flutter pub get        # also generates lib/l10n/generated from the ARB files
+dart run build_runner build   # only after editing app/lib/data/database/tables.dart; *.g.dart are committed
 flutter analyze
 flutter test
 flutter run            # pick an iOS simulator or Android device/emulator
 ```
+
+End-to-end smoke test on a simulator or device (needs network: subscribes to a real feed and plays an episode):
+
+```sh
+flutter test integration_test -d <device-id>   # list ids with: flutter devices
+```
+
+Run on a physical iPhone (free Apple ID works):
+
+1. Xcode > Settings > Accounts: add your Apple ID.
+2. Copy `app/ios/Flutter/Signing.xcconfig.example` to `app/ios/Flutter/Signing.xcconfig` (git-ignored) and set your team ID.
+3. On the iPhone: connect by cable, trust the Mac, enable Settings > Privacy & Security > Developer Mode.
+4. `flutter run -d <iphone-id>`; the first time, trust the developer in Settings > General > VPN & Device Management.
 
 Build checks without a device:
 

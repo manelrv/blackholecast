@@ -1,13 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_podcast_repository.dart';
+import 'support/pump_app.dart';
+
 void main() {
-  group('home screen', () {
+  group('library screen', () {
     final expected = {
       'en': 'Your podcasts will appear here.',
       'es': 'Tus podcasts aparecerán aquí.',
@@ -15,8 +17,7 @@ void main() {
     };
     for (final MapEntry(key: code, value: text) in expected.entries) {
       testWidgets('shows the empty-library text in $code', (tester) async {
-        await tester.pumpWidget(BlackholeCastApp(locale: Locale(code)));
-        await tester.pumpAndSettle();
+        await pumpApp(tester, FakePodcastRepository(), locale: code);
 
         expect(find.text('BlackholeCast'), findsOneWidget);
         expect(find.text(text), findsOneWidget);

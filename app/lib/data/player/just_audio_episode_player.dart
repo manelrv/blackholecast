@@ -1,0 +1,183 @@
+import 'dart:async';
+
+import 'package:just_audio/just_audio.dart';
+
+import '../../domain/episode_player.dart';
+import '../../domain/episode_state_repository.dart';
+import '../../domain/podcast.dart';
+import 'playback_mapping.dart';
+
+/// [EpisodePlayer] over just_audio. Foreground playback only.
+///
+/// With [states], an episode starts where it was left (from zero when it was
+/// played). Saving progress is not done here: see `ListeningProgressTracker`.
+class JustAudioEpisodePlayer implements EpisodePlayer {
+  JustAudioEpisodePlayer({AudioPlayer? audio, this._states})
+    : _audio = audio ?? AudioPlayer() {
+    _subs = [
+      _audio.playerStateStream.listen(
+        (s) => _audioUpdate(
+          (state) => applyProcessing(
+            state,
+            playing: s.playing,
+            processing: s.processingState,
+          ),
+        ),
+        onError: _fail,
+      ),
+      _audio.positionStream.listen(
+        (p) => _audioUpdate((state) => state.copyWith(position: p)),
+        onError: _fail,
+      ),
+      _audio.durationStream.listen(
+        (d) => _audioUpdate(
+          (state) => state.copyWith(
+            duration: resolveDuration(state.episode?.duration, d),
+          ),
+        ),
+        onError: _fail,
+      ),
+      _audio.playbackEventStream.listen((_) {}, onError: _audioFail),
+      // just_audio reports playback failures as data events here.
+      _audio.errorStream.listen(_audioFail, onError: _audioFail),
+    ];
+  }
+
+  final AudioPlayer _audio;
+  final EpisodeStateRepository? _states;
+  late final List<StreamSubscription<Object?>> _subs;
+  final _changes = StreamController<PlaybackState>.broadcast();
+  PlaybackState _state = PlaybackState.idle;
+  var _disposed = false;
+
+  /// Identifies the latest [play] call; older loads are ignored.
+  var _generation = 0;
+
+  /// True once the latest [play] has handed its URL to the audio player. Until
+  /// then the audio streams still describe the previous source and are ignored.
+  var _sourceLoading = false;
+
+  @override
+  PlaybackState get state => _state;
+
+  @override
+  Stream<PlaybackState> get states => _changes.stream;
+
+  void _set(PlaybackState next) {
+    if (_disposed) return;
+    _state = next;
+    _changes.add(next);
+  }
+
+  /// Ignores late events while nothing is loaded.
+  void _update(PlaybackState Function(PlaybackState) change) {
+    if (_state.episode == null) return;
+    _set(change(_state));
+  }
+
+  /// [_update] for events of the audio player: only once this episode's own
+  /// source is loading.
+  void _audioUpdate(PlaybackState Function(PlaybackState) change) {
+    if (_sourceLoading) _update(change);
+  }
+
+  void _audioFail(Object error, [StackTrace? stack]) {
+    if (_sourceLoading) _fail(error, stack);
+  }
+
+  void _fail(Object error, [StackTrace? _]) {
+    if (error is PlayerInterruptedException) return;
+    _update(
+      (s) =>
+          s.copyWith(error: errorFrom(error), playing: false, loading: false),
+    );
+  }
+
+  @override
+  Future<void> play(Podcast podcast, Episode episode) async {
+    final generation = ++_generation;
+    _sourceLoading = false;
+    // The previous episode must not keep playing while the new one is read.
+    unawaited(_audio.pause().catchError((Object _) {}));
+    _set(
+      PlaybackState(
+        loadId: generation,
+        podcast: podcast,
+        episode: episode,
+        playing: true,
+        loading: true,
+        duration: episode.duration,
+      ),
+    );
+    try {
+      final start = await _startPosition(podcast, episode);
+      if (generation != _generation) return;
+      if (start > Duration.zero) _update((s) => s.copyWith(position: start));
+      _sourceLoading = true;
+      await _audio.setUrl(
+        episode.enclosure.url.toString(),
+        initialPosition: start > Duration.zero ? start : null,
+      );
+      if (generation != _generation) return;
+      _startPlayback();
+    } catch (e, st) {
+      if (generation != _generation) return;
+      _fail(e, st);
+    }
+  }
+
+  /// Where to start: the saved position, zero for a played episode or when
+  /// the state cannot be read.
+  Future<Duration> _startPosition(Podcast podcast, Episode episode) async {
+    final states = _states;
+    if (states == null) return Duration.zero;
+    try {
+      final saved = await states.get(podcast.feedUrl, episode.guid);
+      return saved.played ? Duration.zero : saved.position;
+    } catch (_) {
+      return Duration.zero;
+    }
+  }
+
+  /// Completes when playback stops, so it is not awaited.
+  void _startPlayback() => unawaited(_audio.play().catchError(_fail));
+
+  /// Runs a player command, turning a failure into [PlaybackState.error].
+  Future<void> _guard(Future<void> Function() command) async {
+    try {
+      await command();
+    } catch (e, st) {
+      _fail(e, st);
+    }
+  }
+
+  @override
+  Future<void> pause() => _guard(_audio.pause);
+
+  @override
+  Future<void> resume() {
+    final podcast = _state.podcast;
+    final episode = _state.episode;
+    if (_state.error != null && podcast != null && episode != null) {
+      return play(podcast, episode);
+    }
+    _startPlayback();
+    return Future.value();
+  }
+
+  @override
+  Future<void> seek(Duration position) => _guard(() async {
+    await _audio.seek(position);
+    _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
+  });
+
+  @override
+  Future<void> dispose() async {
+    _disposed = true;
+    for (final sub in _subs) {
+      await sub.cancel();
+    }
+    await _audio.dispose();
+    await _changes.close();
+  }
+}

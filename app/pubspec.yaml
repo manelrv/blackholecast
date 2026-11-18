@@ -7,12 +7,19 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
   cupertino_ui: ^1.1.7
+  drift: ^2.35.4
+  drift_flutter: ^0.3.1
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  flutter_riverpod: ^3.5.0
+  http: ^1.6.0
   intl: any
+  just_audio: ^0.10.6
   material_ui: ^1.1.0
   xml: ^7.1.0
 
@@ -20,6 +27,10 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+  drift_dev: ^2.35.3
+  build_runner: ^2.17.1
 
 flutter:
   uses-material-design: true
