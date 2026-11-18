@@ -5,6 +5,7 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../add_podcast/add_podcast_screen.dart';
+import '../player/mini_player.dart';
 import '../podcast/podcast_screen.dart';
 import '../widgets/cover_image.dart';
 
@@ -30,6 +31,7 @@ class LibraryScreen extends ConsumerWidget {
     final podcasts = ref.watch(subscriptionsProvider).value ?? const [];
     return Scaffold(
       appBar: AppBar(title: Text(l10n.appTitle)),
+      bottomNavigationBar: const MiniPlayer(),
       floatingActionButton: FloatingActionButton(
         tooltip: l10n.addPodcast,
         onPressed: () => _add(context),

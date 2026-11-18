@@ -1,10 +1,13 @@
 import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import '../support/fake_episode_player.dart';
 
 void main() {
   test(
@@ -34,8 +37,11 @@ void main() {
     },
   );
 
-  test('episode tap hook defaults to a no-op', () {
-    final container = ProviderContainer();
+  test('episode tap hook plays the episode on the player', () async {
+    final player = FakeEpisodePlayer();
+    final container = ProviderContainer(
+      overrides: [episodePlayerProvider.overrideWithValue(player)],
+    );
     addTearDown(container.dispose);
     final podcast = Podcast(
       feedUrl: Uri.parse('https://a.example.com/f'),
@@ -47,5 +53,23 @@ void main() {
       enclosure: Enclosure(url: Uri.parse('https://a.example.com/e.mp3')),
     );
     container.read(episodeTapProvider)(podcast, episode);
+
+    expect(player.playCalls.single.$1, same(podcast));
+    expect(player.playCalls.single.$2, same(episode));
+  });
+
+  test('playback state provider starts idle and follows the player', () async {
+    final player = FakeEpisodePlayer();
+    final container = ProviderContainer(
+      overrides: [episodePlayerProvider.overrideWithValue(player)],
+    );
+    addTearDown(container.dispose);
+    final sub = container.listen(playbackStateProvider, (_, _) {});
+    await pumpEventQueue();
+    expect(sub.read().value!.episode, isNull);
+
+    player.emit(PlaybackState.idle.copyWith(playing: true));
+    await pumpEventQueue();
+    expect(sub.read().value!.playing, isTrue);
   });
 }

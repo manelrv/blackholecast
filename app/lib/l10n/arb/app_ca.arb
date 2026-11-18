@@ -25,5 +25,14 @@
   "episodeDate": "{date}",
   "episodeSeasonNumber": "Temporada {season}, episodi {number}",
   "episodeNumber": "Episodi {number}",
-  "episodeSeason": "Temporada {season}"
+  "episodeSeason": "Temporada {season}",
+  "playerPlay": "Reproduir",
+  "playerPause": "Pausa",
+  "playerBack15": "Retrocedeix 15 segons",
+  "playerForward30": "Avança 30 segons",
+  "playerSeek": "Posició de reproducció",
+  "playerLoading": "Carregant",
+  "playerNowPlaying": "Es reprodueix ara",
+  "playerOpen": "Obre el reproductor",
+  "playerError": "No s'ha pogut reproduir aquest episodi. Comprova la connexió i torna-ho a provar."
 }

@@ -11,7 +11,7 @@ Layers follow `docs/architecture.md`. Dependencies point inwards:
 | `domain/` | Entities, value objects, repository interfaces, pure logic (sync merge rule) |
 | `data/feed/` | Feed engine: fetch and parse RSS / Podcasting 2.0, background refresh |
 | `data/library/` | Subscriptions store (in memory until `data/database/` exists) |
-| `data/player/` | Background audio, media session, chapters, queue |
+| `data/player/` | `just_audio` episode player (foreground only for now); later background audio, media session, chapters, queue |
 | `data/downloads/` | Background transfers, storage limits |
 | `data/database/` | Local database, the source of truth on the device |
 | `data/sync/` | Sync client: push local changes, pull remote changes |

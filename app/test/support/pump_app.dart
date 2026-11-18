@@ -1,10 +1,12 @@
 import 'package:blackholecast/app/app.dart';
+import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_episode_player.dart';
 import 'fake_podcast_repository.dart';
 
 Future<void> pumpApp(
@@ -12,11 +14,13 @@ Future<void> pumpApp(
   FakePodcastRepository repository, {
   String locale = 'en',
   void Function(Podcast, Episode)? onEpisodeTap,
+  EpisodePlayer? player,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         podcastRepositoryProvider.overrideWithValue(repository),
+        episodePlayerProvider.overrideWithValue(player ?? FakeEpisodePlayer()),
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),
       ],

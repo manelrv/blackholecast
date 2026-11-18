@@ -5,6 +5,7 @@ import '../../domain/episode_order.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../player/mini_player.dart';
 import '../widgets/cover_image.dart';
 
 enum _MenuAction { unsubscribe }
@@ -21,6 +22,7 @@ class PodcastScreen extends ConsumerWidget {
     final episodes = sortEpisodes(podcast.episodes, podcast.type);
     final onEpisodeTap = ref.watch(episodeTapProvider);
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(
         actions: [
           PopupMenuButton<_MenuAction>(

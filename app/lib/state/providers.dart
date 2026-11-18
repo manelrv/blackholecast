@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import '../app/app_info.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/library/in_memory_podcast_repository.dart';
+import '../data/player/just_audio_episode_player.dart';
+import '../domain/episode_player.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart';
 
@@ -27,8 +29,22 @@ final subscriptionsProvider = StreamProvider<List<Podcast>>(
   (ref) => ref.watch(podcastRepositoryProvider).watchSubscriptions(),
 );
 
-/// Called when the user taps an episode of [podcast]. A no-op until the
-/// player exists; override or redefine it to start playback.
-final episodeTapProvider = Provider<void Function(Podcast, Episode)>(
-  (ref) => (podcast, episode) {},
-);
+/// Foreground audio player, disposed with the container.
+final episodePlayerProvider = Provider<EpisodePlayer>((ref) {
+  final player = JustAudioEpisodePlayer();
+  ref.onDispose(player.dispose);
+  return player;
+});
+
+/// The current playback state, [PlaybackState.idle] before anything plays.
+final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
+  final player = ref.watch(episodePlayerProvider);
+  yield player.state;
+  yield* player.states;
+});
+
+/// Called when the user taps an episode of [podcast]: starts playing it.
+final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
+  final player = ref.watch(episodePlayerProvider);
+  return (podcast, episode) => player.play(podcast, episode);
+});
