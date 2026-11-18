@@ -17,7 +17,7 @@ Future<void> openAdd(WidgetTester tester) async {
 
 Future<void> typeUrl(WidgetTester tester, String url) async {
   await tester.enterText(
-    find.widgetWithText(TextField, l10n.feedUrlLabel),
+    find.widgetWithText(TextField, l10n.searchOrPasteUrl),
     url,
   );
 }
@@ -97,7 +97,7 @@ void main() {
       await openAdd(tester);
 
       final field = tester.widget<TextField>(
-        find.widgetWithText(TextField, l10n.feedUrlLabel),
+        find.widgetWithText(TextField, l10n.searchOrPasteUrl),
       );
       expect(field.autofocus, isTrue);
       expect(field.keyboardType, TextInputType.url);

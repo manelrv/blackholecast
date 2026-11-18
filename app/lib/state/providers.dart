@@ -6,6 +6,9 @@ import 'package:http/http.dart' as http;
 
 import '../app/app_info.dart';
 import '../data/feed/feed_fetcher.dart';
+import '../data/search/fallback_search_repository.dart';
+import '../data/search/itunes_search_repository.dart';
+import '../data/search/server_search_repository.dart';
 import '../data/database/app_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
@@ -21,6 +24,7 @@ import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart';
 import '../domain/queue_advancer.dart';
 import '../domain/queue_repository.dart';
+import '../domain/search_repository.dart';
 import '../domain/sleep_timer.dart';
 
 final httpClientProvider = Provider<http.Client>((ref) {
@@ -33,6 +37,23 @@ final feedFetcherProvider = Provider<FeedFetcher>(
   (ref) =>
       FeedFetcher(client: ref.watch(httpClientProvider), userAgent: userAgent),
 );
+
+/// Podcast search: our server when `BLACKHOLECAST_API_URL` is set, with
+/// iTunes as fallback (S8).
+final searchRepositoryProvider = Provider<SearchRepository>((ref) {
+  final client = ref.watch(httpClientProvider);
+  final server = Uri.tryParse(searchApiUrl.trim());
+  return FallbackSearchRepository(
+    primary: server == null || server.host.isEmpty
+        ? null
+        : ServerSearchRepository(
+            baseUrl: server,
+            client: client,
+            userAgent: userAgent,
+          ),
+    fallback: ItunesSearchRepository(client: client, userAgent: userAgent),
+  );
+});
 
 /// The device database, closed with the container.
 final databaseProvider = Provider<AppDatabase>((ref) {

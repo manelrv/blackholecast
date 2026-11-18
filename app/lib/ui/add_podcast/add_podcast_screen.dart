@@ -1,12 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
+import '../../domain/podcast.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../domain/search_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../podcast/podcast_preview_screen.dart';
+import '../podcast/podcast_screen.dart';
+import '../widgets/cover_image.dart';
+import '../widgets/feed_error_message.dart';
 
-/// Subscribes to a feed by URL, with optional credentials. Pops with the
-/// subscribed `Podcast` on success.
+/// One screen to find a podcast: text that looks like a URL subscribes to that
+/// feed (with optional credentials); any other text searches (debounced).
+/// Pops with the subscribed `Podcast` on success.
 class AddPodcastScreen extends ConsumerStatefulWidget {
   const AddPodcastScreen({super.key});
 
@@ -23,12 +33,100 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   bool _invalidUrl = false;
   FeedFetchErrorKind? _error;
 
+  static const _debounce = Duration(milliseconds: 400);
+  Timer? _timer;
+  int _searchId = 0;
+  _SearchState _search = const _Idle();
+  Uri? _subscribing;
+
   @override
   void dispose() {
+    _timer?.cancel();
     _url.dispose();
     _username.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  /// True when [input] has a scheme, or looks like `host.tld/path` (a dot, no
+  /// spaces); anything else is a search.
+  static bool looksLikeUrl(String input) {
+    final text = input.trim();
+    if (text.isEmpty || text.contains(RegExp(r'\s'))) return false;
+    return RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').hasMatch(text) ||
+        RegExp(r'^[^/.]+(\.[^/.]+)+(/|$)').hasMatch(text);
+  }
+
+  void _onChanged(String text) {
+    _timer?.cancel();
+    final query = text.trim();
+    if (query.isEmpty || looksLikeUrl(query)) {
+      _searchId++;
+      setState(() => _search = const _Idle());
+      return;
+    }
+    _timer = Timer(_debounce, () => _runSearch(query));
+  }
+
+  Future<void> _runSearch(String query) async {
+    final id = ++_searchId;
+    setState(() {
+      _search = const _Loading();
+      _error = null;
+    });
+    _SearchState next;
+    try {
+      final results = await ref.read(searchRepositoryProvider).search(query);
+      next = results.isEmpty ? const _Empty() : _Results(results);
+    } on SearchException catch (e) {
+      next = _Failed(e.kind == SearchErrorKind.invalidQuery);
+    }
+    if (mounted && id == _searchId) setState(() => _search = next);
+  }
+
+  Future<void> _subscribeResult(SearchResult result) async {
+    setState(() {
+      _subscribing = result.feedUrl;
+      _error = null;
+    });
+    try {
+      final podcast = await ref
+          .read(podcastRepositoryProvider)
+          .subscribe(result.feedUrl);
+      if (mounted) Navigator.of(context).pop(podcast);
+    } on FeedFetchException catch (e) {
+      if (mounted) {
+        setState(() {
+          _subscribing = null;
+          _error = e.kind;
+        });
+      }
+    }
+  }
+
+  Future<void> _openResult(SearchResult result, Podcast? subscribed) async {
+    final navigator = Navigator.of(context);
+    if (subscribed != null) {
+      await navigator.push<void>(
+        MaterialPageRoute(builder: (_) => PodcastScreen(podcast: subscribed)),
+      );
+      return;
+    }
+    final podcast = await navigator.push<Podcast>(
+      MaterialPageRoute(builder: (_) => PodcastPreviewScreen(result: result)),
+    );
+    if (podcast != null && mounted) navigator.pop(podcast);
+  }
+
+  void _onSubmitted(String text) {
+    if (_working) return;
+    final query = text.trim();
+    if (query.isNotEmpty && !looksLikeUrl(query)) {
+      _timer?.cancel();
+      _runSearch(query);
+    } else {
+      _subscribe();
+    }
   }
 
   /// Adds `https://` when there is no scheme; null when it cannot be parsed.
@@ -76,25 +174,101 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     }
   }
 
-  static String _message(AppLocalizations l10n, FeedFetchErrorKind kind) =>
-      switch (kind) {
-        FeedFetchErrorKind.invalidUrl => l10n.feedErrorInvalidUrl,
-        FeedFetchErrorKind.network => l10n.feedErrorNetwork,
-        FeedFetchErrorKind.timeout => l10n.feedErrorTimeout,
-        FeedFetchErrorKind.unauthorized => l10n.feedErrorUnauthorized,
-        FeedFetchErrorKind.notFound => l10n.feedErrorNotFound,
-        FeedFetchErrorKind.httpStatus => l10n.feedErrorHttpStatus,
-        FeedFetchErrorKind.tooManyRedirects => l10n.feedErrorTooManyRedirects,
-        FeedFetchErrorKind.tooLarge => l10n.feedErrorTooLarge,
-        FeedFetchErrorKind.notAFeed => l10n.feedErrorNotAFeed,
-      };
+  List<Widget> _resultsSection(BuildContext context, AppLocalizations l10n) {
+    final subscribed = {
+      for (final p
+          in ref.watch(subscriptionsProvider).value ?? const <Podcast>[])
+        normalizeFeedUrl(p.feedUrl): p,
+    };
+    return switch (_search) {
+      _Idle() => const [],
+      _Loading() => const [
+        Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ],
+      _Empty() => [
+        Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(child: Text(l10n.searchNoResults)),
+        ),
+      ],
+      _Failed(:final invalid) => [
+        Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              Text(
+                invalid ? l10n.searchErrorInvalid : l10n.searchErrorNetwork,
+                textAlign: TextAlign.center,
+              ),
+              if (!invalid)
+                TextButton(
+                  onPressed: () => _runSearch(_url.text.trim()),
+                  child: Text(l10n.searchRetry),
+                ),
+            ],
+          ),
+        ),
+      ],
+      _Results(:final results) => [
+        const SizedBox(height: 8),
+        for (final result in results)
+          _resultTile(
+            l10n,
+            result,
+            subscribed[normalizeFeedUrl(result.feedUrl)],
+          ),
+      ],
+    };
+  }
+
+  Widget _resultTile(
+    AppLocalizations l10n,
+    SearchResult result,
+    Podcast? subscribed,
+  ) {
+    final busy = _subscribing == result.feedUrl;
+    final Widget trailing;
+    if (subscribed != null) {
+      trailing = Text(l10n.subscribedLabel);
+    } else if (busy) {
+      trailing = const SizedBox.square(
+        dimension: 24,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    } else {
+      trailing = OutlinedButton(
+        onPressed: _subscribing != null ? null : () => _subscribeResult(result),
+        child: Text(l10n.subscribeButton),
+      );
+    }
+    return ListTile(
+      key: ValueKey(result.feedUrl),
+      leading: CoverImage(url: result.imageUrl, size: 48),
+      title: Text(result.title),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (result.author != null) Text(result.author!),
+          if (result.episodeCount != null)
+            Text(l10n.episodeCount(result.episodeCount!)),
+        ],
+      ),
+      trailing: trailing,
+      onTap: _subscribing != null
+          ? null
+          : () => _openResult(result, subscribed),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final error = _error;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.addPodcast)),
+      appBar: AppBar(title: Text(l10n.searchOrPasteUrl)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -105,9 +279,10 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
             autocorrect: false,
             enabled: !_working,
             textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _working ? null : _subscribe(),
+            onChanged: _onChanged,
+            onSubmitted: _onSubmitted,
             decoration: InputDecoration(
-              labelText: l10n.feedUrlLabel,
+              labelText: l10n.searchOrPasteUrl,
               errorText: _invalidUrl ? l10n.feedUrlInvalid : null,
             ),
           ),
@@ -137,7 +312,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(
-                _message(l10n, error),
+                feedErrorMessage(l10n, error),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
@@ -151,8 +326,38 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
                   )
                 : Text(l10n.subscribeButton),
           ),
+          ..._resultsSection(context, l10n),
         ],
       ),
     );
   }
+}
+
+sealed class _SearchState {
+  const _SearchState();
+}
+
+class _Idle extends _SearchState {
+  const _Idle();
+}
+
+class _Loading extends _SearchState {
+  const _Loading();
+}
+
+class _Empty extends _SearchState {
+  const _Empty();
+}
+
+class _Failed extends _SearchState {
+  const _Failed(this.invalid);
+
+  /// The text was rejected (not a connectivity problem).
+  final bool invalid;
+}
+
+class _Results extends _SearchState {
+  const _Results(this.results);
+
+  final List<SearchResult> results;
 }
