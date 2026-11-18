@@ -1,0 +1,37 @@
+openapi: 3.1.0
+info:
+  title: BlackholeCast Sync API
+  version: 0.1.0
+  description: >
+    Sync server for the BlackholeCast podcast player.
+    This file is the API contract: change it first, then the Go server and the
+    generated Dart client models.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      description: Returns 200 when the server process is up and able to answer requests.
+      tags: [system]
+      responses:
+        "200":
+          description: Server is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+components:
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
