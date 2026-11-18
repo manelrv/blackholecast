@@ -386,6 +386,10 @@
   "@playerNextEpisode": {
     "description": "Tooltip of the player button that plays the first queued episode."
   },
+  "playerRestartEpisode": "Restart episode",
+  "@playerRestartEpisode": {
+    "description": "Tooltip of the player button that goes back to the start of the current episode."
+  },
   "settingsAutoplayQueue": "Play next in queue automatically",
   "@settingsAutoplayQueue": {
     "description": "Settings switch: start the next queued episode when one ends."

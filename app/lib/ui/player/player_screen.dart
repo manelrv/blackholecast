@@ -114,6 +114,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
+                      // Mirrors "Next episode" so play/pause stays centred.
+                      IconButton(
+                        iconSize: 36,
+                        tooltip: l10n.playerRestartEpisode,
+                        icon: const Icon(Icons.skip_previous),
+                        onPressed: () => player.seek(Duration.zero),
+                      ),
                       _SkipButton(
                         tooltip: l10n.playerBack(settings.skipBack),
                         seconds: settings.skipBack,

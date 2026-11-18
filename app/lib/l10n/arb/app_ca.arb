@@ -73,6 +73,7 @@
   "queueUndo": "Desfés",
   "queueReorder": "Arrossega per reordenar",
   "playerNextEpisode": "Episodi següent",
+  "playerRestartEpisode": "Torna a l'inici de l'episodi",
   "settingsAutoplayQueue": "Reprodueix automàticament el següent de la cua",
   "settingsAutoplayQueueHint": "Quan acaba un episodi, comença el següent de la cua.",
   "settingsHeadsetButtons": "Botons següent/anterior d'auriculars i cotxe",
