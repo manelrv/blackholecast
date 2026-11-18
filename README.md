@@ -74,6 +74,15 @@ Listen address: `-addr` flag or `BLACKHOLECAST_ADDR` environment variable (defau
 
 API changes start in `server/api/openapi.yaml`.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
+
+- App: `flutter pub get`, generated code up to date (`build_runner`), `dart format` check, `flutter analyze`, `flutter test`.
+- Server: `gofmt` check, `go vet`, `go test`.
+
+Integration tests and iOS/Android builds need a simulator or device and are run locally (see above). Actions are pinned by commit SHA.
+
 ## License
 
 Not chosen yet (decision D4 in the product spec).
