@@ -1,6 +1,8 @@
 /// Listening state of episodes, kept on the device.
 library;
 
+import 'dart:async';
+
 /// Where the listener left an episode.
 class EpisodeState {
   const EpisodeState({
@@ -35,6 +37,10 @@ class EpisodeState {
 abstract interface class EpisodeStateRepository {
   /// The saved state; a default [EpisodeState] for an episode never touched.
   Future<EpisodeState> get(Uri feedUrl, String guid);
+
+  /// The states of every touched episode of one feed, by GUID; emits the
+  /// current map first, then again after each write to that feed.
+  Stream<Map<String, EpisodeState>> watchPodcast(Uri feedUrl);
 
   /// Stores [position] (negative values count as zero). Does not change the
   /// played flag.

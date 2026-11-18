@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
+import 'package:blackholecast/data/player/listening_progress_tracker.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+
+import '../../support/fake_episode_state_repository.dart';
 
 /// Controllable [AudioPlayer]: no platform channel, no audio.
 class ControlledAudio implements AudioPlayer {
@@ -14,6 +18,7 @@ class ControlledAudio implements AudioPlayer {
   final errorCtl = StreamController<PlayerException>.broadcast();
 
   final setUrlCalls = <String>[];
+  final initialPositions = <Duration?>[];
   final setUrlCompleters = <Completer<Duration?>>[];
   Object? pauseError;
   Object? seekError;
@@ -40,6 +45,7 @@ class ControlledAudio implements AudioPlayer {
     dynamic tag,
   }) {
     setUrlCalls.add(url);
+    initialPositions.add(initialPosition);
     final c = Completer<Duration?>();
     setUrlCompleters.add(c);
     return c.future;
@@ -88,6 +94,19 @@ Episode episode(String id) => Episode(
   title: id,
   enclosure: Enclosure(url: Uri.parse('https://cdn.test/$id.mp3')),
 );
+
+/// A repository whose reads wait for [release].
+class GatedStates extends FakeEpisodeStateRepository {
+  final gates = <Completer<void>>[];
+
+  @override
+  Future<EpisodeState> get(Uri feedUrl, String guid) async {
+    final gate = Completer<void>();
+    gates.add(gate);
+    await gate.future;
+    return super.get(feedUrl, guid);
+  }
+}
 
 void main() {
   late ControlledAudio audio;
@@ -207,4 +226,138 @@ void main() {
     expect(audio.errorCtl.hasListener, isFalse);
     expect(audio.disposed, isTrue);
   });
+
+  group('resume', () {
+    late FakeEpisodeStateRepository states;
+    late JustAudioEpisodePlayer resuming;
+
+    setUp(() {
+      states = FakeEpisodeStateRepository();
+      resuming = JustAudioEpisodePlayer(audio: audio, states: states);
+    });
+
+    test('starts at the saved position', () async {
+      states.seed(
+        podcast.feedUrl,
+        'A',
+        const EpisodeState(position: Duration(seconds: 90)),
+      );
+      final f = resuming.play(podcast, epA);
+      await pumpEventQueue();
+      expect(audio.initialPositions, [const Duration(seconds: 90)]);
+      expect(resuming.state.position, const Duration(seconds: 90));
+      audio.setUrlCompleters.single.complete(null);
+      await f;
+      expect(audio.playCalls, 1);
+    });
+
+    test('an untouched episode starts from the beginning', () async {
+      final f = resuming.play(podcast, epA);
+      await pumpEventQueue();
+      expect(audio.initialPositions.single ?? Duration.zero, Duration.zero);
+      audio.setUrlCompleters.single.complete(null);
+      await f;
+    });
+
+    test('a played episode starts from the beginning', () async {
+      states.seed(
+        podcast.feedUrl,
+        'A',
+        EpisodeState(
+          position: const Duration(seconds: 90),
+          played: true,
+          playedAt: DateTime.utc(2026),
+        ),
+      );
+      final f = resuming.play(podcast, epA);
+      await pumpEventQueue();
+      expect(audio.initialPositions.single ?? Duration.zero, Duration.zero);
+      expect(resuming.state.position, Duration.zero);
+      audio.setUrlCompleters.single.complete(null);
+      await f;
+    });
+
+    test('a failing state read starts from the beginning', () async {
+      final broken = _BrokenStates();
+      final p = JustAudioEpisodePlayer(audio: audio, states: broken);
+      final f = p.play(podcast, epA);
+      await pumpEventQueue();
+      expect(audio.initialPositions.single ?? Duration.zero, Duration.zero);
+      audio.setUrlCompleters.single.complete(null);
+      await f;
+      expect(p.state.error, isNull);
+    });
+
+    test('a load superseded while reading neither loads nor writes', () async {
+      final gated = GatedStates();
+      final p = JustAudioEpisodePlayer(audio: audio, states: gated);
+      final tracker = ListeningProgressTracker(p, gated);
+      addTearDown(tracker.dispose);
+      final a = p.play(podcast, epA);
+      await pumpEventQueue();
+      final b = p.play(podcast, epB);
+      await pumpEventQueue();
+
+      for (final gate in gated.gates) {
+        gate.complete();
+      }
+      await pumpEventQueue();
+      expect(audio.setUrlCalls, ['https://cdn.test/B.mp3']);
+      audio.setUrlCompleters.single.complete(null);
+      await Future.wait([a, b]);
+      expect(audio.playCalls, 1);
+      expect(gated.savePositionCalls, isEmpty);
+      expect(gated.markPlayedCalls, isEmpty);
+    });
+
+    test(
+      'a load superseded while loading starts nothing and writes nothing',
+      () async {
+        final tracked = JustAudioEpisodePlayer(audio: audio, states: states);
+        final tracker = ListeningProgressTracker(tracked, states);
+        addTearDown(tracker.dispose);
+        final a = tracked.play(podcast, epA);
+        await pumpEventQueue();
+        final b = tracked.play(podcast, epB);
+        await pumpEventQueue();
+
+        audio.setUrlCompleters[0].complete(null);
+        await a;
+        await pumpEventQueue();
+        expect(audio.playCalls, 0);
+        expect(states.savePositionCalls, isEmpty);
+        expect(states.markPlayedCalls, isEmpty);
+        audio.setUrlCompleters[1].complete(null);
+        await b;
+      },
+    );
+
+    test('seek updates the position and counts as a seek', () async {
+      final f = resuming.play(podcast, epA);
+      await pumpEventQueue();
+      audio.setUrlCompleters.single.complete(null);
+      await f;
+      final before = resuming.state.seekCount;
+      await resuming.seek(const Duration(seconds: 30));
+      expect(resuming.state.position, const Duration(seconds: 30));
+      expect(resuming.state.seekCount, before + 1);
+    });
+
+    test('a completed track is reported as completed', () async {
+      final f = resuming.play(podcast, epA);
+      await pumpEventQueue();
+      audio.setUrlCompleters.single.complete(null);
+      await f;
+      audio.stateCtl.add(PlayerState(true, ProcessingState.completed));
+      await pumpEventQueue();
+      expect(resuming.state.completed, isTrue);
+      expect(resuming.state.playing, isFalse);
+    });
+  });
+}
+
+class _BrokenStates extends FakeEpisodeStateRepository {
+  @override
+  Future<EpisodeState> get(Uri feedUrl, String guid) async =>
+      throw StateError('db down');
 }

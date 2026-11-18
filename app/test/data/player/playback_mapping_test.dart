@@ -32,6 +32,14 @@ void main() {
       );
       expect(s.playing, isFalse);
     });
+    test('only the completed processing state sets completed', () {
+      for (final p in ProcessingState.values) {
+        expect(
+          applyProcessing(base, playing: true, processing: p).completed,
+          p == ProcessingState.completed,
+        );
+      }
+    });
     test('completed is not playing', () {
       final s = applyProcessing(
         base,

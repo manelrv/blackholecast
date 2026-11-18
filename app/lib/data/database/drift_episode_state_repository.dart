@@ -31,6 +31,23 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   @override
+  Stream<Map<String, EpisodeState>> watchPodcast(Uri feedUrl) {
+    final key = _key(feedUrl);
+    final query = _db.select(_db.episodeStates)
+      ..where((s) => s.feedUrl.equals(key));
+    return query.watch().map(
+      (rows) => {
+        for (final row in rows)
+          row.guid: EpisodeState(
+            position: Duration(milliseconds: row.positionMs),
+            played: row.played,
+            playedAt: row.playedAt?.toUtc(),
+          ),
+      },
+    );
+  }
+
+  @override
   Future<void> savePosition(Uri feedUrl, String guid, Duration position) async {
     final ms = position.isNegative ? 0 : position.inMilliseconds;
     final now = _clock().toUtc();

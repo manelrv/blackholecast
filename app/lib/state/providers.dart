@@ -8,6 +8,7 @@ import '../data/database/app_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/player/just_audio_episode_player.dart';
+import '../data/player/listening_progress_tracker.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/podcast.dart';
@@ -48,13 +49,35 @@ final subscriptionsProvider = StreamProvider<List<Podcast>>(
 
 /// Foreground audio player, disposed with the container.
 final episodePlayerProvider = Provider<EpisodePlayer>((ref) {
-  final player = JustAudioEpisodePlayer();
+  final player = JustAudioEpisodePlayer(
+    states: ref.watch(episodeStateRepositoryProvider),
+  );
   ref.onDispose(player.dispose);
   return player;
 });
 
+/// Saves the listening position of whatever [episodePlayerProvider] plays,
+/// for as long as the container lives. Watched by the providers that start or
+/// show playback, so it exists whenever playback does.
+final listeningProgressProvider = Provider<ListeningProgressTracker>((ref) {
+  final tracker = ListeningProgressTracker(
+    ref.watch(episodePlayerProvider),
+    ref.watch(episodeStateRepositoryProvider),
+  );
+  ref.onDispose(tracker.dispose);
+  return tracker;
+});
+
+/// Listening state of the episodes of one podcast, by GUID.
+final episodeStatesProvider =
+    StreamProvider.family<Map<String, EpisodeState>, Uri>(
+      (ref, feedUrl) =>
+          ref.watch(episodeStateRepositoryProvider).watchPodcast(feedUrl),
+    );
+
 /// The current playback state, [PlaybackState.idle] before anything plays.
 final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
+  ref.watch(listeningProgressProvider);
   final player = ref.watch(episodePlayerProvider);
   yield player.state;
   yield* player.states;
@@ -62,6 +85,7 @@ final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
 
 /// Called when the user taps an episode of [podcast]: starts playing it.
 final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
+  ref.watch(listeningProgressProvider);
   final player = ref.watch(episodePlayerProvider);
   return (podcast, episode) => player.play(podcast, episode);
 });

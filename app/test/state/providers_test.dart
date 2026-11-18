@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../support/fake_episode_player.dart';
+import '../support/fake_episode_state_repository.dart';
 
 void main() {
   test(
@@ -67,7 +68,12 @@ void main() {
   test('episode tap hook plays the episode on the player', () async {
     final player = FakeEpisodePlayer();
     final container = ProviderContainer(
-      overrides: [episodePlayerProvider.overrideWithValue(player)],
+      overrides: [
+        episodePlayerProvider.overrideWithValue(player),
+        episodeStateRepositoryProvider.overrideWithValue(
+          FakeEpisodeStateRepository(),
+        ),
+      ],
     );
     addTearDown(container.dispose);
     final podcast = Podcast(
@@ -88,7 +94,12 @@ void main() {
   test('playback state provider starts idle and follows the player', () async {
     final player = FakeEpisodePlayer();
     final container = ProviderContainer(
-      overrides: [episodePlayerProvider.overrideWithValue(player)],
+      overrides: [
+        episodePlayerProvider.overrideWithValue(player),
+        episodeStateRepositoryProvider.overrideWithValue(
+          FakeEpisodeStateRepository(),
+        ),
+      ],
     );
     addTearDown(container.dispose);
     final sub = container.listen(playbackStateProvider, (_, _) {});
@@ -98,5 +109,51 @@ void main() {
     player.emit(PlaybackState.idle.copyWith(playing: true));
     await pumpEventQueue();
     expect(sub.read().value!.playing, isTrue);
+  });
+
+  test('using playback saves the listening position, until disposed', () async {
+    final player = FakeEpisodePlayer();
+    final states = FakeEpisodeStateRepository();
+    final container = ProviderContainer(
+      overrides: [
+        episodePlayerProvider.overrideWithValue(player),
+        episodeStateRepositoryProvider.overrideWithValue(states),
+      ],
+    );
+    final feed = Uri.parse('https://a.example.com/f');
+    final podcast = Podcast(feedUrl: feed, title: 'T');
+    final episode = Episode(
+      guid: 'g',
+      title: 'E',
+      enclosure: Enclosure(url: Uri.parse('https://a.example.com/e.mp3')),
+    );
+    container.listen(playbackStateProvider, (_, _) {});
+    container.read(episodeTapProvider)(podcast, episode);
+    await pumpEventQueue();
+    await player.seek(const Duration(seconds: 30));
+    await pumpEventQueue();
+    expect(states.savePositionCalls, [
+      (feed, 'g', const Duration(seconds: 30)),
+    ]);
+
+    container.dispose();
+    await player.seek(const Duration(seconds: 60));
+    await pumpEventQueue();
+    expect(states.savePositionCalls, hasLength(1));
+  });
+
+  test('episode states provider follows the repository', () async {
+    final states = FakeEpisodeStateRepository();
+    final container = ProviderContainer(
+      overrides: [episodeStateRepositoryProvider.overrideWithValue(states)],
+    );
+    addTearDown(container.dispose);
+    final feed = Uri.parse('https://a.example.com/f');
+    final sub = container.listen(episodeStatesProvider(feed), (_, _) {});
+    await pumpEventQueue();
+    expect(sub.read().value, isEmpty);
+    await states.markPlayed(feed, 'g');
+    await pumpEventQueue();
+    expect(sub.read().value!['g']!.played, isTrue);
   });
 }

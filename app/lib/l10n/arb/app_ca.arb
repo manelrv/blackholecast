@@ -34,5 +34,9 @@
   "playerLoading": "Carregant",
   "playerNowPlaying": "Es reprodueix ara",
   "playerOpen": "Obre el reproductor",
-  "playerError": "No s'ha pogut reproduir aquest episodi. Comprova la connexió i torna-ho a provar."
+  "playerError": "No s'ha pogut reproduir aquest episodi. Comprova la connexió i torna-ho a provar.",
+  "episodePlayed": "Reproduït",
+  "episodeProgress": "Progrés d'escolta",
+  "episodeRemaining": "{minutes, plural, =1{Queda 1 min} other{Queden {minutes} min}}",
+  "episodeListened": "Escoltat {time}"
 }

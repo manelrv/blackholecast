@@ -16,6 +16,8 @@ class PlaybackState {
     this.position = Duration.zero,
     this.duration,
     this.error,
+    this.completed = false,
+    this.seekCount = 0,
   });
 
   /// Nothing loaded.
@@ -35,6 +37,13 @@ class PlaybackState {
   /// Set when loading or playing failed; null otherwise.
   final Object? error;
 
+  /// True once the episode played to its end; reset by the next [play].
+  final bool completed;
+
+  /// How many times the user sought in the loaded episode; lets observers tell
+  /// a jump from normal progress.
+  final int seekCount;
+
   PlaybackState copyWith({
     Podcast? podcast,
     Episode? episode,
@@ -43,6 +52,8 @@ class PlaybackState {
     Duration? position,
     Duration? duration,
     Object? error,
+    bool? completed,
+    int? seekCount,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -52,6 +63,8 @@ class PlaybackState {
     position: position ?? this.position,
     duration: duration ?? this.duration,
     error: clearError ? null : (error ?? this.error),
+    completed: completed ?? this.completed,
+    seekCount: seekCount ?? this.seekCount,
   );
 }
 

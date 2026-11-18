@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_order.dart';
+import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -21,6 +22,8 @@ class PodcastScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final episodes = sortEpisodes(podcast.episodes, podcast.type);
     final onEpisodeTap = ref.watch(episodeTapProvider);
+    final states =
+        ref.watch(episodeStatesProvider(podcast.feedUrl)).value ?? const {};
     return Scaffold(
       bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(
@@ -70,7 +73,10 @@ class PodcastScreen extends ConsumerWidget {
             ListTile(
               key: ValueKey(episode.guid),
               title: Text(episode.title),
-              subtitle: _EpisodeDetails(episode: episode),
+              subtitle: _EpisodeDetails(
+                episode: episode,
+                state: states[episode.guid] ?? const EpisodeState(),
+              ),
               onTap: () => onEpisodeTap(podcast, episode),
             ),
         ],
@@ -80,9 +86,10 @@ class PodcastScreen extends ConsumerWidget {
 }
 
 class _EpisodeDetails extends StatelessWidget {
-  const _EpisodeDetails({required this.episode});
+  const _EpisodeDetails({required this.episode, required this.state});
 
   final Episode episode;
+  final EpisodeState state;
 
   @override
   Widget build(BuildContext context) {
@@ -101,8 +108,47 @@ class _EpisodeDetails extends StatelessWidget {
             if (duration != null) Text(formatDuration(duration)),
           ],
         ),
+        ..._progress(context, l10n),
       ],
     );
+  }
+
+  /// The played marker, or the progress of an episode that was started.
+  List<Widget> _progress(BuildContext context, AppLocalizations l10n) {
+    if (state.played) {
+      return [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Icon(
+            Icons.check_circle,
+            size: 18,
+            semanticLabel: l10n.episodePlayed,
+          ),
+        ),
+      ];
+    }
+    final position = state.position;
+    if (position <= Duration.zero) return const [];
+    final duration = episode.duration;
+    if (duration == null || duration <= Duration.zero) {
+      return [Text(l10n.episodeListened(formatDuration(position)))];
+    }
+    final fraction = (position.inMilliseconds / duration.inMilliseconds).clamp(
+      0.0,
+      1.0,
+    );
+    final left = duration - position;
+    final minutes = left <= Duration.zero ? 1 : (left.inSeconds / 60).ceil();
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: LinearProgressIndicator(
+          value: fraction,
+          semanticsLabel: l10n.episodeProgress,
+        ),
+      ),
+      Text(l10n.episodeRemaining(minutes)),
+    ];
   }
 
   static String? _label(AppLocalizations l10n, Episode episode) {

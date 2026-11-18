@@ -169,5 +169,32 @@
   "playerError": "Could not play this episode. Check your connection and try again.",
   "@playerError": {
     "description": "Error shown when an episode fails to load or play."
+  },
+  "episodePlayed": "Played",
+  "@episodePlayed": {
+    "description": "Accessibility label of the marker on an episode that was played to the end."
+  },
+  "episodeProgress": "Listening progress",
+  "@episodeProgress": {
+    "description": "Accessibility label of the progress bar of an episode that was started but not finished."
+  },
+  "episodeRemaining": "{minutes, plural, =1{1 min left} other{{minutes} min left}}",
+  "@episodeRemaining": {
+    "description": "Time left in an episode that was started, in whole minutes rounded up (at least 1).",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "episodeListened": "Listened {time}",
+  "@episodeListened": {
+    "description": "Listened time of a started episode whose length is unknown. time is already formatted (e.g. 1:15).",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
   }
 }

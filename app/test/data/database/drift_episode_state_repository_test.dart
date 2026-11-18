@@ -122,4 +122,30 @@ void main() {
     );
     expect(await rows(), hasLength(1));
   });
+
+  test(
+    'watchPodcast emits the states of one feed and follows writes',
+    () async {
+      final other = Uri.parse('https://b.example.com/feed');
+      await repository.savePosition(other, 'x', const Duration(seconds: 1));
+      final emissions = <Map<String, EpisodeState>>[];
+      final sub = repository
+          .watchPodcast(Uri.parse('https://A.example.com/feed'))
+          .listen(emissions.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      expect(emissions.last, isEmpty);
+
+      await repository.savePosition(feed, 'g1', const Duration(seconds: 5));
+      await pumpEventQueue();
+      expect(emissions.last.keys, ['g1']);
+      expect(emissions.last['g1']!.position, const Duration(seconds: 5));
+
+      await repository.markPlayed(feed, 'g1');
+      await repository.savePosition(other, 'x', const Duration(seconds: 9));
+      await pumpEventQueue();
+      expect(emissions.last['g1']!.played, isTrue);
+      expect(emissions.last.keys, ['g1']);
+    },
+  );
 }

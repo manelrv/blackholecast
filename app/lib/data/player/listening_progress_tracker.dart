@@ -1,0 +1,107 @@
+import 'dart:async';
+
+import '../../domain/episode_player.dart';
+import '../../domain/episode_state_repository.dart';
+
+/// How far playback must advance before the position is saved again.
+const saveInterval = Duration(seconds: 5);
+
+/// Persists listening progress by watching an [EpisodePlayer].
+///
+/// Saves the position at most every [saveInterval] of playback (driven by the
+/// reported position, not a timer), on pause, on seek, and for the previous
+/// episode when another one starts. An episode that plays to its end is marked
+/// played, and nothing is saved for it afterwards until it is played again.
+/// An episode that is still loading is never saved: its position is not
+/// known yet, and saving would overwrite the stored one.
+class ListeningProgressTracker {
+  ListeningProgressTracker(EpisodePlayer player, this._states) {
+    _previous = player.state;
+    _start(player.state);
+    _sub = player.states.listen(_onState);
+  }
+
+  final EpisodeStateRepository _states;
+  late final StreamSubscription<PlaybackState> _sub;
+  var _disposed = false;
+
+  /// Keeps writes in order; failures are dropped so playback is unaffected.
+  Future<void> _writes = Future.value();
+
+  late PlaybackState _previous;
+  Uri? _feed;
+  String? _guid;
+
+  /// The last position that was saved or seen at the start.
+  var _anchor = Duration.zero;
+  var _playable = false;
+  var _finished = false;
+
+  void _write(Future<void> Function() write) {
+    _writes = _writes.then((_) => write()).catchError((Object _) {});
+  }
+
+  void _start(PlaybackState s) {
+    _feed = s.podcast?.feedUrl;
+    _guid = s.episode?.guid;
+    _anchor = s.position;
+    _playable = s.episode != null && !s.loading;
+    _finished = false;
+  }
+
+  void _save(Duration position) {
+    final feed = _feed;
+    final guid = _guid;
+    if (feed == null || guid == null) return;
+    _anchor = position;
+    _write(() => _states.savePosition(feed, guid, position));
+  }
+
+  void _onState(PlaybackState s) {
+    if (_disposed) return;
+    final previous = _previous;
+    _previous = s;
+
+    final sameEpisode =
+        s.episode != null &&
+        s.podcast?.feedUrl == _feed &&
+        s.episode?.guid == _guid;
+    if (!sameEpisode) {
+      // Switching: keep the last position of the episode left behind.
+      if (_playable && !_finished) _save(previous.position);
+      _start(s);
+      return;
+    }
+
+    if (_finished) {
+      // A new play of the same episode starts with completed cleared.
+      if (!s.completed) _start(s);
+      return;
+    }
+    if (s.completed) {
+      _finished = true;
+      final feed = _feed!;
+      final guid = _guid!;
+      _write(() => _states.markPlayed(feed, guid));
+      return;
+    }
+    if (s.loading) {
+      // The start position is reported while loading: not a jump.
+      _anchor = s.position;
+      return;
+    }
+    _playable = true;
+
+    final moved = (s.position - _anchor).abs() >= saveInterval;
+    final paused = previous.playing && !s.playing;
+    final sought = s.seekCount != previous.seekCount;
+    if (sought || (paused && s.position != _anchor) || (s.playing && moved)) {
+      _save(s.position);
+    }
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    await _sub.cancel();
+  }
+}

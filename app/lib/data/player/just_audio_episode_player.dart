@@ -3,12 +3,16 @@ import 'dart:async';
 import 'package:just_audio/just_audio.dart';
 
 import '../../domain/episode_player.dart';
+import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast.dart';
 import 'playback_mapping.dart';
 
 /// [EpisodePlayer] over just_audio. Foreground playback only.
+///
+/// With [states], an episode starts where it was left (from zero when it was
+/// played). Saving progress is not done here: see `ListeningProgressTracker`.
 class JustAudioEpisodePlayer implements EpisodePlayer {
-  JustAudioEpisodePlayer({AudioPlayer? audio})
+  JustAudioEpisodePlayer({AudioPlayer? audio, this._states})
     : _audio = audio ?? AudioPlayer() {
     _subs = [
       _audio.playerStateStream.listen(
@@ -40,6 +44,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   final AudioPlayer _audio;
+  final EpisodeStateRepository? _states;
   late final List<StreamSubscription<Object?>> _subs;
   final _changes = StreamController<PlaybackState>.broadcast();
   PlaybackState _state = PlaybackState.idle;
@@ -87,12 +92,31 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       ),
     );
     try {
-      await _audio.setUrl(episode.enclosure.url.toString());
+      final start = await _startPosition(podcast, episode);
+      if (generation != _generation) return;
+      if (start > Duration.zero) _update((s) => s.copyWith(position: start));
+      await _audio.setUrl(
+        episode.enclosure.url.toString(),
+        initialPosition: start > Duration.zero ? start : null,
+      );
       if (generation != _generation) return;
       _startPlayback();
     } catch (e, st) {
       if (generation != _generation) return;
       _fail(e, st);
+    }
+  }
+
+  /// Where to start: the saved position, zero for a played episode or when
+  /// the state cannot be read.
+  Future<Duration> _startPosition(Podcast podcast, Episode episode) async {
+    final states = _states;
+    if (states == null) return Duration.zero;
+    try {
+      final saved = await states.get(podcast.feedUrl, episode.guid);
+      return saved.played ? Duration.zero : saved.position;
+    } catch (_) {
+      return Duration.zero;
     }
   }
 
@@ -123,7 +147,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   @override
-  Future<void> seek(Duration position) => _guard(() => _audio.seek(position));
+  Future<void> seek(Duration position) => _guard(() async {
+    await _audio.seek(position);
+    _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
+  });
 
   @override
   Future<void> dispose() async {

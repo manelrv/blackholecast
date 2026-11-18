@@ -14,6 +14,7 @@ PlaybackState applyProcessing(
   final completed = processing == ProcessingState.completed;
   return state.copyWith(
     playing: playing && !completed,
+    completed: completed,
     loading:
         processing == ProcessingState.loading ||
         processing == ProcessingState.buffering,

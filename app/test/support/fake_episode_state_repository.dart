@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
 
@@ -14,10 +16,35 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   final _states = <(Uri, String), EpisodeState>{};
   final savePositionCalls = <(Uri, String, Duration)>[];
   final markPlayedCalls = <(Uri, String)>[];
+  final _changes = StreamController<void>.broadcast();
 
   /// Sets the state of an episode without recording a call.
-  void seed(Uri feedUrl, String guid, EpisodeState state) =>
-      _states[(normalizeFeedUrl(feedUrl), guid)] = state;
+  void seed(Uri feedUrl, String guid, EpisodeState state) {
+    _states[(normalizeFeedUrl(feedUrl), guid)] = state;
+    _changes.add(null);
+  }
+
+  Map<String, EpisodeState> _forFeed(Uri feedUrl) {
+    final key = normalizeFeedUrl(feedUrl);
+    return {
+      for (final e in _states.entries)
+        if (e.key.$1 == key) e.key.$2: e.value,
+    };
+  }
+
+  @override
+  Stream<Map<String, EpisodeState>> watchPodcast(Uri feedUrl) {
+    late final StreamController<Map<String, EpisodeState>> controller;
+    StreamSubscription<void>? sub;
+    controller = StreamController<Map<String, EpisodeState>>(
+      onListen: () {
+        controller.add(_forFeed(feedUrl));
+        sub = _changes.stream.listen((_) => controller.add(_forFeed(feedUrl)));
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return controller.stream;
+  }
 
   @override
   Future<EpisodeState> get(Uri feedUrl, String guid) async =>
@@ -33,6 +60,7 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
       played: old.played,
       playedAt: old.playedAt,
     );
+    _changes.add(null);
   }
 
   @override
@@ -42,5 +70,6 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
       played: true,
       playedAt: DateTime.now().toUtc(),
     );
+    _changes.add(null);
   }
 }

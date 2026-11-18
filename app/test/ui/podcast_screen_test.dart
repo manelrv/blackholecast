@@ -1,3 +1,4 @@
+import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_episode_state_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
 
@@ -15,12 +17,14 @@ Future<void> openPodcast(
   Podcast podcast, {
   String locale = 'en',
   void Function(Podcast, Episode)? onTap,
+  FakeEpisodeStateRepository? states,
 }) async {
   await pumpApp(
     tester,
     FakePodcastRepository([podcast]),
     locale: locale,
     onEpisodeTap: onTap,
+    episodeStates: states,
   );
   await tester.tap(find.widgetWithText(ListTile, podcast.title));
   await tester.pumpAndSettle();
@@ -177,5 +181,117 @@ void main() {
     );
     expect(find.text(l10n.homeEmptyLibrary), findsOneWidget);
     expect(find.text('Alpha'), findsNothing);
+  });
+
+  group('listening state markers', () {
+    final podcast = podcastOf(
+      'Alpha',
+      episodes: [
+        episodeOf('done', duration: const Duration(minutes: 30)),
+        episodeOf('half', duration: const Duration(minutes: 30)),
+        episodeOf('fresh', duration: const Duration(minutes: 30)),
+        episodeOf('nolen'),
+      ],
+    );
+
+    final playedIcon = find.byWidgetPredicate(
+      (w) => w is Icon && w.semanticLabel == l10n.episodePlayed,
+    );
+
+    Finder inTile(String title, Finder matching) => find.descendant(
+      of: find.widgetWithText(ListTile, title),
+      matching: matching,
+    );
+
+    testWidgets('played, in progress and untouched episodes', (tester) async {
+      final states = FakeEpisodeStateRepository()
+        ..seed(
+          podcast.feedUrl,
+          'done',
+          EpisodeState(played: true, playedAt: DateTime.utc(2026)),
+        )
+        ..seed(
+          podcast.feedUrl,
+          'half',
+          const EpisodeState(position: Duration(minutes: 10)),
+        )
+        ..seed(
+          podcast.feedUrl,
+          'nolen',
+          const EpisodeState(position: Duration(seconds: 75)),
+        );
+      await openPodcast(tester, podcast, states: states);
+
+      expect(inTile('done', playedIcon), findsOneWidget);
+      expect(
+        inTile('done', find.byType(LinearProgressIndicator)),
+        findsNothing,
+      );
+
+      final bar = tester.widget<LinearProgressIndicator>(
+        inTile('half', find.byType(LinearProgressIndicator)),
+      );
+      expect(bar.value, closeTo(1 / 3, 0.001));
+      expect(
+        inTile('half', find.text(l10n.episodeRemaining(20))),
+        findsOneWidget,
+      );
+      expect(inTile('half', playedIcon), findsNothing);
+
+      expect(
+        inTile('fresh', find.byType(LinearProgressIndicator)),
+        findsNothing,
+      );
+      expect(inTile('fresh', find.byIcon(Icons.check_circle)), findsNothing);
+      expect(inTile('fresh', find.textContaining('left')), findsNothing);
+
+      // Unknown duration: no bar, the listened time instead.
+      expect(
+        inTile('nolen', find.byType(LinearProgressIndicator)),
+        findsNothing,
+      );
+      expect(
+        inTile('nolen', find.text(l10n.episodeListened('1:15'))),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('markers follow writes while the screen is open', (
+      tester,
+    ) async {
+      final states = FakeEpisodeStateRepository();
+      await openPodcast(tester, podcast, states: states);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      await states.savePosition(
+        podcast.feedUrl,
+        'fresh',
+        const Duration(minutes: 15),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        inTile('fresh', find.text(l10n.episodeRemaining(15))),
+        findsOneWidget,
+      );
+
+      await states.markPlayed(podcast.feedUrl, 'fresh');
+      await tester.pumpAndSettle();
+      expect(inTile('fresh', playedIcon), findsOneWidget);
+      expect(
+        inTile('fresh', find.byType(LinearProgressIndicator)),
+        findsNothing,
+      );
+    });
+
+    testWidgets('remaining time is localized and pluralized', (tester) async {
+      for (final code in ['es', 'ca']) {
+        final loc = lookupAppLocalizations(Locale(code));
+        expect(loc.episodeRemaining(1), isNot(loc.episodeRemaining(2)));
+        expect(loc.episodeRemaining(2), contains('2'));
+        expect(loc.episodePlayed, isNot(l10n.episodePlayed));
+      }
+      expect(l10n.episodeRemaining(1), '1 min left');
+      expect(l10n.episodeRemaining(20), '20 min left');
+    });
   });
 }
