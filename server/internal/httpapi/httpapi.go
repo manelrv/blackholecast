@@ -4,13 +4,26 @@ package httpapi
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
+	"time"
 )
 
 // NewHandler returns the root HTTP handler with every API route registered.
-func NewHandler() http.Handler {
+func NewHandler(opts ...Option) http.Handler {
+	cfg := config{
+		logger:     slog.Default(),
+		now:        time.Now,
+		cacheSize:  defaultCacheSize,
+		rateLimit:  defaultRateLimit,
+		rateWindow: defaultRateWindow,
+	}
+	for _, o := range opts {
+		o(&cfg)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth)
+	mux.HandleFunc("GET /v1/search/podcasts", newSearchHandler(cfg).serve)
 	return mux
 }
 

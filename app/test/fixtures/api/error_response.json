@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "invalid_request",
+    "message": "q must be between 1 and 200 characters"
+  }
+}
