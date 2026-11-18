@@ -21,6 +21,7 @@ Every feature here is described in our own words and built from public specifica
 | D7 | UI languages for the MVP: English, Spanish, Catalan. More languages from the community through Weblate. No hard-coded UI strings; ARB files with ICU plurals from day one. | Decided |
 | D8 | Minimum OS versions: iOS 16, Android 8.0 (API 26). App identifier `com.blackholecast.app` on both stores. | Decided — see `architecture.md` |
 | D9 | Up Next queue (S9). The queue holds the episodes that play after the current one; an episode is in it at most once. Tapping another episode does not re-queue the interrupted one. When the current episode ends, the first queued episode plays (Settings switch, default on); with the queue empty, playback stops. Headset, car and AirPods next/previous either skip seconds (default) or change episode (Settings option). **Planned for a later slice** (not built yet): "When the queue runs out, continue with the podcast" advances in publication order (oldest to newest) to the next unplayed episode after the one that finished, stops after the newest episode, and counts an in-progress episode as unplayed. | Decided — see `architecture.md` |
+| D10 | Third-party dependencies. The core (RSS feeds fetched directly from each podcast's host, library, playback, queue, local data) never depends on a third-party service: it keeps working if Apple, Podcast Index or our own server disappear, and podcasts can always be added by feed URL (and OPML, S3). Only discovery (search, S1) uses third parties, behind a replaceable interface: Podcast Index through our server, Apple iTunes Search as fallback. Each podcast depends on the host its creator chose (e.g. ivoox); that is a dependency of the content, not of the app. **Future option**: build our own search index from Podcast Index's public data dumps on our server, removing the runtime dependency on their API and on Apple. | Decided — see `architecture.md` |
 
 ## MVP scope (v1.0, iOS + Android)
 
@@ -58,6 +59,8 @@ Each `S#` is a requirement the MVP must meet.
 
 ### Privacy
 - **S21** No ads, no third-party trackers, no analytics SDKs in the client.
+
+Note for the future privacy policy: podcast hosts may measure downloads on their own servers. For example, ivoox redirects episode audio through Triton Digital (audience measurement and ad insertion). Those services receive what any download reveals (the device IP address and our User-Agent), nothing else: the app adds no identifiers. This is the host's choice, outside the app; proxying audio through our server would hide the listener's IP but cost bandwidth and break the creator's download statistics, so we do not do it.
 
 ## After the MVP
 
