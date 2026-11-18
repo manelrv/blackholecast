@@ -38,6 +38,12 @@ flutter test
 flutter run            # pick an iOS simulator or Android device/emulator
 ```
 
+End-to-end smoke test on a simulator or device (needs network: subscribes to a real feed and plays an episode):
+
+```sh
+flutter test integration_test -d <device-id>   # list ids with: flutter devices
+```
+
 Build checks without a device:
 
 ```sh
