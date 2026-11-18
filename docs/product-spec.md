@@ -19,6 +19,7 @@ Every feature here is described in our own words and built from public specifica
 | D5 | Client framework: Flutter. Apple Watch / Wear OS companions, when they come, are native apps. | Decided — see `architecture.md` |
 | D6 | Server in Go. Own sync protocol whose data model follows gpodder (subscription changes + episode actions), so a gpodder-compatible layer can be added later. Hosting provider still open. | Decided — see `architecture.md` |
 | D7 | UI languages for the MVP: English, Spanish, Catalan. More languages from the community through Weblate. No hard-coded UI strings; ARB files with ICU plurals from day one. | Decided |
+| D8 | Minimum OS versions: iOS 16, Android 8.0 (API 26). App identifier `com.blackholecast.app` on both stores. | Decided — see `architecture.md` |
 
 ## MVP scope (v1.0, iOS + Android)
 

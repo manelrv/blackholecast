@@ -85,17 +85,39 @@ Decided: **Go**, for the self-hosting story (one static binary, small memory foo
 
 Worth a spike before building auth and admin by hand: **PocketBase** (a Go single binary with email OTP auth, database, REST API and admin UI, extensible in Go). Keep it only if its data model does not constrain the sync protocol.
 
-## Repository layout (proposal)
+## Platform targets
+
+Minimum OS versions (decided): **iOS 16** and **Android 8.0 (API 26)**.
+
+- iOS: `IPHONEOS_DEPLOYMENT_TARGET = 16.0` in `app/ios/Runner.xcodeproj`. If a plugin ever brings back a CocoaPods `Podfile`, set `platform :ios, '16.0'` there too.
+- Android: `minSdk = 26` in `app/android/app/build.gradle.kts`.
+- App identifier (iOS bundle id and Android `applicationId`): **`com.blackholecast.app`**. It cannot change once the app is published in a store.
+
+## Repository layout
 
 ```
 blackholecast/
-  app/        Flutter client
-  server/     sync server
+  app/        Flutter client (ios, android); code layout in app/lib/README.md
+  server/     Go sync server; API contract in server/api/openapi.yaml
   docs/       specs, architecture, research, decisions
 ```
+
+Client layers (`app/lib/`), dependencies pointing inwards (`ui → state → domain ← data`):
+
+| Folder | Holds |
+|--------|-------|
+| `app/` | Root widget, theme, routing, dependency wiring |
+| `ui/` | Screens and widgets, by feature |
+| `state/` | Controllers / providers between UI and domain |
+| `domain/` | Entities, repository interfaces, pure logic |
+| `data/feed`, `data/player`, `data/downloads`, `data/database`, `data/sync` | The client modules in the overview diagram |
+| `l10n/` | ARB files (en, es, ca) and generated localizations |
+
+The client uses the `material_ui` / `cupertino_ui` packages (Flutter's Material and Cupertino libraries, published outside the SDK since Flutter 3.47).
+
+Server layout: `cmd/blackholecast-server` (entry point), `internal/httpapi` (HTTP handlers), `api/openapi.yaml` (contract). Go module path is `blackholecast/server` for now; switch to the public import path when the repository is published.
 
 ## Open questions
 
 - Hosting provider for the official service.
 - PocketBase spike: adopt as the server base or build auth/admin directly in Go.
-- Minimum OS versions (proposal: iOS 16+, Android 8+).
