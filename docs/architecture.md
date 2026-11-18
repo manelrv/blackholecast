@@ -121,6 +121,17 @@ Decided: **Go**, for the self-hosting story (one static binary, small memory foo
 
 Worth a spike before building auth and admin by hand: **PocketBase** (a Go single binary with email OTP auth, database, REST API and admin UI, extensible in Go). Keep it only if its data model does not constrain the sync protocol.
 
+### Podcast search
+
+Product spec S1 (find podcasts by name) is served by `GET /v1/search/podcasts?q=&limit=` (contract in `server/api/openapi.yaml`).
+
+- **Server proxy.** The Go server calls Podcast Index `search/byterm`, signing each request with `X-Auth-Key`, `X-Auth-Date` and `Authorization = sha1(key + secret + date)` (hex). The key and secret come from `PODCASTINDEX_API_KEY` / `PODCASTINDEX_API_SECRET`, never ship in the app and are never logged or returned. Without them the endpoint answers `503 search_unavailable` and the rest of the server runs. Results are mapped to our schema, entries without an http(s) feed URL are dropped and results are de-duplicated by feed URL. Upstream failure or a 10 s timeout answers `502 search_upstream_failed`.
+- **Cache.** In memory, keyed by normalized query (trimmed, lower case, collapsed whitespace) and limit; 5 minute TTL, at most 500 entries (oldest evicted). Errors are not cached. It is lost on restart and not shared between instances; that is enough to save Podcast Index quota.
+- **Rate limit.** Fixed window of 30 requests per minute per client IP (`429 rate_limited` with `Retry-After`), in memory with a bounded table. The IP is the TCP peer address; behind a reverse proxy it must be handled there (or trusted forwarding added deliberately), otherwise all clients share one budget.
+- **Privacy (S21).** Search text is never logged, stored or put in error messages; the app does not store queries either.
+- **Models.** Dart models for the API are generated from the OpenAPI file with swagger_parser + json_serializable (models only; the app keeps using `package:http` by hand for calls), committed, and checked in CI.
+- **iTunes fallback.** The app falls back to the Apple iTunes Search API (no key) when our server is not configured, errors, times out or is unreachable. That is app work (PR B); the server does not call iTunes.
+
 ## Platform targets
 
 Minimum OS versions (decided): **iOS 16** and **Android 8.0 (API 26)**.

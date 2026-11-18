@@ -72,13 +72,36 @@ curl http://localhost:8080/health            # {"status":"ok"}
 
 Listen address: `-addr` flag or `BLACKHOLECAST_ADDR` environment variable (default `:8080`).
 
-API changes start in `server/api/openapi.yaml`.
+### Podcast search (`GET /v1/search/podcasts`)
+
+The server proxies the [Podcast Index](https://api.podcastindex.org/) so its credentials never ship in the app. Set both environment variables to enable it; without them the endpoint answers `503 search_unavailable` and everything else keeps working:
+
+```sh
+export PODCASTINDEX_API_KEY=...        # your own key, from podcastindex.org
+export PODCASTINDEX_API_SECRET=...
+# or: source a git-ignored file of your own that exports them
+go run ./cmd/blackholecast-server
+curl 'http://localhost:8080/v1/search/podcasts?q=batman&limit=5'
+```
+
+Never commit credentials. Queries are not logged. Answers are cached for 5 minutes and each client IP is limited to 30 search requests per minute (`429`).
+
+### API contract and generated Dart models
+
+API changes start in `server/api/openapi.yaml`. The Dart models are generated from it (models only, no HTTP clients) into `app/lib/data/api/generated/` and committed. After changing the contract, run from `app/`:
+
+```sh
+dart run swagger_parser                                  # reads ../server/api/openapi.yaml (config: swagger_parser.yaml)
+dart run build_runner build --delete-conflicting-outputs # json_serializable parts
+```
+
+CI runs both and fails if the generated files differ from what is committed.
 
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
 
-- App: `flutter pub get`, generated code up to date (`build_runner`), `dart format` check, `flutter analyze`, `flutter test`.
+- App: `flutter pub get`, generated code up to date (`swagger_parser` API models, `build_runner`), `dart format` check, `flutter analyze`, `flutter test`.
 - Server: `gofmt` check, `go vet`, `go test`.
 
 Integration tests and iOS/Android builds need a simulator or device and are run locally (see above). Actions are pinned by commit SHA.

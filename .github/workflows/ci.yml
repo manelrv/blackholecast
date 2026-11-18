@@ -31,6 +31,8 @@ jobs:
         run: flutter pub get
       - name: Generated code is up to date
         run: |
+          # API models from server/api/openapi.yaml, then json_serializable and drift.
+          dart run swagger_parser
           dart run build_runner build --delete-conflicting-outputs
           # Fails on modified or new (untracked) generated files.
           changes="$(git status --porcelain -- lib)"

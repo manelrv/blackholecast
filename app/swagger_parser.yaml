@@ -1,0 +1,9 @@
+# Generates the Dart API models from the server contract (models only, no clients).
+# Run: dart run swagger_parser && dart run build_runner build --delete-conflicting-outputs
+schema_path: ../server/api/openapi.yaml
+output_directory: lib/data/api/generated
+generation:
+  serializer: json_serializable
+  # No operations => no Retrofit/Dio/http clients; named schemas are still emitted.
+  operation_filters:
+    include_paths: []

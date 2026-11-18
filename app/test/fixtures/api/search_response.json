@@ -1,0 +1,22 @@
+{
+  "results": [
+    {
+      "feedUrl": "https://feeds.example.com/batman-university",
+      "title": "Batman University",
+      "author": "Tony Sindelar",
+      "imageUrl": "https://www.example.com/logo.jpg",
+      "description": "A seasonal podcast about you know who.",
+      "episodeCount": 19,
+      "language": "en-us"
+    },
+    {
+      "feedUrl": "http://feeds.example.com/bare",
+      "title": "Bare",
+      "author": null,
+      "imageUrl": null,
+      "description": null,
+      "episodeCount": null,
+      "language": null
+    }
+  ]
+}
