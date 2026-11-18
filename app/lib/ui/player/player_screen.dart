@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,7 @@ import '../../domain/sleep_timer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
+import '../queue/queue_screen.dart';
 import '../widgets/cover_image.dart';
 import 'mini_player.dart' show PlayPauseButton;
 import 'sleep_timer_sheet.dart';
@@ -35,13 +38,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final sleep =
         ref.watch(sleepTimerStateProvider).value ??
         ref.read(sleepTimerProvider).state;
+    final hasNext = ref.watch(queueProvider).value?.isNotEmpty ?? false;
     final episode = state.episode;
     final duration = state.duration;
     final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
     final shownMs = (_dragging ?? state.position.inMilliseconds.toDouble())
         .clamp(0.0, totalMs);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.playerNowPlaying)),
+      appBar: AppBar(
+        title: Text(l10n.playerNowPlaying),
+        actions: [
+          IconButton(
+            tooltip: l10n.queueOpen,
+            icon: const Icon(Icons.queue_music),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const QueueScreen()),
+            ),
+          ),
+        ],
+      ),
       body: episode == null
           ? const SizedBox.shrink()
           : Padding(
@@ -123,6 +138,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             duration,
                           ),
                         ),
+                      ),
+                      IconButton(
+                        iconSize: 36,
+                        tooltip: l10n.playerNextEpisode,
+                        icon: const Icon(Icons.skip_next),
+                        onPressed: hasNext
+                            ? () => unawaited(
+                                ref.read(queueAdvancerProvider).playNext(),
+                              )
+                            : null,
                       ),
                     ],
                   ),

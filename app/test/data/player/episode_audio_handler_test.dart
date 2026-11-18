@@ -3,12 +3,20 @@ import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/queue_advancer.dart';
+import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_episode_player.dart';
 import '../../support/fake_playback_settings_repository.dart';
+import '../../support/fake_queue_repository.dart';
 
 Duration s(int seconds) => Duration(seconds: seconds);
+
+/// The Android "next episode" custom control.
+bool isNextEpisodeControl(audio.MediaControl c) =>
+    c.action == audio.MediaAction.custom &&
+    c.customAction?.name == nextEpisodeActionName;
 
 final cover = Uri.parse('https://x.test/cover.png');
 final art = Uri.parse('https://x.test/episode.png');
@@ -121,6 +129,31 @@ void main() {
         audio.MediaAction.seekForward,
       });
       expect(p.androidCompactActionIndices, [0, 1, 2]);
+    });
+
+    test('the next-track control comes after fast-forward when asked', () {
+      final p = playbackStateFor(stateWith(), nextControl: true);
+      expect(p.controls.take(3), [
+        audio.MediaControl.rewind,
+        audio.MediaControl.play,
+        audio.MediaControl.fastForward,
+      ]);
+      expect(p.controls, hasLength(4));
+      expect(isNextEpisodeControl(p.controls.last), isTrue);
+      expect(p.controls, isNot(contains(audio.MediaControl.skipToNext)));
+      expect(p.androidCompactActionIndices, [0, 1, 2]);
+      expect(p.systemActions, playbackStateFor(stateWith()).systemActions);
+    });
+
+    test('no next-track control by default or when nothing is loaded', () {
+      expect(
+        playbackStateFor(stateWith()).controls.where(isNextEpisodeControl),
+        isEmpty,
+      );
+      expect(
+        playbackStateFor(PlaybackState.idle, nextControl: true).controls,
+        isEmpty,
+      );
     });
 
     test('loading, completed and error map their processing state', () {
@@ -324,6 +357,264 @@ void main() {
       await plain.rewind();
       await plain.fastForward();
       expect(player.seekCalls, [s(285), s(315)]);
+    });
+  });
+
+  group('EpisodeAudioHandler with a queue', () {
+    late FakeEpisodePlayer player;
+    late FakePlaybackSettingsRepository settings;
+    late FakeQueueRepository queue;
+    late SleepTimer sleep;
+    late QueueAdvancer advancer;
+    late EpisodeAudioHandler handler;
+    final podcast = podcastWith();
+    final episode = episodeWith(duration: const Duration(minutes: 10));
+    final next = Episode(
+      guid: 'next',
+      title: 'Next one',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.test/n.mp3')),
+    );
+    final after = Episode(
+      guid: 'after',
+      title: 'After that',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.test/a.mp3')),
+    );
+
+    Future<void> build({
+      HeadsetButtonsMode mode = HeadsetButtonsMode.skip,
+      bool queued = true,
+      bool nextControl = false,
+    }) async {
+      player = FakeEpisodePlayer();
+      settings = FakePlaybackSettingsRepository(
+        PlaybackSettings(headsetButtons: mode),
+      );
+      queue = FakeQueueRepository([
+        if (queued) (podcast, next),
+        if (queued) (podcast, after),
+      ]);
+      sleep = SleepTimer(player, flush: () async {});
+      advancer = QueueAdvancer(
+        player: player,
+        queue: queue,
+        settings: settings,
+        sleepTimer: sleep,
+      );
+      handler = EpisodeAudioHandler(
+        player,
+        flush: () async {},
+        settings: settings,
+        queue: advancer,
+        nextTrackControl: nextControl,
+      );
+      await player.play(podcast, episode);
+      player.emit(player.state.copyWith(position: s(100)));
+      await pumpEventQueue();
+    }
+
+    tearDown(() async {
+      await handler.dispose();
+      await advancer.dispose();
+      await sleep.dispose();
+    });
+
+    List<String> queued() => [for (final e in queue.current) e.episode.guid];
+
+    group('Android controls', () {
+      bool hasNextControl() =>
+          handler.playbackState.value.controls.any(isNextEpisodeControl);
+
+      test(
+        'a custom next-episode control shows while the queue has episodes',
+        () async {
+          await build(nextControl: true);
+          expect(hasNextControl(), isTrue);
+          expect(
+            handler.playbackState.value.controls,
+            isNot(contains(audio.MediaControl.skipToNext)),
+          );
+          expect(handler.playbackState.value.controls.take(3), [
+            audio.MediaControl.rewind,
+            audio.MediaControl.pause,
+            audio.MediaControl.fastForward,
+          ]);
+        },
+      );
+
+      test('it disappears when the queue empties and returns', () async {
+        await build(nextControl: true);
+        await queue.clear();
+        await pumpEventQueue();
+        expect(hasNextControl(), isFalse);
+        await queue.addLast(podcast, next);
+        await pumpEventQueue();
+        expect(hasNextControl(), isTrue);
+      });
+
+      test('an empty queue never shows it', () async {
+        await build(nextControl: true, queued: false);
+        expect(hasNextControl(), isFalse);
+      });
+
+      test(
+        'without nextTrackControl (iOS) the controls stay as before',
+        () async {
+          await build();
+          expect(handler.playbackState.value.controls, [
+            audio.MediaControl.rewind,
+            audio.MediaControl.pause,
+            audio.MediaControl.fastForward,
+          ]);
+          expect(handler.playbackState.value.systemActions, {
+            audio.MediaAction.seek,
+            audio.MediaAction.seekBackward,
+            audio.MediaAction.seekForward,
+          });
+        },
+      );
+
+      test(
+        'the custom action plays the next episode, whatever the mode',
+        () async {
+          await build(nextControl: true);
+          await handler.customAction(nextEpisodeActionName);
+          expect(player.state.episode!.guid, 'next');
+          expect(player.seekCalls, isEmpty);
+          expect(queued(), ['after']);
+        },
+      );
+
+      test('the custom action with an empty queue does nothing', () async {
+        await build(nextControl: true, queued: false);
+        await handler.customAction(nextEpisodeActionName);
+        expect(player.playCalls, hasLength(1));
+        expect(player.seekCalls, isEmpty);
+      });
+
+      test('an unknown custom action is ignored', () async {
+        await build(nextControl: true);
+        await handler.customAction('other');
+        expect(player.playCalls, hasLength(1));
+        expect(queued(), ['next', 'after']);
+      });
+
+      test(
+        'car / transport next and previous follow the mode (skip)',
+        () async {
+          await build(nextControl: true);
+          await handler.skipToNext();
+          expect(player.seekCalls.last, s(130));
+          await handler.skipToPrevious();
+          expect(player.seekCalls.last, s(115));
+          expect(player.state.episode!.guid, 'guid-1');
+          expect(queued(), ['next', 'after']);
+        },
+      );
+
+      test('car / transport next changes episode in episode mode', () async {
+        await build(nextControl: true, mode: HeadsetButtonsMode.episode);
+        await handler.skipToNext();
+        expect(player.state.episode!.guid, 'next');
+        expect(queued(), ['after']);
+        await handler.skipToPrevious();
+        expect(player.seekCalls, [Duration.zero]);
+      });
+    });
+
+    group('headset buttons: skip seconds (default)', () {
+      test('next and previous skip, even with a queue', () async {
+        await build();
+        await handler.click(audio.MediaButton.next);
+        expect(player.seekCalls.last, s(130));
+        await handler.click(audio.MediaButton.previous);
+        expect(player.seekCalls.last, s(115));
+        expect(queued(), ['next', 'after']);
+        expect(player.state.episode!.guid, 'guid-1');
+      });
+
+      test('skipToPrevious skips back; skipToNext skips ahead when the queue is empty', () async {
+        await build(queued: false);
+        await handler.skipToPrevious();
+        expect(player.seekCalls.last, s(85));
+        await handler.skipToNext();
+        expect(player.seekCalls.last, s(115));
+      });
+    });
+
+    group('headset buttons: change episode', () {
+      test('next plays the next queued episode and removes it', () async {
+        await build(mode: HeadsetButtonsMode.episode);
+        await handler.click(audio.MediaButton.next);
+        expect(player.state.episode!.guid, 'next');
+        expect(queued(), ['after']);
+        expect(player.seekCalls, isEmpty);
+      });
+
+      test('next with an empty queue does nothing', () async {
+        await build(mode: HeadsetButtonsMode.episode, queued: false);
+        await handler.click(audio.MediaButton.next);
+        expect(player.state.episode!.guid, 'guid-1');
+        expect(player.seekCalls, isEmpty);
+        expect(player.playCalls, hasLength(1));
+      });
+
+      test('previous restarts the current episode at 0:00', () async {
+        await build(mode: HeadsetButtonsMode.episode);
+        await handler.click(audio.MediaButton.previous);
+        expect(player.seekCalls, [Duration.zero]);
+        expect(queued(), ['next', 'after']);
+      });
+
+      test(
+        'skipToPrevious restarts; skipToNext with an empty queue does nothing',
+        () async {
+          await build(mode: HeadsetButtonsMode.episode, queued: false);
+          await handler.skipToPrevious();
+          expect(player.seekCalls, [Duration.zero]);
+          await handler.skipToNext();
+          expect(player.seekCalls, [Duration.zero]);
+          expect(player.playCalls, hasLength(1));
+        },
+      );
+
+      test('previous with nothing loaded does nothing', () async {
+        await build(mode: HeadsetButtonsMode.episode);
+        final idle = EpisodeAudioHandler(
+          FakeEpisodePlayer(),
+          flush: () async {},
+          settings: settings,
+          queue: advancer,
+        );
+        addTearDown(idle.dispose);
+        await idle.click(audio.MediaButton.previous);
+        expect(player.seekCalls, isEmpty);
+      });
+
+      test('the mode is read at each press', () async {
+        await build();
+        await handler.click(audio.MediaButton.next);
+        expect(player.seekCalls.last, s(130));
+        await settings.setHeadsetButtons(HeadsetButtonsMode.episode);
+        await handler.click(audio.MediaButton.next);
+        expect(player.state.episode!.guid, 'next');
+        await settings.setHeadsetButtons(HeadsetButtonsMode.skip);
+        player.emit(player.state.copyWith(position: s(10)));
+        await handler.click(audio.MediaButton.next);
+        expect(player.seekCalls.last, s(40));
+      });
+
+      test('a failing queue does not throw to the system', () async {
+        await build(mode: HeadsetButtonsMode.episode);
+        queue.error = StateError('db');
+        await handler.click(audio.MediaButton.next);
+        expect(player.state.episode!.guid, 'guid-1');
+      });
+
+      test('play/pause click is unaffected by the mode', () async {
+        await build(mode: HeadsetButtonsMode.episode);
+        await handler.click();
+        expect(player.pauseCalls, 1);
+      });
     });
   });
 }

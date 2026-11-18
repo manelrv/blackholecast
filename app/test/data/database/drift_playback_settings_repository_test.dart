@@ -111,4 +111,71 @@ void main() {
       );
     },
   );
+
+  group('queue settings', () {
+    test(
+      'default to autoplay on and skipping seconds, writing nothing',
+      () async {
+        final s = await repository.watch().first;
+        expect(s.autoplayQueue, isTrue);
+        expect(s.headsetButtons, HeadsetButtonsMode.skip);
+        expect(await db.select(db.settings).get(), isEmpty);
+      },
+    );
+
+    test('persist and survive a new repository', () async {
+      await repository.setAutoplayQueue(false);
+      await repository.setHeadsetButtons(HeadsetButtonsMode.episode);
+      const expected = PlaybackSettings(
+        autoplayQueue: false,
+        headsetButtons: HeadsetButtonsMode.episode,
+      );
+      expect(await repository.watch().first, expected);
+      expect(await DriftPlaybackSettingsRepository(db).watch().first, expected);
+      await repository.setAutoplayQueue(true);
+      await repository.setHeadsetButtons(HeadsetButtonsMode.skip);
+      expect(await repository.watch().first, const PlaybackSettings());
+    });
+
+    test('are stored under their own keys', () async {
+      await repository.setAutoplayQueue(false);
+      await repository.setHeadsetButtons(HeadsetButtonsMode.episode);
+      final stored = {
+        for (final r in await db.select(db.settings).get()) r.key: r.value,
+      };
+      expect(stored, {'autoplay_queue': 'false', 'headset_buttons': 'episode'});
+    });
+
+    test('invalid stored values read as the defaults', () async {
+      await seed('autoplay_queue', 'maybe');
+      await seed('headset_buttons', 'both');
+      expect(await repository.watch().first, const PlaybackSettings());
+      await seed('autoplay_queue', '');
+      await seed('headset_buttons', '');
+      expect(await repository.watch().first, const PlaybackSettings());
+    });
+
+    test('changing one does not touch the others', () async {
+      await repository.setSpeed(1.5);
+      await repository.setSkipBack(10);
+      await repository.setAutoplayQueue(false);
+      expect(
+        await repository.watch().first,
+        const PlaybackSettings(speed: 1.5, skipBack: 10, autoplayQueue: false),
+      );
+    });
+
+    test('watch emits queue setting changes', () async {
+      final seen = <PlaybackSettings>[];
+      final sub = repository.watch().listen(seen.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      await repository.setHeadsetButtons(HeadsetButtonsMode.episode);
+      await pumpEventQueue();
+      expect(seen, [
+        const PlaybackSettings(),
+        const PlaybackSettings(headsetButtons: HeadsetButtonsMode.episode),
+      ]);
+    });
+  });
 }

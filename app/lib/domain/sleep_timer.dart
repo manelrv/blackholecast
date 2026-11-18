@@ -82,7 +82,17 @@ class SleepTimer {
   (Uri?, String?)? _target;
   var _disposed = false;
 
+  /// The load (`PlaybackState.loadId`) whose completion fired an end of
+  /// episode timer.
+  int? _endFiredLoadId;
+
   SleepTimerState get state => _state;
+
+  /// Whether an end of episode timer stopped playback when the load
+  /// [loadId] completed. The timer clears itself when it fires, so this lets
+  /// others (the queue) tell that the episode was meant to be the last, in
+  /// whichever order they hear about the completion.
+  bool firedAtEndOfEpisode(int loadId) => _endFiredLoadId == loadId;
 
   /// Every state change, after [state] is updated.
   Stream<SleepTimerState> get states => _changes.stream;
@@ -152,6 +162,7 @@ class SleepTimer {
       // Another episode was played: the timer no longer applies.
       cancel();
     } else if (s.completed) {
+      _endFiredLoadId = s.loadId;
       unawaited(_fire());
     }
   }

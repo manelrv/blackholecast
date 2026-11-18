@@ -6,6 +6,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
 import 'app_database.dart';
+import 'row_mapping.dart';
 
 /// Subscriptions on the device database.
 ///
@@ -44,10 +45,10 @@ class DriftPodcastRepository implements PodcastRepository {
             .get();
     final byFeed = <String, List<Episode>>{};
     for (final e in episodes) {
-      (byFeed[e.feedUrl] ??= []).add(_episodeFromRow(e));
+      (byFeed[e.feedUrl] ??= []).add(episodeFromRow(e));
     }
     return List.unmodifiable([
-      for (final r in rows) _podcastFromRow(r, byFeed[r.feedUrl] ?? const []),
+      for (final r in rows) podcastFromRow(r, byFeed[r.feedUrl] ?? const []),
     ]);
   }
 
@@ -107,31 +108,26 @@ class DriftPodcastRepository implements PodcastRepository {
     final key = normalizeFeedUrl(feedUrl).toString();
     final now = _clock().toUtc();
     final deviceId = await _db.deviceId();
-    await (_db.update(
-      _db.podcasts,
-    )..where((p) => p.feedUrl.equals(key) & p.removed.equals(false))).write(
-      PodcastsCompanion(
-        removed: const Value(true),
-        updatedAt: Value(now),
-        deviceId: Value(deviceId),
-      ),
-    );
+    await _db.transaction(() async {
+      await (_db.update(
+        _db.podcasts,
+      )..where((p) => p.feedUrl.equals(key) & p.removed.equals(false))).write(
+        PodcastsCompanion(
+          removed: const Value(true),
+          updatedAt: Value(now),
+          deviceId: Value(deviceId),
+        ),
+      );
+      // S8: its episodes leave the Up Next queue, in the same transaction.
+      final dropped = await (_db.delete(
+        _db.queueItems,
+      )..where((q) => q.feedUrl.equals(key))).go();
+      if (dropped == 0) return;
+      await _db.renumberQueue();
+      await _db.stampQueue(now, deviceId);
+    });
   }
 }
-
-Podcast _podcastFromRow(PodcastRow r, List<Episode> episodes) => Podcast(
-  feedUrl: Uri.parse(r.feedUrl),
-  title: r.title,
-  author: r.author,
-  description: r.description,
-  link: _uri(r.link),
-  imageUrl: _uri(r.imageUrl),
-  language: r.language,
-  type: PodcastType.values.asNameMap()[r.type] ?? PodcastType.episodic,
-  episodes: episodes,
-);
-
-Uri? _uri(String? value) => value == null ? null : Uri.parse(value);
 
 EpisodesCompanion _episodeToCompanion(String feedKey, int index, Episode e) =>
     EpisodesCompanion.insert(
@@ -167,45 +163,3 @@ EpisodesCompanion _episodeToCompanion(String feedKey, int index, Episode e) =>
       chaptersUrl: Value(e.chapters?.url.toString()),
       chaptersMimeType: Value(e.chapters?.mimeType),
     );
-
-Episode _episodeFromRow(EpisodeRow r) {
-  final transcripts = (jsonDecode(r.transcripts) as List).cast<Map>();
-  final chaptersUrl = r.chaptersUrl;
-  return Episode(
-    guid: r.guid,
-    title: r.title,
-    description: r.description,
-    link: _uri(r.link),
-    imageUrl: _uri(r.imageUrl),
-    enclosure: Enclosure(
-      url: Uri.parse(r.enclosureUrl),
-      lengthBytes: r.enclosureLengthBytes,
-      mimeType: r.enclosureMimeType,
-    ),
-    publishedAt: r.publishedAt?.toUtc(),
-    duration: r.durationMs == null
-        ? null
-        : Duration(milliseconds: r.durationMs!),
-    season: r.season,
-    seasonName: r.seasonName,
-    number: r.number,
-    numberDisplay: r.numberDisplay,
-    type: EpisodeType.values.asNameMap()[r.type] ?? EpisodeType.full,
-    explicit: r.explicit,
-    transcripts: [
-      for (final t in transcripts)
-        TranscriptRef(
-          url: Uri.parse(t['url'] as String),
-          mimeType: t['mimeType'] as String,
-          language: t['language'] as String?,
-          rel: t['rel'] as String?,
-        ),
-    ],
-    chapters: chaptersUrl == null
-        ? null
-        : ChaptersRef(
-            url: Uri.parse(chaptersUrl),
-            mimeType: r.chaptersMimeType ?? '',
-          ),
-  );
-}

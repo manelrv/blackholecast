@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/episode_player.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../queue/queue_screen.dart';
 import '../widgets/cover_image.dart';
 import 'player_screen.dart';
 
@@ -80,6 +81,15 @@ class MiniPlayer extends ConsumerWidget {
                             style: Theme.of(context).textTheme.labelLarge,
                           ),
                         ),
+                      IconButton(
+                        tooltip: l10n.queueOpen,
+                        icon: const Icon(Icons.queue_music),
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const QueueScreen(),
+                          ),
+                        ),
+                      ),
                       PlayPauseButton(state: state, player: player),
                     ],
                   ),

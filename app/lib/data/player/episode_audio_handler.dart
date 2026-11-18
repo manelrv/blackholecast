@@ -4,6 +4,21 @@ import 'package:audio_service/audio_service.dart' as audio;
 
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
+import '../../domain/queue_advancer.dart';
+
+/// Name of the custom action behind the Android "next episode" control.
+const nextEpisodeActionName = 'nextEpisode';
+
+/// The Android control that plays the next queued episode. A custom action,
+/// not `skipToNext`: audio_service gives `skipToNext` no origin (the
+/// notification button may arrive as a media key, a car as a transport
+/// command), so only a custom action cannot be mistaken for the headset or car
+/// next button, which follow the buttons setting.
+final nextEpisodeControl = audio.MediaControl.custom(
+  androidIcon: 'drawable/audio_service_skip_next',
+  label: 'Next episode',
+  name: nextEpisodeActionName,
+);
 
 /// The system media item for [state]; null while nothing is loaded.
 ///
@@ -25,7 +40,14 @@ audio.MediaItem? mediaItemFor(PlaybackState state) {
 
 /// The system playback state for [state]: controls, actions, processing state
 /// and position. Nothing loaded is idle, without controls.
-audio.PlaybackState playbackStateFor(PlaybackState state) {
+///
+/// With [nextControl] the [nextEpisodeControl] (a custom action) follows
+/// fast-forward. It is for Android's notification only: on iOS a control
+/// turns into a lock-screen command, and the lock screen stays on ±seconds.
+audio.PlaybackState playbackStateFor(
+  PlaybackState state, {
+  bool nextControl = false,
+}) {
   if (state.episode == null) {
     return audio.PlaybackState(
       processingState: audio.AudioProcessingState.idle,
@@ -38,6 +60,7 @@ audio.PlaybackState playbackStateFor(PlaybackState state) {
       audio.MediaControl.rewind,
       if (playing) audio.MediaControl.pause else audio.MediaControl.play,
       audio.MediaControl.fastForward,
+      if (nextControl) nextEpisodeControl,
     ],
     systemActions: const {
       audio.MediaAction.seek,
@@ -65,29 +88,59 @@ audio.PlaybackState playbackStateFor(PlaybackState state) {
 ///
 /// [flush] saves the listening position right away; it runs on [stop].
 ///
-/// Rewind, fast-forward and the headset previous/next buttons skip by the
-/// intervals in [settings], read at the moment of each skip; without
-/// [settings] the defaults (15 s back, 30 s ahead) apply.
+/// Rewind and fast-forward skip by the intervals in [settings], read at the
+/// moment of each skip; without [settings] the defaults (15 s back, 30 s
+/// ahead) apply.
+///
+/// Every next/previous command from the system follows the "headset buttons"
+/// setting, read at each press: [click] with `MediaButton.next` / `previous`
+/// (headset keys, and on Android 8–12 the notification buttons), and
+/// [skipToNext] / [skipToPrevious] (car and transport controls, which carry no
+/// origin). "Skip seconds" (default): next = fast-forward, previous = rewind.
+/// "Change episode": next = the next queued episode through [queue] (nothing
+/// if the queue is empty), previous = restart the current episode.
+///
+/// With [nextTrackControl] (Android only) and a non-empty queue the
+/// notification shows the [nextEpisodeControl]; its custom action
+/// ([nextEpisodeActionName]) always plays the next queued episode, whatever the
+/// setting.
 class EpisodeAudioHandler extends audio.BaseAudioHandler
     with audio.SeekHandler {
-  EpisodeAudioHandler(this._player, {required this._flush, this._settings}) {
+  EpisodeAudioHandler(
+    this._player, {
+    required this._flush,
+    this._settings,
+    this._queue,
+    this._nextTrackControl = false,
+  }) {
     _publish(_player.state);
     _sub = _player.states.listen(_publish);
+    _queueSub = _queue?.hasNextChanges.listen((_) => _publish(_player.state));
   }
 
   final EpisodePlayer _player;
   final Future<void> Function() _flush;
   final PlaybackSettingsRepository? _settings;
+  final QueueAdvancer? _queue;
+  final bool _nextTrackControl;
   late final StreamSubscription<PlaybackState> _sub;
+  StreamSubscription<bool>? _queueSub;
+
+  bool get _queued => _queue?.hasNext ?? false;
 
   void _publish(PlaybackState state) {
     final item = mediaItemFor(state);
     if (item != mediaItem.value) mediaItem.add(item);
-    playbackState.add(playbackStateFor(state));
+    playbackState.add(
+      playbackStateFor(state, nextControl: _nextTrackControl && _queued),
+    );
   }
 
   /// Stops mirroring the player.
-  Future<void> dispose() => _sub.cancel();
+  Future<void> dispose() async {
+    await _sub.cancel();
+    await _queueSub?.cancel();
+  }
 
   bool get _loaded => _player.state.episode != null;
 
@@ -135,9 +188,52 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   @override
   Future<void> fastForward() => _skip(forward: true);
 
-  @override
-  Future<void> skipToPrevious() => rewind();
+  /// Plays the next queued episode; nothing if there is none.
+  Future<void> _nextEpisode() async {
+    try {
+      await _queue?.playNext();
+    } catch (_) {
+      // A system button must not throw; the queue just did not advance.
+    }
+  }
+
+  Future<void> _headsetNext() async {
+    final settings = await _currentSettings();
+    if (settings.headsetButtons == HeadsetButtonsMode.episode) {
+      await _nextEpisode();
+    } else {
+      await _skip(forward: true);
+    }
+  }
+
+  Future<void> _headsetPrevious() async {
+    final settings = await _currentSettings();
+    if (settings.headsetButtons == HeadsetButtonsMode.episode) {
+      if (_loaded) await _player.seek(Duration.zero);
+    } else {
+      await _skip(forward: false);
+    }
+  }
 
   @override
-  Future<void> skipToNext() => fastForward();
+  Future<void> click([audio.MediaButton button = audio.MediaButton.media]) =>
+      switch (button) {
+        audio.MediaButton.next => _headsetNext(),
+        audio.MediaButton.previous => _headsetPrevious(),
+        audio.MediaButton.media => super.click(button),
+      };
+
+  @override
+  Future<void> skipToPrevious() => _headsetPrevious();
+
+  @override
+  Future<void> skipToNext() => _headsetNext();
+
+  @override
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    if (name == nextEpisodeActionName) await _nextEpisode();
+  }
 }

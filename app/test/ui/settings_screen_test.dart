@@ -121,4 +121,100 @@ void main() {
     expect(find.text('15 segundos'), findsOneWidget);
     expect(find.text('1,0×'), findsOneWidget);
   });
+
+  group('queue settings', () {
+    testWidgets('autoplay is a switch, on by default', (tester) async {
+      await openSettings(tester);
+      final tile = find.widgetWithText(
+        SwitchListTile,
+        l10n.settingsAutoplayQueue,
+      );
+      expect(tile, findsOneWidget);
+      expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+      expect(find.text(l10n.settingsAutoplayQueueHint), findsOneWidget);
+    });
+
+    testWidgets('toggling autoplay stores the choice', (tester) async {
+      final settings = await openSettings(tester);
+      await tester.tap(
+        find.widgetWithText(SwitchListTile, l10n.settingsAutoplayQueue),
+      );
+      await tester.pumpAndSettle();
+      expect(settings.autoplayCalls, [false]);
+      expect(settings.current.autoplayQueue, isFalse);
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.widgetWithText(SwitchListTile, l10n.settingsAutoplayQueue),
+            )
+            .value,
+        isFalse,
+      );
+      await tester.tap(
+        find.widgetWithText(SwitchListTile, l10n.settingsAutoplayQueue),
+      );
+      await tester.pumpAndSettle();
+      expect(settings.autoplayCalls, [false, true]);
+    });
+
+    testWidgets('shows a stored autoplay off', (tester) async {
+      await openSettings(
+        tester,
+        initial: const PlaybackSettings(autoplayQueue: false),
+      );
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.widgetWithText(SwitchListTile, l10n.settingsAutoplayQueue),
+            )
+            .value,
+        isFalse,
+      );
+    });
+
+    testWidgets('headset buttons show Skip seconds by default', (tester) async {
+      await openSettings(tester);
+      expect(
+        find.widgetWithText(ListTile, l10n.settingsHeadsetButtons),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.headsetButtonsSkip), findsOneWidget);
+    });
+
+    testWidgets('headset buttons offer both modes and store the choice', (
+      tester,
+    ) async {
+      final settings = await openSettings(tester);
+      await tester.tap(find.text(l10n.settingsHeadsetButtons));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.headsetButtonsSkip), findsNWidgets(2));
+      expect(find.text(l10n.headsetButtonsEpisode), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsOneWidget);
+      await tester.tap(find.text(l10n.headsetButtonsEpisode));
+      await tester.pumpAndSettle();
+      expect(settings.headsetButtonsCalls, [HeadsetButtonsMode.episode]);
+      expect(find.text(l10n.headsetButtonsEpisode), findsOneWidget);
+      expect(find.text(l10n.headsetButtonsSkip), findsNothing);
+    });
+
+    testWidgets('dismissing the headset dialog stores nothing', (tester) async {
+      final settings = await openSettings(tester);
+      await tester.tap(find.text(l10n.settingsHeadsetButtons));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(settings.headsetButtonsCalls, isEmpty);
+    });
+
+    for (final locale in ['es', 'ca']) {
+      testWidgets('$locale: texts are translated', (tester) async {
+        final t = lookupAppLocalizations(Locale(locale));
+        await openSettings(tester, locale: locale);
+        expect(find.text(t.settingsAutoplayQueue), findsOneWidget);
+        expect(find.text(t.settingsHeadsetButtons), findsOneWidget);
+        expect(find.text(t.headsetButtonsSkip), findsOneWidget);
+        expect(t.settingsAutoplayQueue, isNot(l10n.settingsAutoplayQueue));
+      });
+    }
+  });
 }

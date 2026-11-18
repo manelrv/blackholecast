@@ -41,4 +41,28 @@ void main() {
       isFalse,
     );
   });
+
+  test('the queue settings default to autoplay on and skipping seconds', () {
+    const s = PlaybackSettings();
+    expect(s.autoplayQueue, isTrue);
+    expect(s.headsetButtons, HeadsetButtonsMode.skip);
+  });
+
+  test('copyWith changes the queue settings and compares by value', () {
+    final changed = const PlaybackSettings().copyWith(
+      autoplayQueue: false,
+      headsetButtons: HeadsetButtonsMode.episode,
+    );
+    expect(changed.autoplayQueue, isFalse);
+    expect(changed.headsetButtons, HeadsetButtonsMode.episode);
+    expect(changed.speed, 1.0);
+    expect(changed, isNot(const PlaybackSettings()));
+    expect(
+      changed,
+      const PlaybackSettings(
+        autoplayQueue: false,
+        headsetButtons: HeadsetButtonsMode.episode,
+      ),
+    );
+  });
 }

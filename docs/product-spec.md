@@ -20,6 +20,7 @@ Every feature here is described in our own words and built from public specifica
 | D6 | Server in Go. Own sync protocol whose data model follows gpodder (subscription changes + episode actions), so a gpodder-compatible layer can be added later. Hosting provider still open. | Decided — see `architecture.md` |
 | D7 | UI languages for the MVP: English, Spanish, Catalan. More languages from the community through Weblate. No hard-coded UI strings; ARB files with ICU plurals from day one. | Decided |
 | D8 | Minimum OS versions: iOS 16, Android 8.0 (API 26). App identifier `com.blackholecast.app` on both stores. | Decided — see `architecture.md` |
+| D9 | Up Next queue (S9). The queue holds the episodes that play after the current one; an episode is in it at most once. Tapping another episode does not re-queue the interrupted one. When the current episode ends, the first queued episode plays (Settings switch, default on); with the queue empty, playback stops. Headset, car and AirPods next/previous either skip seconds (default) or change episode (Settings option). **Planned for a later slice** (not built yet): "When the queue runs out, continue with the podcast" advances in publication order (oldest to newest) to the next unplayed episode after the one that finished, stops after the newest episode, and counts an in-progress episode as unplayed. | Decided — see `architecture.md` |
 
 ## MVP scope (v1.0, iOS + Android)
 
@@ -36,7 +37,7 @@ Each `S#` is a requirement the MVP must meet.
 - **S6** Variable speed (0.5×–3×), configurable skip back/forward, sleep timer (time or end of episode).
 - **S7** Resume each episode where it was left.
 - **S8** Chapters (`podcast:chapters` JSON and embedded ID3 chapters) with chapter navigation.
-- **S9** Up Next queue: add next / add last / reorder / remove.
+- **S9** Up Next queue: add next / add last / reorder / remove (see D9).
 - **S10** Per-podcast settings: default speed, skip intro/outro seconds.
 
 ### Downloads and offline

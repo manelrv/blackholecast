@@ -10,6 +10,7 @@ import '../data/database/app_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
+import '../data/database/drift_queue_repository.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
@@ -18,6 +19,8 @@ import '../domain/episode_state_repository.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart';
+import '../domain/queue_advancer.dart';
+import '../domain/queue_repository.dart';
 import '../domain/sleep_timer.dart';
 
 final httpClientProvider = Provider<http.Client>((ref) {
@@ -47,6 +50,16 @@ final podcastRepositoryProvider = Provider<PodcastRepository>(
 
 final episodeStateRepositoryProvider = Provider<EpisodeStateRepository>(
   (ref) => DriftEpisodeStateRepository(ref.watch(databaseProvider)),
+);
+
+/// The Up Next queue (S9).
+final queueRepositoryProvider = Provider<QueueRepository>(
+  (ref) => DriftQueueRepository(ref.watch(databaseProvider)),
+);
+
+/// The queued episodes in play order, with their podcast and episode data.
+final queueProvider = StreamProvider<List<QueueEntry>>(
+  (ref) => ref.watch(queueRepositoryProvider).watch(),
 );
 
 final subscriptionsProvider = StreamProvider<List<Podcast>>(
@@ -116,6 +129,21 @@ final sleepTimerStateProvider = StreamProvider<SleepTimerState>((ref) async* {
   yield* timer.states;
 });
 
+/// Plays queued episodes (auto-advance on completion, "next episode", tapping
+/// a queued episode). The single instance that reacts to a completion;
+/// `bootstrapAudio` overrides it with the one the system handler uses.
+/// Watched by the providers that start or show playback.
+final queueAdvancerProvider = Provider<QueueAdvancer>((ref) {
+  final advancer = QueueAdvancer(
+    player: ref.watch(episodePlayerProvider),
+    queue: ref.watch(queueRepositoryProvider),
+    settings: ref.watch(playbackSettingsRepositoryProvider),
+    sleepTimer: ref.watch(sleepTimerProvider),
+  );
+  ref.onDispose(advancer.dispose);
+  return advancer;
+});
+
 /// The system media handler (lock screen, notification, headset), created by
 /// `bootstrapAudio` in `main` over the same player. Not defined elsewhere, so
 /// tests and widgets never touch the platform; nothing in the UI reads it.
@@ -134,15 +162,17 @@ final episodeStatesProvider =
 final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
   ref.watch(listeningProgressProvider);
   ref.watch(playbackSettingsSyncProvider);
+  ref.watch(queueAdvancerProvider);
   final player = ref.watch(episodePlayerProvider);
   yield player.state;
   yield* player.states;
 });
 
-/// Called when the user taps an episode of [podcast]: starts playing it.
+/// Called when the user taps an episode of [podcast]: starts playing it. A
+/// queued episode leaves the queue; the episode it interrupts is not queued.
 final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
   ref.watch(listeningProgressProvider);
   ref.watch(playbackSettingsSyncProvider);
-  final player = ref.watch(episodePlayerProvider);
-  return (podcast, episode) => player.play(podcast, episode);
+  final advancer = ref.watch(queueAdvancerProvider);
+  return (podcast, episode) => unawaited(advancer.playNow(podcast, episode));
 });

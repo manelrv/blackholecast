@@ -6,7 +6,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/speed_sheet.dart';
 
-/// App settings. For now: playback defaults (speed and skip intervals).
+/// App settings. For now: playback defaults (speed and skip intervals), the
+/// queue's autoplay and what the headset buttons do.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -38,6 +39,39 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (picked != null) await store(picked);
   }
+
+  Future<void> _pickHeadsetMode(
+    BuildContext context, {
+    required HeadsetButtonsMode selected,
+    required Future<void> Function(HeadsetButtonsMode) store,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final picked = await showDialog<HeadsetButtonsMode>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.settingsHeadsetButtons),
+        children: [
+          for (final mode in HeadsetButtonsMode.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(mode),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_headsetLabel(l10n, mode))),
+                  if (mode == selected) const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) await store(picked);
+  }
+
+  static String _headsetLabel(AppLocalizations l10n, HeadsetButtonsMode mode) =>
+      switch (mode) {
+        HeadsetButtonsMode.skip => l10n.headsetButtonsSkip,
+        HeadsetButtonsMode.episode => l10n.headsetButtonsEpisode,
+      };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -82,6 +116,21 @@ class SettingsScreen extends ConsumerWidget {
               options: skipForwardOptions,
               selected: settings.skipForward,
               store: repository.setSkipForward,
+            ),
+          ),
+          SwitchListTile(
+            title: Text(l10n.settingsAutoplayQueue),
+            subtitle: Text(l10n.settingsAutoplayQueueHint),
+            value: settings.autoplayQueue,
+            onChanged: repository.setAutoplayQueue,
+          ),
+          ListTile(
+            title: Text(l10n.settingsHeadsetButtons),
+            subtitle: Text(_headsetLabel(l10n, settings.headsetButtons)),
+            onTap: () => _pickHeadsetMode(
+              context,
+              selected: settings.headsetButtons,
+              store: repository.setHeadsetButtons,
             ),
           ),
         ],
