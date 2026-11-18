@@ -45,8 +45,11 @@ class ControlledAudio implements AudioPlayer {
     return c.future;
   }
 
+  int playCalls = 0;
+
   @override
   Future<void> play() async {
+    playCalls++;
     final e = playError;
     if (e != null) throw e;
   }
@@ -127,6 +130,23 @@ void main() {
     expect(player.state.error, 'stream died');
     expect(player.state.playing, isFalse);
     expect(player.state.loading, isFalse);
+  });
+
+  test('a stale successful load does not start playback', () async {
+    final a = player.play(podcast, epA);
+    await pumpEventQueue();
+    final b = player.play(podcast, epB);
+    await pumpEventQueue();
+
+    audio.setUrlCompleters[0].complete(null);
+    await a;
+    expect(audio.playCalls, 0);
+    expect(player.state.episode, same(epB));
+    expect(player.state.error, isNull);
+
+    audio.setUrlCompleters[1].complete(null);
+    await b;
+    expect(audio.playCalls, 1);
   });
 
   test('a stale load failure does not mark the latest episode', () async {
