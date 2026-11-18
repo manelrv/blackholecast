@@ -37,25 +37,36 @@ void main() {
       final es = lookupAppLocalizations(const Locale('es'));
       final ca = lookupAppLocalizations(const Locale('ca'));
 
-      expect([en.episodeCount(0), en.episodeCount(1), en.episodeCount(3)],
-          ['No episodes', '1 episode', '3 episodes']);
-      expect([es.episodeCount(0), es.episodeCount(1), es.episodeCount(3)],
-          ['Ningún episodio', '1 episodio', '3 episodios']);
-      expect([ca.episodeCount(0), ca.episodeCount(1), ca.episodeCount(3)],
-          ['Cap episodi', '1 episodi', '3 episodis']);
+      expect(
+        [en.episodeCount(0), en.episodeCount(1), en.episodeCount(3)],
+        ['No episodes', '1 episode', '3 episodes'],
+      );
+      expect(
+        [es.episodeCount(0), es.episodeCount(1), es.episodeCount(3)],
+        ['Ningún episodio', '1 episodio', '3 episodios'],
+      );
+      expect(
+        [ca.episodeCount(0), ca.episodeCount(1), ca.episodeCount(3)],
+        ['Cap episodi', '1 episodi', '3 episodis'],
+      );
     });
 
     test('every ARB file defines every message of the template', () {
       Set<String> messageKeys(String code) {
         final file = File('lib/l10n/arb/app_$code.arb');
-        final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+        final json =
+            jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
         return json.keys.where((k) => !k.startsWith('@')).toSet();
       }
 
       final template = messageKeys('en');
       expect(template, isNotEmpty);
       for (final code in ['es', 'ca']) {
-        expect(messageKeys(code), template, reason: 'app_$code.arb is out of sync');
+        expect(
+          messageKeys(code),
+          template,
+          reason: 'app_$code.arb is out of sync',
+        );
       }
     });
   });

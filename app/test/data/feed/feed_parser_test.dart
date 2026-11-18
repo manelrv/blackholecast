@@ -1,0 +1,211 @@
+import 'dart:io';
+
+import 'package:blackholecast/data/feed/feed_parser.dart';
+import 'package:blackholecast/domain/podcast.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final _feedUrl = Uri.parse('https://orbit.example.com/feed.xml');
+
+String _fixture(String name) =>
+    File('test/fixtures/feeds/$name').readAsStringSync();
+
+String _rss(String channelBody) =>
+    '<rss version="2.0"><channel>$channelBody</channel></rss>';
+
+const _parser = FeedParser();
+
+void main() {
+  group('full feed', () {
+    late Podcast podcast;
+
+    setUp(
+      () => podcast = _parser.parse(_fixture('full.xml'), feedUrl: _feedUrl),
+    );
+
+    test('reads channel fields', () {
+      expect(podcast.feedUrl, _feedUrl);
+      expect(podcast.title, 'Orbit Notes');
+      expect(podcast.author, 'Ada Example');
+      expect(podcast.description, 'Short talks about small telescopes.');
+      expect(podcast.link, Uri.parse('https://orbit.example.com/'));
+      expect(
+        podcast.imageUrl,
+        Uri.parse('https://orbit.example.com/cover.jpg'),
+      );
+      expect(podcast.language, 'en-us');
+      expect(podcast.type, PodcastType.serial);
+    });
+
+    test('keeps playable, unique, safe items in feed order', () {
+      expect(podcast.episodes.map((e) => e.guid), [
+        'orbit-s2e3',
+        'https://orbit.example.com/trailer',
+        'https://cdn.example.com/orbit/no-guid.mp3',
+      ]);
+    });
+
+    test('reads every field of a Podcasting 2.0 episode', () {
+      final e = podcast.episodes[0];
+      expect(e.title, 'Choosing a mount');
+      expect(e.description, '<p>Rich <b>show notes</b>.</p>');
+      expect(e.link, Uri.parse('https://orbit.example.com/s2e3'));
+      expect(e.imageUrl, Uri.parse('https://orbit.example.com/s2e3.jpg'));
+      expect(e.publishedAt, DateTime.utc(2026, 11, 10, 7));
+      expect(e.duration, const Duration(hours: 1, minutes: 2, seconds: 3));
+      expect(
+        e.enclosure.url,
+        Uri.parse('https://cdn.example.com/orbit/s2e3.mp3'),
+      );
+      expect(e.enclosure.lengthBytes, 12345678);
+      expect(e.enclosure.mimeType, 'audio/mpeg');
+      expect(e.explicit, isFalse);
+      expect(e.type, EpisodeType.full);
+    });
+
+    test('podcast:season and podcast:episode win over itunes tags', () {
+      final e = podcast.episodes[0];
+      expect(e.season, 2);
+      expect(e.seasonName, 'Mounts and Tripods');
+      expect(e.number, 3.5);
+      expect(e.numberDisplay, 'Ep. 3½');
+    });
+
+    test('reads transcripts with url and type, skipping incomplete ones', () {
+      final transcripts = podcast.episodes[0].transcripts;
+      expect(transcripts, hasLength(2));
+      expect(
+        transcripts[0].url,
+        Uri.parse('https://orbit.example.com/s2e3.vtt'),
+      );
+      expect(transcripts[0].mimeType, 'text/vtt');
+      expect(transcripts[0].rel, 'captions');
+      expect(transcripts[0].language, isNull);
+      expect(
+        transcripts[1].url,
+        Uri.parse('https://orbit.example.com/s2e3-es.srt'),
+      );
+      expect(transcripts[1].mimeType, 'application/x-subrip');
+      expect(transcripts[1].language, 'es');
+    });
+
+    test('reads the chapters reference', () {
+      final chapters = podcast.episodes[0].chapters!;
+      expect(
+        chapters.url,
+        Uri.parse('https://orbit.example.com/s2e3-chapters.json'),
+      );
+      expect(chapters.mimeType, 'application/json+chapters');
+    });
+
+    test('falls back to itunes tags and resolves relative URLs', () {
+      final e = podcast.episodes[1];
+      expect(e.season, 1);
+      expect(e.seasonName, isNull);
+      expect(e.number, 1);
+      expect(e.numberDisplay, isNull);
+      expect(e.type, EpisodeType.trailer);
+      expect(e.explicit, isTrue);
+      expect(e.description, 'Summary from itunes.');
+      expect(
+        e.enclosure.url,
+        Uri.parse('https://orbit.example.com/media/trailer.mp3'),
+      );
+      expect(e.enclosure.lengthBytes, isNull);
+      expect(e.transcripts, isEmpty);
+      expect(e.chapters, isNull);
+    });
+
+    test('tolerates missing guid, bad length and bad date', () {
+      final e = podcast.episodes[2];
+      expect(e.title, 'No guid here');
+      expect(e.type, EpisodeType.bonus);
+      expect(e.enclosure.lengthBytes, isNull);
+      expect(e.publishedAt, isNull);
+      expect(e.duration, isNull);
+      expect(e.season, isNull);
+      expect(e.number, isNull);
+      expect(e.explicit, isNull);
+    });
+  });
+
+  test('matches namespaces by URI, whatever the prefix', () {
+    final podcast = _parser.parse(_fixture('prefixes.xml'), feedUrl: _feedUrl);
+
+    expect(podcast.author, 'Bo Example');
+    expect(podcast.imageUrl, Uri.parse('https://soup.example.com/logo.png'));
+    expect(podcast.type, PodcastType.episodic);
+    final e = podcast.episodes.single;
+    expect(e.duration, const Duration(seconds: 95));
+    expect(e.season, 4);
+    expect(e.number, 7);
+    expect(e.chapters!.url, Uri.parse('https://soup.example.com/1.json'));
+  });
+
+  test('accepts the usual prefixes when the feed forgets to declare them', () {
+    final podcast = _parser.parse(
+      _rss('''
+        <title>Undeclared</title>
+        <itunes:author>Cy Example</itunes:author>
+        <item>
+          <guid>u1</guid>
+          <enclosure url="https://u.example.com/1.mp3"/>
+          <podcast:season>3</podcast:season>
+          <itunes:duration>60</itunes:duration>
+        </item>'''),
+      feedUrl: _feedUrl,
+    );
+
+    expect(podcast.author, 'Cy Example');
+    expect(podcast.episodes.single.season, 3);
+    expect(podcast.episodes.single.duration, const Duration(minutes: 1));
+    expect(podcast.episodes.single.title, '');
+  });
+
+  test('falls back to the feed host when the channel has no title', () {
+    final podcast = _parser.parse(_rss('<item/>'), feedUrl: _feedUrl);
+
+    expect(podcast.title, 'orbit.example.com');
+    expect(podcast.episodes, isEmpty);
+  });
+
+  test('ignores a byte order mark before the XML declaration', () {
+    final podcast = _parser.parse(
+      '\uFEFF<?xml version="1.0"?>${_rss('<title>BOM</title>')}',
+      feedUrl: _feedUrl,
+    );
+
+    expect(podcast.title, 'BOM');
+  });
+
+  test('never expands DTD entities', () {
+    final podcast = _parser.parse(
+      '<?xml version="1.0"?>'
+      '<!DOCTYPE rss [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
+      '${_rss('<title>&xxe;</title>')}',
+      feedUrl: _feedUrl,
+    );
+
+    expect(podcast.title, '&xxe;');
+  });
+
+  group('rejects input that is not an RSS feed', () {
+    final cases = {
+      'empty': '',
+      'not XML': 'Hello, world',
+      'malformed XML': '<rss><channel></rss>',
+      'HTML page': '<html><body>Not a feed</body></html>',
+      'Atom feed':
+          '<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title></feed>',
+      'RSS without channel': '<rss version="2.0"></rss>',
+    };
+
+    cases.forEach((name, input) {
+      test(name, () {
+        expect(
+          () => _parser.parse(input, feedUrl: _feedUrl),
+          throwsA(isA<FeedFormatException>()),
+        );
+      });
+    });
+  });
+}
