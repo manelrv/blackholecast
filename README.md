@@ -45,6 +45,13 @@ End-to-end smoke test on a simulator or device (needs network: subscribes to a r
 flutter test integration_test -d <device-id>   # list ids with: flutter devices
 ```
 
+Run on a physical iPhone (free Apple ID works):
+
+1. Xcode > Settings > Accounts: add your Apple ID.
+2. Copy `app/ios/Flutter/Signing.xcconfig.example` to `app/ios/Flutter/Signing.xcconfig` (git-ignored) and set your team ID.
+3. On the iPhone: connect by cable, trust the Mac, enable Settings > Privacy & Security > Developer Mode.
+4. `flutter run -d <iphone-id>`; the first time, trust the developer in Settings > General > VPN & Device Management.
+
 Build checks without a device:
 
 ```sh

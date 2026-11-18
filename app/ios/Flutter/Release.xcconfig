@@ -1,1 +1,3 @@
 #include "Generated.xcconfig"
+// Local signing settings (not committed); see Signing.xcconfig.example.
+#include? "Signing.xcconfig"
