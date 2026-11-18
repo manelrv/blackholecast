@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented test feed. Not copied from any real podcast. -->
+<rss version="2.0"
+     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+     xmlns:podcast="https://podcastindex.org/namespace/1.0"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>  Orbit Notes  </title>
+    <link>https://orbit.example.com/</link>
+    <language>en-us</language>
+    <description>Short talks about small telescopes.</description>
+    <itunes:author>Ada Example</itunes:author>
+    <itunes:image href="https://orbit.example.com/cover.jpg"/>
+    <itunes:type>serial</itunes:type>
+
+    <item>
+      <title>Choosing a mount</title>
+      <guid isPermaLink="false">orbit-s2e3</guid>
+      <link>https://orbit.example.com/s2e3</link>
+      <description>Plain summary.</description>
+      <content:encoded><![CDATA[<p>Rich <b>show notes</b>.</p>]]></content:encoded>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 +0100</pubDate>
+      <enclosure url="https://cdn.example.com/orbit/s2e3.mp3" length="12345678" type="audio/mpeg"/>
+      <itunes:duration>1:02:03</itunes:duration>
+      <itunes:image href="https://orbit.example.com/s2e3.jpg"/>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:season>9</itunes:season>
+      <itunes:episode>99</itunes:episode>
+      <podcast:season name="Mounts and Tripods">2</podcast:season>
+      <podcast:episode display="Ep. 3½">3.5</podcast:episode>
+      <podcast:transcript url="https://orbit.example.com/s2e3.vtt" type="text/vtt" rel="captions"/>
+      <podcast:transcript url="https://orbit.example.com/s2e3-es.srt" type="application/x-subrip" language="es"/>
+      <podcast:transcript type="text/html"/>
+      <podcast:chapters url="https://orbit.example.com/s2e3-chapters.json" type="application/json+chapters"/>
+    </item>
+
+    <item>
+      <title>Trailer</title>
+      <guid isPermaLink="true">https://orbit.example.com/trailer</guid>
+      <pubDate>Sun, 01 Nov 2026 08:00:00 GMT</pubDate>
+      <enclosure url="/media/trailer.mp3" type="audio/mpeg"/>
+      <itunes:season>1</itunes:season>
+      <itunes:episode>1</itunes:episode>
+      <itunes:episodeType>trailer</itunes:episodeType>
+      <itunes:explicit>yes</itunes:explicit>
+      <itunes:summary>Summary from itunes.</itunes:summary>
+    </item>
+
+    <item>
+      <title>No guid here</title>
+      <enclosure url="https://cdn.example.com/orbit/no-guid.mp3" length="not-a-number" type="audio/mpeg"/>
+      <itunes:episodeType>bonus</itunes:episodeType>
+      <pubDate>garbage</pubDate>
+    </item>
+
+    <item>
+      <title>Text-only post without media</title>
+      <guid>orbit-post</guid>
+    </item>
+
+    <item>
+      <title>Duplicate of the first episode</title>
+      <guid>orbit-s2e3</guid>
+      <enclosure url="https://cdn.example.com/orbit/duplicate.mp3" type="audio/mpeg"/>
+    </item>
+
+    <item>
+      <title>Unsafe media URL</title>
+      <guid>orbit-unsafe</guid>
+      <enclosure url="file:///etc/hosts" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>

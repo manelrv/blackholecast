@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented test feed: unusual namespace prefixes and the legacy podcast namespace URI. -->
+<rss version="2.0"
+     xmlns:it="https://www.itunes.com/DTDs/Podcast-1.0.dtd"
+     xmlns:p20="https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/1.0.md">
+  <channel>
+    <title>Prefix Soup</title>
+    <it:author>Bo Example</it:author>
+    <image><url>https://soup.example.com/logo.png</url></image>
+    <item>
+      <title>One</title>
+      <guid>soup-1</guid>
+      <enclosure url="https://soup.example.com/1.m4a" type="audio/x-m4a"/>
+      <it:duration>95</it:duration>
+      <p20:season>4</p20:season>
+      <p20:episode>7</p20:episode>
+      <p20:chapters url="https://soup.example.com/1.json" type="application/json+chapters"/>
+    </item>
+  </channel>
+</rss>
