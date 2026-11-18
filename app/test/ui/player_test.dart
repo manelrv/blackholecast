@@ -125,6 +125,7 @@ void main() {
     player.emit(playingAt(Duration.zero).copyWith(loading: true));
     await tester.pump();
     await tester.pump();
+    await tester.pump(PlayPauseButton.spinnerDelay);
 
     expect(inMini(find.byType(CircularProgressIndicator)), findsOneWidget);
     expect(find.byTooltip(l10n.playerPause), findsNothing);
@@ -224,6 +225,7 @@ void main() {
     player.emit(playingAt(Duration.zero).copyWith(loading: true));
     await tester.pump();
     await tester.pump();
+    await tester.pump(PlayPauseButton.spinnerDelay);
     expect(
       find.descendant(
         of: find.byType(PlayerScreen),

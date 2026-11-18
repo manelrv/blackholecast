@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -105,7 +108,10 @@ class MiniPlayer extends ConsumerWidget {
 }
 
 /// Play/pause button, or a progress indicator while the episode loads.
-class PlayPauseButton extends StatelessWidget {
+///
+/// Seeking causes brief buffering; the indicator only appears when loading
+/// lasts longer than [spinnerDelay], so short buffering does not flash.
+class PlayPauseButton extends StatefulWidget {
   const PlayPauseButton({
     super.key,
     required this.state,
@@ -113,34 +119,76 @@ class PlayPauseButton extends StatelessWidget {
     this.size = 24,
   });
 
+  static const spinnerDelay = Duration(milliseconds: 400);
+
   final PlaybackState state;
   final EpisodePlayer player;
   final double size;
 
   @override
+  State<PlayPauseButton> createState() => _PlayPauseButtonState();
+}
+
+class _PlayPauseButtonState extends State<PlayPauseButton> {
+  Timer? _timer;
+  bool _showSpinner = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(PlayPauseButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.loading != widget.state.loading) _sync();
+  }
+
+  void _sync() {
+    _timer?.cancel();
+    _timer = null;
+    if (!widget.state.loading) {
+      _showSpinner = false;
+      return;
+    }
+    _timer = Timer(PlayPauseButton.spinnerDelay, () {
+      if (mounted) setState(() => _showSpinner = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (state.loading) {
-      return SizedBox(
-        width: size + 24,
-        height: size + 24,
-        child: Center(
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              semanticsLabel: l10n.playerLoading,
+    final state = widget.state;
+    final size = widget.size;
+    final player = widget.player;
+    // Same box for both states, so the screen never jumps.
+    final dimension = math.max(size + 16, kMinInteractiveDimension);
+    return SizedBox.square(
+      dimension: dimension,
+      child: state.loading && _showSpinner
+          ? Center(
+              child: SizedBox.square(
+                dimension: size,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: l10n.playerLoading,
+                ),
+              ),
+            )
+          : IconButton(
+              iconSize: size,
+              tooltip: state.playing ? l10n.playerPause : l10n.playerPlay,
+              icon: Icon(state.playing ? Icons.pause : Icons.play_arrow),
+              onPressed: state.playing ? player.pause : player.resume,
             ),
-          ),
-        ),
-      );
-    }
-    return IconButton(
-      iconSize: size,
-      tooltip: state.playing ? l10n.playerPause : l10n.playerPlay,
-      icon: Icon(state.playing ? Icons.pause : Icons.play_arrow),
-      onPressed: state.playing ? player.pause : player.resume,
     );
   }
 }

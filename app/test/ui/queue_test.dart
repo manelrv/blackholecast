@@ -582,6 +582,37 @@ void main() {
       expect(find.byTooltip(l10n.playerNextEpisode), findsOneWidget);
     });
 
+    testWidgets(
+      'Restart episode seeks to the start, even with an empty queue',
+      (tester) async {
+        final s = await openPlayer(tester, queued: const []);
+        await tester.tap(find.byTooltip(l10n.playerRestartEpisode));
+        await tester.pumpAndSettle();
+        expect(s.player.seekCalls.last, Duration.zero);
+      },
+    );
+
+    testWidgets('transport row is symmetric around play/pause', (tester) async {
+      await openPlayer(tester);
+      final restart = tester.getCenter(
+        find.byTooltip(l10n.playerRestartEpisode),
+      );
+      final next = tester.getCenter(find.byTooltip(l10n.playerNextEpisode));
+      final play = tester.getCenter(find.byType(PlayPauseButton).last);
+      expect(restart.dy, next.dy);
+      expect(play.dx - restart.dx, closeTo(next.dx - play.dx, 0.5));
+    });
+
+    testWidgets('transport row fits a 320-point-wide screen', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await openPlayer(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip(l10n.playerRestartEpisode), findsOneWidget);
+      expect(find.byTooltip(l10n.playerNextEpisode), findsOneWidget);
+    });
+
     testWidgets('Next episode plays the first queued one and removes it', (
       tester,
     ) async {
