@@ -37,7 +37,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   Timer? _timer;
   int _searchId = 0;
   _SearchState _search = const _Idle();
-  Uri? _subscribing;
+  Uri? _subscribing; // normalized feed URL of the row being subscribed
 
   @override
   void dispose() {
@@ -65,6 +65,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       setState(() => _search = const _Idle());
       return;
     }
+    setState(() {});
     _timer = Timer(_debounce, () => _runSearch(query));
   }
 
@@ -76,7 +77,9 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     });
     _SearchState next;
     try {
-      final results = await ref.read(searchRepositoryProvider).search(query);
+      final results = dedupeByFeed(
+        await ref.read(searchRepositoryProvider).search(query),
+      );
       next = results.isEmpty ? const _Empty() : _Results(results);
     } on SearchException catch (e) {
       next = _Failed(e.kind == SearchErrorKind.invalidQuery);
@@ -86,7 +89,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
 
   Future<void> _subscribeResult(SearchResult result) async {
     setState(() {
-      _subscribing = result.feedUrl;
+      _subscribing = normalizeFeedUrl(result.feedUrl);
       _error = null;
     });
     try {
@@ -229,7 +232,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     SearchResult result,
     Podcast? subscribed,
   ) {
-    final busy = _subscribing == result.feedUrl;
+    final busy = _subscribing == normalizeFeedUrl(result.feedUrl);
     final Widget trailing;
     if (subscribed != null) {
       trailing = Text(l10n.subscribedLabel);
@@ -267,6 +270,8 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final error = _error;
+    final blank = _url.text.trim().isEmpty;
+    final isUrl = looksLikeUrl(_url.text);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.searchOrPasteUrl)),
       body: ListView(
@@ -286,27 +291,29 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
               errorText: _invalidUrl ? l10n.feedUrlInvalid : null,
             ),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.privateFeedLabel),
-            value: _private,
-            onChanged: _working ? null : (v) => setState(() => _private = v),
-          ),
-          if (_private) ...[
-            TextField(
-              controller: _username,
-              enabled: !_working,
-              autocorrect: false,
-              decoration: InputDecoration(labelText: l10n.usernameLabel),
+          if (isUrl) ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.privateFeedLabel),
+              value: _private,
+              onChanged: _working ? null : (v) => setState(() => _private = v),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _password,
-              enabled: !_working,
-              obscureText: true,
-              autocorrect: false,
-              decoration: InputDecoration(labelText: l10n.passwordLabel),
-            ),
+            if (_private) ...[
+              TextField(
+                controller: _username,
+                enabled: !_working,
+                autocorrect: false,
+                decoration: InputDecoration(labelText: l10n.usernameLabel),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _password,
+                enabled: !_working,
+                obscureText: true,
+                autocorrect: false,
+                decoration: InputDecoration(labelText: l10n.passwordLabel),
+              ),
+            ],
           ],
           if (error != null)
             Padding(
@@ -316,16 +323,23 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _working ? null : _subscribe,
-            child: _working
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l10n.subscribeButton),
-          ),
+          if (isUrl) ...[
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _working ? null : _subscribe,
+              child: _working
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(l10n.subscribeButton),
+            ),
+          ],
+          if (blank)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(l10n.searchHint, textAlign: TextAlign.center),
+            ),
           ..._resultsSection(context, l10n),
         ],
       ),

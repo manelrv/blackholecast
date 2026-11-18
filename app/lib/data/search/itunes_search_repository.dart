@@ -56,7 +56,7 @@ class ItunesSearchRepository implements SearchRepository {
         ),
       );
     }
-    return results;
+    return dedupeByFeed(results);
   }
 
   static String? _string(Object? value) =>

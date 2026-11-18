@@ -82,6 +82,28 @@ void main() {
     expect(h.calls, [serverHost]);
   });
 
+  test('repeated feeds from the server are listed once', () async {
+    Map<String, Object?> entry(String title) => {
+      'feedUrl': 'https://example.com/server.xml',
+      'title': title,
+      'author': null,
+      'imageUrl': null,
+      'description': null,
+      'episodeCount': null,
+      'language': null,
+    };
+    final h = Harness(
+      server: (_) async => http.Response(
+        jsonEncode({
+          'results': [entry('One'), entry('Two')],
+        }),
+        200,
+      ),
+      itunes: itunesOk,
+    );
+    expect((await h.repository.search('x')).map((e) => e.title), ['One']);
+  });
+
   test('server answers with an empty list: no fallback', () async {
     final h = Harness(
       server: (_) async => http.Response('{"results":[]}', 200),

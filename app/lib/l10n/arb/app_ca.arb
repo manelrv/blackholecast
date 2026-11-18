@@ -5,6 +5,7 @@
   "episodeCount": "{count, plural, =0{Cap episodi} =1{1 episodi} other{{count} episodis}}",
   "homeEmptyLibraryHint": "Toca + per afegir un podcast amb la URL del seu feed.",
   "searchOrPasteUrl": "Cerca o enganxa una URL",
+  "searchHint": "Escriu el nom d'un podcast o enganxa la URL del seu feed.",
   "searchNoResults": "No s'ha trobat cap podcast",
   "searchErrorNetwork": "No s'ha pogut cercar. Comprova la connexió i torna-ho a provar.",
   "searchErrorInvalid": "Aquest text de cerca no és vàlid.",

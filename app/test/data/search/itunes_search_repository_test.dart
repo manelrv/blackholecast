@@ -103,6 +103,36 @@ void main() {
     expect((await r.search('a')).map((e) => e.title), ['Ok']);
   });
 
+  test('repeated feeds are listed once, keeping the first', () async {
+    final r = repo(
+      MockClient(
+        (_) async => http.Response(
+          payload([
+            {
+              'collectionName': 'First',
+              'trackCount': 705,
+              'feedUrl': 'https://example.com/feed.xml',
+            },
+            {
+              'collectionName': 'Second',
+              'trackCount': 355,
+              'feedUrl': 'HTTPS://Example.com:443/feed.xml#x',
+            },
+            {'collectionName': 'Other', 'feedUrl': 'https://example.com/o.xml'},
+            {
+              'collectionName': 'Third',
+              'feedUrl': 'https://example.com/feed.xml',
+            },
+          ]),
+          200,
+        ),
+      ),
+    );
+    final results = await r.search('a');
+    expect(results.map((e) => e.title), ['First', 'Other']);
+    expect(results.first.episodeCount, 705);
+  });
+
   test('no results is an empty list', () async {
     final r = repo(MockClient((_) async => http.Response(payload([]), 200)));
     expect(await r.search('a'), isEmpty);

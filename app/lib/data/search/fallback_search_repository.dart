@@ -17,11 +17,11 @@ class FallbackSearchRepository implements SearchRepository {
     final first = primary;
     if (first != null) {
       try {
-        return await first.search(query, limit: limit);
+        return dedupeByFeed(await first.search(query, limit: limit));
       } on SearchException catch (e) {
         if (e.kind == SearchErrorKind.invalidQuery) rethrow;
       }
     }
-    return fallback.search(query, limit: limit);
+    return dedupeByFeed(await fallback.search(query, limit: limit));
   }
 }

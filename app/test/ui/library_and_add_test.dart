@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_search_repository.dart';
 import '../support/pump_app.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
@@ -20,6 +22,7 @@ Future<void> typeUrl(WidgetTester tester, String url) async {
     find.widgetWithText(TextField, l10n.searchOrPasteUrl),
     url,
   );
+  await tester.pump();
 }
 
 Future<void> submit(WidgetTester tester) async {
@@ -101,6 +104,16 @@ void main() {
       );
       expect(field.autofocus, isTrue);
       expect(field.keyboardType, TextInputType.url);
+      expect(find.text(l10n.searchHint), findsOneWidget);
+      expect(find.text(l10n.privateFeedLabel), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, l10n.subscribeButton),
+        findsNothing,
+      );
+
+      await typeUrl(tester, 'example.com/feed.xml');
+      await tester.pump();
+      expect(find.text(l10n.searchHint), findsNothing);
       expect(find.text(l10n.privateFeedLabel), findsOneWidget);
       expect(find.widgetWithText(TextField, l10n.usernameLabel), findsNothing);
       expect(find.widgetWithText(TextField, l10n.passwordLabel), findsNothing);
@@ -149,20 +162,47 @@ void main() {
       expect(repo.subscribeCalls.single.feedUrl.scheme, 'http');
     });
 
-    for (final input in ['', '   ', 'not a url']) {
-      testWidgets('invalid URL "$input" shows validation, no request', (
-        tester,
-      ) async {
-        final repo = FakePodcastRepository();
-        await pumpApp(tester, repo);
-        await openAdd(tester);
-        await typeUrl(tester, input);
-        await submit(tester);
+    for (final input in ['', '   ']) {
+      testWidgets(
+        'Enter on blank input "$input" shows validation, no request',
+        (tester) async {
+          final repo = FakePodcastRepository();
+          await pumpApp(tester, repo);
+          await openAdd(tester);
+          await typeUrl(tester, input);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
 
-        expect(find.text(l10n.feedUrlInvalid), findsOneWidget);
-        expect(repo.subscribeCalls, isEmpty);
-      });
+          expect(find.text(l10n.feedUrlInvalid), findsOneWidget);
+          expect(repo.subscribeCalls, isEmpty);
+        },
+      );
     }
+
+    testWidgets('plain text searches and hides the URL controls', (
+      tester,
+    ) async {
+      final repo = FakePodcastRepository();
+      final search = FakeSearchRepository();
+      await pumpApp(
+        tester,
+        repo,
+        overrides: [searchRepositoryProvider.overrideWithValue(search)],
+      );
+      await openAdd(tester);
+      await typeUrl(tester, 'not a url');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      expect(search.queries, ['not a url']);
+      expect(find.text(l10n.privateFeedLabel), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, l10n.subscribeButton),
+        findsNothing,
+      );
+      expect(find.text(l10n.searchHint), findsNothing);
+      expect(repo.subscribeCalls, isEmpty);
+    });
 
     testWidgets('private feed toggle passes credentials', (tester) async {
       final repo = FakePodcastRepository();

@@ -26,6 +26,10 @@
   "@searchOrPasteUrl": {
     "description": "Title of the search screen, label of its text field and tooltip of the + button on the library."
   },
+  "searchHint": "Type a podcast name, or paste a feed URL.",
+  "@searchHint": {
+    "description": "Shown under the search field while it is empty."
+  },
   "searchNoResults": "No podcasts found",
   "@searchNoResults": {
     "description": "Shown when a search returns nothing."

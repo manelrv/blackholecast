@@ -1,6 +1,8 @@
 /// Finding podcasts by name (product spec S1). Nothing is stored.
 library;
 
+import 'podcast_repository.dart' show normalizeFeedUrl;
+
 /// Where a result came from.
 enum SearchSource { server, itunes }
 
@@ -53,6 +55,16 @@ class SearchException implements Exception {
 
   @override
   String toString() => 'SearchException(${kind.name}): $message';
+}
+
+/// [results] without repeated feeds (same [normalizeFeedUrl]), keeping the
+/// first occurrence of each.
+List<SearchResult> dedupeByFeed(Iterable<SearchResult> results) {
+  final seen = <Uri>{};
+  return [
+    for (final result in results)
+      if (seen.add(normalizeFeedUrl(result.feedUrl))) result,
+  ];
 }
 
 abstract interface class SearchRepository {

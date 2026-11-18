@@ -328,6 +328,88 @@ void main() {
     });
   });
 
+  group('duplicates', () {
+    testWidgets('a feed returned several times is listed once', (tester) async {
+      final search = FakeSearchRepository([
+        resultOf('Alpha', feedUrl: 'https://example.com/a.xml'),
+        resultOf('Alpha', feedUrl: 'HTTPS://example.com:443/a.xml'),
+        resultOf('Beta'),
+      ]);
+      await pumpApp(
+        tester,
+        FakePodcastRepository(),
+        overrides: [searchRepositoryProvider.overrideWithValue(search)],
+      );
+      await openSearch(tester);
+      await typeAndSearch(tester, 'alpha');
+
+      expect(find.widgetWithText(ListTile, 'Alpha'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Beta'), findsOneWidget);
+    });
+
+    testWidgets('only the subscribing row shows progress', (tester) async {
+      final gate = Completer<void>();
+      final repo = FakePodcastRepository()..gate = gate.future;
+      final search = FakeSearchRepository([
+        resultOf('Alpha'),
+        resultOf('Beta'),
+      ]);
+      await pumpApp(
+        tester,
+        repo,
+        overrides: [searchRepositoryProvider.overrideWithValue(search)],
+      );
+      await openSearch(tester);
+      await typeAndSearch(tester, 'a');
+      await tester.tap(resultSubscribe('Alpha'));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(resultSubscribe('Beta'), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('URL controls', () {
+    testWidgets('search text shows only results, no Subscribe or toggle', (
+      tester,
+    ) async {
+      final search = FakeSearchRepository([resultOf('Alpha')]);
+      await pumpApp(
+        tester,
+        FakePodcastRepository(),
+        overrides: [searchRepositoryProvider.overrideWithValue(search)],
+      );
+      await openSearch(tester);
+      await typeAndSearch(tester, 'alpha');
+
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(resultSubscribe('Alpha'), findsOneWidget);
+    });
+
+    testWidgets('turning the text into a URL brings the controls back', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        FakePodcastRepository(),
+        overrides: [
+          searchRepositoryProvider.overrideWithValue(FakeSearchRepository()),
+        ],
+      );
+      await openSearch(tester);
+      await typeAndSearch(tester, 'alpha');
+      expect(find.byType(SwitchListTile), findsNothing);
+      await type(tester, 'example.com/a.xml');
+      await tester.pump();
+
+      expect(find.byType(SwitchListTile), findsOneWidget);
+      expect(find.byType(FilledButton), findsOneWidget);
+    });
+  });
+
   group('preview', () {
     testWidgets('tapping a result shows its episodes without subscribing', (
       tester,
