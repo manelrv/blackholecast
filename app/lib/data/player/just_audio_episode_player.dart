@@ -34,6 +34,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         onError: _fail,
       ),
       _audio.playbackEventStream.listen((_) {}, onError: _fail),
+      // just_audio reports playback failures as data events here.
+      _audio.errorStream.listen(_fail, onError: _fail),
     ];
   }
 
@@ -42,6 +44,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   final _changes = StreamController<PlaybackState>.broadcast();
   PlaybackState _state = PlaybackState.idle;
   var _disposed = false;
+
+  /// Identifies the latest [play] call; older loads are ignored.
+  var _generation = 0;
 
   @override
   PlaybackState get state => _state;
@@ -71,6 +76,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   @override
   Future<void> play(Podcast podcast, Episode episode) async {
+    final generation = ++_generation;
     _set(
       PlaybackState(
         podcast: podcast,
@@ -82,15 +88,28 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     );
     try {
       await _audio.setUrl(episode.enclosure.url.toString());
-      // Completes when playback stops, so it is not awaited.
-      unawaited(_audio.play().catchError(_fail));
+      if (generation != _generation) return;
+      _startPlayback();
+    } catch (e, st) {
+      if (generation != _generation) return;
+      _fail(e, st);
+    }
+  }
+
+  /// Completes when playback stops, so it is not awaited.
+  void _startPlayback() => unawaited(_audio.play().catchError(_fail));
+
+  /// Runs a player command, turning a failure into [PlaybackState.error].
+  Future<void> _guard(Future<void> Function() command) async {
+    try {
+      await command();
     } catch (e, st) {
       _fail(e, st);
     }
   }
 
   @override
-  Future<void> pause() => _audio.pause();
+  Future<void> pause() => _guard(_audio.pause);
 
   @override
   Future<void> resume() {
@@ -99,12 +118,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     if (_state.error != null && podcast != null && episode != null) {
       return play(podcast, episode);
     }
-    unawaited(_audio.play().catchError(_fail));
+    _startPlayback();
     return Future.value();
   }
 
   @override
-  Future<void> seek(Duration position) => _audio.seek(position);
+  Future<void> seek(Duration position) => _guard(() => _audio.seek(position));
 
   @override
   Future<void> dispose() async {
