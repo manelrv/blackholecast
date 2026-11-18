@@ -11,6 +11,7 @@ import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_queue_repository.dart';
 import '../support/pump_app.dart';
 
 base class _Names extends ProviderObserver {
@@ -102,6 +103,7 @@ void main() {
           episodeStateRepositoryProvider.overrideWithValue(
             FakeEpisodeStateRepository(),
           ),
+          queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
         ],
         child: const BlackholeCastApp(),
       ),

@@ -1,4 +1,5 @@
-/// The user's playback preferences: default speed and skip intervals.
+/// The user's playback preferences: default speed, skip intervals and the
+/// Up Next queue behavior.
 ///
 /// Pure Dart: the drift implementation lives in `data/database/`.
 library;
@@ -20,6 +21,19 @@ const defaultSpeed = 1.0;
 const defaultSkipBack = 15;
 const defaultSkipForward = 30;
 
+/// What the headset, car and AirPods next/previous buttons do (S7).
+enum HeadsetButtonsMode {
+  /// Next skips forward and previous skips back by the configured seconds.
+  skip,
+
+  /// Next plays the next queued episode (nothing if the queue is empty);
+  /// previous restarts the current episode.
+  episode,
+}
+
+const defaultAutoplayQueue = true;
+const defaultHeadsetButtons = HeadsetButtonsMode.skip;
+
 /// [speed] kept within [minSpeed]..[maxSpeed] and rounded to a 0.1 step.
 /// Not a number gives [defaultSpeed].
 double normalizeSpeed(double speed) {
@@ -35,6 +49,8 @@ class PlaybackSettings {
     this.speed = defaultSpeed,
     this.skipBack = defaultSkipBack,
     this.skipForward = defaultSkipForward,
+    this.autoplayQueue = defaultAutoplayQueue,
+    this.headsetButtons = defaultHeadsetButtons,
   });
 
   /// Speed applied to every episode, `0.5..3.0` in 0.1 steps.
@@ -46,30 +62,47 @@ class PlaybackSettings {
   /// Seconds the forward button skips; one of [skipForwardOptions].
   final int skipForward;
 
+  /// Whether the next queued episode starts when the current one ends.
+  final bool autoplayQueue;
+
+  /// What the headset next/previous buttons do.
+  final HeadsetButtonsMode headsetButtons;
+
   Duration get skipBackDuration => Duration(seconds: skipBack);
   Duration get skipForwardDuration => Duration(seconds: skipForward);
 
-  PlaybackSettings copyWith({double? speed, int? skipBack, int? skipForward}) =>
-      PlaybackSettings(
-        speed: speed ?? this.speed,
-        skipBack: skipBack ?? this.skipBack,
-        skipForward: skipForward ?? this.skipForward,
-      );
+  PlaybackSettings copyWith({
+    double? speed,
+    int? skipBack,
+    int? skipForward,
+    bool? autoplayQueue,
+    HeadsetButtonsMode? headsetButtons,
+  }) => PlaybackSettings(
+    speed: speed ?? this.speed,
+    skipBack: skipBack ?? this.skipBack,
+    skipForward: skipForward ?? this.skipForward,
+    autoplayQueue: autoplayQueue ?? this.autoplayQueue,
+    headsetButtons: headsetButtons ?? this.headsetButtons,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is PlaybackSettings &&
       other.speed == speed &&
       other.skipBack == skipBack &&
-      other.skipForward == skipForward;
+      other.skipForward == skipForward &&
+      other.autoplayQueue == autoplayQueue &&
+      other.headsetButtons == headsetButtons;
 
   @override
-  int get hashCode => Object.hash(speed, skipBack, skipForward);
+  int get hashCode =>
+      Object.hash(speed, skipBack, skipForward, autoplayQueue, headsetButtons);
 
   @override
   String toString() =>
       'PlaybackSettings(speed: $speed, skipBack: $skipBack, '
-      'skipForward: $skipForward)';
+      'skipForward: $skipForward, autoplayQueue: $autoplayQueue, '
+      'headsetButtons: ${headsetButtons.name})';
 }
 
 abstract interface class PlaybackSettingsRepository {
@@ -85,4 +118,10 @@ abstract interface class PlaybackSettingsRepository {
 
   /// Throws [ArgumentError] when [seconds] is not in [skipForwardOptions].
   Future<void> setSkipForward(int seconds);
+
+  /// Stores whether the queue plays on automatically.
+  Future<void> setAutoplayQueue(bool autoplay);
+
+  /// Stores what the headset next/previous buttons do.
+  Future<void> setHeadsetButtons(HeadsetButtonsMode mode);
 }

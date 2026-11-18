@@ -150,6 +150,29 @@ void main() {
     });
   });
 
+  test('end of episode fire is remembered for the load that completed', () {
+    withTimer((async, timer, player, flushes) {
+      final loadId = player.state.loadId;
+      expect(timer.firedAtEndOfEpisode(loadId), isFalse);
+      timer.startAtEndOfEpisode();
+      expect(timer.firedAtEndOfEpisode(loadId), isFalse);
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      async.flushMicrotasks();
+      expect(timer.state, const SleepTimerOff());
+      expect(timer.firedAtEndOfEpisode(loadId), isTrue);
+      expect(timer.firedAtEndOfEpisode(loadId + 1), isFalse);
+    });
+  });
+
+  test('a countdown that fires is not an end of episode fire', () {
+    withTimer((async, timer, player, flushes) {
+      timer.start(const Duration(minutes: 5));
+      async.elapse(const Duration(minutes: 5));
+      async.flushMicrotasks();
+      expect(timer.firedAtEndOfEpisode(player.state.loadId), isFalse);
+    });
+  });
+
   test('end of episode fires once even if the state repeats', () {
     withTimer((async, timer, player, flushes) {
       timer.startAtEndOfEpisode();

@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/episode_order.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
 import '../widgets/cover_image.dart';
 
 enum _MenuAction { unsubscribe }
+
+enum _EpisodeAction { playNext, addLast }
 
 /// A subscribed podcast and its episodes, in listening order.
 class PodcastScreen extends ConsumerWidget {
@@ -24,6 +27,11 @@ class PodcastScreen extends ConsumerWidget {
     final onEpisodeTap = ref.watch(episodeTapProvider);
     final states =
         ref.watch(episodeStatesProvider(podcast.feedUrl)).value ?? const {};
+    final feed = normalizeFeedUrl(podcast.feedUrl);
+    final queued = {
+      for (final entry in ref.watch(queueProvider).value ?? const [])
+        if (normalizeFeedUrl(entry.podcast.feedUrl) == feed) entry.episode.guid,
+    };
     return Scaffold(
       bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(
@@ -70,17 +78,96 @@ class PodcastScreen extends ConsumerWidget {
             ),
           ),
           for (final episode in episodes)
-            ListTile(
+            _EpisodeTile(
               key: ValueKey(episode.guid),
-              title: Text(episode.title),
-              subtitle: _EpisodeDetails(
-                episode: episode,
-                state: states[episode.guid] ?? const EpisodeState(),
-              ),
+              podcast: podcast,
+              episode: episode,
+              state: states[episode.guid] ?? const EpisodeState(),
+              queued: queued.contains(episode.guid),
               onTap: () => onEpisodeTap(podcast, episode),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// One episode row: tap plays it; the ⋮ button and a long press open the
+/// menu that queues it (S4); a marker shows that it is queued.
+class _EpisodeTile extends ConsumerStatefulWidget {
+  const _EpisodeTile({
+    super.key,
+    required this.podcast,
+    required this.episode,
+    required this.state,
+    required this.queued,
+    required this.onTap,
+  });
+
+  final Podcast podcast;
+  final Episode episode;
+  final EpisodeState state;
+  final bool queued;
+  final VoidCallback onTap;
+
+  @override
+  ConsumerState<_EpisodeTile> createState() => _EpisodeTileState();
+}
+
+class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
+  final _menu = GlobalKey<PopupMenuButtonState<_EpisodeAction>>();
+
+  Future<void> _onAction(_EpisodeAction action) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final queue = ref.read(queueRepositoryProvider);
+    final message = switch (action) {
+      _EpisodeAction.playNext => l10n.queueAddedNext,
+      _EpisodeAction.addLast => l10n.queueAddedLast,
+    };
+    await switch (action) {
+      _EpisodeAction.playNext => queue.playNext(widget.podcast, widget.episode),
+      _EpisodeAction.addLast => queue.addLast(widget.podcast, widget.episode),
+    };
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ListTile(
+      title: Text(widget.episode.title),
+      subtitle: _EpisodeDetails(episode: widget.episode, state: widget.state),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.queued)
+            Icon(
+              Icons.queue_music,
+              size: 20,
+              semanticLabel: l10n.episodeQueued,
+            ),
+          PopupMenuButton<_EpisodeAction>(
+            key: _menu,
+            tooltip: l10n.episodeOptions,
+            onSelected: _onAction,
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: _EpisodeAction.playNext,
+                child: Text(l10n.episodeMenuPlayNext),
+              ),
+              PopupMenuItem(
+                value: _EpisodeAction.addLast,
+                child: Text(l10n.episodeMenuAddLast),
+              ),
+            ],
+          ),
+        ],
+      ),
+      onTap: widget.onTap,
+      onLongPress: () => _menu.currentState?.showButtonMenu(),
     );
   }
 }

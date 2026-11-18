@@ -4,6 +4,8 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
+import 'package:blackholecast/domain/queue_advancer.dart';
+import 'package:blackholecast/data/database/drift_queue_repository.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
@@ -18,6 +20,7 @@ import 'package:http/testing.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
+import '../support/fake_queue_repository.dart';
 
 void main() {
   test(
@@ -68,6 +71,10 @@ void main() {
       container.read(episodeStateRepositoryProvider),
       isA<DriftEpisodeStateRepository>(),
     );
+    expect(
+      container.read(queueRepositoryProvider),
+      isA<DriftQueueRepository>(),
+    );
   });
 
   test('episode tap hook plays the episode on the player', () async {
@@ -81,6 +88,7 @@ void main() {
         episodeStateRepositoryProvider.overrideWithValue(
           FakeEpisodeStateRepository(),
         ),
+        queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
       ],
     );
     addTearDown(container.dispose);
@@ -94,6 +102,7 @@ void main() {
       enclosure: Enclosure(url: Uri.parse('https://a.example.com/e.mp3')),
     );
     container.read(episodeTapProvider)(podcast, episode);
+    await pumpEventQueue();
 
     expect(player.playCalls.single.$1, same(podcast));
     expect(player.playCalls.single.$2, same(episode));
@@ -110,6 +119,7 @@ void main() {
         episodeStateRepositoryProvider.overrideWithValue(
           FakeEpisodeStateRepository(),
         ),
+        queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
       ],
     );
     addTearDown(container.dispose);
@@ -132,6 +142,7 @@ void main() {
           FakePlaybackSettingsRepository(),
         ),
         episodeStateRepositoryProvider.overrideWithValue(states),
+        queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
       ],
     );
     final feed = Uri.parse('https://a.example.com/f');
@@ -192,6 +203,7 @@ void main() {
           episodeStateRepositoryProvider.overrideWithValue(
             states ?? FakeEpisodeStateRepository(),
           ),
+          queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
         ],
       );
       addTearDown(container.dispose);
@@ -328,6 +340,101 @@ void main() {
         async.flushMicrotasks();
         expect(player.pauseCalls, 0);
       });
+    });
+  });
+
+  group('queue', () {
+    final podcast = Podcast(
+      feedUrl: Uri.parse('https://a.example.com/f'),
+      title: 'T',
+    );
+    Episode episode(String guid) => Episode(
+      guid: guid,
+      title: guid,
+      enclosure: Enclosure(url: Uri.parse('https://a.example.com/$guid.mp3')),
+    );
+    late FakeEpisodePlayer player;
+    late FakeQueueRepository queue;
+    late FakePlaybackSettingsRepository settings;
+    late ProviderContainer container;
+
+    setUp(() {
+      player = FakeEpisodePlayer();
+      queue = FakeQueueRepository([(podcast, episode('q1'))]);
+      settings = FakePlaybackSettingsRepository();
+      container = ProviderContainer(
+        overrides: [
+          episodePlayerProvider.overrideWithValue(player),
+          playbackSettingsRepositoryProvider.overrideWithValue(settings),
+          episodeStateRepositoryProvider.overrideWithValue(
+            FakeEpisodeStateRepository(),
+          ),
+          queueRepositoryProvider.overrideWithValue(queue),
+        ],
+      );
+    });
+    tearDown(() => container.dispose());
+
+    test('the queue provider follows the repository', () async {
+      final sub = container.listen(queueProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(sub.read().value!.map((e) => e.episode.guid), ['q1']);
+      await queue.addLast(podcast, episode('q2'));
+      await pumpEventQueue();
+      expect(sub.read().value!.map((e) => e.episode.guid), ['q1', 'q2']);
+    });
+
+    test('the advancer plays the next episode when one completes', () async {
+      final advancer = container.read(queueAdvancerProvider);
+      expect(advancer, isA<QueueAdvancer>());
+      container.read(episodeTapProvider)(podcast, episode('now'));
+      await pumpEventQueue();
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      expect([for (final (_, e) in player.playCalls) e.guid], ['now', 'q1']);
+      expect(queue.current, isEmpty);
+    });
+
+    test('showing the playback state also arms the advancer', () async {
+      container.listen(playbackStateProvider, (_, _) {});
+      await player.play(podcast, episode('now'));
+      await pumpEventQueue();
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      expect(player.state.episode!.guid, 'q1');
+    });
+
+    test('the advancer honors the autoplay setting', () async {
+      await settings.setAutoplayQueue(false);
+      container.read(queueAdvancerProvider);
+      await player.play(podcast, episode('now'));
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      expect([for (final (_, e) in player.playCalls) e.guid], ['now']);
+    });
+
+    test('the advancer respects an end-of-episode sleep timer', () async {
+      container.read(queueAdvancerProvider);
+      await player.play(podcast, episode('now'));
+      container.read(sleepTimerProvider).startAtEndOfEpisode();
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      expect([for (final (_, e) in player.playCalls) e.guid], ['now']);
+      expect(queue.current, hasLength(1));
+    });
+
+    test('tapping a queued episode plays it and removes it', () async {
+      container.read(episodeTapProvider)(podcast, episode('q1'));
+      await pumpEventQueue();
+      expect(player.playCalls.single.$2.guid, 'q1');
+      expect(queue.current, isEmpty);
+    });
+
+    test('tapping another episode leaves the queue alone', () async {
+      container.read(episodeTapProvider)(podcast, episode('other'));
+      await pumpEventQueue();
+      expect(player.playCalls.single.$2.guid, 'other');
+      expect(queue.current.map((e) => e.episode.guid), ['q1']);
     });
   });
 }

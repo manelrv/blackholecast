@@ -1,19 +1,25 @@
 import 'package:blackholecast/app/app.dart';
+import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/queue_advancer.dart';
+import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../data/database/drift_queue_repository_test.dart' show subscribeAll;
 import '../support/fake_episode_player.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/queue_repository_contract.dart'
+    show contractAlpha, contractBravo;
 
 void main() {
   late AppDatabase db;
@@ -35,6 +41,7 @@ void main() {
     )
     initService,
     Future<void> Function(EpisodePlayer)? setUpSession,
+    bool? nextTrackControl,
   }) => bootstrapAudio(
     database: db,
     createPlayer: (_) {
@@ -43,6 +50,7 @@ void main() {
     },
     initService: initService,
     setUpSession: setUpSession ?? (_) async => sessions++,
+    nextTrackControl: nextTrackControl,
   );
 
   test('wires the handler and the session over one player', () async {
@@ -103,6 +111,121 @@ void main() {
       await container.read(playbackSettingsRepositoryProvider).watch().first,
       const PlaybackSettings(skipForward: 90),
     );
+  });
+
+  group('queue', () {
+    final alpha = contractAlpha;
+    final bravo = contractBravo;
+
+    Future<ProviderContainer> bootWithQueue({
+      bool nextTrackControl = false,
+      bool initOk = true,
+    }) async {
+      await subscribeAll(db, [alpha, bravo]);
+      final overrides = await boot(
+        initService: initOk
+            ? (builder) async => builder()
+            : (_) async => throw StateError('no service'),
+        nextTrackControl: nextTrackControl,
+      );
+      final container = ProviderContainer(overrides: overrides);
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    List<String> played() => [for (final (_, e) in player.playCalls) e.guid];
+
+    test('the queue lives in the bootstrap database', () async {
+      final container = await bootWithQueue();
+      final queue = container.read(queueRepositoryProvider);
+      await queue.addLast(alpha, alpha.episodes.first);
+      expect(await db.select(db.queueItems).get(), hasLength(1));
+    });
+
+    test('one advancer, shared by the app and the system handler', () async {
+      final container = await bootWithQueue();
+      final queue = container.read(queueRepositoryProvider);
+      await queue.addLast(alpha, alpha.episodes[0]);
+      await queue.addLast(alpha, alpha.episodes[1]);
+      await queue.addLast(bravo, bravo.episodes[0]);
+      await pumpEventQueue();
+      expect(container.read(queueAdvancerProvider), isA<QueueAdvancer>());
+
+      await player.play(bravo, bravo.episodes[1]);
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      expect(played(), ['b2', 'a1'], reason: 'exactly one advance');
+      expect(await queue.watch().first, hasLength(2));
+    });
+
+    test('the advancer works without the system handler', () async {
+      final container = await bootWithQueue(initOk: false);
+      final queue = container.read(queueRepositoryProvider);
+      await queue.addLast(alpha, alpha.episodes[0]);
+      await player.play(bravo, bravo.episodes[1]);
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      expect(played(), ['b2', 'a1']);
+    });
+
+    test('the sleep timer is the one the advancer consults', () async {
+      final container = await bootWithQueue();
+      final queue = container.read(queueRepositoryProvider);
+      await queue.addLast(alpha, alpha.episodes[0]);
+      await player.play(bravo, bravo.episodes[1]);
+      container.read(sleepTimerProvider).startAtEndOfEpisode();
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      expect(played(), ['b2']);
+      expect(container.read(sleepTimerProvider).state, const SleepTimerOff());
+    });
+
+    test('the handler shows the next-track control only when asked', () async {
+      final android = await bootWithQueue(nextTrackControl: true);
+      await android
+          .read(queueRepositoryProvider)
+          .addLast(alpha, alpha.episodes[0]);
+      await pumpEventQueue();
+      await player.play(bravo, bravo.episodes[1]);
+      await pumpEventQueue();
+      expect(
+        android.read(audioHandlerProvider).playbackState.value.controls,
+        contains(audio.MediaControl.skipToNext),
+      );
+    });
+
+    test('and not for the default (iOS) controls', () async {
+      final container = await bootWithQueue(nextTrackControl: false);
+      await container
+          .read(queueRepositoryProvider)
+          .addLast(alpha, alpha.episodes[0]);
+      await pumpEventQueue();
+      await player.play(bravo, bravo.episodes[1]);
+      await pumpEventQueue();
+      expect(
+        container.read(audioHandlerProvider).playbackState.value.controls,
+        [
+          audio.MediaControl.rewind,
+          audio.MediaControl.pause,
+          audio.MediaControl.fastForward,
+        ],
+      );
+    });
+
+    test('headset next follows the stored mode', () async {
+      final container = await bootWithQueue();
+      final handler = container.read(audioHandlerProvider);
+      final queue = container.read(queueRepositoryProvider);
+      await queue.addLast(alpha, alpha.episodes[0]);
+      await container
+          .read(playbackSettingsRepositoryProvider)
+          .setHeadsetButtons(HeadsetButtonsMode.episode);
+      await player.play(bravo, bravo.episodes[1]);
+      await pumpEventQueue();
+      await handler.click(audio.MediaButton.next);
+      expect(played(), ['b2', 'a1']);
+      expect(await queue.watch().first, isEmpty);
+    });
   });
 
   testWidgets('the app builds after a failed init', (tester) async {

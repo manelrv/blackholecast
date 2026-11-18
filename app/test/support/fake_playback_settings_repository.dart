@@ -14,6 +14,8 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
   final speedCalls = <double>[];
   final skipBackCalls = <int>[];
   final skipForwardCalls = <int>[];
+  final autoplayCalls = <bool>[];
+  final headsetButtonsCalls = <HeadsetButtonsMode>[];
 
   PlaybackSettings get current => _settings;
 
@@ -57,5 +59,17 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
       throw ArgumentError.value(seconds);
     }
     _set(_settings.copyWith(skipForward: seconds));
+  }
+
+  @override
+  Future<void> setAutoplayQueue(bool autoplay) async {
+    autoplayCalls.add(autoplay);
+    _set(_settings.copyWith(autoplayQueue: autoplay));
+  }
+
+  @override
+  Future<void> setHeadsetButtons(HeadsetButtonsMode mode) async {
+    headsetButtonsCalls.add(mode);
+    _set(_settings.copyWith(headsetButtons: mode));
   }
 }

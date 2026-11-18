@@ -288,5 +288,122 @@
   "sleepTimerEndOfEpisodeActive": "Pauses at the end of the episode",
   "@sleepTimerEndOfEpisodeActive": {
     "description": "Indicator of a sleep timer set to the end of the episode."
+  },
+  "episodeOptions": "Episode options",
+  "@episodeOptions": {
+    "description": "Tooltip of the ⋮ button on an episode row (opens the menu with the queue actions)."
+  },
+  "episodeMenuPlayNext": "Play next",
+  "@episodeMenuPlayNext": {
+    "description": "Episode menu item: put the episode first in the Up Next queue."
+  },
+  "episodeMenuAddLast": "Add to end",
+  "@episodeMenuAddLast": {
+    "description": "Episode menu item: put the episode last in the Up Next queue."
+  },
+  "episodeQueued": "In queue",
+  "@episodeQueued": {
+    "description": "Accessibility label of the marker shown on an episode that is in the Up Next queue."
+  },
+  "queueAddedNext": "Will play next",
+  "@queueAddedNext": {
+    "description": "Snackbar after an episode was put first in the queue."
+  },
+  "queueAddedLast": "Added to the end of the queue",
+  "@queueAddedLast": {
+    "description": "Snackbar after an episode was put last in the queue."
+  },
+  "queueTitle": "Up next",
+  "@queueTitle": {
+    "description": "Title of the queue screen and tooltip of the buttons that open it."
+  },
+  "queueOpen": "Open the queue",
+  "@queueOpen": {
+    "description": "Tooltip of the button that opens the Up Next queue."
+  },
+  "queueUpNext": "{count, plural, =1{1 episode up next} other{{count} episodes up next}}",
+  "@queueUpNext": {
+    "description": "Header above the queued episodes; count is the number of queued episodes (at least 1).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "queueEmpty": "The queue is empty",
+  "@queueEmpty": {
+    "description": "Empty state title of the queue screen."
+  },
+  "queueEmptyHint": "Use the ⋮ menu of an episode to add it here.",
+  "@queueEmptyHint": {
+    "description": "Empty state hint of the queue screen; ⋮ is the three-dots menu button of an episode."
+  },
+  "queueClear": "Clear queue",
+  "@queueClear": {
+    "description": "Tooltip of the button that empties the queue."
+  },
+  "queueClearConfirmTitle": "Clear the queue?",
+  "@queueClearConfirmTitle": {
+    "description": "Title of the confirmation dialog before emptying the queue."
+  },
+  "queueClearConfirmBody": "{count, plural, =1{1 episode will be removed from the queue.} other{{count} episodes will be removed from the queue.}}",
+  "@queueClearConfirmBody": {
+    "description": "Body of the confirmation dialog before emptying the queue; count is the number of queued episodes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "queueClearConfirm": "Clear",
+  "@queueClearConfirm": {
+    "description": "Confirm button of the clear-queue dialog."
+  },
+  "dialogCancel": "Cancel",
+  "@dialogCancel": {
+    "description": "Cancel button of a confirmation dialog."
+  },
+  "queueRemoved": "Removed “{title}” from the queue",
+  "@queueRemoved": {
+    "description": "Snackbar after swiping an episode out of the queue; title is the episode title.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "queueUndo": "Undo",
+  "@queueUndo": {
+    "description": "Snackbar action that puts a removed episode back in the queue."
+  },
+  "queueReorder": "Drag to reorder",
+  "@queueReorder": {
+    "description": "Accessibility label of the drag handle of a queue row."
+  },
+  "playerNextEpisode": "Next episode",
+  "@playerNextEpisode": {
+    "description": "Tooltip of the player button that plays the first queued episode."
+  },
+  "settingsAutoplayQueue": "Play next in queue automatically",
+  "@settingsAutoplayQueue": {
+    "description": "Settings switch: start the next queued episode when one ends."
+  },
+  "settingsAutoplayQueueHint": "When an episode ends, the next one in the queue starts.",
+  "@settingsAutoplayQueueHint": {
+    "description": "Subtitle of the autoplay-queue switch."
+  },
+  "settingsHeadsetButtons": "Headphone and car next/previous buttons",
+  "@settingsHeadsetButtons": {
+    "description": "Settings item: what the next and previous buttons of headphones, AirPods and cars do."
+  },
+  "headsetButtonsSkip": "Skip seconds",
+  "@headsetButtonsSkip": {
+    "description": "Option of the headset buttons setting: next and previous skip forward and back by the configured seconds."
+  },
+  "headsetButtonsEpisode": "Change episode",
+  "@headsetButtonsEpisode": {
+    "description": "Option of the headset buttons setting: next plays the next queued episode, previous restarts the current one."
   }
 }
