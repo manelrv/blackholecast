@@ -7,6 +7,7 @@ import '../data/feed/feed_fetcher.dart';
 import '../data/database/app_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
+import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../domain/episode_player.dart';
@@ -67,6 +68,13 @@ final listeningProgressProvider = Provider<ListeningProgressTracker>((ref) {
   ref.onDispose(tracker.dispose);
   return tracker;
 });
+
+/// The system media handler (lock screen, notification, headset), created by
+/// `bootstrapAudio` in `main` over the same player. Not defined elsewhere, so
+/// tests and widgets never touch the platform; nothing in the UI reads it.
+final audioHandlerProvider = Provider<EpisodeAudioHandler>(
+  (ref) => throw UnimplementedError('Overridden in main by bootstrapAudio'),
+);
 
 /// Listening state of the episodes of one podcast, by GUID.
 final episodeStatesProvider =

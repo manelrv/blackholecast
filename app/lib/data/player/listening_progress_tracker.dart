@@ -13,14 +13,17 @@ const saveInterval = Duration(seconds: 5);
 /// episode when another one starts. An episode that plays to its end is marked
 /// played, and nothing is saved for it afterwards until it is played again.
 /// An episode that is still loading is never saved: its position is not
-/// known yet, and saving would overwrite the stored one.
+/// known yet, and saving would overwrite the stored one. [flush] saves the
+/// current position on demand under the same rules.
 class ListeningProgressTracker {
-  ListeningProgressTracker(EpisodePlayer player, this._states) {
+  ListeningProgressTracker(this._player, this._states) {
+    final player = _player;
     _previous = player.state;
     _start(player.state);
     _sub = player.states.listen(_onState);
   }
 
+  final EpisodePlayer _player;
   final EpisodeStateRepository _states;
   late final StreamSubscription<PlaybackState> _sub;
   var _disposed = false;
@@ -105,6 +108,28 @@ class ListeningProgressTracker {
     if (sought || (paused && s.position != _anchor) || (s.playing && moved)) {
       _save(s.position);
     }
+  }
+
+  /// Saves the current position now, for when the app goes to the background
+  /// or playback stops. Completes once the write is stored.
+  ///
+  /// Same guards as the automatic saves: nothing for an episode that is
+  /// loading, was superseded by a newer load or has completed, and nothing
+  /// when the position is already saved.
+  Future<void> flush() {
+    final s = _player.state;
+    final current =
+        !_disposed &&
+        _playable &&
+        !_finished &&
+        s.episode != null &&
+        s.podcast?.feedUrl == _feed &&
+        s.episode?.guid == _guid &&
+        s.loadId == _loadId &&
+        !s.loading &&
+        !s.completed;
+    if (current && s.position != _anchor) _save(s.position);
+    return _writes;
   }
 
   Future<void> dispose() async {

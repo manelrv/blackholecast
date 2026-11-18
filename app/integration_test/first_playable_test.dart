@@ -4,6 +4,7 @@
 //
 // Not part of `flutter test`, which stays offline.
 import 'package:blackholecast/app/app.dart';
+import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
@@ -34,7 +35,8 @@ void main() {
   testWidgets('subscribe by URL, open the podcast and play an episode', (
     tester,
   ) async {
-    final container = ProviderContainer();
+    // The same wiring as main: platform audio service, shared player.
+    final container = ProviderContainer(overrides: await bootstrapAudio());
     addTearDown(container.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -73,5 +75,10 @@ void main() {
     await Future<void>.delayed(const Duration(seconds: 8));
     await tester.pump();
     expect(state().playing, isTrue);
+
+    // The system side mirrors the player.
+    final handler = container.read(audioHandlerProvider);
+    expect(handler.playbackState.value.playing, isTrue);
+    expect(handler.mediaItem.value?.title, state().episode!.title);
   });
 }

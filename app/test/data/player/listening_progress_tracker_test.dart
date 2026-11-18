@@ -165,6 +165,83 @@ void main() {
     },
   );
 
+  group('flush', () {
+    test('saves the current position now, below the 5 s interval', () async {
+      await start(a);
+      await moveTo(s(3));
+      expect(states.savePositionCalls, isEmpty);
+      await tracker.flush();
+      expect(states.savePositionCalls, [(feed, 'A', s(3))]);
+    });
+
+    test('does not repeat a position that is already saved', () async {
+      await start(a);
+      await moveTo(s(3));
+      await player.pause();
+      await pumpEventQueue();
+      await tracker.flush();
+      expect(states.savePositionCalls, [(feed, 'A', s(3))]);
+    });
+
+    test('saves nothing when nothing is loaded', () async {
+      await tracker.flush();
+      expect(states.savePositionCalls, isEmpty);
+    });
+
+    test('never saves an episode that is still loading', () async {
+      player.emit(
+        PlaybackState(
+          podcast: podcast,
+          episode: a,
+          playing: true,
+          loading: true,
+          position: s(40),
+        ),
+      );
+      await pumpEventQueue();
+      await tracker.flush();
+      expect(states.savePositionCalls, isEmpty);
+    });
+
+    test('never saves a reloading episode (superseded load)', () async {
+      await start(a, s(93));
+      await moveTo(s(94));
+      await player.play(podcast, a);
+      player.emit(
+        player.state.copyWith(loading: true, position: Duration.zero),
+      );
+      await pumpEventQueue();
+      await tracker.flush();
+      expect(states.savePositionCalls, isEmpty);
+    });
+
+    test('never overwrites a completed episode', () async {
+      await start(a, s(100));
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      await moveTo(s(200));
+      await tracker.flush();
+      expect(states.savePositionCalls, isEmpty);
+      expect(states.markPlayedCalls, [(feed, 'A')]);
+      expect((await states.get(feed, 'A')).played, isTrue);
+    });
+
+    test('completes after the write is stored', () async {
+      await start(a);
+      await moveTo(s(2));
+      await tracker.flush();
+      expect((await states.get(feed, 'A')).position, s(2));
+    });
+
+    test('after dispose it does nothing', () async {
+      await start(a);
+      await moveTo(s(3));
+      await tracker.dispose();
+      await tracker.flush();
+      expect(states.savePositionCalls, isEmpty);
+    });
+  });
+
   test('dispose stops listening', () async {
     await tracker.dispose();
     await start(a);
