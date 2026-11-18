@@ -5,21 +5,11 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../domain/feed_credentials.dart';
 import '../../domain/podcast.dart';
 import 'feed_parser.dart';
 
-/// Username and password for HTTP basic authentication.
-class FeedCredentials {
-  const FeedCredentials({required this.username, required this.password});
-
-  final String username;
-  final String password;
-
-  /// Never prints the username or the password: tokens are often passed as
-  /// the username.
-  @override
-  String toString() => 'FeedCredentials(username: ***, password: ***)';
-}
+export '../../domain/feed_credentials.dart';
 
 /// Cache validators of a previous download, used for conditional requests.
 class FeedValidators {
