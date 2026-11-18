@@ -1,0 +1,6 @@
+{
+  "@@locale": "ca",
+  "appTitle": "BlackholeCast",
+  "homeEmptyLibrary": "Els teus podcasts apareixeran aquí.",
+  "episodeCount": "{count, plural, =0{Cap episodi} =1{1 episodi} other{{count} episodis}}"
+}

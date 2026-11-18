@@ -1,0 +1,21 @@
+{
+  "@@locale": "en",
+  "appTitle": "BlackholeCast",
+  "@appTitle": {
+    "description": "App name shown in the task switcher and title bar. Brand name: do not translate."
+  },
+  "homeEmptyLibrary": "Your podcasts will appear here.",
+  "@homeEmptyLibrary": {
+    "description": "Placeholder on the home screen while the library is empty."
+  },
+  "episodeCount": "{count, plural, =0{No episodes} =1{1 episode} other{{count} episodes}}",
+  "@episodeCount": {
+    "description": "Number of episodes in a podcast.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  }
+}
