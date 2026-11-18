@@ -61,6 +61,16 @@ flutter build apk --debug
 
 UI strings live in `app/lib/l10n/arb/` (`app_en.arb`, `app_es.arb`, `app_ca.arb`). Add every new key to all three files; `flutter pub get` or `flutter gen-l10n` regenerates the Dart code.
 
+### Run the app against a local server
+
+Search goes through our server when `BLACKHOLECAST_API_URL` is set (otherwise straight to Apple's iTunes Search, which needs no setup). With the server running (see Server), from `app/`:
+
+```sh
+flutter run --dart-define=BLACKHOLECAST_API_URL=http://<mac-ip>:8080
+```
+
+Use the Mac's LAN address, not `localhost`, on a physical phone. If the server is unreachable or answers an error, the app falls back to iTunes.
+
 ## Server
 
 ```sh

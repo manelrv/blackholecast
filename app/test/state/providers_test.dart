@@ -23,6 +23,7 @@ import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_queue_repository.dart';
 
 void main() {
+  searchProviderTests();
   test(
     'repository fetches with the app User-Agent and feeds the stream',
     () async {
@@ -436,5 +437,28 @@ void main() {
       expect(player.playCalls.single.$2.guid, 'other');
       expect(queue.current.map((e) => e.episode.guid), ['q1']);
     });
+  });
+}
+
+void searchProviderTests() {
+  test('search repository falls back to iTunes with the app User-Agent when '
+      'no server URL is defined', () async {
+    final hosts = <String>[];
+    final agents = <String?>[];
+    final client = MockClient((request) async {
+      hosts.add(request.url.host);
+      agents.add(request.headers['User-Agent']);
+      return http.Response('{"results":[]}', 200);
+    });
+    final container = ProviderContainer(
+      overrides: [httpClientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(searchRepositoryProvider).search('x');
+
+    expect(searchApiUrl, isEmpty);
+    expect(hosts, ['itunes.apple.com']);
+    expect(agents, [userAgent]);
   });
 }

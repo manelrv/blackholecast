@@ -22,13 +22,33 @@
   "@homeEmptyLibraryHint": {
     "description": "Hint under the empty-library text; the + button is the floating action button."
   },
-  "addPodcast": "Add podcast",
-  "@addPodcast": {
-    "description": "Title of the add-podcast screen and tooltip of the + button on the library."
+  "searchOrPasteUrl": "Search or paste URL",
+  "@searchOrPasteUrl": {
+    "description": "Title of the search screen, label of its text field and tooltip of the + button on the library."
   },
-  "feedUrlLabel": "Feed URL",
-  "@feedUrlLabel": {
-    "description": "Label of the feed URL text field."
+  "searchHint": "Type a podcast name, or paste a feed URL.",
+  "@searchHint": {
+    "description": "Shown under the search field while it is empty."
+  },
+  "searchNoResults": "No podcasts found",
+  "@searchNoResults": {
+    "description": "Shown when a search returns nothing."
+  },
+  "searchErrorNetwork": "Could not search. Check your connection and try again.",
+  "@searchErrorNetwork": {
+    "description": "Shown when every search source failed (offline, timeout, server error)."
+  },
+  "searchErrorInvalid": "That search text is not valid.",
+  "@searchErrorInvalid": {
+    "description": "Shown when the search text was rejected (empty or too long)."
+  },
+  "searchRetry": "Try again",
+  "@searchRetry": {
+    "description": "Button that repeats a failed search."
+  },
+  "subscribedLabel": "Subscribed",
+  "@subscribedLabel": {
+    "description": "Marker on a search result the user already subscribes to."
   },
   "privateFeedLabel": "Private feed",
   "@privateFeedLabel": {

@@ -45,7 +45,7 @@ class LibraryScreen extends ConsumerWidget {
       ),
       bottomNavigationBar: const MiniPlayer(),
       floatingActionButton: FloatingActionButton(
-        tooltip: l10n.addPodcast,
+        tooltip: l10n.searchOrPasteUrl,
         onPressed: () => _add(context),
         child: const Icon(Icons.add),
       ),
