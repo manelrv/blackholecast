@@ -2,6 +2,10 @@ import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
+import 'package:blackholecast/data/database/drift_podcast_repository.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -21,8 +25,13 @@ void main() {
           200,
         );
       });
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
       final container = ProviderContainer(
-        overrides: [httpClientProvider.overrideWithValue(client)],
+        overrides: [
+          httpClientProvider.overrideWithValue(client),
+          databaseProvider.overrideWithValue(db),
+        ],
       );
       addTearDown(container.dispose);
 
@@ -36,6 +45,24 @@ void main() {
       expect(sub.read().value!.map((p) => p.title), ['T']);
     },
   );
+
+  test('repository providers are backed by the database', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final container = ProviderContainer(
+      overrides: [databaseProvider.overrideWithValue(db)],
+    );
+    addTearDown(container.dispose);
+
+    expect(
+      container.read(podcastRepositoryProvider),
+      isA<DriftPodcastRepository>(),
+    );
+    expect(
+      container.read(episodeStateRepositoryProvider),
+      isA<DriftEpisodeStateRepository>(),
+    );
+  });
 
   test('episode tap hook plays the episode on the player', () async {
     final player = FakeEpisodePlayer();

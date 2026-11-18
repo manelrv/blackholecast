@@ -33,6 +33,7 @@ macOS with:
 ```sh
 cd app
 flutter pub get        # also generates lib/l10n/generated from the ARB files
+dart run build_runner build   # only after editing app/lib/data/database/tables.dart; *.g.dart are committed
 flutter analyze
 flutter test
 flutter run            # pick an iOS simulator or Android device/emulator

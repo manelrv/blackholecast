@@ -53,6 +53,26 @@ When fetching feeds, send a specific `User-Agent` (e.g. `BlackholeCast/<version>
 
 Many feed hosts ignore conditional requests (e.g. they answer `Cache-Control: no-store` and always return 200), so background refresh (S13) must not rely on 304 alone: compare a hash of the body or the episode GUIDs before writing to the database.
 
+### Local database
+
+`AppDatabase` (`app/lib/data/database/`) is the drift database on the device, opened with `driftDatabase(name: 'blackholecast')` (`drift_flutter`: SQLite on iOS and Android, desktop later). Schema version 1:
+
+| Table | Key | Holds |
+|-------|-----|-------|
+| `podcasts` | normalized feed URL | all `Podcast` fields except episodes, `added_at`, `removed` (tombstone), `updated_at`, `device_id` |
+| `episodes` | feed URL + guid | all `Episode` fields, `feed_index` (position in the feed), transcripts as JSON text |
+| `episode_states` | feed URL + guid | `position_ms`, `played`, `played_at`, `updated_at`, `device_id` |
+| `settings` | key | key/value; holds `device_id` |
+
+- Times are stored as UTC ISO-8601 text (`store_date_time_values_as_text` in `app/build.yaml`).
+- Tombstones: unsubscribing sets `removed` and `updated_at` and keeps the podcast row, its episodes and every episode state; subscribing again clears the tombstone, keeps `added_at` and replaces the episode list. `watchSubscriptions` hides tombstoned rows. Rows are never deleted for sync purposes (see Sync model).
+- `subscribe` fetches first, then upserts the podcast and replaces its episodes in one transaction, so a fetch error changes nothing.
+- `device_id`: 128 random bits (`Random.secure`, 32 hex digits) created on first open and kept in `settings`; every local write of `podcasts` and `episode_states` stores it with `updated_at` (client clock, UTC).
+- Listening state goes through `EpisodeStateRepository` in `domain/` (`get`, `savePosition`, `markPlayed`); `markPlayed` resets the position to 0 and sets `played_at`.
+- Private-feed credentials are not persisted yet: they will go to the platform keychain when background refresh arrives. The podcast and its episodes still load after a restart.
+- Generated code (`*.g.dart`) is committed. After editing `tables.dart`, run `dart run build_runner build --delete-conflicting-outputs` from `app/`.
+- Schema export and migrations policy: `app/drift_schemas/` holds one JSON file per released schema version. Any change to the tables bumps `schemaVersion`, adds an `onUpgrade` step and a new export (`dart run drift_dev make-migrations`), and migration tests run old schema to new before release. Released schema files are never edited.
+
 ## Sync model
 
 ### Entities synced
@@ -120,10 +140,10 @@ Client layers (`app/lib/`), dependencies pointing inwards (`ui → state → dom
 | `ui/` | Screens and widgets, by feature |
 | `state/` | Controllers / providers between UI and domain |
 | `domain/` | Entities, repository interfaces, pure logic |
-| `data/feed`, `data/library`, `data/player`, `data/downloads`, `data/database`, `data/sync` | The client modules in the overview diagram |
+| `data/feed`, `data/player`, `data/downloads`, `data/database`, `data/sync` | The client modules in the overview diagram |
 | `l10n/` | ARB files (en, es, ca) and generated localizations |
 
-Subscriptions go through the `PodcastRepository` interface in `domain/` (`watchSubscriptions`, `subscribe`, `unsubscribe`; keyed by the normalized feed URL). Until `drift` arrives, `data/library/` provides an in-memory implementation, so subscriptions are lost when the app closes. Riverpod providers in `state/` wire the repository, the feed fetcher and the HTTP client; widget tests override them with fakes.
+Subscriptions go through the `PodcastRepository` interface in `domain/` (`watchSubscriptions`, `subscribe`, `unsubscribe`; keyed by the normalized feed URL). `data/database/` implements it on the local database (see Local database below). Riverpod providers in `state/` wire the database, the repositories, the feed fetcher and the HTTP client; widget tests override them with fakes.
 
 Playback goes through the `EpisodePlayer` interface in `domain/` (`PlaybackState` stream, `play`, `pause`, `resume`, `seek`); `data/player/` implements it with `just_audio` (adopted for MVP playback). It is foreground only for now: background audio, the media session and lock-screen controls come in a later slice. The mini player and the player screen read the `playbackStateProvider` in `state/`; widget tests override `episodePlayerProvider` with a fake. Android allows cleartext traffic app-wide because many enclosures are plain http (a narrower `network_security_config` would break arbitrary http feeds and CDN redirects); revisit with a just_audio proxy or a per-domain policy later.
 

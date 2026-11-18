@@ -1,0 +1,11 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # Times are stored as UTC ISO-8601 text (S4), not local-time ints.
+          store_date_time_values_as_text: true
+          # Schema JSON for migration tests, see drift_schemas/.
+          databases:
+            default: lib/data/database/app_database.dart
+          schema_dir: drift_schemas/

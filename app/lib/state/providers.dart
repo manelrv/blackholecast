@@ -1,11 +1,15 @@
+import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../app/app_info.dart';
 import '../data/feed/feed_fetcher.dart';
-import '../data/library/in_memory_podcast_repository.dart';
+import '../data/database/app_database.dart';
+import '../data/database/drift_episode_state_repository.dart';
+import '../data/database/drift_podcast_repository.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../domain/episode_player.dart';
+import '../domain/episode_state_repository.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart';
 
@@ -20,9 +24,22 @@ final feedFetcherProvider = Provider<FeedFetcher>(
       FeedFetcher(client: ref.watch(httpClientProvider), userAgent: userAgent),
 );
 
-/// In-memory until the local database arrives.
+/// The device database, closed with the container.
+final databaseProvider = Provider<AppDatabase>((ref) {
+  final database = AppDatabase(driftDatabase(name: 'blackholecast'));
+  ref.onDispose(database.close);
+  return database;
+});
+
 final podcastRepositoryProvider = Provider<PodcastRepository>(
-  (ref) => InMemoryPodcastRepository(ref.watch(feedFetcherProvider)),
+  (ref) => DriftPodcastRepository(
+    ref.watch(databaseProvider),
+    ref.watch(feedFetcherProvider),
+  ),
+);
+
+final episodeStateRepositoryProvider = Provider<EpisodeStateRepository>(
+  (ref) => DriftEpisodeStateRepository(ref.watch(databaseProvider)),
 );
 
 final subscriptionsProvider = StreamProvider<List<Podcast>>(
