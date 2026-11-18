@@ -35,7 +35,7 @@ Flutter is the only mature option that ships iOS, Android, macOS, Windows and Li
 | Local database | `drift` (SQLite, typed queries, migrations) |
 | RSS / XML parsing | `xml` (adopted: MIT, all platforms) + our own parser in `app/lib/data/feed` |
 | HTTP | `http` (adopted) |
-| State management | `riverpod` |
+| State management | `flutter_riverpod` (adopted, no code generation) |
 | CarPlay (v1.1) | `flutter_carplay` |
 | i18n | Flutter `intl` / ARB files |
 
@@ -120,8 +120,10 @@ Client layers (`app/lib/`), dependencies pointing inwards (`ui → state → dom
 | `ui/` | Screens and widgets, by feature |
 | `state/` | Controllers / providers between UI and domain |
 | `domain/` | Entities, repository interfaces, pure logic |
-| `data/feed`, `data/player`, `data/downloads`, `data/database`, `data/sync` | The client modules in the overview diagram |
+| `data/feed`, `data/library`, `data/player`, `data/downloads`, `data/database`, `data/sync` | The client modules in the overview diagram |
 | `l10n/` | ARB files (en, es, ca) and generated localizations |
+
+Subscriptions go through the `PodcastRepository` interface in `domain/` (`watchSubscriptions`, `subscribe`, `unsubscribe`; keyed by the normalized feed URL). Until `drift` arrives, `data/library/` provides an in-memory implementation, so subscriptions are lost when the app closes. Riverpod providers in `state/` wire the repository, the feed fetcher and the HTTP client; widget tests override them with fakes.
 
 The client uses the `material_ui` / `cupertino_ui` packages (Flutter's Material and Cupertino libraries, published outside the SDK since Flutter 3.47).
 

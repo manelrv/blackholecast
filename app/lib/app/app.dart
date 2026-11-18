@@ -5,7 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
-import '../ui/home/home_screen.dart';
+import '../ui/library/library_screen.dart';
 
 /// Root widget: theme, localization and the first screen.
 class BlackholeCastApp extends StatelessWidget {
@@ -34,7 +34,7 @@ class BlackholeCastApp extends StatelessWidget {
         colorSchemeSeed: Colors.deepPurple,
         brightness: Brightness.dark,
       ),
-      home: const HomeScreen(),
+      home: const LibraryScreen(),
     );
   }
 }

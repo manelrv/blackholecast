@@ -1,0 +1,60 @@
+import 'package:blackholecast/app/app.dart';
+import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/state/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fake_podcast_repository.dart';
+
+Future<void> pumpApp(
+  WidgetTester tester,
+  FakePodcastRepository repository, {
+  String locale = 'en',
+  void Function(Podcast, Episode)? onEpisodeTap,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        podcastRepositoryProvider.overrideWithValue(repository),
+        if (onEpisodeTap != null)
+          episodeTapProvider.overrideWithValue(onEpisodeTap),
+      ],
+      child: BlackholeCastApp(locale: Locale(locale)),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Podcast podcastOf(
+  String title, {
+  String? author,
+  Uri? imageUrl,
+  PodcastType type = PodcastType.episodic,
+  List<Episode> episodes = const [],
+}) => Podcast(
+  feedUrl: Uri.parse('https://example.com/${title.toLowerCase()}.xml'),
+  title: title,
+  author: author,
+  imageUrl: imageUrl,
+  type: type,
+  episodes: episodes,
+);
+
+Episode episodeOf(
+  String title, {
+  DateTime? publishedAt,
+  Duration? duration,
+  int? season,
+  double? number,
+  String? numberDisplay,
+}) => Episode(
+  guid: title,
+  title: title,
+  enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/$title.mp3')),
+  publishedAt: publishedAt,
+  duration: duration,
+  season: season,
+  number: number,
+  numberDisplay: numberDisplay,
+);

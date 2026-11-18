@@ -17,5 +17,121 @@
         "format": "decimalPattern"
       }
     }
+  },
+  "homeEmptyLibraryHint": "Tap + to add a podcast by its feed URL.",
+  "@homeEmptyLibraryHint": {
+    "description": "Hint under the empty-library text; the + button is the floating action button."
+  },
+  "addPodcast": "Add podcast",
+  "@addPodcast": {
+    "description": "Title of the add-podcast screen and tooltip of the + button on the library."
+  },
+  "feedUrlLabel": "Feed URL",
+  "@feedUrlLabel": {
+    "description": "Label of the feed URL text field."
+  },
+  "privateFeedLabel": "Private feed",
+  "@privateFeedLabel": {
+    "description": "Switch that reveals the username and password fields for feeds that need a login."
+  },
+  "usernameLabel": "Username",
+  "@usernameLabel": {
+    "description": "Label of the username field of a private feed."
+  },
+  "passwordLabel": "Password",
+  "@passwordLabel": {
+    "description": "Label of the password field of a private feed."
+  },
+  "subscribeButton": "Subscribe",
+  "@subscribeButton": {
+    "description": "Button that fetches the feed and adds the podcast to the library."
+  },
+  "feedUrlInvalid": "Enter a valid feed URL.",
+  "@feedUrlInvalid": {
+    "description": "Validation message when the feed URL is empty or cannot be parsed."
+  },
+  "feedErrorInvalidUrl": "The URL must start with http:// or https://.",
+  "@feedErrorInvalidUrl": {
+    "description": "Error: the URL is not http or https."
+  },
+  "feedErrorNetwork": "Could not reach the server. Check your connection and try again.",
+  "@feedErrorNetwork": {
+    "description": "Error: the request failed because of the network."
+  },
+  "feedErrorTimeout": "The server took too long to answer. Try again later.",
+  "@feedErrorTimeout": {
+    "description": "Error: the server took too long to answer."
+  },
+  "feedErrorUnauthorized": "The server refused access. For a private feed, check the username and password.",
+  "@feedErrorUnauthorized": {
+    "description": "Error: the server refused access (HTTP 401 or 403)."
+  },
+  "feedErrorNotFound": "No feed was found at that URL.",
+  "@feedErrorNotFound": {
+    "description": "Error: the feed does not exist (HTTP 404 or 410)."
+  },
+  "feedErrorHttpStatus": "The server answered with an unexpected error.",
+  "@feedErrorHttpStatus": {
+    "description": "Error: the server answered with an unexpected HTTP status."
+  },
+  "feedErrorTooManyRedirects": "The URL redirects too many times.",
+  "@feedErrorTooManyRedirects": {
+    "description": "Error: the URL redirects too many times."
+  },
+  "feedErrorTooLarge": "The feed is too large.",
+  "@feedErrorTooLarge": {
+    "description": "Error: the feed is larger than the allowed size."
+  },
+  "feedErrorNotAFeed": "That URL is not a podcast feed.",
+  "@feedErrorNotAFeed": {
+    "description": "Error: the document at the URL is not an RSS feed."
+  },
+  "moreOptions": "More options",
+  "@moreOptions": {
+    "description": "Tooltip of the overflow menu button."
+  },
+  "unsubscribe": "Unsubscribe",
+  "@unsubscribe": {
+    "description": "Menu item that removes the podcast from the library."
+  },
+  "episodeDate": "{date}",
+  "@episodeDate": {
+    "description": "Publication date of an episode, formatted for the current locale.",
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "episodeSeasonNumber": "Season {season}, episode {number}",
+  "@episodeSeasonNumber": {
+    "description": "Episode label with season and episode number. number is already formatted (e.g. 5 or 5.5).",
+    "placeholders": {
+      "season": {
+        "type": "int"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "episodeNumber": "Episode {number}",
+  "@episodeNumber": {
+    "description": "Episode label when the feed gives no season. number is already formatted.",
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "episodeSeason": "Season {season}",
+  "@episodeSeason": {
+    "description": "Episode label when the feed gives a season but no episode number.",
+    "placeholders": {
+      "season": {
+        "type": "int"
+      }
+    }
   }
 }
