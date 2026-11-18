@@ -18,6 +18,7 @@ class PlaybackState {
     this.error,
     this.completed = false,
     this.seekCount = 0,
+    this.loadId = 0,
   });
 
   /// Nothing loaded.
@@ -44,6 +45,10 @@ class PlaybackState {
   /// a jump from normal progress.
   final int seekCount;
 
+  /// Identifies the [EpisodePlayer.play] call that produced this state, so
+  /// observers can tell a reload of the same episode from rebuffering.
+  final int loadId;
+
   PlaybackState copyWith({
     Podcast? podcast,
     Episode? episode,
@@ -54,6 +59,7 @@ class PlaybackState {
     Object? error,
     bool? completed,
     int? seekCount,
+    int? loadId,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -65,6 +71,7 @@ class PlaybackState {
     error: clearError ? null : (error ?? this.error),
     completed: completed ?? this.completed,
     seekCount: seekCount ?? this.seekCount,
+    loadId: loadId ?? this.loadId,
   );
 }
 

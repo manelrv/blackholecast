@@ -52,6 +52,7 @@ class ControlledAudio implements AudioPlayer {
   }
 
   int playCalls = 0;
+  int pauseCalls = 0;
 
   @override
   Future<void> play() async {
@@ -62,6 +63,7 @@ class ControlledAudio implements AudioPlayer {
 
   @override
   Future<void> pause() async {
+    pauseCalls++;
     final e = pauseError;
     if (e != null) throw e;
   }
@@ -331,6 +333,55 @@ void main() {
         await b;
       },
     );
+
+    test('events of the previous source never reach an episode whose load '
+        'has not started', () async {
+      final gated = GatedStates();
+      final p = JustAudioEpisodePlayer(audio: audio, states: gated);
+      final tracker = ListeningProgressTracker(p, gated);
+      addTearDown(tracker.dispose);
+
+      final a = p.play(podcast, epA);
+      await pumpEventQueue();
+      gated.gates.single.complete();
+      await pumpEventQueue();
+      audio.setUrlCompleters.single.complete(null);
+      await a;
+      expect(audio.playCalls, 1);
+
+      final pausesBefore = audio.pauseCalls;
+      final b = p.play(podcast, epB);
+      await pumpEventQueue();
+      // B's saved state is still being read; A's source keeps talking.
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      audio.positionCtl.add(const Duration(seconds: 94));
+      audio.durationCtl.add(const Duration(seconds: 100));
+      audio.stateCtl.add(PlayerState(true, ProcessingState.completed));
+      audio.errorCtl.add(PlayerException(5, 'A died', 0));
+      await pumpEventQueue();
+
+      expect(gated.savePositionCalls, isEmpty);
+      expect(gated.markPlayedCalls, isEmpty);
+      expect(p.state.episode, same(epB));
+      expect(p.state.loading, isTrue);
+      expect(p.state.position, Duration.zero);
+      expect(p.state.completed, isFalse);
+      expect(p.state.error, isNull);
+      expect(
+        audio.pauseCalls,
+        pausesBefore + 1,
+        reason: 'the previous source is paused',
+      );
+
+      gated.gates.last.complete();
+      await pumpEventQueue();
+      expect(audio.setUrlCalls.last, 'https://cdn.test/B.mp3');
+      audio.setUrlCompleters.last.complete(null);
+      await b;
+      expect(audio.playCalls, 2);
+      expect(p.state.episode, same(epB));
+      expect(gated.markPlayedCalls, isEmpty);
+    });
 
     test('seek updates the position and counts as a seek', () async {
       final f = resuming.play(podcast, epA);

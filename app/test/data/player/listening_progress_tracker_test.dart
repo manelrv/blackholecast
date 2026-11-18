@@ -149,6 +149,22 @@ void main() {
     expect(states.savePositionCalls, [(feed, 'A', s(7))]);
   });
 
+  test(
+    'reloading the same episode then switching saves nothing for it',
+    () async {
+      await start(a, s(93));
+      await moveTo(s(93));
+      await player.play(podcast, a);
+      player.emit(
+        player.state.copyWith(loading: true, position: Duration.zero),
+      );
+      await pumpEventQueue();
+      await start(b);
+      expect(states.savePositionCalls, isEmpty);
+      expect(states.markPlayedCalls, isEmpty);
+    },
+  );
+
   test('dispose stops listening', () async {
     await tracker.dispose();
     await start(a);

@@ -69,7 +69,9 @@ Many feed hosts ignore conditional requests (e.g. they answer `Cache-Control: no
 - `subscribe` fetches first, then upserts the podcast and replaces its episodes in one transaction, so a fetch error changes nothing.
 - `device_id`: 128 random bits (`Random.secure`, 32 hex digits) created on first open and kept in `settings`; every local write of `podcasts` and `episode_states` stores it with `updated_at` (client clock, UTC).
 - Listening state goes through `EpisodeStateRepository` in `domain/` (`get`, `savePosition`, `markPlayed`); `markPlayed` resets the position to 0 and sets `played_at`.
-- Private-feed credentials are not persisted yet: they will go to the platform keychain when background refresh arrives. The podcast and its episodes still load after a restart.
+- Private feeds: a tokenized feed URL is the subscription's identity (the key of `podcasts`) and is stored as-is, because the feed cannot be refreshed without it. Explicit credentials (`FeedCredentials`: username and password) are not stored. Both move to keychain-backed storage when background refresh arrives; until then the stored URL is a known exposure on the device. The podcast and its episodes still load after a restart.
+- `watchSubscriptions` orders by title with Dart case folding (`toLowerCase`) in code, not SQLite `lower()`, which ignores non-ASCII letters.
+- Player: while an episode's saved state is being read, audio events of the previous source are ignored and the previous source is paused; `PlaybackState.loadId` lets the progress tracker tell a reload of the same episode from rebuffering.
 - Generated code (`*.g.dart`) is committed. After editing `tables.dart`, run `dart run build_runner build --delete-conflicting-outputs` from `app/`.
 - Schema export and migrations policy: `app/drift_schemas/` holds one JSON file per released schema version. Any change to the tables bumps `schemaVersion`, adds an `onUpgrade` step and a new export (`dart run drift_dev make-migrations`), and migration tests run old schema to new before release. Released schema files are never edited.
 

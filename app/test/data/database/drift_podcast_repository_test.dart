@@ -52,7 +52,7 @@ void main() {
   http.Response xml(String title, {String episodes = '1'}) => http.Response(
     feedXml(title, episodes: episodes),
     200,
-    headers: {'content-type': 'application/rss+xml'},
+    headers: {'content-type': 'application/rss+xml; charset=utf-8'},
   );
 
   Future<List<String>> titles() async =>
@@ -124,6 +124,45 @@ void main() {
       ['Apple', 'banana', 'cherry'],
       ['Apple', 'cherry'],
     ]);
+  });
+
+  test('ordering folds case like Dart, also beyond ASCII', () async {
+    responses['https://a.example.com/1'] = xml('Ângle');
+    responses['https://a.example.com/2'] = xml('ábaco');
+    responses['https://a.example.com/3'] = xml('banana');
+    for (final n in [1, 2, 3]) {
+      await repository.subscribe(Uri.parse('https://a.example.com/$n'));
+    }
+    expect(await titles(), ['banana', 'ábaco', 'Ângle']);
+  });
+
+  test('a write failure inside subscribe rolls back everything', () async {
+    final feed = Uri.parse('https://a.example.com/feed');
+    responses['https://a.example.com/feed'] = xml('Alpha', episodes: '2');
+    await repository.subscribe(feed);
+    await DriftEpisodeStateRepository(
+      db,
+      clock: () => now,
+    ).savePosition(feed, 'g0', const Duration(seconds: 9));
+
+    Future<Map<String, List<Map<String, Object?>>>> snapshot() async => {
+      for (final t in ['podcasts', 'episodes', 'episode_states', 'settings'])
+        t: [
+          for (final r in await db.customSelect('SELECT * FROM $t').get())
+            r.data,
+        ],
+    };
+    final before = await snapshot();
+
+    await db.customStatement(
+      'CREATE TEMP TRIGGER fail_episode_insert BEFORE INSERT ON episodes '
+      "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    now = DateTime.utc(2026, 5, 1);
+    responses['https://a.example.com/feed'] = xml('Alpha v2', episodes: '3');
+    await expectLater(repository.subscribe(feed), throwsA(anything));
+
+    expect(await snapshot(), before);
   });
 
   test('a second listener also gets the current list first', () async {

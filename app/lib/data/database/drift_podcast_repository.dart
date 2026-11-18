@@ -23,10 +23,16 @@ class DriftPodcastRepository implements PodcastRepository {
   @override
   Stream<List<Podcast>> watchSubscriptions() {
     final query = _db.select(_db.podcasts)
-      ..where((p) => p.removed.equals(false))
-      ..orderBy([(p) => OrderingTerm.asc(p.title.lower())]);
-    return query.watch().asyncMap(_withEpisodes);
+      ..where((p) => p.removed.equals(false));
+    // Sorted in Dart: SQLite's lower() does not fold non-ASCII letters.
+    return query.watch().asyncMap((rows) => _withEpisodes(_byTitle(rows)));
   }
+
+  List<PodcastRow> _byTitle(List<PodcastRow> rows) => [...rows]
+    ..sort((a, b) {
+      final byTitle = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      return byTitle != 0 ? byTitle : a.feedUrl.compareTo(b.feedUrl);
+    });
 
   Future<List<Podcast>> _withEpisodes(List<PodcastRow> rows) async {
     if (rows.isEmpty) return const [];

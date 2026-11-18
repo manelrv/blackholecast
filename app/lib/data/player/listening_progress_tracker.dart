@@ -36,6 +36,7 @@ class ListeningProgressTracker {
   var _anchor = Duration.zero;
   var _playable = false;
   var _finished = false;
+  var _loadId = 0;
 
   void _write(Future<void> Function() write) {
     _writes = _writes.then((_) => write()).catchError((Object _) {});
@@ -44,8 +45,9 @@ class ListeningProgressTracker {
   void _start(PlaybackState s) {
     _feed = s.podcast?.feedUrl;
     _guid = s.episode?.guid;
+    _loadId = s.loadId;
     _anchor = s.position;
-    _playable = s.episode != null && !s.loading;
+    _playable = false;
     _finished = false;
   }
 
@@ -73,6 +75,11 @@ class ListeningProgressTracker {
       return;
     }
 
+    if (s.loadId != _loadId) {
+      // The same episode loaded again: its position is unknown until ready.
+      _start(s);
+      return;
+    }
     if (_finished) {
       // A new play of the same episode starts with completed cleared.
       if (!s.completed) _start(s);

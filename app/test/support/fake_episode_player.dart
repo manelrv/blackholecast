@@ -16,6 +16,7 @@ class FakeEpisodePlayer implements EpisodePlayer {
   var resumeCalls = 0;
   final seekCalls = <Duration>[];
   var disposed = false;
+  var _loads = 0;
 
   @override
   PlaybackState get state => _state;
@@ -37,6 +38,7 @@ class FakeEpisodePlayer implements EpisodePlayer {
         episode: episode,
         playing: true,
         duration: episode.duration,
+        loadId: ++_loads,
       ),
     );
   }

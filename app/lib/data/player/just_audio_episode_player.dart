@@ -16,7 +16,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     : _audio = audio ?? AudioPlayer() {
     _subs = [
       _audio.playerStateStream.listen(
-        (s) => _update(
+        (s) => _audioUpdate(
           (state) => applyProcessing(
             state,
             playing: s.playing,
@@ -26,20 +26,20 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         onError: _fail,
       ),
       _audio.positionStream.listen(
-        (p) => _update((state) => state.copyWith(position: p)),
+        (p) => _audioUpdate((state) => state.copyWith(position: p)),
         onError: _fail,
       ),
       _audio.durationStream.listen(
-        (d) => _update(
+        (d) => _audioUpdate(
           (state) => state.copyWith(
             duration: resolveDuration(state.episode?.duration, d),
           ),
         ),
         onError: _fail,
       ),
-      _audio.playbackEventStream.listen((_) {}, onError: _fail),
+      _audio.playbackEventStream.listen((_) {}, onError: _audioFail),
       // just_audio reports playback failures as data events here.
-      _audio.errorStream.listen(_fail, onError: _fail),
+      _audio.errorStream.listen(_audioFail, onError: _audioFail),
     ];
   }
 
@@ -52,6 +52,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   /// Identifies the latest [play] call; older loads are ignored.
   var _generation = 0;
+
+  /// True once the latest [play] has handed its URL to the audio player. Until
+  /// then the audio streams still describe the previous source and are ignored.
+  var _sourceLoading = false;
 
   @override
   PlaybackState get state => _state;
@@ -71,6 +75,16 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _set(change(_state));
   }
 
+  /// [_update] for events of the audio player: only once this episode's own
+  /// source is loading.
+  void _audioUpdate(PlaybackState Function(PlaybackState) change) {
+    if (_sourceLoading) _update(change);
+  }
+
+  void _audioFail(Object error, [StackTrace? stack]) {
+    if (_sourceLoading) _fail(error, stack);
+  }
+
   void _fail(Object error, [StackTrace? _]) {
     if (error is PlayerInterruptedException) return;
     _update(
@@ -82,8 +96,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> play(Podcast podcast, Episode episode) async {
     final generation = ++_generation;
+    _sourceLoading = false;
+    // The previous episode must not keep playing while the new one is read.
+    unawaited(_audio.pause().catchError((Object _) {}));
     _set(
       PlaybackState(
+        loadId: generation,
         podcast: podcast,
         episode: episode,
         playing: true,
@@ -95,6 +113,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       final start = await _startPosition(podcast, episode);
       if (generation != _generation) return;
       if (start > Duration.zero) _update((s) => s.copyWith(position: start));
+      _sourceLoading = true;
       await _audio.setUrl(
         episode.enclosure.url.toString(),
         initialPosition: start > Duration.zero ? start : null,
