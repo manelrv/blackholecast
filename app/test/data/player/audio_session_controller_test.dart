@@ -118,6 +118,71 @@ void main() {
     expect(player.pauseCalls, 0);
   });
 
+  final other = Episode(
+    guid: 'B',
+    title: 'B',
+    enclosure: Enclosure(url: Uri.parse('https://cdn.test/B.mp3')),
+  );
+
+  test(
+    'a replacement episode paused after the interruption is not resumed',
+    () async {
+      await interrupt(true, AudioInterruptionType.pause);
+      await player.play(podcast, other); // the user plays B
+      await pumpEventQueue();
+      await player.pause(); // and pauses it
+      await pumpEventQueue();
+      player.resumeCalls = 0;
+      await interrupt(false, AudioInterruptionType.pause);
+      expect(player.resumeCalls, 0);
+      expect(player.state.playing, isFalse);
+    },
+  );
+
+  test('a replacement episode still playing is left alone', () async {
+    await interrupt(true, AudioInterruptionType.pause);
+    await player.play(podcast, other);
+    await pumpEventQueue();
+    await interrupt(false, AudioInterruptionType.pause);
+    expect(player.resumeCalls, 0);
+    expect(player.state.episode, same(other));
+  });
+
+  test('the same episode played again (new load) is not resumed', () async {
+    await interrupt(true, AudioInterruptionType.pause);
+    await player.play(podcast, episode);
+    await pumpEventQueue();
+    await player.pause();
+    await pumpEventQueue();
+    await interrupt(false, AudioInterruptionType.pause);
+    expect(player.resumeCalls, 0);
+  });
+
+  test(
+    'the user playing then pausing during the interruption cancels the resume',
+    () async {
+      await interrupt(true, AudioInterruptionType.pause);
+      await player.resume();
+      await pumpEventQueue();
+      await player.pause();
+      await pumpEventQueue();
+      player.resumeCalls = 0;
+      await interrupt(false, AudioInterruptionType.pause);
+      expect(player.resumeCalls, 0);
+    },
+  );
+
+  test(
+    'an error during the interruption is not retried by the resume',
+    () async {
+      await interrupt(true, AudioInterruptionType.pause);
+      player.emit(player.state.copyWith(error: 'boom'));
+      await pumpEventQueue();
+      await interrupt(false, AudioInterruptionType.pause);
+      expect(player.resumeCalls, 0);
+    },
+  );
+
   test('dispose stops listening', () async {
     await controller.dispose();
     expect(interruptions.hasListener, isFalse);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/data/player/listening_progress_tracker.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
@@ -231,6 +233,30 @@ void main() {
       await moveTo(s(2));
       await tracker.flush();
       expect((await states.get(feed, 'A')).position, s(2));
+    });
+
+    test('rejects a new load before its stream event arrives', () async {
+      await start(a);
+      await moveTo(s(3));
+      // Same episode, new load: the tracker has not seen the event yet.
+      unawaited(player.play(podcast, a));
+      await tracker.flush();
+      expect(states.savePositionCalls, isEmpty);
+    });
+
+    test('rejects another episode before its stream event arrives', () async {
+      await start(a);
+      await moveTo(s(3));
+      unawaited(player.play(podcast, b));
+      await tracker.flush();
+      expect(states.savePositionCalls, isEmpty);
+    });
+
+    test('concurrent flushes save the position once', () async {
+      await start(a);
+      await moveTo(s(3));
+      await Future.wait([tracker.flush(), tracker.flush()]);
+      expect(states.savePositionCalls, [(feed, 'A', s(3))]);
     });
 
     test('after dispose it does nothing', () async {

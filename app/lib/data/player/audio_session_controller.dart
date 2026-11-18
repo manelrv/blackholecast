@@ -6,9 +6,14 @@ import '../../domain/episode_player.dart';
 
 /// Pauses and resumes an [EpisodePlayer] as the system audio session asks.
 ///
+/// This class is the only owner of interruptions: the player must be built
+/// with `handleInterruptions: false`.
+///
 /// - An interruption that begins (a call, another app's audio) pauses
-///   playback. When a transient one ends, playback resumes only if it was
-///   playing before. An interruption of unknown type never resumes.
+///   playback and remembers which load it paused. When a transient one ends,
+///   playback resumes only if that same load is still current and paused: any
+///   explicit play, a new load or an error forgets it. An interruption of
+///   unknown type never resumes.
 /// - Duck interruptions are ignored: the player has no volume control.
 /// - Headphones unplugged ([becomingNoisy]) pauses and cancels any pending
 ///   resume.
@@ -23,34 +28,46 @@ class AudioSessionController {
     _subs = [
       interruptions.listen(_onInterruption),
       becomingNoisy.listen((_) => _onNoisy()),
+      _player.states.listen(_onState),
     ];
   }
 
   final EpisodePlayer _player;
   late final List<StreamSubscription<Object?>> _subs;
 
-  /// True while an interruption paused playback that should resume after it.
-  var _resumeAfter = false;
+  /// The load that an interruption paused and that should resume after it.
+  int? _resumeLoad;
+
+  /// An explicit play, another load or a failure cancels the pending resume.
+  void _onState(PlaybackState s) {
+    if (_resumeLoad != null &&
+        (s.playing || s.loadId != _resumeLoad || s.error != null)) {
+      _resumeLoad = null;
+    }
+  }
 
   void _onInterruption(AudioInterruptionEvent event) {
     if (event.type == AudioInterruptionType.duck) return;
     if (event.begin) {
       if (_player.state.playing) {
-        _resumeAfter = true;
+        _resumeLoad = _player.state.loadId;
         unawaited(_player.pause());
       }
       return;
     }
+    final s = _player.state;
     final resume =
-        _resumeAfter &&
+        _resumeLoad == s.loadId &&
         event.type == AudioInterruptionType.pause &&
-        !_player.state.playing;
-    _resumeAfter = false;
+        s.episode != null &&
+        !s.playing &&
+        s.error == null;
+    _resumeLoad = null;
     if (resume) unawaited(_player.resume());
   }
 
   void _onNoisy() {
-    _resumeAfter = false;
+    _resumeLoad = null;
     if (_player.state.playing) unawaited(_player.pause());
   }
 
