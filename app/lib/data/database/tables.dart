@@ -82,3 +82,29 @@ class Settings extends Table {
   @override
   Set<Column> get primaryKey => {key};
 }
+
+/// The Up Next queue (S9): episodes that play after the current one, in
+/// [position] order (0 first). Keyed like `episodes` but with no foreign key:
+/// episodes are replaced on every subscribe. An episode appears at most once.
+@DataClassName('QueueItemRow')
+class QueueItems extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+  IntColumn get position => integer()();
+  DateTimeColumn get addedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, guid};
+}
+
+/// Last-writer-wins stamp of the whole queue (sync model): one row, `id` 1,
+/// written with every change of `queue_items`. Absent until the first change.
+@DataClassName('QueueMetaRow')
+class QueueMeta extends Table {
+  IntColumn get id => integer()();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

@@ -12,7 +12,15 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   static const speedKey = 'playback_speed';
   static const skipBackKey = 'skip_back_seconds';
   static const skipForwardKey = 'skip_forward_seconds';
-  static const _keys = [speedKey, skipBackKey, skipForwardKey];
+  static const autoplayQueueKey = 'autoplay_queue';
+  static const headsetButtonsKey = 'headset_buttons';
+  static const _keys = [
+    speedKey,
+    skipBackKey,
+    skipForwardKey,
+    autoplayQueueKey,
+    headsetButtonsKey,
+  ];
 
   @override
   Stream<PlaybackSettings> watch() {
@@ -32,6 +40,14 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
         skipForwardOptions,
         defaultSkipForward,
       ),
+      autoplayQueue: switch (values[autoplayQueueKey]) {
+        'true' => true,
+        'false' => false,
+        _ => defaultAutoplayQueue,
+      },
+      headsetButtons:
+          HeadsetButtonsMode.values.asNameMap()[values[headsetButtonsKey]] ??
+          defaultHeadsetButtons,
     );
   }
 
@@ -76,4 +92,12 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     }
     await _put(skipForwardKey, '$seconds');
   }
+
+  @override
+  Future<void> setAutoplayQueue(bool autoplay) =>
+      _put(autoplayQueueKey, '$autoplay');
+
+  @override
+  Future<void> setHeadsetButtons(HeadsetButtonsMode mode) =>
+      _put(headsetButtonsKey, mode.name);
 }
