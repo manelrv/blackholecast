@@ -9,6 +9,7 @@ import 'dart:async';
 import 'episode_player.dart';
 import 'playback_settings.dart';
 import 'podcast.dart';
+import 'podcast_repository.dart' show normalizeFeedUrl;
 import 'queue_repository.dart';
 import 'sleep_timer.dart';
 
@@ -102,10 +103,49 @@ class QueueAdvancer {
 
   /// Plays the first queued episode now and removes it from the queue.
   /// Returns false, changing nothing, when the queue is empty.
+  ///
+  /// If another episode starts (or the advancer is disposed) while the queue is
+  /// being read, the dequeued episode does not replace it: it is put back first
+  /// in the queue (best effort) and false is returned.
   Future<bool> playNext() async {
+    final loadId = _player.state.loadId;
     final entry = await _queue.takeFirst();
     if (entry == null) return false;
+    if (_disposed || _player.state.loadId != loadId) {
+      try {
+        await _queue.playNext(entry.podcast, entry.episode);
+      } catch (_) {
+        // The queue is out of reach; the episode is lost from it, not played.
+      }
+      return false;
+    }
     await _player.play(entry.podcast, entry.episode);
+    return true;
+  }
+
+  bool _isCurrent(Podcast podcast, Episode episode) {
+    final state = _player.state;
+    final current = state.episode;
+    final currentPodcast = state.podcast;
+    return current != null &&
+        currentPodcast != null &&
+        current.guid == episode.guid &&
+        normalizeFeedUrl(currentPodcast.feedUrl) ==
+            normalizeFeedUrl(podcast.feedUrl);
+  }
+
+  /// Puts [episode] first in the queue. The episode that plays now is not
+  /// queued (S3): returns false and changes nothing.
+  Future<bool> queueNext(Podcast podcast, Episode episode) async {
+    if (_isCurrent(podcast, episode)) return false;
+    await _queue.playNext(podcast, episode);
+    return true;
+  }
+
+  /// Puts [episode] last in the queue; false for the episode that plays now.
+  Future<bool> queueLast(Podcast podcast, Episode episode) async {
+    if (_isCurrent(podcast, episode)) return false;
+    await _queue.addLast(podcast, episode);
     return true;
   }
 

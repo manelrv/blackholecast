@@ -52,13 +52,15 @@ class DriftQueueRepository implements QueueRepository {
     final deviceId = await _db.deviceId();
     final now = _clock().toUtc();
     return _db.transaction(() async {
-      await _db.customUpdate(
+      final dropped = await _db.customUpdate(
         'DELETE FROM queue_items WHERE NOT EXISTS (SELECT 1 FROM episodes e '
         'WHERE e.feed_url = queue_items.feed_url AND e.guid = queue_items.guid)',
         updates: {_db.queueItems},
       );
+      // Dropping orphans is a change of the queue like any other.
+      if (dropped > 0) await _db.renumberQueue();
       final (result, changed) = await body();
-      if (changed) await _db.stampQueue(now, deviceId);
+      if (changed || dropped > 0) await _db.stampQueue(now, deviceId);
       return result;
     });
   }

@@ -29,6 +29,9 @@ class FakeQueueRepository implements QueueRepository {
   /// Thrown by every write while set.
   Object? error;
 
+  /// Thrown by [playNext] only, while set.
+  Object? playNextError;
+
   Future<void> _enter() async {
     await gate;
     final failure = error;
@@ -71,6 +74,8 @@ class FakeQueueRepository implements QueueRepository {
   @override
   Future<void> playNext(Podcast podcast, Episode episode) async {
     await _enter();
+    final failure = playNextError;
+    if (failure != null) throw failure;
     _removeExisting(podcast, episode);
     _entries.insert(0, _entry(podcast, episode));
     _notify('playNext');

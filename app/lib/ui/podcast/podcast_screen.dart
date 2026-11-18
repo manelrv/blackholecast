@@ -137,33 +137,41 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final playing = ref.watch(playbackStateProvider).value;
+    // S3: the episode that plays is not in the queue, and cannot be queued.
+    final isCurrent =
+        playing?.episode?.guid == widget.episode.guid &&
+        playing?.podcast != null &&
+        normalizeFeedUrl(playing!.podcast!.feedUrl) ==
+            normalizeFeedUrl(widget.podcast.feedUrl);
     return ListTile(
       title: Text(widget.episode.title),
       subtitle: _EpisodeDetails(episode: widget.episode, state: widget.state),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.queued)
+          if (widget.queued && !isCurrent)
             Icon(
               Icons.queue_music,
               size: 20,
               semanticLabel: l10n.episodeQueued,
             ),
-          PopupMenuButton<_EpisodeAction>(
-            key: _menu,
-            tooltip: l10n.episodeOptions,
-            onSelected: _onAction,
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _EpisodeAction.playNext,
-                child: Text(l10n.episodeMenuPlayNext),
-              ),
-              PopupMenuItem(
-                value: _EpisodeAction.addLast,
-                child: Text(l10n.episodeMenuAddLast),
-              ),
-            ],
-          ),
+          if (!isCurrent)
+            PopupMenuButton<_EpisodeAction>(
+              key: _menu,
+              tooltip: l10n.episodeOptions,
+              onSelected: _onAction,
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: _EpisodeAction.playNext,
+                  child: Text(l10n.episodeMenuPlayNext),
+                ),
+                PopupMenuItem(
+                  value: _EpisodeAction.addLast,
+                  child: Text(l10n.episodeMenuAddLast),
+                ),
+              ],
+            ),
         ],
       ),
       onTap: widget.onTap,

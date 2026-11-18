@@ -193,6 +193,51 @@ void main() {
       expect(s.queue.current.map((e) => e.episode.guid), ['Q1', 'B1', 'Q2']);
     });
 
+    testWidgets('the episode that plays cannot be queued from the menu', (
+      tester,
+    ) async {
+      final s = await openLibrary(tester, playing: true, queued: const []);
+      await openAlpha(tester);
+      // "Now" is the playing episode: no menu button, no long-press menu.
+      expect(
+        find.descendant(
+          of: row('Now'),
+          matching: find.byTooltip(l10n.episodeOptions),
+        ),
+        findsNothing,
+      );
+      await tester.longPress(row('Now'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuPlayNext), findsNothing);
+      expect(find.text(l10n.episodeMenuAddLast), findsNothing);
+      expect(s.queue.current, isEmpty);
+      // Every other episode still has it.
+      expect(find.byTooltip(l10n.episodeOptions), findsNWidgets(4));
+    });
+
+    testWidgets('the menu returns when another episode plays', (tester) async {
+      final s = await openLibrary(tester, playing: true, queued: const []);
+      await openAlpha(tester);
+      s.player.emit(
+        PlaybackState(podcast: alpha, episode: ep('Free'), playing: true),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: row('Now'),
+          matching: find.byTooltip(l10n.episodeOptions),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row('Free'),
+          matching: find.byTooltip(l10n.episodeOptions),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('only queued episodes of this podcast show the marker', (
       tester,
     ) async {

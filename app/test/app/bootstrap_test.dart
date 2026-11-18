@@ -190,7 +190,12 @@ void main() {
       await pumpEventQueue();
       expect(
         android.read(audioHandlerProvider).playbackState.value.controls,
-        contains(audio.MediaControl.skipToNext),
+        predicate<List<audio.MediaControl>>(
+          (controls) => controls.any(
+            (c) => c.customAction?.name == nextEpisodeActionName,
+          ),
+          'has the next-episode custom control',
+        ),
       );
     });
 

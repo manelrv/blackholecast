@@ -292,6 +292,101 @@ void main() {
     });
   });
 
+  group('a dequeue that is overtaken', () {
+    test('cannot replace a newer load; the episode goes back first', () async {
+      await playCurrent();
+      final gate = Completer<void>();
+      queue.gate = gate.future;
+      final pending = advancer.playNext();
+      await pumpEventQueue();
+      // The user starts something else while the dequeue is pending.
+      queue.gate = null;
+      await player.play(bravo, other);
+      gate.complete();
+      expect(await pending, isFalse);
+      expect(played(), ['Current', 'Other']);
+      expect(player.state.episode!.guid, 'Other');
+      expect(queued(), ['Q1', 'Q2', 'Q3']);
+    });
+
+    test('an auto-advance overtaken the same way plays nothing', () async {
+      await playCurrent();
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await pumpEventQueue();
+      expect(played(), ['Current', 'Q1']);
+    });
+
+    test('nothing plays after dispose while a dequeue is pending', () async {
+      await playCurrent();
+      final gate = Completer<void>();
+      queue.gate = gate.future;
+      final pending = advancer.playNext();
+      await pumpEventQueue();
+      await advancer.dispose();
+      queue.gate = null;
+      gate.complete();
+      expect(await pending, isFalse);
+      expect(played(), ['Current']);
+      expect(queued(), ['Q1', 'Q2', 'Q3']);
+    });
+
+    test('a failing put-back does not throw', () async {
+      await playCurrent();
+      final gate = Completer<void>();
+      queue.gate = gate.future;
+      final pending = advancer.playNext();
+      await pumpEventQueue();
+      queue.gate = null;
+      await player.play(bravo, other);
+      queue.playNextError = StateError('db');
+      gate.complete();
+      expect(await pending, isFalse);
+      expect(player.state.episode!.guid, 'Other');
+    });
+  });
+
+  group('queuing the current episode (S3)', () {
+    test('queueNext and queueLast ignore the episode that plays', () async {
+      await playCurrent();
+      expect(await advancer.queueNext(alpha, current), isFalse);
+      expect(await advancer.queueLast(alpha, current), isFalse);
+      expect(queued(), ['Q1', 'Q2', 'Q3']);
+      expect(queue.writes, isEmpty);
+    });
+
+    test('the same guid in another podcast is another episode', () async {
+      await playCurrent();
+      final twin = podcastOf('Twin');
+      expect(await advancer.queueLast(twin, current), isTrue);
+      expect(queued().last, 'Current');
+    });
+
+    test(
+      'a differently written feed URL is still the current episode',
+      () async {
+        await playCurrent();
+        final loud = Podcast(
+          feedUrl: Uri.parse('HTTPS://EXAMPLE.com:443/alpha.xml'),
+          title: 'Alpha',
+        );
+        expect(await advancer.queueNext(loud, current), isFalse);
+        expect(queue.writes, isEmpty);
+      },
+    );
+
+    test('other episodes are queued first or last', () async {
+      await playCurrent();
+      expect(await advancer.queueNext(bravo, other), isTrue);
+      expect(await advancer.queueLast(alpha, episodeOf('Last')), isTrue);
+      expect(queued(), ['Other', 'Q1', 'Q2', 'Q3', 'Last']);
+    });
+
+    test('with nothing playing anything can be queued', () async {
+      expect(await advancer.queueLast(alpha, current), isTrue);
+      expect(queued().last, 'Current');
+    });
+  });
+
   group('hasNext', () {
     test('follows the queue', () async {
       final seen = <bool>[];

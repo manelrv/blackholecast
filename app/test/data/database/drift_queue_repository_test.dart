@@ -218,6 +218,53 @@ void main() {
       expect(await guids(), ['a3']);
     });
 
+    Future<void> dropEpisodes(List<String> guids) =>
+        (db.delete(db.episodes)..where((e) => e.guid.isIn(guids))).go();
+
+    test(
+      'removing an episode that left the feed renumbers and stamps',
+      () async {
+        await queue.addLast(contractAlpha, a1);
+        await queue.addLast(contractAlpha, a2);
+        await dropEpisodes(['a1']);
+        now = now.add(const Duration(hours: 1));
+        await queue.remove(contractAlpha, a1);
+        expect(await rows(), [('a2', 0)]);
+        expect(await stamp(), (now, await db.deviceId()));
+      },
+    );
+
+    test('any write that drops orphans renumbers and stamps', () async {
+      await queue.addLast(contractAlpha, a1);
+      await queue.addLast(contractAlpha, a2);
+      await queue.addLast(contractAlpha, a3);
+      await dropEpisodes(['a1']);
+      now = now.add(const Duration(hours: 1));
+      await queue.move(0, 0);
+      expect(await rows(), [('a2', 0), ('a3', 1)]);
+      expect(await stamp(), (now, await db.deviceId()));
+    });
+
+    test('clearing a queue of only orphans stamps the change', () async {
+      await queue.addLast(contractAlpha, a1);
+      await queue.addLast(contractAlpha, a2);
+      final before = await stamp();
+      await dropEpisodes(['a1', 'a2']);
+      now = now.add(const Duration(hours: 1));
+      await queue.clear();
+      expect(await rows(), isEmpty);
+      expect(await stamp(), (now, await db.deviceId()));
+      expect(before!.$1, isNot(now));
+    });
+
+    test('a failing write rolls the orphan cleanup back too', () async {
+      await queue.addLast(contractAlpha, a1);
+      await queue.addLast(contractAlpha, a2);
+      await dropEpisodes(['a1']);
+      await expectLater(queue.move(0, 5), throwsRangeError);
+      expect(await rows(), [('a1', 0), ('a2', 1)]);
+    });
+
     test(
       'unsubscribe removes that podcast from the queue and stamps',
       () async {

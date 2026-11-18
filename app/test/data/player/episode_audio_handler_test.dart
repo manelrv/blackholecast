@@ -13,6 +13,11 @@ import '../../support/fake_queue_repository.dart';
 
 Duration s(int seconds) => Duration(seconds: seconds);
 
+/// The Android "next episode" custom control.
+bool isNextEpisodeControl(audio.MediaControl c) =>
+    c.action == audio.MediaAction.custom &&
+    c.customAction?.name == nextEpisodeActionName;
+
 final cover = Uri.parse('https://x.test/cover.png');
 final art = Uri.parse('https://x.test/episode.png');
 
@@ -128,20 +133,22 @@ void main() {
 
     test('the next-track control comes after fast-forward when asked', () {
       final p = playbackStateFor(stateWith(), nextControl: true);
-      expect(p.controls, [
+      expect(p.controls.take(3), [
         audio.MediaControl.rewind,
         audio.MediaControl.play,
         audio.MediaControl.fastForward,
-        audio.MediaControl.skipToNext,
       ]);
+      expect(p.controls, hasLength(4));
+      expect(isNextEpisodeControl(p.controls.last), isTrue);
+      expect(p.controls, isNot(contains(audio.MediaControl.skipToNext)));
       expect(p.androidCompactActionIndices, [0, 1, 2]);
       expect(p.systemActions, playbackStateFor(stateWith()).systemActions);
     });
 
     test('no next-track control by default or when nothing is loaded', () {
       expect(
-        playbackStateFor(stateWith()).controls,
-        isNot(contains(audio.MediaControl.skipToNext)),
+        playbackStateFor(stateWith()).controls.where(isNextEpisodeControl),
+        isEmpty,
       );
       expect(
         playbackStateFor(PlaybackState.idle, nextControl: true).controls,
@@ -414,41 +421,39 @@ void main() {
     List<String> queued() => [for (final e in queue.current) e.episode.guid];
 
     group('Android controls', () {
-      test('skipToNext is a control while the queue has episodes', () async {
-        await build(nextControl: true);
-        expect(
-          handler.playbackState.value.controls,
-          contains(audio.MediaControl.skipToNext),
-        );
-        expect(handler.playbackState.value.controls.take(3), [
-          audio.MediaControl.rewind,
-          audio.MediaControl.pause,
-          audio.MediaControl.fastForward,
-        ]);
-      });
+      bool hasNextControl() =>
+          handler.playbackState.value.controls.any(isNextEpisodeControl);
+
+      test(
+        'a custom next-episode control shows while the queue has episodes',
+        () async {
+          await build(nextControl: true);
+          expect(hasNextControl(), isTrue);
+          expect(
+            handler.playbackState.value.controls,
+            isNot(contains(audio.MediaControl.skipToNext)),
+          );
+          expect(handler.playbackState.value.controls.take(3), [
+            audio.MediaControl.rewind,
+            audio.MediaControl.pause,
+            audio.MediaControl.fastForward,
+          ]);
+        },
+      );
 
       test('it disappears when the queue empties and returns', () async {
         await build(nextControl: true);
         await queue.clear();
         await pumpEventQueue();
-        expect(
-          handler.playbackState.value.controls,
-          isNot(contains(audio.MediaControl.skipToNext)),
-        );
+        expect(hasNextControl(), isFalse);
         await queue.addLast(podcast, next);
         await pumpEventQueue();
-        expect(
-          handler.playbackState.value.controls,
-          contains(audio.MediaControl.skipToNext),
-        );
+        expect(hasNextControl(), isTrue);
       });
 
       test('an empty queue never shows it', () async {
         await build(nextControl: true, queued: false);
-        expect(
-          handler.playbackState.value.controls,
-          isNot(contains(audio.MediaControl.skipToNext)),
-        );
+        expect(hasNextControl(), isFalse);
       });
 
       test(
@@ -460,19 +465,60 @@ void main() {
             audio.MediaControl.pause,
             audio.MediaControl.fastForward,
           ]);
+          expect(handler.playbackState.value.systemActions, {
+            audio.MediaAction.seek,
+            audio.MediaAction.seekBackward,
+            audio.MediaAction.seekForward,
+          });
         },
       );
 
       test(
-        'the control plays the next episode, whatever the headset mode',
+        'the custom action plays the next episode, whatever the mode',
         () async {
           await build(nextControl: true);
-          await handler.skipToNext();
+          await handler.customAction(nextEpisodeActionName);
           expect(player.state.episode!.guid, 'next');
           expect(player.seekCalls, isEmpty);
           expect(queued(), ['after']);
         },
       );
+
+      test('the custom action with an empty queue does nothing', () async {
+        await build(nextControl: true, queued: false);
+        await handler.customAction(nextEpisodeActionName);
+        expect(player.playCalls, hasLength(1));
+        expect(player.seekCalls, isEmpty);
+      });
+
+      test('an unknown custom action is ignored', () async {
+        await build(nextControl: true);
+        await handler.customAction('other');
+        expect(player.playCalls, hasLength(1));
+        expect(queued(), ['next', 'after']);
+      });
+
+      test(
+        'car / transport next and previous follow the mode (skip)',
+        () async {
+          await build(nextControl: true);
+          await handler.skipToNext();
+          expect(player.seekCalls.last, s(130));
+          await handler.skipToPrevious();
+          expect(player.seekCalls.last, s(115));
+          expect(player.state.episode!.guid, 'guid-1');
+          expect(queued(), ['next', 'after']);
+        },
+      );
+
+      test('car / transport next changes episode in episode mode', () async {
+        await build(nextControl: true, mode: HeadsetButtonsMode.episode);
+        await handler.skipToNext();
+        expect(player.state.episode!.guid, 'next');
+        expect(queued(), ['after']);
+        await handler.skipToPrevious();
+        expect(player.seekCalls, [Duration.zero]);
+      });
     });
 
     group('headset buttons: skip seconds (default)', () {
