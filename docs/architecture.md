@@ -34,7 +34,7 @@ Flutter is the only mature option that ships iOS, Android, macOS, Windows and Li
 | Background feed refresh | `workmanager` (Android) / BGTaskScheduler via plugin (iOS) |
 | Local database | `drift` (SQLite, typed queries, migrations) |
 | RSS / XML parsing | `xml` (adopted: MIT, all platforms) + our own parser in `app/lib/data/feed` |
-| HTTP | `dio` or `http` |
+| HTTP | `http` (adopted) |
 | State management | `riverpod` |
 | CarPlay (v1.1) | `flutter_carplay` |
 | i18n | Flutter `intl` / ARB files |
@@ -47,7 +47,11 @@ Package choices are proposals; validate each one (maintenance, platform coverage
 
 `FeedParser` (`app/lib/data/feed/feed_parser.dart`) turns RSS 2.0 into `Podcast` / `Episode` (`app/lib/domain/podcast.dart`). It reads the iTunes, `content` and Podcasting 2.0 namespaces (`podcast:season`, `podcast:episode`, `podcast:transcript`, `podcast:chapters`), matched by namespace URI. It is lenient: items without an `http(s)` enclosure are skipped, a missing `guid` falls back to the enclosure URL, repeated guids keep the first item, invalid optional values become null. DTD entities are never expanded. `sortEpisodes` (`app/lib/domain/episode_order.dart`) orders episodes for S15: newest first for episodic podcasts, season and number for serial ones.
 
+`FeedFetcher` (`app/lib/data/feed/feed_fetcher.dart`) downloads a feed with `package:http` and parses it with `FeedParser`. Every request sends the app's `User-Agent` (`BlackholeCast/<version>`). Only `http(s)` URLs are accepted. Private feeds use HTTP basic auth, from explicit credentials or URL userinfo (turned into an `Authorization` header and never kept in a request URL), or a token in the query string, sent unchanged. Redirects are followed manually, up to 5: `Authorization` is dropped when a redirect changes scheme, host or port (so never sent from https to http), and `movedTo` reports the final URL when every hop was permanent (301/308). Conditional GET uses `ETag` / `Last-Modified` and returns `FeedNotModified` on 304. Bodies are streamed and capped at 20 MiB, the whole fetch has a 30 s timeout, and the charset comes from `Content-Type`, then the XML declaration, then UTF-8. Failures are `FeedFetchException` with a kind (`invalidUrl`, `network`, `timeout`, `unauthorized`, `notFound`, `httpStatus`, `tooManyRedirects`, `tooLarge`, `notAFeed`); messages never contain credentials or URLs. `Podcast.feedUrl` is the URL the user subscribed with, minus userinfo.
+
 When fetching feeds, send a specific `User-Agent` (e.g. `BlackholeCast/<version>`): some hosts reject generic or library-default agents.
+
+Many feed hosts ignore conditional requests (e.g. they answer `Cache-Control: no-store` and always return 200), so background refresh (S13) must not rely on 304 alone: compare a hash of the body or the episode GUIDs before writing to the database.
 
 ## Sync model
 
