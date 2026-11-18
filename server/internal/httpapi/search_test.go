@@ -301,3 +301,110 @@ func TestSecretAndQueryNeverLeak(t *testing.T) {
 		t.Error("expected the upstream failure to be logged (without query/secret)")
 	}
 }
+
+// leakCase drives the real podcastindex client against a fake upstream and
+// checks that neither responses nor logs carry the key, secret or query.
+func TestUpstreamFailuresNeverLeakKeySecretOrQuery(t *testing.T) {
+	const apiKey = "LEAKKEY987"
+	const query = "zebraquery"
+	cases := map[string]struct {
+		handler http.HandlerFunc
+		opts    []podcastindex.Option
+	}{
+		"redirect": {handler: func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "http://example.invalid:bad/"+r.URL.Query().Get("q")+"/"+r.Header.Get("X-Auth-Key"))
+			w.WriteHeader(http.StatusFound)
+		}},
+		"redirect to other host": {handler: func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "http://127.0.0.1:1/"+r.URL.Query().Get("q")+"/"+r.Header.Get("X-Auth-Key"))
+			w.WriteHeader(http.StatusFound)
+		}},
+		"bad status": {handler: func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, secret+apiKey+r.URL.Query().Get("q"), http.StatusInternalServerError)
+		}},
+		"bad json": {handler: func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte("{" + secret + apiKey + r.URL.Query().Get("q")))
+		}},
+		"timeout": {
+			handler: func(w http.ResponseWriter, r *http.Request) { time.Sleep(300 * time.Millisecond) },
+			opts:    []podcastindex.Option{podcastindex.WithTimeout(30 * time.Millisecond)},
+		},
+		"network error": {handler: func(w http.ResponseWriter, r *http.Request) {
+			hj := w.(http.Hijacker)
+			conn, _, _ := hj.Hijack()
+			_ = conn.Close()
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			upstream := httptest.NewServer(tc.handler)
+			defer upstream.Close()
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			opts := append([]podcastindex.Option{podcastindex.WithBaseURL(upstream.URL)}, tc.opts...)
+			h := httpapi.NewHandler(httpapi.WithSearcher(podcastindex.New(apiKey, secret, opts...)), httpapi.WithLogger(logger))
+
+			rec := do(h, "/v1/search/podcasts?q="+query, "")
+			if rec.Code != http.StatusBadGateway {
+				t.Fatalf("status = %d, want 502", rec.Code)
+			}
+			out := rec.Body.String() + logs.String()
+			for _, bad := range []string{apiKey, secret, query, "example.invalid", "127.0.0.1"} {
+				if strings.Contains(out, bad) {
+					t.Errorf("output leaks %q:\n%s", bad, out)
+				}
+			}
+			if logs.Len() == 0 {
+				t.Error("failure was not logged")
+			}
+		})
+	}
+}
+
+func TestRedirectErrorDoesNotLeakKeyOrQuery(t *testing.T) {
+	var followed atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		followed.Store(true)
+	}))
+	defer other.Close()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/"+r.URL.Query().Get("q")+"/"+r.Header.Get("X-Auth-Key"), http.StatusFound)
+	}))
+	defer upstream.Close()
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	h := httpapi.NewHandler(httpapi.WithLogger(logger), httpapi.WithSearcher(
+		podcastindex.New("REDIRKEY1", secret, podcastindex.WithBaseURL(upstream.URL))))
+
+	rec := do(h, "/v1/search/podcasts?q=redirquery", "")
+	if rec.Code != 502 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if followed.Load() {
+		t.Error("client followed a redirect (would forward credentials)")
+	}
+	if out := logs.String() + rec.Body.String(); strings.Contains(out, "REDIRKEY1") || strings.Contains(out, "redirquery") {
+		t.Errorf("leak: %s", out)
+	}
+}
+
+func TestMalformedExplicitLimit(t *testing.T) {
+	for _, raw := range []string{
+		"q=x&limit=%zz", "q=x&limit=0;bad", "q=x&limit=1&limit=0", "q=x&limit=1&limit=2",
+		"q=a&q=b", "q=x&%zz=1", "q=%zz", "q=x;limit=5",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			f := &fakeSearcher{}
+			rec := do(httpapi.NewHandler(httpapi.WithSearcher(f)), "/v1/search/podcasts?"+raw, "")
+			if rec.Code != 400 {
+				t.Fatalf("status = %d, want 400", rec.Code)
+			}
+			if c := errorCode(t, rec); c != "invalid_request" {
+				t.Errorf("code = %q", c)
+			}
+			if f.calls.Load() != 0 {
+				t.Error("upstream called")
+			}
+		})
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,14 +111,19 @@ func (h *searchHandler) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	query := r.URL.Query()
+	// URL.Query() silently drops malformed pairs; parse strictly instead.
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query["q"]) > 1 || len(query["limit"]) > 1 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "malformed or repeated query parameters")
+		return
+	}
 	q := strings.TrimSpace(query.Get("q"))
 	if n := utf8.RuneCountInString(q); n < 1 || n > maxQueryRunes || !utf8.ValidString(q) {
 		writeError(w, http.StatusBadRequest, "invalid_request", "q must be between 1 and 200 characters")
 		return
 	}
 	limit := defaultSearchLimit
-	if query.Has("limit") {
+	if _, ok := query["limit"]; ok {
 		n, err := strconv.Atoi(query.Get("limit"))
 		if err != nil || n < 1 || n > maxSearchLimit {
 			writeError(w, http.StatusBadRequest, "invalid_request", "limit must be an integer between 1 and 50")
@@ -136,8 +142,8 @@ func (h *searchHandler) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		found, err := h.cfg.searcher.SearchByTerm(r.Context(), q, limit)
 		if err != nil {
-			// The error text is produced by the client package and carries
-			// neither the query nor credentials; the query is never logged.
+			// Client errors are fixed sanitized categories (no query, no
+			// credentials, no URLs); the query itself is never logged.
 			h.cfg.logger.Warn("search upstream failed", "err", err)
 			writeError(w, http.StatusBadGateway, "search_upstream_failed", "search provider failed")
 			return
@@ -232,11 +238,12 @@ type window struct {
 
 // rateLimiter is a fixed-window counter per client IP with a bounded table.
 type rateLimiter struct {
-	mu      sync.Mutex
-	max     int
-	window  time.Duration
-	now     func() time.Time
-	clients map[string]*window
+	mu        sync.Mutex
+	max       int
+	window    time.Duration
+	now       func() time.Time
+	clients   map[string]*window
+	lastSweep time.Time
 }
 
 func newRateLimiter(max int, w time.Duration, now func() time.Time) *rateLimiter {
@@ -264,13 +271,19 @@ func (l *rateLimiter) allow(ip string) (ok bool, retry time.Duration) {
 	return true, 0
 }
 
+// prune makes room for one more client. A full sweep of expired entries runs
+// at most once per window (so a flood of new IPs cannot force an O(n) scan on
+// every request); otherwise one arbitrary client is dropped.
 func (l *rateLimiter) prune(now time.Time) {
-	for ip, w := range l.clients {
-		if now.Sub(w.start) >= l.window {
-			delete(l.clients, ip)
+	if now.Sub(l.lastSweep) >= l.window {
+		l.lastSweep = now
+		for ip, w := range l.clients {
+			if now.Sub(w.start) >= l.window {
+				delete(l.clients, ip)
+			}
 		}
 	}
-	for ip := range l.clients { // still full: make room by dropping one arbitrary client
+	for ip := range l.clients {
 		if len(l.clients) < maxTrackedClients {
 			break
 		}

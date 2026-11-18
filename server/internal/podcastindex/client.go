@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -32,6 +33,20 @@ const (
 // ErrUpstream wraps every failure talking to Podcast Index (network, timeout,
 // non-200 status, undecodable body).
 var ErrUpstream = errors.New("podcastindex: upstream failure")
+
+// Sanitized failure categories. Their text is fixed: it never contains the
+// query, credentials, URLs or any transport error text.
+var (
+	errTimeout  = fmt.Errorf("%w: timeout", ErrUpstream)
+	errNetwork  = fmt.Errorf("%w: network error", ErrUpstream)
+	errRedirect = fmt.Errorf("%w: redirect", ErrUpstream)
+	errDecode   = fmt.Errorf("%w: decode error", ErrUpstream)
+)
+
+func isTimeout(err error) bool {
+	var ne net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout())
+}
 
 // Podcast is one search result. Optional fields are nil when upstream has no
 // (or an empty) value.
@@ -77,8 +92,11 @@ func New(apiKey, apiSecret string, opts ...Option) *Client {
 		apiSecret: apiSecret,
 		baseURL:   DefaultBaseURL,
 		userAgent: "BlackholeCast-server/dev",
-		http:      &http.Client{Timeout: DefaultTimeout},
-		now:       time.Now,
+		http: &http.Client{
+			Timeout:       DefaultTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		now: time.Now,
 	}
 	for _, o := range opts {
 		o(c)
@@ -119,22 +137,26 @@ func (c *Client) SearchByTerm(ctx context.Context, q string, limit int) ([]Podca
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		// url.Error embeds the request URL (with the query); keep only the cause.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
+		// Transport errors embed URLs (query, redirect targets) and addresses:
+		// never keep their text, only a fixed category.
+		if isTimeout(err) {
+			return nil, errTimeout
 		}
-		return nil, fmt.Errorf("%w: request failed: %v", ErrUpstream, err)
+		return nil, errNetwork
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	switch {
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		// Redirects are not followed: they could forward the credentials.
+		return nil, errRedirect
+	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
 	}
 	var body struct {
 		Feeds []feed `json:"feeds"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&body); err != nil {
-		return nil, fmt.Errorf("%w: decode response", ErrUpstream)
+		return nil, errDecode
 	}
 
 	out := make([]Podcast, 0, len(body.Feeds))
