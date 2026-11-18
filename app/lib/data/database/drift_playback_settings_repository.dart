@@ -1,0 +1,79 @@
+import 'package:drift/drift.dart';
+
+import '../../domain/playback_settings.dart';
+import 'app_database.dart';
+
+/// [PlaybackSettingsRepository] over the `settings` key/value table.
+class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
+  DriftPlaybackSettingsRepository(this._db);
+
+  final AppDatabase _db;
+
+  static const speedKey = 'playback_speed';
+  static const skipBackKey = 'skip_back_seconds';
+  static const skipForwardKey = 'skip_forward_seconds';
+  static const _keys = [speedKey, skipBackKey, skipForwardKey];
+
+  @override
+  Stream<PlaybackSettings> watch() {
+    final query = _db.select(_db.settings)..where((s) => s.key.isIn(_keys));
+    return query
+        .watch()
+        .map((rows) => _parse({for (final r in rows) r.key: r.value}))
+        .distinct();
+  }
+
+  static PlaybackSettings _parse(Map<String, String> values) {
+    return PlaybackSettings(
+      speed: _speed(values[speedKey]),
+      skipBack: _skip(values[skipBackKey], skipBackOptions, defaultSkipBack),
+      skipForward: _skip(
+        values[skipForwardKey],
+        skipForwardOptions,
+        defaultSkipForward,
+      ),
+    );
+  }
+
+  static double _speed(String? raw) {
+    final value = raw == null ? null : double.tryParse(raw);
+    if (value == null || !value.isFinite) return defaultSpeed;
+    final normalized = normalizeSpeed(value);
+    return (normalized - value).abs() < 1e-9 ? normalized : defaultSpeed;
+  }
+
+  static int _skip(String? raw, List<int> options, int fallback) {
+    final value = raw == null ? null : int.tryParse(raw);
+    return value != null && options.contains(value) ? value : fallback;
+  }
+
+  Future<void> _put(String key, String value) => _db
+      .into(_db.settings)
+      .insertOnConflictUpdate(
+        SettingsCompanion(key: Value(key), value: Value(value)),
+      );
+
+  @override
+  Future<void> setSpeed(double speed) =>
+      _put(speedKey, normalizeSpeed(speed).toString());
+
+  @override
+  Future<void> setSkipBack(int seconds) async {
+    if (!skipBackOptions.contains(seconds)) {
+      throw ArgumentError.value(seconds, 'seconds', 'not a skip back option');
+    }
+    await _put(skipBackKey, '$seconds');
+  }
+
+  @override
+  Future<void> setSkipForward(int seconds) async {
+    if (!skipForwardOptions.contains(seconds)) {
+      throw ArgumentError.value(
+        seconds,
+        'seconds',
+        'not a skip forward option',
+      );
+    }
+    await _put(skipForwardKey, '$seconds');
+  }
+}

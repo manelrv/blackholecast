@@ -1,0 +1,61 @@
+import 'dart:async';
+
+import 'package:blackholecast/domain/playback_settings.dart';
+
+/// In-memory [PlaybackSettingsRepository] for widget and player tests.
+///
+/// Mirrors the validation of the real one: values are normalized or rejected
+/// the same way. The call lists record every write.
+class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
+  FakePlaybackSettingsRepository([this._settings = const PlaybackSettings()]);
+
+  PlaybackSettings _settings;
+  final _changes = StreamController<PlaybackSettings>.broadcast();
+  final speedCalls = <double>[];
+  final skipBackCalls = <int>[];
+  final skipForwardCalls = <int>[];
+
+  PlaybackSettings get current => _settings;
+
+  @override
+  Stream<PlaybackSettings> watch() {
+    late final StreamController<PlaybackSettings> controller;
+    StreamSubscription<PlaybackSettings>? sub;
+    controller = StreamController<PlaybackSettings>(
+      onListen: () {
+        controller.add(_settings);
+        sub = _changes.stream.listen(controller.add);
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return controller.stream;
+  }
+
+  void _set(PlaybackSettings next) {
+    if (next == _settings) return;
+    _settings = next;
+    _changes.add(next);
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    speedCalls.add(speed);
+    _set(_settings.copyWith(speed: normalizeSpeed(speed)));
+  }
+
+  @override
+  Future<void> setSkipBack(int seconds) async {
+    skipBackCalls.add(seconds);
+    if (!skipBackOptions.contains(seconds)) throw ArgumentError.value(seconds);
+    _set(_settings.copyWith(skipBack: seconds));
+  }
+
+  @override
+  Future<void> setSkipForward(int seconds) async {
+    skipForwardCalls.add(seconds);
+    if (!skipForwardOptions.contains(seconds)) {
+      throw ArgumentError.value(seconds);
+    }
+    _set(_settings.copyWith(skipForward: seconds));
+  }
+}

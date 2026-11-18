@@ -142,14 +142,6 @@
   "@playerPause": {
     "description": "Tooltip and accessibility label of the pause button of the player."
   },
-  "playerBack15": "Back 15 seconds",
-  "@playerBack15": {
-    "description": "Tooltip and accessibility label of the button that skips 15 seconds back."
-  },
-  "playerForward30": "Forward 30 seconds",
-  "@playerForward30": {
-    "description": "Tooltip and accessibility label of the button that skips 30 seconds forward."
-  },
   "playerSeek": "Playback position",
   "@playerSeek": {
     "description": "Accessibility label of the slider that seeks within the episode."
@@ -196,5 +188,105 @@
         "type": "String"
       }
     }
+  },
+  "playerBack": "Back {seconds, plural, =1{1 second} other{{seconds} seconds}}",
+  "@playerBack": {
+    "description": "Tooltip and accessibility label of the button that skips back; seconds is the interval chosen in settings.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerForward": "Forward {seconds, plural, =1{1 second} other{{seconds} seconds}}",
+  "@playerForward": {
+    "description": "Tooltip and accessibility label of the button that skips forward; seconds is the interval chosen in settings.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "durationSeconds": "{count, plural, =1{1 second} other{{count} seconds}}",
+  "@durationSeconds": {
+    "description": "A length of time in seconds, e.g. an option of the skip intervals.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "durationMinutes": "{count, plural, =1{1 minute} other{{count} minutes}}",
+  "@durationMinutes": {
+    "description": "A length of time in minutes, e.g. an option of the sleep timer.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Title of the settings screen and tooltip of the gear button on the library."
+  },
+  "settingsPlayback": "Playback",
+  "@settingsPlayback": {
+    "description": "Heading of the playback section of the settings screen."
+  },
+  "settingsDefaultSpeed": "Default speed",
+  "@settingsDefaultSpeed": {
+    "description": "Setting: the playback speed used for every episode."
+  },
+  "settingsSkipBack": "Skip back",
+  "@settingsSkipBack": {
+    "description": "Setting: how many seconds the back button rewinds."
+  },
+  "settingsSkipForward": "Skip forward",
+  "@settingsSkipForward": {
+    "description": "Setting: how many seconds the forward button skips."
+  },
+  "playerSpeed": "Playback speed",
+  "@playerSpeed": {
+    "description": "Tooltip of the speed button of the player and title of the speed sheet; also the accessibility label of its slider."
+  },
+  "playerSpeedValue": "{speed}×",
+  "@playerSpeedValue": {
+    "description": "A playback speed with one decimal, e.g. 1.5× (1,5× where the comma is the decimal separator). Keep the × sign.",
+    "placeholders": {
+      "speed": {
+        "type": "double",
+        "format": "decimalPatternDigits",
+        "optionalParameters": {
+          "decimalDigits": 1
+        }
+      }
+    }
+  },
+  "playerSleepTimer": "Sleep timer",
+  "@playerSleepTimer": {
+    "description": "Tooltip of the sleep timer button of the player and title of its sheet."
+  },
+  "sleepTimerEndOfEpisode": "End of episode",
+  "@sleepTimerEndOfEpisode": {
+    "description": "Sleep timer option: pause when the current episode ends."
+  },
+  "sleepTimerCancel": "Cancel timer",
+  "@sleepTimerCancel": {
+    "description": "Sleep timer option that turns the timer off."
+  },
+  "sleepTimerRemaining": "Pauses in {time}",
+  "@sleepTimerRemaining": {
+    "description": "Indicator of a running sleep timer; time is the time left, already formatted (e.g. 12:30).",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sleepTimerEndOfEpisodeActive": "Pauses at the end of the episode",
+  "@sleepTimerEndOfEpisodeActive": {
+    "description": "Indicator of a sleep timer set to the end of the episode."
   }
 }

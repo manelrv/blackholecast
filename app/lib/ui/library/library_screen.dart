@@ -7,6 +7,7 @@ import '../../state/providers.dart';
 import '../add_podcast/add_podcast_screen.dart';
 import '../player/mini_player.dart';
 import '../podcast/podcast_screen.dart';
+import '../settings/settings_screen.dart';
 import '../widgets/cover_image.dart';
 
 /// Home screen: the user's subscriptions.
@@ -30,7 +31,18 @@ class LibraryScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final podcasts = ref.watch(subscriptionsProvider).value ?? const [];
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appTitle)),
+      appBar: AppBar(
+        title: Text(l10n.appTitle),
+        actions: [
+          IconButton(
+            tooltip: l10n.settingsTitle,
+            icon: const Icon(Icons.settings),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ),
+          ),
+        ],
+      ),
       bottomNavigationBar: const MiniPlayer(),
       floatingActionButton: FloatingActionButton(
         tooltip: l10n.addPodcast,

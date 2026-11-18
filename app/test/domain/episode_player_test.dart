@@ -11,6 +11,13 @@ void main() {
     expect(s.position, Duration.zero);
     expect(s.duration, isNull);
     expect(s.error, isNull);
+    expect(s.speed, 1.0);
+  });
+
+  test('copyWith sets the speed and keeps it otherwise', () {
+    final s = PlaybackState.idle.copyWith(speed: 1.5);
+    expect(s.speed, 1.5);
+    expect(s.copyWith(playing: true).speed, 1.5);
   });
 
   test('copyWith changes only the given fields and can clear the error', () {

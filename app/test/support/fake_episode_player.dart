@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 
 /// Player double for widget tests: records calls, plays no audio.
@@ -15,8 +16,13 @@ class FakeEpisodePlayer implements EpisodePlayer {
   var pauseCalls = 0;
   var resumeCalls = 0;
   final seekCalls = <Duration>[];
+  final speedCalls = <double>[];
   var disposed = false;
   var _loads = 0;
+  var _speed = defaultSpeed;
+
+  /// The speed the player would use for the next episode.
+  double get speed => _speed;
 
   @override
   PlaybackState get state => _state;
@@ -39,6 +45,7 @@ class FakeEpisodePlayer implements EpisodePlayer {
         playing: true,
         duration: episode.duration,
         loadId: ++_loads,
+        speed: _speed,
       ),
     );
   }
@@ -59,6 +66,13 @@ class FakeEpisodePlayer implements EpisodePlayer {
   Future<void> seek(Duration position) async {
     seekCalls.add(position);
     emit(_state.copyWith(position: position, seekCount: _state.seekCount + 1));
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    speedCalls.add(speed);
+    _speed = normalizeSpeed(speed);
+    if (_state.episode != null) emit(_state.copyWith(speed: _speed));
   }
 
   @override

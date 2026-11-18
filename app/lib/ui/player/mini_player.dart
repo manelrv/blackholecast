@@ -72,6 +72,14 @@ class MiniPlayer extends ConsumerWidget {
                           ],
                         ),
                       ),
+                      if (state.speed != 1.0)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text(
+                            l10n.playerSpeedValue(state.speed),
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                        ),
                       PlayPauseButton(state: state, player: player),
                     ],
                   ),

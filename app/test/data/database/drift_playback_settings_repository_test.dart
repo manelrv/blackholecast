@@ -1,0 +1,114 @@
+import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late AppDatabase db;
+  late DriftPlaybackSettingsRepository repository;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    repository = DriftPlaybackSettingsRepository(db);
+  });
+  tearDown(() => db.close());
+
+  Future<void> seed(String key, String value) => db
+      .into(db.settings)
+      .insertOnConflictUpdate(
+        SettingsCompanion(key: Value(key), value: Value(value)),
+      );
+
+  test('nothing stored gives the defaults and writes nothing', () async {
+    expect(await repository.watch().first, const PlaybackSettings());
+    expect(await db.select(db.settings).get(), isEmpty);
+  });
+
+  test(
+    'values persist and survive a new repository on the same database',
+    () async {
+      await repository.setSpeed(1.5);
+      await repository.setSkipBack(10);
+      await repository.setSkipForward(60);
+
+      const expected = PlaybackSettings(
+        speed: 1.5,
+        skipBack: 10,
+        skipForward: 60,
+      );
+      expect(await repository.watch().first, expected);
+      expect(await DriftPlaybackSettingsRepository(db).watch().first, expected);
+    },
+  );
+
+  test('watch emits every change', () async {
+    final seen = <PlaybackSettings>[];
+    final sub = repository.watch().listen(seen.add);
+    addTearDown(sub.cancel);
+    await pumpEventQueue();
+    await repository.setSpeed(2.0);
+    await pumpEventQueue();
+    await repository.setSkipBack(5);
+    await pumpEventQueue();
+
+    expect(seen, [
+      const PlaybackSettings(),
+      const PlaybackSettings(speed: 2.0),
+      const PlaybackSettings(speed: 2.0, skipBack: 5),
+    ]);
+  });
+
+  test('setSpeed clamps and rounds', () async {
+    await repository.setSpeed(9);
+    expect((await repository.watch().first).speed, 3.0);
+    await repository.setSpeed(1.26);
+    expect((await repository.watch().first).speed, 1.3);
+  });
+
+  test('a skip value outside the options is rejected and not stored', () async {
+    await expectLater(repository.setSkipBack(7), throwsArgumentError);
+    await expectLater(repository.setSkipForward(15 * 7), throwsArgumentError);
+    expect(await repository.watch().first, const PlaybackSettings());
+    expect(await db.select(db.settings).get(), isEmpty);
+  });
+
+  test('invalid stored values fall back to the defaults', () async {
+    await seed('playback_speed', 'fast');
+    await seed('skip_back_seconds', '7');
+    await seed('skip_forward_seconds', '');
+    expect(await repository.watch().first, const PlaybackSettings());
+
+    await seed('playback_speed', '9.0');
+    await seed('skip_back_seconds', 'x');
+    await seed('skip_forward_seconds', '1000');
+    expect(await repository.watch().first, const PlaybackSettings());
+
+    await seed('playback_speed', '1.27');
+    expect((await repository.watch().first).speed, 1.0);
+  });
+
+  test('one invalid value does not discard the valid ones', () async {
+    await seed('playback_speed', '1.5');
+    await seed('skip_back_seconds', '99');
+    await seed('skip_forward_seconds', '90');
+    expect(
+      await repository.watch().first,
+      const PlaybackSettings(speed: 1.5, skipForward: 90),
+    );
+  });
+
+  test(
+    'the device id row is untouched and does not leak into settings',
+    () async {
+      final id = await db.deviceId();
+      await repository.setSpeed(1.2);
+      expect(await db.deviceId(), id);
+      expect(
+        await repository.watch().first,
+        const PlaybackSettings(speed: 1.2),
+      );
+    },
+  );
+}

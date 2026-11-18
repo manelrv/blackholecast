@@ -7,17 +7,21 @@ import 'package:just_audio/just_audio.dart';
 
 import '../data/database/app_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
+import '../data/database/drift_playback_settings_repository.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
+import '../domain/playback_settings.dart';
 import '../state/providers.dart';
 
 /// The notification channel of the playback notification (Android).
 const playbackChannelId = 'com.blackholecast.app.playback';
 
+/// The skip intervals here are only the platform's own defaults for its
+/// controls; the handler reads the live settings for every skip.
 const _serviceConfig = AudioServiceConfig(
   androidNotificationChannelId: playbackChannelId,
   // An Android system string, not UI text: not localized.
@@ -25,8 +29,8 @@ const _serviceConfig = AudioServiceConfig(
   androidNotificationOngoing: true,
   androidStopForegroundOnPause: true,
   androidNotificationIcon: 'mipmap/ic_launcher',
-  rewindInterval: rewindStep,
-  fastForwardInterval: fastForwardStep,
+  rewindInterval: Duration(seconds: defaultSkipBack),
+  fastForwardInterval: Duration(seconds: defaultSkipForward),
 );
 
 /// The production player. Interruptions belong to [AudioSessionController],
@@ -79,12 +83,13 @@ Future<List<Override>> bootstrapAudio({
   final states = DriftEpisodeStateRepository(db);
   final player = (createPlayer ?? _createPlayer)(states);
   final tracker = ListeningProgressTracker(player, states);
+  final settings = DriftPlaybackSettingsRepository(db);
 
   EpisodeAudioHandler? handler;
   try {
-    handler = await (initService ?? _initService)(
-      () => EpisodeAudioHandler(player, flush: tracker.flush),
-    );
+    EpisodeAudioHandler build() =>
+        EpisodeAudioHandler(player, flush: tracker.flush, settings: settings);
+    handler = await (initService ?? _initService)(build);
   } catch (e) {
     debugPrint('Background audio unavailable (${e.runtimeType}).');
   }

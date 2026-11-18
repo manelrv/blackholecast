@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -6,14 +8,17 @@ import '../app/app_info.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/database/app_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
+import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
+import '../domain/playback_settings.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart';
+import '../domain/sleep_timer.dart';
 
 final httpClientProvider = Provider<http.Client>((ref) {
   final client = http.Client();
@@ -69,6 +74,48 @@ final listeningProgressProvider = Provider<ListeningProgressTracker>((ref) {
   return tracker;
 });
 
+final playbackSettingsRepositoryProvider = Provider<PlaybackSettingsRepository>(
+  (ref) => DriftPlaybackSettingsRepository(ref.watch(databaseProvider)),
+);
+
+/// The playback preferences: defaults until stored values load.
+final playbackSettingsProvider = StreamProvider<PlaybackSettings>(
+  (ref) => ref.watch(playbackSettingsRepositoryProvider).watch(),
+);
+
+/// Applies the stored default speed to the player now and after every change;
+/// the player keeps it for every episode it plays. Watched by the providers
+/// that start or show playback.
+final playbackSettingsSyncProvider = Provider<void>((ref) {
+  final player = ref.watch(episodePlayerProvider);
+  final sub = ref
+      .watch(playbackSettingsRepositoryProvider)
+      .watch()
+      .map((settings) => settings.speed)
+      .distinct()
+      .listen((speed) => unawaited(player.setSpeed(speed)));
+  ref.onDispose(sub.cancel);
+});
+
+/// The sleep timer, disposed with the container. Its fire flushes the
+/// listening position through the progress tracker.
+final sleepTimerProvider = Provider<SleepTimer>((ref) {
+  final tracker = ref.watch(listeningProgressProvider);
+  final timer = SleepTimer(
+    ref.watch(episodePlayerProvider),
+    flush: tracker.flush,
+  );
+  ref.onDispose(timer.dispose);
+  return timer;
+});
+
+/// The current sleep timer state, [SleepTimerOff] at first.
+final sleepTimerStateProvider = StreamProvider<SleepTimerState>((ref) async* {
+  final timer = ref.watch(sleepTimerProvider);
+  yield timer.state;
+  yield* timer.states;
+});
+
 /// The system media handler (lock screen, notification, headset), created by
 /// `bootstrapAudio` in `main` over the same player. Not defined elsewhere, so
 /// tests and widgets never touch the platform; nothing in the UI reads it.
@@ -86,6 +133,7 @@ final episodeStatesProvider =
 /// The current playback state, [PlaybackState.idle] before anything plays.
 final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
   ref.watch(listeningProgressProvider);
+  ref.watch(playbackSettingsSyncProvider);
   final player = ref.watch(episodePlayerProvider);
   yield player.state;
   yield* player.states;
@@ -94,6 +142,7 @@ final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
 /// Called when the user taps an episode of [podcast]: starts playing it.
 final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
   ref.watch(listeningProgressProvider);
+  ref.watch(playbackSettingsSyncProvider);
   final player = ref.watch(episodePlayerProvider);
   return (podcast, episode) => player.play(podcast, episode);
 });

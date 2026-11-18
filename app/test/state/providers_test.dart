@@ -1,9 +1,13 @@
 import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/sleep_timer.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
+import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
 import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +17,7 @@ import 'package:http/testing.dart';
 
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
+import '../support/fake_playback_settings_repository.dart';
 
 void main() {
   test(
@@ -70,6 +75,9 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         episodePlayerProvider.overrideWithValue(player),
+        playbackSettingsRepositoryProvider.overrideWithValue(
+          FakePlaybackSettingsRepository(),
+        ),
         episodeStateRepositoryProvider.overrideWithValue(
           FakeEpisodeStateRepository(),
         ),
@@ -96,6 +104,9 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         episodePlayerProvider.overrideWithValue(player),
+        playbackSettingsRepositoryProvider.overrideWithValue(
+          FakePlaybackSettingsRepository(),
+        ),
         episodeStateRepositoryProvider.overrideWithValue(
           FakeEpisodeStateRepository(),
         ),
@@ -117,6 +128,9 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         episodePlayerProvider.overrideWithValue(player),
+        playbackSettingsRepositoryProvider.overrideWithValue(
+          FakePlaybackSettingsRepository(),
+        ),
         episodeStateRepositoryProvider.overrideWithValue(states),
       ],
     );
@@ -155,5 +169,165 @@ void main() {
     await states.markPlayed(feed, 'g');
     await pumpEventQueue();
     expect(sub.read().value!['g']!.played, isTrue);
+  });
+
+  group('playback settings', () {
+    final feed = Uri.parse('https://a.example.com/f');
+    final podcast = Podcast(feedUrl: feed, title: 'T');
+    Episode episodeNamed(String guid) => Episode(
+      guid: guid,
+      title: guid,
+      enclosure: Enclosure(url: Uri.parse('https://a.example.com/$guid.mp3')),
+    );
+
+    ProviderContainer containerWith(
+      FakeEpisodePlayer player,
+      FakePlaybackSettingsRepository settings, [
+      FakeEpisodeStateRepository? states,
+    ]) {
+      final container = ProviderContainer(
+        overrides: [
+          episodePlayerProvider.overrideWithValue(player),
+          playbackSettingsRepositoryProvider.overrideWithValue(settings),
+          episodeStateRepositoryProvider.overrideWithValue(
+            states ?? FakeEpisodeStateRepository(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('the repository provider is backed by the database', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final container = ProviderContainer(
+        overrides: [databaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+      expect(
+        container.read(playbackSettingsRepositoryProvider),
+        isA<DriftPlaybackSettingsRepository>(),
+      );
+      final sub = container.listen(playbackSettingsProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(sub.read().value, const PlaybackSettings());
+      await container.read(playbackSettingsRepositoryProvider).setSkipBack(60);
+      await pumpEventQueue();
+      expect(sub.read().value, const PlaybackSettings(skipBack: 60));
+    });
+
+    test('the stored default speed applies to every new play', () async {
+      final player = FakeEpisodePlayer();
+      final container = containerWith(
+        player,
+        FakePlaybackSettingsRepository(const PlaybackSettings(speed: 1.5)),
+      );
+      container.listen(playbackStateProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(player.speedCalls, [1.5]);
+
+      container.read(episodeTapProvider)(podcast, episodeNamed('a'));
+      await pumpEventQueue();
+      expect(player.state.speed, 1.5);
+      container.read(episodeTapProvider)(podcast, episodeNamed('b'));
+      await pumpEventQueue();
+      expect(player.state.speed, 1.5);
+    });
+
+    test(
+      'a new default speed applies to the current episode at once',
+      () async {
+        final player = FakeEpisodePlayer();
+        final settings = FakePlaybackSettingsRepository();
+        final container = containerWith(player, settings);
+        container.listen(playbackStateProvider, (_, _) {});
+        container.read(episodeTapProvider)(podcast, episodeNamed('a'));
+        await pumpEventQueue();
+        expect(player.state.speed, 1.0);
+
+        await settings.setSpeed(2.0);
+        await pumpEventQueue();
+        expect(player.state.speed, 2.0);
+        container.read(episodeTapProvider)(podcast, episodeNamed('b'));
+        await pumpEventQueue();
+        expect(player.state.speed, 2.0);
+      },
+    );
+
+    test(
+      'settings that do not change the speed leave the player alone',
+      () async {
+        final player = FakeEpisodePlayer();
+        final settings = FakePlaybackSettingsRepository();
+        final container = containerWith(player, settings);
+        container.listen(playbackStateProvider, (_, _) {});
+        await pumpEventQueue();
+        final before = player.speedCalls.length;
+        await settings.setSkipBack(30);
+        await pumpEventQueue();
+        expect(player.speedCalls, hasLength(before));
+      },
+    );
+
+    test('the sleep timer lives with the container and flushes on fire', () {
+      fakeAsync((async) {
+        final player = FakeEpisodePlayer();
+        final states = FakeEpisodeStateRepository();
+        final container = containerWith(
+          player,
+          FakePlaybackSettingsRepository(),
+          states,
+        );
+        final timer = container.read(sleepTimerProvider);
+        expect(container.read(sleepTimerProvider), same(timer));
+
+        container.listen(playbackStateProvider, (_, _) {});
+        container.read(episodeTapProvider)(podcast, episodeNamed('a'));
+        async.flushMicrotasks();
+        player.emit(
+          player.state.copyWith(position: const Duration(seconds: 3)),
+        );
+        async.flushMicrotasks();
+
+        final seen = <SleepTimerState>[];
+        container.listen(sleepTimerStateProvider, (_, next) {
+          if (next.value != null) seen.add(next.value!);
+        });
+        timer.start(const Duration(minutes: 5));
+        async.flushMicrotasks();
+        expect(seen.last, const SleepTimerCountdown(Duration(minutes: 5)));
+
+        async.elapse(const Duration(minutes: 5));
+        async.flushMicrotasks();
+        expect(player.state.playing, isFalse);
+        expect(states.savePositionCalls, [
+          (feed, 'a', const Duration(seconds: 3)),
+        ]);
+        expect(seen.last, const SleepTimerOff());
+      });
+    });
+
+    test('disposing the container cancels a pending sleep timer', () {
+      fakeAsync((async) {
+        final player = FakeEpisodePlayer();
+        final container = ProviderContainer(
+          overrides: [
+            episodePlayerProvider.overrideWithValue(player),
+            playbackSettingsRepositoryProvider.overrideWithValue(
+              FakePlaybackSettingsRepository(),
+            ),
+            episodeStateRepositoryProvider.overrideWithValue(
+              FakeEpisodeStateRepository(),
+            ),
+          ],
+        );
+        container.read(sleepTimerProvider).start(const Duration(minutes: 5));
+        container.dispose();
+        async.elapse(const Duration(minutes: 10));
+        async.flushMicrotasks();
+        expect(player.pauseCalls, 0);
+      });
+    });
   });
 }

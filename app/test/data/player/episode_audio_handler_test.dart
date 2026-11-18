@@ -1,10 +1,12 @@
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_episode_player.dart';
+import '../../support/fake_playback_settings_repository.dart';
 
 Duration s(int seconds) => Duration(seconds: seconds);
 
@@ -34,7 +36,9 @@ PlaybackState stateWith({
   Duration position = Duration.zero,
   Duration? duration,
   Episode? episode,
+  double speed = 1.0,
 }) => PlaybackState(
+  speed: speed,
   podcast: podcastWith(),
   episode: episode ?? episodeWith(),
   playing: playing,
@@ -92,6 +96,11 @@ void main() {
       ]);
       expect(p.updatePosition, s(30));
       expect(p.speed, 1.0);
+    });
+
+    test('reports the playback speed', () {
+      expect(playbackStateFor(stateWith(speed: 1.5)).speed, 1.5);
+      expect(playbackStateFor(PlaybackState.idle).speed, 1.0);
     });
 
     test('playing shows the pause button', () {
@@ -259,6 +268,62 @@ void main() {
       expect(player.seekCalls.last, s(130));
       await handler.click(audio.MediaButton.previous);
       expect(player.seekCalls.last, s(115));
+    });
+  });
+
+  group('EpisodeAudioHandler with configured skips', () {
+    late FakeEpisodePlayer player;
+    late FakePlaybackSettingsRepository settings;
+    late EpisodeAudioHandler handler;
+    final podcast = podcastWith();
+    final episode = episodeWith(duration: const Duration(minutes: 10));
+
+    setUp(() async {
+      player = FakeEpisodePlayer();
+      settings = FakePlaybackSettingsRepository(
+        const PlaybackSettings(skipBack: 45, skipForward: 90),
+      );
+      handler = EpisodeAudioHandler(
+        player,
+        flush: () async {},
+        settings: settings,
+      );
+      await player.play(podcast, episode);
+      player.emit(player.state.copyWith(position: s(300)));
+    });
+    tearDown(() => handler.dispose());
+
+    test('rewind and fastForward use the configured seconds', () async {
+      await handler.rewind();
+      await handler.fastForward();
+      expect(player.seekCalls, [s(255), s(345)]);
+    });
+
+    test('skipToPrevious and skipToNext use the configured seconds', () async {
+      await handler.skipToPrevious();
+      expect(player.seekCalls, [s(255)]);
+      await handler.skipToNext();
+      expect(player.seekCalls, [s(255), s(345)]);
+    });
+
+    test('a later change applies to the next skip', () async {
+      await settings.setSkipBack(5);
+      await settings.setSkipForward(10);
+      await handler.rewind();
+      await handler.fastForward();
+      expect(player.seekCalls, [s(295), s(305)]);
+    });
+
+    test('default settings keep 15 s back and 30 s forward', () async {
+      final plain = EpisodeAudioHandler(
+        player,
+        flush: () async {},
+        settings: FakePlaybackSettingsRepository(),
+      );
+      addTearDown(plain.dispose);
+      await plain.rewind();
+      await plain.fastForward();
+      expect(player.seekCalls, [s(285), s(315)]);
     });
   });
 }
