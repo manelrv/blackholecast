@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ const (
 	defaultRateLimit  = 30
 	defaultRateWindow = time.Minute
 	maxTrackedClients = 10000
+	evictionSample    = 32
 )
 
 // Searcher looks podcasts up by name. *podcastindex.Client implements it.
@@ -142,6 +144,11 @@ func (h *searchHandler) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		found, err := h.cfg.searcher.SearchByTerm(r.Context(), q, limit)
 		if err != nil {
+			if r.Context().Err() != nil {
+				// The caller went away: not an upstream failure, nothing to cache.
+				h.cfg.logger.Debug("search canceled by client")
+				return
+			}
 			// Client errors are fixed sanitized categories (no query, no
 			// credentials, no URLs); the query itself is never logged.
 			h.cfg.logger.Warn("search upstream failed", "err", err)
@@ -165,12 +172,25 @@ func cacheKey(q string, limit int) string {
 	return strings.ToLower(strings.Join(strings.Fields(q), " ")) + "\x00" + strconv.Itoa(limit)
 }
 
+// clientIP returns the rate-limit key: IPv4 (and IPv4-mapped IPv6) per
+// address, other IPv6 per /64 prefix, since one subscriber typically controls
+// a whole /64.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.WithZone("").Unmap()
+	if addr.Is6() {
+		if p, err := addr.Prefix(64); err == nil {
+			return p.String()
+		}
+	}
+	return addr.String()
 }
 
 type cacheEntry struct {
@@ -238,16 +258,17 @@ type window struct {
 
 // rateLimiter is a fixed-window counter per client IP with a bounded table.
 type rateLimiter struct {
-	mu        sync.Mutex
-	max       int
-	window    time.Duration
-	now       func() time.Time
-	clients   map[string]*window
-	lastSweep time.Time
+	mu         sync.Mutex
+	max        int
+	window     time.Duration
+	now        func() time.Time
+	clients    map[string]*window
+	lastSweep  time.Time
+	maxClients int
 }
 
 func newRateLimiter(max int, w time.Duration, now func() time.Time) *rateLimiter {
-	return &rateLimiter{max: max, window: w, now: now, clients: make(map[string]*window)}
+	return &rateLimiter{max: max, window: w, now: now, clients: make(map[string]*window), maxClients: maxTrackedClients}
 }
 
 // allow reports whether ip may proceed; when not, retry is the time left in
@@ -258,7 +279,7 @@ func (l *rateLimiter) allow(ip string) (ok bool, retry time.Duration) {
 	now := l.now()
 	win, exists := l.clients[ip]
 	if !exists || now.Sub(win.start) >= l.window {
-		if !exists && len(l.clients) >= maxTrackedClients {
+		if !exists && len(l.clients) >= l.maxClients {
 			l.prune(now)
 		}
 		l.clients[ip] = &window{start: now, count: 1}
@@ -271,9 +292,12 @@ func (l *rateLimiter) allow(ip string) (ok bool, retry time.Duration) {
 	return true, 0
 }
 
-// prune makes room for one more client. A full sweep of expired entries runs
-// at most once per window (so a flood of new IPs cannot force an O(n) scan on
-// every request); otherwise one arbitrary client is dropped.
+// prune makes room for one more client. Eviction policy: (1) a full sweep of
+// expired entries, at most once per window so a flood of new IPs cannot force
+// an O(n) scan per request; (2) otherwise evict the first idle entry (one that
+// has not hit the limit) found in a bounded sample of the table; (3) only if
+// the whole sample is throttled, evict one of those. Throttled clients are
+// therefore not reset by churn unless the table is almost entirely throttled.
 func (l *rateLimiter) prune(now time.Time) {
 	if now.Sub(l.lastSweep) >= l.window {
 		l.lastSweep = now
@@ -283,10 +307,20 @@ func (l *rateLimiter) prune(now time.Time) {
 			}
 		}
 	}
-	for ip := range l.clients {
-		if len(l.clients) < maxTrackedClients {
-			break
+	for len(l.clients) >= l.maxClients {
+		victim, seen := "", 0
+		for ip, w := range l.clients {
+			if victim == "" {
+				victim = ip
+			}
+			if w.count < l.max || now.Sub(w.start) >= l.window {
+				victim = ip
+				break
+			}
+			if seen++; seen >= evictionSample {
+				break
+			}
 		}
-		delete(l.clients, ip)
+		delete(l.clients, victim)
 	}
 }

@@ -155,3 +155,36 @@ func assertClean(t *testing.T, s string) {
 		}
 	}
 }
+
+func TestSearchRejectsInvalidEnvelope(t *testing.T) {
+	bodies := map[string]string{
+		"missing feeds":    `{"status":"true"}`,
+		"null feeds":       `{"status":"true","feeds":null}`,
+		"status false":     `{"status":"false","feeds":[],"description":"Invalid API key"}`,
+		"missing status":   `{"feeds":[]}`,
+		"empty object":     `{}`,
+		"feeds not a list": `{"status":"true","feeds":{}}`,
+	}
+	for name, body := range bodies {
+		t.Run(name, func(t *testing.T) {
+			c := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(body))
+			}))
+			if _, err := c.SearchByTerm(context.Background(), "x", 20); !errors.Is(err, podcastindex.ErrUpstream) {
+				t.Fatalf("err = %v, want ErrUpstream", err)
+			}
+		})
+	}
+}
+
+func TestSearchAcceptsEmptyFeedsWithSuccessStatus(t *testing.T) {
+	for _, status := range []string{`"true"`, `true`} {
+		c := newClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"status":` + status + `,"feeds":[],"count":0}`))
+		}))
+		res, err := c.SearchByTerm(context.Background(), "x", 20)
+		if err != nil || len(res) != 0 {
+			t.Fatalf("status %s: res=%v err=%v", status, res, err)
+		}
+	}
+}

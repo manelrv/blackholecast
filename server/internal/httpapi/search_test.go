@@ -266,7 +266,7 @@ func TestSearchRateLimitPerIP(t *testing.T) {
 func TestSecretAndQueryNeverLeak(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("q") == "okquery" {
-			_, _ = w.Write([]byte(`{"feeds":[{"url":"https://a/feed","title":"A"}]}`))
+			_, _ = w.Write([]byte(`{"status":"true","feeds":[{"url":"https://a/feed","title":"A"}]}`))
 			return
 		}
 		http.Error(w, "upstream says "+secret+" "+r.Header.Get("Authorization"), 500)
@@ -406,5 +406,80 @@ func TestMalformedExplicitLimit(t *testing.T) {
 				t.Error("upstream called")
 			}
 		})
+	}
+}
+
+func TestInvalidUpstreamEnvelopeIs502AndNotCached(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_, _ = w.Write([]byte(`{"status":"false","description":"Invalid API key"}`))
+	}))
+	defer upstream.Close()
+	h := httpapi.NewHandler(httpapi.WithSearcher(podcastindex.New("k", secret, podcastindex.WithBaseURL(upstream.URL))))
+	for i := 0; i < 2; i++ {
+		if rec := do(h, "/v1/search/podcasts?q=x", ""); rec.Code != 502 {
+			t.Fatalf("status = %d, want 502", rec.Code)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("upstream calls = %d, want 2 (failure must not be cached)", calls.Load())
+	}
+}
+
+type ctxSearcher struct{ calls atomic.Int32 }
+
+func (c *ctxSearcher) SearchByTerm(ctx context.Context, _ string, _ int) ([]podcastindex.Podcast, error) {
+	c.calls.Add(1)
+	if err := ctx.Err(); err != nil {
+		return nil, errors.New("podcastindex: upstream failure: network error")
+	}
+	return nil, nil
+}
+
+func TestClientCancelIsNotAnUpstreamFailure(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	f := &ctxSearcher{}
+	h := httpapi.NewHandler(httpapi.WithSearcher(f), httpapi.WithLogger(logger))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/v1/search/podcasts?q=x", nil).WithContext(ctx)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+
+	if strings.Contains(logs.String(), "upstream failed") || logs.Len() != 0 {
+		t.Errorf("cancel was logged: %s", logs.String())
+	}
+	// Nothing was cached: a live request reaches the searcher again.
+	if rec := do(h, "/v1/search/podcasts?q=x", ""); rec.Code != 200 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if f.calls.Load() != 2 {
+		t.Errorf("calls = %d, want 2", f.calls.Load())
+	}
+}
+
+func TestRateLimitKeysIPv6By64AndMapsIPv4(t *testing.T) {
+	h := httpapi.NewHandler(httpapi.WithSearcher(&fakeSearcher{}), httpapi.WithRateLimit(2, time.Minute))
+	get := func(remote string) int { return do(h, "/v1/search/podcasts?q=x", remote).Code }
+
+	if get("[2001:db8:1:2::1]:1") != 200 || get("[2001:db8:1:2:ffff::9]:2") != 200 {
+		t.Fatal("first two requests in one /64 should pass")
+	}
+	if got := get("[2001:db8:1:2:abcd::5]:3"); got != 429 {
+		t.Errorf("same /64 third request = %d, want 429", got)
+	}
+	if got := get("[2001:db8:1:3::1]:1"); got != 200 {
+		t.Errorf("other /64 = %d, want 200", got)
+	}
+	if get("192.0.2.7:1") != 200 || get("[::ffff:192.0.2.7]:2") != 200 {
+		t.Fatal("IPv4 and IPv4-mapped share a budget of 2")
+	}
+	if got := get("192.0.2.7:3"); got != 429 {
+		t.Errorf("IPv4 third request = %d, want 429", got)
+	}
+	if got := get("192.0.2.8:1"); got != 200 {
+		t.Errorf("other IPv4 = %d, want 200", got)
 	}
 }

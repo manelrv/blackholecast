@@ -152,10 +152,20 @@ func (c *Client) SearchByTerm(ctx context.Context, q string, limit int) ([]Podca
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
 	}
-	var body struct {
-		Feeds []feed `json:"feeds"`
+	// Envelope: {"status":"true","feeds":[...]}. Anything else (status not
+	// true, feeds missing, null or not a list) is a failure, never an empty result.
+	var env struct {
+		Status json.RawMessage `json:"status"`
+		Feeds  json.RawMessage `json:"feeds"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&env); err != nil {
+		return nil, errDecode
+	}
+	if !statusIsTrue(env.Status) {
+		return nil, errDecode
+	}
+	var body struct{ Feeds []feed }
+	if len(env.Feeds) == 0 || env.Feeds[0] != '[' || json.Unmarshal(env.Feeds, &body.Feeds) != nil {
 		return nil, errDecode
 	}
 
@@ -184,6 +194,15 @@ func (c *Client) SearchByTerm(ctx context.Context, q string, limit int) ([]Podca
 		})
 	}
 	return out, nil
+}
+
+// statusIsTrue accepts the documented string "true" and a JSON true.
+func statusIsTrue(raw json.RawMessage) bool {
+	switch string(raw) {
+	case `"true"`, `true`:
+		return true
+	}
+	return false
 }
 
 func isHTTPURL(s string) bool {
