@@ -33,7 +33,7 @@ Flutter is the only mature option that ships iOS, Android, macOS, Windows and Li
 | Background downloads | `background_downloader` |
 | Background feed refresh | `workmanager` (Android) / BGTaskScheduler via plugin (iOS) |
 | Local database | `drift` (SQLite, typed queries, migrations) |
-| RSS / XML parsing | `xml` + our own Podcasting 2.0 parser |
+| RSS / XML parsing | `xml` (adopted: MIT, all platforms) + our own parser in `app/lib/data/feed` |
 | HTTP | `dio` or `http` |
 | State management | `riverpod` |
 | CarPlay (v1.1) | `flutter_carplay` |
@@ -42,6 +42,12 @@ Flutter is the only mature option that ships iOS, Android, macOS, Windows and Li
 Native code is still needed for: Apple Watch / Wear OS companions (later), and any platform feature a plugin does not cover.
 
 Package choices are proposals; validate each one (maintenance, platform coverage, licence) before adding it.
+
+### Feed engine
+
+`FeedParser` (`app/lib/data/feed/feed_parser.dart`) turns RSS 2.0 into `Podcast` / `Episode` (`app/lib/domain/podcast.dart`). It reads the iTunes, `content` and Podcasting 2.0 namespaces (`podcast:season`, `podcast:episode`, `podcast:transcript`, `podcast:chapters`), matched by namespace URI. It is lenient: items without an `http(s)` enclosure are skipped, a missing `guid` falls back to the enclosure URL, repeated guids keep the first item, invalid optional values become null. DTD entities are never expanded. `sortEpisodes` (`app/lib/domain/episode_order.dart`) orders episodes for S15: newest first for episodic podcasts, season and number for serial ones.
+
+When fetching feeds, send a specific `User-Agent` (e.g. `BlackholeCast/<version>`): some hosts reject generic or library-default agents.
 
 ## Sync model
 
