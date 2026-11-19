@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 
 import '../../domain/episode_state_repository.dart';
@@ -12,6 +14,11 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
 
   final AppDatabase _db;
   final DateTime Function() _clock;
+
+  final _played = StreamController<EpisodeRef>.broadcast();
+
+  @override
+  Stream<EpisodeRef> get playedEvents => _played.stream;
 
   String _key(Uri feedUrl) => normalizeFeedUrl(feedUrl).toString();
 
@@ -76,18 +83,28 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
   Future<void> markPlayed(Uri feedUrl, String guid) async {
     final now = _clock().toUtc();
     final deviceId = await _db.deviceId();
-    await _db
-        .into(_db.episodeStates)
-        .insertOnConflictUpdate(
-          EpisodeStatesCompanion.insert(
-            feedUrl: _key(feedUrl),
-            guid: guid,
-            positionMs: const Value(0),
-            played: const Value(true),
-            playedAt: Value(now),
-            updatedAt: now,
-            deviceId: deviceId,
-          ),
-        );
+    final key = _key(feedUrl);
+    final transition = await _db.transaction(() async {
+      final before =
+          await (_db.select(_db.episodeStates)
+                ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
+              .getSingleOrNull();
+      await _db
+          .into(_db.episodeStates)
+          .insertOnConflictUpdate(
+            EpisodeStatesCompanion.insert(
+              feedUrl: key,
+              guid: guid,
+              positionMs: const Value(0),
+              played: const Value(true),
+              playedAt: Value(now),
+              updatedAt: now,
+              deviceId: deviceId,
+            ),
+          );
+      return before?.played != true;
+    });
+    // After the commit, and only for a real change to played.
+    if (transition) _played.add(EpisodeRef(feedUrl, guid));
   }
 }

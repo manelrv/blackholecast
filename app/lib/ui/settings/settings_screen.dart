@@ -214,6 +214,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               value: settings.allowMobileData,
               onChanged: repository.setAllowMobileData,
             ),
+            SwitchListTile(
+              title: Text(l10n.settingsDeleteAfterListening),
+              subtitle: Text(l10n.settingsDeleteAfterListeningHint),
+              value: settings.deleteAfterListening,
+              onChanged: repository.setDeleteAfterListening,
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
               child: Text(

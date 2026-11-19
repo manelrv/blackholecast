@@ -17,6 +17,10 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   final savePositionCalls = <(Uri, String, Duration)>[];
   final markPlayedCalls = <(Uri, String)>[];
   final _changes = StreamController<void>.broadcast();
+  final _played = StreamController<EpisodeRef>.broadcast();
+
+  @override
+  Stream<EpisodeRef> get playedEvents => _played.stream;
 
   /// Sets the state of an episode without recording a call.
   void seed(Uri feedUrl, String guid, EpisodeState state) {
@@ -66,10 +70,12 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   @override
   Future<void> markPlayed(Uri feedUrl, String guid) async {
     markPlayedCalls.add((feedUrl, guid));
+    final wasPlayed = _states[(normalizeFeedUrl(feedUrl), guid)]?.played;
     _states[(normalizeFeedUrl(feedUrl), guid)] = EpisodeState(
       played: true,
       playedAt: DateTime.now().toUtc(),
     );
     _changes.add(null);
+    if (wasPlayed != true) _played.add(EpisodeRef(feedUrl, guid));
   }
 }

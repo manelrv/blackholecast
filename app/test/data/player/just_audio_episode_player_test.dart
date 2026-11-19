@@ -529,6 +529,70 @@ void main() {
       },
     );
 
+    group('pinning the loaded episode for the downloads', () {
+      late FakeLocalEpisodeFiles files;
+      setUp(() {
+        files = FakeLocalEpisodeFiles();
+        player = JustAudioEpisodePlayer(audio: audio, localFiles: files);
+      });
+
+      test('a late play request cannot acquire a pin after disposal', () async {
+        await player.dispose();
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        expect(files.pinCalls, isEmpty);
+      });
+
+      test('pins before it looks the file up', () async {
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        expect(files.events, ['pin:A', 'lookup:A']);
+      });
+
+      test('a different episode is pinned first, then the old one is '
+          'released', () async {
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        unawaited(player.play(podcast, epB));
+        await pumpEventQueue();
+        expect(files.events, [
+          'pin:A',
+          'lookup:A',
+          'pin:B',
+          'unpin:A',
+          'lookup:B',
+        ]);
+      });
+
+      test(
+        'loading the same episode again neither releases nor pins again',
+        () async {
+          unawaited(player.play(podcast, epA));
+          await pumpEventQueue();
+          unawaited(player.play(podcast, epA));
+          await pumpEventQueue();
+          expect(files.pinCalls.where((c) => c.$1 == 'unpin'), isEmpty);
+          expect(files.pinCalls.where((c) => c.$1 == 'pin'), hasLength(1));
+        },
+      );
+
+      test('disposing releases the episode (once)', () async {
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        await player.dispose();
+        expect(files.events.last, 'unpin:A');
+        expect(files.pinCalls.where((c) => c.$1 == 'unpin'), hasLength(1));
+      });
+
+      test('a lookup that fails still leaves the episode pinned', () async {
+        files.error = StateError('db closed');
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        expect(files.pinCalls.where((c) => c.$1 == 'pin'), hasLength(1));
+        expect(files.pinCalls.where((c) => c.$1 == 'unpin'), isEmpty);
+      });
+    });
+
     test('an episode that is not downloaded streams as before', () async {
       final files = FakeLocalEpisodeFiles();
       player = JustAudioEpisodePlayer(audio: audio, localFiles: files);

@@ -40,6 +40,10 @@ const defaultAllowMobileData = false;
 /// No new-episode notifications until the user turns them on (S9).
 const defaultNotifyNewEpisodes = false;
 
+/// A download is deleted once its episode is played, unless the user turns
+/// this off (S12).
+const defaultDeleteAfterListening = true;
+
 /// [speed] kept within [minSpeed]..[maxSpeed] and rounded to a 0.1 step.
 /// Not a number gives [defaultSpeed].
 double normalizeSpeed(double speed) {
@@ -59,6 +63,7 @@ class PlaybackSettings {
     this.headsetButtons = defaultHeadsetButtons,
     this.allowMobileData = defaultAllowMobileData,
     this.notifyNewEpisodes = defaultNotifyNewEpisodes,
+    this.deleteAfterListening = defaultDeleteAfterListening,
   });
 
   /// Speed applied to every episode, `0.5..3.0` in 0.1 steps.
@@ -82,6 +87,9 @@ class PlaybackSettings {
   /// Whether the background refresh posts a notification for new episodes.
   final bool notifyNewEpisodes;
 
+  /// Whether an episode's download is deleted once it is played (S12).
+  final bool deleteAfterListening;
+
   Duration get skipBackDuration => Duration(seconds: skipBack);
   Duration get skipForwardDuration => Duration(seconds: skipForward);
 
@@ -93,6 +101,7 @@ class PlaybackSettings {
     HeadsetButtonsMode? headsetButtons,
     bool? allowMobileData,
     bool? notifyNewEpisodes,
+    bool? deleteAfterListening,
   }) => PlaybackSettings(
     speed: speed ?? this.speed,
     skipBack: skipBack ?? this.skipBack,
@@ -101,6 +110,7 @@ class PlaybackSettings {
     headsetButtons: headsetButtons ?? this.headsetButtons,
     allowMobileData: allowMobileData ?? this.allowMobileData,
     notifyNewEpisodes: notifyNewEpisodes ?? this.notifyNewEpisodes,
+    deleteAfterListening: deleteAfterListening ?? this.deleteAfterListening,
   );
 
   @override
@@ -112,7 +122,8 @@ class PlaybackSettings {
       other.autoplayQueue == autoplayQueue &&
       other.headsetButtons == headsetButtons &&
       other.allowMobileData == allowMobileData &&
-      other.notifyNewEpisodes == notifyNewEpisodes;
+      other.notifyNewEpisodes == notifyNewEpisodes &&
+      other.deleteAfterListening == deleteAfterListening;
 
   @override
   int get hashCode => Object.hash(
@@ -123,6 +134,7 @@ class PlaybackSettings {
     headsetButtons,
     allowMobileData,
     notifyNewEpisodes,
+    deleteAfterListening,
   );
 
   @override
@@ -131,7 +143,8 @@ class PlaybackSettings {
       'skipForward: $skipForward, autoplayQueue: $autoplayQueue, '
       'headsetButtons: ${headsetButtons.name}, '
       'allowMobileData: $allowMobileData, '
-      'notifyNewEpisodes: $notifyNewEpisodes)';
+      'notifyNewEpisodes: $notifyNewEpisodes, '
+      'deleteAfterListening: $deleteAfterListening)';
 }
 
 abstract interface class PlaybackSettingsRepository {
@@ -159,4 +172,7 @@ abstract interface class PlaybackSettingsRepository {
 
   /// Stores whether the background refresh notifies about new episodes (S9).
   Future<void> setNotifyNewEpisodes(bool notify);
+
+  /// Stores whether a download is deleted once its episode is played (S12).
+  Future<void> setDeleteAfterListening(bool delete);
 }

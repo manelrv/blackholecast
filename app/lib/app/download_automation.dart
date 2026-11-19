@@ -1,0 +1,67 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../state/providers.dart';
+
+/// Keeps the download automation alive while the app is open: deletes an
+/// episode's download once it is played (S12), and looks for new episodes to
+/// download automatically (S11) after the first frame and whenever the app
+/// comes back to the foreground. That covers what the background refresh
+/// stored while the app was closed; foreground refreshes start it themselves
+/// (`FeedRefreshController`). The background worker never downloads.
+class DownloadAutomation extends ConsumerStatefulWidget {
+  const DownloadAutomation({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<DownloadAutomation> createState() => _DownloadAutomationState();
+}
+
+class _DownloadAutomationState extends ConsumerState<DownloadAutomation> {
+  late final AppLifecycleListener _listener;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(deleteAfterListeningProvider);
+    final foreground = ref.read(appForegroundProvider);
+    final current = WidgetsBinding.instance.lifecycleState;
+    foreground.value = _isForeground(current);
+    _listener = AppLifecycleListener(
+      onStateChange: (state) => foreground.value = _isForeground(state),
+      onResume: _run,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _run();
+    });
+  }
+
+  /// A transitional `inactive` (dialogs, the app switcher) still counts as
+  /// foreground; hidden, paused and detached do not. Unknown counts too.
+  static bool _isForeground(AppLifecycleState? state) =>
+      state == null ||
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
+  void _run() {
+    // A failure only means no automatic download this time.
+    unawaited(
+      ref
+          .read(autoDownloaderProvider)
+          .run()
+          .then<void>((_) {}, onError: (Object _) {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    _listener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

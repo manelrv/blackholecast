@@ -15,16 +15,20 @@ import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
+import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
 import '../data/downloads/background_downloader.dart';
+import '../data/downloads/drift_auto_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
 import '../data/network/connectivity_network_status.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../domain/auto_downloader.dart';
 import '../domain/background_refresh.dart';
 import '../domain/credential_store.dart';
+import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
@@ -35,6 +39,7 @@ import '../domain/network_status.dart';
 import '../domain/opml_files.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast.dart';
+import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
 import '../domain/queue_advancer.dart';
 import '../domain/queue_repository.dart';
@@ -98,9 +103,13 @@ final podcastRepositoryProvider = Provider<PodcastRepository>(
   ),
 );
 
-/// Starts feed refreshes (app start, resume, pull-to-refresh).
+/// Starts feed refreshes (app start, resume, pull-to-refresh). After each
+/// foreground refresh the auto-downloader looks for new episodes (S11).
 final feedRefreshControllerProvider = Provider<FeedRefreshController>(
-  (ref) => FeedRefreshController(ref.watch(podcastRepositoryProvider)),
+  (ref) => FeedRefreshController(
+    ref.watch(podcastRepositoryProvider),
+    onRefreshed: () => ref.read(autoDownloaderProvider).run(),
+  ),
 );
 
 /// The problem of the last refresh of one podcast, null when it succeeded.
@@ -132,6 +141,53 @@ final downloadManagerProvider = Provider<DownloadManager>((ref) {
   );
   ref.onDispose(manager.dispose);
   return manager;
+});
+
+/// Per-podcast download settings (S10): auto-download and the keep limit.
+final podcastDownloadSettingsRepositoryProvider =
+    Provider<PodcastDownloadSettingsRepository>(
+      (ref) =>
+          DriftPodcastDownloadSettingsRepository(ref.watch(databaseProvider)),
+    );
+
+/// The download settings of one podcast; the defaults until loaded.
+final podcastDownloadSettingsProvider =
+    StreamProvider.family<PodcastDownloadSettings, Uri>(
+      (ref, feedUrl) =>
+          ref.watch(podcastDownloadSettingsRepositoryProvider).watch(feedUrl),
+    );
+
+/// Downloads the new episodes of the podcasts with auto-download on while the
+/// app is open, and applies the keep limit (S11). Started by
+/// `DownloadAutomation`. Tests override it with a fake.
+final autoDownloaderProvider = Provider<AutoDownloader>((ref) {
+  final downloader = DriftAutoDownloader(
+    ref.watch(databaseProvider),
+    ref.watch(downloadManagerProvider),
+    isForeground: () => ref.read(appForegroundProvider).value,
+  );
+  ref.onDispose(downloader.dispose);
+  return downloader;
+});
+
+/// Whether the app is in the foreground, kept by `DownloadAutomation` from
+/// the lifecycle; automatic downloads only start then. Optimistic until the
+/// first lifecycle change (tests, the first frame).
+class AppForeground {
+  bool value = true;
+}
+
+final appForegroundProvider = Provider<AppForeground>((ref) => AppForeground());
+
+/// Deletes the download of an episode once it is played (S12). Started by
+/// `DownloadAutomation`.
+final deleteAfterListeningProvider = Provider<DeleteAfterListening>((ref) {
+  final service = DeleteAfterListening(
+    states: ref.watch(episodeStateRepositoryProvider),
+    downloads: ref.watch(downloadManagerProvider),
+  );
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 /// The device's connection type (`connectivity_plus`), read only once a

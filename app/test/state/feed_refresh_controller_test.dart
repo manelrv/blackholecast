@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
+import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/state/feed_refresh_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -131,6 +133,95 @@ void main() {
     await expectLater(c.refreshAll(), throwsStateError);
     await expectLater(c.refreshAll(), throwsStateError);
     expect(failing.calls, 2);
+  });
+
+  group('auto-downloads after a foreground refresh (S11)', () {
+    late int afterRefresh;
+    late FeedRefreshController hooked;
+    final feed = Uri.parse('https://a.example.com/feed');
+
+    setUp(() {
+      afterRefresh = 0;
+      hooked = FeedRefreshController(
+        repository,
+        clock: () => now,
+        onRefreshed: () async {
+          afterRefresh++;
+        },
+      );
+    });
+
+    test('refreshAll runs the hook once it finished', () async {
+      await hooked.refreshAll();
+      expect(afterRefresh, 1);
+    });
+
+    test('a refreshAll shared by several callers runs the hook once', () async {
+      final gate = Completer<void>();
+      repository.refreshGate = gate.future;
+      final first = hooked.refreshAll();
+      final second = hooked.refreshAll();
+      gate.complete();
+      await Future.wait([first, second]);
+      expect(afterRefresh, 1);
+    });
+
+    test('a skipped (not stale) refresh does not run the hook', () async {
+      await hooked.refreshAll(onlyIfStale: true);
+      await hooked.refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 1);
+      expect(afterRefresh, 1);
+    });
+
+    test('a single-feed refresh passes the arguments through, returns the '
+        'new episodes and runs the hook', () async {
+      final episode = Episode(
+        guid: 'n',
+        title: 'N',
+        enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/n.mp3')),
+      );
+      await repository.subscribe(feed);
+      repository.refreshedPodcast = Podcast(
+        feedUrl: feed,
+        title: 'Fake podcast',
+        episodes: [episode],
+      );
+      const login = FeedCredentials(username: 'u', password: 'p');
+      final result = await hooked.refresh(feed, credentials: login);
+      expect(result.map((e) => e.guid), ['n']);
+      expect(repository.refreshCalls.single.feedUrl, feed);
+      expect(repository.refreshCalls.single.credentials, login);
+      expect(afterRefresh, 1);
+    });
+
+    test(
+      'a failed single-feed refresh rethrows and does not run the hook',
+      () async {
+        repository.refreshFailure = (_) =>
+            const FeedFetchException(FeedFetchErrorKind.network, 'down');
+        await expectLater(
+          hooked.refresh(feed),
+          throwsA(isA<FeedFetchException>()),
+        );
+        expect(afterRefresh, 0);
+      },
+    );
+
+    test('a hook that throws does not fail the refresh', () async {
+      final failing = FeedRefreshController(
+        repository,
+        clock: () => now,
+        onRefreshed: () async => throw StateError('boom'),
+      );
+      expect((await failing.refreshAll()).failed, 0);
+      await failing.refresh(feed);
+      await pumpEventQueue();
+    });
+
+    test('without a hook nothing changes', () async {
+      await controller.refresh(feed);
+      expect((await controller.refreshAll()).failed, 0);
+    });
   });
 }
 

@@ -754,6 +754,52 @@
   "@settingsAllowMobileDataHint": {
     "description": "Subtitle of the mobile-data download switch."
   },
+  "settingsDeleteAfterListening": "Delete downloads after listening",
+  "@settingsDeleteAfterListening": {
+    "description": "Settings switch: delete an episode's download once it has been played."
+  },
+  "settingsDeleteAfterListeningHint": "Removes an episode's download when you finish it or mark it as played.",
+  "@settingsDeleteAfterListeningHint": {
+    "description": "Subtitle of the delete-after-listening switch."
+  },
+  "podcastMenuDownloadSettings": "Download settings",
+  "@podcastMenuDownloadSettings": {
+    "description": "Podcast screen menu item that opens the podcast's download settings."
+  },
+  "podcastDownloadSettingsTitle": "Download settings",
+  "@podcastDownloadSettingsTitle": {
+    "description": "Title of the per-podcast download settings screen."
+  },
+  "podcastAutoDownload": "Download new episodes automatically",
+  "@podcastAutoDownload": {
+    "description": "Switch: download this podcast's new episodes by themselves."
+  },
+  "podcastAutoDownloadHint": "Only episodes that arrive from now on. Runs while the app is open.",
+  "@podcastAutoDownloadHint": {
+    "description": "Subtitle of the auto-download switch: nothing is downloaded retroactively, and only while the app is open."
+  },
+  "podcastAutoDownloadWifiNote": "Automatic downloads always use Wi-Fi only, whatever the mobile data setting says.",
+  "@podcastAutoDownloadWifiNote": {
+    "description": "Note on the per-podcast download settings screen."
+  },
+  "podcastKeepLimit": "{count, plural, =1{Keep up to 1 episode} other{Keep up to {count} episodes}}",
+  "@podcastKeepLimit": {
+    "description": "Per-podcast setting: how many automatic downloads to keep.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "podcastKeepLimitHint": "Counts only automatic downloads; the oldest are deleted first. Episodes you download yourself are never deleted by this limit.",
+  "@podcastKeepLimitHint": {
+    "description": "Subtitle of the keep-limit setting."
+  },
+  "podcastKeepLimitTitle": "Episodes to keep",
+  "@podcastKeepLimitTitle": {
+    "description": "Title of the dialog that picks the keep limit."
+  },
   "refreshFailedFeeds": "{count, plural, =1{1 podcast could not be updated} other{{count} podcasts could not be updated}}",
   "@refreshFailedFeeds": {
     "description": "Snackbar after pulling to refresh the library when some podcasts could not be updated.",

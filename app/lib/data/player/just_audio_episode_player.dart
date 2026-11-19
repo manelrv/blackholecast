@@ -7,6 +7,7 @@ import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import 'playback_mapping.dart';
 
 /// [EpisodePlayer] over just_audio. Foreground playback only.
@@ -56,6 +57,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   PlaybackState _state = PlaybackState.idle;
   var _disposed = false;
 
+  /// The episode held through [LocalEpisodeFiles.pin]: the last one asked to
+  /// play, until a different one replaces it or the player is disposed.
+  (Uri, String)? _pinned;
+
   /// Speed of the loaded episode and of every later one.
   var _speed = defaultSpeed;
 
@@ -104,7 +109,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   @override
   Future<void> play(Podcast podcast, Episode episode) async {
+    // A closed player takes no new request (and so pins nothing).
+    if (_disposed) return;
     final generation = ++_generation;
+    _pin(podcast, episode);
     _sourceLoading = false;
     // The previous episode must not keep playing while the new one is read.
     unawaited(_audio.pause().catchError((Object _) {}));
@@ -166,6 +174,21 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     }
   }
 
+  /// Holds [episode] for the downloads (they never delete it automatically
+  /// while it is held) before its file is looked up, and releases the one it
+  /// replaces. The new one goes first: releasing never runs a deletion that
+  /// was waiting for the same episode.
+  void _pin(Podcast podcast, Episode episode) {
+    final files = _localFiles;
+    if (files == null) return;
+    final key = (normalizeFeedUrl(podcast.feedUrl), episode.guid);
+    final old = _pinned;
+    if (old == key) return;
+    _pinned = key;
+    files.pin(key.$1, key.$2);
+    if (old != null) files.unpin(old.$1, old.$2);
+  }
+
   /// The downloaded file of the episode, null when it is not downloaded or
   /// the lookup fails.
   Future<String?> _localPath(Podcast podcast, Episode episode) async {
@@ -223,6 +246,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> dispose() async {
     _disposed = true;
+    _generation++; // loads in flight give up
+    final held = _pinned;
+    _pinned = null;
+    if (held != null) _localFiles?.unpin(held.$1, held.$2);
     for (final sub in _subs) {
       await sub.cancel();
     }

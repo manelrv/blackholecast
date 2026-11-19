@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
 import '../ui/library/library_screen.dart';
+import 'download_automation.dart';
 import 'lifecycle_flush.dart';
 import 'refresh_on_resume.dart';
 
@@ -36,8 +37,9 @@ class BlackholeCastApp extends StatelessWidget {
         colorSchemeSeed: Colors.deepPurple,
         brightness: Brightness.dark,
       ),
-      builder: (context, child) =>
-          RefreshOnResume(child: LifecycleFlush(child: child!)),
+      builder: (context, child) => RefreshOnResume(
+        child: DownloadAutomation(child: LifecycleFlush(child: child!)),
+      ),
       home: const LibraryScreen(),
     );
   }

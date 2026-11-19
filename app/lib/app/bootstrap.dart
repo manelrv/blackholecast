@@ -100,8 +100,8 @@ const audioServiceInitTimeout = Duration(seconds: 10);
 /// `background_downloader` by default), shares it with the player (downloaded
 /// episodes play from their file) and starts it in the background: a failure
 /// to start the transfer engine is only logged, the app runs without
-/// downloads. Played episodes keep their downloads (auto-delete is planned
-/// with S12).
+/// downloads. The auto-downloader and the delete-after-listening service are
+/// built from these shared objects by the providers (`DownloadAutomation`).
 ///
 /// Also registers the periodic background refresh with [refreshScheduler]
 /// (`workmanager` by default); a failure is only logged.
