@@ -64,7 +64,9 @@ class AppDatabase extends _$AppDatabase {
   /// Pre-release v4 builds (test devices only) lacked `uses_credentials` and
   /// never rerun the v3-to-v4 step: add it, true for existing rows (those
   /// builds read the keychain on every refresh). No-op otherwise.
-  Future<void> _repairPreReleaseV4() async {
+  Future<void> _repairPreReleaseV4() => transaction(() async {
+    // One transaction: an interrupted open never leaves the column added
+    // with the rows still false (the check below would then skip them).
     final columns = await customSelect('PRAGMA table_info(podcasts)').get();
     if (columns.any((c) => c.read<String>('name') == 'uses_credentials')) {
       return;
@@ -74,7 +76,7 @@ class AppDatabase extends _$AppDatabase {
       'DEFAULT 0 CHECK ("uses_credentials" IN (0, 1))',
     );
     await customStatement('UPDATE podcasts SET uses_credentials = 1');
-  }
+  });
 
   /// Rewrites the `position` of every queue row as 0..n-1, keeping the
   /// current order. Call it in the transaction that changed the queue.
