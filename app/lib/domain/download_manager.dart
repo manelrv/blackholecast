@@ -60,5 +60,12 @@ abstract interface class DownloadManager implements LocalEpisodeFiles {
   /// Removes every download.
   Future<void> deleteAll();
 
+  /// Deletes the downloads that "Delete downloads after listening" asks to
+  /// delete: completed ones whose episode was marked played after the
+  /// download completed, while the switch is on, except the episode the
+  /// player holds (loaded or loading). Runs one at a time; triggers during a
+  /// run schedule exactly one more. Does nothing when nothing qualifies.
+  Future<void> sweepPlayedDownloads();
+
   Future<void> dispose();
 }

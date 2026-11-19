@@ -22,6 +22,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../support/fake_downloader.dart';
+import '../support/fake_download_manager.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
@@ -96,6 +97,7 @@ void main() {
           FakeEpisodeStateRepository(),
         ),
         queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
+        downloadManagerProvider.overrideWithValue(FakeDownloadManager()),
       ],
     );
     addTearDown(container.dispose);
@@ -127,6 +129,7 @@ void main() {
           FakeEpisodeStateRepository(),
         ),
         queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
+        downloadManagerProvider.overrideWithValue(FakeDownloadManager()),
       ],
     );
     addTearDown(container.dispose);
@@ -150,6 +153,7 @@ void main() {
         ),
         episodeStateRepositoryProvider.overrideWithValue(states),
         queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
+        downloadManagerProvider.overrideWithValue(FakeDownloadManager()),
       ],
     );
     final feed = Uri.parse('https://a.example.com/f');
@@ -211,6 +215,7 @@ void main() {
             states ?? FakeEpisodeStateRepository(),
           ),
           queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
+          downloadManagerProvider.overrideWithValue(FakeDownloadManager()),
         ],
       );
       addTearDown(container.dispose);
@@ -377,6 +382,7 @@ void main() {
             FakeEpisodeStateRepository(),
           ),
           queueRepositoryProvider.overrideWithValue(queue),
+          downloadManagerProvider.overrideWithValue(FakeDownloadManager()),
         ],
       );
     });
@@ -546,6 +552,30 @@ void downloadProviderTests() {
     );
     expect(dir.listSync(), isEmpty);
   });
+
+  test(
+    'the sweeper follows the player and is disposed with the container',
+    () async {
+      final player = FakeEpisodePlayer();
+      final manager = FakeDownloadManager();
+      final c = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          episodePlayerProvider.overrideWithValue(player),
+          downloadManagerProvider.overrideWithValue(manager),
+        ],
+      );
+      c.read(playedDownloadSweeperProvider);
+      await player.play(podcast, episode);
+      await pumpEventQueue();
+      expect(manager.sweepCalls, 1, reason: 'the player changed episode');
+
+      c.dispose();
+      player.emit(PlaybackState.idle);
+      await pumpEventQueue();
+      expect(manager.sweepCalls, 1, reason: 'no listener is left');
+    },
+  );
 
   test('disposing the container disposes the downloader', () async {
     container.read(downloadManagerProvider);

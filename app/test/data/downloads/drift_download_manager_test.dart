@@ -830,7 +830,6 @@ void main() {
             DownloaderStatus.failed,
             failure: DownloadFailure.server,
           ),
-          DownloaderUpdate(old, DownloaderStatus.complete, progress: 1),
           DownloaderUpdate(old, DownloaderStatus.running, progress: 0.9),
           DownloaderUpdate(old, DownloaderStatus.paused),
           DownloaderUpdate(old, DownloaderStatus.canceled),
@@ -851,31 +850,85 @@ void main() {
       },
     );
 
+    test('a late completion of an old attempt is adopted when the current one has no file', () async {
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      final p = _podcast(_feedA, [e]);
+      await manager.enqueue(p, e);
+      final old = taskOf(_feedA, 'g1');
+      final oldPath = '${dir.path}/${nameOf(_feedA, e)}';
+      await manager.cancel(_feedA, 'g1');
+      await manager.enqueue(p, e);
+      final current = taskOf(_feedA, 'g1');
+      // The cancelled attempt finishes after all.
+      final oldFile = File(oldPath)..writeAsBytesSync(List.filled(30, 1));
+
+      downloader.emit(DownloaderUpdate(old, DownloaderStatus.complete));
+      await manager.idle;
+
+      // The finished copy is the only one there is: kept, not deleted.
+      expect(oldFile.existsSync(), isTrue);
+      final d = await manager.get(_feedA, 'g1');
+      expect(d!.status, DownloadStatus.downloaded);
+      expect(d.bytes, 30);
+      expect(await manager.localPath(_feedA, 'g1'), oldFile.path);
+      // The newer attempt is no longer needed.
+      expect(downloader.canceled, contains(current));
+      expect(downloader.forgotten, contains(old));
+    });
+
+    test('a late completion of an old attempt is deleted when the current one is done', () async {
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      final p = _podcast(_feedA, [e]);
+      await manager.enqueue(p, e);
+      final old = taskOf(_feedA, 'g1');
+      final oldPath = '${dir.path}/${nameOf(_feedA, e)}';
+      await manager.cancel(_feedA, 'g1');
+      await manager.enqueue(p, e);
+      final newFile = File('${dir.path}/${nameOf(_feedA, e)}');
+      await downloader.complete(taskOf(_feedA, 'g1'), bytes: 50);
+      await manager.idle;
+      expect(newFile.existsSync(), isTrue);
+      final oldFile = File(oldPath)..writeAsBytesSync([1, 2, 3]);
+
+      downloader.emit(DownloaderUpdate(old, DownloaderStatus.complete));
+      await manager.idle;
+      expect(oldFile.existsSync(), isFalse);
+      expect(newFile.existsSync(), isTrue);
+      expect((await manager.get(_feedA, 'g1'))!.bytes, 50);
+    });
+
     test(
-      'a late completion of an old attempt removes only its own file',
+      'a late completion of an old attempt with no row is deleted',
       () async {
         final e = _episode('g1');
-        await storeEpisode(_feedA, e);
-        final p = _podcast(_feedA, [e]);
-        await manager.enqueue(p, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
         final old = taskOf(_feedA, 'g1');
         final oldFile = File('${dir.path}/${nameOf(_feedA, e)}')
           ..writeAsBytesSync([1, 2, 3]);
-        await manager.cancel(_feedA, 'g1');
-        await manager.enqueue(p, e);
-        final newFile = File('${dir.path}/${nameOf(_feedA, e)}')
-          ..writeAsBytesSync([4, 5]);
-
+        await manager.delete(_feedA, 'g1');
         downloader.emit(DownloaderUpdate(old, DownloaderStatus.complete));
         await manager.idle;
         expect(oldFile.existsSync(), isFalse);
-        expect(newFile.existsSync(), isTrue);
-        expect(
-          (await manager.get(_feedA, 'g1'))!.status,
-          DownloadStatus.queued,
-        );
+        expect(await manager.get(_feedA, 'g1'), isNull);
       },
     );
+
+    test('an empty file of an old attempt is not adopted', () async {
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      final p = _podcast(_feedA, [e]);
+      await manager.enqueue(p, e);
+      final old = taskOf(_feedA, 'g1');
+      final oldPath = '${dir.path}/${nameOf(_feedA, e)}';
+      await manager.cancel(_feedA, 'g1');
+      await manager.enqueue(p, e);
+      File(oldPath).writeAsBytesSync([]);
+      downloader.emit(DownloaderUpdate(old, DownloaderStatus.complete));
+      await manager.idle;
+      expect((await manager.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
+    });
   });
 
   group('crash consistency', () {
@@ -1174,6 +1227,267 @@ void main() {
         expect(await fresh.get(_feedA, 'bad'), isNull);
         expect(secret.existsSync(), isTrue);
         expect(notes.existsSync(), isTrue);
+      },
+    );
+  });
+
+  group('start-up does not discard the only copy', () {
+    // The engine writes to a temporary file and moves it to the destination
+    // when the download is complete (background_downloader 9.6.6:
+    // DownloadTaskRunner.kt moves tempFile to destFile on completion;
+    // UrlSessionDelegate.swift moves the URLSession location to the file URL
+    // in didFinishDownloadingTo), so a file at the destination is complete.
+    for (final state in [DownloadStatus.queued, DownloadStatus.downloading]) {
+      test(
+        'a ${state.name} row whose file is there and has no live task is adopted',
+        () async {
+          final e = _episode('g1');
+          await manager.enqueue(_podcast(_feedA, [e]), e);
+          if (state == DownloadStatus.downloading) {
+            downloader.running(
+              taskOf(_feedA, 'g1'),
+              progress: .5,
+              expectedBytes: 99,
+            );
+          }
+          await manager.idle;
+          final file = File('${dir.path}/${nameOf(_feedA, e)}')
+            ..writeAsBytesSync(List.filled(77, 1));
+          downloader.known.clear(); // the engine lost its task
+          final requests = downloader.requests.length;
+
+          final fresh = build();
+          addTearDown(fresh.dispose);
+          await fresh.start();
+
+          final d = await fresh.get(_feedA, 'g1');
+          expect(d!.status, DownloadStatus.downloaded);
+          expect(d.bytes, 77);
+          expect(d.totalBytes, 77);
+          expect(d.completedAt, now);
+          expect(file.existsSync(), isTrue);
+          expect(
+            downloader.requests,
+            hasLength(requests),
+            reason: 'no restart',
+          );
+          expect(await fresh.localPath(_feedA, 'g1'), file.path);
+        },
+      );
+    }
+
+    test('an empty file is not a copy: the transfer starts again', () async {
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      File('${dir.path}/${nameOf(_feedA, e)}').writeAsBytesSync([]);
+      downloader.known.clear();
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      expect((await fresh.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
+      expect(downloader.requests, hasLength(2));
+    });
+
+    test('a policy restart never unlinks a completed file', () async {
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final file = File('${dir.path}/${nameOf(_feedA, e)}')
+        ..writeAsBytesSync(List.filled(55, 1));
+      // The engine still lists the task, scheduled with the old policy.
+      await settings.setAllowMobileData(true);
+      final requests = downloader.requests.length;
+
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      await fresh.idle;
+
+      expect(file.existsSync(), isTrue);
+      expect(
+        (await fresh.get(_feedA, 'g1'))!.status,
+        DownloadStatus.downloaded,
+      );
+      expect(downloader.requests, hasLength(requests));
+      expect(downloader.canceled, isEmpty);
+    });
+
+    test(
+      'allowing mobile data while a finished file is there adopts it',
+      () async {
+        await manager.start();
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final file = File('${dir.path}/${nameOf(_feedA, e)}')
+          ..writeAsBytesSync(List.filled(55, 1));
+        await setMobile(true);
+        expect(file.existsSync(), isTrue);
+        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloaded);
+        expect(downloader.requests, hasLength(1));
+      },
+    );
+
+    test('a retry never unlinks a file that is there', () async {
+      await manager.start();
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.network);
+      await manager.idle;
+      // A finished copy shows up at the destination of the failed attempt.
+      final file = File('${dir.path}/${nameOf(_feedA, e)}')
+        ..writeAsBytesSync(List.filled(9, 1));
+      await manager.retry(_feedA, 'g1');
+      expect(file.existsSync(), isTrue);
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloaded);
+    });
+  });
+
+  group('delete all is atomic', () {
+    Future<List<DownloadRow>> rowsNow() => db.select(db.downloads).get();
+
+    test(
+      'delete all persists the whole selection before native cancel',
+      () async {
+        await manager.start();
+        final eps = [for (var i = 0; i < 4; i++) _episode('g$i')];
+        for (final e in eps) {
+          await manager.enqueue(_podcast(_feedA, eps), e);
+        }
+        final seen = <int>[];
+        downloader.onCancel = (task) async =>
+            seen.add((await rowsNow()).length);
+
+        await manager.deleteAll();
+
+        expect(seen, hasLength(4));
+        expect(
+          seen,
+          everyElement(0),
+          reason: 'every row was gone at the first cancel',
+        );
+      },
+    );
+
+    test(
+      'deleting a podcast persists all its rows before native cancel',
+      () async {
+        await manager.start();
+        final eps = [for (var i = 0; i < 3; i++) _episode('g$i')];
+        for (final e in eps) {
+          await manager.enqueue(_podcast(_feedA, eps), e);
+        }
+        final other = _episode('h1');
+        await manager.enqueue(_podcast(_feedB, [other]), other);
+        final seen = <int>[];
+        downloader.onCancel = (task) async => seen.add(
+          (await rowsNow()).where((r) => r.feedUrl == _feedA.toString()).length,
+        );
+        await manager.deletePodcast(_feedA);
+        expect(seen, everyElement(0));
+        expect(await manager.get(_feedB, 'h1'), isNotNull);
+      },
+    );
+
+    test('startup finishes an interrupted delete all', () async {
+      await manager.start();
+      final eps = [for (var i = 0; i < 3; i++) _episode('g$i')];
+      for (final e in eps) {
+        await manager.enqueue(_podcast(_feedA, eps), e);
+      }
+      await downloader.complete(taskOf(_feedA, 'g0'));
+      await manager.idle;
+      final tasks = [taskOf(_feedA, 'g1'), taskOf(_feedA, 'g2')];
+      final files = [for (final e in eps) fileOf(_feedA, e)];
+      files[1].writeAsBytesSync([1]);
+      // All rows were removed; the process died before any cancel or unlink.
+      await db.delete(db.downloads).go();
+
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      expect(downloader.canceled, unorderedEquals(tasks));
+      expect(dir.listSync(), isEmpty);
+    });
+  });
+
+  group('a file is unlinked only by the download that owns it', () {
+    Future<void> insertRow(String guid, String localPath, String state) => db
+        .into(db.downloads)
+        .insert(
+          DownloadsCompanion.insert(
+            feedUrl: _feedA.toString(),
+            guid: guid,
+            localPath: localPath,
+            state: state,
+            createdAt: now,
+          ),
+        );
+
+    late Episode y;
+    late File yFile;
+
+    setUp(() async {
+      await manager.start();
+      y = _episode('y');
+      await manager.enqueue(_podcast(_feedA, [y]), y);
+      await downloader.complete(taskOf(_feedA, 'y'));
+      await manager.idle;
+      yFile = fileOf(_feedA, y);
+    });
+
+    for (final state in ['downloaded', 'queued', 'failed']) {
+      test(
+        'a corrupt $state row pointing at another episode keeps that file',
+        () async {
+          await insertRow('x', yFile.uri.pathSegments.last, state);
+          await manager.delete(_feedA, 'x');
+          expect(await manager.get(_feedA, 'x'), isNull);
+          expect(yFile.existsSync(), isTrue);
+          expect(
+            (await manager.get(_feedA, 'y'))!.status,
+            DownloadStatus.downloaded,
+          );
+        },
+      );
+    }
+
+    test('cancel and a failure report do not unlink it either', () async {
+      await insertRow('x', yFile.uri.pathSegments.last, 'queued');
+      await manager.cancel(_feedA, 'x');
+      expect(yFile.existsSync(), isTrue);
+      await insertRow('x', yFile.uri.pathSegments.last, 'queued');
+      downloader.fail(taskOf(_feedA, 'y'), DownloadFailure.network);
+      await manager.idle;
+      expect(yFile.existsSync(), isTrue);
+    });
+
+    test('such a row never hands out the file for playback', () async {
+      await insertRow('x', yFile.uri.pathSegments.last, 'downloaded');
+      expect(await manager.localPath(_feedA, 'x'), isNull);
+      expect(await manager.get(_feedA, 'x'), isNull, reason: 'dropped');
+      expect(yFile.existsSync(), isTrue);
+    });
+
+    test('startup drops it and keeps the real owner\'s file', () async {
+      await insertRow('x', yFile.uri.pathSegments.last, 'downloaded');
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      expect(await fresh.get(_feedA, 'x'), isNull);
+      expect(yFile.existsSync(), isTrue);
+      expect((await fresh.get(_feedA, 'y'))!.status, DownloadStatus.downloaded);
+    });
+
+    test(
+      'a file that a row claims is never swept as a stale attempt',
+      () async {
+        final stale = taskIdOfFileName(yFile.uri.pathSegments.last);
+        downloader.emit(DownloaderUpdate(stale, DownloaderStatus.failed));
+        await manager.idle;
+        expect(yFile.existsSync(), isTrue);
       },
     );
   });

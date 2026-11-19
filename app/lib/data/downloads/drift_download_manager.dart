@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../domain/download.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/downloader.dart';
+import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
@@ -35,6 +36,7 @@ class DriftDownloadManager implements DownloadManager {
     this._settings, {
     required this._userAgent,
     DateTime Function()? clock,
+    this._player,
   }) : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
@@ -42,6 +44,10 @@ class DriftDownloadManager implements DownloadManager {
   final PlaybackSettingsRepository _settings;
   final String _userAgent;
   final DateTime Function() _clock;
+
+  /// The player, looked up when needed (it is built after the manager): the
+  /// sweep never deletes the episode it holds.
+  final EpisodePlayer? Function()? _player;
 
   StreamSubscription<DownloaderUpdate>? _updatesSub;
   StreamSubscription<bool>? _settingsSub;
@@ -77,26 +83,41 @@ class DriftDownloadManager implements DownloadManager {
     return _directory = path;
   }
 
-  /// The file of a row, null when its stored name is not one of ours (so it
-  /// is never read, let alone unlinked).
-  Future<File?> _fileOf(DownloadRow row) async =>
-      isManagedFileName(row.localPath)
-      ? File('${await _dir()}/${row.localPath}')
-      : null;
-
-  /// Unlinks the downloads-directory file called [name], if the name is ours.
-  Future<void> _unlink(String name) async {
-    if (!isManagedFileName(name)) return;
-    await _deleteFile(File('${await _dir()}/$name'));
+  /// Whether the row's stored name is one this very download owns: a bare
+  /// hashed name whose hash is that of the row's feed URL and GUID. Anything
+  /// else (a corrupt row, a name pointing at another episode's file) is never
+  /// read, played or unlinked.
+  static bool _owns(DownloadRow row, [String? name]) {
+    final n = name ?? row.localPath;
+    return isManagedFileName(n) &&
+        n.startsWith(downloadKeyHash(Uri.parse(row.feedUrl), row.guid));
   }
 
-  /// Unlinks every file of the attempt [taskId] (any extension).
+  /// The file of a row, null when the row does not own its stored name.
+  Future<File?> _fileOf(DownloadRow row) async =>
+      _owns(row) ? File('${await _dir()}/${row.localPath}') : null;
+
+  /// Unlinks the file called [name] (default: the row's) in the downloads
+  /// directory, only if the row owns that name.
+  Future<void> _unlinkOf(DownloadRow row, [String? name]) async {
+    final n = name ?? row.localPath;
+    if (!_owns(row, n)) return;
+    await _deleteFile(File('${await _dir()}/$n'));
+  }
+
+  /// Unlinks every file of the attempt [taskId] (any extension) that no row
+  /// claims.
   Future<void> _deleteFilesOfTask(String taskId) async {
+    final claimed = {
+      for (final r in await _db.select(_db.downloads).get()) r.localPath,
+    };
     final dir = Directory(await _dir());
     await for (final entity in dir.list()) {
       if (entity is! File) continue;
       final name = entity.uri.pathSegments.last;
-      if (isManagedFileName(name) && taskIdOfFileName(name) == taskId) {
+      if (isManagedFileName(name) &&
+          taskIdOfFileName(name) == taskId &&
+          !claimed.contains(name)) {
         await _deleteFile(entity);
       }
     }
@@ -141,6 +162,7 @@ class DriftDownloadManager implements DownloadManager {
         .listen(_onAllowMobile);
     await _downloader.start();
     await _run(_reconcile);
+    await sweepPlayedDownloads();
   }
 
   void _onAllowMobile(bool allow) {
@@ -158,6 +180,9 @@ class DriftDownloadManager implements DownloadManager {
 
   /// A new attempt for a pending download; false when its episode is gone.
   Future<bool> _reschedule(DownloadRow row) async {
+    // A finished file means the transfer already completed (see
+    // [_adoptIfComplete]): restarting would throw the only copy away.
+    if (await _adoptIfComplete(row)) return true;
     final url = await _enclosureUrl(row.feedUrl, row.guid);
     if (url == null) return false;
     await _startTransfer(row, url, renew: true, cancelOld: true);
@@ -171,18 +196,20 @@ class DriftDownloadManager implements DownloadManager {
       for (final p in await _db.select(_db.podcasts).get())
         p.feedUrl: !p.removed,
     };
-    for (final row in await _db.select(_db.downloads).get()) {
-      if (!isManagedFileName(row.localPath)) {
-        // Not a name we gave: nothing to unlink, nothing to trust.
+    final unwanted = <DownloadRow>[];
+    final rows = await _db.select(_db.downloads).get();
+    for (final row in rows) {
+      if (!_owns(row)) {
+        // Not a name this download owns: nothing to unlink, nothing to trust.
         await _deleteRow(row);
-        continue;
-      }
-      if (wanted[row.feedUrl] != true) {
+      } else if (wanted[row.feedUrl] != true) {
         // Its podcast is unsubscribed (or never subscribed): an unsubscribe
         // that was interrupted before cleaning up.
-        await _remove(row);
-        continue;
+        unwanted.add(row);
       }
+    }
+    await _removeRows(unwanted);
+    for (final row in await _db.select(_db.downloads).get()) {
       switch (_status(row)) {
         case DownloadStatus.downloaded:
           if (!await File('$dir/${row.localPath}').exists()) {
@@ -195,7 +222,8 @@ class DriftDownloadManager implements DownloadManager {
             DownloadStatus.paused:
           final task = tasks[_taskId(row)];
           if (task == null) {
-            // The engine lost it (app killed, data cleared): start it again.
+            // The engine lost it (app killed, data cleared): a finished file
+            // is adopted, otherwise start it again.
             if (!await _reschedule(row)) await _remove(row);
           } else if (_policyChanged(task)) {
             // The network policy changed before the transfer was restarted.
@@ -314,7 +342,9 @@ class DriftDownloadManager implements DownloadManager {
   }
 
   /// Handles a report whose task id is not any row's current one: stops the
-  /// transfer if it still runs and removes what it left on disk.
+  /// transfer if it still runs; a finished file is adopted when the download
+  /// has no finished file of its own, otherwise what it left on disk is
+  /// removed.
   Future<void> _dropStale(DownloaderUpdate update) async {
     final id = update.taskId;
     final pending =
@@ -325,11 +355,86 @@ class DriftDownloadManager implements DownloadManager {
       try {
         await _downloader.cancel(id);
       } catch (_) {}
-    } else {
+    } else if (!(update.status == DownloaderStatus.complete &&
+        await _adoptStale(id))) {
       await _deleteFilesOfTask(id);
     }
     _percent.remove(id);
     await _downloader.forget(id);
+  }
+
+  /// A late "complete" of an earlier attempt: if its file is finished and the
+  /// download it belongs to has no finished file, that file becomes the
+  /// download (the newer attempt is cancelled). False when nothing was
+  /// adopted; the caller then deletes the stale file.
+  Future<bool> _adoptStale(String taskId) async {
+    if (taskId.length < 32) return false;
+    final hash = taskId.substring(0, 32);
+    final owner = (await _db.select(_db.downloads).get())
+        .where(
+          (r) =>
+              _owns(r) && downloadKeyHash(Uri.parse(r.feedUrl), r.guid) == hash,
+        )
+        .firstOrNull;
+    if (owner == null || _status(owner) == DownloadStatus.downloaded) {
+      return false;
+    }
+    if (await _adoptIfComplete(owner)) return false; // its own copy is done
+    File? stale;
+    await for (final entity in Directory(await _dir()).list()) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.last;
+      if (isManagedFileName(name) && taskIdOfFileName(name) == taskId) {
+        stale = entity;
+      }
+    }
+    if (stale == null) return false;
+    final size = await stale.length();
+    if (size <= 0) return false;
+    final name = stale.uri.pathSegments.last;
+    final oldId = _taskId(owner);
+    await (_db.update(_db.downloads)..where(_is(owner))).write(
+      DownloadsCompanion(
+        localPath: Value(name),
+        state: Value(DownloadStatus.downloaded.name),
+        bytes: Value(size),
+        total: Value(size),
+        error: const Value(null),
+        completedAt: Value(_clock().toUtc()),
+      ),
+    );
+    _percent.remove(oldId);
+    try {
+      await _downloader.cancel(oldId);
+    } catch (_) {}
+    return true;
+  }
+
+  /// If the file at the row's destination is there and not empty, the row
+  /// becomes downloaded with that file. The engine writes to a temporary file
+  /// and moves it to the destination only when the download is complete
+  /// (background_downloader 9.6.6: `DownloadTaskRunner.kt` moves `tempFile`
+  /// to `destFile` on completion; on iOS `UrlSessionDelegate.swift` moves the
+  /// URLSession's `location` to the file URL in `didFinishDownloadingTo`), so
+  /// a destination file is a complete copy, possibly of a transfer whose
+  /// report was lost. Never overwrites a copy that is already recorded.
+  Future<bool> _adoptIfComplete(DownloadRow row) async {
+    if (_status(row) == DownloadStatus.downloaded) return false;
+    final file = await _fileOf(row);
+    if (file == null || !await file.exists()) return false;
+    final size = await file.length();
+    if (size <= 0) return false;
+    _percent.remove(_taskId(row));
+    await (_db.update(_db.downloads)..where(_is(row))).write(
+      DownloadsCompanion(
+        state: Value(DownloadStatus.downloaded.name),
+        bytes: Value(size),
+        total: Value(size),
+        error: const Value(null),
+        completedAt: Value(_clock().toUtc()),
+      ),
+    );
+    return true;
   }
 
   Future<int> _runningCount() async {
@@ -348,7 +453,7 @@ class DriftDownloadManager implements DownloadManager {
         error: Value(failure.name),
       ),
     );
-    await _unlink(row.localPath);
+    await _unlinkOf(row);
   }
 
   Future<void> _setState(DownloadRow row, DownloadStatus status) async {
@@ -368,7 +473,7 @@ class DriftDownloadManager implements DownloadManager {
     final rows = await (_db.select(
       _db.downloads,
     )..where((t) => t.localPath.like('$taskId.%'))).get();
-    return rows.where((r) => _taskId(r) == taskId).firstOrNull;
+    return rows.where((r) => _taskId(r) == taskId && _owns(r)).firstOrNull;
   }
 
   Future<DownloadRow?> _row(Uri feedUrl, String guid) =>
@@ -474,6 +579,7 @@ class DriftDownloadManager implements DownloadManager {
     bool renew = true,
     bool cancelOld = false,
   }) async {
+    if (renew && await _adoptIfComplete(row)) return;
     final oldName = row.localPath;
     final oldId = _taskId(row);
     final name = renew ? nextAttemptFileName(oldName) : oldName;
@@ -493,7 +599,7 @@ class DriftDownloadManager implements DownloadManager {
           await _downloader.cancel(oldId);
         } catch (_) {}
       }
-      await _unlink(oldName);
+      await _unlinkOf(row, oldName);
     }
     var accepted = false;
     try {
@@ -538,31 +644,142 @@ class DriftDownloadManager implements DownloadManager {
     final rows = await (_db.select(
       _db.downloads,
     )..where((t) => t.feedUrl.equals(_key(feedUrl)))).get();
-    for (final row in rows) {
-      await _remove(row);
-    }
+    await _removeRows(rows);
   });
 
   @override
-  Future<void> deleteAll() => _run(() async {
-    for (final row in await _db.select(_db.downloads).get()) {
-      await _remove(row);
-    }
-  });
+  Future<void> deleteAll() =>
+      _run(() async => _removeRows(await _db.select(_db.downloads).get()));
 
-  /// Removes a download. The row goes first (the intent survives a crash),
-  /// then the transfer is stopped and the file unlinked; start-up
-  /// reconciliation finishes what a crash interrupted.
-  Future<void> _remove(DownloadRow row) async {
-    final id = _taskId(row);
-    await _deleteRow(row);
-    _percent.remove(id);
-    if (_toDownload(row).isActive) {
-      try {
-        await _downloader.cancel(id);
-      } catch (_) {}
+  Future<void> _remove(DownloadRow row) => _removeRows([row]);
+
+  /// Removes downloads. All the rows go first, in one transaction (the whole
+  /// selection survives a crash as one decision), then each transfer is
+  /// stopped and each file unlinked; start-up reconciliation finishes what a
+  /// crash interrupted. [canUnlink] is asked right before a file is unlinked.
+  Future<void> _removeRows(
+    List<DownloadRow> rows, {
+    bool Function(DownloadRow row)? canUnlink,
+  }) async {
+    if (rows.isEmpty) return;
+    await _db.transaction(() async {
+      for (final row in rows) {
+        await _deleteRow(row);
+      }
+    });
+    for (final row in rows) {
+      final id = _taskId(row);
+      _percent.remove(id);
+      if (_toDownload(row).isActive) {
+        try {
+          await _downloader.cancel(id);
+        } catch (_) {}
+      }
+      if (canUnlink?.call(row) ?? true) await _unlinkOf(row);
     }
-    await _unlink(row.localPath);
+  }
+
+  // --- delete after played (S7) ---
+
+  /// Runs started by [sweepPlayedDownloads].
+  @visibleForTesting
+  var sweepRuns = 0;
+
+  /// Called in a sweep after a row was removed, right before its file is
+  /// unlinked.
+  @visibleForTesting
+  void Function()? beforeSweepUnlink;
+
+  Completer<void>? _sweepRun;
+  var _sweepAgain = false;
+
+  @override
+  Future<void> sweepPlayedDownloads() {
+    final running = _sweepRun;
+    if (running != null) {
+      // One more run, whatever the number of triggers meanwhile.
+      _sweepAgain = true;
+      return running.future;
+    }
+    final done = Completer<void>();
+    _sweepRun = done;
+    unawaited(() async {
+      try {
+        do {
+          _sweepAgain = false;
+          sweepRuns++;
+          try {
+            await _run(_sweepOnce);
+          } catch (_) {
+            // Best effort: the next trigger tries again.
+          }
+        } while (_sweepAgain && !_disposed);
+      } finally {
+        _sweepRun = null;
+        done.complete();
+      }
+    }());
+    return done.future;
+  }
+
+  Future<bool> _deleteAfterPlayed() async =>
+      (await _settings.watch().first).deleteAfterPlayed;
+
+  bool _playerHolds(DownloadRow row) {
+    try {
+      final state = _player?.call()?.state;
+      final podcast = state?.podcast;
+      final episode = state?.episode;
+      return podcast != null &&
+          episode != null &&
+          episode.guid == row.guid &&
+          _key(podcast.feedUrl) == row.feedUrl;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Deletes every completed download whose episode was marked played after
+  /// the download completed, if the switch is on and the player does not hold
+  /// the episode. Everything is checked again for each download right before
+  /// it is removed, and the player once more right before its file is
+  /// unlinked.
+  Future<void> _sweepOnce() async {
+    if (!await _deleteAfterPlayed()) return;
+    final candidates = await (_db.select(
+      _db.downloads,
+    )..where((d) => d.state.equals(DownloadStatus.downloaded.name))).get();
+    for (final candidate in candidates) {
+      if (_disposed || !await _deleteAfterPlayed()) return;
+      final row = await _row(Uri.parse(candidate.feedUrl), candidate.guid);
+      if (row == null ||
+          _status(row) != DownloadStatus.downloaded ||
+          row.localPath != candidate.localPath) {
+        continue;
+      }
+      final state =
+          await (_db.select(_db.episodeStates)..where(
+                (e) => e.feedUrl.equals(row.feedUrl) & e.guid.equals(row.guid),
+              ))
+              .getSingleOrNull();
+      final playedAt = state?.playedAt;
+      final completedAt = row.completedAt;
+      if (state == null ||
+          !state.played ||
+          playedAt == null ||
+          completedAt == null ||
+          completedAt.isAfter(playedAt)) {
+        continue;
+      }
+      if (_playerHolds(row)) continue;
+      await _removeRows(
+        [row],
+        canUnlink: (r) {
+          beforeSweepUnlink?.call();
+          return !_playerHolds(r);
+        },
+      );
+    }
   }
 
   /// Deletes the row only.

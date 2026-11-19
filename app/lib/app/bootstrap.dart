@@ -14,6 +14,7 @@ import '../data/database/drift_queue_repository.dart';
 import '../data/downloads/auto_delete_episode_state_repository.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
+import '../data/downloads/played_downloads_sweeper.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
@@ -113,20 +114,19 @@ Future<List<Override>> bootstrapAudio({
 }) async {
   final db = database ?? AppDatabase(driftDatabase(name: 'blackholecast'));
   final settings = DriftPlaybackSettingsRepository(db);
+  // The manager never deletes the episode the player holds, and the player
+  // plays from the manager's files: the player is set right below.
+  late final EpisodePlayer player;
   final downloads = DriftDownloadManager(
     db,
     downloader ?? BackgroundDownloader(),
     settings,
     userAgent: userAgent,
+    player: () => player,
   );
-  // The player needs the repository and the repository needs the player (to
-  // keep the file of the episode that plays): the player is set right below.
-  late final EpisodePlayer player;
   final states = AutoDeleteEpisodeStateRepository(
     DriftEpisodeStateRepository(db),
     downloads,
-    settings,
-    player: () => player,
   );
   player = (createPlayer ?? _createPlayer)(states, downloads);
   final tracker = ListeningProgressTracker(player, states);
@@ -168,6 +168,13 @@ Future<List<Override>> bootstrapAudio({
   return [
     databaseProvider.overrideWithValue(db),
     downloadManagerProvider.overrideWithValue(downloads),
+    // Created when first read and then disposed with the container, so its
+    // player and settings listeners never outlive it.
+    playedDownloadSweeperProvider.overrideWith((ref) {
+      final sweeper = PlayedDownloadSweeper(downloads, player, settings);
+      ref.onDispose(sweeper.dispose);
+      return sweeper;
+    }),
     episodeStateRepositoryProvider.overrideWithValue(states),
     episodePlayerProvider.overrideWithValue(player),
     listeningProgressProvider.overrideWithValue(tracker),

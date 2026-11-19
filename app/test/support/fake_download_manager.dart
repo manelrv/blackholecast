@@ -25,6 +25,7 @@ class FakeDownloadManager implements DownloadManager {
   final deletePodcastCalls = <Uri>[];
   var deleteAllCalls = 0;
   var startCalls = 0;
+  var sweepCalls = 0;
   var now = DateTime.utc(2026, 5, 1);
 
   /// Sets a download without recording a call.
@@ -150,6 +151,9 @@ class FakeDownloadManager implements DownloadManager {
     _items.clear();
     _changes.add(null);
   }
+
+  @override
+  Future<void> sweepPlayedDownloads() async => sweepCalls++;
 
   @override
   Future<void> dispose() async {}
