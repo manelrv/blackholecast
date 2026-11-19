@@ -11,6 +11,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
+import '../settings/settings_screen.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
 
@@ -174,11 +175,11 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
         state: widget.state,
         download: widget.download,
         wait: wait,
-        onDownloadOverMobile: () => unawaited(
-          ref
-              .read(downloadManagerProvider)
-              .downloadOverMobile(widget.podcast.feedUrl, widget.episode.guid),
+        overMobile: downloadsOverMobile(
+          widget.download,
+          ref.watch(networkTypeProvider).value,
         ),
+        onOpenSettings: () => openSettingsAtDownloads(context),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -243,14 +244,16 @@ class _EpisodeDetails extends StatelessWidget {
     required this.state,
     required this.download,
     required this.wait,
-    required this.onDownloadOverMobile,
+    required this.overMobile,
+    required this.onOpenSettings,
   });
 
   final Episode episode;
   final EpisodeState state;
   final EpisodeDownload? download;
   final DownloadWait? wait;
-  final VoidCallback onDownloadOverMobile;
+  final bool overMobile;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -258,7 +261,9 @@ class _EpisodeDetails extends StatelessWidget {
     final label = _label(l10n, episode);
     final date = episode.publishedAt;
     final duration = episode.duration;
-    final status = downloadStatusText(l10n, download, wait: wait);
+    final status = overMobile
+        ? l10n.episodeDownloadUsingMobileData
+        : downloadStatusText(l10n, download, wait: wait);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -279,7 +284,7 @@ class _EpisodeDetails extends StatelessWidget {
                 : null,
           ),
         if (wait == DownloadWait.wifi)
-          DownloadOverMobileButton(onPressed: onDownloadOverMobile),
+          MobileDataOffNotice(onOpenSettings: onOpenSettings),
       ],
     );
   }

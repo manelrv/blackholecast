@@ -50,6 +50,8 @@ class DriftDownloadManager implements DownloadManager {
   final DateTime Function() _clock;
 
   StreamSubscription<DownloaderUpdate>? _updatesSub;
+  StreamSubscription<PlaybackSettings>? _settingsSub;
+  bool? _allowMobile;
   Future<void> _tail = Future.value();
   String? _directory;
   var _disposed = false;
@@ -160,6 +162,38 @@ class DriftDownloadManager implements DownloadManager {
     );
     await _downloader.start();
     await _run(_reconcile);
+    // Turning "Download using mobile data" on frees the attempts that were
+    // waiting for Wi-Fi. The value at start is only remembered.
+    _settingsSub = _settings.watch().listen((s) {
+      final was = _allowMobile;
+      _allowMobile = s.allowMobileData;
+      if (was == false && s.allowMobileData) {
+        unawaited(_run(_allowWaitingOverMobile).catchError((Object _) {}));
+      }
+    });
+  }
+
+  /// Re-requests every queued or paused attempt that was requested Wi-Fi only,
+  /// with mobile data allowed (the replace path of [downloadOverMobile]).
+  /// Running attempts, finished and failed rows are not touched.
+  Future<void> _allowWaitingOverMobile() async {
+    if (_disposed) return;
+    for (final row in await _db.select(_db.downloads).get()) {
+      final status = _status(row);
+      if (status != DownloadStatus.queued && status != DownloadStatus.paused) {
+        continue;
+      }
+      if (_wifiOnly[_taskId(row)] != true) continue;
+      await _replaceOverMobile(row);
+    }
+  }
+
+  Future<void> _replaceOverMobile(DownloadRow row) async {
+    final url = await _enclosureUrl(row.feedUrl, row.guid);
+    if (url == null) return;
+    // The row moves to the new attempt first (intent), then the waiting one
+    // is cancelled; a late report of it is stale and dropped.
+    await _startTransfer(row, url, wifiOnly: false, cancelOld: true);
   }
 
   Future<void> _reconcile() async {
@@ -603,11 +637,7 @@ class DriftDownloadManager implements DownloadManager {
     if (status != DownloadStatus.queued && status != DownloadStatus.paused) {
       return;
     }
-    final url = await _enclosureUrl(row.feedUrl, row.guid);
-    if (url == null) return;
-    // The row moves to the new attempt first (intent), then the waiting one
-    // is cancelled; a late report of it is stale and dropped.
-    await _startTransfer(row, url, wifiOnly: false, cancelOld: true);
+    await _replaceOverMobile(row);
   });
 
   @override
@@ -676,6 +706,7 @@ class DriftDownloadManager implements DownloadManager {
   Future<void> dispose() async {
     _disposed = true;
     await _updatesSub?.cancel();
+    await _settingsSub?.cancel();
     await idle;
     await _downloader.dispose();
   }

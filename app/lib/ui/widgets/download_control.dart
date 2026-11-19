@@ -43,27 +43,49 @@ DownloadWait? downloadWait(EpisodeDownload? download, NetworkType? network) {
   };
 }
 
-/// The "Download using mobile data" action of a download that waits for
-/// Wi-Fi: a text button under the status line.
-class DownloadOverMobileButton extends StatelessWidget {
-  const DownloadOverMobileButton({super.key, required this.onPressed});
+/// Whether a running download should remind the user that it uses mobile
+/// data: it allows mobile data (it was not requested Wi-Fi only) and the
+/// phone is on mobile data now.
+bool downloadsOverMobile(EpisodeDownload? download, NetworkType? network) =>
+    download != null &&
+    download.status == DownloadStatus.downloading &&
+    !download.wifiOnly &&
+    network == NetworkType.mobile;
 
-  final VoidCallback onPressed;
+/// The warning of a download that waits for Wi-Fi because mobile data
+/// downloads are off, with the action that opens Settings (where the switch
+/// is).
+class MobileDataOffNotice extends StatelessWidget {
+  const MobileDataOffNotice({super.key, required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: TextButton(
-      style: TextButton.styleFrom(
-        visualDensity: VisualDensity.compact,
-        padding: EdgeInsets.zero,
-        minimumSize: const Size(0, 36),
-        alignment: AlignmentDirectional.centerStart,
-      ),
-      onPressed: onPressed,
-      child: Text(AppLocalizations.of(context).episodeDownloadUseMobileData),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.episodeDownloadMobileDataOff,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 36),
+              alignment: AlignmentDirectional.centerStart,
+            ),
+            onPressed: onOpenSettings,
+            child: Text(l10n.episodeDownloadOpenSettings),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// One line that says where a download stands, or null when the control

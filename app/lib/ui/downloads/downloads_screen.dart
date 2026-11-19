@@ -9,6 +9,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
+import '../settings/settings_screen.dart';
 import '../widgets/download_control.dart';
 import '../widgets/format_bytes.dart';
 
@@ -204,7 +205,9 @@ class _DownloadTile extends ConsumerWidget {
     final episode = podcast?.episodes
         .where((e) => e.guid == download.guid)
         .firstOrNull;
-    final wait = downloadWait(download, ref.watch(networkTypeProvider).value);
+    final network = ref.watch(networkTypeProvider).value;
+    final wait = downloadWait(download, network);
+    final overMobile = downloadsOverMobile(download, network);
     final detail = download.status == DownloadStatus.downloaded
         ? formatBytes(download.bytes, locale)
         : downloadStatusText(l10n, download, progress: true, wait: wait);
@@ -235,14 +238,10 @@ class _DownloadTile extends ConsumerWidget {
                         ? TextStyle(color: Theme.of(context).colorScheme.error)
                         : null,
                   ),
+                  if (overMobile) Text(l10n.episodeDownloadUsingMobileData),
                   if (wait == DownloadWait.wifi)
-                    DownloadOverMobileButton(
-                      onPressed: () => unawaited(
-                        manager.downloadOverMobile(
-                          download.feedUrl,
-                          download.guid,
-                        ),
-                      ),
+                    MobileDataOffNotice(
+                      onOpenSettings: () => openSettingsAtDownloads(context),
                     ),
                 ],
               ),

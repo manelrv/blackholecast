@@ -680,9 +680,17 @@
   "@episodeDownloadWaitingNetworkCancel": {
     "description": "Tooltip of the indicator of a download that waits for a network connection, which cancels the download when tapped."
   },
-  "episodeDownloadUseMobileData": "Download using mobile data",
-  "@episodeDownloadUseMobileData": {
-    "description": "Action of a download that waits for Wi-Fi: download this episode now over mobile data. Applies to this download only; the setting is not changed."
+  "episodeDownloadMobileDataOff": "Mobile data downloads are off",
+  "@episodeDownloadMobileDataOff": {
+    "description": "Warning under a download that waits for Wi-Fi while the phone is on mobile data: the setting that allows downloads over mobile data is off."
+  },
+  "episodeDownloadOpenSettings": "Open Settings",
+  "@episodeDownloadOpenSettings": {
+    "description": "Action of the mobile-data warning: opens the Settings screen, where the mobile data download switch is."
+  },
+  "episodeDownloadUsingMobileData": "Downloading using mobile data",
+  "@episodeDownloadUsingMobileData": {
+    "description": "Reminder in the status line of a running download that is allowed to use mobile data while the phone is on mobile data."
   },
   "episodeDownloadProgress": "Downloading, {percent}%",
   "@episodeDownloadProgress": {

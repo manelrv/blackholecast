@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/download_manager.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
 
@@ -9,12 +10,34 @@ import 'package:blackholecast/domain/podcast_repository.dart';
 ///
 /// [enqueue] and [retry] make the download `queued`; [cancel] and [delete]
 /// remove it; the tests move it on with [seed]. Every command is recorded.
+///
+/// With [settings] it mirrors the real manager's reaction to turning "Download
+/// using mobile data" on: every queued or paused Wi-Fi-only attempt is
+/// re-requested with mobile data allowed ([downloadOverMobile]).
 class FakeDownloadManager implements DownloadManager {
-  FakeDownloadManager([Iterable<EpisodeDownload> initial = const []]) {
+  FakeDownloadManager([
+    Iterable<EpisodeDownload> initial = const [],
+    PlaybackSettingsRepository? settings,
+  ]) {
     for (final d in initial) {
       _items[(normalizeFeedUrl(d.feedUrl), d.guid)] = d;
     }
+    if (settings != null) {
+      var allowed = false;
+      var first = true;
+      _settingsSub = settings.watch().listen((s) {
+        final turnedOn = !first && !allowed && s.allowMobileData;
+        first = false;
+        allowed = s.allowMobileData;
+        if (!turnedOn) return;
+        for (final d in [..._items.values]) {
+          if (d.wifiOnly) unawaited(downloadOverMobile(d.feedUrl, d.guid));
+        }
+      });
+    }
   }
+
+  StreamSubscription<PlaybackSettings>? _settingsSub;
 
   final _items = <(Uri, String), EpisodeDownload>{};
   final _changes = StreamController<void>.broadcast();
@@ -180,5 +203,5 @@ class FakeDownloadManager implements DownloadManager {
   }
 
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async => _settingsSub?.cancel();
 }
