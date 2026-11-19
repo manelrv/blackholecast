@@ -20,6 +20,10 @@ class FakeDownloader implements Downloader {
   final known = <String, DownloaderUpdate>{};
   var started = 0;
 
+  /// When set, [tasks] answers this (a snapshot that is out of date) instead
+  /// of the live state; [task] still reads the live record.
+  List<DownloaderUpdate>? snapshotOverride;
+
   /// Runs inside [start], like backlog the engine delivers on start.
   Future<void> Function()? onStart;
 
@@ -61,7 +65,11 @@ class FakeDownloader implements Downloader {
   }
 
   @override
-  Future<List<DownloaderUpdate>> tasks() async => [...known.values];
+  Future<List<DownloaderUpdate>> tasks() async =>
+      snapshotOverride ?? [...known.values];
+
+  @override
+  Future<DownloaderUpdate?> task(String taskId) async => known[taskId];
 
   @override
   Future<void> forget(String taskId) async {
@@ -97,11 +105,24 @@ class FakeDownloader implements Downloader {
       emit(DownloaderUpdate(taskId, DownloaderStatus.enqueued));
 
   /// Writes [bytes] bytes to the request's file and reports completion.
-  Future<void> complete(String taskId, {int bytes = 1000}) async {
+  Future<void> complete(
+    String taskId, {
+    int bytes = 1000,
+    int? httpStatus,
+    String? contentRange,
+  }) async {
     final request = requests.lastWhere((r) => r.taskId == taskId);
     await File('$directoryPath/${request.fileName}')
         .writeAsBytes(List.filled(bytes, 1));
-    emit(DownloaderUpdate(taskId, DownloaderStatus.complete, progress: 1));
+    emit(
+      DownloaderUpdate(
+        taskId,
+        DownloaderStatus.complete,
+        progress: 1,
+        httpStatus: httpStatus,
+        contentRange: contentRange,
+      ),
+    );
   }
 
   void fail(String taskId, DownloadFailure failure) =>

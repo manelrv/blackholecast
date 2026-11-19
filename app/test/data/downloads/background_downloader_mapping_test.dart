@@ -44,6 +44,45 @@ void main() {
     });
   });
 
+  group('the final response is kept', () {
+    test('status code and Content-Range of a completion', () {
+      final u = downloaderUpdateFor(
+        TaskStatusUpdate(task, TaskStatus.complete, null, null, {
+          'Content-Range': 'bytes 0-99/1000',
+          'content-type': 'audio/mpeg',
+        }, 206),
+      )!;
+      expect(u.status, DownloaderStatus.complete);
+      expect(u.httpStatus, 206);
+      expect(u.contentRange, 'bytes 0-99/1000');
+    });
+
+    test('the header name is case-insensitive', () {
+      final u = downloaderUpdateFor(
+        TaskStatusUpdate(task, TaskStatus.complete, null, null, {
+          'content-range': 'bytes 5-9/10',
+        }, 206),
+      )!;
+      expect(u.contentRange, 'bytes 5-9/10');
+    });
+
+    test('a plain 200 has no range', () {
+      final u = downloaderUpdateFor(
+        TaskStatusUpdate(task, TaskStatus.complete, null, null, {}, 200),
+      )!;
+      expect(u.httpStatus, 200);
+      expect(u.contentRange, isNull);
+    });
+
+    test('an update without a response leaves both null', () {
+      final u = downloaderUpdateFor(
+        TaskStatusUpdate(task, TaskStatus.complete),
+      )!;
+      expect(u.httpStatus, isNull);
+      expect(u.contentRange, isNull);
+    });
+  });
+
   group('progress updates', () {
     test('progress and expected size', () {
       final u = downloaderUpdateFor(TaskProgressUpdate(task, 0.5, 2000))!;

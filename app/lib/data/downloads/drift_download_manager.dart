@@ -52,6 +52,12 @@ class DriftDownloadManager implements DownloadManager {
   /// Last stored percent per running task, to write progress once a percent.
   final _percent = <String, int>{};
 
+  /// Attempts that start-up recovery replaced in this run, by task id: the
+  /// engine may still report a completion for one (its record looked killed in
+  /// a snapshot, or it finished while recovery ran). Their destination file is
+  /// kept until then, see [_lateCompletion].
+  final _replaced = <String, _Replaced>{};
+
   /// Completes when every queued change is done.
   @visibleForTesting
   Future<void> get idle async {
@@ -158,7 +164,8 @@ class DriftDownloadManager implements DownloadManager {
   Future<bool> _restart(DownloadRow row) async {
     final url = await _enclosureUrl(row.feedUrl, row.guid);
     if (url == null) return false;
-    await _startTransfer(row, url);
+    _replaced[_taskId(row)] = _Replaced(row.feedUrl, row.guid, row.localPath);
+    await _startTransfer(row, url, unlinkOld: false);
     return true;
   }
 
@@ -196,7 +203,11 @@ class DriftDownloadManager implements DownloadManager {
         case DownloadStatus.queued ||
             DownloadStatus.downloading ||
             DownloadStatus.paused:
-          final task = tasks[_taskId(row)];
+          var task = tasks[_taskId(row)];
+          // The snapshot may be older than the transfer's end: read its
+          // record again before deciding it is lost, so a download that just
+          // completed is not thrown away.
+          task ??= await _downloader.task(_taskId(row));
           if (task == null) {
             // The engine lost it (app killed, data cleared): download again
             // as a fresh attempt. A file at the old destination is never
@@ -221,6 +232,7 @@ class DriftDownloadManager implements DownloadManager {
     final keep = {
       for (final row in await _db.select(_db.downloads).get())
         if (_status(row) != DownloadStatus.failed) row.localPath,
+      for (final r in _replaced.values) r.fileName,
     };
     await for (final entity in Directory(dir).list()) {
       if (entity is! File) continue;
@@ -279,14 +291,8 @@ class DriftDownloadManager implements DownloadManager {
         final size = file != null && await file.exists()
             ? await file.length()
             : null;
-        final expected = row.total;
-        if (size != null &&
-            expected != null &&
-            expected > 0 &&
-            size < expected) {
-          // Fewer bytes than the size the engine reported (or, without that,
-          // the enclosure declared): a truncated copy is never "downloaded".
-          // An unknown total is accepted: there is nothing to compare with.
+        if (size != null && _isIncomplete(size, row.total, update)) {
+          // A truncated, empty or partial-response copy is never "downloaded".
           await _fail(row, DownloadFailure.incomplete);
         } else if (size != null) {
           await (_db.update(_db.downloads)..where(_is(row))).write(
@@ -318,6 +324,11 @@ class DriftDownloadManager implements DownloadManager {
   /// claims it. A late completion is never adopted: nobody asked for it.
   Future<void> _dropStale(DownloaderUpdate update) async {
     final id = update.taskId;
+    final replaced = _replaced[id];
+    if (replaced != null) {
+      await _lateReport(update, replaced);
+      return;
+    }
     final pending =
         update.status == DownloaderStatus.enqueued ||
         update.status == DownloaderStatus.running ||
@@ -330,6 +341,81 @@ class DriftDownloadManager implements DownloadManager {
       await _deleteFilesOfTask(id);
     }
     _percent.remove(id);
+    await _downloader.forget(id);
+  }
+
+  /// Whether a finished file is not a whole download: it is empty, shorter
+  /// than the expected size (when one is known), or the answer to a ranged
+  /// request that does not hold the whole resource. With no expected size and
+  /// no response information the file is accepted.
+  static bool _isIncomplete(int size, int? expected, DownloaderUpdate update) {
+    if (size <= 0) return true;
+    if (expected != null && expected > 0 && size < expected) return true;
+    if (update.httpStatus == 206) {
+      // A partial response is only a whole file if the file holds the
+      // resource's full length (a resumed download), per its Content-Range.
+      final match = RegExp(
+        r'^\s*bytes\s+\d+-\d+/(\d+)\s*$',
+        caseSensitive: false,
+      ).firstMatch(update.contentRange ?? '');
+      final total = match == null ? null : int.tryParse(match.group(1)!);
+      return total == null || total != size;
+    }
+    return false;
+  }
+
+  /// A report about an attempt that start-up recovery replaced. A completion
+  /// whose file is whole becomes the download (the replacement attempt is
+  /// cancelled and its file unlinked); anything else removes the old attempt's
+  /// own file and leaves the replacement running.
+  Future<void> _lateReport(DownloaderUpdate update, _Replaced old) async {
+    final id = update.taskId;
+    final pending =
+        update.status == DownloaderStatus.enqueued ||
+        update.status == DownloaderStatus.running ||
+        update.status == DownloaderStatus.paused;
+    if (pending) {
+      // Still alive after all: the replacement makes it redundant.
+      try {
+        await _downloader.cancel(id);
+      } catch (_) {}
+      return;
+    }
+    _replaced.remove(id);
+    _percent.remove(id);
+    var adopted = false;
+    if (update.status == DownloaderStatus.complete) {
+      final row = await _row(Uri.parse(old.feedUrl), old.guid);
+      final owner = row != null && _owns(row, old.fileName);
+      if (row != null &&
+          owner &&
+          _status(row) != DownloadStatus.downloaded &&
+          _owns(row)) {
+        final file = File('${await _dir()}/${old.fileName}');
+        final size = await file.exists() ? await file.length() : null;
+        if (size != null && !_isIncomplete(size, row.total, update)) {
+          final replacementId = _taskId(row);
+          final replacementName = row.localPath;
+          await (_db.update(_db.downloads)..where(_is(row))).write(
+            DownloadsCompanion(
+              localPath: Value(old.fileName),
+              state: Value(DownloadStatus.downloaded.name),
+              bytes: Value(size),
+              total: Value(size),
+              error: const Value(null),
+              completedAt: Value(_clock().toUtc()),
+            ),
+          );
+          _percent.remove(replacementId);
+          try {
+            await _downloader.cancel(replacementId);
+          } catch (_) {}
+          await _unlinkOf(row, replacementName);
+          adopted = true;
+        }
+      }
+    }
+    if (!adopted) await _deleteFilesOfTask(id);
     await _downloader.forget(id);
   }
 
@@ -482,6 +568,7 @@ class DriftDownloadManager implements DownloadManager {
     Uri url, {
     bool? wifiOnly,
     bool renew = true,
+    bool unlinkOld = true,
   }) async {
     final oldName = row.localPath;
     final oldId = _taskId(row);
@@ -502,7 +589,9 @@ class DriftDownloadManager implements DownloadManager {
       ),
     );
     if (renew) {
-      await _unlinkOf(row, oldName);
+      // Start-up recovery keeps the old destination: a completion of the old
+      // attempt may still be on its way (see [_lateCompletion]).
+      if (unlinkOld) await _unlinkOf(row, oldName);
       // The engine's record of the lost attempt is of no use any more.
       try {
         await _downloader.forget(oldId);
@@ -604,4 +693,14 @@ class DriftDownloadManager implements DownloadManager {
     await idle;
     await _downloader.dispose();
   }
+}
+
+/// An attempt that start-up recovery replaced: whose download it was and the
+/// name of its destination file.
+class _Replaced {
+  const _Replaced(this.feedUrl, this.guid, this.fileName);
+
+  final String feedUrl;
+  final String guid;
+  final String fileName;
 }

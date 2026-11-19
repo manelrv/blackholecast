@@ -38,6 +38,8 @@ class DownloaderUpdate {
     this.progress,
     this.expectedBytes,
     this.failure,
+    this.httpStatus,
+    this.contentRange,
   });
 
   final String taskId;
@@ -51,6 +53,13 @@ class DownloaderUpdate {
 
   /// Set with [DownloaderStatus.failed].
   final DownloadFailure? failure;
+
+  /// The HTTP status code of the final response, when the engine reports it
+  /// (a completion); null otherwise.
+  final int? httpStatus;
+
+  /// The `Content-Range` header of the final response, if it had one.
+  final String? contentRange;
 }
 
 /// The transfer engine under the download manager: background transfers that
@@ -75,6 +84,10 @@ abstract interface class Downloader {
 
   /// The last known report of every task the engine still knows.
   Future<List<DownloaderUpdate>> tasks();
+
+  /// The engine's current record of one task, read afresh; null when it has
+  /// none or its task was killed (same filter as [tasks]).
+  Future<DownloaderUpdate?> task(String taskId);
 
   /// Forgets the engine's record of a finished task.
   Future<void> forget(String taskId);

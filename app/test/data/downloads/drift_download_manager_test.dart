@@ -1241,8 +1241,18 @@ void main() {
         final stored = await db.select(db.downloads).getSingle();
         expect(stored.localPath, isNot(oldName), reason: 'a fresh attempt');
         expect(stored.localPath, downloader.requests.last.fileName);
-        expect(file.existsSync(), isFalse, reason: 'the old file is unlinked');
         expect(await fresh.localPath(_feedA, 'g1'), isNull);
+        // Kept for now in case a completion of the old attempt follows; a
+        // later start removes it (nothing claims it).
+        expect(file.existsSync(), isTrue);
+        final next = build();
+        addTearDown(next.dispose);
+        await next.start();
+        expect(
+          file.existsSync(),
+          isFalse,
+          reason: 'unlinked by the next start',
+        );
       });
     }
 
@@ -1629,6 +1639,258 @@ void main() {
       await manager.retry(_feedA, 'g1');
       expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
       expect(taskOf(_feedA, 'g1'), isNot(old));
+    });
+  });
+
+  group('a completion during start-up keeps the copy', () {
+    test(
+      'completion during a stale startup snapshot keeps the original copy',
+      () async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final id = taskOf(_feedA, 'g1');
+        final file = File('${dir.path}/${nameOf(_feedA, e)}')
+          ..writeAsBytesSync(List.filled(1000, 1));
+        // The snapshot was taken before the task finished (it looks killed),
+        // but the engine's fresh record says it completed.
+        downloader.snapshotOverride = [];
+        downloader.known[id] = DownloaderUpdate(id, DownloaderStatus.complete);
+        final requests = downloader.requests.length;
+
+        final fresh = build();
+        addTearDown(fresh.dispose);
+        await fresh.start();
+
+        final d = await fresh.get(_feedA, 'g1');
+        expect(d!.status, DownloadStatus.downloaded);
+        expect(d.bytes, 1000);
+        expect(file.existsSync(), isTrue);
+        expect(downloader.requests, hasLength(requests), reason: 'no restart');
+        expect(await fresh.localPath(_feedA, 'g1'), file.path);
+      },
+    );
+
+    test(
+      'a completion that fails the checks is not adopted that way',
+      () async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final id = taskOf(_feedA, 'g1');
+        File('${dir.path}/${nameOf(_feedA, e)}').writeAsBytesSync([1, 2, 3]);
+        downloader.snapshotOverride = [];
+        downloader.known[id] = DownloaderUpdate(id, DownloaderStatus.complete);
+        final fresh = build();
+        addTearDown(fresh.dispose);
+        await fresh.start();
+        expect((await fresh.get(_feedA, 'g1'))!.status, DownloadStatus.failed);
+      },
+    );
+
+    test('a completion that arrives after recovery started is kept', () async {
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final old = taskOf(_feedA, 'g1');
+      final oldName = nameOf(_feedA, e);
+      // The task looks lost and nothing says otherwise yet; its file lands
+      // while recovery goes on.
+      downloader.known.clear();
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      final replacement = taskOf(_feedA, 'g1');
+      expect(replacement, isNot(old), reason: 'recovery started a new attempt');
+      final oldFile = File('${dir.path}/$oldName')
+        ..writeAsBytesSync(List.filled(1000, 1));
+
+      downloader.emit(DownloaderUpdate(old, DownloaderStatus.complete));
+      await fresh.idle;
+
+      final d = await fresh.get(_feedA, 'g1');
+      expect(d!.status, DownloadStatus.downloaded);
+      expect(d.bytes, 1000);
+      expect(oldFile.existsSync(), isTrue);
+      expect(await fresh.localPath(_feedA, 'g1'), oldFile.path);
+      expect(downloader.canceled, contains(replacement));
+      expect(
+        File('${dir.path}/${requestOf(_feedA, 'g1').fileName}').existsSync(),
+        isFalse,
+      );
+    });
+
+    test('recovery does not unlink the old destination', () async {
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final oldFile = File('${dir.path}/${nameOf(_feedA, e)}')
+        ..writeAsBytesSync(List.filled(1000, 1));
+      downloader.known.clear();
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      expect(oldFile.existsSync(), isTrue, reason: 'a completion may follow');
+      expect((await fresh.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
+    });
+
+    test(
+      'a late completion that is short is deleted and recovery goes on',
+      () async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final old = taskOf(_feedA, 'g1');
+        final oldPath = '${dir.path}/${nameOf(_feedA, e)}';
+        downloader.known.clear();
+        final fresh = build();
+        addTearDown(fresh.dispose);
+        await fresh.start();
+        final replacement = taskOf(_feedA, 'g1');
+        expect(replacement, isNot(old));
+        final oldFile = File(oldPath)..writeAsBytesSync(List.filled(600, 1));
+
+        downloader.emit(DownloaderUpdate(old, DownloaderStatus.complete));
+        await fresh.idle;
+
+        expect(oldFile.existsSync(), isFalse, reason: 'short: not a copy');
+        expect((await fresh.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
+        expect(downloader.canceled, isNot(contains(replacement)));
+      },
+    );
+
+    test(
+      'a late failure of the replaced attempt removes only its file',
+      () async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final old = taskOf(_feedA, 'g1');
+        final oldPath = '${dir.path}/${nameOf(_feedA, e)}';
+        downloader.known.clear();
+        final fresh = build();
+        addTearDown(fresh.dispose);
+        await fresh.start();
+        File(oldPath).writeAsBytesSync([1, 2, 3]);
+        downloader.fail(old, DownloadFailure.network);
+        await fresh.idle;
+        expect(File(oldPath).existsSync(), isFalse);
+        expect((await fresh.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
+      },
+    );
+
+    test(
+      'the sweep of the same start-up keeps the old file for a while',
+      () async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final oldPath = '${dir.path}/${nameOf(_feedA, e)}';
+        File(oldPath).writeAsBytesSync(List.filled(1000, 1));
+        downloader.known.clear();
+        final fresh = build();
+        addTearDown(fresh.dispose);
+        await fresh.start();
+        expect(File(oldPath).existsSync(), isTrue);
+      },
+    );
+  });
+
+  group('an empty or partial response is not downloaded', () {
+    Future<EpisodeDownload?> completeWith(
+      Episode e, {
+      required int bytes,
+      int? httpStatus,
+      String? contentRange,
+    }) async {
+      await manager.start();
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      await downloader.complete(
+        taskOf(_feedA, 'g1'),
+        bytes: bytes,
+        httpStatus: httpStatus,
+        contentRange: contentRange,
+      );
+      return row(_feedA, 'g1');
+    }
+
+    Future<void> expectRejected(EpisodeDownload? d, Episode e) async {
+      expect(d!.status, DownloadStatus.failed);
+      expect(d.failure, DownloadFailure.incomplete);
+      expect(File('${dir.path}/${nameOf(_feedA, e)}').existsSync(), isFalse);
+    }
+
+    test(
+      'an empty destination is not downloaded with an unknown total',
+      () async {
+        final e = _episode('g1', length: null);
+        await expectRejected(await completeWith(e, bytes: 0), e);
+      },
+    );
+
+    test('an empty destination is not downloaded with a known total', () async {
+      final e = _episode('g1', length: 1000);
+      await expectRejected(await completeWith(e, bytes: 0), e);
+    });
+
+    test('a 206 response containing only a slice is not downloaded', () async {
+      final e = _episode('g1', length: null);
+      final d = await completeWith(
+        e,
+        bytes: 100,
+        httpStatus: 206,
+        contentRange: 'bytes 0-99/1000',
+      );
+      await expectRejected(d, e);
+    });
+
+    test('a 206 without a Content-Range is not downloaded', () async {
+      final e = _episode('g1', length: null);
+      await expectRejected(
+        await completeWith(e, bytes: 100, httpStatus: 206),
+        e,
+      );
+    });
+
+    test('a 206 with an unknown resource size is not downloaded', () async {
+      final e = _episode('g1', length: null);
+      await expectRejected(
+        await completeWith(
+          e,
+          bytes: 100,
+          httpStatus: 206,
+          contentRange: 'bytes 0-99/*',
+        ),
+        e,
+      );
+    });
+
+    test(
+      'a resumed download whose file holds the whole resource is accepted',
+      () async {
+        final e = _episode('g1', length: null);
+        final d = await completeWith(
+          e,
+          bytes: 1000,
+          httpStatus: 206,
+          contentRange: 'bytes 400-999/1000',
+        );
+        expect(d!.status, DownloadStatus.downloaded);
+        expect(d.bytes, 1000);
+      },
+    );
+
+    test('a normal 200 with the matching length downloads', () async {
+      final e = _episode('g1', length: 1000);
+      final d = await completeWith(e, bytes: 1000, httpStatus: 200);
+      expect(d!.status, DownloadStatus.downloaded);
+      expect(d.bytes, 1000);
+    });
+
+    test('no response information at all still downloads', () async {
+      final e = _episode('g1', length: null);
+      final d = await completeWith(e, bytes: 5);
+      expect(d!.status, DownloadStatus.downloaded);
     });
   });
 }

@@ -109,16 +109,18 @@ class BackgroundDownloader implements Downloader {
   Future<List<DownloaderUpdate>> tasks() async {
     final records = await _fd.database.allRecords(group: _group);
     final alive = (await _fd.allTaskIds(group: _group)).toSet();
-    final live = liveTaskUpdates(records, alive);
-    // Records of tasks the OS killed are dropped: the manager sees no task
-    // and downloads again as a fresh attempt.
-    final listed = {for (final u in live) u.taskId};
-    for (final record in records) {
-      if (!listed.contains(record.taskId)) {
-        await _fd.database.deleteRecordWithId(record.taskId);
-      }
-    }
-    return live;
+    // Nothing is deleted here: a record that looks killed in this snapshot may
+    // belong to a task that finished meanwhile. The manager re-reads it with
+    // [task] before recovering, and forgets it when it replaces the attempt.
+    return liveTaskUpdates(records, alive);
+  }
+
+  @override
+  Future<DownloaderUpdate?> task(String taskId) async {
+    final record = await _fd.database.recordForId(taskId);
+    if (record == null) return null;
+    final alive = (await _fd.allTaskIds(group: _group)).toSet();
+    return liveTaskUpdates([record], alive).firstOrNull;
   }
 
   @override
@@ -136,8 +138,18 @@ class BackgroundDownloader implements Downloader {
 /// paused are covered by the status updates).
 DownloaderUpdate? downloaderUpdateFor(bgd.TaskUpdate update) =>
     switch (update) {
-      bgd.TaskStatusUpdate(:final task, :final status, :final exception) =>
-        _fromStatus(task.taskId, status, exception),
+      bgd.TaskStatusUpdate(
+        :final task,
+        :final status,
+        :final exception,
+        :final responseStatusCode,
+        :final responseHeaders,
+      ) =>
+        _withResponse(
+          _fromStatus(task.taskId, status, exception),
+          responseStatusCode,
+          responseHeaders,
+        ),
       bgd.TaskProgressUpdate(
         :final task,
         :final progress,
@@ -177,6 +189,28 @@ DownloaderUpdate downloaderRecordFor(bgd.TaskRecord record) {
     progress: record.progress >= 0 ? record.progress : null,
     expectedBytes: record.expectedFileSize > 0 ? record.expectedFileSize : null,
     failure: base.failure,
+  );
+}
+
+/// [update] with the status code and `Content-Range` of the final response.
+DownloaderUpdate _withResponse(
+  DownloaderUpdate update,
+  int? statusCode,
+  Map<String, String>? headers,
+) {
+  String? range;
+  for (final entry in (headers ?? const <String, String>{}).entries) {
+    if (entry.key.toLowerCase() == 'content-range') range = entry.value;
+  }
+  if (statusCode == null && range == null) return update;
+  return DownloaderUpdate(
+    update.taskId,
+    update.status,
+    progress: update.progress,
+    expectedBytes: update.expectedBytes,
+    failure: update.failure,
+    httpStatus: statusCode,
+    contentRange: range,
   );
 }
 
