@@ -13,6 +13,10 @@ class FakeCredentialStore implements CredentialStore {
   /// When set, [write] / [delete] wait for it before changing anything.
   Future<void>? writeGate;
   Future<void>? deleteGate;
+
+  /// Runs inside every [write], after it was recorded (e.g. to let another
+  /// isolate change the subscription while the keychain is busy).
+  Future<void> Function()? onWrite;
   final writes = <Uri>[];
   final deletes = <Uri>[];
 
@@ -24,7 +28,7 @@ class FakeCredentialStore implements CredentialStore {
 
   @override
   Future<FeedCredentials?> read(Uri feedUrl) async {
-    if (failReads) throw StateError('keychain locked');
+    if (failReads) throw const CredentialStoreUnavailable();
     return _byKey[normalizeFeedUrl(feedUrl)];
   }
 
@@ -32,6 +36,7 @@ class FakeCredentialStore implements CredentialStore {
   Future<void> write(Uri feedUrl, FeedCredentials credentials) async {
     writes.add(normalizeFeedUrl(feedUrl));
     await writeGate;
+    await onWrite?.call();
     if (failWrites) throw StateError('keychain locked');
     _byKey[normalizeFeedUrl(feedUrl)] = credentials;
   }

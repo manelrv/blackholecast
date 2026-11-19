@@ -35,6 +35,13 @@ class Podcasts extends Table {
   /// changed meanwhile (also across isolates). Device-local, never synced.
   IntColumn get revision => integer().withDefault(const Constant(0))();
 
+  /// Whether the current subscription has a login in the keychain (v4): set
+  /// when a login was saved by subscribe or sign-in, cleared when a subscribe
+  /// succeeds without one and on unsubscribe. A refresh reads the keychain only
+  /// when it is true, so a login left behind by a failed delete is never used.
+  BoolColumn get usesCredentials =>
+      boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {feedUrl};
 }

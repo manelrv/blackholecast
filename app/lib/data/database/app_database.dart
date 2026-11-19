@@ -52,6 +52,7 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(schema.podcasts, schema.podcasts.lastRefreshedAt);
         await m.addColumn(schema.podcasts, schema.podcasts.refreshError);
         await m.addColumn(schema.podcasts, schema.podcasts.revision);
+        await m.addColumn(schema.podcasts, schema.podcasts.usesCredentials);
         await m.addColumn(schema.episodes, schema.episodes.firstSeenAt);
       },
     ),

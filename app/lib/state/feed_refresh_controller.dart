@@ -20,8 +20,8 @@ class FeedRefreshController {
 
   /// Refreshes every subscription. While a refresh runs, returns that same
   /// future instead of starting another. With [onlyIfStale], does nothing
-  /// (and returns an empty summary) when a refresh started in this process
-  /// less than [staleAfter] ago; the user's own pull-to-refresh is never
+  /// (and returns an empty summary) when a refresh that was not an all-failed
+  /// run started in this process less than [staleAfter] ago; the user's own pull-to-refresh is never
   /// skipped.
   Future<RefreshSummary> refreshAll({bool onlyIfStale = false}) {
     final running = _running;
@@ -30,9 +30,16 @@ class FeedRefreshController {
     if (onlyIfStale && last != null && _clock().difference(last) < staleAfter) {
       return Future.value(const RefreshSummary(newEpisodes: [], failed: 0));
     }
-    _lastStarted = _clock();
+    final started = _clock();
     final future = _repository.refreshAll();
     _running = future;
+    // The staleness stamp counts only a refresh that reached some feed: when
+    // every attempted feed failed (offline), the next resume tries again.
+    unawaited(
+      future.then<void>((summary) {
+        if (!summary.allFailed) _lastStarted = started;
+      }, onError: (Object _) {}),
+    );
     unawaited(
       future.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
         if (identical(_running, future)) _running = null;

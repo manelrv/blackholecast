@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../domain/credential_store.dart';
@@ -15,11 +16,19 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 class SecureCredentialStore implements CredentialStore {
   const SecureCredentialStore([
     this._storage = const FlutterSecureStorage(
+      // Android: a value that cannot be decrypted (e.g. after a restore) must
+      // throw, not be wiped and read as "no login" (the plugin's default
+      // resets the storage): see [CredentialStoreUnavailable].
+      aOptions: AndroidOptions(resetOnError: false),
       iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
     ),
   ]);
 
   final FlutterSecureStorage _storage;
+
+  /// The underlying storage, for tests.
+  @visibleForTesting
+  FlutterSecureStorage get storage => _storage;
 
   static String _key(Uri feedUrl) =>
       'feed_credentials:${normalizeFeedUrl(feedUrl)}';
@@ -35,10 +44,11 @@ class SecureCredentialStore implements CredentialStore {
       final password = json['p'];
       if (user is! String || password is! String) return null;
       return FeedCredentials(username: user, password: password);
+    } on FormatException {
+      return null; // Not a login we wrote: treated as none.
     } catch (_) {
-      // Unparsable value, or a platform error (locked or broken keychain):
-      // no credentials. Write and delete may throw; callers handle that.
-      return null;
+      // A platform error (locked or broken keychain) is not "no login".
+      throw const CredentialStoreUnavailable();
     }
   }
 

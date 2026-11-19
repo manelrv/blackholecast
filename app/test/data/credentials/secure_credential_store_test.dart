@@ -1,4 +1,5 @@
 import 'package:blackholecast/data/credentials/secure_credential_store.dart';
+import 'package:blackholecast/domain/credential_store.dart';
 import 'package:blackholecast/domain/feed_credentials.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -13,6 +14,11 @@ void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     store = SecureCredentialStore(const FlutterSecureStorage());
+  });
+
+  test('the default store never wipes an entry it cannot decrypt', () {
+    final options = const SecureCredentialStore().storage.aOptions.toMap();
+    expect(options['resetOnError'], 'false');
   });
 
   test('round-trips credentials under the normalized feed URL', () async {
@@ -49,21 +55,18 @@ void main() {
     expect(await store.read(feed), isNull);
   });
 
-  test(
-    'a platform exception on read gives null; write and delete throw',
-    () async {
-      final failing = SecureCredentialStore(_ThrowingStorage());
-      expect(await failing.read(feed), isNull);
-      await expectLater(
-        failing.write(feed, _credentials),
-        throwsA(isA<PlatformException>()),
-      );
-      await expectLater(
-        failing.delete(feed),
-        throwsA(isA<PlatformException>()),
-      );
-    },
-  );
+  test('a platform exception on read is CredentialStoreUnavailable; write and delete throw', () async {
+    final failing = SecureCredentialStore(_ThrowingStorage());
+    await expectLater(
+      failing.read(feed),
+      throwsA(isA<CredentialStoreUnavailable>()),
+    );
+    await expectLater(
+      failing.write(feed, _credentials),
+      throwsA(isA<PlatformException>()),
+    );
+    await expectLater(failing.delete(feed), throwsA(isA<PlatformException>()));
+  });
 }
 
 class _ThrowingStorage extends FlutterSecureStorage {

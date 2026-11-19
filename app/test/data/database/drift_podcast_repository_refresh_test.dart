@@ -8,7 +8,7 @@ import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/podcast_repository.dart'
     show PodcastNotSubscribedException;
 import 'package:blackholecast/domain/podcast.dart' show Episode;
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -329,17 +329,6 @@ void main() {
       },
     );
 
-    test('a throwing keychain read refreshes without credentials', () async {
-      handler = (_) => xml('Alpha', ['g1']);
-      await repository.subscribe(feed);
-      credentials.failReads = true;
-      requests.clear();
-      handler = (_) => xml('Alpha', ['g1', 'g2']);
-      final fresh = await repository.refresh(feed);
-      expect(fresh.map((e) => e.guid), ['g2']);
-      expect(requests.single.headers.containsKey('Authorization'), isFalse);
-    });
-
     test('unauthorized maps to RefreshProblem.unauthorized', () async {
       handler = (_) => xml('Alpha', ['g1']);
       await repository.subscribe(feed);
@@ -450,10 +439,9 @@ void main() {
 
     test('uses stored credentials', () async {
       handler = (_) => xml('Alpha', ['g1']);
-      await repository.subscribe(feed);
-      credentials.seed(
+      await repository.subscribe(
         feed,
-        const FeedCredentials(username: 'u', password: 'p'),
+        credentials: const FeedCredentials(username: 'u', password: 'p'),
       );
       requests.clear();
       handler = (_) => xml('Alpha', ['g1', 'g2']);
@@ -1023,6 +1011,393 @@ void main() {
     );
   });
 
+  group('R4-004 unreadable keychain', () {
+    const login = FeedCredentials(username: 'u', password: 'p');
+
+    test('refreshAll skips silently: no request, no record', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed, credentials: login);
+      final before = await podcastRow();
+      credentials.failReads = true;
+      requests.clear();
+
+      final summary = await repository.refreshAll();
+
+      expect(summary.failed, 0);
+      expect(summary.attempted, 0);
+      expect(requests, isEmpty);
+      final after = await podcastRow();
+      expect(after.refreshError, isNull);
+      expect(after.revision, before.revision);
+      expect(await repository.watchRefreshProblem(feed).first, isNull);
+    });
+
+    test('refreshAll counts it as neither refreshed nor failed', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed, credentials: login);
+      await repository.subscribe(Uri.parse('https://b.example.com/feed'));
+      credentials.failReads = true;
+      requests.clear();
+
+      final summary = await repository.refreshAll();
+
+      expect(summary.failed, 0);
+      expect(summary.attempted, 1);
+      expect(requests.map((r) => r.url.host), ['b.example.com']);
+    });
+
+    test('a feed without a stored login never reads the keychain', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      credentials.failReads = true;
+      handler = (_) => xml('Alpha', ['g1', 'g2']);
+      expect((await repository.refresh(feed)).map((e) => e.guid), ['g2']);
+    });
+  });
+
+  group('unreadable keychain on a user-initiated refresh', () {
+    const login = FeedCredentials(username: 'u', password: 'p');
+
+    test('records unauthorized and throws it, without a request', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed, credentials: login);
+      credentials.failReads = true;
+      requests.clear();
+
+      await expectLater(
+        repository.refresh(feed),
+        throwsA(
+          isA<FeedFetchException>()
+              .having((e) => e.kind, 'kind', FeedFetchErrorKind.unauthorized)
+              .having((e) => e.toString(), 'text', isNot(contains('u:p'))),
+        ),
+      );
+
+      expect(requests, isEmpty);
+      expect((await podcastRow()).refreshError, 'unauthorized');
+      expect(
+        await repository.watchRefreshProblem(feed).first,
+        RefreshProblem.unauthorized,
+      );
+    });
+
+    test('a successful sign-in then overwrites the entry', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed, credentials: login);
+      credentials.failReads = true;
+      await repository.refresh(feed).onError((_, _) => const []);
+      const fresh = FeedCredentials(username: 'new', password: 'pw');
+
+      await repository.refresh(feed, credentials: fresh);
+
+      expect(credentials.peek(feed)!.username, 'new');
+      expect((await podcastRow()).refreshError, isNull);
+      expect((await podcastRow()).usesCredentials, isTrue);
+    });
+  });
+
+  group('the credentials flag follows its own revision', () {
+    DriftPodcastRepository second(
+      String title,
+      List<String> guids, {
+      FakeCredentialStore? store,
+    }) => DriftPodcastRepository(
+      db,
+      FeedFetcher(
+        client: MockClient((_) async => xml(title, guids)),
+        userAgent: 'test',
+      ),
+      clock: () => now,
+      credentialStore: store,
+    );
+
+    test('a delayed sign-in does not enable the flag on a newer '
+        'credential-free subscription, and is retried', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      requests.clear();
+      final gate = Completer<void>();
+      credentials.writeGate = gate.future;
+      handler = (_) => xml('Signed in', ['g1', 'g2']);
+      final signIn = repository.refresh(
+        feed,
+        credentials: const FeedCredentials(username: 'u', password: 'p'),
+      );
+      while (credentials.writes.isEmpty) {
+        await pumpEventQueue();
+      }
+      // Another isolate subscribes again, without a login, meanwhile.
+      await second('Newer', ['n1']).subscribe(feed);
+      expect((await podcastRow()).usesCredentials, isFalse);
+      gate.complete();
+
+      await signIn;
+
+      // The first attempt was superseded and not reported as a success: the
+      // sign-in ran again on the newer subscription.
+      expect(requests, hasLength(2));
+      expect((await podcastRow()).title, 'Signed in');
+      expect((await podcastRow()).usesCredentials, isTrue);
+      expect(credentials.peek(feed)!.username, 'u');
+    });
+
+    test('a sign-in superseded again fails retryably and leaves the flag '
+        'alone', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      final other = second('Newer', ['n1']);
+      // Every keychain write is followed by a newer subscribe.
+      credentials.onWrite = () => other.subscribe(feed);
+      handler = (_) => xml('Signed in', ['g1', 'g2']);
+
+      await expectLater(
+        repository.refresh(
+          feed,
+          credentials: const FeedCredentials(username: 'u', password: 'p'),
+        ),
+        throwsA(isA<FeedFetchException>()),
+      );
+
+      expect(credentials.writes, hasLength(2));
+      expect((await podcastRow()).usesCredentials, isFalse);
+    });
+
+    test('a delayed failed delete does not clear a newer credentialed '
+        "subscription's flag", () async {
+      const loginA = FeedCredentials(username: 'a', password: 'pw');
+      const loginB = FeedCredentials(username: 'b', password: 'pw');
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed, credentials: loginA);
+      final gate = Completer<void>();
+      credentials.deleteGate = gate.future;
+      credentials.failDeletes = true;
+      // Subscribes without a login: its keychain delete is delayed.
+      final plain = repository.subscribe(feed);
+      while (credentials.deletes.isEmpty) {
+        await pumpEventQueue();
+      }
+      // Meanwhile another isolate subscribes with a login.
+      await second('Newer', [
+        'n1',
+      ], store: credentials).subscribe(feed, credentials: loginB);
+      expect((await podcastRow()).usesCredentials, isTrue);
+      gate.complete();
+      await plain;
+
+      expect((await podcastRow()).usesCredentials, isTrue);
+      expect(credentials.peek(feed)!.username, 'b');
+    });
+  });
+
+  group('R1-004 uses_credentials', () {
+    const login = FeedCredentials(username: 'u', password: 'p');
+    Future<bool> uses() async => (await podcastRow()).usesCredentials;
+
+    test('follows subscribe, sign-in and unsubscribe', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      expect(await uses(), isFalse);
+      await repository.subscribe(feed, credentials: login);
+      expect(await uses(), isTrue);
+      await repository.subscribe(feed);
+      expect(await uses(), isFalse);
+      await repository.refresh(feed, credentials: login);
+      expect(await uses(), isTrue);
+      await repository.unsubscribe(feed);
+      expect(await uses(), isFalse);
+    });
+
+    test('stays false when the login could not be saved', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      credentials.failWrites = true;
+      await repository.subscribe(feed, credentials: login);
+      expect(await uses(), isFalse);
+    });
+
+    test('a failed sign-in does not set it', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      handler = (_) => http.Response('', 401);
+      await repository
+          .refresh(feed, credentials: login)
+          .onError((_, _) => const []);
+      expect(await uses(), isFalse);
+    });
+
+    test('a login left by a failed delete is never reused', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed, credentials: login);
+      credentials.failDeletes = true;
+      await repository.unsubscribe(feed);
+      expect(credentials.peek(feed), isNotNull);
+      await repository.subscribe(feed);
+      requests.clear();
+      handler = (_) => xml('Alpha', ['g1', 'g2']);
+
+      await repository.refresh(feed);
+
+      expect(requests.single.headers.containsKey('Authorization'), isFalse);
+    });
+  });
+
+  group('R4-003 sign-in failures keep the unauthorized notice', () {
+    const login = FeedCredentials(username: 'u', password: 'p');
+
+    Future<void> unauthorizedFeed() async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      await (db.update(db.podcasts))
+          .write(const PodcastsCompanion(refreshError: Value('unauthorized')));
+    }
+
+    test('a non-auth failure leaves the stored unauthorized', () async {
+      await unauthorizedFeed();
+      handler = (_) => http.Response('', 500);
+      await expectLater(
+        repository.refresh(feed, credentials: login),
+        throwsA(isA<FeedFetchException>()),
+      );
+      expect((await podcastRow()).refreshError, 'unauthorized');
+      expect(
+        await repository.watchRefreshProblem(feed).first,
+        RefreshProblem.unauthorized,
+      );
+    });
+
+    test('an unexpected error also leaves it', () async {
+      await unauthorizedFeed();
+      handler = (_) => throw StateError('boom');
+      await expectLater(
+        repository.refresh(feed, credentials: login),
+        throwsA(isA<FeedFetchException>()),
+      );
+      expect((await podcastRow()).refreshError, 'unauthorized');
+    });
+
+    test('a failure over another stored error still records itself', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      await (db.update(db.podcasts))
+          .write(const PodcastsCompanion(refreshError: Value('network')));
+      handler = (_) => http.Response('', 500);
+      await repository
+          .refresh(feed, credentials: login)
+          .onError((_, _) => const []);
+      expect((await podcastRow()).refreshError, 'httpStatus');
+    });
+
+    test('an automatic refresh failure still replaces it', () async {
+      await unauthorizedFeed();
+      handler = (_) => http.Response('', 500);
+      await repository.refresh(feed).onError((_, _) => const []);
+      expect((await podcastRow()).refreshError, 'httpStatus');
+    });
+  });
+
+  group('R4-002 episodes the user still needs survive a refresh', () {
+    Future<void> subscribeTwo() async {
+      handler = (_) => xml('Alpha', ['g1', 'g2', 'g3', 'g4']);
+      await repository.subscribe(feed);
+    }
+
+    Future<Set<String>> guids() async =>
+        (await episodeRows()).map((e) => e.guid).toSet();
+
+    test('keeps a dropped episode that is in the Up Next queue', () async {
+      await subscribeTwo();
+      await db
+          .into(db.queueItems)
+          .insert(
+            QueueItemsCompanion.insert(
+              feedUrl: feedKey,
+              guid: 'g2',
+              position: 0,
+              addedAt: now,
+            ),
+          );
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.refresh(feed);
+      expect(await guids(), {'g1', 'g2'});
+    });
+
+    test('keeps a dropped episode that was started', () async {
+      await subscribeTwo();
+      await db
+          .into(db.episodeStates)
+          .insert(
+            EpisodeStatesCompanion.insert(
+              feedUrl: feedKey,
+              guid: 'g3',
+              positionMs: const Value(5000),
+              updatedAt: now,
+              deviceId: 'd',
+            ),
+          );
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.refresh(feed);
+      expect(await guids(), {'g1', 'g3'});
+    });
+
+    test('drops played, unstarted and unrelated episodes', () async {
+      await subscribeTwo();
+      await db
+          .into(db.episodeStates)
+          .insert(
+            EpisodeStatesCompanion.insert(
+              feedUrl: feedKey,
+              guid: 'g2',
+              positionMs: const Value(5000),
+              played: const Value(true),
+              updatedAt: now,
+              deviceId: 'd',
+            ),
+          );
+      await db
+          .into(db.episodeStates)
+          .insert(
+            EpisodeStatesCompanion.insert(
+              feedUrl: feedKey,
+              guid: 'g3',
+              updatedAt: now,
+              deviceId: 'd',
+            ),
+          );
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.refresh(feed);
+      expect(await guids(), {'g1'});
+    });
+
+    test(
+      'kept episodes go after the feed episodes; subscribe keeps them too',
+      () async {
+        await subscribeTwo();
+        await db
+            .into(db.queueItems)
+            .insert(
+              QueueItemsCompanion.insert(
+                feedUrl: feedKey,
+                guid: 'g4',
+                position: 0,
+                addedAt: now,
+              ),
+            );
+        handler = (_) => xml('Alpha', ['g1', 'g5']);
+        await repository.refresh(feed);
+        var rows = await (db.select(
+          db.episodes,
+        )..orderBy([(e) => OrderingTerm.asc(e.feedIndex)])).get();
+        expect(rows.map((e) => e.guid), ['g1', 'g5', 'g4']);
+
+        handler = (_) => xml('Alpha', ['g1']);
+        await repository.subscribe(feed);
+        rows = await (db.select(
+          db.episodes,
+        )..orderBy([(e) => OrderingTerm.asc(e.feedIndex)])).get();
+        expect(rows.map((e) => e.guid), ['g1', 'g4']);
+      },
+    );
+  });
+
   group('subscribe records refresh state and credentials', () {
     test('stores validators, hash, last_refreshed_at, no error', () async {
       handler = (_) =>
@@ -1193,6 +1568,7 @@ void main() {
       final summary = await repository.refreshAll();
 
       expect(summary.failed, 1);
+      expect(summary.attempted, 3);
       expect(summary.newEpisodes, hasLength(2));
       expect(
         (await podcastRow('https://h2.example.com/feed')).refreshError,

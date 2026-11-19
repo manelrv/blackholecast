@@ -792,6 +792,7 @@ final class Schema4 extends i0.VersionedSchema {
         _column_44,
         _column_45,
         _column_46,
+        _column_47,
       ],
       attachedDatabase: database,
     ),
@@ -825,7 +826,7 @@ final class Schema4 extends i0.VersionedSchema {
         _column_24,
         _column_25,
         _column_26,
-        _column_47,
+        _column_48,
       ],
       attachedDatabase: database,
     ),
@@ -944,6 +945,8 @@ class Shape7 extends i0.VersionedTable {
       columnsByName['refresh_error']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<int> get revision =>
       columnsByName['revision']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get usesCredentials =>
+      columnsByName['uses_credentials']! as i1.GeneratedColumn<int>;
 }
 
 i1.GeneratedColumn<String> _column_41(String aliasedName) =>
@@ -995,6 +998,16 @@ i1.GeneratedColumn<int> _column_46(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT 0',
       defaultValue: const i1.CustomExpression('0'),
     );
+i1.GeneratedColumn<int> _column_47(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'uses_credentials',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints:
+          'NOT NULL DEFAULT 0 CHECK (uses_credentials IN (0, 1))',
+      defaultValue: const i1.CustomExpression('0'),
+    );
 
 class Shape8 extends i0.VersionedTable {
   Shape8({required super.source, required super.alias}) : super.aliased();
@@ -1044,7 +1057,7 @@ class Shape8 extends i0.VersionedTable {
       columnsByName['first_seen_at']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_47(String aliasedName) =>
+i1.GeneratedColumn<String> _column_48(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'first_seen_at',
       aliasedName,

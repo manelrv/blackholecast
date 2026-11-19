@@ -783,6 +783,12 @@ void main() {
       }
 
       for (final r
+          in await db
+              .customSelect('SELECT uses_credentials FROM podcasts')
+              .get()) {
+        expect(r.data['uses_credentials'], 0, reason: 'false for v3 rows');
+      }
+      for (final r
           in await db.customSelect('SELECT revision FROM podcasts').get()) {
         expect(r.data['revision'], 0, reason: 'revision starts at 0');
       }

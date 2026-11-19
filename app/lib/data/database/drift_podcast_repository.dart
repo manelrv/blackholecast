@@ -104,13 +104,25 @@ class DriftPodcastRepository implements PodcastRepository {
     final key = normalizeFeedUrl(feedUrl).toString();
     final deviceId = await _db.deviceId();
     return _locked(key, () async {
-      await _store(key, updated, _clock().toUtc(), deviceId: deviceId);
+      final written = _Written();
+      await _store(
+        key,
+        updated,
+        _clock().toUtc(),
+        deviceId: deviceId,
+        written: written,
+      );
       // S7: the fetch worked, so the login is good. Keep the explicit one,
       // else the one in the URL; with neither, an older stored login is
-      // dropped.
+      // dropped. `uses_credentials` was set to false in the transaction above;
+      // it becomes true only once the login is saved, and only if the row is
+      // still the revision this subscribe wrote (another isolate may have
+      // replaced the subscription while the keychain was busy).
       final login = credentials ?? credentialsFromUserInfo(feedUrl);
       if (login != null) {
-        await _saveCredentials(key, login);
+        if (await _saveCredentials(key, login)) {
+          await _setUsesCredentialsIf(key, written.revision!);
+        }
       } else {
         await _deleteCredentials(key);
       }
@@ -125,16 +137,56 @@ class DriftPodcastRepository implements PodcastRepository {
   }) async {
     final key = normalizeFeedUrl(feedUrl).toString();
     if (credentials != null) return _signIn(key, credentials);
-    // A sign-in running for this feed is itself a refresh of it (and holds
-    // the lock for its whole fetch): do not queue a second one behind it.
-    if (_signingIn.containsKey(key)) return const [];
+    return (await _refreshAuto(key, userInitiated: true)).episodes;
+  }
+
+  /// An automatic refresh. `attempted` is false when it was skipped: a
+  /// sign-in running for this feed is itself a refresh of it (and holds the
+  /// lock for its whole fetch), the podcast is not subscribed, or the keychain
+  /// holds a login for it but cannot be read. In that last case no request is
+  /// sent (it would be refused and would prompt for a password that is still
+  /// stored). [refreshAll] skips silently; a [userInitiated] single-feed
+  /// refresh (the user is looking at it, the phone is unlocked) records
+  /// `unauthorized`, so the Sign in notice appears and a sign-in overwrites the
+  /// unreadable entry, and throws an `unauthorized` [FeedFetchException].
+  Future<({List<Episode> episodes, bool attempted})> _refreshAuto(
+    String key, {
+    required bool userInitiated,
+  }) async {
+    const skipped = (episodes: <Episode>[], attempted: false);
+    if (_signingIn.containsKey(key)) return skipped;
     // The snapshot (revision, validators, stored login) is read under the
     // same lock as the subscribe / unsubscribe that change them, then the
     // lock is released for the network.
-    final start = await _locked(key, () => _snapshot(key, null));
-    if (start == null) return const [];
+    var unreadable = false;
+    final start = await _locked(key, () async {
+      // The revision before the keychain read: another isolate can replace
+      // the subscription while the read is pending, and a stale failure must
+      // not mark the replacement unauthorized.
+      final before = (await _activeRow(key))?.revision;
+      try {
+        return await _snapshot(key, null);
+      } on CredentialStoreUnavailable {
+        unreadable = true;
+        if (userInitiated && before != null) {
+          await _restoreUnauthorized(key, before);
+        }
+        return null;
+      }
+    });
+    if (unreadable) {
+      if (userInitiated) {
+        throw const FeedFetchException(
+          FeedFetchErrorKind.unauthorized,
+          'the saved login could not be read; sign in again',
+        );
+      }
+      return skipped;
+    }
+    if (start == null) return skipped;
     // Null: the row changed meanwhile and nothing was written.
-    return await _refreshFrom(key, start, locked: false) ?? const [];
+    final fresh = await _refreshFrom(key, start, locked: false);
+    return (episodes: fresh ?? const <Episode>[], attempted: true);
   }
 
   /// A refresh with a login the user just typed (the sign-in dialog). Holds
@@ -170,14 +222,15 @@ class DriftPodcastRepository implements PodcastRepository {
   }
 
   /// The row and the login to refresh with: [explicit] when given, else the
-  /// stored one. Null when the podcast is not subscribed. Call it under the
-  /// feed lock.
+  /// stored one (read only when the row says it has one). Null when the
+  /// podcast is not subscribed. Throws [CredentialStoreUnavailable] when the
+  /// stored login cannot be read. Call it under the feed lock.
   Future<_Start?> _snapshot(String key, FeedCredentials? explicit) async {
     final row = await _activeRow(key);
     if (row == null) return null;
     return _Start(
       row,
-      explicit ?? await _readCredentials(key),
+      explicit ?? (row.usesCredentials ? await _readCredentials(key) : null),
       explicit: explicit != null,
     );
   }
@@ -206,7 +259,13 @@ class DriftPodcastRepository implements PodcastRepository {
     } catch (error, stack) {
       // Recorded first, then thrown here: an awaited Future<Never> in a catch
       // block crashed the Flutter 3.50 AOT compiler (linearscan.cc).
-      final typed = await _recordFailure(key, row, error, locked: locked);
+      final typed = await _recordFailure(
+        key,
+        row,
+        error,
+        locked: locked,
+        explicit: start.explicit,
+      );
       Error.throwWithStackTrace(typed, stack);
     }
     if (start.explicit && result is FeedNotModified) {
@@ -219,38 +278,57 @@ class DriftPodcastRepository implements PodcastRepository {
     }
 
     final List<Episode>? fresh;
+    final written = _Written();
     try {
       fresh = await _inLock(key, locked, () async {
         final now = _clock().toUtc();
         switch (result) {
           case FeedNotModified():
             // The stored copy is still current: keep its validators.
-            return await _touch(key, row, now) ? const <Episode>[] : null;
+            return await _touch(key, row, now, written: written)
+                ? const <Episode>[]
+                : null;
           case FeedUpdated(:final bodyHash, :final validators)
               when bodyHash != null && bodyHash == row.bodyHash:
             // The host ignored the conditional request but sent the same
             // bytes: the new response's validators replace the old ones.
-            return await _touch(key, row, now, validators: validators)
+            return await _touch(
+                  key,
+                  row,
+                  now,
+                  validators: validators,
+                  written: written,
+                )
                 ? const <Episode>[]
                 : null;
           case FeedUpdated():
-            return _store(key, result, now, expected: row);
+            return _store(key, result, now, expected: row, written: written);
         }
       });
     } catch (error, stack) {
       // Recorded first, then thrown here: an awaited Future<Never> in a catch
       // block crashed the Flutter 3.50 AOT compiler (linearscan.cc).
-      final typed = await _recordFailure(key, row, error, locked: locked);
+      final typed = await _recordFailure(
+        key,
+        row,
+        error,
+        locked: locked,
+        explicit: start.explicit,
+      );
       Error.throwWithStackTrace(typed, stack);
     }
     if (fresh != null && start.explicit) {
       try {
         await _saveLoginOrThrow(key, start.login!);
+        // Only while the row is still the revision this sign-in wrote: if
+        // another isolate replaced the subscription meanwhile, this attempt is
+        // superseded (retried by [_signIn]), never reported as a success.
+        if (!await _setUsesCredentialsIf(key, written.revision!)) return null;
       } on FeedFetchException {
         // The write above cleared the problem, but the login is not stored:
         // the next automatic refresh would fail again, so keep the sign-in
         // prompt (the caller holds the feed lock).
-        await _restoreUnauthorized(key);
+        await _restoreUnauthorized(key, written.revision!);
         rethrow;
       }
     }
@@ -264,24 +342,34 @@ class DriftPodcastRepository implements PodcastRepository {
     )..where((p) => p.removed.equals(false))).get();
     final fresh = List<List<NewEpisode>>.filled(rows.length, const []);
     var failed = 0;
+    var attempted = 0;
     var next = 0;
     Future<void> worker() async {
       while (next < rows.length) {
         final i = next++;
         final url = Uri.parse(rows[i].feedUrl);
+        var counted = false; // each feed counts once, whatever throws later
         try {
-          final episodes = await refresh(url);
+          final outcome = await _refreshAuto(
+            rows[i].feedUrl,
+            userInitiated: false,
+          );
+          if (outcome.attempted) {
+            attempted++;
+            counted = true;
+          }
+          final episodes = outcome.episodes;
           if (episodes.isEmpty) continue;
-          final title = (await _activeRow(rows[i].feedUrl))?.title;
+          var title = rows[i].title;
+          try {
+            title = (await _activeRow(rows[i].feedUrl))?.title ?? title;
+          } catch (_) {}
           fresh[i] = [
             for (final e in episodes)
-              NewEpisode(
-                feedUrl: url,
-                podcastTitle: title ?? rows[i].title,
-                episode: e,
-              ),
+              NewEpisode(feedUrl: url, podcastTitle: title, episode: e),
           ];
         } catch (_) {
+          if (!counted) attempted++;
           failed++;
         }
       }
@@ -294,6 +382,7 @@ class DriftPodcastRepository implements PodcastRepository {
     return RefreshSummary(
       newEpisodes: [...fresh.expand((l) => l)],
       failed: failed,
+      attempted: attempted,
     );
   }
 
@@ -332,11 +421,13 @@ class DriftPodcastRepository implements PodcastRepository {
     PodcastRow expected,
     DateTime now, {
     FeedValidators? validators,
+    _Written? written,
   }) => _db.transaction(() async {
     final row = await (_db.select(
       _db.podcasts,
     )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
     if (!_isCurrent(row, expected)) return false;
+    written?.revision = row!.revision + 1;
     await (_db.update(_db.podcasts)..where((p) => p.feedUrl.equals(key))).write(
       PodcastsCompanion(
         revision: Value(row!.revision + 1),
@@ -363,6 +454,7 @@ class DriftPodcastRepository implements PodcastRepository {
     PodcastRow expected,
     Object error, {
     required bool locked,
+    required bool explicit,
   }) async {
     final typed = error is FeedFetchException
         ? error
@@ -379,6 +471,13 @@ class DriftPodcastRepository implements PodcastRepository {
             _db.podcasts,
           )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
           if (!_isCurrent(row, expected)) return;
+          // A sign-in that fails for another reason than "unauthorized" does
+          // not hide the prompt that brought the user here.
+          if (explicit &&
+              typed.kind != FeedFetchErrorKind.unauthorized &&
+              row!.refreshError == FeedFetchErrorKind.unauthorized.name) {
+            return;
+          }
           await (_db.update(
             _db.podcasts,
           )..where((p) => p.feedUrl.equals(key))).write(
@@ -430,6 +529,7 @@ class DriftPodcastRepository implements PodcastRepository {
     DateTime now, {
     String? deviceId,
     PodcastRow? expected,
+    _Written? written,
   }) {
     final podcast = updated.podcast;
     return _db.transaction<List<Episode>?>(() async {
@@ -459,10 +559,14 @@ class DriftPodcastRepository implements PodcastRepository {
                 lastRefreshedAt: Value(now),
                 refreshError: const Value(null),
                 revision: Value((existing?.revision ?? 0) + 1),
+                // Set to true after the login is saved (see [subscribe]).
+                usesCredentials: const Value(false),
               ),
             );
+        written?.revision = (existing?.revision ?? 0) + 1;
       } else {
         if (!_isCurrent(existing, expected!)) return null;
+        written?.revision = existing!.revision + 1;
         await (_db.update(
           _db.podcasts,
         )..where((p) => p.feedUrl.equals(key))).write(
@@ -493,6 +597,25 @@ class DriftPodcastRepository implements PodcastRepository {
         )..where((d) => d.feedUrl.equals(key))).get())
           d.guid,
       };
+      // The user still needs an episode that is queued or in progress (started,
+      // not played), so those stay too.
+      final queued = {
+        for (final q in await (_db.select(
+          _db.queueItems,
+        )..where((q) => q.feedUrl.equals(key))).get())
+          q.guid,
+      };
+      final started = {
+        for (final st
+            in await (_db.select(_db.episodeStates)..where(
+                  (st) =>
+                      st.feedUrl.equals(key) &
+                      st.positionMs.isBiggerThanValue(0) &
+                      st.played.equals(false),
+                ))
+                .get())
+          st.guid,
+      };
       final previous =
           await (_db.select(_db.episodes)
                 ..where((e) => e.feedUrl.equals(key))
@@ -501,7 +624,11 @@ class DriftPodcastRepository implements PodcastRepository {
       final firstSeen = {for (final e in previous) e.guid: e.firstSeenAt};
       final kept = [
         for (final e in previous)
-          if (downloaded.contains(e.guid) && !inFeed.contains(e.guid)) e,
+          if (!inFeed.contains(e.guid) &&
+              (downloaded.contains(e.guid) ||
+                  queued.contains(e.guid) ||
+                  started.contains(e.guid)))
+            e,
       ];
       await (_db.delete(
         _db.episodes,
@@ -529,36 +656,68 @@ class DriftPodcastRepository implements PodcastRepository {
     });
   }
 
-  // The keychain is best effort: a locked or broken keychain never fails a
-  // subscription or a refresh. Without the login a refresh of a private feed
-  // answers "unauthorized" and the user is asked to sign in again.
+  // Writes and deletes are best effort: a locked or broken keychain never
+  // fails a subscription or a refresh. Reading is not: see
+  // [CredentialStoreUnavailable].
+
+  /// The stored login. Throws [CredentialStoreUnavailable] on any read
+  /// failure, or when there is no store, so the caller never sends a request
+  /// without a login that is in fact stored.
   Future<FeedCredentials?> _readCredentials(String key) async {
+    final store = _credentialStore;
+    if (store == null) throw const CredentialStoreUnavailable();
     try {
-      return await _credentialStore?.read(Uri.parse(key));
+      return await store.read(Uri.parse(key));
     } catch (_) {
-      return null;
+      throw const CredentialStoreUnavailable();
     }
   }
 
-  Future<void> _saveCredentials(String key, FeedCredentials login) async {
+  /// Whether the login was saved.
+  Future<bool> _saveCredentials(String key, FeedCredentials login) async {
     try {
       await _credentialStore?.write(Uri.parse(key), login);
-    } catch (_) {}
+      return _credentialStore != null;
+    } catch (_) {
+      return false;
+    }
   }
+
+  /// Sets `uses_credentials` of [key] to true as a new revision, but only if
+  /// the row is active and still at [revision] (the one the caller's own write
+  /// produced): after an awaited keychain call another subscription may have
+  /// replaced it, and its flag must not be touched. Returns whether it was set.
+  Future<bool> _setUsesCredentialsIf(String key, int revision) =>
+      _db.transaction(() async {
+        final row = await _activeRow(key);
+        if (row == null || row.revision != revision) return false;
+        await (_db.update(
+          _db.podcasts,
+        )..where((p) => p.feedUrl.equals(key))).write(
+          PodcastsCompanion(
+            usesCredentials: const Value(true),
+            revision: Value(row.revision + 1),
+          ),
+        );
+        return true;
+      });
 
   /// Saves the login the user just typed; unlike the best-effort saves, a
   /// failure fails the sign-in, so the dialog never closes on a login that
   /// was not kept.
   /// Best effort: marks an active [key] as needing a sign-in again, as a new
-  /// revision. Call it under the feed lock.
-  Future<void> _restoreUnauthorized(String key) async {
+  /// revision, only while the row is still at [expectedRevision] (a stale
+  /// failure never touches a replacement subscription). Call it under the
+  /// feed lock.
+  Future<void> _restoreUnauthorized(String key, int expectedRevision) async {
     try {
       await _db.customUpdate(
         'UPDATE podcasts SET refresh_error = ?, revision = revision + 1 '
-        'WHERE feed_url = ? AND removed = 0',
+        'WHERE feed_url = ? AND removed = 0 AND revision = ?',
         variables: [
           Variable.withString(FeedFetchErrorKind.unauthorized.name),
           Variable.withString(key),
+          Variable.withInt(expectedRevision),
         ],
         updates: {_db.podcasts},
       );
@@ -602,6 +761,7 @@ class DriftPodcastRepository implements PodcastRepository {
               removed: const Value(true),
               updatedAt: Value(now),
               deviceId: Value(deviceId),
+              usesCredentials: const Value(false),
               revision: Value(existing.revision + 1),
             ),
           );
@@ -624,6 +784,11 @@ class DriftPodcastRepository implements PodcastRepository {
       await _deleteCredentials(key);
     });
   }
+}
+
+/// The revision a write produced, reported back by the transaction.
+class _Written {
+  int? revision;
 }
 
 /// What a refresh starts from: the row (its `revision` is the one to find

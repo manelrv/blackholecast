@@ -26,10 +26,22 @@ class NewEpisode {
 
 /// Outcome of refreshing every subscription.
 class RefreshSummary {
-  const RefreshSummary({required this.newEpisodes, required this.failed});
+  const RefreshSummary({
+    required this.newEpisodes,
+    required this.failed,
+    this.attempted = 0,
+  });
 
   final List<NewEpisode> newEpisodes;
 
   /// Number of feeds whose refresh failed.
   final int failed;
+
+  /// Number of feeds that were actually refreshed (fetched or failed trying):
+  /// feeds skipped (unreadable keychain, sign-in running, not subscribed any
+  /// more) are not counted. 0 when unknown.
+  final int attempted;
+
+  /// Every feed that was attempted failed (typically: offline).
+  bool get allFailed => failed > 0 && failed == attempted;
 }

@@ -79,6 +79,52 @@ void main() {
     expect(repository.refreshAllCalls, 1);
   });
 
+  test(
+    'an all-failed refresh does not count: the next stale check runs',
+    () async {
+      repository.refreshAllResult = const RefreshSummary(
+        newEpisodes: [],
+        failed: 3,
+        attempted: 3,
+      );
+      await controller.refreshAll(onlyIfStale: true);
+      now = now.add(const Duration(minutes: 1));
+      await controller.refreshAll(onlyIfStale: true);
+      expect(repository.refreshAllCalls, 2);
+    },
+  );
+
+  test('a partly failed refresh counts', () async {
+    repository.refreshAllResult = const RefreshSummary(
+      newEpisodes: [],
+      failed: 2,
+      attempted: 3,
+    );
+    await controller.refreshAll(onlyIfStale: true);
+    now = now.add(const Duration(minutes: 1));
+    await controller.refreshAll(onlyIfStale: true);
+    expect(repository.refreshAllCalls, 1);
+  });
+
+  test('a refresh that attempted nothing counts', () async {
+    await controller.refreshAll(onlyIfStale: true);
+    now = now.add(const Duration(minutes: 1));
+    await controller.refreshAll(onlyIfStale: true);
+    expect(repository.refreshAllCalls, 1);
+  });
+
+  test('a refresh that throws does not count', () async {
+    final failing = _ThrowingRepository();
+    final c = FeedRefreshController(failing, clock: () => now);
+    await c
+        .refreshAll(onlyIfStale: true)
+        .onError((_, _) => const RefreshSummary(newEpisodes: [], failed: 0));
+    await c
+        .refreshAll(onlyIfStale: true)
+        .onError((_, _) => const RefreshSummary(newEpisodes: [], failed: 0));
+    expect(failing.calls, 2);
+  });
+
   test('a failing refresh does not block the next one', () async {
     final failing = _ThrowingRepository();
     final c = FeedRefreshController(failing, clock: () => now);

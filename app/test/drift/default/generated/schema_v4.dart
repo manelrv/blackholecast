@@ -155,6 +155,15 @@ class Podcasts extends Table with TableInfo<Podcasts, PodcastsData> {
     $customConstraints: 'NOT NULL DEFAULT 0',
     defaultValue: const CustomExpression('0'),
   );
+  late final GeneratedColumn<int> usesCredentials = GeneratedColumn<int>(
+    'uses_credentials',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 0 CHECK (uses_credentials IN (0, 1))',
+    defaultValue: const CustomExpression('0'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     feedUrl,
@@ -175,6 +184,7 @@ class Podcasts extends Table with TableInfo<Podcasts, PodcastsData> {
     lastRefreshedAt,
     refreshError,
     revision,
+    usesCredentials,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -259,6 +269,10 @@ class Podcasts extends Table with TableInfo<Podcasts, PodcastsData> {
         DriftSqlType.int,
         data['${effectivePrefix}revision'],
       )!,
+      usesCredentials: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}uses_credentials'],
+      )!,
     );
   }
 
@@ -292,6 +306,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
   final String? lastRefreshedAt;
   final String? refreshError;
   final int revision;
+  final int usesCredentials;
   const PodcastsData({
     required this.feedUrl,
     required this.title,
@@ -311,6 +326,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
     this.lastRefreshedAt,
     this.refreshError,
     required this.revision,
+    required this.usesCredentials,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -353,6 +369,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
       map['refresh_error'] = Variable<String>(refreshError);
     }
     map['revision'] = Variable<int>(revision);
+    map['uses_credentials'] = Variable<int>(usesCredentials);
     return map;
   }
 
@@ -392,6 +409,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
           ? const Value.absent()
           : Value(refreshError),
       revision: Value(revision),
+      usesCredentials: Value(usesCredentials),
     );
   }
 
@@ -419,6 +437,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
       lastRefreshedAt: serializer.fromJson<String?>(json['lastRefreshedAt']),
       refreshError: serializer.fromJson<String?>(json['refreshError']),
       revision: serializer.fromJson<int>(json['revision']),
+      usesCredentials: serializer.fromJson<int>(json['usesCredentials']),
     );
   }
   @override
@@ -443,6 +462,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
       'lastRefreshedAt': serializer.toJson<String?>(lastRefreshedAt),
       'refreshError': serializer.toJson<String?>(refreshError),
       'revision': serializer.toJson<int>(revision),
+      'usesCredentials': serializer.toJson<int>(usesCredentials),
     };
   }
 
@@ -465,6 +485,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
     Value<String?> lastRefreshedAt = const Value.absent(),
     Value<String?> refreshError = const Value.absent(),
     int? revision,
+    int? usesCredentials,
   }) => PodcastsData(
     feedUrl: feedUrl ?? this.feedUrl,
     title: title ?? this.title,
@@ -486,6 +507,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
         : this.lastRefreshedAt,
     refreshError: refreshError.present ? refreshError.value : this.refreshError,
     revision: revision ?? this.revision,
+    usesCredentials: usesCredentials ?? this.usesCredentials,
   );
   PodcastsData copyWithCompanion(PodcastsCompanion data) {
     return PodcastsData(
@@ -515,6 +537,9 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
           ? data.refreshError.value
           : this.refreshError,
       revision: data.revision.present ? data.revision.value : this.revision,
+      usesCredentials: data.usesCredentials.present
+          ? data.usesCredentials.value
+          : this.usesCredentials,
     );
   }
 
@@ -538,7 +563,8 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
           ..write('bodyHash: $bodyHash, ')
           ..write('lastRefreshedAt: $lastRefreshedAt, ')
           ..write('refreshError: $refreshError, ')
-          ..write('revision: $revision')
+          ..write('revision: $revision, ')
+          ..write('usesCredentials: $usesCredentials')
           ..write(')'))
         .toString();
   }
@@ -563,6 +589,7 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
     lastRefreshedAt,
     refreshError,
     revision,
+    usesCredentials,
   );
   @override
   bool operator ==(Object other) =>
@@ -585,7 +612,8 @@ class PodcastsData extends DataClass implements Insertable<PodcastsData> {
           other.bodyHash == this.bodyHash &&
           other.lastRefreshedAt == this.lastRefreshedAt &&
           other.refreshError == this.refreshError &&
-          other.revision == this.revision);
+          other.revision == this.revision &&
+          other.usesCredentials == this.usesCredentials);
 }
 
 class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
@@ -607,6 +635,7 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
   final Value<String?> lastRefreshedAt;
   final Value<String?> refreshError;
   final Value<int> revision;
+  final Value<int> usesCredentials;
   final Value<int> rowid;
   const PodcastsCompanion({
     this.feedUrl = const Value.absent(),
@@ -627,6 +656,7 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
     this.lastRefreshedAt = const Value.absent(),
     this.refreshError = const Value.absent(),
     this.revision = const Value.absent(),
+    this.usesCredentials = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PodcastsCompanion.insert({
@@ -648,6 +678,7 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
     this.lastRefreshedAt = const Value.absent(),
     this.refreshError = const Value.absent(),
     this.revision = const Value.absent(),
+    this.usesCredentials = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
        title = Value(title),
@@ -674,6 +705,7 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
     Expression<String>? lastRefreshedAt,
     Expression<String>? refreshError,
     Expression<int>? revision,
+    Expression<int>? usesCredentials,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -695,6 +727,7 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
       if (lastRefreshedAt != null) 'last_refreshed_at': lastRefreshedAt,
       if (refreshError != null) 'refresh_error': refreshError,
       if (revision != null) 'revision': revision,
+      if (usesCredentials != null) 'uses_credentials': usesCredentials,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -718,6 +751,7 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
     Value<String?>? lastRefreshedAt,
     Value<String?>? refreshError,
     Value<int>? revision,
+    Value<int>? usesCredentials,
     Value<int>? rowid,
   }) {
     return PodcastsCompanion(
@@ -739,6 +773,7 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
       lastRefreshedAt: lastRefreshedAt ?? this.lastRefreshedAt,
       refreshError: refreshError ?? this.refreshError,
       revision: revision ?? this.revision,
+      usesCredentials: usesCredentials ?? this.usesCredentials,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -800,6 +835,9 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
     if (revision.present) {
       map['revision'] = Variable<int>(revision.value);
     }
+    if (usesCredentials.present) {
+      map['uses_credentials'] = Variable<int>(usesCredentials.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -827,6 +865,7 @@ class PodcastsCompanion extends UpdateCompanion<PodcastsData> {
           ..write('lastRefreshedAt: $lastRefreshedAt, ')
           ..write('refreshError: $refreshError, ')
           ..write('revision: $revision, ')
+          ..write('usesCredentials: $usesCredentials, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();

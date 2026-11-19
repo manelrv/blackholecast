@@ -198,6 +198,20 @@
             "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "uses_credentials",
+            "getter_name": "usesCredentials",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"uses_credentials\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"uses_credentials\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
           }
         ],
         "is_virtual": false,
@@ -799,7 +813,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"podcasts\" (\"feed_url\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"author\" TEXT NULL, \"description\" TEXT NULL, \"link\" TEXT NULL, \"image_url\" TEXT NULL, \"language\" TEXT NULL, \"type\" TEXT NOT NULL, \"added_at\" TEXT NOT NULL, \"removed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"removed\" IN (0, 1)), \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, \"etag\" TEXT NULL, \"last_modified\" TEXT NULL, \"body_hash\" TEXT NULL, \"last_refreshed_at\" TEXT NULL, \"refresh_error\" TEXT NULL, \"revision\" INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (\"feed_url\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"podcasts\" (\"feed_url\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"author\" TEXT NULL, \"description\" TEXT NULL, \"link\" TEXT NULL, \"image_url\" TEXT NULL, \"language\" TEXT NULL, \"type\" TEXT NOT NULL, \"added_at\" TEXT NOT NULL, \"removed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"removed\" IN (0, 1)), \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, \"etag\" TEXT NULL, \"last_modified\" TEXT NULL, \"body_hash\" TEXT NULL, \"last_refreshed_at\" TEXT NULL, \"refresh_error\" TEXT NULL, \"revision\" INTEGER NOT NULL DEFAULT 0, \"uses_credentials\" INTEGER NOT NULL DEFAULT 0 CHECK (\"uses_credentials\" IN (0, 1)), PRIMARY KEY (\"feed_url\"));"
         }
       ]
     },
