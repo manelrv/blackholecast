@@ -2705,22 +2705,6 @@ class Downloads extends Table with TableInfo<Downloads, DownloadsData> {
     requiredDuringInsert: false,
     $customConstraints: 'NULL',
   );
-  late final GeneratedColumn<String> replacedPath = GeneratedColumn<String>(
-    'replaced_path',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    $customConstraints: 'NULL',
-  );
-  late final GeneratedColumn<int> replacedTotal = GeneratedColumn<int>(
-    'replaced_total',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    $customConstraints: 'NULL',
-  );
   @override
   List<GeneratedColumn> get $columns => [
     feedUrl,
@@ -2732,8 +2716,6 @@ class Downloads extends Table with TableInfo<Downloads, DownloadsData> {
     error,
     createdAt,
     completedAt,
-    replacedPath,
-    replacedTotal,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2782,14 +2764,6 @@ class Downloads extends Table with TableInfo<Downloads, DownloadsData> {
         DriftSqlType.string,
         data['${effectivePrefix}completed_at'],
       ),
-      replacedPath: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}replaced_path'],
-      ),
-      replacedTotal: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}replaced_total'],
-      ),
     );
   }
 
@@ -2814,8 +2788,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
   final String? error;
   final String createdAt;
   final String? completedAt;
-  final String? replacedPath;
-  final int? replacedTotal;
   const DownloadsData({
     required this.feedUrl,
     required this.guid,
@@ -2826,8 +2798,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
     this.error,
     required this.createdAt,
     this.completedAt,
-    this.replacedPath,
-    this.replacedTotal,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2846,12 +2816,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
     map['created_at'] = Variable<String>(createdAt);
     if (!nullToAbsent || completedAt != null) {
       map['completed_at'] = Variable<String>(completedAt);
-    }
-    if (!nullToAbsent || replacedPath != null) {
-      map['replaced_path'] = Variable<String>(replacedPath);
-    }
-    if (!nullToAbsent || replacedTotal != null) {
-      map['replaced_total'] = Variable<int>(replacedTotal);
     }
     return map;
   }
@@ -2873,12 +2837,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(completedAt),
-      replacedPath: replacedPath == null && nullToAbsent
-          ? const Value.absent()
-          : Value(replacedPath),
-      replacedTotal: replacedTotal == null && nullToAbsent
-          ? const Value.absent()
-          : Value(replacedTotal),
     );
   }
 
@@ -2897,8 +2855,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
       error: serializer.fromJson<String?>(json['error']),
       createdAt: serializer.fromJson<String>(json['createdAt']),
       completedAt: serializer.fromJson<String?>(json['completedAt']),
-      replacedPath: serializer.fromJson<String?>(json['replacedPath']),
-      replacedTotal: serializer.fromJson<int?>(json['replacedTotal']),
     );
   }
   @override
@@ -2914,8 +2870,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
       'error': serializer.toJson<String?>(error),
       'createdAt': serializer.toJson<String>(createdAt),
       'completedAt': serializer.toJson<String?>(completedAt),
-      'replacedPath': serializer.toJson<String?>(replacedPath),
-      'replacedTotal': serializer.toJson<int?>(replacedTotal),
     };
   }
 
@@ -2929,8 +2883,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
     Value<String?> error = const Value.absent(),
     String? createdAt,
     Value<String?> completedAt = const Value.absent(),
-    Value<String?> replacedPath = const Value.absent(),
-    Value<int?> replacedTotal = const Value.absent(),
   }) => DownloadsData(
     feedUrl: feedUrl ?? this.feedUrl,
     guid: guid ?? this.guid,
@@ -2941,10 +2893,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
     error: error.present ? error.value : this.error,
     createdAt: createdAt ?? this.createdAt,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
-    replacedPath: replacedPath.present ? replacedPath.value : this.replacedPath,
-    replacedTotal: replacedTotal.present
-        ? replacedTotal.value
-        : this.replacedTotal,
   );
   DownloadsData copyWithCompanion(DownloadsCompanion data) {
     return DownloadsData(
@@ -2959,12 +2907,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
       completedAt: data.completedAt.present
           ? data.completedAt.value
           : this.completedAt,
-      replacedPath: data.replacedPath.present
-          ? data.replacedPath.value
-          : this.replacedPath,
-      replacedTotal: data.replacedTotal.present
-          ? data.replacedTotal.value
-          : this.replacedTotal,
     );
   }
 
@@ -2979,9 +2921,7 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
           ..write('state: $state, ')
           ..write('error: $error, ')
           ..write('createdAt: $createdAt, ')
-          ..write('completedAt: $completedAt, ')
-          ..write('replacedPath: $replacedPath, ')
-          ..write('replacedTotal: $replacedTotal')
+          ..write('completedAt: $completedAt')
           ..write(')'))
         .toString();
   }
@@ -2997,8 +2937,6 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
     error,
     createdAt,
     completedAt,
-    replacedPath,
-    replacedTotal,
   );
   @override
   bool operator ==(Object other) =>
@@ -3012,9 +2950,7 @@ class DownloadsData extends DataClass implements Insertable<DownloadsData> {
           other.state == this.state &&
           other.error == this.error &&
           other.createdAt == this.createdAt &&
-          other.completedAt == this.completedAt &&
-          other.replacedPath == this.replacedPath &&
-          other.replacedTotal == this.replacedTotal);
+          other.completedAt == this.completedAt);
 }
 
 class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
@@ -3027,8 +2963,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
   final Value<String?> error;
   final Value<String> createdAt;
   final Value<String?> completedAt;
-  final Value<String?> replacedPath;
-  final Value<int?> replacedTotal;
   final Value<int> rowid;
   const DownloadsCompanion({
     this.feedUrl = const Value.absent(),
@@ -3040,8 +2974,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
     this.error = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.completedAt = const Value.absent(),
-    this.replacedPath = const Value.absent(),
-    this.replacedTotal = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DownloadsCompanion.insert({
@@ -3054,8 +2986,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
     this.error = const Value.absent(),
     required String createdAt,
     this.completedAt = const Value.absent(),
-    this.replacedPath = const Value.absent(),
-    this.replacedTotal = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
        guid = Value(guid),
@@ -3072,8 +3002,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
     Expression<String>? error,
     Expression<String>? createdAt,
     Expression<String>? completedAt,
-    Expression<String>? replacedPath,
-    Expression<int>? replacedTotal,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3086,8 +3014,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
       if (error != null) 'error': error,
       if (createdAt != null) 'created_at': createdAt,
       if (completedAt != null) 'completed_at': completedAt,
-      if (replacedPath != null) 'replaced_path': replacedPath,
-      if (replacedTotal != null) 'replaced_total': replacedTotal,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3102,8 +3028,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
     Value<String?>? error,
     Value<String>? createdAt,
     Value<String?>? completedAt,
-    Value<String?>? replacedPath,
-    Value<int?>? replacedTotal,
     Value<int>? rowid,
   }) {
     return DownloadsCompanion(
@@ -3116,8 +3040,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
       error: error ?? this.error,
       createdAt: createdAt ?? this.createdAt,
       completedAt: completedAt ?? this.completedAt,
-      replacedPath: replacedPath ?? this.replacedPath,
-      replacedTotal: replacedTotal ?? this.replacedTotal,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3152,12 +3074,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
     if (completedAt.present) {
       map['completed_at'] = Variable<String>(completedAt.value);
     }
-    if (replacedPath.present) {
-      map['replaced_path'] = Variable<String>(replacedPath.value);
-    }
-    if (replacedTotal.present) {
-      map['replaced_total'] = Variable<int>(replacedTotal.value);
-    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3176,8 +3092,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadsData> {
           ..write('error: $error, ')
           ..write('createdAt: $createdAt, ')
           ..write('completedAt: $completedAt, ')
-          ..write('replacedPath: $replacedPath, ')
-          ..write('replacedTotal: $replacedTotal, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();

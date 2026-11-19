@@ -12,6 +12,7 @@ String downloadFailureText(AppLocalizations l10n, DownloadFailure? failure) =>
       DownloadFailure.notFound => l10n.downloadFailureNotFound,
       DownloadFailure.storage => l10n.downloadFailureStorage,
       DownloadFailure.incomplete => l10n.downloadFailureIncomplete,
+      DownloadFailure.interrupted => l10n.downloadFailureInterrupted,
       DownloadFailure.unknown || null => l10n.downloadFailureUnknown,
     };
 

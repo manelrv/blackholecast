@@ -74,9 +74,6 @@ class FakeDownloader implements Downloader {
   }
 
   @override
-  Future<DownloaderUpdate?> task(String taskId) async => known[taskId];
-
-  @override
   Future<void> forget(String taskId) async {
     forgotten.add(taskId);
     known.remove(taskId);
@@ -113,7 +110,7 @@ class FakeDownloader implements Downloader {
   Future<void> complete(
     String taskId, {
     int bytes = 1000,
-    int? httpStatus,
+    int? httpStatus = 200,
     String? contentRange,
   }) async {
     final request = requests.lastWhere((r) => r.taskId == taskId);

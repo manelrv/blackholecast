@@ -85,10 +85,6 @@ abstract interface class Downloader {
   /// The last known report of every task the engine still knows.
   Future<List<DownloaderUpdate>> tasks();
 
-  /// The engine's current record of one task, read afresh; null when it has
-  /// none or its task was killed (same filter as [tasks]).
-  Future<DownloaderUpdate?> task(String taskId);
-
   /// Forgets the engine's record of a finished task.
   Future<void> forget(String taskId);
 

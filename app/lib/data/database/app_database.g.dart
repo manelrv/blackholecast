@@ -3256,28 +3256,6 @@ class $DownloadsTable extends Downloads
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _replacedPathMeta = const VerificationMeta(
-    'replacedPath',
-  );
-  @override
-  late final GeneratedColumn<String> replacedPath = GeneratedColumn<String>(
-    'replaced_path',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _replacedTotalMeta = const VerificationMeta(
-    'replacedTotal',
-  );
-  @override
-  late final GeneratedColumn<int> replacedTotal = GeneratedColumn<int>(
-    'replaced_total',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
   @override
   List<GeneratedColumn> get $columns => [
     feedUrl,
@@ -3289,8 +3267,6 @@ class $DownloadsTable extends Downloads
     error,
     createdAt,
     completedAt,
-    replacedPath,
-    replacedTotal,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3371,24 +3347,6 @@ class $DownloadsTable extends Downloads
         ),
       );
     }
-    if (data.containsKey('replaced_path')) {
-      context.handle(
-        _replacedPathMeta,
-        replacedPath.isAcceptableOrUnknown(
-          data['replaced_path']!,
-          _replacedPathMeta,
-        ),
-      );
-    }
-    if (data.containsKey('replaced_total')) {
-      context.handle(
-        _replacedTotalMeta,
-        replacedTotal.isAcceptableOrUnknown(
-          data['replaced_total']!,
-          _replacedTotalMeta,
-        ),
-      );
-    }
     return context;
   }
 
@@ -3434,14 +3392,6 @@ class $DownloadsTable extends Downloads
         DriftSqlType.dateTime,
         data['${effectivePrefix}completed_at'],
       ),
-      replacedPath: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}replaced_path'],
-      ),
-      replacedTotal: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}replaced_total'],
-      ),
     );
   }
 
@@ -3473,17 +3423,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
   final String? error;
   final DateTime createdAt;
   final DateTime? completedAt;
-
-  /// File name of the attempt that start-up recovery replaced with the one in
-  /// [localPath], while a completion of it may still arrive; null otherwise.
-  /// Kept (with [replacedTotal]) in the same write that rotates the attempt, so
-  /// it survives any number of relaunches.
-  final String? replacedPath;
-
-  /// The expected size of the replaced attempt when it was replaced; its
-  /// completion is validated against this, not against [total], which later
-  /// progress of the replacement overwrites.
-  final int? replacedTotal;
   const DownloadRow({
     required this.feedUrl,
     required this.guid,
@@ -3494,8 +3433,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     this.error,
     required this.createdAt,
     this.completedAt,
-    this.replacedPath,
-    this.replacedTotal,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3514,12 +3451,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || completedAt != null) {
       map['completed_at'] = Variable<DateTime>(completedAt);
-    }
-    if (!nullToAbsent || replacedPath != null) {
-      map['replaced_path'] = Variable<String>(replacedPath);
-    }
-    if (!nullToAbsent || replacedTotal != null) {
-      map['replaced_total'] = Variable<int>(replacedTotal);
     }
     return map;
   }
@@ -3541,12 +3472,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(completedAt),
-      replacedPath: replacedPath == null && nullToAbsent
-          ? const Value.absent()
-          : Value(replacedPath),
-      replacedTotal: replacedTotal == null && nullToAbsent
-          ? const Value.absent()
-          : Value(replacedTotal),
     );
   }
 
@@ -3565,8 +3490,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       error: serializer.fromJson<String?>(json['error']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
-      replacedPath: serializer.fromJson<String?>(json['replacedPath']),
-      replacedTotal: serializer.fromJson<int?>(json['replacedTotal']),
     );
   }
   @override
@@ -3582,8 +3505,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       'error': serializer.toJson<String?>(error),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'completedAt': serializer.toJson<DateTime?>(completedAt),
-      'replacedPath': serializer.toJson<String?>(replacedPath),
-      'replacedTotal': serializer.toJson<int?>(replacedTotal),
     };
   }
 
@@ -3597,8 +3518,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     Value<String?> error = const Value.absent(),
     DateTime? createdAt,
     Value<DateTime?> completedAt = const Value.absent(),
-    Value<String?> replacedPath = const Value.absent(),
-    Value<int?> replacedTotal = const Value.absent(),
   }) => DownloadRow(
     feedUrl: feedUrl ?? this.feedUrl,
     guid: guid ?? this.guid,
@@ -3609,10 +3528,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     error: error.present ? error.value : this.error,
     createdAt: createdAt ?? this.createdAt,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
-    replacedPath: replacedPath.present ? replacedPath.value : this.replacedPath,
-    replacedTotal: replacedTotal.present
-        ? replacedTotal.value
-        : this.replacedTotal,
   );
   DownloadRow copyWithCompanion(DownloadsCompanion data) {
     return DownloadRow(
@@ -3627,12 +3542,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       completedAt: data.completedAt.present
           ? data.completedAt.value
           : this.completedAt,
-      replacedPath: data.replacedPath.present
-          ? data.replacedPath.value
-          : this.replacedPath,
-      replacedTotal: data.replacedTotal.present
-          ? data.replacedTotal.value
-          : this.replacedTotal,
     );
   }
 
@@ -3647,9 +3556,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
           ..write('state: $state, ')
           ..write('error: $error, ')
           ..write('createdAt: $createdAt, ')
-          ..write('completedAt: $completedAt, ')
-          ..write('replacedPath: $replacedPath, ')
-          ..write('replacedTotal: $replacedTotal')
+          ..write('completedAt: $completedAt')
           ..write(')'))
         .toString();
   }
@@ -3665,8 +3572,6 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     error,
     createdAt,
     completedAt,
-    replacedPath,
-    replacedTotal,
   );
   @override
   bool operator ==(Object other) =>
@@ -3680,9 +3585,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
           other.state == this.state &&
           other.error == this.error &&
           other.createdAt == this.createdAt &&
-          other.completedAt == this.completedAt &&
-          other.replacedPath == this.replacedPath &&
-          other.replacedTotal == this.replacedTotal);
+          other.completedAt == this.completedAt);
 }
 
 class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
@@ -3695,8 +3598,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
   final Value<String?> error;
   final Value<DateTime> createdAt;
   final Value<DateTime?> completedAt;
-  final Value<String?> replacedPath;
-  final Value<int?> replacedTotal;
   final Value<int> rowid;
   const DownloadsCompanion({
     this.feedUrl = const Value.absent(),
@@ -3708,8 +3609,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     this.error = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.completedAt = const Value.absent(),
-    this.replacedPath = const Value.absent(),
-    this.replacedTotal = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DownloadsCompanion.insert({
@@ -3722,8 +3621,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     this.error = const Value.absent(),
     required DateTime createdAt,
     this.completedAt = const Value.absent(),
-    this.replacedPath = const Value.absent(),
-    this.replacedTotal = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
        guid = Value(guid),
@@ -3740,8 +3637,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     Expression<String>? error,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? completedAt,
-    Expression<String>? replacedPath,
-    Expression<int>? replacedTotal,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3754,8 +3649,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
       if (error != null) 'error': error,
       if (createdAt != null) 'created_at': createdAt,
       if (completedAt != null) 'completed_at': completedAt,
-      if (replacedPath != null) 'replaced_path': replacedPath,
-      if (replacedTotal != null) 'replaced_total': replacedTotal,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3770,8 +3663,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     Value<String?>? error,
     Value<DateTime>? createdAt,
     Value<DateTime?>? completedAt,
-    Value<String?>? replacedPath,
-    Value<int?>? replacedTotal,
     Value<int>? rowid,
   }) {
     return DownloadsCompanion(
@@ -3784,8 +3675,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
       error: error ?? this.error,
       createdAt: createdAt ?? this.createdAt,
       completedAt: completedAt ?? this.completedAt,
-      replacedPath: replacedPath ?? this.replacedPath,
-      replacedTotal: replacedTotal ?? this.replacedTotal,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3820,12 +3709,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     if (completedAt.present) {
       map['completed_at'] = Variable<DateTime>(completedAt.value);
     }
-    if (replacedPath.present) {
-      map['replaced_path'] = Variable<String>(replacedPath.value);
-    }
-    if (replacedTotal.present) {
-      map['replaced_total'] = Variable<int>(replacedTotal.value);
-    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3844,8 +3727,6 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
           ..write('error: $error, ')
           ..write('createdAt: $createdAt, ')
           ..write('completedAt: $completedAt, ')
-          ..write('replacedPath: $replacedPath, ')
-          ..write('replacedTotal: $replacedTotal, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5496,8 +5377,6 @@ typedef $$DownloadsTableCreateCompanionBuilder = DownloadsCompanion Function({
   Value<String?> error,
   required DateTime createdAt,
   Value<DateTime?> completedAt,
-  Value<String?> replacedPath,
-  Value<int?> replacedTotal,
   Value<int> rowid,
 });
 typedef $$DownloadsTableUpdateCompanionBuilder = DownloadsCompanion Function({
@@ -5510,8 +5389,6 @@ typedef $$DownloadsTableUpdateCompanionBuilder = DownloadsCompanion Function({
   Value<String?> error,
   Value<DateTime> createdAt,
   Value<DateTime?> completedAt,
-  Value<String?> replacedPath,
-  Value<int?> replacedTotal,
   Value<int> rowid,
 });
 
@@ -5566,16 +5443,6 @@ class $$DownloadsTableFilterComposer
 
   ColumnFilters<DateTime> get completedAt => $composableBuilder(
     column: $table.completedAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get replacedPath => $composableBuilder(
-    column: $table.replacedPath,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get replacedTotal => $composableBuilder(
-    column: $table.replacedTotal,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5633,16 +5500,6 @@ class $$DownloadsTableOrderingComposer
     column: $table.completedAt,
     builder: (column) => ColumnOrderings(column),
   );
-
-  ColumnOrderings<String> get replacedPath => $composableBuilder(
-    column: $table.replacedPath,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get replacedTotal => $composableBuilder(
-    column: $table.replacedTotal,
-    builder: (column) => ColumnOrderings(column),
-  );
 }
 
 class $$DownloadsTableAnnotationComposer
@@ -5680,16 +5537,6 @@ class $$DownloadsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get completedAt => $composableBuilder(
     column: $table.completedAt,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get replacedPath => $composableBuilder(
-    column: $table.replacedPath,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get replacedTotal => $composableBuilder(
-    column: $table.replacedTotal,
     builder: (column) => column,
   );
 }
@@ -5734,8 +5581,6 @@ class $$DownloadsTableTableManager
                 Value<String?> error = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
-                Value<String?> replacedPath = const Value.absent(),
-                Value<int?> replacedTotal = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DownloadsCompanion(
                 feedUrl: feedUrl,
@@ -5747,8 +5592,6 @@ class $$DownloadsTableTableManager
                 error: error,
                 createdAt: createdAt,
                 completedAt: completedAt,
-                replacedPath: replacedPath,
-                replacedTotal: replacedTotal,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5762,8 +5605,6 @@ class $$DownloadsTableTableManager
                 Value<String?> error = const Value.absent(),
                 required DateTime createdAt,
                 Value<DateTime?> completedAt = const Value.absent(),
-                Value<String?> replacedPath = const Value.absent(),
-                Value<int?> replacedTotal = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DownloadsCompanion.insert(
                 feedUrl: feedUrl,
@@ -5775,8 +5616,6 @@ class $$DownloadsTableTableManager
                 error: error,
                 createdAt: createdAt,
                 completedAt: completedAt,
-                replacedPath: replacedPath,
-                replacedTotal: replacedTotal,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

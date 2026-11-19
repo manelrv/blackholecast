@@ -706,6 +706,10 @@
   "@downloadFailureIncomplete": {
     "description": "Reason of a failed download: the file arrived shorter than expected. Lower case, used after a colon."
   },
+  "downloadFailureInterrupted": "interrupted",
+  "@downloadFailureInterrupted": {
+    "description": "Reason of a failed download: the app was not watching when it ended or stopped (it was interrupted), so the user must retry. Lower case, used after a colon."
+  },
   "downloadFailureUnknown": "unknown error",
   "@downloadFailureUnknown": {
     "description": "Reason of a failed download when the cause is not known. Lower case."

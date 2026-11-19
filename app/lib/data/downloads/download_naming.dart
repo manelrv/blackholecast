@@ -14,56 +14,35 @@ String downloadKeyHash(Uri feedUrl, String guid) {
   return sha256.convert(utf8.encode(key)).toString().substring(0, 32);
 }
 
-/// A fresh attempt suffix: 32 bits as 8 hex digits, 31 of them random. The top
-/// bit is the network policy the attempt was requested with (1 = Wi-Fi only),
-/// so recovery after a crash can repeat the original request without a
-/// column of its own (see [wifiOnlyOfFileName]).
-String _attempt(Random? random, bool wifiOnly) {
-  final r = random ?? Random.secure();
-  final bits = r.nextInt(1 << 31) | (wifiOnly ? 1 << 31 : 0);
-  return bits.toRadixString(16).padLeft(8, '0');
-}
+/// A fresh attempt suffix: 32 random bits as 8 hex digits.
+String _attempt(Random? random) => (random ?? Random.secure())
+    .nextInt(1 << 32)
+    .toRadixString(16)
+    .padLeft(8, '0');
 
 /// File name of a new download attempt: `<key hash>-<attempt>.<extension>`.
 /// The extension comes from the enclosure (players need it, notably AVPlayer
 /// on iOS). Each attempt has its own name, so a late report or write of an
 /// earlier attempt can never touch the file of a later one; the name without
-/// its extension is the attempt's task id (see [taskIdOfFileName]). [wifiOnly]
-/// is the network policy of the request, kept in the attempt suffix.
+/// its extension is the attempt's task id (see [taskIdOfFileName]).
 String newDownloadFileName(
   Uri feedUrl,
   String guid,
   Uri enclosure,
   String? mimeType, {
-  required bool wifiOnly,
   Random? random,
 }) =>
-    '${downloadKeyHash(feedUrl, guid)}-${_attempt(random, wifiOnly)}'
+    '${downloadKeyHash(feedUrl, guid)}-${_attempt(random)}'
     '.${_extension(enclosure, mimeType)}';
 
 /// The name of the attempt after the one that used [fileName]: same hash and
-/// extension, new attempt suffix with the given [wifiOnly] policy.
-String nextAttemptFileName(
-  String fileName, {
-  required bool wifiOnly,
-  Random? random,
-}) {
+/// extension, new attempt suffix.
+String nextAttemptFileName(String fileName, {Random? random}) {
   final dot = fileName.lastIndexOf('.');
   final stem = dot < 0 ? fileName : fileName.substring(0, dot);
   final ext = dot < 0 ? 'mp3' : fileName.substring(dot + 1);
   final hash = stem.length >= 32 ? stem.substring(0, 32) : stem;
-  return '$hash-${_attempt(random, wifiOnly)}.$ext';
-}
-
-final _attemptSuffix = RegExp(r'^[0-9a-f]{32}-([0-9a-f]{8})$');
-
-/// The network policy an attempt was requested with: true for Wi-Fi only.
-/// A name without an attempt suffix (from before attempts existed) or that is
-/// not ours reads as Wi-Fi only, the safe default.
-bool wifiOnlyOfFileName(String fileName) {
-  final match = _attemptSuffix.firstMatch(taskIdOfFileName(fileName));
-  if (match == null) return true;
-  return int.parse(match.group(1)![0], radix: 16) >= 8;
+  return '$hash-${_attempt(random)}.$ext';
 }
 
 /// The task id of a download file name (the name without its extension).

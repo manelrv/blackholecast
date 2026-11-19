@@ -22,13 +22,18 @@ import 'download_naming.dart';
 /// reconciliation never interleave. Files live in [Downloader.directory],
 /// named by [newDownloadFileName]; the table stores that name, not a path.
 ///
+/// The lifecycle fails closed: a download is `downloaded` only on a live
+/// completion report from the engine that carries HTTP metadata and passes
+/// the checks of [_isIncomplete]. Nothing is recovered, adopted or inferred
+/// from stored engine records: at start-up every unfinished row without a
+/// live engine task is `failed` as interrupted and the user retries.
+///
 /// Every attempt to download an episode has its own task id and file name
-/// (the row holds the current one), so a report or write of an earlier attempt
-/// is recognized by its id and never touches the current one. Intent is
-/// persisted before anything native or on disk is touched: removing a download
-/// deletes the row first, then cancels the transfer and unlinks the file, and
-/// start-up reconciliation finishes whatever a crash interrupted. Files are
-/// only unlinked by names that pass [isManagedFileName].
+/// (the row holds the current one), so a report of an earlier attempt is
+/// recognized by its id and never touches the current one. Intent is persisted
+/// before anything native or on disk is touched: removing a download deletes
+/// the row first, then cancels the transfer and unlinks the file. Files are
+/// only unlinked by names that pass [isManagedFileName] and belong to the row.
 class DriftDownloadManager implements DownloadManager {
   DriftDownloadManager(
     this._db,
@@ -51,12 +56,6 @@ class DriftDownloadManager implements DownloadManager {
 
   /// Last stored percent per running task, to write progress once a percent.
   final _percent = <String, int>{};
-
-  /// True from [start] until reconciliation is done: engine updates are
-  /// buffered in [_live] (latest per task) instead of applied one by one, so
-  /// reconciliation can let a live update win over a stored record.
-  var _reconciling = false;
-  final _live = <String, DownloaderUpdate>{};
 
   /// Completes when every queued change is done.
   @visibleForTesting
@@ -108,10 +107,7 @@ class DriftDownloadManager implements DownloadManager {
   /// claims.
   Future<void> _deleteFilesOfTask(String taskId) async {
     final claimed = {
-      for (final r in await _db.select(_db.downloads).get()) ...[
-        r.localPath,
-        if (r.replacedPath != null) r.replacedPath!,
-      ],
+      for (final r in await _db.select(_db.downloads).get()) r.localPath,
     };
     final dir = Directory(await _dir());
     await for (final entity in dir.list()) {
@@ -151,75 +147,33 @@ class DriftDownloadManager implements DownloadManager {
   @override
   Future<void> start() async {
     if (_updatesSub != null) return;
-    // Listen first: the downloader delivers its backlog from start(). Until
-    // reconciliation is done the updates are only buffered (see [_live]).
-    _reconciling = true;
-    _updatesSub = _downloader.updates.listen((update) {
-      if (_reconciling) {
-        _live[update.taskId] = update;
-      } else {
-        unawaited(_run(() => _apply(update)).catchError((Object _) {}));
-      }
-    });
+    // Listen first: the downloader delivers what ended while the app was away
+    // from start(); those are live reports too.
+    _updatesSub = _downloader.updates.listen(
+      (update) =>
+          unawaited(_run(() => _apply(update)).catchError((Object _) {})),
+    );
     await _downloader.start();
     await _run(_reconcile);
   }
 
-  /// A fresh attempt for an unfinished download whose transfer is gone; false
-  /// when its episode is not stored. The attempt repeats the network policy
-  /// the request was made with (kept in the attempt's name), not the current
-  /// setting.
-  Future<bool> _restart(DownloadRow row) async {
-    final url = await _enclosureUrl(row.feedUrl, row.guid);
-    if (url == null) return false;
-    await _startTransfer(row, url, recover: true);
-    return true;
-  }
-
   Future<void> _reconcile() async {
-    try {
-      await _reconcileRows();
-    } finally {
-      // What the engine said meanwhile is applied now; the check and the flip
-      // happen with no await between them, so no update falls in a gap.
-      while (_live.isNotEmpty) {
-        final batch = [..._live.values];
-        _live.clear();
-        for (final update in batch) {
-          try {
-            await _apply(update);
-          } catch (_) {}
-        }
-      }
-      _reconciling = false;
-    }
-  }
-
-  Future<void> _reconcileRows() async {
     final dir = await _dir();
+    // Live tasks only (the adapter drops records of killed or finished ones).
     final tasks = {for (final t in await _downloader.tasks()) t.taskId: t};
     final wanted = {
       for (final p in await _db.select(_db.podcasts).get())
         p.feedUrl: !p.removed,
     };
     final unwanted = <DownloadRow>[];
-    final rows = await _db.select(_db.downloads).get();
-    for (final row in rows) {
+    for (final row in await _db.select(_db.downloads).get()) {
       if (!_owns(row)) {
         // Not a name this download owns: nothing to unlink, nothing to trust.
         await _deleteRow(row);
-      } else if (row.replacedPath != null &&
-          (_status(row) == DownloadStatus.downloaded ||
-              !_owns(row, row.replacedPath))) {
-        // A leftover replaced attempt (the download is complete) or a name
-        // that is not ours: unlink what we own and clear the fields.
-        await _clearReplaced(row, unlink: true);
       } else if (wanted[row.feedUrl] != true) {
-        // Only two cases are removed here: a tombstoned podcast (unsubscribed)
-        // and a row with no podcast row at all. A completed download of a
+        // An unsubscribe that was interrupted before cleaning up: the podcast
+        // is tombstoned or has no podcast row. A completed download of a
         // subscribed podcast is only ever deleted by the user.
-        // Its podcast is unsubscribed (or never subscribed): an unsubscribe
-        // that was interrupted before cleaning up.
         unwanted.add(row);
       }
     }
@@ -235,22 +189,20 @@ class DriftDownloadManager implements DownloadManager {
         case DownloadStatus.queued ||
             DownloadStatus.downloading ||
             DownloadStatus.paused:
-          final id = _taskId(row);
-          // A live update beats a stored record (records carry no HTTP
-          // metadata). The snapshot may be older than the transfer's end:
-          // read its record again before deciding it is lost, so a download
-          // that just completed is not thrown away.
-          var task = _live.remove(id) ?? tasks[id];
-          task ??= await _downloader.task(id);
-          task = _live.remove(id) ?? task;
-          if (task == null) {
-            // The engine lost it (app killed, data cleared): download again
-            // as a fresh attempt. A file at the old destination is never
-            // adopted (it may be truncated); it is unlinked after the row has
-            // moved to the new attempt.
-            if (!await _restart(row)) await _remove(row);
-          } else {
+          final task = tasks[_taskId(row)];
+          final alive =
+              task != null &&
+              (task.status == DownloaderStatus.enqueued ||
+                  task.status == DownloaderStatus.running ||
+                  task.status == DownloaderStatus.paused);
+          if (alive) {
+            // Still going: tracked normally from its live reports.
             await _apply(task);
+          } else {
+            // Nothing observed it end: a stored record of a completion proves
+            // nothing (no HTTP metadata), so it is treated like any other
+            // interruption. No recovery, no adoption: the user retries.
+            await _interrupt(row);
           }
       }
     }
@@ -258,26 +210,15 @@ class DriftDownloadManager implements DownloadManager {
     final rowTasks = {
       for (final row in await _db.select(_db.downloads).get()) _taskId(row),
     };
-    final replacedIds = {
-      for (final row in await _db.select(_db.downloads).get())
-        if (row.replacedPath != null) taskIdOfFileName(row.replacedPath!),
-    };
     for (final task in await _downloader.tasks()) {
       if (rowTasks.contains(task.taskId)) continue;
-      if (replacedIds.contains(task.taskId)) {
-        // A replaced attempt of a download: its report may complete it.
-        await _apply(_live.remove(task.taskId) ?? task);
-        continue;
-      }
       await _downloader.cancel(task.taskId);
       await _downloader.forget(task.taskId);
     }
     // Files that no row wants are leftovers; only our own names are touched.
     final keep = {
-      for (final row in await _db.select(_db.downloads).get()) ...[
+      for (final row in await _db.select(_db.downloads).get())
         if (_status(row) != DownloadStatus.failed) row.localPath,
-        if (row.replacedPath != null) row.replacedPath!,
-      ],
     };
     await for (final entity in Directory(dir).list()) {
       if (entity is! File) continue;
@@ -288,26 +229,29 @@ class DriftDownloadManager implements DownloadManager {
     }
   }
 
+  /// Marks an unfinished download as interrupted: failed, its attempt file (if
+  /// any) unlinked through the ownership check, the engine's record forgotten.
+  Future<void> _interrupt(DownloadRow row) async {
+    await _fail(row, DownloadFailure.interrupted);
+    try {
+      await _downloader.forget(_taskId(row));
+    } catch (_) {}
+  }
+
   // --- reports of the engine ---
 
   Future<void> _apply(DownloaderUpdate update) async {
     if (_disposed) return;
     final row = await _byTask(update.taskId);
     if (row == null) {
-      // Not the current attempt of any download. The attempt that recovery
-      // replaced is judged on its own; anything else is stale or unwanted and
-      // must not touch what is current.
-      final owner = await _byReplaced(update.taskId);
-      if (owner != null) {
-        await _lateReport(update, owner);
-      } else {
-        await _dropStale(update);
-      }
+      // Not the current attempt of any download: an earlier attempt, or a
+      // transfer nobody wants. It must not touch anything that is current.
+      await _dropStale(update);
       return;
     }
     final current = _status(row);
-    // A finished or failed attempt is over: later reports about it (a replay,
-    // a record read after a live update) change nothing.
+    // A finished or failed attempt is over: later reports about it change
+    // nothing.
     if (current == DownloadStatus.downloaded ||
         current == DownloadStatus.failed) {
       return;
@@ -358,13 +302,8 @@ class DriftDownloadManager implements DownloadManager {
               total: Value(size),
               error: const Value(null),
               completedAt: Value(_clock().toUtc()),
-              replacedPath: const Value(null),
-              replacedTotal: const Value(null),
             ),
           );
-          // This attempt is the copy; a replaced attempt's file is redundant.
-          final older = row.replacedPath;
-          if (older != null) await _unlinkOf(row, older);
         } else {
           await _fail(row, DownloadFailure.storage);
         }
@@ -400,112 +339,39 @@ class DriftDownloadManager implements DownloadManager {
     await _downloader.forget(id);
   }
 
-  /// Whether a finished file is not a whole download: it is empty, shorter
-  /// than the expected size (when one is known), or the answer to a ranged
-  /// request that does not hold the whole resource. With no expected size and
-  /// no response information the file is accepted.
+  /// Whether a finished file is not provably a whole download. Only the
+  /// engine's final response can prove it, so no response information (no
+  /// status) is "incomplete". Empty is incomplete. A 200 must hold at least the
+  /// expected size when one is known (the engine's, else the enclosure's
+  /// declared length when positive). A 206 must be exactly
+  /// `bytes a-(total-1)/total` with 0 <= a <= total-1 and total equal to the
+  /// file's size: a is 0 for an initial download and larger for one the engine
+  /// resumed (Android pauses and resumes past WorkManager's 9-minute limit)
+  /// and merged into a whole file. Anything else (a slice, an inverted or
+  /// out-of-range or non-numeric or `*` range, a file whose size is not the
+  /// total) is a partial response. Any other status is not trusted.
   static bool _isIncomplete(int size, int? expected, DownloaderUpdate update) {
     if (size <= 0) return true;
-    if (expected != null && expected > 0 && size < expected) return true;
-    if (update.httpStatus == 206) {
-      // A partial response is a whole file only if its Content-Range says so:
-      // `bytes a-b/total` with a <= b, b the last byte (total - 1) and total
-      // equal to the file's size. a is 0 for an initial download and may be
-      // larger for a resumed one, whose file then holds the merged resource.
-      final match = RegExp(
-        r'^bytes\s+(\d+)-(\d+)/(\d+)$',
-        caseSensitive: false,
-      ).firstMatch((update.contentRange ?? '').trim());
-      if (match == null) return true;
-      final first = int.tryParse(match.group(1)!);
-      final last = int.tryParse(match.group(2)!);
-      final total = int.tryParse(match.group(3)!);
-      if (first == null || last == null || total == null) return true;
-      return !(first <= last && last == total - 1 && total == size);
+    switch (update.httpStatus) {
+      case 200:
+        return expected != null && expected > 0 && size < expected;
+      case 206:
+        final match = RegExp(
+          r'^bytes\s+(\d+)-(\d+)/(\d+)$',
+          caseSensitive: false,
+        ).firstMatch((update.contentRange ?? '').trim());
+        if (match == null) return true;
+        final first = int.tryParse(match.group(1)!);
+        final last = int.tryParse(match.group(2)!);
+        final total = int.tryParse(match.group(3)!);
+        if (first == null || last == null || total == null) return true;
+        return !(first >= 0 &&
+            first <= last &&
+            last == total - 1 &&
+            total == size);
+      default:
+        return true;
     }
-    return false;
-  }
-
-  /// The download whose replaced attempt (see `replacedPath`) is [taskId].
-  Future<DownloadRow?> _byReplaced(String taskId) async {
-    final rows = await (_db.select(
-      _db.downloads,
-    )..where((t) => t.replacedPath.like('$taskId.%'))).get();
-    return rows
-        .where(
-          (r) =>
-              r.replacedPath != null &&
-              taskIdOfFileName(r.replacedPath!) == taskId &&
-              _owns(r) &&
-              _owns(r, r.replacedPath),
-        )
-        .firstOrNull;
-  }
-
-  /// Clears the replaced-attempt fields of [row], unlinking that attempt's
-  /// file (ownership-checked) when [unlink] is set.
-  Future<void> _clearReplaced(DownloadRow row, {required bool unlink}) async {
-    final name = row.replacedPath;
-    await (_db.update(_db.downloads)..where(_is(row))).write(
-      const DownloadsCompanion(
-        replacedPath: Value(null),
-        replacedTotal: Value(null),
-      ),
-    );
-    if (unlink && name != null) await _unlinkOf(row, name);
-  }
-
-  /// A report about the attempt that start-up recovery replaced (stored in
-  /// the row). A completion whose file is whole, judged against the size
-  /// expected when it was replaced, becomes the download: the replacement
-  /// attempt is cancelled and its file unlinked. Anything else removes the
-  /// replaced attempt's own file and leaves the replacement running.
-  Future<void> _lateReport(DownloaderUpdate update, DownloadRow row) async {
-    final id = update.taskId;
-    final name = row.replacedPath!;
-    final pending =
-        update.status == DownloaderStatus.enqueued ||
-        update.status == DownloaderStatus.running ||
-        update.status == DownloaderStatus.paused;
-    if (pending) {
-      // Still alive after all: the replacement makes it redundant.
-      try {
-        await _downloader.cancel(id);
-      } catch (_) {}
-      await _clearReplaced(row, unlink: true);
-      return;
-    }
-    _percent.remove(id);
-    if (update.status == DownloaderStatus.complete &&
-        _status(row) != DownloadStatus.downloaded) {
-      final file = File('${await _dir()}/$name');
-      final size = await file.exists() ? await file.length() : null;
-      if (size != null && !_isIncomplete(size, row.replacedTotal, update)) {
-        final replacementId = _taskId(row);
-        final replacementName = row.localPath;
-        await (_db.update(_db.downloads)..where(_is(row))).write(
-          DownloadsCompanion(
-            localPath: Value(name),
-            state: Value(DownloadStatus.downloaded.name),
-            bytes: Value(size),
-            total: Value(size),
-            error: const Value(null),
-            completedAt: Value(_clock().toUtc()),
-            replacedPath: const Value(null),
-            replacedTotal: const Value(null),
-          ),
-        );
-        _percent.remove(replacementId);
-        try {
-          await _downloader.cancel(replacementId);
-        } catch (_) {}
-        await _unlinkOf(row, replacementName);
-        await _downloader.forget(id);
-        return;
-      }
-    }
-    await _clearReplaced(row, unlink: true);
-    await _downloader.forget(id);
   }
 
   Future<void> _fail(DownloadRow row, DownloadFailure failure) async {
@@ -610,7 +476,6 @@ class DriftDownloadManager implements DownloadManager {
       episode.guid,
       episode.enclosure.url,
       episode.enclosure.mimeType,
-      wifiOnly: wifiOnly,
     );
     final row = DownloadRow(
       feedUrl: feed,
@@ -643,30 +508,31 @@ class DriftDownloadManager implements DownloadManager {
       }
       await _db.into(_db.downloads).insertOnConflictUpdate(row);
     });
-    await _startTransfer(row, episode.enclosure.url, renew: false);
+    await _startTransfer(
+      row,
+      episode.enclosure.url,
+      wifiOnly: wifiOnly,
+      renew: false,
+    );
   });
 
   /// Hands the transfer to the downloader; the row becomes queued, or failed
-  /// when the downloader cannot schedule it.
+  /// when the downloader cannot schedule it. [wifiOnly] is the network policy
+  /// of this request.
   ///
   /// With [renew] this is a new attempt: the row gets a new task id and file
   /// name first (recording the intent), then what the earlier attempt left at
-  /// its destination is unlinked (ownership-checked).
+  /// its destination is unlinked (ownership-checked) and its engine record
+  /// forgotten.
   Future<void> _startTransfer(
     DownloadRow row,
     Uri url, {
-    bool? wifiOnly,
+    required bool wifiOnly,
     bool renew = true,
-    bool recover = false,
   }) async {
     final oldName = row.localPath;
     final oldId = _taskId(row);
-    // The policy of the request: the attempt's own, unless the caller (a
-    // user-initiated retry) says otherwise.
-    final policy = wifiOnly ?? wifiOnlyOfFileName(oldName);
-    final name = renew
-        ? nextAttemptFileName(oldName, wifiOnly: policy)
-        : oldName;
+    final name = renew ? nextAttemptFileName(oldName) : oldName;
     final current = row.copyWith(localPath: name);
     _percent.remove(oldId);
     await (_db.update(_db.downloads)..where(_is(row))).write(
@@ -675,23 +541,10 @@ class DriftDownloadManager implements DownloadManager {
         state: Value(DownloadStatus.queued.name),
         bytes: const Value(0),
         error: const Value(null),
-        // Recovery keeps the attempt it replaces, with the size it expected,
-        // in the same write: a completion of it may still arrive, in this run
-        // or after any relaunch.
-        replacedPath: recover ? Value(oldName) : const Value.absent(),
-        replacedTotal: recover ? Value(row.total) : const Value.absent(),
       ),
     );
     if (renew) {
-      if (recover) {
-        // Only the newest replaced attempt is kept: an older one had its
-        // chance.
-        final older = row.replacedPath;
-        if (older != null) await _unlinkOf(row, older);
-      } else {
-        await _unlinkOf(row, oldName);
-      }
-      // The engine's record of the lost attempt is of no use any more.
+      await _unlinkOf(row, oldName);
       try {
         await _downloader.forget(oldId);
       } catch (_) {}
@@ -704,7 +557,7 @@ class DriftDownloadManager implements DownloadManager {
           url: url,
           fileName: name,
           headers: {'User-Agent': _userAgent},
-          requiresWifi: policy,
+          requiresWifi: wifiOnly,
         ),
       );
     } catch (_) {}
@@ -717,8 +570,7 @@ class DriftDownloadManager implements DownloadManager {
     if (row == null || _status(row) != DownloadStatus.failed) return;
     final url = await _enclosureUrl(row.feedUrl, row.guid);
     if (url == null) return;
-    // A user-initiated retry follows the current setting, not the policy of
-    // the attempt that failed.
+    // A retry is a new request: it follows the current setting.
     final wifiOnly = !(await _settings.watch().first).allowMobileData;
     await _startTransfer(row, url, wifiOnly: wifiOnly);
   });
@@ -770,8 +622,6 @@ class DriftDownloadManager implements DownloadManager {
         } catch (_) {}
       }
       await _unlinkOf(row);
-      final replaced = row.replacedPath;
-      if (replaced != null) await _unlinkOf(row, replaced);
     }
   }
 

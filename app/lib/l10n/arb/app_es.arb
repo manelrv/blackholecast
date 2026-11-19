@@ -135,6 +135,7 @@
   "downloadFailureNotFound": "el archivo ya no está disponible",
   "downloadFailureStorage": "no se pudo guardar el archivo",
   "downloadFailureIncomplete": "descarga incompleta",
+  "downloadFailureInterrupted": "interrumpida",
   "downloadFailureUnknown": "error desconocido",
   "settingsDownloads": "Descargas",
   "settingsAllowMobileData": "Descargar con datos móviles",

@@ -63,8 +63,9 @@ class BackgroundDownloader implements Downloader {
       markDownloadedComplete: false,
       // Never: the dependency would run a task that the OS killed again under
       // the same id and destination (`rescheduleKilledTasks`), which can
-      // overwrite a completed copy. The manager recovers lost tasks itself as
-      // fresh attempts (see [tasks]).
+      // overwrite a completed copy. Nothing is recovered: a task that is gone
+      // at start-up is shown as interrupted and the user retries (see
+      // [tasks]).
       doRescheduleKilledTasks: false,
       autoCleanDatabase: true,
     );
@@ -109,18 +110,10 @@ class BackgroundDownloader implements Downloader {
   Future<List<DownloaderUpdate>> tasks() async {
     final records = await _fd.database.allRecords(group: _group);
     final alive = (await _fd.allTaskIds(group: _group)).toSet();
-    // Nothing is deleted here: a record that looks killed in this snapshot may
-    // belong to a task that finished meanwhile. The manager re-reads it with
-    // [task] before recovering, and forgets it when it replaces the attempt.
+    // Only what is alive (or finished or paused) is listed. The manager
+    // trusts a pending task only if it is listed, and never a record of a
+    // completion (records carry no HTTP metadata).
     return liveTaskUpdates(records, alive);
-  }
-
-  @override
-  Future<DownloaderUpdate?> task(String taskId) async {
-    final record = await _fd.database.recordForId(taskId);
-    if (record == null) return null;
-    final alive = (await _fd.allTaskIds(group: _group)).toSet();
-    return liveTaskUpdates([record], alive).firstOrNull;
   }
 
   @override

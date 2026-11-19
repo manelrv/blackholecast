@@ -16,15 +16,14 @@ enum DownloadStatus {
   /// Paused by the system or the engine (the engine does not say why). With
   /// mobile data not allowed (S5) a transfer waits for Wi-Fi, but that shows
   /// as [queued]: the engine does not report it. The "Download using mobile
-  /// data" switch only applies to downloads requested afterwards; an attempt
-  /// keeps the policy it was enqueued with.
+  /// data" switch only applies to downloads requested afterwards.
   paused,
 
   /// The file is on the device and plays offline.
   downloaded,
 
-  /// Stopped with [EpisodeDownload.failure]; [DownloadManager.retry] tries
-  /// again.
+  /// Stopped with [EpisodeDownload.failure] (including "interrupted", when the
+  /// app did not see the transfer end); [DownloadManager.retry] tries again.
   failed,
 }
 
@@ -42,8 +41,13 @@ enum DownloadFailure {
   /// The file could not be written (no space, no access).
   storage,
 
-  /// The engine finished with fewer bytes than the expected size.
+  /// The engine finished with a file that is not provably whole (empty,
+  /// shorter than expected, a partial response, or no response information).
   incomplete,
+
+  /// The app was not watching when the transfer ended or stopped (killed,
+  /// restarted, the engine lost it): nothing is trusted, so the user retries.
+  interrupted,
 
   unknown,
 }

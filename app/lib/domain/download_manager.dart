@@ -51,9 +51,8 @@ abstract interface class DownloadManager implements LocalEpisodeFiles {
   Future<void> cancel(Uri feedUrl, String guid);
 
   /// Starts a failed download again as a fresh attempt, from the stored
-  /// episode, with the current "Download using mobile data" setting (unlike
-  /// recovery after a crash, which repeats the original request's policy). It
-  /// stays failed when the episode is not stored. Other states: nothing.
+  /// episode, with the current "Download using mobile data" setting. It stays
+  /// failed when the episode is not stored. Other states: nothing.
   Future<void> retry(Uri feedUrl, String guid);
 
   /// Removes the download in any state, with its file.
