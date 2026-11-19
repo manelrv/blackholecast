@@ -204,7 +204,10 @@ class DriftPodcastRepository implements PodcastRepository {
             : FeedValidators(etag: row.etag, lastModified: row.lastModified),
       );
     } catch (error, stack) {
-      await _fail(key, row, error, stack, locked: locked);
+      // Recorded first, then thrown here: an awaited Future<Never> in a catch
+      // block crashed the Flutter 3.50 AOT compiler (linearscan.cc).
+      final typed = await _recordFailure(key, row, error, locked: locked);
+      Error.throwWithStackTrace(typed, stack);
     }
     if (start.explicit && result is FeedNotModified) {
       // Not recorded: the earlier problem (unauthorized) stays.
@@ -235,7 +238,10 @@ class DriftPodcastRepository implements PodcastRepository {
         }
       });
     } catch (error, stack) {
-      await _fail(key, row, error, stack, locked: locked);
+      // Recorded first, then thrown here: an awaited Future<Never> in a catch
+      // block crashed the Flutter 3.50 AOT compiler (linearscan.cc).
+      final typed = await _recordFailure(key, row, error, locked: locked);
+      Error.throwWithStackTrace(typed, stack);
     }
     if (fresh != null && start.explicit) {
       try {
@@ -347,16 +353,15 @@ class DriftPodcastRepository implements PodcastRepository {
     return true;
   });
 
-  /// Stores the failure of a refresh started from [expected], then throws the
-  /// error to report: a [FeedFetchException] as it is, anything else as a
+  /// Stores the failure of a refresh started from [expected] and returns the
+  /// error the caller throws: a [FeedFetchException] as it is, anything else as a
   /// fixed-message `network` one (the original text may hold URLs or
   /// credentials). The write is best effort, and skipped when the row is not
   /// the [expected] revision any more.
-  Future<Never> _fail(
+  Future<FeedFetchException> _recordFailure(
     String key,
     PodcastRow expected,
-    Object error,
-    StackTrace stack, {
+    Object error, {
     required bool locked,
   }) async {
     final typed = error is FeedFetchException
@@ -385,7 +390,7 @@ class DriftPodcastRepository implements PodcastRepository {
         }),
       );
     } catch (_) {}
-    Error.throwWithStackTrace(typed, stack);
+    return typed;
   }
 
   Future<T> _inLock<T>(String key, bool held, Future<T> Function() body) =>
