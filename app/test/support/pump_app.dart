@@ -3,6 +3,7 @@ import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
+import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -15,6 +16,7 @@ import 'fake_download_manager.dart';
 import 'fake_episode_player.dart';
 import 'fake_episode_state_repository.dart';
 import 'fake_playback_settings_repository.dart';
+import 'fake_network_status.dart';
 import 'fake_podcast_repository.dart';
 import 'fake_queue_repository.dart';
 
@@ -28,6 +30,7 @@ Future<void> pumpApp(
   PlaybackSettingsRepository? settings,
   QueueRepository? queue,
   DownloadManager? downloads,
+  NetworkStatus? network,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -47,6 +50,7 @@ Future<void> pumpApp(
         downloadManagerProvider.overrideWithValue(
           downloads ?? FakeDownloadManager(),
         ),
+        networkStatusProvider.overrideWithValue(network ?? FakeNetworkStatus()),
         ...overrides,
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),

@@ -9,6 +9,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
+import '../settings/settings_screen.dart';
 import '../widgets/download_control.dart';
 import '../widgets/format_bytes.dart';
 
@@ -204,9 +205,12 @@ class _DownloadTile extends ConsumerWidget {
     final episode = podcast?.episodes
         .where((e) => e.guid == download.guid)
         .firstOrNull;
+    final network = ref.watch(networkTypeProvider).value;
+    final wait = downloadWait(download, network);
+    final overMobile = downloadsOverMobile(download, network);
     final detail = download.status == DownloadStatus.downloaded
         ? formatBytes(download.bytes, locale)
-        : downloadStatusText(l10n, download, progress: true);
+        : downloadStatusText(l10n, download, progress: true, wait: wait);
     final failed = download.status == DownloadStatus.failed;
     return Dismissible(
       key: ValueKey('dismiss-${download.feedUrl}|${download.guid}'),
@@ -225,11 +229,21 @@ class _DownloadTile extends ConsumerWidget {
         title: Text(episode?.title ?? l10n.downloadsUnknownEpisode),
         subtitle: detail == null
             ? null
-            : Text(
-                detail,
-                style: failed
-                    ? TextStyle(color: Theme.of(context).colorScheme.error)
-                    : null,
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    detail,
+                    style: failed
+                        ? TextStyle(color: Theme.of(context).colorScheme.error)
+                        : null,
+                  ),
+                  if (overMobile) Text(l10n.episodeDownloadUsingMobileData),
+                  if (wait == DownloadWait.wifi)
+                    MobileDataOffNotice(
+                      onOpenSettings: () => openSettingsAtDownloads(context),
+                    ),
+                ],
               ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -237,6 +251,7 @@ class _DownloadTile extends ConsumerWidget {
             if (download.status != DownloadStatus.downloaded)
               DownloadControl(
                 download: download,
+                wait: wait,
                 onDownload: () {},
                 onCancel: () =>
                     unawaited(manager.cancel(download.feedUrl, download.guid)),

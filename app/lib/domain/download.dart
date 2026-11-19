@@ -14,9 +14,11 @@ enum DownloadStatus {
   downloading,
 
   /// Paused by the system or the engine (the engine does not say why). With
-  /// mobile data not allowed (S5) a transfer waits for Wi-Fi, but that shows
-  /// as [queued]: the engine does not report it. The "Download using mobile
-  /// data" switch only applies to downloads requested afterwards.
+  /// mobile data not allowed (S5) a transfer waits for Wi-Fi, but the engine
+  /// does not report that: it shows as [queued]. The UI explains the wait by
+  /// combining [EpisodeDownload.wifiOnly] with the current network type. The
+  /// "Download using mobile data" switch only applies to downloads requested
+  /// afterwards.
   paused,
 
   /// The file is on the device and plays offline.
@@ -64,6 +66,7 @@ class EpisodeDownload {
     this.failure,
     required this.createdAt,
     this.completedAt,
+    this.wifiOnly = false,
   });
 
   final Uri feedUrl;
@@ -84,6 +87,12 @@ class EpisodeDownload {
 
   /// When the file was complete, in UTC; null until then.
   final DateTime? completedAt;
+
+  /// Whether this attempt was requested Wi-Fi only (mobile data not allowed
+  /// for it). Known only for attempts requested while the app has been
+  /// running: after a restart an attempt that is still live reports false (no
+  /// claim), and the flag means nothing once the download is not [isActive].
+  final bool wifiOnly;
 
   /// Received share, `0..1`; null while the total is unknown.
   double? get progress {
@@ -109,7 +118,8 @@ class EpisodeDownload {
       other.totalBytes == totalBytes &&
       other.failure == failure &&
       other.createdAt == createdAt &&
-      other.completedAt == completedAt;
+      other.completedAt == completedAt &&
+      other.wifiOnly == wifiOnly;
 
   @override
   int get hashCode => Object.hash(
@@ -121,6 +131,7 @@ class EpisodeDownload {
     failure,
     createdAt,
     completedAt,
+    wifiOnly,
   );
 
   @override

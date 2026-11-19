@@ -56,6 +56,14 @@ abstract interface class DownloadManager implements LocalEpisodeFiles {
   /// failed when the episode is not stored. Other states: nothing.
   Future<void> retry(Uri feedUrl, String guid);
 
+  /// Gives a queued or paused download that was requested Wi-Fi only a fresh
+  /// attempt that may use mobile data: the waiting attempt is cancelled and
+  /// the episode requested again, for this download only (the global "Download
+  /// using mobile data" setting is not changed). Running, finished, failed
+  /// and unknown downloads, and ones whose episode is not stored, are left
+  /// as they are.
+  Future<void> downloadOverMobile(Uri feedUrl, String guid);
+
   /// Removes the download in any state, with its file.
   Future<void> delete(Uri feedUrl, String guid);
 

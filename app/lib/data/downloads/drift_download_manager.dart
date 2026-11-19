@@ -50,9 +50,15 @@ class DriftDownloadManager implements DownloadManager {
   final DateTime Function() _clock;
 
   StreamSubscription<DownloaderUpdate>? _updatesSub;
+  StreamSubscription<PlaybackSettings>? _settingsSub;
+  bool? _allowMobile;
   Future<void> _tail = Future.value();
   String? _directory;
   var _disposed = false;
+
+  /// Whether each live attempt (by task id) was requested Wi-Fi only. In
+  /// memory: an unfinished row is "interrupted" after a restart anyway.
+  final _wifiOnly = <String, bool>{};
 
   /// Last stored percent per running task, to write progress once a percent.
   final _percent = <String, int>{};
@@ -128,7 +134,7 @@ class DriftDownloadManager implements DownloadManager {
   static DownloadStatus _status(DownloadRow row) =>
       DownloadStatus.values.asNameMap()[row.state] ?? DownloadStatus.failed;
 
-  static EpisodeDownload _toDownload(DownloadRow row) => EpisodeDownload(
+  EpisodeDownload _toDownload(DownloadRow row) => EpisodeDownload(
     feedUrl: Uri.parse(row.feedUrl),
     guid: row.guid,
     status: _status(row),
@@ -140,6 +146,7 @@ class DriftDownloadManager implements DownloadManager {
               DownloadFailure.unknown),
     createdAt: row.createdAt,
     completedAt: row.completedAt,
+    wifiOnly: _wifiOnly[_taskId(row)] ?? false,
   );
 
   // --- start and reconcile ---
@@ -155,6 +162,46 @@ class DriftDownloadManager implements DownloadManager {
     );
     await _downloader.start();
     await _run(_reconcile);
+    // Disposed while starting: subscribing now would outlive the manager and
+    // read a database that may already be closed.
+    if (_disposed) return;
+    // Turning "Download using mobile data" on frees the attempts that were
+    // waiting for Wi-Fi. The value at start is only remembered.
+    _settingsSub = _settings.watch().listen(
+      (s) {
+        final was = _allowMobile;
+        _allowMobile = s.allowMobileData;
+        if (was == false && s.allowMobileData) {
+          unawaited(_run(_allowWaitingOverMobile).catchError((Object _) {}));
+        }
+      },
+      // A settings read can fail (e.g. the database closed during shutdown);
+      // the switch keeps its last known value.
+      onError: (Object _) {},
+    );
+  }
+
+  /// Re-requests every queued or paused attempt that was requested Wi-Fi only,
+  /// with mobile data allowed (the replace path of [downloadOverMobile]).
+  /// Running attempts, finished and failed rows are not touched.
+  Future<void> _allowWaitingOverMobile() async {
+    if (_disposed) return;
+    for (final row in await _db.select(_db.downloads).get()) {
+      final status = _status(row);
+      if (status != DownloadStatus.queued && status != DownloadStatus.paused) {
+        continue;
+      }
+      if (_wifiOnly[_taskId(row)] != true) continue;
+      await _replaceOverMobile(row);
+    }
+  }
+
+  Future<void> _replaceOverMobile(DownloadRow row) async {
+    final url = await _enclosureUrl(row.feedUrl, row.guid);
+    if (url == null) return;
+    // The row moves to the new attempt first (intent), then the waiting one
+    // is cancelled; a late report of it is stale and dropped.
+    await _startTransfer(row, url, wifiOnly: false, cancelOld: true);
   }
 
   Future<void> _reconcile() async {
@@ -482,6 +529,8 @@ class DriftDownloadManager implements DownloadManager {
       episode.enclosure.url,
       episode.enclosure.mimeType,
     );
+    // Recorded before the row exists, so no emission shows the row without it.
+    _wifiOnly[taskIdOfFileName(fileName)] = wifiOnly;
     final row = DownloadRow(
       feedUrl: feed,
       guid: episode.guid,
@@ -534,12 +583,15 @@ class DriftDownloadManager implements DownloadManager {
     Uri url, {
     required bool wifiOnly,
     bool renew = true,
+    bool cancelOld = false,
   }) async {
     final oldName = row.localPath;
     final oldId = _taskId(row);
     final name = renew ? nextAttemptFileName(oldName) : oldName;
     final current = row.copyWith(localPath: name);
     _percent.remove(oldId);
+    _wifiOnly[_taskId(current)] = wifiOnly;
+    if (renew) _wifiOnly.remove(oldId);
     await (_db.update(_db.downloads)..where(_is(row))).write(
       DownloadsCompanion(
         localPath: Value(name),
@@ -549,6 +601,11 @@ class DriftDownloadManager implements DownloadManager {
       ),
     );
     if (renew) {
+      if (cancelOld) {
+        try {
+          await _downloader.cancel(oldId);
+        } catch (_) {}
+      }
       await _unlinkOf(row, oldName);
       try {
         await _downloader.forget(oldId);
@@ -578,6 +635,17 @@ class DriftDownloadManager implements DownloadManager {
     // A retry is a new request: it follows the current setting.
     final wifiOnly = !(await _settings.watch().first).allowMobileData;
     await _startTransfer(row, url, wifiOnly: wifiOnly);
+  });
+
+  @override
+  Future<void> downloadOverMobile(Uri feedUrl, String guid) => _run(() async {
+    final row = await _row(feedUrl, guid);
+    if (row == null) return;
+    final status = _status(row);
+    if (status != DownloadStatus.queued && status != DownloadStatus.paused) {
+      return;
+    }
+    await _replaceOverMobile(row);
   });
 
   @override
@@ -646,6 +714,7 @@ class DriftDownloadManager implements DownloadManager {
   Future<void> dispose() async {
     _disposed = true;
     await _updatesSub?.cancel();
+    await _settingsSub?.cancel();
     await idle;
     await _downloader.dispose();
   }

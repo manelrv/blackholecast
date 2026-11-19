@@ -11,6 +11,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
+import '../settings/settings_screen.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
 
@@ -157,6 +158,10 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final playing = ref.watch(playbackStateProvider).value;
+    final wait = downloadWait(
+      widget.download,
+      ref.watch(networkTypeProvider).value,
+    );
     // S3: the episode that plays is not in the queue, and cannot be queued.
     final isCurrent =
         playing?.episode?.guid == widget.episode.guid &&
@@ -169,6 +174,12 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
         episode: widget.episode,
         state: widget.state,
         download: widget.download,
+        wait: wait,
+        overMobile: downloadsOverMobile(
+          widget.download,
+          ref.watch(networkTypeProvider).value,
+        ),
+        onOpenSettings: () => openSettingsAtDownloads(context),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -181,6 +192,7 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
             ),
           DownloadControl(
             download: widget.download,
+            wait: wait,
             onDownload: () => unawaited(
               ref
                   .read(downloadManagerProvider)
@@ -231,11 +243,17 @@ class _EpisodeDetails extends StatelessWidget {
     required this.episode,
     required this.state,
     required this.download,
+    required this.wait,
+    required this.overMobile,
+    required this.onOpenSettings,
   });
 
   final Episode episode;
   final EpisodeState state;
   final EpisodeDownload? download;
+  final DownloadWait? wait;
+  final bool overMobile;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -243,7 +261,9 @@ class _EpisodeDetails extends StatelessWidget {
     final label = _label(l10n, episode);
     final date = episode.publishedAt;
     final duration = episode.duration;
-    final status = downloadStatusText(l10n, download);
+    final status = overMobile
+        ? l10n.episodeDownloadUsingMobileData
+        : downloadStatusText(l10n, download, wait: wait);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -263,6 +283,8 @@ class _EpisodeDetails extends StatelessWidget {
                 ? TextStyle(color: Theme.of(context).colorScheme.error)
                 : null,
           ),
+        if (wait == DownloadWait.wifi)
+          MobileDataOffNotice(onOpenSettings: onOpenSettings),
       ],
     );
   }

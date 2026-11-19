@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/download.dart';
+import '../../domain/network_status.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'format_bytes.dart';
 
@@ -16,6 +17,77 @@ String downloadFailureText(AppLocalizations l10n, DownloadFailure? failure) =>
       DownloadFailure.unknown || null => l10n.downloadFailureUnknown,
     };
 
+/// Why a queued or paused download is not starting, when the app can tell.
+enum DownloadWait {
+  /// Wi-Fi only, and the phone is on mobile data.
+  wifi,
+
+  /// No network at all.
+  network,
+}
+
+/// The reason [download] is waiting given the current [network], or null: the
+/// download is not queued or paused, or the connection does not explain it
+/// (Wi-Fi, other, not known yet). Without a network every pending transfer
+/// waits; only a Wi-Fi-only attempt waits for Wi-Fi on mobile data.
+DownloadWait? downloadWait(EpisodeDownload? download, NetworkType? network) {
+  if (download == null) return null;
+  if (download.status != DownloadStatus.queued &&
+      download.status != DownloadStatus.paused) {
+    return null;
+  }
+  return switch (network) {
+    NetworkType.none => DownloadWait.network,
+    NetworkType.mobile when download.wifiOnly => DownloadWait.wifi,
+    _ => null,
+  };
+}
+
+/// Whether a running download should remind the user that it uses mobile
+/// data: it allows mobile data (it was not requested Wi-Fi only) and the
+/// phone is on mobile data now.
+bool downloadsOverMobile(EpisodeDownload? download, NetworkType? network) =>
+    download != null &&
+    download.status == DownloadStatus.downloading &&
+    !download.wifiOnly &&
+    network == NetworkType.mobile;
+
+/// The warning of a download that waits for Wi-Fi because mobile data
+/// downloads are off, with the action that opens Settings (where the switch
+/// is).
+class MobileDataOffNotice extends StatelessWidget {
+  const MobileDataOffNotice({super.key, required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.episodeDownloadMobileDataOff,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 36),
+              alignment: AlignmentDirectional.centerStart,
+            ),
+            onPressed: onOpenSettings,
+            child: Text(l10n.episodeDownloadOpenSettings),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// One line that says where a download stands, or null when the control
 /// alone says it (not downloaded) or a size is shown instead (downloaded).
 /// [progress] adds the percent of a running download.
@@ -23,7 +95,10 @@ String? downloadStatusText(
   AppLocalizations l10n,
   EpisodeDownload? download, {
   bool progress = false,
+  DownloadWait? wait,
 }) => switch (download?.status) {
+  DownloadStatus.queued ||
+  DownloadStatus.paused when wait != null => _waitText(l10n, wait),
   DownloadStatus.queued => l10n.episodeDownloadQueued,
   DownloadStatus.paused => l10n.episodeDownloadPaused,
   DownloadStatus.failed => l10n.downloadFailedReason(
@@ -34,6 +109,17 @@ String? downloadStatusText(
   ),
   _ => null,
 };
+
+String _waitText(AppLocalizations l10n, DownloadWait wait) => switch (wait) {
+  DownloadWait.wifi => l10n.episodeDownloadWaitingWifi,
+  DownloadWait.network => l10n.episodeDownloadWaitingNetwork,
+};
+
+String _waitCancelText(AppLocalizations l10n, DownloadWait wait) =>
+    switch (wait) {
+      DownloadWait.wifi => l10n.episodeDownloadWaitingWifiCancel,
+      DownloadWait.network => l10n.episodeDownloadWaitingNetworkCancel,
+    };
 
 int _percent(EpisodeDownload download) =>
     ((download.progress ?? 0) * 100).floor();
@@ -47,6 +133,7 @@ class DownloadControl extends StatelessWidget {
     required this.onDownload,
     required this.onCancel,
     required this.onRetry,
+    this.wait,
   });
 
   /// Null when the episode is not downloaded.
@@ -54,6 +141,10 @@ class DownloadControl extends StatelessWidget {
   final VoidCallback onDownload;
   final VoidCallback onCancel;
   final VoidCallback onRetry;
+
+  /// Why a queued or paused download is not starting, when known (see
+  /// [downloadWait]); it only changes the wording of the tooltip.
+  final DownloadWait? wait;
 
   static const _density = VisualDensity.compact;
 
@@ -71,9 +162,12 @@ class DownloadControl extends StatelessWidget {
         );
       case DownloadStatus.queued || DownloadStatus.downloading:
         final running = d!.status == DownloadStatus.downloading;
+        final waiting = wait;
         return IconButton(
           visualDensity: _density,
-          tooltip: l10n.episodeDownloadCancel,
+          tooltip: waiting != null && !running
+              ? _waitCancelText(l10n, waiting)
+              : l10n.episodeDownloadCancel,
           onPressed: onCancel,
           icon: Stack(
             alignment: Alignment.center,
@@ -86,6 +180,8 @@ class DownloadControl extends StatelessWidget {
                   strokeWidth: 2.5,
                   semanticsLabel: running
                       ? l10n.episodeDownloadProgress(_percent(d))
+                      : waiting != null
+                      ? _waitText(l10n, waiting)
                       : l10n.episodeDownloadQueued,
                 ),
               ),
@@ -96,7 +192,9 @@ class DownloadControl extends StatelessWidget {
       case DownloadStatus.paused:
         return IconButton(
           visualDensity: _density,
-          tooltip: l10n.episodeDownloadPausedCancel,
+          tooltip: wait != null
+              ? _waitCancelText(l10n, wait!)
+              : l10n.episodeDownloadPausedCancel,
           icon: const Icon(Icons.pause_circle_outline),
           onPressed: onCancel,
         );

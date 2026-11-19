@@ -7,11 +7,43 @@ import '../../state/providers.dart';
 import '../opml/opml_flows.dart';
 import '../player/speed_sheet.dart';
 
+/// Opens [SettingsScreen] scrolled to its Downloads section (the mobile data
+/// switch).
+Future<void> openSettingsAtDownloads(BuildContext context) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const SettingsScreen(showDownloads: true),
+      ),
+    );
+
 /// App settings: playback defaults (speed and skip intervals), the queue's
 /// autoplay, what the headset buttons do, the download options and the OPML
 /// import and export.
-class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
+class SettingsScreen extends ConsumerStatefulWidget {
+  /// With [showDownloads] the screen opens scrolled to the Downloads section.
+  const SettingsScreen({super.key, this.showDownloads = false});
+
+  final bool showDownloads;
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _downloadsKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showDownloads) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _downloadsKey.currentContext;
+        if (target != null && mounted) {
+          Scrollable.ensureVisible(target, alignment: 0);
+        }
+      });
+    }
+  }
 
   Future<void> _pickSeconds(
     BuildContext context, {
@@ -76,100 +108,106 @@ class SettingsScreen extends ConsumerWidget {
       };
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final settings =
         ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
     final repository = ref.read(playbackSettingsRepositoryProvider);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
-      body: ListView(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(
-              l10n.settingsPlayback,
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: Theme.of(context).colorScheme.primary),
+      // Every section is built (a lazy list could not scroll to one that is
+      // off screen).
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                l10n.settingsPlayback,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
+              ),
             ),
-          ),
-          ListTile(
-            title: Text(l10n.settingsDefaultSpeed),
-            subtitle: Text(l10n.playerSpeedValue(settings.speed)),
-            onTap: () => showSpeedSheet(context),
-          ),
-          ListTile(
-            title: Text(l10n.settingsSkipBack),
-            subtitle: Text(l10n.durationSeconds(settings.skipBack)),
-            onTap: () => _pickSeconds(
-              context,
-              title: l10n.settingsSkipBack,
-              options: skipBackOptions,
-              selected: settings.skipBack,
-              store: repository.setSkipBack,
+            ListTile(
+              title: Text(l10n.settingsDefaultSpeed),
+              subtitle: Text(l10n.playerSpeedValue(settings.speed)),
+              onTap: () => showSpeedSheet(context),
             ),
-          ),
-          ListTile(
-            title: Text(l10n.settingsSkipForward),
-            subtitle: Text(l10n.durationSeconds(settings.skipForward)),
-            onTap: () => _pickSeconds(
-              context,
-              title: l10n.settingsSkipForward,
-              options: skipForwardOptions,
-              selected: settings.skipForward,
-              store: repository.setSkipForward,
+            ListTile(
+              title: Text(l10n.settingsSkipBack),
+              subtitle: Text(l10n.durationSeconds(settings.skipBack)),
+              onTap: () => _pickSeconds(
+                context,
+                title: l10n.settingsSkipBack,
+                options: skipBackOptions,
+                selected: settings.skipBack,
+                store: repository.setSkipBack,
+              ),
             ),
-          ),
-          SwitchListTile(
-            title: Text(l10n.settingsAutoplayQueue),
-            subtitle: Text(l10n.settingsAutoplayQueueHint),
-            value: settings.autoplayQueue,
-            onChanged: repository.setAutoplayQueue,
-          ),
-          ListTile(
-            title: Text(l10n.settingsHeadsetButtons),
-            subtitle: Text(_headsetLabel(l10n, settings.headsetButtons)),
-            onTap: () => _pickHeadsetMode(
-              context,
-              selected: settings.headsetButtons,
-              store: repository.setHeadsetButtons,
+            ListTile(
+              title: Text(l10n.settingsSkipForward),
+              subtitle: Text(l10n.durationSeconds(settings.skipForward)),
+              onTap: () => _pickSeconds(
+                context,
+                title: l10n.settingsSkipForward,
+                options: skipForwardOptions,
+                selected: settings.skipForward,
+                store: repository.setSkipForward,
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-            child: Text(
-              l10n.settingsDownloads,
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: Theme.of(context).colorScheme.primary),
+            SwitchListTile(
+              title: Text(l10n.settingsAutoplayQueue),
+              subtitle: Text(l10n.settingsAutoplayQueueHint),
+              value: settings.autoplayQueue,
+              onChanged: repository.setAutoplayQueue,
             ),
-          ),
-          SwitchListTile(
-            title: Text(l10n.settingsAllowMobileData),
-            subtitle: Text(l10n.settingsAllowMobileDataHint),
-            value: settings.allowMobileData,
-            onChanged: repository.setAllowMobileData,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-            child: Text(
-              l10n.settingsSubscriptions,
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: Theme.of(context).colorScheme.primary),
+            ListTile(
+              title: Text(l10n.settingsHeadsetButtons),
+              subtitle: Text(_headsetLabel(l10n, settings.headsetButtons)),
+              onTap: () => _pickHeadsetMode(
+                context,
+                selected: settings.headsetButtons,
+                store: repository.setHeadsetButtons,
+              ),
             ),
-          ),
-          ListTile(
-            title: Text(l10n.settingsImportOpml),
-            subtitle: Text(l10n.settingsImportOpmlHint),
-            onTap: () => startOpmlImport(context, ref),
-          ),
-          Builder(
-            builder: (tileContext) => ListTile(
-              title: Text(l10n.settingsExportOpml),
-              subtitle: Text(l10n.settingsExportOpmlHint),
-              onTap: () => exportOpmlSubscriptions(tileContext, ref),
+            Padding(
+              key: _downloadsKey,
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text(
+                l10n.settingsDownloads,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
+              ),
             ),
-          ),
-        ],
+            SwitchListTile(
+              title: Text(l10n.settingsAllowMobileData),
+              subtitle: Text(l10n.settingsAllowMobileDataHint),
+              value: settings.allowMobileData,
+              onChanged: repository.setAllowMobileData,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text(
+                l10n.settingsSubscriptions,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
+              ),
+            ),
+            ListTile(
+              title: Text(l10n.settingsImportOpml),
+              subtitle: Text(l10n.settingsImportOpmlHint),
+              onTap: () => startOpmlImport(context, ref),
+            ),
+            Builder(
+              builder: (tileContext) => ListTile(
+                title: Text(l10n.settingsExportOpml),
+                subtitle: Text(l10n.settingsExportOpmlHint),
+                onTap: () => exportOpmlSubscriptions(tileContext, ref),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
