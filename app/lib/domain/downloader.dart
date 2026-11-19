@@ -38,7 +38,6 @@ class DownloaderUpdate {
     this.progress,
     this.expectedBytes,
     this.failure,
-    this.requiresWifi,
   });
 
   final String taskId;
@@ -52,10 +51,6 @@ class DownloaderUpdate {
 
   /// Set with [DownloaderStatus.failed].
   final DownloadFailure? failure;
-
-  /// The network policy the task was scheduled with, when the engine knows
-  /// it (only [Downloader.tasks] fills it); true means Wi-Fi only.
-  final bool? requiresWifi;
 }
 
 /// The transfer engine under the download manager: background transfers that

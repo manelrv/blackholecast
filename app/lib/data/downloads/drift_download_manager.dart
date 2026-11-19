@@ -11,6 +11,7 @@ import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../database/app_database.dart';
+import '../database/row_mapping.dart';
 import 'download_naming.dart';
 
 /// [DownloadManager] on the `downloads` table, over a [Downloader].
@@ -52,10 +53,6 @@ class DriftDownloadManager implements DownloadManager {
 
   /// Last stored percent per running task, to write progress once a percent.
   final _percent = <String, int>{};
-
-  /// Whether each attempt was enqueued for Wi-Fi only (the policy of its
-  /// request; later changes of the switch do not apply to it).
-  final _wifiOnly = <String, bool>{};
 
   /// Completes when every queued change is done.
   @visibleForTesting
@@ -189,6 +186,9 @@ class DriftDownloadManager implements DownloadManager {
         // Not a name this download owns: nothing to unlink, nothing to trust.
         await _deleteRow(row);
       } else if (wanted[row.feedUrl] != true) {
+        // Only two cases are removed here: a tombstoned podcast (unsubscribed)
+        // and a row with no podcast row at all. A completed download of a
+        // subscribed podcast is only ever deleted by the user.
         // Its podcast is unsubscribed (or never subscribed): an unsubscribe
         // that was interrupted before cleaning up.
         unwanted.add(row);
@@ -214,8 +214,6 @@ class DriftDownloadManager implements DownloadManager {
             // moved to the new attempt.
             if (!await _restart(row)) await _remove(row);
           } else {
-            final wifi = task.requiresWifi;
-            if (wifi != null) _wifiOnly[task.taskId] = wifi;
             await _apply(task);
           }
       }
@@ -259,13 +257,9 @@ class DriftDownloadManager implements DownloadManager {
     final id = _taskId(row);
     switch (update.status) {
       case DownloaderStatus.enqueued:
-        final wifi = _wifiOnly[id] ?? !_allowMobile;
-        final waitsForWifi =
-            wifi && await _runningCount() < downloadConcurrency;
-        await _setState(
-          row,
-          waitsForWifi ? DownloadStatus.paused : DownloadStatus.queued,
-        );
+        // Only what the engine says: it does not say why a task has not
+        // started (a free slot, the network), so this is just "queued".
+        await _setState(row, DownloadStatus.queued);
       case DownloaderStatus.running:
         final expected = update.expectedBytes;
         final total = expected != null && expected > 0 ? expected : row.total;
@@ -335,16 +329,7 @@ class DriftDownloadManager implements DownloadManager {
       await _deleteFilesOfTask(id);
     }
     _percent.remove(id);
-    _wifiOnly.remove(id);
     await _downloader.forget(id);
-  }
-
-  Future<int> _runningCount() async {
-    final count = _db.downloads.guid.count();
-    final query = _db.selectOnly(_db.downloads)
-      ..addColumns([count])
-      ..where(_db.downloads.state.equals(DownloadStatus.downloading.name));
-    return (await query.getSingle()).read(count) ?? 0;
   }
 
   Future<void> _fail(DownloadRow row, DownloadFailure failure) async {
@@ -459,7 +444,28 @@ class DriftDownloadManager implements DownloadManager {
       state: DownloadStatus.queued.name,
       createdAt: _clock().toUtc(),
     );
-    await _db.into(_db.downloads).insertOnConflictUpdate(row);
+    // The episode row goes in the same transaction: a refresh may have
+    // dropped it since the screen's snapshot was taken, and a downloaded
+    // episode must always have a stored row to play from (a refresh keeps the
+    // rows of episodes that have a download). An existing row is left alone.
+    await _db.transaction(() async {
+      final stored =
+          await (_db.select(_db.episodes)..where(
+                (e) => e.feedUrl.equals(feed) & e.guid.equals(episode.guid),
+              ))
+              .getSingleOrNull();
+      if (stored == null) {
+        final last = _db.episodes.feedIndex.max();
+        final query = _db.selectOnly(_db.episodes)
+          ..addColumns([last])
+          ..where(_db.episodes.feedUrl.equals(feed));
+        final highest = (await query.getSingle()).read(last);
+        await _db
+            .into(_db.episodes)
+            .insert(episodeToCompanion(feed, (highest ?? -1) + 1, episode));
+      }
+      await _db.into(_db.downloads).insertOnConflictUpdate(row);
+    });
     await _startTransfer(
       row,
       episode.enclosure.url,
@@ -495,7 +501,6 @@ class DriftDownloadManager implements DownloadManager {
     );
     if (renew) await _unlinkOf(row, oldName);
     final wifiOnly = !(allowMobile ?? _allowMobile);
-    _wifiOnly[_taskId(current)] = wifiOnly;
     var accepted = false;
     try {
       accepted = await _downloader.enqueue(
@@ -551,11 +556,8 @@ class DriftDownloadManager implements DownloadManager {
   /// Removes downloads. All the rows go first, in one transaction (the whole
   /// selection survives a crash as one decision), then each transfer is
   /// stopped and each file unlinked; start-up reconciliation finishes what a
-  /// crash interrupted. [canUnlink] is asked right before a file is unlinked.
-  Future<void> _removeRows(
-    List<DownloadRow> rows, {
-    bool Function(DownloadRow row)? canUnlink,
-  }) async {
+  /// crash interrupted.
+  Future<void> _removeRows(List<DownloadRow> rows) async {
     if (rows.isEmpty) return;
     await _db.transaction(() async {
       for (final row in rows) {
@@ -565,13 +567,12 @@ class DriftDownloadManager implements DownloadManager {
     for (final row in rows) {
       final id = _taskId(row);
       _percent.remove(id);
-      _wifiOnly.remove(id);
       if (_toDownload(row).isActive) {
         try {
           await _downloader.cancel(id);
         } catch (_) {}
       }
-      if (canUnlink?.call(row) ?? true) await _unlinkOf(row);
+      await _unlinkOf(row);
     }
   }
 

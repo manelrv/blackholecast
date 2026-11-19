@@ -656,13 +656,13 @@
   "@episodeDownloadQueued": {
     "description": "Download status: waiting for its turn."
   },
-  "episodeDownloadWaitingWifi": "Waiting for Wi-Fi",
-  "@episodeDownloadWaitingWifi": {
-    "description": "Download status: paused until Wi-Fi is available because mobile data is not allowed."
+  "episodeDownloadPaused": "Paused",
+  "@episodeDownloadPaused": {
+    "description": "Download status: paused by the system or the engine (not a statement about the network)."
   },
-  "episodeDownloadWaitingWifiCancel": "Waiting for Wi-Fi. Tap to cancel",
-  "@episodeDownloadWaitingWifiCancel": {
-    "description": "Tooltip of the waiting-for-Wi-Fi indicator, which cancels the download when tapped."
+  "episodeDownloadPausedCancel": "Paused. Tap to cancel",
+  "@episodeDownloadPausedCancel": {
+    "description": "Tooltip of the paused indicator, which cancels the download when tapped."
   },
   "episodeDownloadProgress": "Downloading, {percent}%",
   "@episodeDownloadProgress": {

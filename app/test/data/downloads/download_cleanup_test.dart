@@ -146,6 +146,113 @@ void main() {
     });
   });
 
+  group('a request from a pre-refresh screen keeps its episode playable', () {
+    late DriftPodcastRepository podcasts;
+    var feedBody = '';
+
+    String xml(List<String> guids) =>
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>'
+        '${[for (final g in guids) '<item><title>Ep $g</title><guid>$g</guid>'
+              '<enclosure url="https://cdn.example.com/$g.mp3" type="audio/mpeg"/></item>'].join()}'
+        '</channel></rss>';
+
+    setUp(() {
+      podcasts = DriftPodcastRepository(
+        db,
+        FeedFetcher(
+          client: MockClient(
+            (_) async => http.Response(
+              feedBody,
+              200,
+              headers: {'content-type': 'application/rss+xml'},
+            ),
+          ),
+          userAgent: 't',
+        ),
+        downloads: manager,
+      );
+    });
+
+    Future<List<String>> episodeGuids() async => [
+      for (final e
+          in (await podcasts.watchSubscriptions().first).single.episodes)
+        e.guid,
+    ];
+
+    test('the episode row is persisted with the request', () async {
+      feedBody = xml(['g1', 'g2']);
+      final snapshot = await podcasts.subscribe(_feed);
+      final screenEpisode = snapshot.episodes.firstWhere((e) => e.guid == 'g1');
+      // A refresh drops g1 while the screen still shows the old snapshot.
+      feedBody = xml(['g2']);
+      await podcasts.subscribe(_feed);
+      expect(await episodeGuids(), ['g2']);
+
+      await manager.enqueue(snapshot, screenEpisode);
+      final stored = await (db.select(
+        db.episodes,
+      )..where((e) => e.guid.equals('g1'))).getSingle();
+      expect(stored.title, 'Ep g1');
+      expect(stored.enclosureUrl, 'https://cdn.example.com/g1.mp3');
+      expect(await episodeGuids(), contains('g1'));
+      expect(await episodeGuids(), contains('g2'));
+
+      await downloader.complete(downloader.requests.single.taskId);
+      await manager.idle;
+      // The next refresh keeps it: the download has a playable row.
+      await podcasts.subscribe(_feed);
+      expect(await episodeGuids(), containsAll(['g1', 'g2']));
+      expect(
+        await manager.localPath(_feed, 'g1'),
+        isNotNull,
+        reason: 'the file plays',
+      );
+    });
+
+    test(
+      'a refresh between the request and the completion keeps it too',
+      () async {
+        feedBody = xml(['g1']);
+        final snapshot = await podcasts.subscribe(_feed);
+        feedBody = xml(['g2']);
+        await podcasts.subscribe(_feed);
+        await manager.enqueue(snapshot, snapshot.episodes.single);
+        feedBody = xml(['g3']);
+        await podcasts.subscribe(_feed);
+        await downloader.complete(downloader.requests.single.taskId);
+        await manager.idle;
+        feedBody = xml(['g3']);
+        await podcasts.subscribe(_feed);
+        expect(await episodeGuids(), containsAll(['g1', 'g3']));
+      },
+    );
+
+    test('an episode row that exists is left as it is', () async {
+      feedBody = xml(['g1']);
+      final snapshot = await podcasts.subscribe(_feed);
+      final before = await db.select(db.episodes).get();
+      await manager.enqueue(snapshot, snapshot.episodes.single);
+      expect(await db.select(db.episodes).get(), before);
+    });
+
+    test('the episode row and the download row are written together', () async {
+      feedBody = xml(['g1']);
+      final snapshot = await podcasts.subscribe(_feed);
+      feedBody = xml(['g2']);
+      await podcasts.subscribe(_feed);
+      await db.customStatement(
+        'CREATE TEMP TRIGGER fail_download BEFORE INSERT ON downloads '
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      await expectLater(
+        manager.enqueue(snapshot, snapshot.episodes.single),
+        throwsA(anything),
+      );
+      expect(await episodeGuids(), ['g2'], reason: 'nothing was left behind');
+      expect(downloader.requests, isEmpty);
+    });
+  });
+
   group('unsubscribing (S7)', () {
     late DriftPodcastRepository podcasts;
 

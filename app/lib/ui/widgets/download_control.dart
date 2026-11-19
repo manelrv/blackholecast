@@ -23,7 +23,7 @@ String? downloadStatusText(
   bool progress = false,
 }) => switch (download?.status) {
   DownloadStatus.queued => l10n.episodeDownloadQueued,
-  DownloadStatus.paused => l10n.episodeDownloadWaitingWifi,
+  DownloadStatus.paused => l10n.episodeDownloadPaused,
   DownloadStatus.failed => l10n.downloadFailedReason(
     downloadFailureText(l10n, download!.failure),
   ),
@@ -37,7 +37,7 @@ int _percent(EpisodeDownload download) =>
     ((download.progress ?? 0) * 100).floor();
 
 /// The button of an episode's download state (S8): download, a progress ring
-/// that cancels, a Wi-Fi indicator that cancels, a check, or retry.
+/// that cancels, a pause indicator that cancels, a check, or retry.
 class DownloadControl extends StatelessWidget {
   const DownloadControl({
     super.key,
@@ -94,8 +94,8 @@ class DownloadControl extends StatelessWidget {
       case DownloadStatus.paused:
         return IconButton(
           visualDensity: _density,
-          tooltip: l10n.episodeDownloadWaitingWifiCancel,
-          icon: const Icon(Icons.wifi_off),
+          tooltip: l10n.episodeDownloadPausedCancel,
+          icon: const Icon(Icons.pause_circle_outline),
           onPressed: onCancel,
         );
       case DownloadStatus.downloaded:

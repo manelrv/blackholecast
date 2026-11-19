@@ -52,7 +52,19 @@ class BackgroundDownloader implements Downloader {
     } catch (e) {
       debugPrint('Download queue limit not applied (${e.runtimeType}).');
     }
-    await _fd.start(autoCleanDatabase: true);
+    await _fd.start(
+      // Keep the records of unfinished tasks across restarts.
+      doTrackTasks: true,
+      // Never let the dependency declare a task complete because a file
+      // exists at its destination (background_downloader 9.6.6,
+      // `file_downloader.dart` start and `base_downloader.dart`
+      // trackTasks): a destination file of an unfinished download may be
+      // truncated, so completion is only ever what the engine reports.
+      markDownloadedComplete: false,
+      // Tasks present in the records but missing from the native queue.
+      doRescheduleKilledTasks: true,
+      autoCleanDatabase: true,
+    );
   }
 
   @override
@@ -137,7 +149,6 @@ DownloaderUpdate downloaderRecordFor(bgd.TaskRecord record) {
     progress: record.progress >= 0 ? record.progress : null,
     expectedBytes: record.expectedFileSize > 0 ? record.expectedFileSize : null,
     failure: base.failure,
-    requiresWifi: record.task.requiresWiFi,
   );
 }
 

@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
 
 import '../../domain/download_manager.dart';
@@ -122,7 +120,7 @@ class DriftPodcastRepository implements PodcastRepository {
       await _db.batch((batch) {
         batch.insertAll(_db.episodes, [
           for (var i = 0; i < podcast.episodes.length; i++)
-            _episodeToCompanion(key, i, podcast.episodes[i]),
+            episodeToCompanion(key, i, podcast.episodes[i]),
           for (var i = 0; i < kept.length; i++)
             kept[i]
                 .toCompanion(true)
@@ -164,38 +162,3 @@ class DriftPodcastRepository implements PodcastRepository {
     } catch (_) {}
   }
 }
-
-EpisodesCompanion _episodeToCompanion(String feedKey, int index, Episode e) =>
-    EpisodesCompanion.insert(
-      feedUrl: feedKey,
-      guid: e.guid,
-      feedIndex: index,
-      title: e.title,
-      description: Value(e.description),
-      link: Value(e.link?.toString()),
-      imageUrl: Value(e.imageUrl?.toString()),
-      enclosureUrl: e.enclosure.url.toString(),
-      enclosureLengthBytes: Value(e.enclosure.lengthBytes),
-      enclosureMimeType: Value(e.enclosure.mimeType),
-      publishedAt: Value(e.publishedAt?.toUtc()),
-      durationMs: Value(e.duration?.inMilliseconds),
-      season: Value(e.season),
-      seasonName: Value(e.seasonName),
-      number: Value(e.number),
-      numberDisplay: Value(e.numberDisplay),
-      type: e.type.name,
-      explicit: Value(e.explicit),
-      transcripts: Value(
-        jsonEncode([
-          for (final t in e.transcripts)
-            {
-              'url': t.url.toString(),
-              'mimeType': t.mimeType,
-              'language': t.language,
-              'rel': t.rel,
-            },
-        ]),
-      ),
-      chaptersUrl: Value(e.chapters?.url.toString()),
-      chaptersMimeType: Value(e.chapters?.mimeType),
-    );

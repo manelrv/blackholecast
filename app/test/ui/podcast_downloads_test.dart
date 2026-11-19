@@ -166,7 +166,7 @@ void main() {
     });
   });
 
-  group('waiting for Wi-Fi', () {
+  group('paused', () {
     testWidgets('shows the indicator and the text; tapping cancels', (
       tester,
     ) async {
@@ -174,14 +174,20 @@ void main() {
         tester,
         downloads: [download('E1', DownloadStatus.paused)],
       );
-      expect(inRow('E1', find.byIcon(Icons.wifi_off)), findsOneWidget);
-      expect(find.text(l10n.episodeDownloadWaitingWifi), findsOneWidget);
+      expect(
+        inRow('E1', find.byIcon(Icons.pause_circle_outline)),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.episodeDownloadPaused), findsOneWidget);
       await tester.tap(
-        inRow('E1', find.byTooltip(l10n.episodeDownloadWaitingWifiCancel)),
+        inRow('E1', find.byTooltip(l10n.episodeDownloadPausedCancel)),
       );
       await settle(tester);
       expect(manager.cancelCalls.single.$2, 'E1');
-      expect(inRow('E1', find.byIcon(Icons.wifi_off)), findsNothing);
+      expect(
+        inRow('E1', find.byIcon(Icons.pause_circle_outline)),
+        findsNothing,
+      );
     });
   });
 

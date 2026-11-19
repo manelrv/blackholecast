@@ -49,7 +49,6 @@ class FakeDownloader implements Downloader {
     known[request.taskId] = DownloaderUpdate(
       request.taskId,
       DownloaderStatus.enqueued,
-      requiresWifi: request.requiresWifi,
     );
     return true;
   }

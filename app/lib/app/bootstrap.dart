@@ -92,9 +92,10 @@ Future<void> _setUpSession(EpisodePlayer player) async {
 ///
 /// Also builds the download manager over [downloader] (the real
 /// `background_downloader` by default), shares it with the player (downloaded
-/// episodes play from their file) and the state repository (a played episode's
-/// download is deleted), and starts it in the background: a failure to start
-/// the transfer engine is only logged, the app runs without downloads.
+/// episodes play from their file) and starts it in the background: a failure
+/// to start the transfer engine is only logged, the app runs without
+/// downloads. Played episodes keep their downloads (auto-delete is planned
+/// with S12).
 ///
 /// The parameters replace the platform pieces in tests.
 Future<List<Override>> bootstrapAudio({

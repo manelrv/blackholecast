@@ -307,6 +307,7 @@ void main() {
       await manager.enqueue(_podcast(_feedA, [e]), e);
       downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.notFound);
       await manager.idle;
+      await db.delete(db.episodes).go(); // no longer stored
       await manager.retry(_feedA, 'g1');
       final d = await row(_feedA, 'g1');
       expect(d!.status, DownloadStatus.failed);
@@ -469,15 +470,16 @@ void main() {
     });
 
     test(
-      'a task the engine holds back on Wi-Fi only shows as paused',
+      'an enqueue report alone does not say the network blocked it',
       () async {
         final e = _episode('g1');
         await manager.start();
         await manager.enqueue(_podcast(_feedA, [e]), e);
+        expect(downloader.requests.single.requiresWifi, isTrue);
         downloader.enqueued(taskOf(_feedA, 'g1'));
-        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.paused);
+        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
 
-        // It starts by itself when Wi-Fi is back.
+        // It starts when the engine says so.
         downloader.running(
           taskOf(_feedA, 'g1'),
           progress: 0.1,
@@ -486,6 +488,18 @@ void main() {
         expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloading);
       },
     );
+
+    test('only an explicit pause from the engine shows as paused', () async {
+      final e = _episode('g1');
+      await manager.start();
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      downloader.emit(
+        DownloaderUpdate(taskOf(_feedA, 'g1'), DownloaderStatus.paused),
+      );
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.paused);
+      downloader.enqueued(taskOf(_feedA, 'g1'));
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
+    });
 
     test('a task waiting for a free slot stays queued', () async {
       final episodes = [for (var i = 0; i < 4; i++) _episode('g$i')];
@@ -547,30 +561,14 @@ void main() {
       expect(taskOf(_feedA, 'g1'), idA, reason: 'same attempt');
     });
 
-    test(
-      'a transfer enqueued for Wi-Fi still shows as waiting after a toggle',
-      () async {
-        await manager.start();
-        final e = _episode('g1');
-        await manager.enqueue(_podcast(_feedA, [e]), e);
-        await setMobile(true);
-        downloader.enqueued(taskOf(_feedA, 'g1'));
-        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.paused);
-      },
-    );
-
-    test(
-      'a transfer enqueued for mobile data is not shown as waiting',
-      () async {
-        await settings.setAllowMobileData(true);
-        await manager.start();
-        final e = _episode('g1');
-        await manager.enqueue(_podcast(_feedA, [e]), e);
-        await setMobile(false);
-        downloader.enqueued(taskOf(_feedA, 'g1'));
-        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
-      },
-    );
+    test('an enqueue report is queued whatever the switch says', () async {
+      await manager.start();
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      await setMobile(true);
+      downloader.enqueued(taskOf(_feedA, 'g1'));
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
+    });
 
     test('other setting changes restart nothing', () async {
       final e = _episode('g1');
@@ -753,6 +751,7 @@ void main() {
       () async {
         final e = _episode('g1');
         await manager.enqueue(_podcast(_feedA, [e]), e);
+        await db.delete(db.episodes).go(); // no longer stored
         downloader.known.clear();
         await manager.start();
         expect(await row(_feedA, 'g1'), isNull);
@@ -1075,6 +1074,48 @@ void main() {
       },
     );
 
+    test(
+      'start-up removes only tombstoned feeds and feeds with no podcast row',
+      () async {
+        await manager.start();
+        final feedC = Uri.parse('https://c.example.com/feed');
+        final feedD = Uri.parse('https://d.example.com/feed');
+        await storePodcast(feedC, removed: true); // unsubscribed
+        // feedD has no podcast row; _feedA and _feedB are subscribed.
+        final eps = {
+          _feedA: _episode('a'),
+          _feedB: _episode('b'),
+          feedC: _episode('c'),
+          feedD: _episode('d'),
+        };
+        for (final entry in eps.entries) {
+          await manager.enqueue(
+            _podcast(entry.key, [entry.value]),
+            entry.value,
+          );
+          await downloader.complete(taskOf(entry.key, entry.value.guid));
+        }
+        await manager.idle;
+        final pending = _episode('p');
+        await manager.enqueue(_podcast(_feedA, [pending]), pending);
+
+        final fresh = build();
+        addTearDown(fresh.dispose);
+        await fresh.start();
+        expect(
+          (await fresh.get(_feedA, 'a'))!.status,
+          DownloadStatus.downloaded,
+        );
+        expect(
+          (await fresh.get(_feedB, 'b'))!.status,
+          DownloadStatus.downloaded,
+        );
+        expect(await fresh.get(feedC, 'c'), isNull);
+        expect(await fresh.get(feedD, 'd'), isNull);
+        expect(await fresh.get(_feedA, 'p'), isNotNull);
+      },
+    );
+
     test('a resubscribed podcast keeps its downloads', () async {
       await manager.start();
       final e = _episode('g1');
@@ -1210,6 +1251,7 @@ void main() {
       () async {
         final e = _episode('g1');
         await manager.enqueue(_podcast(_feedA, [e]), e);
+        await db.delete(db.episodes).go(); // no longer stored
         final file = File('${dir.path}/${nameOf(_feedA, e)}')
           ..writeAsBytesSync([1, 2, 3]);
         downloader.known.clear();

@@ -38,8 +38,11 @@ abstract interface class DownloadManager implements LocalEpisodeFiles {
   Future<EpisodeDownload?> get(Uri feedUrl, String guid);
 
   /// Requests the download of [episode]. Does nothing when it is already
-  /// queued, downloading, waiting or downloaded; a failed one starts again.
-  /// With "Download using mobile data" off it waits for Wi-Fi (S5).
+  /// queued, downloading, paused or downloaded; a failed one starts again.
+  /// With "Download using mobile data" off the transfer only runs on Wi-Fi
+  /// (S5); the policy is fixed for this attempt. The episode's stored row is
+  /// written with the request when it is missing (a refresh may have dropped
+  /// it since the caller's snapshot), so a downloaded episode always plays.
   Future<void> enqueue(Podcast podcast, Episode episode);
 
   /// Stops a pending transfer and forgets it (back to "not downloaded"),

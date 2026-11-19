@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
+
 import '../../domain/podcast.dart';
 import 'app_database.dart';
 
@@ -61,3 +63,39 @@ Episode episodeFromRow(EpisodeRow r) {
           ),
   );
 }
+
+/// The row to store [e] as episode number [index] of the feed [feedKey].
+EpisodesCompanion episodeToCompanion(String feedKey, int index, Episode e) =>
+    EpisodesCompanion.insert(
+      feedUrl: feedKey,
+      guid: e.guid,
+      feedIndex: index,
+      title: e.title,
+      description: Value(e.description),
+      link: Value(e.link?.toString()),
+      imageUrl: Value(e.imageUrl?.toString()),
+      enclosureUrl: e.enclosure.url.toString(),
+      enclosureLengthBytes: Value(e.enclosure.lengthBytes),
+      enclosureMimeType: Value(e.enclosure.mimeType),
+      publishedAt: Value(e.publishedAt?.toUtc()),
+      durationMs: Value(e.duration?.inMilliseconds),
+      season: Value(e.season),
+      seasonName: Value(e.seasonName),
+      number: Value(e.number),
+      numberDisplay: Value(e.numberDisplay),
+      type: e.type.name,
+      explicit: Value(e.explicit),
+      transcripts: Value(
+        jsonEncode([
+          for (final t in e.transcripts)
+            {
+              'url': t.url.toString(),
+              'mimeType': t.mimeType,
+              'language': t.language,
+              'rel': t.rel,
+            },
+        ]),
+      ),
+      chaptersUrl: Value(e.chapters?.url.toString()),
+      chaptersMimeType: Value(e.chapters?.mimeType),
+    );

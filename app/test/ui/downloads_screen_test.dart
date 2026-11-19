@@ -174,7 +174,7 @@ void main() {
       );
       expect(find.text('12.5 MB'), findsOneWidget);
       expect(find.text(l10n.episodeDownloadProgress(40)), findsOneWidget);
-      expect(find.text(l10n.episodeDownloadWaitingWifi), findsOneWidget);
+      expect(find.text(l10n.episodeDownloadPaused), findsOneWidget);
       expect(find.text(l10n.episodeDownloadQueued), findsOneWidget);
       expect(
         find.text(l10n.downloadFailedReason(l10n.downloadFailureServer)),
@@ -438,7 +438,7 @@ void main() {
           ],
         );
         expect(find.widgetWithText(AppBar, loc.downloadsTitle), findsOneWidget);
-        expect(find.text(loc.episodeDownloadWaitingWifi), findsOneWidget);
+        expect(find.text(loc.episodeDownloadPaused), findsOneWidget);
         await tester.tap(find.byTooltip(loc.downloadsDeleteAll));
         await settle(tester);
         expect(find.text(loc.downloadsDeleteAllTitle), findsOneWidget);

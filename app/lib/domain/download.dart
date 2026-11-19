@@ -13,8 +13,11 @@ enum DownloadStatus {
   /// Receiving the file; see [EpisodeDownload.progress].
   downloading,
 
-  /// Waiting for Wi-Fi: mobile data is not allowed (S5). Starts by itself
-  /// when Wi-Fi is back, or at once if the user allows mobile data.
+  /// Paused by the system or the engine (the engine does not say why). With
+  /// mobile data not allowed (S5) a transfer waits for Wi-Fi, but that shows
+  /// as [queued]: the engine does not report it. The "Download using mobile
+  /// data" switch only applies to downloads requested afterwards; an attempt
+  /// keeps the policy it was enqueued with.
   paused,
 
   /// The file is on the device and plays offline.
@@ -83,7 +86,7 @@ class EpisodeDownload {
     return (bytes / total).clamp(0.0, 1.0);
   }
 
-  /// Queued, downloading or waiting for Wi-Fi: a transfer is pending.
+  /// Queued, downloading or paused: a transfer is pending.
   bool get isActive =>
       status == DownloadStatus.queued ||
       status == DownloadStatus.downloading ||
