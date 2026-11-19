@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:blackholecast/app/app_info.dart';
+import 'package:blackholecast/data/downloads/auto_delete_episode_state_repository.dart';
+import 'package:blackholecast/data/downloads/drift_download_manager.dart';
+import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
@@ -8,7 +13,6 @@ import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/data/database/drift_queue_repository.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:blackholecast/data/database/app_database.dart';
-import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
 import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
 import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:drift/native.dart';
@@ -17,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import '../support/fake_downloader.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
@@ -24,6 +29,7 @@ import '../support/fake_queue_repository.dart';
 
 void main() {
   searchProviderTests();
+  downloadProviderTests();
   test(
     'repository fetches with the app User-Agent and feeds the stream',
     () async {
@@ -70,7 +76,7 @@ void main() {
     );
     expect(
       container.read(episodeStateRepositoryProvider),
-      isA<DriftEpisodeStateRepository>(),
+      isA<AutoDeleteEpisodeStateRepository>(),
     );
     expect(
       container.read(queueRepositoryProvider),
@@ -437,6 +443,114 @@ void main() {
       expect(player.playCalls.single.$2.guid, 'other');
       expect(queue.current.map((e) => e.episode.guid), ['q1']);
     });
+  });
+}
+
+void downloadProviderTests() {
+  late AppDatabase db;
+  late Directory dir;
+  late FakeDownloader downloader;
+  late ProviderContainer container;
+  final feed = Uri.parse('https://a.example.com/f');
+  final episode = Episode(
+    guid: 'g1',
+    title: 'E',
+    enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/g1.mp3')),
+  );
+  final podcast = Podcast(feedUrl: feed, title: 'P', episodes: [episode]);
+
+  setUp(() async {
+    db = AppDatabase(NativeDatabase.memory());
+    dir = await Directory.systemTemp.createTemp('providers_dl');
+    downloader = FakeDownloader(dir.path);
+    final client = MockClient(
+      (request) async => http.Response(
+        '<rss version="2.0"><channel><title>P</title><item><title>E</title>'
+        '<guid>g1</guid><enclosure url="https://cdn.example.com/g1.mp3" '
+        'type="audio/mpeg"/></item></channel></rss>',
+        200,
+      ),
+    );
+    container = ProviderContainer(
+      overrides: [
+        httpClientProvider.overrideWithValue(client),
+        databaseProvider.overrideWithValue(db),
+        downloaderProvider.overrideWithValue(downloader),
+      ],
+    );
+  });
+  tearDown(() async {
+    container.dispose();
+    await db.close();
+    await dir.delete(recursive: true);
+  });
+
+  Future<void> download() async {
+    final manager = container.read(downloadManagerProvider);
+    await manager.start();
+    await manager.enqueue(podcast, episode);
+    await downloader.complete(downloader.requests.single.taskId);
+    await (manager as DriftDownloadManager).idle;
+  }
+
+  test('the manager is built on the database and the downloader', () async {
+    final manager = container.read(downloadManagerProvider);
+    expect(manager, isA<DriftDownloadManager>());
+    expect(container.read(downloadManagerProvider), same(manager));
+    await download();
+    expect(await db.select(db.downloads).get(), hasLength(1));
+  });
+
+  test('the downloads providers follow the manager', () async {
+    final all = container.listen(downloadsProvider, (_, _) {});
+    final byPodcast = container.listen(
+      podcastDownloadsProvider(feed),
+      (_, _) {},
+    );
+    final bytes = container.listen(downloadedBytesProvider, (_, _) {});
+    await download();
+    await pumpEventQueue();
+    expect(all.read().value!.single.status, DownloadStatus.downloaded);
+    expect(byPodcast.read().value!['g1']!.status, DownloadStatus.downloaded);
+    expect(bytes.read().value, 100);
+  });
+
+  test('settings carry the download options', () async {
+    final repository = container.read(playbackSettingsRepositoryProvider);
+    await repository.setAllowMobileData(true);
+    await repository.setDeleteAfterPlayed(false);
+    final s = container.listen(playbackSettingsProvider, (_, _) {});
+    await pumpEventQueue();
+    expect(s.read().value!.allowMobileData, isTrue);
+    expect(s.read().value!.deleteAfterPlayed, isFalse);
+  });
+
+  test('marking an episode played deletes its download', () async {
+    await download();
+    await container.read(episodeStateRepositoryProvider).markPlayed(feed, 'g1');
+    expect(
+      await container.read(downloadManagerProvider).get(feed, 'g1'),
+      isNull,
+    );
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('unsubscribing deletes the podcast downloads', () async {
+    await container.read(podcastRepositoryProvider).subscribe(feed);
+    await download();
+    await container.read(podcastRepositoryProvider).unsubscribe(feed);
+    expect(
+      await container.read(downloadManagerProvider).get(feed, 'g1'),
+      isNull,
+    );
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('disposing the container disposes the downloader', () async {
+    container.read(downloadManagerProvider);
+    container.dispose();
+    await pumpEventQueue();
+    expect(downloader.disposed, isTrue);
   });
 }
 

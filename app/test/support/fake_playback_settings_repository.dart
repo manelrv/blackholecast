@@ -16,6 +16,8 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
   final skipForwardCalls = <int>[];
   final autoplayCalls = <bool>[];
   final headsetButtonsCalls = <HeadsetButtonsMode>[];
+  final allowMobileDataCalls = <bool>[];
+  final deleteAfterPlayedCalls = <bool>[];
 
   PlaybackSettings get current => _settings;
 
@@ -71,5 +73,17 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
   Future<void> setHeadsetButtons(HeadsetButtonsMode mode) async {
     headsetButtonsCalls.add(mode);
     _set(_settings.copyWith(headsetButtons: mode));
+  }
+
+  @override
+  Future<void> setAllowMobileData(bool allow) async {
+    allowMobileDataCalls.add(allow);
+    _set(_settings.copyWith(allowMobileData: allow));
+  }
+
+  @override
+  Future<void> setDeleteAfterPlayed(bool delete) async {
+    deleteAfterPlayedCalls.add(delete);
+    _set(_settings.copyWith(deleteAfterPlayed: delete));
   }
 }

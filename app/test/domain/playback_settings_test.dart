@@ -65,4 +65,18 @@ void main() {
       ),
     );
   });
+
+  test('download settings default to Wi-Fi only and delete after played', () {
+    const s = PlaybackSettings();
+    expect(s.allowMobileData, isFalse);
+    expect(s.deleteAfterPlayed, isTrue);
+    final changed = s.copyWith(allowMobileData: true, deleteAfterPlayed: false);
+    expect(changed.allowMobileData, isTrue);
+    expect(changed.deleteAfterPlayed, isFalse);
+    expect(changed, isNot(s));
+    expect(
+      changed,
+      const PlaybackSettings(allowMobileData: true, deleteAfterPlayed: false),
+    );
+  });
 }

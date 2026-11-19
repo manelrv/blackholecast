@@ -1,0 +1,95 @@
+import 'package:background_downloader/background_downloader.dart';
+import 'package:blackholecast/data/downloads/background_downloader.dart';
+import 'package:blackholecast/domain/download.dart';
+import 'package:blackholecast/domain/downloader.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// The mapping from `background_downloader` reports to the domain; nothing
+/// here touches a platform channel.
+void main() {
+  final task = DownloadTask(taskId: 't1', url: 'https://x.example.com/a.mp3');
+
+  group('status updates', () {
+    DownloaderUpdate? map(TaskStatus s, [TaskException? e]) =>
+        downloaderUpdateFor(TaskStatusUpdate(task, s, e));
+
+    test('plain statuses', () {
+      expect(map(TaskStatus.enqueued)!.status, DownloaderStatus.enqueued);
+      expect(map(TaskStatus.running)!.status, DownloaderStatus.running);
+      expect(map(TaskStatus.paused)!.status, DownloaderStatus.paused);
+      expect(map(TaskStatus.complete)!.status, DownloaderStatus.complete);
+      expect(map(TaskStatus.canceled)!.status, DownloaderStatus.canceled);
+      expect(map(TaskStatus.enqueued)!.taskId, 't1');
+    });
+
+    test('waiting to retry counts as running', () {
+      expect(map(TaskStatus.waitingToRetry)!.status, DownloaderStatus.running);
+    });
+
+    test('not found fails with notFound', () {
+      final u = map(TaskStatus.notFound)!;
+      expect(u.status, DownloaderStatus.failed);
+      expect(u.failure, DownloadFailure.notFound);
+    });
+
+    test('failures keep a reason', () {
+      DownloadFailure? of(TaskException e) =>
+          map(TaskStatus.failed, e)!.failure;
+      expect(of(TaskConnectionException('x')), DownloadFailure.network);
+      expect(of(TaskFileSystemException('x')), DownloadFailure.storage);
+      expect(of(TaskHttpException('x', 500)), DownloadFailure.server);
+      expect(of(TaskHttpException('x', 404)), DownloadFailure.notFound);
+      expect(of(TaskUrlException('x')), DownloadFailure.unknown);
+      expect(map(TaskStatus.failed)!.failure, DownloadFailure.unknown);
+    });
+  });
+
+  group('progress updates', () {
+    test('progress and expected size', () {
+      final u = downloaderUpdateFor(TaskProgressUpdate(task, 0.5, 2000))!;
+      expect(u.status, DownloaderStatus.running);
+      expect(u.progress, 0.5);
+      expect(u.expectedBytes, 2000);
+    });
+
+    test('unknown size is null', () {
+      expect(
+        downloaderUpdateFor(TaskProgressUpdate(task, 0.2))!.expectedBytes,
+        isNull,
+      );
+    });
+
+    test('negative markers are not progress', () {
+      for (final p in [
+        progressFailed,
+        progressCanceled,
+        progressWaitingToRetry,
+        progressPaused,
+      ]) {
+        expect(downloaderUpdateFor(TaskProgressUpdate(task, p)), isNull);
+      }
+    });
+  });
+
+  test('records map like updates', () {
+    final r = downloaderRecordFor(
+      TaskRecord(task, TaskStatus.running, 0.4, 500),
+    );
+    expect(r.taskId, 't1');
+    expect(r.status, DownloaderStatus.running);
+    expect(r.progress, 0.4);
+    expect(r.expectedBytes, 500);
+    final failed = downloaderRecordFor(
+      TaskRecord(
+        task,
+        TaskStatus.failed,
+        progressFailed,
+        -1,
+        TaskConnectionException('x'),
+      ),
+    );
+    expect(failed.status, DownloaderStatus.failed);
+    expect(failed.failure, DownloadFailure.network);
+    expect(failed.progress, isNull);
+  });
+}

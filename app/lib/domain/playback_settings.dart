@@ -1,5 +1,5 @@
-/// The user's playback preferences: default speed, skip intervals and the
-/// Up Next queue behavior.
+/// The user's playback preferences: default speed, skip intervals, the
+/// Up Next queue behavior and the download options.
 ///
 /// Pure Dart: the drift implementation lives in `data/database/`.
 library;
@@ -34,6 +34,12 @@ enum HeadsetButtonsMode {
 const defaultAutoplayQueue = true;
 const defaultHeadsetButtons = HeadsetButtonsMode.skip;
 
+/// Downloads use Wi-Fi only unless the user allows mobile data (S5).
+const defaultAllowMobileData = false;
+
+/// A download is deleted once its episode is marked played (S7).
+const defaultDeleteAfterPlayed = true;
+
 /// [speed] kept within [minSpeed]..[maxSpeed] and rounded to a 0.1 step.
 /// Not a number gives [defaultSpeed].
 double normalizeSpeed(double speed) {
@@ -51,6 +57,8 @@ class PlaybackSettings {
     this.skipForward = defaultSkipForward,
     this.autoplayQueue = defaultAutoplayQueue,
     this.headsetButtons = defaultHeadsetButtons,
+    this.allowMobileData = defaultAllowMobileData,
+    this.deleteAfterPlayed = defaultDeleteAfterPlayed,
   });
 
   /// Speed applied to every episode, `0.5..3.0` in 0.1 steps.
@@ -68,6 +76,12 @@ class PlaybackSettings {
   /// What the headset next/previous buttons do.
   final HeadsetButtonsMode headsetButtons;
 
+  /// Whether downloads may use mobile data; otherwise they wait for Wi-Fi.
+  final bool allowMobileData;
+
+  /// Whether an episode's download is deleted when it is marked played.
+  final bool deleteAfterPlayed;
+
   Duration get skipBackDuration => Duration(seconds: skipBack);
   Duration get skipForwardDuration => Duration(seconds: skipForward);
 
@@ -77,12 +91,16 @@ class PlaybackSettings {
     int? skipForward,
     bool? autoplayQueue,
     HeadsetButtonsMode? headsetButtons,
+    bool? allowMobileData,
+    bool? deleteAfterPlayed,
   }) => PlaybackSettings(
     speed: speed ?? this.speed,
     skipBack: skipBack ?? this.skipBack,
     skipForward: skipForward ?? this.skipForward,
     autoplayQueue: autoplayQueue ?? this.autoplayQueue,
     headsetButtons: headsetButtons ?? this.headsetButtons,
+    allowMobileData: allowMobileData ?? this.allowMobileData,
+    deleteAfterPlayed: deleteAfterPlayed ?? this.deleteAfterPlayed,
   );
 
   @override
@@ -92,17 +110,28 @@ class PlaybackSettings {
       other.skipBack == skipBack &&
       other.skipForward == skipForward &&
       other.autoplayQueue == autoplayQueue &&
-      other.headsetButtons == headsetButtons;
+      other.headsetButtons == headsetButtons &&
+      other.allowMobileData == allowMobileData &&
+      other.deleteAfterPlayed == deleteAfterPlayed;
 
   @override
-  int get hashCode =>
-      Object.hash(speed, skipBack, skipForward, autoplayQueue, headsetButtons);
+  int get hashCode => Object.hash(
+    speed,
+    skipBack,
+    skipForward,
+    autoplayQueue,
+    headsetButtons,
+    allowMobileData,
+    deleteAfterPlayed,
+  );
 
   @override
   String toString() =>
       'PlaybackSettings(speed: $speed, skipBack: $skipBack, '
       'skipForward: $skipForward, autoplayQueue: $autoplayQueue, '
-      'headsetButtons: ${headsetButtons.name})';
+      'headsetButtons: ${headsetButtons.name}, '
+      'allowMobileData: $allowMobileData, '
+      'deleteAfterPlayed: $deleteAfterPlayed)';
 }
 
 abstract interface class PlaybackSettingsRepository {
@@ -124,4 +153,10 @@ abstract interface class PlaybackSettingsRepository {
 
   /// Stores what the headset next/previous buttons do.
   Future<void> setHeadsetButtons(HeadsetButtonsMode mode);
+
+  /// Stores whether downloads may use mobile data (S5).
+  Future<void> setAllowMobileData(bool allow);
+
+  /// Stores whether a played episode's download is deleted (S7).
+  Future<void> setDeleteAfterPlayed(bool delete);
 }
