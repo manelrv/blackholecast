@@ -103,7 +103,12 @@ void main() {
         find.widgetWithText(TextField, l10n.searchOrPasteUrl),
       );
       expect(field.autofocus, isTrue);
-      expect(field.keyboardType, TextInputType.url);
+      // Mostly used to type podcast names: a text keyboard with a Search key
+      // (URLs can still be pasted or typed).
+      expect(field.keyboardType, TextInputType.text);
+      expect(field.textInputAction, TextInputAction.search);
+      expect(field.textCapitalization, TextCapitalization.none);
+      expect(field.autocorrect, isFalse);
       expect(find.text(l10n.searchHint), findsOneWidget);
       expect(find.text(l10n.privateFeedLabel), findsNothing);
       expect(

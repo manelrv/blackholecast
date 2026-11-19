@@ -280,10 +280,13 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
           TextField(
             controller: _url,
             autofocus: true,
-            keyboardType: TextInputType.url,
+            // Mostly podcast names: text keyboard with a Search key. No
+            // autocorrect or capitalization, so pasted URLs stay intact.
+            keyboardType: TextInputType.text,
             autocorrect: false,
+            textCapitalization: TextCapitalization.none,
             enabled: !_working,
-            textInputAction: TextInputAction.done,
+            textInputAction: TextInputAction.search,
             onChanged: _onChanged,
             onSubmitted: _onSubmitted,
             decoration: InputDecoration(
