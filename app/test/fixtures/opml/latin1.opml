@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<opml version="1.0">
+  <body>
+    <outline type="rss" text="Café über Señor" xmlUrl="https://latin.example.com/feed"/>
+  </body>
+</opml>

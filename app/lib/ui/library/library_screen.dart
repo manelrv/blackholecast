@@ -5,6 +5,7 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../add_podcast/add_podcast_screen.dart';
+import '../opml/opml_flows.dart';
 import '../player/mini_player.dart';
 import '../podcast/podcast_screen.dart';
 import '../settings/settings_screen.dart';
@@ -65,6 +66,11 @@ class LibraryScreen extends ConsumerWidget {
                     Text(
                       l10n.homeEmptyLibraryHint,
                       textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      onPressed: () => startOpmlImport(context, ref),
+                      child: Text(l10n.opmlImportAction),
                     ),
                   ],
                 ),

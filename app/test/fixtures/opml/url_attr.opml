@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<opml version="1.0">
+  <body>
+    <outline type="link" text="Linked Show" url="https://linked.example.com/feed.xml"/>
+    <outline text="No type at all" xmlUrl="https://notype.example.com/feed.xml"/>
+    <outline type="rss" text="xmlUrl beats url" xmlUrl="https://primary.example.com/feed" url="https://secondary.example.com/feed"/>
+    <outline type="link" text="Website only" htmlUrl="https://website.example.com/"/>
+    <outline type="rss" text="Whitespace url" xmlUrl="
+        https://spaced.example.com/feed
+    "/>
+  </body>
+</opml>

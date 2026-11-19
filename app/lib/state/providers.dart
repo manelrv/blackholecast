@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../app/app_info.dart';
 import '../data/feed/feed_fetcher.dart';
+import '../data/opml/platform_opml_files.dart';
 import '../data/search/fallback_search_repository.dart';
 import '../data/search/itunes_search_repository.dart';
 import '../data/search/server_search_repository.dart';
@@ -19,6 +20,7 @@ import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
+import '../domain/opml_files.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart';
@@ -81,6 +83,16 @@ final queueRepositoryProvider = Provider<QueueRepository>(
 /// The queued episodes in play order, with their podcast and episode data.
 final queueProvider = StreamProvider<List<QueueEntry>>(
   (ref) => ref.watch(queueRepositoryProvider).watch(),
+);
+
+/// File chooser for OPML import (S4). Tests override it with a fake.
+final opmlFilePickerProvider = Provider<OpmlFilePicker>(
+  (ref) => const SystemOpmlFilePicker(),
+);
+
+/// System share sheet for OPML export (S5). Tests override it with a fake.
+final fileSharerProvider = Provider<FileSharer>(
+  (ref) => const SharePlusFileSharer(),
 );
 
 final subscriptionsProvider = StreamProvider<List<Podcast>>(

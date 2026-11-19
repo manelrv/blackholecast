@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<opml version="2.0">
+  <body>
+    <outline type="rss" text="First copy" xmlUrl="https://Dup.Example.com:443/feed#frag"/>
+    <outline text="Group">
+      <outline type="rss" text="Second copy" xmlUrl="https://dup.example.com/feed"/>
+    </outline>
+    <outline type="rss" text="Different query" xmlUrl="https://dup.example.com/feed?token=abc"/>
+    <outline type="rss" text="Different query again" xmlUrl="https://dup.example.com/feed?token=abc"/>
+  </body>
+</opml>

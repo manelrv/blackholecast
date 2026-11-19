@@ -35,6 +35,7 @@ Flutter is the only mature option that ships iOS, Android, macOS, Windows and Li
 | Local database | `drift` (SQLite, typed queries, migrations) |
 | RSS / XML parsing | `xml` (adopted: MIT, all platforms) + our own parser in `app/lib/data/feed` |
 | HTTP | `http` (adopted) |
+| OPML file picking and sharing | `file_picker` (MIT) and `share_plus` (BSD-3), behind small interfaces in `domain/opml_files.dart` |
 | State management | `flutter_riverpod` (adopted, no code generation) |
 | CarPlay (v1.1) | `flutter_carplay` |
 | i18n | Flutter `intl` / ARB files |
@@ -52,6 +53,16 @@ Package choices are proposals; validate each one (maintenance, platform coverage
 When fetching feeds, send a specific `User-Agent` (e.g. `BlackholeCast/<version>`): some hosts reject generic or library-default agents.
 
 Many feed hosts ignore conditional requests (e.g. they answer `Cache-Control: no-store` and always return 200), so background refresh (S13) must not rely on 304 alone: compare a hash of the body or the episode GUIDs before writing to the database.
+
+### OPML import and export (S3)
+
+Subscriptions only; episode states travel through the gpodder layer later (D6).
+
+- **Parser** (`app/lib/data/opml/opml_parser.dart`, pure Dart, `xml` package): `parseOpml(bytes)` returns `OpmlFeed`s (`domain/opml_feed.dart`) or throws `OpmlParseException` (`tooLarge`, `notOpml`). Reads OPML 1.0/2.0 with outlines nested to any depth; the feed URL is `xmlUrl`, else `url` (attribute names match case-insensitively); the title is `title`, else `text`, else the host; `type` is ignored when a feed URL exists. Only `http(s)` URLs with a host are kept, as written (tokens and userinfo are not touched); duplicates are dropped by `normalizeFeedUrl`, first wins. Tolerates UTF-8/UTF-16 byte order marks, an ISO-8859-1 / Windows-1252 declaration, blank space before the XML declaration, HTML-only entities (`&nbsp;`, `&eacute;`...), bare `&` and double-escaped titles. Entities declared in a DTD are never expanded. Limit: 5 MiB (`opmlMaxBytes`), checked before reading when the picker reports the size.
+- **Exporter** (`app/lib/data/opml/opml_exporter.dart`, pure Dart): `buildOpml` writes OPML 2.0 with head title "BlackholeCast subscriptions" and an RFC 822 `dateCreated` in GMT, and one `type="rss"` outline per active subscription (`text`, `title`, `xmlUrl`, `htmlUrl` when known), sorted by title. Tombstoned subscriptions are not part of `watchSubscriptions`, so they are not exported. The file is shared as `blackholecast-subscriptions-YYYY-MM-DD.opml` through the system share sheet.
+- **Privacy:** exported `xmlUrl`s are the stored feed URLs, so private feeds keep their tokens. The settings entry says so; users should share the file only with people and apps they trust.
+- **Import controller** (`app/lib/state/opml_import_controller.dart`): preview selection (already subscribed podcasts are marked and cannot be selected), then up to 4 concurrent `PodcastRepository.subscribe` calls, progress "x of N", cancel (stops starting new subscribes; those in flight finish), a summary (added, already subscribed, failed with the `FeedFetchErrorKind` reason, not imported after a cancel) and retry of the failed ones. Each podcast is stored as soon as its subscribe completes, so leaving the screen or cancelling keeps what was imported. A failure that is not a `FeedFetchException` is reported as `network`.
+- **Platform access:** `OpmlFilePicker` and `FileSharer` (`domain/opml_files.dart`) are implemented in `data/opml/platform_opml_files.dart` and provided by `opmlFilePickerProvider` / `fileSharerProvider`; tests override them with fakes. The picker accepts any file type because apps export OPML as `.opml`, `.xml` or `.txt`.
 
 ### Local database
 
@@ -158,7 +169,7 @@ Client layers (`app/lib/`), dependencies pointing inwards (`ui → state → dom
 | `ui/` | Screens and widgets, by feature |
 | `state/` | Controllers / providers between UI and domain |
 | `domain/` | Entities, repository interfaces, pure logic |
-| `data/feed`, `data/player`, `data/downloads`, `data/database`, `data/sync` | The client modules in the overview diagram |
+| `data/feed`, `data/opml`, `data/player`, `data/downloads`, `data/database`, `data/sync` | The client modules in the overview diagram |
 | `l10n/` | ARB files (en, es, ca) and generated localizations |
 
 Subscriptions go through the `PodcastRepository` interface in `domain/` (`watchSubscriptions`, `subscribe`, `unsubscribe`; keyed by the normalized feed URL). `data/database/` implements it on the local database (see Local database below). Riverpod providers in `state/` wire the database, the repositories, the feed fetcher and the HTTP client; widget tests override them with fakes.
