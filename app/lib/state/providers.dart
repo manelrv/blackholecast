@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../app/app_info.dart';
+import '../data/credentials/secure_credential_store.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/opml/platform_opml_files.dart';
 import '../data/search/fallback_search_repository.dart';
@@ -21,11 +22,13 @@ import '../data/network/connectivity_network_status.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../domain/credential_store.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
+import '../domain/feed_refresh.dart';
 import '../domain/network_status.dart';
 import '../domain/opml_files.dart';
 import '../domain/playback_settings.dart';
@@ -35,6 +38,7 @@ import '../domain/queue_advancer.dart';
 import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
 import '../domain/sleep_timer.dart';
+import 'feed_refresh_controller.dart';
 
 final httpClientProvider = Provider<http.Client>((ref) {
   final client = http.Client();
@@ -71,12 +75,30 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   return database;
 });
 
+/// Usernames and passwords of private feeds, in the platform keychain.
+/// Tests override it with an in-memory fake.
+final credentialStoreProvider = Provider<CredentialStore>(
+  (ref) => const SecureCredentialStore(),
+);
+
 final podcastRepositoryProvider = Provider<PodcastRepository>(
   (ref) => DriftPodcastRepository(
     ref.watch(databaseProvider),
     ref.watch(feedFetcherProvider),
     downloads: ref.watch(downloadManagerProvider),
+    credentialStore: ref.watch(credentialStoreProvider),
   ),
+);
+
+/// Starts feed refreshes (app start, resume, pull-to-refresh).
+final feedRefreshControllerProvider = Provider<FeedRefreshController>(
+  (ref) => FeedRefreshController(ref.watch(podcastRepositoryProvider)),
+);
+
+/// The problem of the last refresh of one podcast, null when it succeeded.
+final refreshProblemProvider = StreamProvider.family<RefreshProblem?, Uri>(
+  (ref, feedUrl) =>
+      ref.watch(podcastRepositoryProvider).watchRefreshProblem(feedUrl),
 );
 
 final episodeStateRepositoryProvider = Provider<EpisodeStateRepository>(

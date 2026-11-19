@@ -137,6 +137,87 @@ class $PodcastsTable extends Podcasts
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _etagMeta = const VerificationMeta('etag');
+  @override
+  late final GeneratedColumn<String> etag = GeneratedColumn<String>(
+    'etag',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastModifiedMeta = const VerificationMeta(
+    'lastModified',
+  );
+  @override
+  late final GeneratedColumn<String> lastModified = GeneratedColumn<String>(
+    'last_modified',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _bodyHashMeta = const VerificationMeta(
+    'bodyHash',
+  );
+  @override
+  late final GeneratedColumn<String> bodyHash = GeneratedColumn<String>(
+    'body_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastRefreshedAtMeta = const VerificationMeta(
+    'lastRefreshedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastRefreshedAt =
+      GeneratedColumn<DateTime>(
+        'last_refreshed_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _refreshErrorMeta = const VerificationMeta(
+    'refreshError',
+  );
+  @override
+  late final GeneratedColumn<String> refreshError = GeneratedColumn<String>(
+    'refresh_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _usesCredentialsMeta = const VerificationMeta(
+    'usesCredentials',
+  );
+  @override
+  late final GeneratedColumn<bool> usesCredentials = GeneratedColumn<bool>(
+    'uses_credentials',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("uses_credentials" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     feedUrl,
@@ -151,6 +232,13 @@ class $PodcastsTable extends Podcasts
     removed,
     updatedAt,
     deviceId,
+    etag,
+    lastModified,
+    bodyHash,
+    lastRefreshedAt,
+    refreshError,
+    revision,
+    usesCredentials,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -251,6 +339,60 @@ class $PodcastsTable extends Podcasts
     } else if (isInserting) {
       context.missing(_deviceIdMeta);
     }
+    if (data.containsKey('etag')) {
+      context.handle(
+        _etagMeta,
+        etag.isAcceptableOrUnknown(data['etag']!, _etagMeta),
+      );
+    }
+    if (data.containsKey('last_modified')) {
+      context.handle(
+        _lastModifiedMeta,
+        lastModified.isAcceptableOrUnknown(
+          data['last_modified']!,
+          _lastModifiedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('body_hash')) {
+      context.handle(
+        _bodyHashMeta,
+        bodyHash.isAcceptableOrUnknown(data['body_hash']!, _bodyHashMeta),
+      );
+    }
+    if (data.containsKey('last_refreshed_at')) {
+      context.handle(
+        _lastRefreshedAtMeta,
+        lastRefreshedAt.isAcceptableOrUnknown(
+          data['last_refreshed_at']!,
+          _lastRefreshedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('refresh_error')) {
+      context.handle(
+        _refreshErrorMeta,
+        refreshError.isAcceptableOrUnknown(
+          data['refresh_error']!,
+          _refreshErrorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
+    if (data.containsKey('uses_credentials')) {
+      context.handle(
+        _usesCredentialsMeta,
+        usesCredentials.isAcceptableOrUnknown(
+          data['uses_credentials']!,
+          _usesCredentialsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -308,6 +450,34 @@ class $PodcastsTable extends Podcasts
         DriftSqlType.string,
         data['${effectivePrefix}device_id'],
       )!,
+      etag: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}etag'],
+      ),
+      lastModified: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_modified'],
+      ),
+      bodyHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body_hash'],
+      ),
+      lastRefreshedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_refreshed_at'],
+      ),
+      refreshError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}refresh_error'],
+      ),
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+      usesCredentials: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}uses_credentials'],
+      )!,
     );
   }
 
@@ -332,6 +502,28 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
   final bool removed;
   final DateTime updatedAt;
   final String deviceId;
+
+  /// Feed refresh state (S13, v4). Device-local, never synced: the cache
+  /// validators of the last download, the SHA-256 of its body (many hosts
+  /// ignore conditional requests), the time of the last successful fetch and
+  /// the `FeedFetchErrorKind.name` of the last failed one (null after a
+  /// success).
+  final String? etag;
+  final String? lastModified;
+  final String? bodyHash;
+  final DateTime? lastRefreshedAt;
+  final String? refreshError;
+
+  /// Change counter of this row (v4): every write that changes it adds 1.
+  /// A refresh remembers the value it started from and writes nothing when it
+  /// changed meanwhile (also across isolates). Device-local, never synced.
+  final int revision;
+
+  /// Whether the current subscription has a login in the keychain (v4): set
+  /// when a login was saved by subscribe or sign-in, cleared when a subscribe
+  /// succeeds without one and on unsubscribe. A refresh reads the keychain only
+  /// when it is true, so a login left behind by a failed delete is never used.
+  final bool usesCredentials;
   const PodcastRow({
     required this.feedUrl,
     required this.title,
@@ -345,6 +537,13 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     required this.removed,
     required this.updatedAt,
     required this.deviceId,
+    this.etag,
+    this.lastModified,
+    this.bodyHash,
+    this.lastRefreshedAt,
+    this.refreshError,
+    required this.revision,
+    required this.usesCredentials,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -371,6 +570,23 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     map['removed'] = Variable<bool>(removed);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     map['device_id'] = Variable<String>(deviceId);
+    if (!nullToAbsent || etag != null) {
+      map['etag'] = Variable<String>(etag);
+    }
+    if (!nullToAbsent || lastModified != null) {
+      map['last_modified'] = Variable<String>(lastModified);
+    }
+    if (!nullToAbsent || bodyHash != null) {
+      map['body_hash'] = Variable<String>(bodyHash);
+    }
+    if (!nullToAbsent || lastRefreshedAt != null) {
+      map['last_refreshed_at'] = Variable<DateTime>(lastRefreshedAt);
+    }
+    if (!nullToAbsent || refreshError != null) {
+      map['refresh_error'] = Variable<String>(refreshError);
+    }
+    map['revision'] = Variable<int>(revision);
+    map['uses_credentials'] = Variable<bool>(usesCredentials);
     return map;
   }
 
@@ -396,6 +612,21 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       removed: Value(removed),
       updatedAt: Value(updatedAt),
       deviceId: Value(deviceId),
+      etag: etag == null && nullToAbsent ? const Value.absent() : Value(etag),
+      lastModified: lastModified == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastModified),
+      bodyHash: bodyHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bodyHash),
+      lastRefreshedAt: lastRefreshedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastRefreshedAt),
+      refreshError: refreshError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(refreshError),
+      revision: Value(revision),
+      usesCredentials: Value(usesCredentials),
     );
   }
 
@@ -417,6 +648,13 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       removed: serializer.fromJson<bool>(json['removed']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deviceId: serializer.fromJson<String>(json['deviceId']),
+      etag: serializer.fromJson<String?>(json['etag']),
+      lastModified: serializer.fromJson<String?>(json['lastModified']),
+      bodyHash: serializer.fromJson<String?>(json['bodyHash']),
+      lastRefreshedAt: serializer.fromJson<DateTime?>(json['lastRefreshedAt']),
+      refreshError: serializer.fromJson<String?>(json['refreshError']),
+      revision: serializer.fromJson<int>(json['revision']),
+      usesCredentials: serializer.fromJson<bool>(json['usesCredentials']),
     );
   }
   @override
@@ -435,6 +673,13 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       'removed': serializer.toJson<bool>(removed),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deviceId': serializer.toJson<String>(deviceId),
+      'etag': serializer.toJson<String?>(etag),
+      'lastModified': serializer.toJson<String?>(lastModified),
+      'bodyHash': serializer.toJson<String?>(bodyHash),
+      'lastRefreshedAt': serializer.toJson<DateTime?>(lastRefreshedAt),
+      'refreshError': serializer.toJson<String?>(refreshError),
+      'revision': serializer.toJson<int>(revision),
+      'usesCredentials': serializer.toJson<bool>(usesCredentials),
     };
   }
 
@@ -451,6 +696,13 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     bool? removed,
     DateTime? updatedAt,
     String? deviceId,
+    Value<String?> etag = const Value.absent(),
+    Value<String?> lastModified = const Value.absent(),
+    Value<String?> bodyHash = const Value.absent(),
+    Value<DateTime?> lastRefreshedAt = const Value.absent(),
+    Value<String?> refreshError = const Value.absent(),
+    int? revision,
+    bool? usesCredentials,
   }) => PodcastRow(
     feedUrl: feedUrl ?? this.feedUrl,
     title: title ?? this.title,
@@ -464,6 +716,15 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     removed: removed ?? this.removed,
     updatedAt: updatedAt ?? this.updatedAt,
     deviceId: deviceId ?? this.deviceId,
+    etag: etag.present ? etag.value : this.etag,
+    lastModified: lastModified.present ? lastModified.value : this.lastModified,
+    bodyHash: bodyHash.present ? bodyHash.value : this.bodyHash,
+    lastRefreshedAt: lastRefreshedAt.present
+        ? lastRefreshedAt.value
+        : this.lastRefreshedAt,
+    refreshError: refreshError.present ? refreshError.value : this.refreshError,
+    revision: revision ?? this.revision,
+    usesCredentials: usesCredentials ?? this.usesCredentials,
   );
   PodcastRow copyWithCompanion(PodcastsCompanion data) {
     return PodcastRow(
@@ -481,6 +742,21 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       removed: data.removed.present ? data.removed.value : this.removed,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      etag: data.etag.present ? data.etag.value : this.etag,
+      lastModified: data.lastModified.present
+          ? data.lastModified.value
+          : this.lastModified,
+      bodyHash: data.bodyHash.present ? data.bodyHash.value : this.bodyHash,
+      lastRefreshedAt: data.lastRefreshedAt.present
+          ? data.lastRefreshedAt.value
+          : this.lastRefreshedAt,
+      refreshError: data.refreshError.present
+          ? data.refreshError.value
+          : this.refreshError,
+      revision: data.revision.present ? data.revision.value : this.revision,
+      usesCredentials: data.usesCredentials.present
+          ? data.usesCredentials.value
+          : this.usesCredentials,
     );
   }
 
@@ -498,7 +774,14 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
           ..write('addedAt: $addedAt, ')
           ..write('removed: $removed, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('deviceId: $deviceId')
+          ..write('deviceId: $deviceId, ')
+          ..write('etag: $etag, ')
+          ..write('lastModified: $lastModified, ')
+          ..write('bodyHash: $bodyHash, ')
+          ..write('lastRefreshedAt: $lastRefreshedAt, ')
+          ..write('refreshError: $refreshError, ')
+          ..write('revision: $revision, ')
+          ..write('usesCredentials: $usesCredentials')
           ..write(')'))
         .toString();
   }
@@ -517,6 +800,13 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     removed,
     updatedAt,
     deviceId,
+    etag,
+    lastModified,
+    bodyHash,
+    lastRefreshedAt,
+    refreshError,
+    revision,
+    usesCredentials,
   );
   @override
   bool operator ==(Object other) =>
@@ -533,7 +823,14 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
           other.addedAt == this.addedAt &&
           other.removed == this.removed &&
           other.updatedAt == this.updatedAt &&
-          other.deviceId == this.deviceId);
+          other.deviceId == this.deviceId &&
+          other.etag == this.etag &&
+          other.lastModified == this.lastModified &&
+          other.bodyHash == this.bodyHash &&
+          other.lastRefreshedAt == this.lastRefreshedAt &&
+          other.refreshError == this.refreshError &&
+          other.revision == this.revision &&
+          other.usesCredentials == this.usesCredentials);
 }
 
 class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
@@ -549,6 +846,13 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
   final Value<bool> removed;
   final Value<DateTime> updatedAt;
   final Value<String> deviceId;
+  final Value<String?> etag;
+  final Value<String?> lastModified;
+  final Value<String?> bodyHash;
+  final Value<DateTime?> lastRefreshedAt;
+  final Value<String?> refreshError;
+  final Value<int> revision;
+  final Value<bool> usesCredentials;
   final Value<int> rowid;
   const PodcastsCompanion({
     this.feedUrl = const Value.absent(),
@@ -563,6 +867,13 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     this.removed = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deviceId = const Value.absent(),
+    this.etag = const Value.absent(),
+    this.lastModified = const Value.absent(),
+    this.bodyHash = const Value.absent(),
+    this.lastRefreshedAt = const Value.absent(),
+    this.refreshError = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.usesCredentials = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PodcastsCompanion.insert({
@@ -578,6 +889,13 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     this.removed = const Value.absent(),
     required DateTime updatedAt,
     required String deviceId,
+    this.etag = const Value.absent(),
+    this.lastModified = const Value.absent(),
+    this.bodyHash = const Value.absent(),
+    this.lastRefreshedAt = const Value.absent(),
+    this.refreshError = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.usesCredentials = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
        title = Value(title),
@@ -598,6 +916,13 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     Expression<bool>? removed,
     Expression<DateTime>? updatedAt,
     Expression<String>? deviceId,
+    Expression<String>? etag,
+    Expression<String>? lastModified,
+    Expression<String>? bodyHash,
+    Expression<DateTime>? lastRefreshedAt,
+    Expression<String>? refreshError,
+    Expression<int>? revision,
+    Expression<bool>? usesCredentials,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -613,6 +938,13 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
       if (removed != null) 'removed': removed,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deviceId != null) 'device_id': deviceId,
+      if (etag != null) 'etag': etag,
+      if (lastModified != null) 'last_modified': lastModified,
+      if (bodyHash != null) 'body_hash': bodyHash,
+      if (lastRefreshedAt != null) 'last_refreshed_at': lastRefreshedAt,
+      if (refreshError != null) 'refresh_error': refreshError,
+      if (revision != null) 'revision': revision,
+      if (usesCredentials != null) 'uses_credentials': usesCredentials,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -630,6 +962,13 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     Value<bool>? removed,
     Value<DateTime>? updatedAt,
     Value<String>? deviceId,
+    Value<String?>? etag,
+    Value<String?>? lastModified,
+    Value<String?>? bodyHash,
+    Value<DateTime?>? lastRefreshedAt,
+    Value<String?>? refreshError,
+    Value<int>? revision,
+    Value<bool>? usesCredentials,
     Value<int>? rowid,
   }) {
     return PodcastsCompanion(
@@ -645,6 +984,13 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
       removed: removed ?? this.removed,
       updatedAt: updatedAt ?? this.updatedAt,
       deviceId: deviceId ?? this.deviceId,
+      etag: etag ?? this.etag,
+      lastModified: lastModified ?? this.lastModified,
+      bodyHash: bodyHash ?? this.bodyHash,
+      lastRefreshedAt: lastRefreshedAt ?? this.lastRefreshedAt,
+      refreshError: refreshError ?? this.refreshError,
+      revision: revision ?? this.revision,
+      usesCredentials: usesCredentials ?? this.usesCredentials,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -688,6 +1034,27 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     if (deviceId.present) {
       map['device_id'] = Variable<String>(deviceId.value);
     }
+    if (etag.present) {
+      map['etag'] = Variable<String>(etag.value);
+    }
+    if (lastModified.present) {
+      map['last_modified'] = Variable<String>(lastModified.value);
+    }
+    if (bodyHash.present) {
+      map['body_hash'] = Variable<String>(bodyHash.value);
+    }
+    if (lastRefreshedAt.present) {
+      map['last_refreshed_at'] = Variable<DateTime>(lastRefreshedAt.value);
+    }
+    if (refreshError.present) {
+      map['refresh_error'] = Variable<String>(refreshError.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (usesCredentials.present) {
+      map['uses_credentials'] = Variable<bool>(usesCredentials.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -709,6 +1076,13 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
           ..write('removed: $removed, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId, ')
+          ..write('etag: $etag, ')
+          ..write('lastModified: $lastModified, ')
+          ..write('bodyHash: $bodyHash, ')
+          ..write('lastRefreshedAt: $lastRefreshedAt, ')
+          ..write('refreshError: $refreshError, ')
+          ..write('revision: $revision, ')
+          ..write('usesCredentials: $usesCredentials, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -944,6 +1318,17 @@ class $EpisodesTable extends Episodes
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _firstSeenAtMeta = const VerificationMeta(
+    'firstSeenAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> firstSeenAt = GeneratedColumn<DateTime>(
+    'first_seen_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     feedUrl,
@@ -967,6 +1352,7 @@ class $EpisodesTable extends Episodes
     transcripts,
     chaptersUrl,
     chaptersMimeType,
+    firstSeenAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1145,6 +1531,15 @@ class $EpisodesTable extends Episodes
         ),
       );
     }
+    if (data.containsKey('first_seen_at')) {
+      context.handle(
+        _firstSeenAtMeta,
+        firstSeenAt.isAcceptableOrUnknown(
+          data['first_seen_at']!,
+          _firstSeenAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1238,6 +1633,10 @@ class $EpisodesTable extends Episodes
         DriftSqlType.string,
         data['${effectivePrefix}chapters_mime_type'],
       ),
+      firstSeenAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}first_seen_at'],
+      ),
     );
   }
 
@@ -1275,6 +1674,10 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
   final String transcripts;
   final String? chaptersUrl;
   final String? chaptersMimeType;
+
+  /// When this device first stored the episode (v4); kept by later refreshes.
+  /// Null for episodes stored before v4.
+  final DateTime? firstSeenAt;
   const EpisodeRow({
     required this.feedUrl,
     required this.guid,
@@ -1297,6 +1700,7 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
     required this.transcripts,
     this.chaptersUrl,
     this.chaptersMimeType,
+    this.firstSeenAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1350,6 +1754,9 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
     if (!nullToAbsent || chaptersMimeType != null) {
       map['chapters_mime_type'] = Variable<String>(chaptersMimeType);
     }
+    if (!nullToAbsent || firstSeenAt != null) {
+      map['first_seen_at'] = Variable<DateTime>(firstSeenAt);
+    }
     return map;
   }
 
@@ -1402,6 +1809,9 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
       chaptersMimeType: chaptersMimeType == null && nullToAbsent
           ? const Value.absent()
           : Value(chaptersMimeType),
+      firstSeenAt: firstSeenAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(firstSeenAt),
     );
   }
 
@@ -1436,6 +1846,7 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
       transcripts: serializer.fromJson<String>(json['transcripts']),
       chaptersUrl: serializer.fromJson<String?>(json['chaptersUrl']),
       chaptersMimeType: serializer.fromJson<String?>(json['chaptersMimeType']),
+      firstSeenAt: serializer.fromJson<DateTime?>(json['firstSeenAt']),
     );
   }
   @override
@@ -1463,6 +1874,7 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
       'transcripts': serializer.toJson<String>(transcripts),
       'chaptersUrl': serializer.toJson<String?>(chaptersUrl),
       'chaptersMimeType': serializer.toJson<String?>(chaptersMimeType),
+      'firstSeenAt': serializer.toJson<DateTime?>(firstSeenAt),
     };
   }
 
@@ -1488,6 +1900,7 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
     String? transcripts,
     Value<String?> chaptersUrl = const Value.absent(),
     Value<String?> chaptersMimeType = const Value.absent(),
+    Value<DateTime?> firstSeenAt = const Value.absent(),
   }) => EpisodeRow(
     feedUrl: feedUrl ?? this.feedUrl,
     guid: guid ?? this.guid,
@@ -1518,6 +1931,7 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
     chaptersMimeType: chaptersMimeType.present
         ? chaptersMimeType.value
         : this.chaptersMimeType,
+    firstSeenAt: firstSeenAt.present ? firstSeenAt.value : this.firstSeenAt,
   );
   EpisodeRow copyWithCompanion(EpisodesCompanion data) {
     return EpisodeRow(
@@ -1564,6 +1978,9 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
       chaptersMimeType: data.chaptersMimeType.present
           ? data.chaptersMimeType.value
           : this.chaptersMimeType,
+      firstSeenAt: data.firstSeenAt.present
+          ? data.firstSeenAt.value
+          : this.firstSeenAt,
     );
   }
 
@@ -1590,7 +2007,8 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
           ..write('explicit: $explicit, ')
           ..write('transcripts: $transcripts, ')
           ..write('chaptersUrl: $chaptersUrl, ')
-          ..write('chaptersMimeType: $chaptersMimeType')
+          ..write('chaptersMimeType: $chaptersMimeType, ')
+          ..write('firstSeenAt: $firstSeenAt')
           ..write(')'))
         .toString();
   }
@@ -1618,6 +2036,7 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
     transcripts,
     chaptersUrl,
     chaptersMimeType,
+    firstSeenAt,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1643,7 +2062,8 @@ class EpisodeRow extends DataClass implements Insertable<EpisodeRow> {
           other.explicit == this.explicit &&
           other.transcripts == this.transcripts &&
           other.chaptersUrl == this.chaptersUrl &&
-          other.chaptersMimeType == this.chaptersMimeType);
+          other.chaptersMimeType == this.chaptersMimeType &&
+          other.firstSeenAt == this.firstSeenAt);
 }
 
 class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
@@ -1668,6 +2088,7 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
   final Value<String> transcripts;
   final Value<String?> chaptersUrl;
   final Value<String?> chaptersMimeType;
+  final Value<DateTime?> firstSeenAt;
   final Value<int> rowid;
   const EpisodesCompanion({
     this.feedUrl = const Value.absent(),
@@ -1691,6 +2112,7 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
     this.transcripts = const Value.absent(),
     this.chaptersUrl = const Value.absent(),
     this.chaptersMimeType = const Value.absent(),
+    this.firstSeenAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   EpisodesCompanion.insert({
@@ -1715,6 +2137,7 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
     this.transcripts = const Value.absent(),
     this.chaptersUrl = const Value.absent(),
     this.chaptersMimeType = const Value.absent(),
+    this.firstSeenAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
        guid = Value(guid),
@@ -1744,6 +2167,7 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
     Expression<String>? transcripts,
     Expression<String>? chaptersUrl,
     Expression<String>? chaptersMimeType,
+    Expression<DateTime>? firstSeenAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1769,6 +2193,7 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
       if (transcripts != null) 'transcripts': transcripts,
       if (chaptersUrl != null) 'chapters_url': chaptersUrl,
       if (chaptersMimeType != null) 'chapters_mime_type': chaptersMimeType,
+      if (firstSeenAt != null) 'first_seen_at': firstSeenAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1795,6 +2220,7 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
     Value<String>? transcripts,
     Value<String?>? chaptersUrl,
     Value<String?>? chaptersMimeType,
+    Value<DateTime?>? firstSeenAt,
     Value<int>? rowid,
   }) {
     return EpisodesCompanion(
@@ -1819,6 +2245,7 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
       transcripts: transcripts ?? this.transcripts,
       chaptersUrl: chaptersUrl ?? this.chaptersUrl,
       chaptersMimeType: chaptersMimeType ?? this.chaptersMimeType,
+      firstSeenAt: firstSeenAt ?? this.firstSeenAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1889,6 +2316,9 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
     if (chaptersMimeType.present) {
       map['chapters_mime_type'] = Variable<String>(chaptersMimeType.value);
     }
+    if (firstSeenAt.present) {
+      map['first_seen_at'] = Variable<DateTime>(firstSeenAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1919,6 +2349,7 @@ class EpisodesCompanion extends UpdateCompanion<EpisodeRow> {
           ..write('transcripts: $transcripts, ')
           ..write('chaptersUrl: $chaptersUrl, ')
           ..write('chaptersMimeType: $chaptersMimeType, ')
+          ..write('firstSeenAt: $firstSeenAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3774,6 +4205,13 @@ typedef $$PodcastsTableCreateCompanionBuilder = PodcastsCompanion Function({
   Value<bool> removed,
   required DateTime updatedAt,
   required String deviceId,
+  Value<String?> etag,
+  Value<String?> lastModified,
+  Value<String?> bodyHash,
+  Value<DateTime?> lastRefreshedAt,
+  Value<String?> refreshError,
+  Value<int> revision,
+  Value<bool> usesCredentials,
   Value<int> rowid,
 });
 typedef $$PodcastsTableUpdateCompanionBuilder = PodcastsCompanion Function({
@@ -3789,6 +4227,13 @@ typedef $$PodcastsTableUpdateCompanionBuilder = PodcastsCompanion Function({
   Value<bool> removed,
   Value<DateTime> updatedAt,
   Value<String> deviceId,
+  Value<String?> etag,
+  Value<String?> lastModified,
+  Value<String?> bodyHash,
+  Value<DateTime?> lastRefreshedAt,
+  Value<String?> refreshError,
+  Value<int> revision,
+  Value<bool> usesCredentials,
   Value<int> rowid,
 });
 
@@ -3858,6 +4303,41 @@ class $$PodcastsTableFilterComposer
 
   ColumnFilters<String> get deviceId => $composableBuilder(
     column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get etag => $composableBuilder(
+    column: $table.etag,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastModified => $composableBuilder(
+    column: $table.lastModified,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bodyHash => $composableBuilder(
+    column: $table.bodyHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastRefreshedAt => $composableBuilder(
+    column: $table.lastRefreshedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get refreshError => $composableBuilder(
+    column: $table.refreshError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get usesCredentials => $composableBuilder(
+    column: $table.usesCredentials,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3930,6 +4410,41 @@ class $$PodcastsTableOrderingComposer
     column: $table.deviceId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get etag => $composableBuilder(
+    column: $table.etag,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastModified => $composableBuilder(
+    column: $table.lastModified,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bodyHash => $composableBuilder(
+    column: $table.bodyHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastRefreshedAt => $composableBuilder(
+    column: $table.lastRefreshedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get refreshError => $composableBuilder(
+    column: $table.refreshError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get usesCredentials => $composableBuilder(
+    column: $table.usesCredentials,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PodcastsTableAnnotationComposer
@@ -3978,6 +4493,35 @@ class $$PodcastsTableAnnotationComposer
 
   GeneratedColumn<String> get deviceId =>
       $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<String> get etag =>
+      $composableBuilder(column: $table.etag, builder: (column) => column);
+
+  GeneratedColumn<String> get lastModified => $composableBuilder(
+    column: $table.lastModified,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get bodyHash =>
+      $composableBuilder(column: $table.bodyHash, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastRefreshedAt => $composableBuilder(
+    column: $table.lastRefreshedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get refreshError => $composableBuilder(
+    column: $table.refreshError,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<bool> get usesCredentials => $composableBuilder(
+    column: $table.usesCredentials,
+    builder: (column) => column,
+  );
 }
 
 class $$PodcastsTableTableManager
@@ -4023,6 +4567,13 @@ class $$PodcastsTableTableManager
                 Value<bool> removed = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String> deviceId = const Value.absent(),
+                Value<String?> etag = const Value.absent(),
+                Value<String?> lastModified = const Value.absent(),
+                Value<String?> bodyHash = const Value.absent(),
+                Value<DateTime?> lastRefreshedAt = const Value.absent(),
+                Value<String?> refreshError = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<bool> usesCredentials = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PodcastsCompanion(
                 feedUrl: feedUrl,
@@ -4037,6 +4588,13 @@ class $$PodcastsTableTableManager
                 removed: removed,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
+                etag: etag,
+                lastModified: lastModified,
+                bodyHash: bodyHash,
+                lastRefreshedAt: lastRefreshedAt,
+                refreshError: refreshError,
+                revision: revision,
+                usesCredentials: usesCredentials,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4053,6 +4611,13 @@ class $$PodcastsTableTableManager
                 Value<bool> removed = const Value.absent(),
                 required DateTime updatedAt,
                 required String deviceId,
+                Value<String?> etag = const Value.absent(),
+                Value<String?> lastModified = const Value.absent(),
+                Value<String?> bodyHash = const Value.absent(),
+                Value<DateTime?> lastRefreshedAt = const Value.absent(),
+                Value<String?> refreshError = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<bool> usesCredentials = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PodcastsCompanion.insert(
                 feedUrl: feedUrl,
@@ -4067,6 +4632,13 @@ class $$PodcastsTableTableManager
                 removed: removed,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
+                etag: etag,
+                lastModified: lastModified,
+                bodyHash: bodyHash,
+                lastRefreshedAt: lastRefreshedAt,
+                refreshError: refreshError,
+                revision: revision,
+                usesCredentials: usesCredentials,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -4122,6 +4694,7 @@ typedef $$EpisodesTableCreateCompanionBuilder = EpisodesCompanion Function({
   Value<String> transcripts,
   Value<String?> chaptersUrl,
   Value<String?> chaptersMimeType,
+  Value<DateTime?> firstSeenAt,
   Value<int> rowid,
 });
 typedef $$EpisodesTableUpdateCompanionBuilder = EpisodesCompanion Function({
@@ -4146,6 +4719,7 @@ typedef $$EpisodesTableUpdateCompanionBuilder = EpisodesCompanion Function({
   Value<String> transcripts,
   Value<String?> chaptersUrl,
   Value<String?> chaptersMimeType,
+  Value<DateTime?> firstSeenAt,
   Value<int> rowid,
 });
 
@@ -4260,6 +4834,11 @@ class $$EpisodesTableFilterComposer
 
   ColumnFilters<String> get chaptersMimeType => $composableBuilder(
     column: $table.chaptersMimeType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4377,6 +4956,11 @@ class $$EpisodesTableOrderingComposer
     column: $table.chaptersMimeType,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$EpisodesTableAnnotationComposer
@@ -4472,6 +5056,11 @@ class $$EpisodesTableAnnotationComposer
     column: $table.chaptersMimeType,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
+    builder: (column) => column,
+  );
 }
 
 class $$EpisodesTableTableManager
@@ -4526,6 +5115,7 @@ class $$EpisodesTableTableManager
                 Value<String> transcripts = const Value.absent(),
                 Value<String?> chaptersUrl = const Value.absent(),
                 Value<String?> chaptersMimeType = const Value.absent(),
+                Value<DateTime?> firstSeenAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EpisodesCompanion(
                 feedUrl: feedUrl,
@@ -4549,6 +5139,7 @@ class $$EpisodesTableTableManager
                 transcripts: transcripts,
                 chaptersUrl: chaptersUrl,
                 chaptersMimeType: chaptersMimeType,
+                firstSeenAt: firstSeenAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4574,6 +5165,7 @@ class $$EpisodesTableTableManager
                 Value<String> transcripts = const Value.absent(),
                 Value<String?> chaptersUrl = const Value.absent(),
                 Value<String?> chaptersMimeType = const Value.absent(),
+                Value<DateTime?> firstSeenAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EpisodesCompanion.insert(
                 feedUrl: feedUrl,
@@ -4597,6 +5189,7 @@ class $$EpisodesTableTableManager
                 transcripts: transcripts,
                 chaptersUrl: chaptersUrl,
                 chaptersMimeType: chaptersMimeType,
+                firstSeenAt: firstSeenAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

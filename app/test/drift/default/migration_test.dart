@@ -1,8 +1,16 @@
+import 'dart:convert';
+
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_podcast_repository.dart';
+import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import '../../support/fake_credential_store.dart';
 
 import 'generated/schema.dart';
 import 'generated/schema_v1.dart' as v1;
@@ -33,10 +41,10 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v3 schema', () async {
+  test('a fresh install creates exactly the v4 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 3);
+    await verifier.migrateAndValidate(db, 4);
   });
 
   test('a fresh install has an empty downloads table', () async {
@@ -644,18 +652,24 @@ void main() {
       expect(await db.select(db.downloads).get(), isEmpty);
 
       for (final t in tables) {
+        // The v3 to v4 step appends columns: compare the v2 columns only.
+        final names = [for (final c in columnsBefore[t]!) c['name']! as String];
         final after = [
           for (final r
-              in await db.customSelect('SELECT * FROM $t ORDER BY rowid').get())
+              in await db
+                  .customSelect(
+                    'SELECT ${names.join(', ')} FROM $t ORDER BY rowid',
+                  )
+                  .get())
             Map<String, Object?>.of(r.data),
         ];
         expect(after, rowsBefore[t], reason: 'every column of every $t row');
+        final columnsAfter = [
+          for (final r in await db.customSelect('PRAGMA table_info($t)').get())
+            Map<String, Object?>.of(r.data),
+        ];
         expect(
-          [
-            for (final r
-                in await db.customSelect('PRAGMA table_info($t)').get())
-              Map<String, Object?>.of(r.data),
-          ],
+          columnsAfter.take(names.length).toList(),
           columnsBefore[t],
           reason: 'the columns of $t are unchanged',
         );
@@ -684,5 +698,216 @@ void main() {
       'completed_at',
     ]);
     expect(columns.last, ('completed_at', 'TEXT', 0));
+  });
+
+  group('v3 to v4 (feed refresh state)', () {
+    const feedA = 'https://a.example.com/feed';
+    const feedB = 'https://b.example.com/feed?token=x';
+
+    test('keeps every column of every row of every v3 table; the six new '
+        'columns are null', () async {
+      const tables = [
+        'podcasts',
+        'episodes',
+        'episode_states',
+        'settings',
+        'queue_items',
+        'queue_meta',
+        'downloads',
+      ];
+      final schema = await verifier.schemaAt(3);
+      final raw = schema.rawDatabase;
+      // Rows with every column set, and rows with every nullable one unset.
+      raw.execute('''
+      INSERT INTO podcasts VALUES
+        ('$feedA','Alpha','Ann','About','https://a.example.com',
+         'https://a.example.com/c.png','en','serial','2026-01-02T03:04:05.000Z',0,
+         '2026-02-03T04:05:06.000Z','dev-1'),
+        ('$feedB','Bravo',NULL,NULL,NULL,NULL,NULL,'episodic',
+         '2026-01-05T00:00:00.000Z',1,'2026-03-01T12:00:00.000Z','dev-2');
+      INSERT INTO episodes VALUES
+        ('$feedA','g1',0,'Episode one','Desc','https://a.example.com/1',
+         'https://a.example.com/1.png','https://cdn.example.com/1.mp3',1234,'audio/mpeg',
+         '2026-01-01T10:00:00.000Z',3600000,2,'Volume two',1.5,'Ep 1.5','bonus',1,
+         '[{"url":"https://t.example.com/1.vtt"}]','https://a.example.com/1.json',
+         'application/json+chapters'),
+        ('$feedA','g2',1,'Episode two',NULL,NULL,NULL,
+         'https://cdn.example.com/2.mp3',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'full',
+         NULL,'[]',NULL,NULL);
+      INSERT INTO episode_states VALUES
+        ('$feedA','g1',90000,0,NULL,'2026-02-03T04:05:06.000Z','dev-1'),
+        ('$feedA','g2',0,1,'2026-02-04T05:06:07.000Z',
+         '2026-02-04T05:06:07.000Z','dev-2');
+      INSERT INTO settings VALUES
+        ('device_id','0123456789abcdef0123456789abcdef'),
+        ('allow_mobile_data','true');
+      INSERT INTO queue_items VALUES
+        ('$feedA','g2',0,'2026-02-05T00:00:00.000Z'),
+        ('$feedA','g1',1,'2026-02-06T00:00:00.000Z');
+      INSERT INTO queue_meta VALUES (1,'2026-02-06T00:00:00.000Z','dev-1');
+      INSERT INTO downloads VALUES
+        ('$feedA','g1','abc.mp3',1234,1234,'downloaded',NULL,
+         '2026-02-01T00:00:00.000Z','2026-02-02T00:00:00.000Z'),
+        ('$feedA','g2','def.mp3',0,NULL,'failed','incomplete',
+         '2026-02-03T00:00:00.000Z',NULL);
+    ''');
+
+      List<Map<String, Object?>> rawRows(String table) => [
+        for (final r in raw.select('SELECT * FROM $table ORDER BY rowid'))
+          Map<String, Object?>.of(r),
+      ];
+      final columns = {
+        for (final t in tables)
+          t: [
+            for (final r in raw.select('PRAGMA table_info($t)'))
+              r['name']! as String,
+          ],
+      };
+      final before = {for (final t in tables) t: rawRows(t)};
+      for (final t in tables) {
+        expect(before[t], isNotEmpty, reason: '$t has test data');
+      }
+
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      // Opening runs the migration.
+      expect(await db.select(db.downloads).get(), hasLength(2));
+
+      for (final t in tables) {
+        final after = [
+          for (final r
+              in await db
+                  .customSelect(
+                    'SELECT ${columns[t]!.join(', ')} FROM $t ORDER BY rowid',
+                  )
+                  .get())
+            Map<String, Object?>.of(r.data),
+        ];
+        expect(
+          after,
+          before[t],
+          reason: 'every original column of every $t row',
+        );
+      }
+
+      for (final r
+          in await db
+              .customSelect('SELECT uses_credentials FROM podcasts')
+              .get()) {
+        expect(r.data['uses_credentials'], 0, reason: 'false for v3 rows');
+      }
+      for (final r
+          in await db.customSelect('SELECT revision FROM podcasts').get()) {
+        expect(r.data['revision'], 0, reason: 'revision starts at 0');
+      }
+      for (final (table, names) in [
+        (
+          'podcasts',
+          [
+            'etag',
+            'last_modified',
+            'body_hash',
+            'last_refreshed_at',
+            'refresh_error',
+          ],
+        ),
+        ('episodes', ['first_seen_at']),
+      ]) {
+        final rows = await db.customSelect('SELECT * FROM $table').get();
+        expect(rows, isNotEmpty);
+        for (final r in rows) {
+          for (final n in names) {
+            expect(r.data.containsKey(n), isTrue, reason: '$table.$n exists');
+            expect(r.data[n], isNull, reason: '$table.$n starts null');
+          }
+        }
+      }
+    });
+
+    test('a migrated database reads and writes the new columns', () async {
+      final schema = await verifier.schemaAt(3);
+      schema.rawDatabase.execute(
+        "INSERT INTO podcasts VALUES ('$feedA','Alpha',NULL,NULL,NULL,NULL,"
+        "NULL,'episodic','2026-01-02T03:04:05.000Z',0,"
+        "'2026-02-03T04:05:06.000Z','dev-1')",
+      );
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      final before = await db.select(db.podcasts).getSingle();
+      expect(before.etag, isNull);
+      expect(before.refreshError, isNull);
+      await (db.update(db.podcasts)).write(
+        PodcastsCompanion(
+          etag: const Value('"e"'),
+          lastRefreshedAt: Value(DateTime.utc(2026, 5, 1)),
+          refreshError: const Value('network'),
+        ),
+      );
+      final after = await db.select(db.podcasts).getSingle();
+      expect(after.etag, '"e"');
+      expect(after.lastRefreshedAt, DateTime.utc(2026, 5, 1));
+      expect(after.refreshError, 'network');
+    });
+  });
+
+  group('a pre-release v4 database without uses_credentials', () {
+    // Pre-release builds wrote v4 before the column existed; the v3-to-v4
+    // step never runs again for them, so opening repairs it.
+    Future<AppDatabase> openPreRelease() async {
+      final schema = await verifier.schemaAt(4);
+      final raw = schema.rawDatabase;
+      raw.execute('''
+        INSERT INTO podcasts (feed_url, title, type, added_at, updated_at,
+          device_id, revision, uses_credentials)
+        VALUES ('https://private.example.com/feed', 'Private', 'episodic',
+          '2026-01-02T03:04:05.000Z', '2026-01-02T03:04:05.000Z', 'dev-1', 3, 0);
+        ALTER TABLE podcasts DROP COLUMN uses_credentials;
+      ''');
+      expect(
+        raw.select('PRAGMA table_info(podcasts)').map((r) => r['name']),
+        isNot(contains('uses_credentials')),
+      );
+      return AppDatabase(schema.newConnection());
+    }
+
+    test('opens as the exact v4 schema and keeps its rows', () async {
+      final db = await openPreRelease();
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 4);
+      final row = (await db.select(db.podcasts).get()).single;
+      expect(row.title, 'Private');
+      expect(row.revision, 3);
+      expect(row.usesCredentials, isTrue);
+    });
+
+    test('a refresh still sends the login a pre-release build saved', () async {
+      final db = await openPreRelease();
+      addTearDown(db.close);
+      final feed = Uri.parse('https://private.example.com/feed');
+      final store = FakeCredentialStore()
+        ..seed(feed, const FeedCredentials(username: 'u', password: 'p'));
+      final requests = <http.BaseRequest>[];
+      final repository = DriftPodcastRepository(
+        db,
+        FeedFetcher(
+          client: MockClient((request) async {
+            requests.add(request);
+            return http.Response(
+              '<?xml version="1.0"?><rss version="2.0"><channel>'
+              '<title>Private</title></channel></rss>',
+              200,
+              headers: {'content-type': 'application/rss+xml'},
+            );
+          }),
+          userAgent: 'test',
+        ),
+        credentialStore: store,
+      );
+      await repository.refresh(feed);
+      expect(
+        requests.single.headers['Authorization'],
+        'Basic ${base64.encode(utf8.encode('u:p'))}',
+      );
+    });
   });
 }

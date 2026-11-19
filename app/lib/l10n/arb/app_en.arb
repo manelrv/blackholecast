@@ -753,5 +753,35 @@
   "settingsAllowMobileDataHint": "Off: downloads wait for Wi-Fi. Applies to downloads you start from now on.",
   "@settingsAllowMobileDataHint": {
     "description": "Subtitle of the mobile-data download switch."
+  },
+  "refreshFailedFeeds": "{count, plural, =1{1 podcast could not be updated} other{{count} podcasts could not be updated}}",
+  "@refreshFailedFeeds": {
+    "description": "Snackbar after pulling to refresh the library when some podcasts could not be updated.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "refreshFailedNotice": "The last update of this podcast failed. Pull down to try again.",
+  "@refreshFailedNotice": {
+    "description": "Notice on the podcast screen: the last update of this podcast failed."
+  },
+  "refreshUnauthorizedNotice": "This private feed needs your username and password again.",
+  "@refreshUnauthorizedNotice": {
+    "description": "Notice on the podcast screen: the server refused the stored login of a private feed."
+  },
+  "refreshSignIn": "Sign in",
+  "@refreshSignIn": {
+    "description": "Button that opens the sign-in dialog of a private feed, and the dialog's confirm button."
+  },
+  "refreshSignInTitle": "Sign in again",
+  "@refreshSignInTitle": {
+    "description": "Title of the dialog that asks for the username and password of a private feed again."
+  },
+  "podcastRemoved": "This podcast is no longer in your library.",
+  "@podcastRemoved": {
+    "description": "Shown on a podcast screen when the podcast was removed from the library elsewhere."
   }
 }

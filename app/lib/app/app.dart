@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../ui/library/library_screen.dart';
 import 'lifecycle_flush.dart';
+import 'refresh_on_resume.dart';
 
 /// Root widget: theme, localization and the first screen.
 class BlackholeCastApp extends StatelessWidget {
@@ -35,7 +36,8 @@ class BlackholeCastApp extends StatelessWidget {
         colorSchemeSeed: Colors.deepPurple,
         brightness: Brightness.dark,
       ),
-      builder: (context, child) => LifecycleFlush(child: child!),
+      builder: (context, child) =>
+          RefreshOnResume(child: LifecycleFlush(child: child!)),
       home: const LibraryScreen(),
     );
   }

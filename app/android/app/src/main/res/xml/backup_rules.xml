@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6-11 Auto Backup. flutter_secure_storage keeps its encrypted
+     values in this shared preferences file, but its keys live in the Android
+     Keystore and are not backed up: a restored file cannot be decrypted
+     ("Failed to unwrap key"). Everything else is backed up as before. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml"/>
+</full-backup-content>

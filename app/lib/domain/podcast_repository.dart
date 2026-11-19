@@ -1,4 +1,5 @@
 import 'feed_credentials.dart';
+import 'feed_refresh.dart';
 import 'podcast.dart';
 
 /// The user's subscriptions.
@@ -16,6 +17,35 @@ abstract interface class PodcastRepository {
 
   /// Removes the subscription for [feedUrl]; unknown feeds are ignored.
   Future<void> unsubscribe(Uri feedUrl);
+
+  /// Fetches [feedUrl] again (conditional GET) and updates the stored podcast
+  /// in place; returns the episodes whose GUID was not stored before (empty
+  /// when the feed did not change). [credentials], when given, win over the
+  /// stored ones and are kept only after a successful fetch. A feed that is
+  /// not subscribed is ignored and returns an empty list, except with
+  /// [credentials] (a sign-in): that throws [PodcastNotSubscribedException],
+  /// and succeeds only when a fresh response parsed and the login was saved.
+  ///
+  /// A failure is recorded for [watchRefreshProblem] and rethrown (the
+  /// fetcher's `FeedFetchException`); the stored episodes stay as they were.
+  Future<List<Episode>> refresh(Uri feedUrl, {FeedCredentials? credentials});
+
+  /// Refreshes every active subscription, a few at a time. A failing feed is
+  /// counted, never thrown: the others still refresh.
+  Future<RefreshSummary> refreshAll();
+
+  /// The problem of the last refresh of [feedUrl]: emits on listen and after
+  /// every change; null when the last refresh succeeded (or never failed).
+  Stream<RefreshProblem?> watchRefreshProblem(Uri feedUrl);
+}
+
+/// An explicit-login [PodcastRepository.refresh] found the podcast missing or
+/// unsubscribed: nothing was fetched or saved.
+class PodcastNotSubscribedException implements Exception {
+  const PodcastNotSubscribedException();
+
+  @override
+  String toString() => 'PodcastNotSubscribedException()';
 }
 
 /// Key of a subscription: lower-case scheme and host, default port

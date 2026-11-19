@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/feed_refresh.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -26,6 +27,25 @@ class LibraryScreen extends ConsumerWidget {
         MaterialPageRoute(builder: (_) => PodcastScreen(podcast: added)),
       );
     }
+  }
+
+  /// Pull-to-refresh: refreshes every feed now, whatever the last refresh
+  /// time, and says how many could not be updated.
+  Future<void> _refresh(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final RefreshSummary summary;
+    try {
+      summary = await ref.read(feedRefreshControllerProvider).refreshAll();
+    } catch (_) {
+      return;
+    }
+    if (summary.failed == 0) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(l10n.refreshFailedFeeds(summary.failed))),
+      );
   }
 
   @override
@@ -84,27 +104,31 @@ class LibraryScreen extends ConsumerWidget {
                 ),
               ),
             )
-          : ListView(
-              children: [
-                for (final podcast in podcasts)
-                  ListTile(
-                    key: ValueKey(podcast.feedUrl),
-                    leading: CoverImage(url: podcast.imageUrl, size: 48),
-                    title: Text(podcast.title),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (podcast.author != null) Text(podcast.author!),
-                        Text(l10n.episodeCount(podcast.episodes.length)),
-                      ],
-                    ),
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => PodcastScreen(podcast: podcast),
+          : RefreshIndicator(
+              onRefresh: () => _refresh(context, ref),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  for (final podcast in podcasts)
+                    ListTile(
+                      key: ValueKey(podcast.feedUrl),
+                      leading: CoverImage(url: podcast.imageUrl, size: 48),
+                      title: Text(podcast.title),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (podcast.author != null) Text(podcast.author!),
+                          Text(l10n.episodeCount(podcast.episodes.length)),
+                        ],
+                      ),
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => PodcastScreen(podcast: podcast),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
     );
   }
