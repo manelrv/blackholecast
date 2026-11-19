@@ -13,10 +13,71 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  app:
-    name: App (Flutter)
+  # Decides which jobs run. Pushes to main always run everything; pull requests
+  # run only what their changed files (against the PR base) can affect.
+  changes:
+    name: Changes
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+      server: ${{ steps.filter.outputs.server }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Test the CI logic
+        run: python3 -I .github/tests/test_ci.py
+      - name: Compute changed areas
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "server=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # HEAD is the PR merge commit and the depth-2 checkout already holds
+          # its first parent (the base). Fetch the base only if it is missing;
+          # a failed fetch fails the job rather than skipping checks.
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || {
+              echo "::error::cannot fetch base commit $BASE_SHA"
+              exit 1
+            }
+          fi
+          # NUL-delimited raw paths (no quoting of non-ASCII names). --no-renames
+          # keeps both paths of a moved file, so moves out of app/ or server/
+          # still count. The diff runs on its own so its exit status is checked.
+          list="$(mktemp)"
+          trap 'rm -f "$list"' EXIT
+          git diff --name-only --no-renames -z "$BASE_SHA" HEAD > "$list" || {
+            echo "::error::git diff failed"
+            exit 1
+          }
+          app=false
+          server=false
+          echo "Changed files:"
+          while IFS= read -r -d '' path; do
+            printf '  %q\n' "$path"
+            case "$path" in
+              app/* | server/api/openapi.yaml | .github/workflows/*) app=true ;;
+            esac
+            case "$path" in
+              server/* | .github/workflows/*) server=true ;;
+            esac
+          done < "$list"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "server=$server" >> "$GITHUB_OUTPUT"
+
+  codegen:
+    name: Generated code
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: app
@@ -27,6 +88,20 @@ jobs:
           channel: stable
           flutter-version: 3.50.0
           cache: true
+      - name: Cache pub packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+      - name: Cache build_runner output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/.dart_tool
+          key: codegen-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'app/build.yaml', 'app/swagger_parser.yaml', 'server/api/openapi.yaml', 'app/lib/data/database/**') }}
+          restore-keys: |
+            codegen-${{ runner.os }}-
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Generated code is up to date
@@ -37,15 +112,73 @@ jobs:
           # Fails on modified or new (untracked) generated files.
           changes="$(git status --porcelain -- lib)"
           if [ -n "$changes" ]; then echo "$changes"; exit 1; fi
+
+  app-checks:
+    name: App format and analyze
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: Cache pub packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+      - name: Install dependencies (also generates localizations)
+        run: flutter pub get
       - name: Format
         run: dart format --output=none --set-exit-if-changed lib test integration_test
       - name: Analyze
         run: flutter analyze
+
+  app-tests:
+    name: App tests (shard ${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: Cache pub packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+      - name: Install dependencies (also generates localizations)
+        run: flutter pub get
       - name: Test
-        run: flutter test
+        run: flutter test --total-shards 2 --shard-index ${{ matrix.shard }}
 
   server:
     name: Server (Go)
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -64,3 +197,21 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test ./...
+
+  # Single stable status for branch protection. Skipped jobs count as success.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, codegen, app-checks, app-tests, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any job failed or was cancelled
+        id: result
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then exit 1; fi
+          done

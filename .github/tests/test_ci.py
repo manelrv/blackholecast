@@ -1,0 +1,268 @@
+"""Regression tests for the CI logic in .github/workflows/ci.yml.
+
+The `run:` blocks of the `filter` step (job `changes`) and the `result` step
+(job `ci-result`) are extracted from the real workflow, located by step id, and
+run in throwaway git repositories. Standard library only.
+
+Run: python3 -I .github/tests/test_ci.py
+"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+WORKFLOW = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "workflows", "ci.yml"
+)
+
+
+def extract_run(step_id):
+    """Return the `run: |` block of the step whose `id:` is step_id."""
+    with open(WORKFLOW, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    idx = None
+    for i, line in enumerate(lines):
+        if re.fullmatch(r"\s*(- )?id: " + re.escape(step_id), line):
+            idx = i
+            break
+    if idx is None:
+        raise AssertionError("step id %r not found in ci.yml" % step_id)
+    # Step keys share the indentation of `id:` (or the `- ` prefix + 2).
+    key_indent = len(lines[idx]) - len(lines[idx].lstrip()) + (
+        2 if lines[idx].lstrip().startswith("- ") else 0
+    )
+    # Walk forward to the run key of this step, stopping at the next step.
+    j = idx + 1
+    while j < len(lines):
+        line = lines[j]
+        stripped = line.strip()
+        indent = len(line) - len(line.lstrip())
+        if stripped.startswith("- ") and indent < key_indent:
+            break
+        if indent == key_indent and stripped == "run: |":
+            body = []
+            k = j + 1
+            while k < len(lines):
+                l = lines[k]
+                if l.strip() == "":
+                    body.append("")
+                elif len(l) - len(l.lstrip()) > key_indent:
+                    body.append(l[key_indent + 2:])
+                else:
+                    break
+                k += 1
+            return "\n".join(body) + "\n"
+        j += 1
+    raise AssertionError("no `run: |` block for step id %r" % step_id)
+
+
+def git(cwd, *args):
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        cwd=cwd, check=True, capture_output=True,
+    )
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ci-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def run_script(self, script, cwd, env, shell="bash -e"):
+        out = os.path.join(self.tmp, "github_output")
+        open(out, "w").close()
+        full_env = {
+            "PATH": os.environ["PATH"],
+            "HOME": self.tmp,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GITHUB_OUTPUT": out,
+            **env,
+        }
+        script_file = os.path.join(self.tmp, "script.sh")
+        with open(script_file, "w", encoding="utf-8") as f:
+            f.write(script)
+        proc = subprocess.run(
+            shell.split() + [script_file], cwd=cwd, env=full_env,
+            capture_output=True, text=True, timeout=120,
+        )
+        with open(out, encoding="utf-8") as f:
+            outputs = dict(
+                l.split("=", 1) for l in f.read().splitlines() if "=" in l
+            )
+        return proc, outputs
+
+
+class FilterTests(Base):
+    script = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = extract_run("filter")
+
+    def make_repo(self, base_files, changes, remote="nonexistent-remote"):
+        """Base commit with base_files; HEAD = base + changes.
+
+        changes: dict path -> content, None to delete, or ("mv", src) to move.
+        Returns (repo, base_sha).
+        """
+        repo = os.path.join(self.tmp, "repo")
+        os.makedirs(repo)
+        git(repo, "init", "-q")
+        git(repo, "remote", "add", "origin",
+            os.path.join(self.tmp, remote))
+        for p, c in base_files.items():
+            self.write(repo, p, c)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "base")
+        base = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+        for p, c in changes.items():
+            if isinstance(c, tuple):
+                os.makedirs(os.path.dirname(os.path.join(repo, p)),
+                            exist_ok=True)
+                os.rename(os.path.join(repo, c[1]), os.path.join(repo, p))
+            elif c is None:
+                os.remove(os.path.join(repo, p))
+            else:
+                self.write(repo, p, c)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "pr", "--allow-empty")
+        return repo, base
+
+    @staticmethod
+    def write(repo, path, content):
+        full = os.path.join(repo, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(content)
+
+    def check(self, changes, expected, base_files=None, shell="bash -e",
+              event="pull_request"):
+        base_files = base_files if base_files is not None else {"README.md": "a"}
+        repo, base = self.make_repo(base_files, changes)
+        proc, outputs = self.run_script(
+            self.script, repo,
+            {"EVENT_NAME": event, "BASE_SHA": base}, shell)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(outputs, expected, proc.stdout + proc.stderr)
+
+    NONE = {"app": "false", "server": "false"}
+    APP = {"app": "true", "server": "false"}
+    SERVER = {"app": "false", "server": "true"}
+    BOTH = {"app": "true", "server": "true"}
+
+    def test_readme_only_runs_nothing(self):
+        self.check({"README.md": "b"}, self.NONE)
+
+    def test_app_lib_runs_app(self):
+        self.check({"app/lib/main.dart": "x"}, self.APP)
+
+    def test_server_runs_server(self):
+        self.check({"server/main.go": "x"}, self.SERVER)
+
+    def test_openapi_runs_both(self):
+        self.check({"server/api/openapi.yaml": "x"}, self.BOTH)
+
+    def test_workflow_runs_both(self):
+        self.check({".github/workflows/ci.yml": "x"}, self.BOTH)
+
+    def test_move_out_of_server_counts_as_server(self):
+        self.check({"docs/x.go": ("mv", "server/x.go")}, self.SERVER,
+                   base_files={"README.md": "a", "server/x.go": "package x"})
+
+    def test_non_ascii_path_runs_app(self):
+        self.check({"app/test/café_test.dart": "x"}, self.APP)
+
+    def test_non_ascii_path_with_spaces_and_quotes(self):
+        self.check({'app/test/a "b" é\\n.dart': "x"}, self.APP)
+
+    def test_newline_in_path_cannot_forge_a_match(self):
+        self.check({"docs/x\napp/y": "x"}, self.NONE)
+
+    def _huge(self, shell):
+        changes = {"docs/gen/f%05d.txt" % i: "x" for i in range(10000)}
+        changes["app/lib/a.dart"] = "x"
+        changes["server/b.go"] = "x"
+        self.check(changes, self.BOTH, shell=shell)
+
+    def test_huge_diff_bash_e(self):
+        self._huge("bash -e")
+
+    def test_huge_diff_bash_pipefail(self):
+        self._huge("bash -eo pipefail")
+
+    def test_push_runs_both_without_git(self):
+        # Not even a repository: push must not touch git.
+        proc, outputs = self.run_script(
+            self.script, self.tmp, {"EVENT_NAME": "push", "BASE_SHA": ""})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(outputs, self.BOTH)
+
+    def test_unfetchable_base_fails_with_no_outputs(self):
+        repo, _ = self.make_repo({"README.md": "a"}, {"README.md": "b"})
+        proc, outputs = self.run_script(
+            self.script, repo,
+            {"EVENT_NAME": "pull_request", "BASE_SHA": "0" * 40},
+            "bash -eo pipefail")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(outputs, {})
+
+    def test_present_base_needs_no_fetch(self):
+        # The remote does not exist: any fetch attempt would fail the job.
+        self.check({"app/lib/a.dart": "x"}, self.APP)
+
+    def test_missing_base_is_fetched_as_fallback(self):
+        remote = os.path.join(self.tmp, "remote")
+        os.makedirs(remote)
+        git(remote, "init", "-q")
+        self.write(remote, "server/a.go", "x")
+        git(remote, "add", "-A")
+        git(remote, "commit", "-qm", "base")
+        base = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=remote, check=True,
+            capture_output=True, text=True).stdout.strip()
+        # Clone without the base: orphan history whose HEAD differs.
+        repo = os.path.join(self.tmp, "clone")
+        os.makedirs(repo)
+        git(repo, "init", "-q")
+        git(repo, "remote", "add", "origin", remote)
+        self.write(repo, "app/lib/a.dart", "x")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "head")
+        proc, outputs = self.run_script(
+            self.script, repo,
+            {"EVENT_NAME": "pull_request", "BASE_SHA": base},
+            "bash -eo pipefail")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(outputs, self.BOTH)
+
+
+class ResultTests(Base):
+    @classmethod
+    def setUpClass(cls):
+        cls.script = extract_run("result")
+
+    def result(self, results):
+        proc, _ = self.run_script(
+            self.script, self.tmp, {"RESULTS": results}, "bash -eo pipefail")
+        return proc.returncode
+
+    def test_all_skipped_passes(self):
+        self.assertEqual(self.result("success skipped skipped skipped skipped"), 0)
+
+    def test_failure_fails(self):
+        self.assertNotEqual(self.result("success failure skipped success success"), 0)
+
+    def test_cancelled_fails(self):
+        self.assertNotEqual(self.result("success cancelled success success success"), 0)
+
+    def test_failed_changes_fails(self):
+        self.assertNotEqual(self.result("failure skipped skipped skipped skipped"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
