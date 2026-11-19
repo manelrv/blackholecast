@@ -19,11 +19,27 @@ class Podcasts extends Table {
   DateTimeColumn get updatedAt => dateTime()();
   TextColumn get deviceId => text()();
 
+  /// Feed refresh state (S13, v4). Device-local, never synced: the cache
+  /// validators of the last download, the SHA-256 of its body (many hosts
+  /// ignore conditional requests), the time of the last successful fetch and
+  /// the `FeedFetchErrorKind.name` of the last failed one (null after a
+  /// success).
+  TextColumn get etag => text().nullable()();
+  TextColumn get lastModified => text().nullable()();
+  TextColumn get bodyHash => text().nullable()();
+  DateTimeColumn get lastRefreshedAt => dateTime().nullable()();
+  TextColumn get refreshError => text().nullable()();
+
+  /// Change counter of this row (v4): every write that changes it adds 1.
+  /// A refresh remembers the value it started from and writes nothing when it
+  /// changed meanwhile (also across isolates). Device-local, never synced.
+  IntColumn get revision => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column> get primaryKey => {feedUrl};
 }
 
-/// Episodes of a subscribed feed, replaced on every subscribe.
+/// Episodes of a subscribed feed, rewritten on every subscribe and refresh.
 @DataClassName('EpisodeRow')
 class Episodes extends Table {
   TextColumn get feedUrl => text()();
@@ -53,6 +69,10 @@ class Episodes extends Table {
   TextColumn get transcripts => text().withDefault(const Constant('[]'))();
   TextColumn get chaptersUrl => text().nullable()();
   TextColumn get chaptersMimeType => text().nullable()();
+
+  /// When this device first stored the episode (v4); kept by later refreshes.
+  /// Null for episodes stored before v4.
+  DateTimeColumn get firstSeenAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {feedUrl, guid};
