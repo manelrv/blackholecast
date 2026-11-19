@@ -15,9 +15,14 @@ import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
+import '../data/downloads/background_downloader.dart';
+import '../data/downloads/drift_download_manager.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../domain/download.dart';
+import '../domain/download_manager.dart';
+import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/opml_files.dart';
@@ -68,11 +73,51 @@ final podcastRepositoryProvider = Provider<PodcastRepository>(
   (ref) => DriftPodcastRepository(
     ref.watch(databaseProvider),
     ref.watch(feedFetcherProvider),
+    downloads: ref.watch(downloadManagerProvider),
   ),
 );
 
 final episodeStateRepositoryProvider = Provider<EpisodeStateRepository>(
   (ref) => DriftEpisodeStateRepository(ref.watch(databaseProvider)),
+);
+
+/// The transfer engine under the downloads (`background_downloader`). Tests
+/// override it with a fake so no platform channel is touched; it is only used
+/// once `DownloadManager.start` runs (`bootstrapAudio`).
+final downloaderProvider = Provider<Downloader>(
+  (ref) => BackgroundDownloader(),
+);
+
+/// Episode downloads (S11). One instance, shared with the player and the
+/// state repository; `bootstrapAudio` overrides it with the started one.
+/// Disposed with the container (which also disposes the downloader).
+final downloadManagerProvider = Provider<DownloadManager>((ref) {
+  final manager = DriftDownloadManager(
+    ref.watch(databaseProvider),
+    ref.watch(downloaderProvider),
+    ref.watch(playbackSettingsRepositoryProvider),
+    userAgent: userAgent,
+  );
+  ref.onDispose(manager.dispose);
+  return manager;
+});
+
+/// Every download, newest request first.
+final downloadsProvider = StreamProvider<List<EpisodeDownload>>(
+  (ref) => ref.watch(downloadManagerProvider).watchAll(),
+);
+
+/// The downloads of one podcast by episode GUID; a missing GUID is "not
+/// downloaded".
+final podcastDownloadsProvider =
+    StreamProvider.family<Map<String, EpisodeDownload>, Uri>(
+      (ref, feedUrl) =>
+          ref.watch(downloadManagerProvider).watchPodcast(feedUrl),
+    );
+
+/// Bytes used by downloaded episodes.
+final downloadedBytesProvider = StreamProvider<int>(
+  (ref) => ref.watch(downloadManagerProvider).watchTotalBytes(),
 );
 
 /// The Up Next queue (S9).
@@ -100,9 +145,12 @@ final subscriptionsProvider = StreamProvider<List<Podcast>>(
 );
 
 /// Foreground audio player, disposed with the container.
-final episodePlayerProvider = Provider<EpisodePlayer>((ref) {
+final Provider<EpisodePlayer> episodePlayerProvider = Provider<EpisodePlayer>((
+  ref,
+) {
   final player = JustAudioEpisodePlayer(
     states: ref.watch(episodeStateRepositoryProvider),
+    localFiles: ref.watch(downloadManagerProvider),
   );
   ref.onDispose(player.dispose);
   return player;

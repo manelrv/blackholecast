@@ -108,3 +108,35 @@ class QueueMeta extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// Offline copies of episodes (S11). Keyed like `episodes` but with no foreign
+/// key: episodes are replaced on every subscribe. A row exists from the
+/// moment a download is requested until it is cancelled or deleted; no row
+/// means "not downloaded".
+@DataClassName('DownloadRow')
+class Downloads extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+
+  /// File name (hash of feed URL and GUID plus the extension) inside the
+  /// downloads directory. Relative, because the app container path can change
+  /// between launches on iOS.
+  TextColumn get localPath => text()();
+
+  /// Bytes received so far (the file size once downloaded).
+  IntColumn get bytes => integer().withDefault(const Constant(0))();
+
+  /// Expected size in bytes; null while unknown.
+  IntColumn get total => integer().nullable()();
+
+  /// `DownloadStatus.name`.
+  TextColumn get state => text()();
+
+  /// `DownloadFailure.name` while the state is `failed`.
+  TextColumn get error => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get completedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, guid};
+}

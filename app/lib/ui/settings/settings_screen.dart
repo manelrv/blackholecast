@@ -7,8 +7,9 @@ import '../../state/providers.dart';
 import '../opml/opml_flows.dart';
 import '../player/speed_sheet.dart';
 
-/// App settings. For now: playback defaults (speed and skip intervals), the
-/// queue's autoplay and what the headset buttons do.
+/// App settings: playback defaults (speed and skip intervals), the queue's
+/// autoplay, what the headset buttons do, the download options and the OPML
+/// import and export.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -133,6 +134,20 @@ class SettingsScreen extends ConsumerWidget {
               selected: settings.headsetButtons,
               store: repository.setHeadsetButtons,
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+            child: Text(
+              l10n.settingsDownloads,
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.primary),
+            ),
+          ),
+          SwitchListTile(
+            title: Text(l10n.settingsAllowMobileData),
+            subtitle: Text(l10n.settingsAllowMobileDataHint),
+            value: settings.allowMobileData,
+            onChanged: repository.setAllowMobileData,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),

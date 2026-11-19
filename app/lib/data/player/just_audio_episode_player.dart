@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
 
+import '../../domain/download_manager.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/playback_settings.dart';
@@ -12,8 +13,11 @@ import 'playback_mapping.dart';
 ///
 /// With [states], an episode starts where it was left (from zero when it was
 /// played). Saving progress is not done here: see `ListeningProgressTracker`.
+///
+/// With [localFiles], a downloaded episode plays from its local file (offline
+/// works); when the file is gone, or cannot be opened, it streams as usual.
 class JustAudioEpisodePlayer implements EpisodePlayer {
-  JustAudioEpisodePlayer({AudioPlayer? audio, this._states})
+  JustAudioEpisodePlayer({AudioPlayer? audio, this._states, this._localFiles})
     : _audio = audio ?? AudioPlayer() {
     _subs = [
       _audio.playerStateStream.listen(
@@ -46,6 +50,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   final AudioPlayer _audio;
   final EpisodeStateRepository? _states;
+  final LocalEpisodeFiles? _localFiles;
   late final List<StreamSubscription<Object?>> _subs;
   final _changes = StreamController<PlaybackState>.broadcast();
   PlaybackState _state = PlaybackState.idle;
@@ -118,12 +123,29 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       final start = await _startPosition(podcast, episode);
       if (generation != _generation) return;
       if (start > Duration.zero) _update((s) => s.copyWith(position: start));
-      _sourceLoading = true;
-      await _audio.setUrl(
-        episode.enclosure.url.toString(),
-        initialPosition: start > Duration.zero ? start : null,
-      );
+      final initial = start > Duration.zero ? start : null;
+      final local = await _localPath(podcast, episode);
       if (generation != _generation) return;
+      _sourceLoading = true;
+      var loaded = false;
+      if (local != null) {
+        try {
+          await _audio.setFilePath(local, initialPosition: initial);
+          loaded = true;
+        } catch (_) {
+          // The file cannot be opened: stream the episode instead.
+          if (generation != _generation) return;
+          _update((s) => s.copyWith(clearError: true));
+        }
+        if (generation != _generation) return;
+      }
+      if (!loaded) {
+        await _audio.setUrl(
+          episode.enclosure.url.toString(),
+          initialPosition: initial,
+        );
+        if (generation != _generation) return;
+      }
       _startPlayback();
     } catch (e, st) {
       if (generation != _generation) return;
@@ -141,6 +163,18 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       return saved.played ? Duration.zero : saved.position;
     } catch (_) {
       return Duration.zero;
+    }
+  }
+
+  /// The downloaded file of the episode, null when it is not downloaded or
+  /// the lookup fails.
+  Future<String?> _localPath(Podcast podcast, Episode episode) async {
+    final files = _localFiles;
+    if (files == null) return null;
+    try {
+      return await files.localPath(podcast.feedUrl, episode.guid);
+    } catch (_) {
+      return null;
     }
   }
 

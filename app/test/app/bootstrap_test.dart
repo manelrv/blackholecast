@@ -3,18 +3,25 @@ import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
+import 'package:blackholecast/data/downloads/drift_download_manager.dart';
+import 'package:blackholecast/domain/download.dart';
+import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/state/providers.dart';
+
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../data/database/drift_queue_repository_test.dart' show subscribeAll;
+import '../support/fake_downloader.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
@@ -24,16 +31,25 @@ import '../support/queue_repository_contract.dart'
 void main() {
   late AppDatabase db;
   late FakeEpisodePlayer player;
+  late FakeDownloader downloader;
+  late Directory downloadsDir;
+  LocalEpisodeFiles? playerFiles;
   var sessions = 0;
   var created = 0;
 
-  setUp(() {
+  setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
+    downloadsDir = await Directory.systemTemp.createTemp('bootstrap_dl');
+    downloader = FakeDownloader(downloadsDir.path);
+    playerFiles = null;
     player = FakeEpisodePlayer();
     sessions = 0;
     created = 0;
   });
-  tearDown(() => db.close());
+  tearDown(() async {
+    await db.close();
+    await downloadsDir.delete(recursive: true);
+  });
 
   Future<List<Override>> boot({
     required Future<EpisodeAudioHandler> Function(
@@ -44,10 +60,12 @@ void main() {
     bool? nextTrackControl,
   }) => bootstrapAudio(
     database: db,
-    createPlayer: (_) {
+    createPlayer: (_, localFiles) {
       created++;
+      playerFiles = localFiles;
       return player;
     },
+    downloader: downloader,
     initService: initService,
     setUpSession: setUpSession ?? (_) async => sessions++,
     nextTrackControl: nextTrackControl,
@@ -111,6 +129,80 @@ void main() {
       await container.read(playbackSettingsRepositoryProvider).watch().first,
       const PlaybackSettings(skipForward: 90),
     );
+  });
+
+  group('downloads', () {
+    test('one manager, started once, shared with the player', () async {
+      final container = ProviderContainer(
+        overrides: await boot(initService: (builder) async => builder()),
+      );
+      addTearDown(container.dispose);
+      await pumpEventQueue();
+      final manager = container.read(downloadManagerProvider);
+      expect(manager, isA<DriftDownloadManager>());
+      expect(playerFiles, same(manager));
+      expect(downloader.started, 1);
+    });
+
+    test('they work without the system handler', () async {
+      final container = ProviderContainer(
+        overrides: await boot(
+          initService: (_) async => throw StateError('no service'),
+        ),
+      );
+      addTearDown(container.dispose);
+      expect(container.read(downloadManagerProvider), same(playerFiles));
+    });
+
+    test('a downloader that fails to start does not stop the app', () async {
+      downloader.onStart = () async => throw StateError('no platform');
+      final container = ProviderContainer(
+        overrides: await boot(initService: (builder) async => builder()),
+      );
+      addTearDown(container.dispose);
+      await pumpEventQueue();
+      expect(container.read(episodePlayerProvider), same(player));
+      expect(downloader.started, 1);
+    });
+  });
+
+  group('played episodes keep their downloads', () {
+    test('marking played through the app wiring deletes nothing', () async {
+      final container = ProviderContainer(
+        overrides: await boot(initService: (builder) async => builder()),
+      );
+      addTearDown(container.dispose);
+      await pumpEventQueue();
+      final manager =
+          container.read(downloadManagerProvider) as DriftDownloadManager;
+      final p = Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P');
+      final e = Episode(
+        guid: 'g',
+        title: 'g',
+        enclosure: Enclosure(url: Uri.parse('https://x.test/g.mp3')),
+      );
+      await manager.enqueue(p, e);
+      await downloader.complete(downloader.requests.single.taskId);
+      await manager.idle;
+      await player.play(p, e);
+      await container
+          .read(episodeStateRepositoryProvider)
+          .markPlayed(p.feedUrl, 'g');
+      await player.play(
+        p,
+        Episode(
+          guid: 'other',
+          title: 'o',
+          enclosure: Enclosure(url: Uri.parse('https://x.test/o.mp3')),
+        ),
+      );
+      await pumpEventQueue();
+      await manager.idle;
+      expect(
+        (await manager.get(p.feedUrl, 'g'))!.status,
+        DownloadStatus.downloaded,
+      );
+    });
   });
 
   group('queue', () {
@@ -234,9 +326,10 @@ void main() {
   });
 
   testWidgets('the app builds after a failed init', (tester) async {
-    final overrides = await boot(
-      initService: (_) async => throw StateError('no service'),
-    );
+    // Real async: the downloads start in the background and use the database.
+    final overrides = (await tester.runAsync(
+      () => boot(initService: (_) async => throw StateError('no service')),
+    ))!;
     await tester.pumpWidget(
       ProviderScope(
         // The bootstrap database is real; keep the screen off it.

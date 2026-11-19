@@ -5,6 +5,7 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../add_podcast/add_podcast_screen.dart';
+import '../downloads/downloads_screen.dart';
 import '../opml/opml_flows.dart';
 import '../player/mini_player.dart';
 import '../podcast/podcast_screen.dart';
@@ -35,6 +36,13 @@ class LibraryScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.appTitle),
         actions: [
+          IconButton(
+            tooltip: l10n.downloadsTitle,
+            icon: const Icon(Icons.download),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const DownloadsScreen()),
+            ),
+          ),
           IconButton(
             tooltip: l10n.settingsTitle,
             icon: const Icon(Icons.settings),

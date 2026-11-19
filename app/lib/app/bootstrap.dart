@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:drift_flutter/drift_flutter.dart';
@@ -9,16 +11,21 @@ import '../data/database/app_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_queue_repository.dart';
+import '../data/downloads/background_downloader.dart';
+import '../data/downloads/drift_download_manager.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../domain/download_manager.dart';
+import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/playback_settings.dart';
 import '../domain/queue_advancer.dart';
 import '../domain/sleep_timer.dart';
 import '../state/providers.dart';
+import 'app_info.dart';
 
 /// The notification channel of the playback notification (Android).
 const playbackChannelId = 'com.blackholecast.app.playback';
@@ -38,11 +45,14 @@ const _serviceConfig = AudioServiceConfig(
 
 /// The production player. Interruptions belong to [AudioSessionController],
 /// so just_audio's own handling is off.
-EpisodePlayer _createPlayer(EpisodeStateRepository states) =>
-    JustAudioEpisodePlayer(
-      audio: AudioPlayer(handleInterruptions: false),
-      states: states,
-    );
+EpisodePlayer _createPlayer(
+  EpisodeStateRepository states,
+  LocalEpisodeFiles localFiles,
+) => JustAudioEpisodePlayer(
+  audio: AudioPlayer(handleInterruptions: false),
+  states: states,
+  localFiles: localFiles,
+);
 
 Future<EpisodeAudioHandler> _initService(
   EpisodeAudioHandler Function() builder,
@@ -80,20 +90,38 @@ Future<void> _setUpSession(EpisodePlayer player) async {
 /// every control into a system action, so on iOS it would also enable the lock
 /// screen's next-track command next to the ±seconds buttons).
 ///
+/// Also builds the download manager over [downloader] (the real
+/// `background_downloader` by default), shares it with the player (downloaded
+/// episodes play from their file) and starts it in the background: a failure
+/// to start the transfer engine is only logged, the app runs without
+/// downloads. Played episodes keep their downloads (auto-delete is planned
+/// with S12).
+///
 /// The parameters replace the platform pieces in tests.
 Future<List<Override>> bootstrapAudio({
   AppDatabase? database,
-  EpisodePlayer Function(EpisodeStateRepository states)? createPlayer,
+  Downloader? downloader,
+  EpisodePlayer Function(
+    EpisodeStateRepository states,
+    LocalEpisodeFiles localFiles,
+  )?
+  createPlayer,
   Future<EpisodeAudioHandler> Function(EpisodeAudioHandler Function() builder)?
   initService,
   Future<void> Function(EpisodePlayer player)? setUpSession,
   bool? nextTrackControl,
 }) async {
   final db = database ?? AppDatabase(driftDatabase(name: 'blackholecast'));
-  final states = DriftEpisodeStateRepository(db);
-  final player = (createPlayer ?? _createPlayer)(states);
-  final tracker = ListeningProgressTracker(player, states);
   final settings = DriftPlaybackSettingsRepository(db);
+  final downloads = DriftDownloadManager(
+    db,
+    downloader ?? BackgroundDownloader(),
+    settings,
+    userAgent: userAgent,
+  );
+  final states = DriftEpisodeStateRepository(db);
+  final player = (createPlayer ?? _createPlayer)(states, downloads);
+  final tracker = ListeningProgressTracker(player, states);
   final queue = DriftQueueRepository(db);
   final sleepTimer = SleepTimer(player, flush: tracker.flush);
   final advancer = QueueAdvancer(
@@ -123,8 +151,15 @@ Future<List<Override>> bootstrapAudio({
     debugPrint('Audio session setup failed (${e.runtimeType}).');
   }
 
+  unawaited(
+    downloads.start().catchError((Object e) {
+      debugPrint('Downloads unavailable (${e.runtimeType}).');
+    }),
+  );
+
   return [
     databaseProvider.overrideWithValue(db),
+    downloadManagerProvider.overrideWithValue(downloads),
     episodeStateRepositoryProvider.overrideWithValue(states),
     episodePlayerProvider.overrideWithValue(player),
     listeningProgressProvider.overrideWithValue(tracker),

@@ -4,10 +4,20 @@ import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/data/player/listening_progress_tracker.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/downloads/drift_download_manager.dart';
+import 'package:blackholecast/domain/download.dart';
+import 'package:drift/native.dart';
+
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../support/fake_downloader.dart';
 import '../../support/fake_episode_state_repository.dart';
+import '../../support/fake_local_episode_files.dart';
+import '../../support/fake_playback_settings_repository.dart';
 
 /// Controllable [AudioPlayer]: no platform channel, no audio.
 class ControlledAudio implements AudioPlayer {
@@ -18,6 +28,10 @@ class ControlledAudio implements AudioPlayer {
   final errorCtl = StreamController<PlayerException>.broadcast();
 
   final setUrlCalls = <String>[];
+  final setFilePathCalls = <String>[];
+  final filePositions = <Duration?>[];
+  final setFilePathCompleters = <Completer<Duration?>>[];
+  Object? setFilePathError;
   final initialPositions = <Duration?>[];
   final setUrlCompleters = <Completer<Duration?>>[];
   Object? pauseError;
@@ -48,6 +62,22 @@ class ControlledAudio implements AudioPlayer {
     initialPositions.add(initialPosition);
     final c = Completer<Duration?>();
     setUrlCompleters.add(c);
+    return c.future;
+  }
+
+  @override
+  Future<Duration?> setFilePath(
+    String filePath, {
+    Duration? initialPosition,
+    bool preload = true,
+    dynamic tag,
+  }) {
+    setFilePathCalls.add(filePath);
+    filePositions.add(initialPosition);
+    final e = setFilePathError;
+    if (e != null) return Future.error(e);
+    final c = Completer<Duration?>();
+    setFilePathCompleters.add(c);
     return c.future;
   }
 
@@ -466,6 +496,154 @@ void main() {
       expect(resuming.state.completed, isTrue);
       expect(resuming.state.playing, isFalse);
     });
+  });
+
+  group('downloaded episodes (S6)', () {
+    test(
+      'plays the local file, from the saved position, not the URL',
+      () async {
+        final states = FakeEpisodeStateRepository({
+          (podcast.feedUrl, 'A'): const EpisodeState(
+            position: Duration(seconds: 42),
+          ),
+        });
+        final files = FakeLocalEpisodeFiles({
+          (podcast.feedUrl, 'A'): '/private/dl/a.mp3',
+        });
+        player = JustAudioEpisodePlayer(
+          audio: audio,
+          states: states,
+          localFiles: files,
+        );
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        expect(audio.setFilePathCalls, ['/private/dl/a.mp3']);
+        expect(audio.filePositions, [const Duration(seconds: 42)]);
+        expect(audio.setUrlCalls, isEmpty);
+        expect(player.state.loading, isTrue);
+        expect(player.state.error, isNull);
+
+        audio.setFilePathCompleters.single.complete(const Duration(minutes: 5));
+        await pumpEventQueue();
+        expect(audio.playCalls, 1);
+      },
+    );
+
+    test('an episode that is not downloaded streams as before', () async {
+      final files = FakeLocalEpisodeFiles();
+      player = JustAudioEpisodePlayer(audio: audio, localFiles: files);
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      expect(files.lookups, [(podcast.feedUrl, 'A')]);
+      expect(audio.setUrlCalls, ['https://cdn.test/A.mp3']);
+      expect(audio.setFilePathCalls, isEmpty);
+    });
+
+    test('without a download source it streams as before', () async {
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      expect(audio.setUrlCalls, ['https://cdn.test/A.mp3']);
+    });
+
+    test('a lookup that fails streams instead', () async {
+      final files = FakeLocalEpisodeFiles()..error = StateError('db closed');
+      player = JustAudioEpisodePlayer(audio: audio, localFiles: files);
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      expect(audio.setUrlCalls, ['https://cdn.test/A.mp3']);
+      expect(player.state.error, isNull);
+    });
+
+    test('a local file that cannot be opened falls back to the URL', () async {
+      final files = FakeLocalEpisodeFiles({
+        (podcast.feedUrl, 'A'): '/private/dl/a.mp3',
+      });
+      audio.setFilePathError = PlayerException(0, 'corrupt', 0);
+      player = JustAudioEpisodePlayer(audio: audio, localFiles: files);
+      unawaited(player.play(podcast, epA));
+      await pumpEventQueue();
+      expect(audio.setFilePathCalls, ['/private/dl/a.mp3']);
+      expect(audio.setUrlCalls, ['https://cdn.test/A.mp3']);
+      expect(player.state.error, isNull);
+    });
+
+    test('if the URL fails too the error shows', () async {
+      final files = FakeLocalEpisodeFiles({
+        (podcast.feedUrl, 'A'): '/private/dl/a.mp3',
+      });
+      audio.setFilePathError = PlayerException(0, 'corrupt', 0);
+      player = JustAudioEpisodePlayer(audio: audio, localFiles: files);
+      final f = player.play(podcast, epA);
+      await pumpEventQueue();
+      audio.setUrlCompleters.single.completeError(
+        PlayerException(1, 'offline', 0),
+      );
+      await f;
+      expect(player.state.error, 'offline');
+    });
+
+    test('a newer play wins while the lookup is pending', () async {
+      final files = FakeLocalEpisodeFiles({
+        (podcast.feedUrl, 'A'): '/private/dl/a.mp3',
+      })..gated = true;
+      player = JustAudioEpisodePlayer(audio: audio, localFiles: files);
+      final first = player.play(podcast, epA);
+      await pumpEventQueue();
+      unawaited(player.play(podcast, epB));
+      await pumpEventQueue();
+      files.gates[0].complete();
+      files.gates[1].complete();
+      await first;
+      await pumpEventQueue();
+      expect(audio.setFilePathCalls, isEmpty, reason: 'A is stale');
+      expect(audio.setUrlCalls, ['https://cdn.test/B.mp3']);
+      expect(player.state.episode, same(epB));
+    });
+
+    test(
+      'a vanished file streams and marks the episode not downloaded',
+      () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        final dir = await Directory.systemTemp.createTemp('player_dl');
+        addTearDown(() async {
+          await db.close();
+          await dir.delete(recursive: true);
+        });
+        final downloader = FakeDownloader(dir.path);
+        final manager = DriftDownloadManager(
+          db,
+          downloader,
+          FakePlaybackSettingsRepository(),
+          userAgent: 'test',
+        );
+        addTearDown(manager.dispose);
+        await manager.start();
+        await manager.enqueue(podcast, epA);
+        await downloader.complete(downloader.requests.single.taskId);
+        await manager.idle;
+        expect(
+          (await manager.get(podcast.feedUrl, 'A'))!.status,
+          DownloadStatus.downloaded,
+        );
+
+        // The file is there: it plays locally.
+        player = JustAudioEpisodePlayer(audio: audio, localFiles: manager);
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(audio.setFilePathCalls, hasLength(1));
+        expect(audio.setUrlCalls, isEmpty);
+
+        // The file vanishes: streaming, and the record is dropped.
+        File(audio.setFilePathCalls.single).deleteSync();
+        unawaited(player.play(podcast, epA));
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(audio.setFilePathCalls, hasLength(1));
+        expect(audio.setUrlCalls, ['https://cdn.test/A.mp3']);
+        expect(await manager.get(podcast.feedUrl, 'A'), isNull);
+      },
+    );
   });
 }
 

@@ -6,13 +6,13 @@ Layers follow `docs/architecture.md`. Dependencies point inwards:
 | Folder | Holds |
 |--------|-------|
 | `app/` | Root widget, theme, routing, dependency wiring |
-| `ui/` | Screens and widgets, grouped by feature (`ui/library/`, `ui/podcast/`, `ui/player/`, `ui/queue/`, `ui/settings/`…) |
+| `ui/` | Screens and widgets, grouped by feature (`ui/library/`, `ui/podcast/`, `ui/player/`, `ui/queue/`, `ui/downloads/`, `ui/settings/`…) |
 | `state/` | Controllers / providers that connect UI to domain |
 | `domain/` | Entities, value objects, repository interfaces, pure logic (sync merge rule, sleep timer, queue advancing) |
 | `data/feed/` | Feed engine: fetch and parse RSS / Podcasting 2.0, background refresh |
 | `data/opml/` | OPML import and export: parser, exporter, file picker and share sheet wrappers |
 | `data/player/` | `just_audio` episode player, `audio_service` handler (lock screen, notification, headset), audio-session policy, listening-progress tracker; later chapters |
-| `data/downloads/` | Background transfers, storage limits |
+| `data/downloads/` | Episode downloads (S11): drift-backed `DownloadManager`, the `background_downloader` wrapper, file naming; auto-delete after listening and storage limits later (S12) |
 | `data/database/` | drift database (tables, generated `*.g.dart` and the migration `*.steps.dart` committed), podcast, episode-state, playback-settings and queue repositories; the source of truth on the device |
 | `data/sync/` | Sync client: push local changes, pull remote changes |
 | `l10n/` | ARB files (`arb/`, en/es/ca) and generated localizations |

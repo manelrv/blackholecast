@@ -65,4 +65,13 @@ void main() {
       ),
     );
   });
+
+  test('the download setting defaults to Wi-Fi only', () {
+    const s = PlaybackSettings();
+    expect(s.allowMobileData, isFalse);
+    final changed = s.copyWith(allowMobileData: true);
+    expect(changed.allowMobileData, isTrue);
+    expect(changed, isNot(s));
+    expect(changed, const PlaybackSettings(allowMobileData: true));
+  });
 }

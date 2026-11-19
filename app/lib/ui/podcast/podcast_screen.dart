@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/download.dart';
 import '../../domain/episode_order.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast.dart';
@@ -9,10 +12,11 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/download_control.dart';
 
 enum _MenuAction { unsubscribe }
 
-enum _EpisodeAction { playNext, addLast }
+enum _EpisodeAction { playNext, addLast, deleteDownload }
 
 /// A subscribed podcast and its episodes, in listening order.
 class PodcastScreen extends ConsumerWidget {
@@ -28,6 +32,8 @@ class PodcastScreen extends ConsumerWidget {
     final states =
         ref.watch(episodeStatesProvider(podcast.feedUrl)).value ?? const {};
     final feed = normalizeFeedUrl(podcast.feedUrl);
+    final downloads =
+        ref.watch(podcastDownloadsProvider(podcast.feedUrl)).value ?? const {};
     final queued = {
       for (final entry in ref.watch(queueProvider).value ?? const [])
         if (normalizeFeedUrl(entry.podcast.feedUrl) == feed) entry.episode.guid,
@@ -84,6 +90,7 @@ class PodcastScreen extends ConsumerWidget {
               episode: episode,
               state: states[episode.guid] ?? const EpisodeState(),
               queued: queued.contains(episode.guid),
+              download: downloads[episode.guid],
               onTap: () => onEpisodeTap(podcast, episode),
             ),
         ],
@@ -101,6 +108,7 @@ class _EpisodeTile extends ConsumerStatefulWidget {
     required this.episode,
     required this.state,
     required this.queued,
+    required this.download,
     required this.onTap,
   });
 
@@ -108,6 +116,9 @@ class _EpisodeTile extends ConsumerStatefulWidget {
   final Episode episode;
   final EpisodeState state;
   final bool queued;
+
+  /// Null when the episode is not downloaded.
+  final EpisodeDownload? download;
   final VoidCallback onTap;
 
   @override
@@ -120,14 +131,22 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
   Future<void> _onAction(_EpisodeAction action) async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    if (action == _EpisodeAction.deleteDownload) {
+      await ref
+          .read(downloadManagerProvider)
+          .delete(widget.podcast.feedUrl, widget.episode.guid);
+      return;
+    }
     final queue = ref.read(queueRepositoryProvider);
     final message = switch (action) {
       _EpisodeAction.playNext => l10n.queueAddedNext,
       _EpisodeAction.addLast => l10n.queueAddedLast,
+      _EpisodeAction.deleteDownload => '',
     };
     await switch (action) {
       _EpisodeAction.playNext => queue.playNext(widget.podcast, widget.episode),
       _EpisodeAction.addLast => queue.addLast(widget.podcast, widget.episode),
+      _EpisodeAction.deleteDownload => Future<void>.value(),
     };
     messenger
       ..hideCurrentSnackBar()
@@ -146,7 +165,11 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
             normalizeFeedUrl(widget.podcast.feedUrl);
     return ListTile(
       title: Text(widget.episode.title),
-      subtitle: _EpisodeDetails(episode: widget.episode, state: widget.state),
+      subtitle: _EpisodeDetails(
+        episode: widget.episode,
+        state: widget.state,
+        download: widget.download,
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -156,6 +179,24 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
               size: 20,
               semanticLabel: l10n.episodeQueued,
             ),
+          DownloadControl(
+            download: widget.download,
+            onDownload: () => unawaited(
+              ref
+                  .read(downloadManagerProvider)
+                  .enqueue(widget.podcast, widget.episode),
+            ),
+            onCancel: () => unawaited(
+              ref
+                  .read(downloadManagerProvider)
+                  .cancel(widget.podcast.feedUrl, widget.episode.guid),
+            ),
+            onRetry: () => unawaited(
+              ref
+                  .read(downloadManagerProvider)
+                  .retry(widget.podcast.feedUrl, widget.episode.guid),
+            ),
+          ),
           if (!isCurrent)
             PopupMenuButton<_EpisodeAction>(
               key: _menu,
@@ -170,6 +211,11 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
                   value: _EpisodeAction.addLast,
                   child: Text(l10n.episodeMenuAddLast),
                 ),
+                if (widget.download?.status == DownloadStatus.downloaded)
+                  PopupMenuItem(
+                    value: _EpisodeAction.deleteDownload,
+                    child: Text(l10n.episodeMenuDeleteDownload),
+                  ),
               ],
             ),
         ],
@@ -181,10 +227,15 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
 }
 
 class _EpisodeDetails extends StatelessWidget {
-  const _EpisodeDetails({required this.episode, required this.state});
+  const _EpisodeDetails({
+    required this.episode,
+    required this.state,
+    required this.download,
+  });
 
   final Episode episode;
   final EpisodeState state;
+  final EpisodeDownload? download;
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +243,7 @@ class _EpisodeDetails extends StatelessWidget {
     final label = _label(l10n, episode);
     final date = episode.publishedAt;
     final duration = episode.duration;
+    final status = downloadStatusText(l10n, download);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -204,6 +256,13 @@ class _EpisodeDetails extends StatelessWidget {
           ],
         ),
         ..._progress(context, l10n),
+        if (status != null)
+          Text(
+            status,
+            style: download?.status == DownloadStatus.failed
+                ? TextStyle(color: Theme.of(context).colorScheme.error)
+                : null,
+          ),
       ],
     );
   }

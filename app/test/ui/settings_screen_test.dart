@@ -217,4 +217,98 @@ void main() {
       });
     }
   });
+
+  group('download settings', () {
+    Finder tile(String title) => find.widgetWithText(SwitchListTile, title);
+
+    /// The settings list builds its rows lazily: scroll to the row.
+    Future<void> reveal(WidgetTester tester, Finder finder) async {
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('mobile data is off by default, with its hint', (tester) async {
+      await openSettings(tester);
+      await reveal(tester, tile(l10n.settingsAllowMobileData));
+      expect(find.text(l10n.settingsDownloads), findsOneWidget);
+      expect(
+        tester.widget<SwitchListTile>(tile(l10n.settingsAllowMobileData)).value,
+        isFalse,
+      );
+      expect(find.text(l10n.settingsAllowMobileDataHint), findsOneWidget);
+    });
+
+    testWidgets('there is no delete-after-listening switch in this slice', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await reveal(tester, tile(l10n.settingsAllowMobileData));
+      expect(find.byType(SwitchListTile), findsNWidgets(2));
+      expect(find.textContaining('after listening'), findsNothing);
+    });
+
+    testWidgets('toggling mobile data stores the choice', (tester) async {
+      final settings = await openSettings(tester);
+      await reveal(tester, tile(l10n.settingsAllowMobileData));
+      await tester.tap(tile(l10n.settingsAllowMobileData));
+      await tester.pumpAndSettle();
+      expect(settings.allowMobileDataCalls, [true]);
+      expect(settings.current.allowMobileData, isTrue);
+      expect(
+        tester.widget<SwitchListTile>(tile(l10n.settingsAllowMobileData)).value,
+        isTrue,
+      );
+    });
+
+    testWidgets('the stored value shows', (tester) async {
+      await openSettings(
+        tester,
+        initial: const PlaybackSettings(allowMobileData: true),
+      );
+      await reveal(tester, tile(l10n.settingsAllowMobileData));
+      expect(
+        tester.widget<SwitchListTile>(tile(l10n.settingsAllowMobileData)).value,
+        isTrue,
+      );
+    });
+
+    testWidgets('the other sections are still reachable', (tester) async {
+      await openSettings(tester);
+      await tester.scrollUntilVisible(
+        find.text(l10n.settingsImportOpml),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+    });
+
+    for (final locale in ['es', 'ca']) {
+      testWidgets('$locale: texts are translated', (tester) async {
+        final t = lookupAppLocalizations(Locale(locale));
+        await openSettings(tester, locale: locale);
+        await reveal(tester, tile(t.settingsAllowMobileData));
+        expect(find.text(t.settingsDownloads), findsOneWidget);
+        expect(find.text(t.settingsAllowMobileDataHint), findsOneWidget);
+        expect(t.settingsAllowMobileData, isNot(l10n.settingsAllowMobileData));
+        expect(
+          t.settingsAllowMobileDataHint,
+          isNot(l10n.settingsAllowMobileDataHint),
+        );
+      });
+    }
+
+    testWidgets('fits a 320-point-wide screen', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await openSettings(tester);
+      await reveal(tester, tile(l10n.settingsAllowMobileData));
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
