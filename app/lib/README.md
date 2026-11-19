@@ -6,7 +6,7 @@ Layers follow `docs/architecture.md`. Dependencies point inwards:
 | Folder | Holds |
 |--------|-------|
 | `app/` | Root widget, theme, routing, dependency wiring |
-| `ui/` | Screens and widgets, grouped by feature (`ui/library/`, `ui/podcast/`, `ui/player/`, `ui/queue/`, `ui/settings/`…) |
+| `ui/` | Screens and widgets, grouped by feature (`ui/library/`, `ui/podcast/`, `ui/player/`, `ui/queue/`, `ui/downloads/`, `ui/settings/`…) |
 | `state/` | Controllers / providers that connect UI to domain |
 | `domain/` | Entities, value objects, repository interfaces, pure logic (sync merge rule, sleep timer, queue advancing) |
 | `data/feed/` | Feed engine: fetch and parse RSS / Podcasting 2.0, background refresh |

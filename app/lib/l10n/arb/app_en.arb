@@ -583,5 +583,147 @@
   "opmlExportFailed": "Could not share the file.",
   "@opmlExportFailed": {
     "description": "Shown when the share sheet could not be opened."
+  },
+  "downloadsTitle": "Downloads",
+  "@downloadsTitle": {
+    "description": "Title of the Downloads screen and tooltip of the library button that opens it."
+  },
+  "downloadsEmpty": "No downloads yet",
+  "@downloadsEmpty": {
+    "description": "Empty state of the Downloads screen."
+  },
+  "downloadsEmptyHint": "Tap the download button on an episode to listen to it without a connection.",
+  "@downloadsEmptyHint": {
+    "description": "Hint under the empty-downloads text."
+  },
+  "downloadsTotalSize": "Space used: {size}",
+  "@downloadsTotalSize": {
+    "description": "Total space used by downloaded episodes; size is already formatted for the locale (e.g. 1.2 GB).",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsDeleteAll": "Delete all",
+  "@downloadsDeleteAll": {
+    "description": "Tooltip of the button that deletes every download, and confirm button of its dialog."
+  },
+  "downloadsDeleteAllTitle": "Delete all downloads?",
+  "@downloadsDeleteAllTitle": {
+    "description": "Title of the confirmation dialog before deleting every download."
+  },
+  "downloadsDeleteAllBody": "{count, plural, =1{1 download will be removed from this device.} other{{count} downloads will be removed from this device.}}",
+  "@downloadsDeleteAllBody": {
+    "description": "Body of the delete-all-downloads dialog; count is the number of downloads, finished or not.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "downloadsUnknownEpisode": "Episode no longer in the feed",
+  "@downloadsUnknownEpisode": {
+    "description": "Title of a download whose episode is not in the podcast feed any more."
+  },
+  "downloadsUnknownPodcast": "Unknown podcast",
+  "@downloadsUnknownPodcast": {
+    "description": "Group title of downloads whose podcast is not in the library."
+  },
+  "episodeDownload": "Download",
+  "@episodeDownload": {
+    "description": "Tooltip of the button that downloads an episode for offline listening."
+  },
+  "episodeDownloadCancel": "Cancel download",
+  "@episodeDownloadCancel": {
+    "description": "Tooltip of the button that stops a queued or running download."
+  },
+  "episodeDownloadRetry": "Retry download",
+  "@episodeDownloadRetry": {
+    "description": "Tooltip of the button that tries a failed download again."
+  },
+  "episodeDownloadedSize": "Downloaded, {size}",
+  "@episodeDownloadedSize": {
+    "description": "Accessibility label of the check shown on a downloaded episode; size is already formatted (e.g. 12.5 MB).",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "episodeDownloadQueued": "Queued",
+  "@episodeDownloadQueued": {
+    "description": "Download status: waiting for its turn."
+  },
+  "episodeDownloadWaitingWifi": "Waiting for Wi-Fi",
+  "@episodeDownloadWaitingWifi": {
+    "description": "Download status: paused until Wi-Fi is available because mobile data is not allowed."
+  },
+  "episodeDownloadWaitingWifiCancel": "Waiting for Wi-Fi. Tap to cancel",
+  "@episodeDownloadWaitingWifiCancel": {
+    "description": "Tooltip of the waiting-for-Wi-Fi indicator, which cancels the download when tapped."
+  },
+  "episodeDownloadProgress": "Downloading, {percent}%",
+  "@episodeDownloadProgress": {
+    "description": "Accessibility label and status of a running download; percent is 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeMenuDeleteDownload": "Delete download",
+  "@episodeMenuDeleteDownload": {
+    "description": "Episode menu entry that deletes the downloaded file."
+  },
+  "downloadFailedReason": "Download failed: {reason}",
+  "@downloadFailedReason": {
+    "description": "Status of a failed download; reason is one of the downloadFailure messages (lower case).",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadFailureNetwork": "no connection",
+  "@downloadFailureNetwork": {
+    "description": "Reason of a failed download: the connection is missing or dropped. Lower case, used after a colon."
+  },
+  "downloadFailureServer": "server error",
+  "@downloadFailureServer": {
+    "description": "Reason of a failed download: the server answered with an error. Lower case."
+  },
+  "downloadFailureNotFound": "file no longer available",
+  "@downloadFailureNotFound": {
+    "description": "Reason of a failed download: the server does not have the file any more. Lower case."
+  },
+  "downloadFailureStorage": "could not save the file",
+  "@downloadFailureStorage": {
+    "description": "Reason of a failed download: the device could not write the file (e.g. no space). Lower case."
+  },
+  "downloadFailureUnknown": "unknown error",
+  "@downloadFailureUnknown": {
+    "description": "Reason of a failed download when the cause is not known. Lower case."
+  },
+  "settingsDownloads": "Downloads",
+  "@settingsDownloads": {
+    "description": "Section title in settings for episode downloads."
+  },
+  "settingsAllowMobileData": "Download using mobile data",
+  "@settingsAllowMobileData": {
+    "description": "Settings switch: allow downloads over mobile data instead of waiting for Wi-Fi."
+  },
+  "settingsAllowMobileDataHint": "Off: downloads wait for Wi-Fi.",
+  "@settingsAllowMobileDataHint": {
+    "description": "Subtitle of the mobile-data download switch."
+  },
+  "settingsDeleteAfterPlayed": "Delete downloads after listening",
+  "@settingsDeleteAfterPlayed": {
+    "description": "Settings switch: delete an episode's download when it is played to the end or marked played."
+  },
+  "settingsDeleteAfterPlayedHint": "A downloaded episode is deleted when you finish it or mark it played.",
+  "@settingsDeleteAfterPlayedHint": {
+    "description": "Subtitle of the delete-after-listening switch."
   }
 }
