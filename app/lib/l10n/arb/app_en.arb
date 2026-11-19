@@ -783,5 +783,61 @@
   "podcastRemoved": "This podcast is no longer in your library.",
   "@podcastRemoved": {
     "description": "Shown on a podcast screen when the podcast was removed from the library elsewhere."
+  },
+  "settingsNotifications": "Notifications",
+  "@settingsNotifications": {
+    "description": "Settings section title for notifications."
+  },
+  "settingsNotifyNewEpisodes": "Notify about new episodes",
+  "@settingsNotifyNewEpisodes": {
+    "description": "Settings switch: show a notification when the background refresh finds new episodes."
+  },
+  "settingsNotifyNewEpisodesHint": "Off by default. Checks run in the background about once an hour; the system decides the exact timing.",
+  "@settingsNotifyNewEpisodesHint": {
+    "description": "Subtitle of the new-episodes notification switch."
+  },
+  "settingsNotifyNewEpisodesDenied": "Notifications are blocked for BlackholeCast. Allow them in the system settings to turn this on.",
+  "@settingsNotifyNewEpisodesDenied": {
+    "description": "Message shown when the user turns the notification switch on but the system permission was denied."
+  },
+  "newEpisodesChannelName": "New episodes",
+  "@newEpisodesChannelName": {
+    "description": "Name of the Android notification channel for new episodes."
+  },
+  "newEpisodesNotificationTitle": "{count, plural, =1{1 new episode} other{{count} new episodes}}",
+  "@newEpisodesNotificationTitle": {
+    "description": "Notification title: how many new episodes the background refresh found.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "newEpisodesNotificationBodyTwo": "{first} and {second}",
+  "@newEpisodesNotificationBodyTwo": {
+    "description": "Notification body naming two podcasts with new episodes.",
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "newEpisodesNotificationBodyMore": "{first}, {second} and {count} more",
+  "@newEpisodesNotificationBodyMore": {
+    "description": "Notification body naming two podcasts and how many other podcasts also have new episodes.",
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

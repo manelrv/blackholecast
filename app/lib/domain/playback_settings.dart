@@ -37,6 +37,9 @@ const defaultHeadsetButtons = HeadsetButtonsMode.skip;
 /// Downloads use Wi-Fi only unless the user allows mobile data (S5).
 const defaultAllowMobileData = false;
 
+/// No new-episode notifications until the user turns them on (S9).
+const defaultNotifyNewEpisodes = false;
+
 /// [speed] kept within [minSpeed]..[maxSpeed] and rounded to a 0.1 step.
 /// Not a number gives [defaultSpeed].
 double normalizeSpeed(double speed) {
@@ -55,6 +58,7 @@ class PlaybackSettings {
     this.autoplayQueue = defaultAutoplayQueue,
     this.headsetButtons = defaultHeadsetButtons,
     this.allowMobileData = defaultAllowMobileData,
+    this.notifyNewEpisodes = defaultNotifyNewEpisodes,
   });
 
   /// Speed applied to every episode, `0.5..3.0` in 0.1 steps.
@@ -75,6 +79,9 @@ class PlaybackSettings {
   /// Whether downloads may use mobile data; otherwise they wait for Wi-Fi.
   final bool allowMobileData;
 
+  /// Whether the background refresh posts a notification for new episodes.
+  final bool notifyNewEpisodes;
+
   Duration get skipBackDuration => Duration(seconds: skipBack);
   Duration get skipForwardDuration => Duration(seconds: skipForward);
 
@@ -85,6 +92,7 @@ class PlaybackSettings {
     bool? autoplayQueue,
     HeadsetButtonsMode? headsetButtons,
     bool? allowMobileData,
+    bool? notifyNewEpisodes,
   }) => PlaybackSettings(
     speed: speed ?? this.speed,
     skipBack: skipBack ?? this.skipBack,
@@ -92,6 +100,7 @@ class PlaybackSettings {
     autoplayQueue: autoplayQueue ?? this.autoplayQueue,
     headsetButtons: headsetButtons ?? this.headsetButtons,
     allowMobileData: allowMobileData ?? this.allowMobileData,
+    notifyNewEpisodes: notifyNewEpisodes ?? this.notifyNewEpisodes,
   );
 
   @override
@@ -102,7 +111,8 @@ class PlaybackSettings {
       other.skipForward == skipForward &&
       other.autoplayQueue == autoplayQueue &&
       other.headsetButtons == headsetButtons &&
-      other.allowMobileData == allowMobileData;
+      other.allowMobileData == allowMobileData &&
+      other.notifyNewEpisodes == notifyNewEpisodes;
 
   @override
   int get hashCode => Object.hash(
@@ -112,6 +122,7 @@ class PlaybackSettings {
     autoplayQueue,
     headsetButtons,
     allowMobileData,
+    notifyNewEpisodes,
   );
 
   @override
@@ -119,7 +130,8 @@ class PlaybackSettings {
       'PlaybackSettings(speed: $speed, skipBack: $skipBack, '
       'skipForward: $skipForward, autoplayQueue: $autoplayQueue, '
       'headsetButtons: ${headsetButtons.name}, '
-      'allowMobileData: $allowMobileData)';
+      'allowMobileData: $allowMobileData, '
+      'notifyNewEpisodes: $notifyNewEpisodes)';
 }
 
 abstract interface class PlaybackSettingsRepository {
@@ -144,4 +156,7 @@ abstract interface class PlaybackSettingsRepository {
 
   /// Stores whether downloads may use mobile data (S5).
   Future<void> setAllowMobileData(bool allow);
+
+  /// Stores whether the background refresh notifies about new episodes (S9).
+  Future<void> setNotifyNewEpisodes(bool notify);
 }

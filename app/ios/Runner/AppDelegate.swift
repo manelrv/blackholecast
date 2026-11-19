@@ -1,5 +1,9 @@
 import Flutter
 import UIKit
+import UserNotifications
+import flutter_local_notifications
+import flutter_secure_storage_darwin
+import workmanager_apple
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -7,6 +11,33 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Background refresh (S8). The identifier matches Info.plist
+    // (BGTaskSchedulerPermittedIdentifiers) and `backgroundRefreshTask` in
+    // lib/data/background/workmanager_refresh_scheduler.dart. With the scene
+    // lifecycle the plugin registers after this method returns, so the launch
+    // handlers are registered here (workmanager README).
+    WorkmanagerPlugin.registerPeriodicTask(withIdentifier: "com.blackholecast.app.refresh")
+    WorkmanagerPlugin.registerLaunchHandlers()
+    // The background engine registers ONLY the plugins the refresh worker
+    // uses (keychain, notifications). Never audio_service, just_audio,
+    // audio_session, background_downloader and the rest: audio_service binds
+    // its static iOS handler channel to the first registrar, so a
+    // worker-first launch would take the audio handler from the UI engine.
+    // WorkmanagerPlugin is not registered either: its register(with:) would
+    // overwrite the main binary messenger. The UI engine still registers
+    // everything through GeneratedPluginRegistrant (see
+    // didInitializeImplicitFlutterEngine). path_provider, sqlite3 and drift
+    // need no registration (FFI / native assets).
+    WorkmanagerPlugin.setPluginRegistrantCallback { registry in
+      if let registrar = registry.registrar(forPlugin: "FlutterSecureStorageDarwinPlugin") {
+        FlutterSecureStorageDarwinPlugin.register(with: registrar)
+      }
+      if let registrar = registry.registrar(forPlugin: "FlutterLocalNotificationsPlugin") {
+        FlutterLocalNotificationsPlugin.register(with: registrar)
+      }
+    }
+    // Required by flutter_local_notifications (README, iOS setup).
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

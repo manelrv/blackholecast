@@ -14,6 +14,7 @@ Layers follow `docs/architecture.md`. Dependencies point inwards:
 | `data/player/` | `just_audio` episode player, `audio_service` handler (lock screen, notification, headset), audio-session policy, listening-progress tracker; later chapters |
 | `data/downloads/` | Episode downloads (S11): drift-backed `DownloadManager`, the `background_downloader` wrapper, file naming; auto-delete after listening and storage limits later (S12) |
 | `data/database/` | drift database (tables, generated `*.g.dart` and the migration `*.steps.dart` committed), podcast, episode-state, playback-settings and queue repositories; the source of truth on the device |
+| `data/background/` | Background refresh (S8, S9): `workmanager` scheduler and isolate entry point, `flutter_local_notifications` notifier |
 | `data/sync/` | Sync client: push local changes, pull remote changes |
 | `l10n/` | ARB files (`arb/`, en/es/ca) and generated localizations |
 
