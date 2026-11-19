@@ -668,6 +668,8 @@ final class Schema3 extends i0.VersionedSchema {
         _column_38,
         _column_39,
         _column_40,
+        _column_41,
+        _column_42,
       ],
       attachedDatabase: database,
     ),
@@ -695,6 +697,10 @@ class Shape6 extends i0.VersionedTable {
       columnsByName['created_at']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get completedAt =>
       columnsByName['completed_at']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get replacedPath =>
+      columnsByName['replaced_path']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get replacedTotal =>
+      columnsByName['replaced_total']! as i1.GeneratedColumn<int>;
 }
 
 i1.GeneratedColumn<String> _column_34(String aliasedName) =>
@@ -752,6 +758,22 @@ i1.GeneratedColumn<String> _column_40(String aliasedName) =>
       aliasedName,
       true,
       type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<String> _column_41(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'replaced_path',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<int> _column_42(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'replaced_total',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.int,
       $customConstraints: 'NULL',
     );
 i0.MigrationStepWithVersion migrationSteps({

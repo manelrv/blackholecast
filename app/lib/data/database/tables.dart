@@ -137,6 +137,17 @@ class Downloads extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get completedAt => dateTime().nullable()();
 
+  /// File name of the attempt that start-up recovery replaced with the one in
+  /// [localPath], while a completion of it may still arrive; null otherwise.
+  /// Kept (with [replacedTotal]) in the same write that rotates the attempt, so
+  /// it survives any number of relaunches.
+  TextColumn get replacedPath => text().nullable()();
+
+  /// The expected size of the replaced attempt when it was replaced; its
+  /// completion is validated against this, not against [total], which later
+  /// progress of the replacement overwrites.
+  IntColumn get replacedTotal => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {feedUrl, guid};
 }

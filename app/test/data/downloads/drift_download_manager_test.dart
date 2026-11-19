@@ -1242,17 +1242,14 @@ void main() {
         expect(stored.localPath, isNot(oldName), reason: 'a fresh attempt');
         expect(stored.localPath, downloader.requests.last.fileName);
         expect(await fresh.localPath(_feedA, 'g1'), isNull);
-        // Kept for now in case a completion of the old attempt follows; a
-        // later start removes it (nothing claims it).
+        // Kept in case a completion of the old attempt follows, and recorded
+        // in the row so that a relaunch still knows it.
         expect(file.existsSync(), isTrue);
+        expect(stored.replacedPath, oldName);
         final next = build();
         addTearDown(next.dispose);
         await next.start();
-        expect(
-          file.existsSync(),
-          isFalse,
-          reason: 'unlinked by the next start',
-        );
+        expect(file.existsSync(), isTrue, reason: 'the row still claims it');
       });
     }
 
@@ -1892,5 +1889,446 @@ void main() {
       final d = await completeWith(e, bytes: 5);
       expect(d!.status, DownloadStatus.downloaded);
     });
+  });
+
+  group('the replaced attempt is persisted', () {
+    late Episode e;
+    late String oldId;
+    late String oldName;
+
+    /// Sets up a row whose first attempt is lost, then launches recovery.
+    Future<DriftDownloadManager> launch() async {
+      final m = build();
+      addTearDown(m.dispose);
+      await m.start();
+      return m;
+    }
+
+    Future<DownloadRow> stored() => db.select(db.downloads).getSingle();
+
+    setUp(() async {
+      e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      oldId = taskOf(_feedA, 'g1');
+      oldName = nameOf(_feedA, e);
+      downloader.known.clear(); // the engine lost the first attempt
+    });
+
+    test(
+      'recovery stores the replaced attempt and its expected total',
+      () async {
+        await launch();
+        final row = await stored();
+        expect(row.localPath, isNot(oldName));
+        expect(row.replacedPath, oldName);
+        expect(row.replacedTotal, 1000);
+      },
+    );
+
+    test(
+      'a replayed completion survives a second launch during recovery',
+      () async {
+        await launch(); // launch 1: A replaced by B
+        final b = taskOf(_feedA, 'g1');
+        final fileA = File('${dir.path}/$oldName')
+          ..writeAsBytesSync(List.filled(1000, 1));
+        // Launch 2: the engine still has B, and replays A's completion.
+        downloader.known[oldId] = DownloaderUpdate(
+          oldId,
+          DownloaderStatus.complete,
+        );
+        final second = await launch();
+
+        final d = await second.get(_feedA, 'g1');
+        expect(d!.status, DownloadStatus.downloaded);
+        expect(d.bytes, 1000);
+        expect(fileA.existsSync(), isTrue);
+        expect(await second.localPath(_feedA, 'g1'), fileA.path);
+        expect(downloader.canceled, contains(b));
+        expect((await stored()).replacedPath, isNull);
+      },
+    );
+
+    test('and a live completion at the second launch is kept too', () async {
+      await launch();
+      final b = taskOf(_feedA, 'g1');
+      final fileA = File('${dir.path}/$oldName')
+        ..writeAsBytesSync(List.filled(1000, 1));
+      final second = await launch();
+      expect(fileA.existsSync(), isTrue, reason: 'the sweep keeps it');
+      downloader.emit(DownloaderUpdate(oldId, DownloaderStatus.complete));
+      await second.idle;
+      expect(
+        (await second.get(_feedA, 'g1'))!.status,
+        DownloadStatus.downloaded,
+      );
+      expect(await second.localPath(_feedA, 'g1'), fileA.path);
+      expect(downloader.canceled, contains(b));
+    });
+
+    test(
+      'the replaced fields survive a relaunch and the sweep keeps the file',
+      () async {
+        await launch();
+        final fileA = File('${dir.path}/$oldName')..writeAsBytesSync([1, 2, 3]);
+        await launch();
+        await launch();
+        expect((await stored()).replacedPath, oldName);
+        expect(fileA.existsSync(), isTrue);
+      },
+    );
+
+    test('A is validated against its own saved total, not B\'s', () async {
+      final m = await launch();
+      final b = taskOf(_feedA, 'g1');
+      // B's progress overwrites the row's total.
+      downloader.running(b, progress: .1, expectedBytes: 5000);
+      await m.idle;
+      expect((await stored()).total, 5000);
+      expect((await stored()).replacedTotal, 1000);
+      final fileA = File('${dir.path}/$oldName')
+        ..writeAsBytesSync(List.filled(1000, 1));
+      downloader.emit(DownloaderUpdate(oldId, DownloaderStatus.complete));
+      await m.idle;
+      expect((await m.get(_feedA, 'g1'))!.status, DownloadStatus.downloaded);
+      expect(fileA.existsSync(), isTrue);
+    });
+
+    test('A shorter than its saved total is unlinked, B continues', () async {
+      final m = await launch();
+      final fileA = File('${dir.path}/$oldName')
+        ..writeAsBytesSync(List.filled(600, 1));
+      downloader.emit(DownloaderUpdate(oldId, DownloaderStatus.complete));
+      await m.idle;
+      expect(fileA.existsSync(), isFalse);
+      expect((await m.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
+      final row = await stored();
+      expect(row.replacedPath, isNull);
+      expect(row.replacedTotal, isNull);
+    });
+
+    test(
+      'B completing first removes A\'s file and clears the fields',
+      () async {
+        final m = await launch();
+        final b = taskOf(_feedA, 'g1');
+        final bName = requestOf(_feedA, 'g1').fileName;
+        final fileA = File('${dir.path}/$oldName')..writeAsBytesSync([1, 2, 3]);
+        await downloader.complete(b, bytes: 1000);
+        await m.idle;
+        final row = await stored();
+        expect(row.state, 'downloaded');
+        expect(row.localPath, bName);
+        expect(row.replacedPath, isNull);
+        expect(row.replacedTotal, isNull);
+        expect(fileA.existsSync(), isFalse);
+        expect(File('${dir.path}/$bName').existsSync(), isTrue);
+      },
+    );
+
+    test('a late A after B completed does not replace B', () async {
+      final m = await launch();
+      await downloader.complete(taskOf(_feedA, 'g1'), bytes: 1000);
+      await m.idle;
+      final bName = (await stored()).localPath;
+      final fileA = File('${dir.path}/$oldName')
+        ..writeAsBytesSync(List.filled(1000, 1));
+      downloader.emit(DownloaderUpdate(oldId, DownloaderStatus.complete));
+      await m.idle;
+      expect((await stored()).localPath, bName);
+      expect(fileA.existsSync(), isFalse);
+    });
+
+    test('a failure or cancel of A unlinks A and clears the fields', () async {
+      for (final status in [
+        DownloaderStatus.failed,
+        DownloaderStatus.canceled,
+      ]) {
+        await db.delete(db.downloads).go();
+        for (final f in dir.listSync()) {
+          f.deleteSync();
+        }
+        final e2 = _episode('g1');
+        await manager.enqueue(_podcast(_feedA, [e2]), e2);
+        final a = taskOf(_feedA, 'g1');
+        final aName = nameOf(_feedA, e2);
+        downloader.known.clear();
+        final m = await launch();
+        final fileA = File('${dir.path}/$aName')..writeAsBytesSync([1]);
+        downloader.emit(DownloaderUpdate(a, status));
+        await m.idle;
+        expect(fileA.existsSync(), isFalse, reason: '$status');
+        expect((await stored()).replacedPath, isNull, reason: '$status');
+        expect((await m.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
+      }
+    });
+
+    test(
+      'A still reported as running after all is cancelled and cleared',
+      () async {
+        final m = await launch();
+        final b = taskOf(_feedA, 'g1');
+        downloader.running(oldId, progress: .5, expectedBytes: 1000);
+        await m.idle;
+        expect(downloader.canceled, contains(oldId));
+        expect(downloader.canceled, isNot(contains(b)));
+        expect((await stored()).replacedPath, isNull);
+      },
+    );
+
+    test('a second recovery keeps the newest replaced attempt only', () async {
+      await launch(); // A -> B
+      final bName = requestOf(_feedA, 'g1').fileName;
+      final fileA = File('${dir.path}/$oldName')..writeAsBytesSync([1]);
+      downloader.known.clear(); // B is lost too
+      await launch(); // B -> C
+      final row = await stored();
+      expect(row.replacedPath, bName);
+      expect(fileA.existsSync(), isFalse, reason: 'A had its chance');
+    });
+
+    test(
+      'deleting the download unlinks the replaced attempt\'s file too',
+      () async {
+        final m = await launch();
+        final fileA = File('${dir.path}/$oldName')..writeAsBytesSync([1]);
+        await m.delete(_feedA, 'g1');
+        expect(fileA.existsSync(), isFalse);
+        expect(await m.get(_feedA, 'g1'), isNull);
+      },
+    );
+
+    test('a replaced name that is not owned is cleared at start-up', () async {
+      await launch();
+      final foreign = File(
+        '${dir.path}/${downloadKeyHash(_feedB, 'x')}-00000000.mp3',
+      )..writeAsBytesSync([1]);
+      await (db.update(db.downloads)).write(
+        DownloadsCompanion(replacedPath: Value(foreign.uri.pathSegments.last)),
+      );
+      await launch();
+      expect((await stored()).replacedPath, isNull);
+      expect(foreign.existsSync(), isFalse, reason: 'unclaimed: the sweep');
+    });
+  });
+
+  group('live updates win over records during start-up', () {
+    test('a lossy startup record cannot hide a live 206 slice', () async {
+      final e = _episode('g1', length: null);
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final id = taskOf(_feedA, 'g1');
+      final file = File('${dir.path}/${nameOf(_feedA, e)}')
+        ..writeAsBytesSync(List.filled(100, 1));
+      // While the snapshot is read the engine delivers the live completion (a
+      // 206 slice); its stored record has no HTTP metadata and says complete.
+      var fired = false;
+      downloader.onTasks = () async {
+        if (fired) return;
+        fired = true;
+        downloader.emit(
+          DownloaderUpdate(
+            id,
+            DownloaderStatus.complete,
+            progress: 1,
+            httpStatus: 206,
+            contentRange: 'bytes 0-99/1000',
+          ),
+        );
+        downloader.known[id] = DownloaderUpdate(id, DownloaderStatus.complete);
+      };
+
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+
+      final d = await fresh.get(_feedA, 'g1');
+      expect(d!.status, DownloadStatus.failed);
+      expect(d.failure, DownloadFailure.incomplete);
+      expect(file.existsSync(), isFalse);
+    });
+
+    test('a live update received before the snapshot wins too', () async {
+      final e = _episode('g1', length: null);
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final id = taskOf(_feedA, 'g1');
+      File('${dir.path}/${nameOf(_feedA, e)}')
+          .writeAsBytesSync(List.filled(100, 1));
+      downloader.known[id] = DownloaderUpdate(id, DownloaderStatus.complete);
+      downloader.onStart = () async {
+        downloader.emit(
+          DownloaderUpdate(
+            id,
+            DownloaderStatus.complete,
+            httpStatus: 206,
+            contentRange: 'bytes 0-99/1000',
+          ),
+        );
+        downloader.known[id] = DownloaderUpdate(id, DownloaderStatus.complete);
+      };
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      expect(
+        (await fresh.get(_feedA, 'g1'))!.failure,
+        DownloadFailure.incomplete,
+      );
+    });
+
+    test('a record alone completes with what is known', () async {
+      final e = _episode('g1', length: null);
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final id = taskOf(_feedA, 'g1');
+      File('${dir.path}/${nameOf(_feedA, e)}')
+          .writeAsBytesSync(List.filled(100, 1));
+      downloader.known[id] = DownloaderUpdate(id, DownloaderStatus.complete);
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      // No live update: non-empty and the total is unknown, so it is accepted
+      // (a 206 slice cannot be detected from a record alone).
+      expect(
+        (await fresh.get(_feedA, 'g1'))!.status,
+        DownloadStatus.downloaded,
+      );
+    });
+
+    test('a record alone is still checked against a known total', () async {
+      final e = _episode('g1', length: 1000);
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final id = taskOf(_feedA, 'g1');
+      File('${dir.path}/${nameOf(_feedA, e)}')
+          .writeAsBytesSync(List.filled(100, 1));
+      downloader.known[id] = DownloaderUpdate(id, DownloaderStatus.complete);
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      expect(
+        (await fresh.get(_feedA, 'g1'))!.failure,
+        DownloadFailure.incomplete,
+      );
+    });
+
+    test('the latest live update of a task wins', () async {
+      final e = _episode('g1', length: null);
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final id = taskOf(_feedA, 'g1');
+      downloader.onStart = () async {
+        downloader.running(id, progress: .2, expectedBytes: 1000);
+        downloader.running(id, progress: .6, expectedBytes: 1000);
+      };
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      final d = await fresh.get(_feedA, 'g1');
+      expect(d!.status, DownloadStatus.downloading);
+      expect(d.bytes, 600);
+    });
+
+    test('updates after start-up are applied one by one as before', () async {
+      final e = _episode('g1', length: null);
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final id = taskOf(_feedA, 'g1');
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      downloader.running(id, progress: .3, expectedBytes: 1000);
+      await fresh.idle;
+      expect((await fresh.get(_feedA, 'g1'))!.bytes, 300);
+      await downloader.complete(id, bytes: 1000);
+      await fresh.idle;
+      expect(
+        (await fresh.get(_feedA, 'g1'))!.status,
+        DownloadStatus.downloaded,
+      );
+    });
+  });
+
+  group('strict Content-Range for a 206 completion', () {
+    Future<EpisodeDownload?> completeWith({
+      required int bytes,
+      String? contentRange,
+    }) async {
+      final e = _episode('g1', length: null);
+      await manager.start();
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      await downloader.complete(
+        taskOf(_feedA, 'g1'),
+        bytes: bytes,
+        httpStatus: 206,
+        contentRange: contentRange,
+      );
+      return row(_feedA, 'g1');
+    }
+
+    test(
+      'an inverted Content-Range is rejected even when total matches',
+      () async {
+        final d = await completeWith(
+          bytes: 100,
+          contentRange: 'bytes 99-0/100',
+        );
+        expect(d!.status, DownloadStatus.failed);
+        expect(d.failure, DownloadFailure.incomplete);
+      },
+    );
+
+    for (final bad in [
+      'bytes 0-100/100', // end beyond the resource
+      'bytes 0-98/100', // end short of the resource
+      'bytes 0-99/*',
+      'bytes */100',
+      'bytes a-b/100',
+      'bytes -5-99/100',
+      'bytes 0-99/100x',
+      'items 0-99/100',
+      'bytes 0-99',
+      '',
+      'bytes 0-99/0100x',
+    ]) {
+      test('rejects "$bad"', () async {
+        final d = await completeWith(bytes: 100, contentRange: bad);
+        expect(d!.status, DownloadStatus.failed, reason: bad);
+      });
+    }
+
+    test(
+      'accepts a range that starts at 0 and covers the whole file',
+      () async {
+        final d = await completeWith(
+          bytes: 100,
+          contentRange: 'bytes 0-99/100',
+        );
+        expect(d!.status, DownloadStatus.downloaded);
+      },
+    );
+
+    test(
+      'accepts a resumed download whose file holds the whole resource',
+      () async {
+        final d = await completeWith(
+          bytes: 100,
+          contentRange: 'bytes 40-99/100',
+        );
+        expect(d!.status, DownloadStatus.downloaded);
+      },
+    );
+
+    test(
+      'rejects a resumed range when the file is shorter than the resource',
+      () async {
+        final d = await completeWith(
+          bytes: 60,
+          contentRange: 'bytes 40-99/100',
+        );
+        expect(d!.status, DownloadStatus.failed);
+      },
+    );
   });
 }

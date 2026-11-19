@@ -711,6 +711,26 @@
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "replaced_path",
+            "getter_name": "replacedPath",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "replaced_total",
+            "getter_name": "replacedTotal",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
           }
         ],
         "is_virtual": false,
@@ -783,7 +803,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"downloads\" (\"feed_url\" TEXT NOT NULL, \"guid\" TEXT NOT NULL, \"local_path\" TEXT NOT NULL, \"bytes\" INTEGER NOT NULL DEFAULT 0, \"total\" INTEGER NULL, \"state\" TEXT NOT NULL, \"error\" TEXT NULL, \"created_at\" TEXT NOT NULL, \"completed_at\" TEXT NULL, PRIMARY KEY (\"feed_url\", \"guid\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"downloads\" (\"feed_url\" TEXT NOT NULL, \"guid\" TEXT NOT NULL, \"local_path\" TEXT NOT NULL, \"bytes\" INTEGER NOT NULL DEFAULT 0, \"total\" INTEGER NULL, \"state\" TEXT NOT NULL, \"error\" TEXT NULL, \"created_at\" TEXT NOT NULL, \"completed_at\" TEXT NULL, \"replaced_path\" TEXT NULL, \"replaced_total\" INTEGER NULL, PRIMARY KEY (\"feed_url\", \"guid\"));"
         }
       ]
     }

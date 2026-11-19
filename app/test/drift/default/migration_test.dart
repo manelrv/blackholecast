@@ -577,6 +577,8 @@ void main() {
     expect(row.total, isNull);
     expect(row.error, isNull);
     expect(row.completedAt, isNull);
+    expect(row.replacedPath, isNull);
+    expect(row.replacedTotal, isNull);
     expect(row.createdAt, DateTime.utc(2026, 5, 1));
   });
 
@@ -660,6 +662,35 @@ void main() {
           reason: 'the columns of $t are unchanged',
         );
       }
+    },
+  );
+
+  test(
+    'v2 to v3 creates downloads with the replaced-attempt columns',
+    () async {
+      final schema = await verifier.schemaAt(2);
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      final columns = [
+        for (final r
+            in await db.customSelect('PRAGMA table_info(downloads)').get())
+          (r.data['name'], r.data['type'], r.data['notnull']),
+      ];
+      expect(columns.map((c) => c.$1), [
+        'feed_url',
+        'guid',
+        'local_path',
+        'bytes',
+        'total',
+        'state',
+        'error',
+        'created_at',
+        'completed_at',
+        'replaced_path',
+        'replaced_total',
+      ]);
+      expect(columns.last, ('replaced_total', 'INTEGER', 0));
+      expect(columns[columns.length - 2], ('replaced_path', 'TEXT', 0));
     },
   );
 }

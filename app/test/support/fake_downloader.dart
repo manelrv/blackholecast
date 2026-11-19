@@ -27,6 +27,9 @@ class FakeDownloader implements Downloader {
   /// Runs inside [start], like backlog the engine delivers on start.
   Future<void> Function()? onStart;
 
+  /// Runs inside [tasks], before it answers (live updates can arrive then).
+  Future<void> Function()? onTasks;
+
   /// Runs inside [cancel], before the task is dropped.
   Future<void> Function(String taskId)? onCancel;
   var disposed = false;
@@ -65,8 +68,10 @@ class FakeDownloader implements Downloader {
   }
 
   @override
-  Future<List<DownloaderUpdate>> tasks() async =>
-      snapshotOverride ?? [...known.values];
+  Future<List<DownloaderUpdate>> tasks() async {
+    await onTasks?.call();
+    return snapshotOverride ?? [...known.values];
+  }
 
   @override
   Future<DownloaderUpdate?> task(String taskId) async => known[taskId];
