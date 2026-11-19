@@ -714,16 +714,8 @@
   "@settingsAllowMobileData": {
     "description": "Settings switch: allow downloads over mobile data instead of waiting for Wi-Fi."
   },
-  "settingsAllowMobileDataHint": "Off: downloads wait for Wi-Fi.",
+  "settingsAllowMobileDataHint": "Off: downloads wait for Wi-Fi. Applies to downloads you start from now on.",
   "@settingsAllowMobileDataHint": {
     "description": "Subtitle of the mobile-data download switch."
-  },
-  "settingsDeleteAfterPlayed": "Delete downloads after listening",
-  "@settingsDeleteAfterPlayed": {
-    "description": "Settings switch: delete an episode's download when it is played to the end or marked played."
-  },
-  "settingsDeleteAfterPlayedHint": "A downloaded episode is deleted when you finish it or mark it played.",
-  "@settingsDeleteAfterPlayedHint": {
-    "description": "Subtitle of the delete-after-listening switch."
   }
 }

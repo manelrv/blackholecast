@@ -15,10 +15,8 @@ import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
-import '../data/downloads/auto_delete_episode_state_repository.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
-import '../data/downloads/played_downloads_sweeper.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
@@ -79,13 +77,8 @@ final podcastRepositoryProvider = Provider<PodcastRepository>(
   ),
 );
 
-/// Listening state. Marking an episode played also sweeps played downloads
-/// (S7, see `DownloadManager.sweepPlayedDownloads`).
 final episodeStateRepositoryProvider = Provider<EpisodeStateRepository>(
-  (ref) => AutoDeleteEpisodeStateRepository(
-    DriftEpisodeStateRepository(ref.watch(databaseProvider)),
-    ref.watch(downloadManagerProvider),
-  ),
+  (ref) => DriftEpisodeStateRepository(ref.watch(databaseProvider)),
 );
 
 /// The transfer engine under the downloads (`background_downloader`). Tests
@@ -98,31 +91,15 @@ final downloaderProvider = Provider<Downloader>(
 /// Episode downloads (S11). One instance, shared with the player and the
 /// state repository; `bootstrapAudio` overrides it with the started one.
 /// Disposed with the container (which also disposes the downloader).
-final Provider<DownloadManager> downloadManagerProvider =
-    Provider<DownloadManager>((ref) {
-      final manager = DriftDownloadManager(
-        ref.watch(databaseProvider),
-        ref.watch(downloaderProvider),
-        ref.watch(playbackSettingsRepositoryProvider),
-        userAgent: userAgent,
-        // Looked up when needed: the player itself reads the manager.
-        player: () => ref.read(episodePlayerProvider),
-      );
-      ref.onDispose(manager.dispose);
-      return manager;
-    });
-
-/// Sweeps played downloads when the player changes episode or the switch is
-/// turned on (S7). Watched by the providers that start or show playback;
-/// `bootstrapAudio` overrides it with one that is disposed with the container.
-final playedDownloadSweeperProvider = Provider<PlayedDownloadSweeper>((ref) {
-  final sweeper = PlayedDownloadSweeper(
-    ref.watch(downloadManagerProvider),
-    ref.watch(episodePlayerProvider),
+final downloadManagerProvider = Provider<DownloadManager>((ref) {
+  final manager = DriftDownloadManager(
+    ref.watch(databaseProvider),
+    ref.watch(downloaderProvider),
     ref.watch(playbackSettingsRepositoryProvider),
+    userAgent: userAgent,
   );
-  ref.onDispose(sweeper.dispose);
-  return sweeper;
+  ref.onDispose(manager.dispose);
+  return manager;
 });
 
 /// Every download, newest request first.
@@ -267,7 +244,6 @@ final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
   ref.watch(listeningProgressProvider);
   ref.watch(playbackSettingsSyncProvider);
   ref.watch(queueAdvancerProvider);
-  ref.watch(playedDownloadSweeperProvider);
   final player = ref.watch(episodePlayerProvider);
   yield player.state;
   yield* player.states;
@@ -278,7 +254,6 @@ final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
 final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
   ref.watch(listeningProgressProvider);
   ref.watch(playbackSettingsSyncProvider);
-  ref.watch(playedDownloadSweeperProvider);
   final advancer = ref.watch(queueAdvancerProvider);
   return (podcast, episode) => unawaited(advancer.playNow(podcast, episode));
 });

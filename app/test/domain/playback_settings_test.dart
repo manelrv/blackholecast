@@ -66,17 +66,12 @@ void main() {
     );
   });
 
-  test('download settings default to Wi-Fi only and delete after played', () {
+  test('the download setting defaults to Wi-Fi only', () {
     const s = PlaybackSettings();
     expect(s.allowMobileData, isFalse);
-    expect(s.deleteAfterPlayed, isTrue);
-    final changed = s.copyWith(allowMobileData: true, deleteAfterPlayed: false);
+    final changed = s.copyWith(allowMobileData: true);
     expect(changed.allowMobileData, isTrue);
-    expect(changed.deleteAfterPlayed, isFalse);
     expect(changed, isNot(s));
-    expect(
-      changed,
-      const PlaybackSettings(allowMobileData: true, deleteAfterPlayed: false),
-    );
+    expect(changed, const PlaybackSettings(allowMobileData: true));
   });
 }

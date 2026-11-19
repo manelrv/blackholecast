@@ -4,6 +4,7 @@ import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
+import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
@@ -163,45 +164,10 @@ void main() {
       expect(container.read(episodePlayerProvider), same(player));
       expect(downloader.started, 1);
     });
-
-    test(
-      'playing to the end deletes the download of the played episode',
-      () async {
-        final container = ProviderContainer(
-          overrides: await boot(initService: (builder) async => builder()),
-        );
-        addTearDown(container.dispose);
-        await pumpEventQueue();
-        final manager =
-            container.read(downloadManagerProvider) as DriftDownloadManager;
-        final p = Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P');
-        final e = Episode(
-          guid: 'g',
-          title: 'E',
-          enclosure: Enclosure(url: Uri.parse('https://x.test/e.mp3')),
-        );
-        await manager.enqueue(p, e);
-        await downloader.complete(downloader.requests.single.taskId);
-        await manager.idle;
-        expect(await manager.get(p.feedUrl, 'g'), isNotNull);
-
-        await container
-            .read(episodeStateRepositoryProvider)
-            .markPlayed(p.feedUrl, 'g');
-        expect(await manager.get(p.feedUrl, 'g'), isNull);
-      },
-    );
   });
 
-  group('downloads and the player in use', () {
-    Episode ep(String g) => Episode(
-      guid: g,
-      title: g,
-      enclosure: Enclosure(url: Uri.parse('https://x.test/$g.mp3')),
-    );
-    final p = Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P');
-
-    Future<(ProviderContainer, DriftDownloadManager)> bootContainer() async {
+  group('played episodes keep their downloads', () {
+    test('marking played through the app wiring deletes nothing', () async {
       final container = ProviderContainer(
         overrides: await boot(initService: (builder) async => builder()),
       );
@@ -209,62 +175,33 @@ void main() {
       await pumpEventQueue();
       final manager =
           container.read(downloadManagerProvider) as DriftDownloadManager;
-      await manager.enqueue(p, ep('g'));
+      final p = Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P');
+      final e = Episode(
+        guid: 'g',
+        title: 'g',
+        enclosure: Enclosure(url: Uri.parse('https://x.test/g.mp3')),
+      );
+      await manager.enqueue(p, e);
       await downloader.complete(downloader.requests.single.taskId);
       await manager.idle;
-      return (container, manager);
-    }
-
-    test(
-      'the file of the episode that plays is kept until it changes',
-      () async {
-        final (container, manager) = await bootContainer();
-        container.read(playedDownloadSweeperProvider);
-
-        await player.play(p, ep('g'));
-        await container
-            .read(episodeStateRepositoryProvider)
-            .markPlayed(p.feedUrl, 'g');
-        await manager.idle;
-        expect(await manager.get(p.feedUrl, 'g'), isNotNull);
-
-        await player.play(p, ep('other'));
-        await pumpEventQueue();
-        await manager.idle;
-        expect(await manager.get(p.feedUrl, 'g'), isNull);
-      },
-    );
-
-    test('the sweeper is disposed with the container', () async {
-      final (container, manager) = await bootContainer();
-      final sweeper = container.read(playedDownloadSweeperProvider);
-      expect(container.read(playedDownloadSweeperProvider), same(sweeper));
-      await player.play(p, ep('g'));
+      await player.play(p, e);
       await container
           .read(episodeStateRepositoryProvider)
           .markPlayed(p.feedUrl, 'g');
-      await manager.idle;
-      final runs = manager.sweepRuns;
-
-      await player.play(p, ep('a'));
+      await player.play(
+        p,
+        Episode(
+          guid: 'other',
+          title: 'o',
+          enclosure: Enclosure(url: Uri.parse('https://x.test/o.mp3')),
+        ),
+      );
       await pumpEventQueue();
       await manager.idle;
-      expect(manager.sweepRuns, greaterThan(runs), reason: 'it listens');
-      final live = manager.sweepRuns;
-
-      container.dispose();
-      await player.play(p, ep('b'));
-      await pumpEventQueue();
-      await manager.idle;
-      expect(manager.sweepRuns, live, reason: 'no listener is left');
-    });
-
-    test('nothing listens before the sweeper is first read', () async {
-      final (_, manager) = await bootContainer();
-      final runs = manager.sweepRuns;
-      await player.play(p, ep('a'));
-      await pumpEventQueue();
-      expect(manager.sweepRuns, runs);
+      expect(
+        (await manager.get(p.feedUrl, 'g'))!.status,
+        DownloadStatus.downloaded,
+      );
     });
   });
 

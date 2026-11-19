@@ -180,44 +180,36 @@ void main() {
   });
 
   group('download settings', () {
-    test(
-      'default to no mobile data and delete after played, writing nothing',
-      () async {
-        final s = await repository.watch().first;
-        expect(s.allowMobileData, isFalse);
-        expect(s.deleteAfterPlayed, isTrue);
-        expect(await db.select(db.settings).get(), isEmpty);
-      },
-    );
+    test('default to no mobile data, writing nothing', () async {
+      final s = await repository.watch().first;
+      expect(s.allowMobileData, isFalse);
+      expect(await db.select(db.settings).get(), isEmpty);
+    });
 
-    test('persist under their own keys and keep the other settings', () async {
+    test('persist under their own key and keep the other settings', () async {
       await repository.setSpeed(1.5);
       await repository.setAllowMobileData(true);
-      await repository.setDeleteAfterPlayed(false);
       final stored = {
         for (final r in await db.select(db.settings).get()) r.key: r.value,
       };
-      expect(stored, {
-        'playback_speed': '1.5',
-        'allow_mobile_data': 'true',
-        'delete_after_played': 'false',
-      });
+      expect(stored, {'playback_speed': '1.5', 'allow_mobile_data': 'true'});
       expect(
         await DriftPlaybackSettingsRepository(db).watch().first,
-        const PlaybackSettings(
-          speed: 1.5,
-          allowMobileData: true,
-          deleteAfterPlayed: false,
-        ),
+        const PlaybackSettings(speed: 1.5, allowMobileData: true),
       );
     });
 
     test('an unparsable stored value reads as its default', () async {
       await seed('allow_mobile_data', 'yes');
-      await seed('delete_after_played', '');
-      final s = await repository.watch().first;
-      expect(s.allowMobileData, isFalse);
-      expect(s.deleteAfterPlayed, isTrue);
+      expect((await repository.watch().first).allowMobileData, isFalse);
     });
+
+    test(
+      'a stale delete_after_played value from an earlier build is ignored',
+      () async {
+        await seed('delete_after_played', 'false');
+        expect(await repository.watch().first, const PlaybackSettings());
+      },
+    );
   });
 }

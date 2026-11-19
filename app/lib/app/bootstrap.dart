@@ -11,10 +11,8 @@ import '../data/database/app_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_queue_repository.dart';
-import '../data/downloads/auto_delete_episode_state_repository.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
-import '../data/downloads/played_downloads_sweeper.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
@@ -114,21 +112,14 @@ Future<List<Override>> bootstrapAudio({
 }) async {
   final db = database ?? AppDatabase(driftDatabase(name: 'blackholecast'));
   final settings = DriftPlaybackSettingsRepository(db);
-  // The manager never deletes the episode the player holds, and the player
-  // plays from the manager's files: the player is set right below.
-  late final EpisodePlayer player;
   final downloads = DriftDownloadManager(
     db,
     downloader ?? BackgroundDownloader(),
     settings,
     userAgent: userAgent,
-    player: () => player,
   );
-  final states = AutoDeleteEpisodeStateRepository(
-    DriftEpisodeStateRepository(db),
-    downloads,
-  );
-  player = (createPlayer ?? _createPlayer)(states, downloads);
+  final states = DriftEpisodeStateRepository(db);
+  final player = (createPlayer ?? _createPlayer)(states, downloads);
   final tracker = ListeningProgressTracker(player, states);
   final queue = DriftQueueRepository(db);
   final sleepTimer = SleepTimer(player, flush: tracker.flush);
@@ -168,13 +159,6 @@ Future<List<Override>> bootstrapAudio({
   return [
     databaseProvider.overrideWithValue(db),
     downloadManagerProvider.overrideWithValue(downloads),
-    // Created when first read and then disposed with the container, so its
-    // player and settings listeners never outlive it.
-    playedDownloadSweeperProvider.overrideWith((ref) {
-      final sweeper = PlayedDownloadSweeper(downloads, player, settings);
-      ref.onDispose(sweeper.dispose);
-      return sweeper;
-    }),
     episodeStateRepositoryProvider.overrideWithValue(states),
     episodePlayerProvider.overrideWithValue(player),
     listeningProgressProvider.overrideWithValue(tracker),

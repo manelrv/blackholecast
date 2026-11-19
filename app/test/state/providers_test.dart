@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:blackholecast/app/app_info.dart';
-import 'package:blackholecast/data/downloads/auto_delete_episode_state_repository.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -13,6 +12,7 @@ import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/data/database/drift_queue_repository.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
 import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
 import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:drift/native.dart';
@@ -77,7 +77,7 @@ void main() {
     );
     expect(
       container.read(episodeStateRepositoryProvider),
-      isA<AutoDeleteEpisodeStateRepository>(),
+      isA<DriftEpisodeStateRepository>(),
     );
     expect(
       container.read(queueRepositoryProvider),
@@ -522,24 +522,22 @@ void downloadProviderTests() {
     expect(bytes.read().value, 100);
   });
 
-  test('settings carry the download options', () async {
+  test('settings carry the mobile data option', () async {
     final repository = container.read(playbackSettingsRepositoryProvider);
     await repository.setAllowMobileData(true);
-    await repository.setDeleteAfterPlayed(false);
     final s = container.listen(playbackSettingsProvider, (_, _) {});
     await pumpEventQueue();
     expect(s.read().value!.allowMobileData, isTrue);
-    expect(s.read().value!.deleteAfterPlayed, isFalse);
   });
 
-  test('marking an episode played deletes its download', () async {
+  test('marking an episode played keeps its download', () async {
     await download();
     await container.read(episodeStateRepositoryProvider).markPlayed(feed, 'g1');
     expect(
-      await container.read(downloadManagerProvider).get(feed, 'g1'),
-      isNull,
+      (await container.read(downloadManagerProvider).get(feed, 'g1'))!.status,
+      DownloadStatus.downloaded,
     );
-    expect(dir.listSync(), isEmpty);
+    expect(dir.listSync(), hasLength(1));
   });
 
   test('unsubscribing deletes the podcast downloads', () async {
@@ -552,30 +550,6 @@ void downloadProviderTests() {
     );
     expect(dir.listSync(), isEmpty);
   });
-
-  test(
-    'the sweeper follows the player and is disposed with the container',
-    () async {
-      final player = FakeEpisodePlayer();
-      final manager = FakeDownloadManager();
-      final c = ProviderContainer(
-        overrides: [
-          databaseProvider.overrideWithValue(db),
-          episodePlayerProvider.overrideWithValue(player),
-          downloadManagerProvider.overrideWithValue(manager),
-        ],
-      );
-      c.read(playedDownloadSweeperProvider);
-      await player.play(podcast, episode);
-      await pumpEventQueue();
-      expect(manager.sweepCalls, 1, reason: 'the player changed episode');
-
-      c.dispose();
-      player.emit(PlaybackState.idle);
-      await pumpEventQueue();
-      expect(manager.sweepCalls, 1, reason: 'no listener is left');
-    },
-  );
 
   test('disposing the container disposes the downloader', () async {
     container.read(downloadManagerProvider);

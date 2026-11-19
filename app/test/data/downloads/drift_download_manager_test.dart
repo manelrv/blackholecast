@@ -514,53 +514,71 @@ void main() {
       expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
     });
 
-    test('allowing mobile data restarts waiting downloads at once', () async {
-      final e = _episode('g1');
-      final done = _episode('g2');
-      await storeEpisode(_feedA, e);
-      await storeEpisode(_feedA, done);
-      final p = _podcast(_feedA, [e, done]);
+    test('toggling mobile data leaves existing transfers alone, new ones follow it', () async {
       await manager.start();
-      await manager.enqueue(p, e);
-      await manager.enqueue(p, done);
-      await downloader.complete(taskOf(_feedA, 'g2'));
-      downloader.enqueued(taskOf(_feedA, 'g1'));
+      final a = _episode('g1');
+      final b = _episode('g2');
+      final c = _episode('g3');
+      final p = _podcast(_feedA, [a, b, c]);
+      await manager.enqueue(p, a);
+      downloader.running(taskOf(_feedA, 'g1'), progress: .3, expectedBytes: 10);
       await manager.idle;
-      final before = downloader.requests.length;
-      final oldTask = taskOf(_feedA, 'g1');
+      final idA = taskOf(_feedA, 'g1');
 
       await setMobile(true);
+      expect(downloader.requests, hasLength(1), reason: 'nothing restarted');
+      expect(downloader.canceled, isEmpty);
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloading);
 
-      expect(downloader.canceled, [oldTask]);
-      expect(downloader.requests.length, before + 1);
-      expect(downloader.requests.last.taskId, isNot(oldTask));
-      expect(downloader.requests.last.requiresWifi, isFalse);
-      expect((await manager.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
+      await manager.enqueue(p, b);
+      expect(requestOf(_feedA, 'g2').requiresWifi, isFalse);
       expect(
-        (await manager.get(_feedA, 'g2'))!.status,
-        DownloadStatus.downloaded,
+        requestOf(_feedA, 'g1').requiresWifi,
+        isTrue,
+        reason: 'g1 keeps the policy it was enqueued with',
       );
+
+      await setMobile(false);
+      await manager.enqueue(p, c);
+      expect(requestOf(_feedA, 'g3').requiresWifi, isTrue);
+      expect(requestOf(_feedA, 'g2').requiresWifi, isFalse);
+      expect(downloader.requests, hasLength(3));
+      expect(downloader.canceled, isEmpty);
+      expect(taskOf(_feedA, 'g1'), idA, reason: 'same attempt');
     });
 
-    test('turning mobile data off requires Wi-Fi again', () async {
-      await settings.setAllowMobileData(true);
-      final e = _episode('g1');
-      await storeEpisode(_feedA, e);
-      await manager.start();
-      await manager.enqueue(_podcast(_feedA, [e]), e);
-      downloader.running(taskOf(_feedA, 'g1'), progress: .2, expectedBytes: 10);
-      await manager.idle;
-      await setMobile(false);
-      expect(downloader.requests.last.requiresWifi, isTrue);
-      expect(downloader.requests, hasLength(2));
-    });
+    test(
+      'a transfer enqueued for Wi-Fi still shows as waiting after a toggle',
+      () async {
+        await manager.start();
+        final e = _episode('g1');
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        await setMobile(true);
+        downloader.enqueued(taskOf(_feedA, 'g1'));
+        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.paused);
+      },
+    );
+
+    test(
+      'a transfer enqueued for mobile data is not shown as waiting',
+      () async {
+        await settings.setAllowMobileData(true);
+        await manager.start();
+        final e = _episode('g1');
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        await setMobile(false);
+        downloader.enqueued(taskOf(_feedA, 'g1'));
+        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
+      },
+    );
 
     test('other setting changes restart nothing', () async {
       final e = _episode('g1');
       await manager.start();
       await manager.enqueue(_podcast(_feedA, [e]), e);
       await settings.setSpeed(1.5);
-      await settings.setDeleteAfterPlayed(false);
+      await settings.setAllowMobileData(true);
+      await settings.setAllowMobileData(false);
       await pumpEventQueue();
       await manager.idle;
       expect(downloader.requests, hasLength(1));
@@ -850,32 +868,36 @@ void main() {
       },
     );
 
-    test('a late completion of an old attempt is adopted when the current one has no file', () async {
-      final e = _episode('g1');
-      await storeEpisode(_feedA, e);
-      final p = _podcast(_feedA, [e]);
-      await manager.enqueue(p, e);
-      final old = taskOf(_feedA, 'g1');
-      final oldPath = '${dir.path}/${nameOf(_feedA, e)}';
-      await manager.cancel(_feedA, 'g1');
-      await manager.enqueue(p, e);
-      final current = taskOf(_feedA, 'g1');
-      // The cancelled attempt finishes after all.
-      final oldFile = File(oldPath)..writeAsBytesSync(List.filled(30, 1));
+    test(
+      'a late completion of an old attempt never touches the current one',
+      () async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        final p = _podcast(_feedA, [e]);
+        await manager.enqueue(p, e);
+        final old = taskOf(_feedA, 'g1');
+        final oldPath = '${dir.path}/${nameOf(_feedA, e)}';
+        await manager.cancel(_feedA, 'g1');
+        await manager.enqueue(p, e);
+        final current = taskOf(_feedA, 'g1');
+        final currentFile = File('${dir.path}/${nameOf(_feedA, e)}')
+          ..writeAsBytesSync([7, 7]);
+        final before = (await row(_feedA, 'g1'))!;
+        // The cancelled attempt finishes after all: nobody asked for it.
+        final oldFile = File(oldPath)..writeAsBytesSync(List.filled(30, 1));
 
-      downloader.emit(DownloaderUpdate(old, DownloaderStatus.complete));
-      await manager.idle;
+        downloader.emit(DownloaderUpdate(old, DownloaderStatus.complete));
+        await manager.idle;
 
-      // The finished copy is the only one there is: kept, not deleted.
-      expect(oldFile.existsSync(), isTrue);
-      final d = await manager.get(_feedA, 'g1');
-      expect(d!.status, DownloadStatus.downloaded);
-      expect(d.bytes, 30);
-      expect(await manager.localPath(_feedA, 'g1'), oldFile.path);
-      // The newer attempt is no longer needed.
-      expect(downloader.canceled, contains(current));
-      expect(downloader.forgotten, contains(old));
-    });
+        expect(oldFile.existsSync(), isFalse, reason: 'only its own file goes');
+        expect(currentFile.existsSync(), isTrue);
+        expect(await row(_feedA, 'g1'), before, reason: 'never adopted');
+        expect(taskOf(_feedA, 'g1'), current);
+        expect(downloader.canceled, isNot(contains(current)));
+        expect(downloader.forgotten, contains(old));
+        expect(await manager.localPath(_feedA, 'g1'), isNull);
+      },
+    );
 
     test('a late completion of an old attempt is deleted when the current one is done', () async {
       final e = _episode('g1');
@@ -963,29 +985,6 @@ void main() {
         expect(seen[tb], isNot(contains('b1')), reason: 'deletePodcast');
         await manager.deleteAll();
         expect(seen[td], isNot(contains('d1')), reason: 'deleteAll');
-      },
-    );
-
-    test(
-      'rescheduling records the new attempt before cancelling the old',
-      () async {
-        await manager.start();
-        final e = _episode('g1');
-        await storeEpisode(_feedA, e);
-        await manager.enqueue(_podcast(_feedA, [e]), e);
-        final old = taskOf(_feedA, 'g1');
-        String? seenPath;
-        String? seenState;
-        downloader.onCancel = (task) async {
-          final r = (await rowsNow()).single;
-          seenPath = r.localPath;
-          seenState = r.state;
-        };
-        await setMobile(true);
-        expect(seenPath, isNotNull);
-        expect(seenPath, isNot(startsWith(old)));
-        expect(seenPath, startsWith(downloader.requests.last.taskId));
-        expect(seenState, 'queued');
       },
     );
 
@@ -1093,67 +1092,6 @@ void main() {
         DownloadStatus.downloaded,
       );
     });
-
-    test(
-      'startup reschedules a transfer whose network policy changed',
-      () async {
-        final e = _episode('g1');
-        await storeEpisode(_feedA, e);
-        await manager.enqueue(_podcast(_feedA, [e]), e);
-        final old = taskOf(_feedA, 'g1');
-        expect(downloader.requests.single.requiresWifi, isTrue);
-        // The user allowed mobile data; the process died before rescheduling.
-        await settings.setAllowMobileData(true);
-
-        final fresh = build();
-        addTearDown(fresh.dispose);
-        await fresh.start();
-        await fresh.idle;
-        expect(downloader.canceled, [old]);
-        expect(downloader.requests, hasLength(2));
-        expect(downloader.requests.last.requiresWifi, isFalse);
-        expect(downloader.requests.last.taskId, isNot(old));
-        expect((await fresh.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
-      },
-    );
-
-    test('startup also reschedules the other way', () async {
-      await settings.setAllowMobileData(true);
-      final e = _episode('g1');
-      await storeEpisode(_feedA, e);
-      await manager.enqueue(_podcast(_feedA, [e]), e);
-      expect(downloader.requests.single.requiresWifi, isFalse);
-      await settings.setAllowMobileData(false);
-
-      final fresh = build();
-      addTearDown(fresh.dispose);
-      await fresh.start();
-      await fresh.idle;
-      expect(downloader.requests, hasLength(2));
-      expect(downloader.requests.last.requiresWifi, isTrue);
-    });
-
-    test(
-      'startup leaves a matching transfer and one with unknown policy',
-      () async {
-        final e = _episode('g1');
-        final f = _episode('g2');
-        await storeEpisode(_feedA, e);
-        await storeEpisode(_feedA, f);
-        final p = _podcast(_feedA, [e, f]);
-        await manager.enqueue(p, e);
-        await manager.enqueue(p, f);
-        final unknown = taskOf(_feedA, 'g2');
-        downloader.seedTask(
-          DownloaderUpdate(unknown, DownloaderStatus.running),
-        );
-        final fresh = build();
-        addTearDown(fresh.dispose);
-        await fresh.start();
-        expect(downloader.requests, hasLength(2));
-        expect(downloader.canceled, isEmpty);
-      },
-    );
   });
 
   group('file names are validated before any unlink', () {
@@ -1231,117 +1169,102 @@ void main() {
     );
   });
 
-  group('start-up does not discard the only copy', () {
-    // The engine writes to a temporary file and moves it to the destination
-    // when the download is complete (background_downloader 9.6.6:
-    // DownloadTaskRunner.kt moves tempFile to destFile on completion;
-    // UrlSessionDelegate.swift moves the URLSession location to the file URL
-    // in didFinishDownloadingTo), so a file at the destination is complete.
+  group('start-up never adopts a destination file of an unfinished row', () {
     for (final state in [DownloadStatus.queued, DownloadStatus.downloading]) {
-      test(
-        'a ${state.name} row whose file is there and has no live task is adopted',
-        () async {
-          final e = _episode('g1');
-          await manager.enqueue(_podcast(_feedA, [e]), e);
-          if (state == DownloadStatus.downloading) {
-            downloader.running(
-              taskOf(_feedA, 'g1'),
-              progress: .5,
-              expectedBytes: 99,
-            );
-          }
-          await manager.idle;
-          final file = File('${dir.path}/${nameOf(_feedA, e)}')
-            ..writeAsBytesSync(List.filled(77, 1));
-          downloader.known.clear(); // the engine lost its task
-          final requests = downloader.requests.length;
-
-          final fresh = build();
-          addTearDown(fresh.dispose);
-          await fresh.start();
-
-          final d = await fresh.get(_feedA, 'g1');
-          expect(d!.status, DownloadStatus.downloaded);
-          expect(d.bytes, 77);
-          expect(d.totalBytes, 77);
-          expect(d.completedAt, now);
-          expect(file.existsSync(), isTrue);
-          expect(
-            downloader.requests,
-            hasLength(requests),
-            reason: 'no restart',
+      test('a ${state.name} row with a file and no live task downloads again', () async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        if (state == DownloadStatus.downloading) {
+          downloader.running(
+            taskOf(_feedA, 'g1'),
+            progress: .5,
+            expectedBytes: 99,
           );
-          expect(await fresh.localPath(_feedA, 'g1'), file.path);
-        },
-      );
+        }
+        await manager.idle;
+        final oldName = nameOf(_feedA, e);
+        // A truncated copy (e.g. an interrupted move) sits at the destination.
+        final file = File('${dir.path}/$oldName')..writeAsBytesSync([1, 2, 3]);
+        downloader.known.clear(); // the engine lost its task
+        final requests = downloader.requests.length;
+
+        final fresh = build();
+        addTearDown(fresh.dispose);
+        await fresh.start();
+
+        final d = await fresh.get(_feedA, 'g1');
+        expect(d!.status, DownloadStatus.queued, reason: 'not adopted');
+        expect(d.bytes, 0);
+        expect(downloader.requests, hasLength(requests + 1));
+        final stored = await db.select(db.downloads).getSingle();
+        expect(stored.localPath, isNot(oldName), reason: 'a fresh attempt');
+        expect(stored.localPath, downloader.requests.last.fileName);
+        expect(file.existsSync(), isFalse, reason: 'the old file is unlinked');
+        expect(await fresh.localPath(_feedA, 'g1'), isNull);
+      });
     }
 
-    test('an empty file is not a copy: the transfer starts again', () async {
-      final e = _episode('g1');
-      await storeEpisode(_feedA, e);
-      await manager.enqueue(_podcast(_feedA, [e]), e);
-      File('${dir.path}/${nameOf(_feedA, e)}').writeAsBytesSync([]);
-      downloader.known.clear();
-      final fresh = build();
-      addTearDown(fresh.dispose);
-      await fresh.start();
-      expect((await fresh.get(_feedA, 'g1'))!.status, DownloadStatus.queued);
-      expect(downloader.requests, hasLength(2));
-    });
-
-    test('a policy restart never unlinks a completed file', () async {
-      final e = _episode('g1');
-      await storeEpisode(_feedA, e);
-      await manager.enqueue(_podcast(_feedA, [e]), e);
-      final file = File('${dir.path}/${nameOf(_feedA, e)}')
-        ..writeAsBytesSync(List.filled(55, 1));
-      // The engine still lists the task, scheduled with the old policy.
-      await settings.setAllowMobileData(true);
-      final requests = downloader.requests.length;
-
-      final fresh = build();
-      addTearDown(fresh.dispose);
-      await fresh.start();
-      await fresh.idle;
-
-      expect(file.existsSync(), isTrue);
-      expect(
-        (await fresh.get(_feedA, 'g1'))!.status,
-        DownloadStatus.downloaded,
-      );
-      expect(downloader.requests, hasLength(requests));
-      expect(downloader.canceled, isEmpty);
-    });
+    test(
+      'an unfinished row whose episode is not stored is dropped with its file',
+      () async {
+        final e = _episode('g1');
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final file = File('${dir.path}/${nameOf(_feedA, e)}')
+          ..writeAsBytesSync([1, 2, 3]);
+        downloader.known.clear();
+        final fresh = build();
+        addTearDown(fresh.dispose);
+        await fresh.start();
+        expect(await fresh.get(_feedA, 'g1'), isNull);
+        expect(file.existsSync(), isFalse);
+      },
+    );
 
     test(
-      'allowing mobile data while a finished file is there adopts it',
+      'a retry rotates the attempt and removes the old destination file',
       () async {
         await manager.start();
         final e = _episode('g1');
         await storeEpisode(_feedA, e);
         await manager.enqueue(_podcast(_feedA, [e]), e);
-        final file = File('${dir.path}/${nameOf(_feedA, e)}')
-          ..writeAsBytesSync(List.filled(55, 1));
-        await setMobile(true);
-        expect(file.existsSync(), isTrue);
-        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloaded);
-        expect(downloader.requests, hasLength(1));
+        final oldName = nameOf(_feedA, e);
+        downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.network);
+        await manager.idle;
+        final file = File('${dir.path}/$oldName')..writeAsBytesSync([1, 2, 3]);
+        await manager.retry(_feedA, 'g1');
+        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
+        expect(downloader.requests.last.fileName, isNot(oldName));
+        expect(file.existsSync(), isFalse);
       },
     );
 
-    test('a retry never unlinks a file that is there', () async {
-      await manager.start();
+    test('the unlink of the old file is ownership-checked', () async {
       final e = _episode('g1');
+      final y = _episode('y');
       await storeEpisode(_feedA, e);
-      await manager.enqueue(_podcast(_feedA, [e]), e);
-      downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.network);
+      await manager.enqueue(_podcast(_feedA, [e, y]), y);
+      await manager.start();
+      await downloader.complete(taskOf(_feedA, 'y'));
       await manager.idle;
-      // A finished copy shows up at the destination of the failed attempt.
-      final file = File('${dir.path}/${nameOf(_feedA, e)}')
-        ..writeAsBytesSync(List.filled(9, 1));
-      await manager.retry(_feedA, 'g1');
-      expect(file.existsSync(), isTrue);
-      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloaded);
+      final yFile = File('${dir.path}/${nameOf(_feedA, y)}');
+      // A corrupt unfinished row points at y's file.
+      await db
+          .into(db.downloads)
+          .insert(
+            DownloadsCompanion.insert(
+              feedUrl: _feedA.toString(),
+              guid: 'g1',
+              localPath: yFile.uri.pathSegments.last,
+              state: 'queued',
+              createdAt: now,
+            ),
+          );
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      expect(yFile.existsSync(), isTrue);
+      expect((await fresh.get(_feedA, 'y'))!.status, DownloadStatus.downloaded);
     });
   });
 

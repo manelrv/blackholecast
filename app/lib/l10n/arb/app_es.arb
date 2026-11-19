@@ -137,7 +137,5 @@
   "downloadFailureUnknown": "error desconocido",
   "settingsDownloads": "Descargas",
   "settingsAllowMobileData": "Descargar con datos móviles",
-  "settingsAllowMobileDataHint": "Desactivado: las descargas esperan a tener Wi-Fi.",
-  "settingsDeleteAfterPlayed": "Eliminar descargas tras escucharlas",
-  "settingsDeleteAfterPlayedHint": "Un episodio descargado se elimina cuando lo terminas o lo marcas como reproducido."
+  "settingsAllowMobileDataHint": "Desactivado: las descargas esperan a tener Wi-Fi. Vale para las descargas que inicies a partir de ahora."
 }

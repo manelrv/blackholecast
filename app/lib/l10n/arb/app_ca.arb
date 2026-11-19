@@ -137,7 +137,5 @@
   "downloadFailureUnknown": "error desconegut",
   "settingsDownloads": "Descàrregues",
   "settingsAllowMobileData": "Descarrega amb dades mòbils",
-  "settingsAllowMobileDataHint": "Desactivat: les descàrregues esperen a tenir Wi-Fi.",
-  "settingsDeleteAfterPlayed": "Elimina les descàrregues després d'escoltar-les",
-  "settingsDeleteAfterPlayedHint": "Un episodi descarregat s'elimina quan l'acabes o el marques com a reproduït."
+  "settingsAllowMobileDataHint": "Desactivat: les descàrregues esperen a tenir Wi-Fi. Val per a les descàrregues que iniciïs a partir d'ara."
 }

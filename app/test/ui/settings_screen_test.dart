@@ -232,28 +232,24 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('mobile data is off and delete after listening is on', (
-      tester,
-    ) async {
+    testWidgets('mobile data is off by default, with its hint', (tester) async {
       await openSettings(tester);
-      await tester.scrollUntilVisible(
-        tile(l10n.settingsDeleteAfterPlayed),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await reveal(tester, tile(l10n.settingsAllowMobileData));
       expect(find.text(l10n.settingsDownloads), findsOneWidget);
       expect(
         tester.widget<SwitchListTile>(tile(l10n.settingsAllowMobileData)).value,
         isFalse,
       );
-      expect(
-        tester
-            .widget<SwitchListTile>(tile(l10n.settingsDeleteAfterPlayed))
-            .value,
-        isTrue,
-      );
       expect(find.text(l10n.settingsAllowMobileDataHint), findsOneWidget);
-      expect(find.text(l10n.settingsDeleteAfterPlayedHint), findsOneWidget);
+    });
+
+    testWidgets('there is no delete-after-listening switch in this slice', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await reveal(tester, tile(l10n.settingsAllowMobileData));
+      expect(find.byType(SwitchListTile), findsNWidgets(2));
+      expect(find.textContaining('after listening'), findsNothing);
     });
 
     testWidgets('toggling mobile data stores the choice', (tester) async {
@@ -267,45 +263,17 @@ void main() {
         tester.widget<SwitchListTile>(tile(l10n.settingsAllowMobileData)).value,
         isTrue,
       );
-      expect(settings.deleteAfterPlayedCalls, isEmpty);
     });
 
-    testWidgets('toggling delete after listening stores the choice', (
-      tester,
-    ) async {
-      final settings = await openSettings(tester);
-      await reveal(tester, tile(l10n.settingsDeleteAfterPlayed));
-      await tester.tap(tile(l10n.settingsDeleteAfterPlayed));
-      await tester.pumpAndSettle();
-      expect(settings.deleteAfterPlayedCalls, [false]);
-      expect(settings.current.deleteAfterPlayed, isFalse);
-      expect(
-        tester
-            .widget<SwitchListTile>(tile(l10n.settingsDeleteAfterPlayed))
-            .value,
-        isFalse,
-      );
-      expect(settings.allowMobileDataCalls, isEmpty);
-    });
-
-    testWidgets('stored values show', (tester) async {
+    testWidgets('the stored value shows', (tester) async {
       await openSettings(
         tester,
-        initial: const PlaybackSettings(
-          allowMobileData: true,
-          deleteAfterPlayed: false,
-        ),
+        initial: const PlaybackSettings(allowMobileData: true),
       );
       await reveal(tester, tile(l10n.settingsAllowMobileData));
       expect(
         tester.widget<SwitchListTile>(tile(l10n.settingsAllowMobileData)).value,
         isTrue,
-      );
-      expect(
-        tester
-            .widget<SwitchListTile>(tile(l10n.settingsDeleteAfterPlayed))
-            .value,
-        isFalse,
       );
     });
 
@@ -323,14 +291,13 @@ void main() {
       testWidgets('$locale: texts are translated', (tester) async {
         final t = lookupAppLocalizations(Locale(locale));
         await openSettings(tester, locale: locale);
-        await reveal(tester, tile(t.settingsDeleteAfterPlayed));
+        await reveal(tester, tile(t.settingsAllowMobileData));
         expect(find.text(t.settingsDownloads), findsOneWidget);
-        expect(tile(t.settingsAllowMobileData), findsOneWidget);
-        expect(tile(t.settingsDeleteAfterPlayed), findsOneWidget);
+        expect(find.text(t.settingsAllowMobileDataHint), findsOneWidget);
         expect(t.settingsAllowMobileData, isNot(l10n.settingsAllowMobileData));
         expect(
-          t.settingsDeleteAfterPlayed,
-          isNot(l10n.settingsDeleteAfterPlayed),
+          t.settingsAllowMobileDataHint,
+          isNot(l10n.settingsAllowMobileDataHint),
         );
       });
     }
@@ -340,8 +307,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await openSettings(tester);
-      await reveal(tester, tile(l10n.settingsDeleteAfterPlayed));
-      await tester.pumpAndSettle();
+      await reveal(tester, tile(l10n.settingsAllowMobileData));
       expect(tester.takeException(), isNull);
     });
   });

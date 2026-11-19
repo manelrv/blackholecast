@@ -15,7 +15,6 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   static const autoplayQueueKey = 'autoplay_queue';
   static const headsetButtonsKey = 'headset_buttons';
   static const allowMobileDataKey = 'allow_mobile_data';
-  static const deleteAfterPlayedKey = 'delete_after_played';
   static const _keys = [
     speedKey,
     skipBackKey,
@@ -23,7 +22,6 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     autoplayQueueKey,
     headsetButtonsKey,
     allowMobileDataKey,
-    deleteAfterPlayedKey,
   ];
 
   @override
@@ -51,10 +49,6 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
       allowMobileData: _bool(
         values[allowMobileDataKey],
         defaultAllowMobileData,
-      ),
-      deleteAfterPlayed: _bool(
-        values[deleteAfterPlayedKey],
-        defaultDeleteAfterPlayed,
       ),
     );
   }
@@ -118,8 +112,4 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   @override
   Future<void> setAllowMobileData(bool allow) =>
       _put(allowMobileDataKey, '$allow');
-
-  @override
-  Future<void> setDeleteAfterPlayed(bool delete) =>
-      _put(deleteAfterPlayedKey, '$delete');
 }

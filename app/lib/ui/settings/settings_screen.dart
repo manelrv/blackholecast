@@ -149,12 +149,6 @@ class SettingsScreen extends ConsumerWidget {
             value: settings.allowMobileData,
             onChanged: repository.setAllowMobileData,
           ),
-          SwitchListTile(
-            title: Text(l10n.settingsDeleteAfterPlayed),
-            subtitle: Text(l10n.settingsDeleteAfterPlayedHint),
-            value: settings.deleteAfterPlayed,
-            onChanged: repository.setDeleteAfterPlayed,
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
             child: Text(
