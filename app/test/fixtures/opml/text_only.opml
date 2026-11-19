@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<opml version="1.1">
+  <head/>
+  <body>
+    <outline type="rss" text="  Only Text Title  " xmlUrl="https://texty.example.com/feed"/>
+    <outline type="rss" xmlUrl="https://untitled.example.com/feed"/>
+    <outline type="rss" text="Text wins when title is blank" title="  " xmlUrl="https://blank.example.com/feed"/>
+    <outline type="rss" text="Ignored" title="Title wins" xmlUrl="https://both.example.com/feed"/>
+  </body>
+</opml>

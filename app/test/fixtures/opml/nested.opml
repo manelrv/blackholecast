@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0">
+  <head><title>Folders</title></head>
+  <body>
+    <outline text="Science" title="Science">
+      <outline type="rss" text="Orbit Notes" xmlUrl="https://orbit.example.com/feed.xml"/>
+      <outline text="Deep space">
+        <outline text="Far away">
+          <outline type="rss" text="Pulsar Hour" xmlUrl="https://pulsar.example.com/feed"/>
+        </outline>
+      </outline>
+    </outline>
+    <outline text="Empty folder"/>
+    <outline text="Culture">
+      <outline type="rss" text="Night Garden" xmlUrl="https://garden.example.org/rss"/>
+    </outline>
+    <outline type="rss" text="Top level show" xmlUrl="https://top.example.com/rss"/>
+  </body>
+</opml>

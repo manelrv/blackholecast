@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>BlackholeCast subscriptions</title>
+    <dateCreated>Tue, 03 Mar 2026 09:30:00 GMT</dateCreated>
+  </head>
+  <body>
+    <outline type="rss" text="alpha show" title="alpha show" xmlUrl="https://a.example.com/feed.xml"/>
+    <outline type="rss" text="Beta &lt;Live" title="Beta &lt;Live" xmlUrl="http://b.example.com/rss" htmlUrl="http://b.example.com/"/>
+    <outline type="rss" text="Zeta &amp; Co" title="Zeta &amp; Co" xmlUrl="https://z.example.com/feed?token=abc&amp;uid=1" htmlUrl="https://z.example.com/about"/>
+  </body>
+</opml>

@@ -1,0 +1,418 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:blackholecast/data/opml/opml_parser.dart';
+import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/state/providers.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/fake_opml_files.dart';
+import '../support/fake_podcast_repository.dart';
+import '../support/pump_app.dart';
+
+final l10n = lookupAppLocalizations(const Locale('en'));
+
+/// Fails the subscribes of [failing] with a not-found error.
+class FlakyRepository extends FakePodcastRepository {
+  FlakyRepository({this.failing = const {}});
+
+  Set<String> failing;
+
+  @override
+  Future<Podcast> subscribe(Uri feedUrl, {FeedCredentials? credentials}) async {
+    if (failing.contains(feedUrl.toString())) {
+      subscribeCalls.add(SubscribeCall(feedUrl, credentials));
+      await gate;
+      throw const FeedFetchException(FeedFetchErrorKind.notFound, 'x');
+    }
+    return await super.subscribe(feedUrl, credentials: credentials);
+  }
+}
+
+const _opml = '''<?xml version="1.0"?>
+<opml version="2.0"><body>
+  <outline type="rss" text="Orbit Notes" xmlUrl="https://orbit.example.com/feed.xml"/>
+  <outline type="rss" text="Night Garden" xmlUrl="https://garden.example.org/rss"/>
+  <outline type="rss" text="Slow Tide" xmlUrl="https://slowtide.example.net/p.rss"/>
+</body></opml>''';
+
+Future<void> pump(
+  WidgetTester tester, {
+  FakePodcastRepository? repository,
+  FakeOpmlFilePicker? picker,
+  FakeFileSharer? sharer,
+  String locale = 'en',
+}) => pumpApp(
+  tester,
+  repository ?? FakePodcastRepository(),
+  locale: locale,
+  overrides: [
+    opmlFilePickerProvider.overrideWithValue(picker ?? FakeOpmlFilePicker()),
+    fileSharerProvider.overrideWithValue(sharer ?? FakeFileSharer()),
+  ],
+);
+
+Future<void> openSettings(WidgetTester tester) async {
+  await tester.tap(find.byTooltip(l10n.settingsTitle));
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapSettingsImport(WidgetTester tester) async {
+  await openSettings(tester);
+  await tapSettingsItem(tester, l10n.settingsImportOpml);
+}
+
+Future<void> tapSettingsItem(WidgetTester tester, String title) async {
+  await tester.scrollUntilVisible(find.text(title), 200);
+  await tester.ensureVisible(find.text(title));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(title));
+  // The flows await the picker and the repository before they navigate.
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('entry points', () {
+    testWidgets('the empty library offers Import OPML, then the preview', (
+      tester,
+    ) async {
+      final picker = FakeOpmlFilePicker(bytes: utf8.encode(_opml));
+      await pump(tester, picker: picker);
+
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, l10n.opmlImportAction),
+      );
+      await tester.pumpAndSettle();
+
+      expect(picker.calls, 1);
+      expect(find.text(l10n.opmlImportTitle), findsOneWidget);
+      expect(find.text('Orbit Notes'), findsOneWidget);
+      expect(find.text('orbit.example.com'), findsOneWidget);
+      expect(find.text(l10n.opmlFoundCount(3)), findsOneWidget);
+    });
+
+    testWidgets('a library with podcasts has no Import OPML button', (
+      tester,
+    ) async {
+      await pump(tester, repository: FakePodcastRepository([podcastOf('A')]));
+      expect(find.text(l10n.opmlImportAction), findsNothing);
+    });
+
+    testWidgets('settings has import and export with a privacy note', (
+      tester,
+    ) async {
+      await pump(tester);
+      await openSettings(tester);
+      await tester.scrollUntilVisible(
+        find.text(l10n.settingsExportOpmlHint),
+        200,
+      );
+      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+      expect(find.text(l10n.settingsExportOpml), findsOneWidget);
+      expect(find.text(l10n.settingsExportOpmlHint), findsOneWidget);
+    });
+
+    testWidgets('settings import opens the preview', (tester) async {
+      await pump(tester, picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)));
+      await tapSettingsImport(tester);
+      expect(find.text('Night Garden'), findsOneWidget);
+    });
+
+    testWidgets('cancelling the picker stays where it was', (tester) async {
+      await pump(tester, picker: FakeOpmlFilePicker());
+      await tapSettingsImport(tester);
+      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  });
+
+  group('file errors', () {
+    Future<void> expectError(
+      WidgetTester tester,
+      FakeOpmlFilePicker picker,
+      String message,
+    ) async {
+      await pump(tester, picker: picker);
+      await tapSettingsImport(tester);
+      expect(find.text(message), findsOneWidget);
+      expect(find.text(l10n.opmlImportTitle), findsNothing);
+    }
+
+    testWidgets('not OPML', (tester) async {
+      await expectError(
+        tester,
+        FakeOpmlFilePicker(bytes: utf8.encode('just text')),
+        l10n.opmlErrorNotOpml,
+      );
+    });
+
+    testWidgets('too large', (tester) async {
+      await expectError(
+        tester,
+        FakeOpmlFilePicker(
+          error: const OpmlParseException(OpmlParseErrorKind.tooLarge),
+        ),
+        l10n.opmlErrorTooLarge,
+      );
+    });
+
+    testWidgets('unreadable', (tester) async {
+      await expectError(
+        tester,
+        FakeOpmlFilePicker(error: StateError('io')),
+        l10n.opmlErrorRead,
+      );
+    });
+
+    testWidgets('no podcasts in it', (tester) async {
+      await expectError(
+        tester,
+        FakeOpmlFilePicker(
+          bytes: utf8.encode('<opml><body><outline text="x"/></body></opml>'),
+        ),
+        l10n.opmlNoPodcastsFound,
+      );
+    });
+  });
+
+  group('preview', () {
+    testWidgets('subscribed podcasts are marked and unselected', (
+      tester,
+    ) async {
+      final repository = FakePodcastRepository([
+        Podcast(
+          feedUrl: Uri.parse('https://garden.example.org/rss'),
+          title: 'Night Garden',
+        ),
+      ]);
+      await pump(
+        tester,
+        repository: repository,
+        picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)),
+      );
+      await tapSettingsImport(tester);
+
+      expect(find.textContaining(l10n.opmlAlreadySubscribed), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(2)),
+        findsOneWidget,
+      );
+      final garden = tester.widget<CheckboxListTile>(
+        find.widgetWithText(CheckboxListTile, 'Night Garden'),
+      );
+      expect(garden.value, isFalse);
+      expect(garden.onChanged, isNull);
+    });
+
+    testWidgets('select none and select all update the button', (tester) async {
+      await pump(tester, picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)));
+      await tapSettingsImport(tester);
+
+      await tester.tap(find.text(l10n.opmlSelectNone));
+      await tester.pump();
+      var button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(button.onPressed, isNull);
+
+      await tester.tap(find.text('Slow Tide'));
+      await tester.pump();
+      expect(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(1)),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text(l10n.opmlSelectAll));
+      await tester.pump();
+      button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(button.onPressed, isNotNull);
+      expect(find.text(l10n.opmlImportButton(3)), findsOneWidget);
+    });
+  });
+
+  group('import', () {
+    testWidgets('shows progress, then the summary with failures', (
+      tester,
+    ) async {
+      final repository = FlakyRepository(
+        failing: {'https://slowtide.example.net/p.rss'},
+      );
+      final gate = Completer<void>();
+      repository.gate = gate.future;
+      await pump(
+        tester,
+        repository: repository,
+        picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)),
+      );
+      await tapSettingsImport(tester);
+
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(3)),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(l10n.opmlImporting), findsOneWidget);
+      expect(find.text(l10n.opmlProgress(0, 3)), findsOneWidget);
+      expect(find.text(l10n.opmlCancelImport), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.opmlSummaryAdded(2)), findsOneWidget);
+      expect(find.text(l10n.opmlSummaryFailed(1)), findsOneWidget);
+      expect(find.text('Slow Tide'), findsOneWidget);
+      expect(find.text(l10n.feedErrorNotFound), findsOneWidget);
+      expect(find.text(l10n.opmlRetryFailed), findsOneWidget);
+    });
+
+    testWidgets('retry imports the failed podcast', (tester) async {
+      final repository = FlakyRepository(
+        failing: {'https://slowtide.example.net/p.rss'},
+      );
+      await pump(
+        tester,
+        repository: repository,
+        picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)),
+      );
+      await tapSettingsImport(tester);
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(3)),
+      );
+      await tester.pumpAndSettle();
+
+      repository.failing = {};
+      repository.subscribeCalls.clear();
+      await tester.tap(find.text(l10n.opmlRetryFailed));
+      await tester.pumpAndSettle();
+
+      expect(repository.subscribeCalls.map((c) => c.feedUrl.host), [
+        'slowtide.example.net',
+      ]);
+      expect(find.text(l10n.opmlSummaryAdded(3)), findsOneWidget);
+      expect(find.text(l10n.opmlRetryFailed), findsNothing);
+    });
+
+    testWidgets('summary counts podcasts that were already subscribed', (
+      tester,
+    ) async {
+      final repository = FakePodcastRepository([
+        Podcast(
+          feedUrl: Uri.parse('https://garden.example.org/rss'),
+          title: 'Night Garden',
+        ),
+      ]);
+      await pump(
+        tester,
+        repository: repository,
+        picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)),
+      );
+      await tapSettingsImport(tester);
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(2)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.opmlSummaryAdded(2)), findsOneWidget);
+      expect(find.text(l10n.opmlSummaryAlreadySubscribed(1)), findsOneWidget);
+      await tester.tap(find.text(l10n.opmlDone));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+    });
+
+    testWidgets('cancel keeps what was imported and says what was not', (
+      tester,
+    ) async {
+      final repository = FakePodcastRepository();
+      final gate = Completer<void>();
+      repository.gate = gate.future;
+      final six = [
+        for (var i = 1; i <= 6; i++)
+          '<outline type="rss" text="Show $i" xmlUrl="https://s$i.example.com/f"/>',
+      ].join();
+      await pump(
+        tester,
+        repository: repository,
+        picker: FakeOpmlFilePicker(
+          bytes: utf8.encode('<opml><body>$six</body></opml>'),
+        ),
+      );
+      await tapSettingsImport(tester);
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(6)),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(repository.subscribeCalls, hasLength(4));
+      await tester.tap(find.text(l10n.opmlCancelImport));
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(repository.subscribeCalls, hasLength(4));
+      expect(find.text(l10n.opmlSummaryAdded(4)), findsOneWidget);
+      expect(find.text(l10n.opmlSummaryCancelled(2)), findsOneWidget);
+    });
+  });
+
+  group('export', () {
+    testWidgets('shares the OPML file named by date', (tester) async {
+      final sharer = FakeFileSharer();
+      await pump(
+        tester,
+        repository: FakePodcastRepository([
+          podcastOf('Zeta'),
+          podcastOf('Alpha'),
+        ]),
+        sharer: sharer,
+      );
+      await openSettings(tester);
+      await tapSettingsItem(tester, l10n.settingsExportOpml);
+
+      final file = sharer.shared.single;
+      expect(
+        file.fileName,
+        matches(
+          RegExp(r'^blackholecast-subscriptions-\d{4}-\d{2}-\d{2}\.opml$'),
+        ),
+      );
+      expect(file.mimeType, 'text/x-opml');
+      expect(file.origin, isNotNull);
+      final feeds = parseOpml(file.bytes);
+      expect(feeds.map((f) => f.title), ['Alpha', 'Zeta']);
+    });
+
+    testWidgets('says so when there is nothing to export', (tester) async {
+      final sharer = FakeFileSharer();
+      await pump(tester, sharer: sharer);
+      await openSettings(tester);
+      await tapSettingsItem(tester, l10n.settingsExportOpml);
+      expect(sharer.shared, isEmpty);
+      expect(find.text(l10n.opmlExportEmpty), findsOneWidget);
+    });
+
+    testWidgets('says so when the share sheet fails', (tester) async {
+      final sharer = FakeFileSharer()..error = StateError('no');
+      await pump(
+        tester,
+        repository: FakePodcastRepository([podcastOf('Alpha')]),
+        sharer: sharer,
+      );
+      await openSettings(tester);
+      await tapSettingsItem(tester, l10n.settingsExportOpml);
+      expect(find.text(l10n.opmlExportFailed), findsOneWidget);
+    });
+  });
+
+  testWidgets('strings are translated', (tester) async {
+    await pump(tester, locale: 'es');
+    final es = lookupAppLocalizations(const Locale('es'));
+    expect(find.text(es.opmlImportAction), findsOneWidget);
+    expect(es.opmlImportAction, isNot(l10n.settingsImportOpml));
+    expect(es.opmlSummaryAdded(1), '1 podcast añadido');
+    final ca = lookupAppLocalizations(const Locale('ca'));
+    expect(ca.opmlImportButton(2), 'Importar 2 podcasts');
+    expect(ca.opmlSummaryFailed(1), '1 ha fallat');
+  });
+}

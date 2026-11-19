@@ -429,5 +429,159 @@
   "headsetButtonsEpisode": "Change episode",
   "@headsetButtonsEpisode": {
     "description": "Option of the headset buttons setting: next plays the next queued episode, previous restarts the current one."
+  },
+  "settingsSubscriptions": "Subscriptions",
+  "@settingsSubscriptions": {
+    "description": "Section title in settings for importing and exporting subscriptions."
+  },
+  "settingsImportOpml": "Import subscriptions (OPML)",
+  "@settingsImportOpml": {
+    "description": "Settings item that imports subscriptions from an OPML file. OPML is a file format; keep the acronym."
+  },
+  "settingsImportOpmlHint": "Add podcasts from a file exported by another app.",
+  "@settingsImportOpmlHint": {
+    "description": "Hint under the OPML import item in settings."
+  },
+  "settingsExportOpml": "Export subscriptions (OPML)",
+  "@settingsExportOpml": {
+    "description": "Settings item that exports subscriptions as an OPML file. OPML is a file format; keep the acronym."
+  },
+  "settingsExportOpmlHint": "Save or share your podcasts as a file. It may contain private feed links: share it only with people and apps you trust.",
+  "@settingsExportOpmlHint": {
+    "description": "Hint under the OPML export item in settings; warns that private feed links are included."
+  },
+  "opmlImportAction": "Import OPML",
+  "@opmlImportAction": {
+    "description": "Button in the empty library that starts an OPML import. OPML is a file format; keep the acronym."
+  },
+  "opmlImportTitle": "Import subscriptions",
+  "@opmlImportTitle": {
+    "description": "Title of the screens that preview and run an import of subscriptions from a file."
+  },
+  "opmlFoundCount": "{count, plural, =1{1 podcast found} other{{count} podcasts found}}",
+  "@opmlFoundCount": {
+    "description": "Number of podcasts found in the imported file.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "opmlAlreadySubscribed": "Already subscribed",
+  "@opmlAlreadySubscribed": {
+    "description": "Label on a podcast of the import preview that is already in the library."
+  },
+  "opmlSelectAll": "Select all",
+  "@opmlSelectAll": {
+    "description": "Import preview: select every podcast."
+  },
+  "opmlSelectNone": "Select none",
+  "@opmlSelectNone": {
+    "description": "Import preview: unselect every podcast."
+  },
+  "opmlImportButton": "{count, plural, =0{Import} =1{Import 1 podcast} other{Import {count} podcasts}}",
+  "@opmlImportButton": {
+    "description": "Import preview button; the count is how many podcasts are selected.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "opmlImporting": "Importing podcasts…",
+  "@opmlImporting": {
+    "description": "Heading while subscriptions are being imported."
+  },
+  "opmlProgress": "{done} of {total}",
+  "@opmlProgress": {
+    "description": "Import progress: podcasts finished of the total.",
+    "placeholders": {
+      "done": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "opmlCancelImport": "Cancel",
+  "@opmlCancelImport": {
+    "description": "Button that stops an import in progress."
+  },
+  "opmlSummaryAdded": "{count, plural, =0{No podcasts added} =1{1 podcast added} other{{count} podcasts added}}",
+  "@opmlSummaryAdded": {
+    "description": "Import summary: podcasts added.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "opmlSummaryAlreadySubscribed": "{count, plural, =1{1 already subscribed} other{{count} already subscribed}}",
+  "@opmlSummaryAlreadySubscribed": {
+    "description": "Import summary: podcasts that were already in the library.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "opmlSummaryFailed": "{count, plural, =1{1 failed} other{{count} failed}}",
+  "@opmlSummaryFailed": {
+    "description": "Import summary: podcasts that could not be added.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "opmlSummaryCancelled": "{count, plural, =1{1 not imported (cancelled)} other{{count} not imported (cancelled)}}",
+  "@opmlSummaryCancelled": {
+    "description": "Import summary after cancelling: selected podcasts that were not imported.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "opmlRetryFailed": "Retry failed",
+  "@opmlRetryFailed": {
+    "description": "Button that tries the failed podcasts of an import again."
+  },
+  "opmlDone": "Done",
+  "@opmlDone": {
+    "description": "Button that closes the import summary."
+  },
+  "opmlErrorNotOpml": "That file is not an OPML subscription list.",
+  "@opmlErrorNotOpml": {
+    "description": "Shown when the chosen file is not an OPML subscription list."
+  },
+  "opmlErrorTooLarge": "That file is too large (5 MB maximum).",
+  "@opmlErrorTooLarge": {
+    "description": "Shown when the chosen file is over the size limit."
+  },
+  "opmlErrorRead": "Could not read that file.",
+  "@opmlErrorRead": {
+    "description": "Shown when the chosen file cannot be read."
+  },
+  "opmlNoPodcastsFound": "No podcasts found in that file.",
+  "@opmlNoPodcastsFound": {
+    "description": "Shown when the chosen OPML file has no podcast feeds."
+  },
+  "opmlExportEmpty": "You have no subscriptions to export yet.",
+  "@opmlExportEmpty": {
+    "description": "Shown when exporting with no subscriptions."
+  },
+  "opmlExportFailed": "Could not share the file.",
+  "@opmlExportFailed": {
+    "description": "Shown when the share sheet could not be opened."
   }
 }

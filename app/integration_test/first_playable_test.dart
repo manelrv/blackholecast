@@ -49,6 +49,8 @@ void main() {
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, _feedUrl);
+    // The URL controls appear once the text looks like a URL.
+    await tester.pump();
     await tester.tap(find.byType(FilledButton));
 
     // Subscribing opens the podcast screen with its episodes.

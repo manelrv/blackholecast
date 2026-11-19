@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../opml/opml_flows.dart';
 import '../player/speed_sheet.dart';
 
 /// App settings. For now: playback defaults (speed and skip intervals), the
@@ -131,6 +132,26 @@ class SettingsScreen extends ConsumerWidget {
               context,
               selected: settings.headsetButtons,
               store: repository.setHeadsetButtons,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+            child: Text(
+              l10n.settingsSubscriptions,
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.primary),
+            ),
+          ),
+          ListTile(
+            title: Text(l10n.settingsImportOpml),
+            subtitle: Text(l10n.settingsImportOpmlHint),
+            onTap: () => startOpmlImport(context, ref),
+          ),
+          Builder(
+            builder: (tileContext) => ListTile(
+              title: Text(l10n.settingsExportOpml),
+              subtitle: Text(l10n.settingsExportOpmlHint),
+              onTap: () => exportOpmlSubscriptions(tileContext, ref),
             ),
           ),
         ],

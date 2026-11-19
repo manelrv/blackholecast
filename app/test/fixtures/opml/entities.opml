@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE opml [
+  <!ENTITY secret "should never be expanded">
+]>
+<opml version="2.0">
+  <body>
+    <outline type="rss" text="Tom &amp; Jerry&#39;s &quot;Hour&quot;" xmlUrl="https://tj.example.com/feed?a=1&amp;b=2"/>
+    <outline type="rss" text="Caf&eacute;&nbsp;Society" xmlUrl="https://cafe.example.com/feed"/>
+    <outline type="rss" text="Double &amp;amp; escaped" xmlUrl="https://double.example.com/feed"/>
+    <outline type="rss" text="Bare &amp; loose & ampersand" xmlUrl="https://bare.example.com/feed?x=1&y=2"/>
+    <outline type="rss" text="Custom &secret; entity" xmlUrl="https://custom.example.com/feed"/>
+    <outline type="rss" text="Emoji &#x1F3A7; show" xmlUrl="https://emoji.example.com/feed"/>
+  </body>
+</opml>

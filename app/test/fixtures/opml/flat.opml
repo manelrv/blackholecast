@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Listening list</title>
+    <dateCreated>Tue, 03 Mar 2026 09:30:00 GMT</dateCreated>
+  </head>
+  <body>
+    <outline type="rss" text="Orbit Notes" title="Orbit Notes" xmlUrl="https://orbit.example.com/feed.xml" htmlUrl="https://orbit.example.com/"/>
+    <outline type="rss" text="Night Garden" title="Night Garden Radio" xmlUrl="http://garden.example.org/rss" htmlUrl="http://garden.example.org"/>
+    <outline type="rss" text="Slow Tide" xmlUrl="https://slowtide.example.net/podcast.rss"/>
+  </body>
+</opml>
