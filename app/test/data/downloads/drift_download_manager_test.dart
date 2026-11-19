@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:blackholecast/data/database/app_database.dart';
@@ -2214,6 +2215,32 @@ void main() {
           expect((await row(_feedA, 'g1'))!.wifiOnly, isTrue);
         },
       );
+    });
+  });
+
+  group('disposal', () {
+    test(
+      'disposing while start is pending leaves no settings listener',
+      () async {
+        final gate = Completer<void>();
+        downloader.onStart = () => gate.future;
+        final starting = manager.start();
+        await pumpEventQueue();
+        await manager.dispose();
+        gate.complete();
+        await starting;
+        await pumpEventQueue();
+        expect(settings.activeWatchers, 0);
+      },
+    );
+
+    test('a settings stream error does not escape the manager', () async {
+      settings.watchError = StateError('database closed');
+      await manager.start();
+      await pumpEventQueue();
+      expect(settings.activeWatchers, 1);
+      await manager.dispose();
+      expect(settings.activeWatchers, 0);
     });
   });
 

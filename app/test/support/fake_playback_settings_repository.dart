@@ -20,16 +20,30 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
 
   PlaybackSettings get current => _settings;
 
+  /// Number of [watch] streams currently listened to.
+  int get activeWatchers => _activeWatchers;
+  var _activeWatchers = 0;
+
+  /// Error to emit on every [watch] stream after its first value, simulating
+  /// a database that was closed underneath the listener.
+  Object? watchError;
+
   @override
   Stream<PlaybackSettings> watch() {
     late final StreamController<PlaybackSettings> controller;
     StreamSubscription<PlaybackSettings>? sub;
     controller = StreamController<PlaybackSettings>(
       onListen: () {
+        _activeWatchers++;
         controller.add(_settings);
+        final error = watchError;
+        if (error != null) controller.addError(error);
         sub = _changes.stream.listen(controller.add);
       },
-      onCancel: () => sub?.cancel(),
+      onCancel: () {
+        _activeWatchers--;
+        return sub?.cancel();
+      },
     );
     return controller.stream;
   }

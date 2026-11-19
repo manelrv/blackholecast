@@ -162,15 +162,23 @@ class DriftDownloadManager implements DownloadManager {
     );
     await _downloader.start();
     await _run(_reconcile);
+    // Disposed while starting: subscribing now would outlive the manager and
+    // read a database that may already be closed.
+    if (_disposed) return;
     // Turning "Download using mobile data" on frees the attempts that were
     // waiting for Wi-Fi. The value at start is only remembered.
-    _settingsSub = _settings.watch().listen((s) {
-      final was = _allowMobile;
-      _allowMobile = s.allowMobileData;
-      if (was == false && s.allowMobileData) {
-        unawaited(_run(_allowWaitingOverMobile).catchError((Object _) {}));
-      }
-    });
+    _settingsSub = _settings.watch().listen(
+      (s) {
+        final was = _allowMobile;
+        _allowMobile = s.allowMobileData;
+        if (was == false && s.allowMobileData) {
+          unawaited(_run(_allowWaitingOverMobile).catchError((Object _) {}));
+        }
+      },
+      // A settings read can fail (e.g. the database closed during shutdown);
+      // the switch keeps its last known value.
+      onError: (Object _) {},
+    );
   }
 
   /// Re-requests every queued or paused attempt that was requested Wi-Fi only,
