@@ -227,6 +227,26 @@ void main() {
       },
     );
 
+    test('an open subscription sees the restored episode', () async {
+      feedBody = xml(['g1', 'g2']);
+      final snapshot = await podcasts.subscribe(_feed);
+      final screenEpisode = snapshot.episodes.firstWhere((e) => e.guid == 'g1');
+      final seen = <List<String>>[];
+      final sub = podcasts.watchSubscriptions().listen(
+        (list) => seen.add([for (final e in list.single.episodes) e.guid]),
+      );
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      feedBody = xml(['g2']);
+      await podcasts.subscribe(_feed);
+      await pumpEventQueue();
+      expect(seen.last, ['g2']);
+
+      await manager.enqueue(snapshot, screenEpisode);
+      await pumpEventQueue();
+      expect(seen.last, containsAll(['g1', 'g2']));
+    });
+
     test('an episode row that exists is left as it is', () async {
       feedBody = xml(['g1']);
       final snapshot = await podcasts.subscribe(_feed);

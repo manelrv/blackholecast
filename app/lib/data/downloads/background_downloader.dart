@@ -61,8 +61,11 @@ class BackgroundDownloader implements Downloader {
       // trackTasks): a destination file of an unfinished download may be
       // truncated, so completion is only ever what the engine reports.
       markDownloadedComplete: false,
-      // Tasks present in the records but missing from the native queue.
-      doRescheduleKilledTasks: true,
+      // Never: the dependency would run a task that the OS killed again under
+      // the same id and destination (`rescheduleKilledTasks`), which can
+      // overwrite a completed copy. The manager recovers lost tasks itself as
+      // fresh attempts (see [tasks]).
+      doRescheduleKilledTasks: false,
       autoCleanDatabase: true,
     );
   }
@@ -103,10 +106,20 @@ class BackgroundDownloader implements Downloader {
   }
 
   @override
-  Future<List<DownloaderUpdate>> tasks() async => [
-    for (final record in await _fd.database.allRecords(group: _group))
-      downloaderRecordFor(record),
-  ];
+  Future<List<DownloaderUpdate>> tasks() async {
+    final records = await _fd.database.allRecords(group: _group);
+    final alive = (await _fd.allTaskIds(group: _group)).toSet();
+    final live = liveTaskUpdates(records, alive);
+    // Records of tasks the OS killed are dropped: the manager sees no task
+    // and downloads again as a fresh attempt.
+    final listed = {for (final u in live) u.taskId};
+    for (final record in records) {
+      if (!listed.contains(record.taskId)) {
+        await _fd.database.deleteRecordWithId(record.taskId);
+      }
+    }
+    return live;
+  }
 
   @override
   Future<void> forget(String taskId) => _fd.database.deleteRecordWithId(taskId);
@@ -139,6 +152,21 @@ DownloaderUpdate? downloaderUpdateFor(bgd.TaskUpdate update) =>
                 expectedBytes: expectedFileSize > 0 ? expectedFileSize : null,
               ),
     };
+
+/// The reports of the records whose task is still there: finished records,
+/// paused ones (the native queue does not list those) and pending ones whose
+/// task is among [aliveIds] (the native queue). A pending record without a
+/// native task was killed with the app.
+List<DownloaderUpdate> liveTaskUpdates(
+  Iterable<bgd.TaskRecord> records,
+  Set<String> aliveIds,
+) => [
+  for (final record in records)
+    if (record.status.isFinalState ||
+        record.status == bgd.TaskStatus.paused ||
+        aliveIds.contains(record.taskId))
+      downloaderRecordFor(record),
+];
 
 /// The domain report for a stored task record.
 DownloaderUpdate downloaderRecordFor(bgd.TaskRecord record) {

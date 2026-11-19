@@ -34,7 +34,14 @@ void main() {
 
   group('file name = hash + attempt + original extension', () {
     String name(String url, [String? mime, Random? random]) =>
-        newDownloadFileName(feed, 'g1', Uri.parse(url), mime, random: random);
+        newDownloadFileName(
+          feed,
+          'g1',
+          Uri.parse(url),
+          mime,
+          wifiOnly: true,
+          random: random,
+        );
     final hash = downloadKeyHash(feed, 'g1');
 
     test('every attempt gets its own name', () {
@@ -89,7 +96,7 @@ void main() {
 
     test('the next attempt keeps hash and extension, changes the rest', () {
       final first = name('https://x.example.com/a.m4a');
-      final next = nextAttemptFileName(first);
+      final next = nextAttemptFileName(first, wifiOnly: true);
       expect(next, isNot(first));
       expect(next, startsWith('$hash-'));
       expect(next, endsWith('.m4a'));
@@ -101,7 +108,7 @@ void main() {
       () {
         final legacy = '$hash.mp3';
         expect(isManagedFileName(legacy), isTrue);
-        final next = nextAttemptFileName(legacy);
+        final next = nextAttemptFileName(legacy, wifiOnly: true);
         expect(next, startsWith('$hash-'));
         expect(next, endsWith('.mp3'));
         expect(isManagedFileName(next), isTrue);
@@ -139,6 +146,64 @@ void main() {
       ]) {
         expect(isManagedFileName(bad), isFalse, reason: bad);
       }
+    });
+  });
+
+  group('the Wi-Fi policy travels with the attempt', () {
+    final hash = downloadKeyHash(feed, 'g1');
+
+    test('a new attempt records the policy it was requested with', () {
+      final random = Random(3);
+      for (var i = 0; i < 40; i++) {
+        final wifi = newDownloadFileName(
+          feed,
+          'g1',
+          Uri.parse('https://x.example.com/a.mp3'),
+          null,
+          wifiOnly: true,
+          random: random,
+        );
+        final mobile = newDownloadFileName(
+          feed,
+          'g1',
+          Uri.parse('https://x.example.com/a.mp3'),
+          null,
+          wifiOnly: false,
+          random: random,
+        );
+        expect(wifiOnlyOfFileName(wifi), isTrue);
+        expect(wifiOnlyOfFileName(mobile), isFalse);
+        expect(isManagedFileName(wifi), isTrue);
+        expect(isManagedFileName(mobile), isTrue);
+      }
+    });
+
+    test('the next attempt can change the policy', () {
+      final first = newDownloadFileName(
+        feed,
+        'g1',
+        Uri.parse('https://x.example.com/a.mp3'),
+        null,
+        wifiOnly: true,
+      );
+      final mobile = nextAttemptFileName(first, wifiOnly: false);
+      expect(wifiOnlyOfFileName(mobile), isFalse);
+      expect(mobile, startsWith('$hash-'));
+      expect(
+        wifiOnlyOfFileName(nextAttemptFileName(mobile, wifiOnly: true)),
+        isTrue,
+      );
+    });
+
+    test(
+      'a name from before attempts reads as Wi-Fi only (the safe default)',
+      () {
+        expect(wifiOnlyOfFileName('$hash.mp3'), isTrue);
+      },
+    );
+
+    test('a name that is not ours reads as Wi-Fi only', () {
+      expect(wifiOnlyOfFileName('whatever'), isTrue);
     });
   });
 }

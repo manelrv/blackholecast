@@ -97,7 +97,7 @@ class FakeDownloader implements Downloader {
       emit(DownloaderUpdate(taskId, DownloaderStatus.enqueued));
 
   /// Writes [bytes] bytes to the request's file and reports completion.
-  Future<void> complete(String taskId, {int bytes = 100}) async {
+  Future<void> complete(String taskId, {int bytes = 1000}) async {
     final request = requests.lastWhere((r) => r.taskId == taskId);
     await File('$directoryPath/${request.fileName}')
         .writeAsBytes(List.filled(bytes, 1));

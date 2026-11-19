@@ -519,7 +519,7 @@ void downloadProviderTests() {
     await pumpEventQueue();
     expect(all.read().value!.single.status, DownloadStatus.downloaded);
     expect(byPodcast.read().value!['g1']!.status, DownloadStatus.downloaded);
-    expect(bytes.read().value, 100);
+    expect(bytes.read().value, 1000);
   });
 
   test('settings carry the mobile data option', () async {

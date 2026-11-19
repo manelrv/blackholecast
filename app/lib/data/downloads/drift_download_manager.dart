@@ -45,10 +45,8 @@ class DriftDownloadManager implements DownloadManager {
   final DateTime Function() _clock;
 
   StreamSubscription<DownloaderUpdate>? _updatesSub;
-  StreamSubscription<bool>? _settingsSub;
   Future<void> _tail = Future.value();
   String? _directory;
-  var _allowMobile = defaultAllowMobileData;
   var _disposed = false;
 
   /// Last stored percent per running task, to write progress once a percent.
@@ -149,22 +147,14 @@ class DriftDownloadManager implements DownloadManager {
       (update) =>
           unawaited(_run(() => _apply(update)).catchError((Object _) {})),
     );
-    _allowMobile = (await _settings.watch().first).allowMobileData;
-    _settingsSub = _settings
-        .watch()
-        .map((s) => s.allowMobileData)
-        .distinct()
-        .listen(_onAllowMobile);
     await _downloader.start();
     await _run(_reconcile);
   }
 
-  /// The switch applies to downloads requested from now on: pending and
-  /// running transfers keep the policy they were enqueued with.
-  void _onAllowMobile(bool allow) => _allowMobile = allow;
-
   /// A fresh attempt for an unfinished download whose transfer is gone; false
-  /// when its episode is not stored.
+  /// when its episode is not stored. The attempt repeats the network policy
+  /// the request was made with (kept in the attempt's name), not the current
+  /// setting.
   Future<bool> _restart(DownloadRow row) async {
     final url = await _enclosureUrl(row.feedUrl, row.guid);
     if (url == null) return false;
@@ -286,8 +276,19 @@ class DriftDownloadManager implements DownloadManager {
       case DownloaderStatus.complete:
         _percent.remove(id);
         final file = await _fileOf(row);
-        if (file != null && await file.exists()) {
-          final size = await file.length();
+        final size = file != null && await file.exists()
+            ? await file.length()
+            : null;
+        final expected = row.total;
+        if (size != null &&
+            expected != null &&
+            expected > 0 &&
+            size < expected) {
+          // Fewer bytes than the size the engine reported (or, without that,
+          // the enclosure declared): a truncated copy is never "downloaded".
+          // An unknown total is accepted: there is nothing to compare with.
+          await _fail(row, DownloadFailure.incomplete);
+        } else if (size != null) {
           await (_db.update(_db.downloads)..where(_is(row))).write(
             DownloadsCompanion(
               state: Value(DownloadStatus.downloaded.name),
@@ -428,12 +429,13 @@ class DriftDownloadManager implements DownloadManager {
     final feed = _key(podcast.feedUrl);
     final existing = await _row(podcast.feedUrl, episode.guid);
     if (existing != null && _status(existing) != DownloadStatus.failed) return;
-    final allow = (await _settings.watch().first).allowMobileData;
+    final wifiOnly = !(await _settings.watch().first).allowMobileData;
     final fileName = newDownloadFileName(
       podcast.feedUrl,
       episode.guid,
       episode.enclosure.url,
       episode.enclosure.mimeType,
+      wifiOnly: wifiOnly,
     );
     final row = DownloadRow(
       feedUrl: feed,
@@ -466,12 +468,7 @@ class DriftDownloadManager implements DownloadManager {
       }
       await _db.into(_db.downloads).insertOnConflictUpdate(row);
     });
-    await _startTransfer(
-      row,
-      episode.enclosure.url,
-      allowMobile: allow,
-      renew: false,
-    );
+    await _startTransfer(row, episode.enclosure.url, renew: false);
   });
 
   /// Hands the transfer to the downloader; the row becomes queued, or failed
@@ -483,12 +480,17 @@ class DriftDownloadManager implements DownloadManager {
   Future<void> _startTransfer(
     DownloadRow row,
     Uri url, {
-    bool? allowMobile,
+    bool? wifiOnly,
     bool renew = true,
   }) async {
     final oldName = row.localPath;
     final oldId = _taskId(row);
-    final name = renew ? nextAttemptFileName(oldName) : oldName;
+    // The policy of the request: the attempt's own, unless the caller (a
+    // user-initiated retry) says otherwise.
+    final policy = wifiOnly ?? wifiOnlyOfFileName(oldName);
+    final name = renew
+        ? nextAttemptFileName(oldName, wifiOnly: policy)
+        : oldName;
     final current = row.copyWith(localPath: name);
     _percent.remove(oldId);
     await (_db.update(_db.downloads)..where(_is(row))).write(
@@ -499,8 +501,13 @@ class DriftDownloadManager implements DownloadManager {
         error: const Value(null),
       ),
     );
-    if (renew) await _unlinkOf(row, oldName);
-    final wifiOnly = !(allowMobile ?? _allowMobile);
+    if (renew) {
+      await _unlinkOf(row, oldName);
+      // The engine's record of the lost attempt is of no use any more.
+      try {
+        await _downloader.forget(oldId);
+      } catch (_) {}
+    }
     var accepted = false;
     try {
       accepted = await _downloader.enqueue(
@@ -509,7 +516,7 @@ class DriftDownloadManager implements DownloadManager {
           url: url,
           fileName: name,
           headers: {'User-Agent': _userAgent},
-          requiresWifi: wifiOnly,
+          requiresWifi: policy,
         ),
       );
     } catch (_) {}
@@ -522,8 +529,10 @@ class DriftDownloadManager implements DownloadManager {
     if (row == null || _status(row) != DownloadStatus.failed) return;
     final url = await _enclosureUrl(row.feedUrl, row.guid);
     if (url == null) return;
-    final allow = (await _settings.watch().first).allowMobileData;
-    await _startTransfer(row, url, allowMobile: allow);
+    // A user-initiated retry follows the current setting, not the policy of
+    // the attempt that failed.
+    final wifiOnly = !(await _settings.watch().first).allowMobileData;
+    await _startTransfer(row, url, wifiOnly: wifiOnly);
   });
 
   @override
@@ -592,7 +601,6 @@ class DriftDownloadManager implements DownloadManager {
   Future<void> dispose() async {
     _disposed = true;
     await _updatesSub?.cancel();
-    await _settingsSub?.cancel();
     await idle;
     await _downloader.dispose();
   }

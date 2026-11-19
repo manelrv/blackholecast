@@ -702,6 +702,10 @@
   "@downloadFailureStorage": {
     "description": "Reason of a failed download: the device could not write the file (e.g. no space). Lower case."
   },
+  "downloadFailureIncomplete": "incomplete download",
+  "@downloadFailureIncomplete": {
+    "description": "Reason of a failed download: the file arrived shorter than expected. Lower case, used after a colon."
+  },
   "downloadFailureUnknown": "unknown error",
   "@downloadFailureUnknown": {
     "description": "Reason of a failed download when the cause is not known. Lower case."

@@ -42,6 +42,9 @@ enum DownloadFailure {
   /// The file could not be written (no space, no access).
   storage,
 
+  /// The engine finished with fewer bytes than the expected size.
+  incomplete,
+
   unknown,
 }
 

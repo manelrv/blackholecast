@@ -176,7 +176,7 @@ void main() {
     late Episode e;
     late String task;
     setUp(() async {
-      e = _episode('g1');
+      e = _episode('g1', length: null);
       await manager.start();
       await manager.enqueue(_podcast(_feedA, [e]), e);
       task = taskOf(_feedA, 'g1');
@@ -257,7 +257,7 @@ void main() {
     });
 
     test('total bytes counts downloaded episodes only', () async {
-      final e2 = _episode('g2');
+      final e2 = _episode('g2', length: null);
       await manager.enqueue(_podcast(_feedA, [e2]), e2);
       downloader.running(taskOf(_feedA, 'g2'), progress: .5, expectedBytes: 9);
       await downloader.complete(task, bytes: 300);
@@ -703,7 +703,7 @@ void main() {
     });
 
     test('a transfer that finished while away becomes downloaded', () async {
-      final e = _episode('g1');
+      final e = _episode('g1', length: null);
       await manager.enqueue(_podcast(_feedA, [e]), e);
       await fileOf(_feedA, e).writeAsBytes(List.filled(77, 1));
       downloader.seedTask(
@@ -837,7 +837,7 @@ void main() {
         final current = taskOf(_feedA, 'g1');
         expect(current, isNot(old));
         final newFile = File('${dir.path}/${nameOf(_feedA, e)}')
-          ..writeAsBytesSync(List.filled(40, 1));
+          ..writeAsBytesSync(List.filled(1000, 1));
         expect(newFile.path, isNot(oldFile.path));
         final before = (await row(_feedA, 'g1'))!;
 
@@ -860,10 +860,10 @@ void main() {
         expect(downloader.canceled, isNot(contains(current)));
 
         // The new attempt still completes normally.
-        await downloader.complete(current, bytes: 40);
+        await downloader.complete(current, bytes: 1000);
         final done = await row(_feedA, 'g1');
         expect(done!.status, DownloadStatus.downloaded);
-        expect(done.bytes, 40);
+        expect(done.bytes, 1000);
       },
     );
 
@@ -908,7 +908,7 @@ void main() {
       await manager.cancel(_feedA, 'g1');
       await manager.enqueue(p, e);
       final newFile = File('${dir.path}/${nameOf(_feedA, e)}');
-      await downloader.complete(taskOf(_feedA, 'g1'), bytes: 50);
+      await downloader.complete(taskOf(_feedA, 'g1'), bytes: 1000);
       await manager.idle;
       expect(newFile.existsSync(), isTrue);
       final oldFile = File(oldPath)..writeAsBytesSync([1, 2, 3]);
@@ -917,7 +917,7 @@ void main() {
       await manager.idle;
       expect(oldFile.existsSync(), isFalse);
       expect(newFile.existsSync(), isTrue);
-      expect((await manager.get(_feedA, 'g1'))!.bytes, 50);
+      expect((await manager.get(_feedA, 'g1'))!.bytes, 1000);
     });
 
     test(
@@ -1455,5 +1455,180 @@ void main() {
         expect(yFile.existsSync(), isTrue);
       },
     );
+  });
+
+  group('recovery keeps the original request', () {
+    Future<DriftDownloadManager> restarted() async {
+      final fresh = build();
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      return fresh;
+    }
+
+    test('recovery preserves a lost request\'s Wi-Fi policy', () async {
+      final e = _episode('g1');
+      final f = _episode('g2');
+      await storeEpisode(_feedA, e);
+      await storeEpisode(_feedA, f);
+      final p = _podcast(_feedA, [e, f]);
+      // g1 was requested for Wi-Fi only, g2 with mobile data allowed.
+      await manager.enqueue(p, e);
+      await settings.setAllowMobileData(true);
+      await manager.enqueue(p, f);
+      expect(requestOf(_feedA, 'g1').requiresWifi, isTrue);
+      expect(requestOf(_feedA, 'g2').requiresWifi, isFalse);
+      // The setting is flipped, and the engine loses both tasks.
+      await settings.setAllowMobileData(false);
+      downloader.known.clear();
+      final requests = downloader.requests.length;
+
+      await restarted();
+
+      expect(downloader.requests, hasLength(requests + 2));
+      final recovered = {
+        for (final r in downloader.requests.skip(requests))
+          r.taskId.substring(0, 32): r.requiresWifi,
+      };
+      expect(recovered[downloadKeyHash(_feedA, 'g1')], isTrue);
+      expect(
+        recovered[downloadKeyHash(_feedA, 'g2')],
+        isFalse,
+        reason: 'g2 keeps the mobile data it was requested with',
+      );
+    });
+
+    test('the other way round: Wi-Fi only stays Wi-Fi only after allowing mobile data', () async {
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      await settings.setAllowMobileData(true);
+      downloader.known.clear();
+      await restarted();
+      expect(downloader.requests.last.requiresWifi, isTrue);
+    });
+
+    test(
+      'a recovered attempt keeps the policy through further recoveries',
+      () async {
+        await settings.setAllowMobileData(true);
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        await settings.setAllowMobileData(false);
+        for (var i = 0; i < 3; i++) {
+          downloader.known.clear();
+          await restarted();
+          expect(downloader.requests.last.requiresWifi, isFalse);
+        }
+      },
+    );
+
+    test('a user-initiated retry uses the current setting', () async {
+      await manager.start();
+      final e = _episode('g1');
+      await storeEpisode(_feedA, e);
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      expect(downloader.requests.last.requiresWifi, isTrue);
+      downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.network);
+      await manager.idle;
+      await settings.setAllowMobileData(true);
+      await manager.retry(_feedA, 'g1');
+      expect(downloader.requests.last.requiresWifi, isFalse);
+    });
+
+    test(
+      'a restart forgets the engine\'s record of the lost attempt',
+      () async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final lost = taskOf(_feedA, 'g1');
+        downloader.known.clear();
+        await restarted();
+        expect(downloader.forgotten, contains(lost));
+        expect(downloader.canceled, isNot(contains(taskOf(_feedA, 'g1'))));
+      },
+    );
+  });
+
+  group('a short destination is not downloaded on complete', () {
+    Future<EpisodeDownload?> completeWith(
+      Episode e, {
+      required int bytes,
+      int? expected,
+    }) async {
+      await manager.start();
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final id = taskOf(_feedA, 'g1');
+      if (expected != null) {
+        downloader.running(id, progress: .5, expectedBytes: expected);
+      }
+      await downloader.complete(id, bytes: bytes);
+      return row(_feedA, 'g1');
+    }
+
+    test('fewer bytes than the enclosure length fails as incomplete', () async {
+      final e = _episode('g1', length: 1000);
+      final d = await completeWith(e, bytes: 600);
+      expect(d!.status, DownloadStatus.failed);
+      expect(d.failure, DownloadFailure.incomplete);
+      expect(d.bytes, 0);
+      expect(
+        File('${dir.path}/${nameOf(_feedA, e)}').existsSync(),
+        isFalse,
+        reason: 'the short file is unlinked',
+      );
+      expect(downloader.forgotten, isNotEmpty);
+    });
+
+    test('fewer bytes than the size the engine reported fails too', () async {
+      final e = _episode('g1', length: null);
+      final d = await completeWith(e, bytes: 400, expected: 1000);
+      expect(d!.status, DownloadStatus.failed);
+      expect(d.failure, DownloadFailure.incomplete);
+    });
+
+    test('the engine\'s size wins over a wrong enclosure length', () async {
+      final e = _episode('g1', length: 5000);
+      final d = await completeWith(e, bytes: 1000, expected: 1000);
+      expect(d!.status, DownloadStatus.downloaded);
+    });
+
+    test('exactly the expected size is downloaded', () async {
+      final e = _episode('g1', length: 1000);
+      final d = await completeWith(e, bytes: 1000);
+      expect(d!.status, DownloadStatus.downloaded);
+      expect(d.bytes, 1000);
+    });
+
+    test('more than the expected size is accepted', () async {
+      final e = _episode('g1', length: 1000);
+      final d = await completeWith(e, bytes: 1200);
+      expect(d!.status, DownloadStatus.downloaded);
+      expect(d.bytes, 1200);
+    });
+
+    test('an unknown total is accepted', () async {
+      final e = _episode('g1', length: null);
+      final d = await completeWith(e, bytes: 7);
+      expect(d!.status, DownloadStatus.downloaded);
+      expect(d.bytes, 7);
+    });
+
+    test('a zero or negative declared length counts as unknown', () async {
+      final e = _episode('g1', length: 0);
+      final d = await completeWith(e, bytes: 7);
+      expect(d!.status, DownloadStatus.downloaded);
+    });
+
+    test('a retry after the short file starts a fresh attempt', () async {
+      final e = _episode('g1', length: 1000);
+      await storeEpisode(_feedA, e);
+      await completeWith(e, bytes: 600);
+      final old = taskOf(_feedA, 'g1');
+      await manager.retry(_feedA, 'g1');
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
+      expect(taskOf(_feedA, 'g1'), isNot(old));
+    });
   });
 }

@@ -134,6 +134,7 @@
   "downloadFailureServer": "error del servidor",
   "downloadFailureNotFound": "el fitxer ja no està disponible",
   "downloadFailureStorage": "no s'ha pogut desar el fitxer",
+  "downloadFailureIncomplete": "descàrrega incompleta",
   "downloadFailureUnknown": "error desconegut",
   "settingsDownloads": "Descàrregues",
   "settingsAllowMobileData": "Descarrega amb dades mòbils",

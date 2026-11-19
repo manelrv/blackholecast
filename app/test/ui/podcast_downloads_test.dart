@@ -281,9 +281,11 @@ void main() {
         DownloadFailure.server: l10n.downloadFailureServer,
         DownloadFailure.notFound: l10n.downloadFailureNotFound,
         DownloadFailure.storage: l10n.downloadFailureStorage,
+        DownloadFailure.incomplete: l10n.downloadFailureIncomplete,
         DownloadFailure.unknown: l10n.downloadFailureUnknown,
       };
-      expect(reasons.values.toSet(), hasLength(5));
+      expect(reasons.values.toSet(), hasLength(6));
+      expect(reasons.keys.toSet(), DownloadFailure.values.toSet());
       for (final failure in reasons.keys) {
         await open(
           tester,

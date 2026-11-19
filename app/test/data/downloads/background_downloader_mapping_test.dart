@@ -92,4 +92,55 @@ void main() {
     expect(failed.failure, DownloadFailure.network);
     expect(failed.progress, isNull);
   });
+
+  group('live tasks (the dependency no longer reschedules killed ones)', () {
+    TaskRecord record(String id, TaskStatus status) => TaskRecord(
+      DownloadTask(taskId: id, url: 'https://x.example.com/$id'),
+      status,
+      0,
+      -1,
+    );
+
+    test('a pending record with a native task is alive', () {
+      final live = liveTaskUpdates(
+        [record('a', TaskStatus.running), record('b', TaskStatus.enqueued)],
+        {'a', 'b'},
+      );
+      expect(live.map((u) => u.taskId), ['a', 'b']);
+    });
+
+    test('a pending record the OS killed is not listed', () {
+      final live = liveTaskUpdates(
+        [
+          record('a', TaskStatus.running),
+          record('b', TaskStatus.enqueued),
+          record('c', TaskStatus.waitingToRetry),
+        ],
+        {'a'},
+      );
+      expect(live.map((u) => u.taskId), ['a']);
+    });
+
+    test('a paused record is alive without a native task', () {
+      final live = liveTaskUpdates([
+        record('p', TaskStatus.paused),
+      ], <String>{});
+      expect(live.single.status, DownloaderStatus.paused);
+    });
+
+    test('finished records are always listed', () {
+      final live = liveTaskUpdates([
+        record('c', TaskStatus.complete),
+        record('f', TaskStatus.failed),
+        record('n', TaskStatus.notFound),
+        record('x', TaskStatus.canceled),
+      ], <String>{});
+      expect(live.map((u) => u.status), [
+        DownloaderStatus.complete,
+        DownloaderStatus.failed,
+        DownloaderStatus.failed,
+        DownloaderStatus.canceled,
+      ]);
+    });
+  });
 }

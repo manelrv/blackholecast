@@ -71,7 +71,11 @@ void main() {
     addTearDown(downloader.dispose);
     await downloader.start();
     expect(spy.doTrackTasks, isTrue, reason: 'records survive restarts');
-    expect(spy.doRescheduleKilledTasks, isTrue);
+    // The dependency would run a killed task again under the same id and
+    // destination (file_downloader.dart rescheduleKilledTasks), which can
+    // overwrite a completed copy; the manager recovers lost tasks itself, as
+    // fresh attempts.
+    expect(spy.doRescheduleKilledTasks, isFalse);
     expect(spy.autoCleanDatabase, isTrue);
   });
 

@@ -29,10 +29,22 @@ class DriftPodcastRepository implements PodcastRepository {
 
   @override
   Stream<List<Podcast>> watchSubscriptions() {
-    final query = _db.select(_db.podcasts)
-      ..where((p) => p.removed.equals(false));
-    // Sorted in Dart: SQLite's lower() does not fold non-ASCII letters.
-    return query.watch().asyncMap((rows) => _withEpisodes(_byTitle(rows)));
+    // Re-read on a change of `podcasts` or of `episodes`: an episode row that
+    // appears alone (S11: a download restores the row a refresh dropped) must
+    // reach open listeners too. Each emission carries the podcast rows as they
+    // were at that change. Sorted in Dart: SQLite's lower() does not fold
+    // non-ASCII letters.
+    return _db
+        .customSelect(
+          'SELECT * FROM podcasts WHERE removed = 0',
+          readsFrom: {_db.podcasts, _db.episodes},
+        )
+        .watch()
+        .asyncMap(
+          (rows) => _withEpisodes(
+            _byTitle([for (final r in rows) _db.podcasts.map(r.data)]),
+          ),
+        );
   }
 
   List<PodcastRow> _byTitle(List<PodcastRow> rows) => [...rows]
@@ -154,9 +166,9 @@ class DriftPodcastRepository implements PodcastRepository {
       await _db.renumberQueue();
       await _db.stampQueue(now, deviceId);
     });
-    // S7: its downloads go too. Files cannot join the transaction; a failure
-    // here leaves them for the user to delete and never undoes the
-    // unsubscribe.
+    // S11: its downloads go too. Files cannot join the transaction; a failure
+    // here never undoes the unsubscribe, and start-up removes the downloads of
+    // unsubscribed podcasts (the tombstone is already stored).
     try {
       await _downloads?.deletePodcast(feedUrl);
     } catch (_) {}
