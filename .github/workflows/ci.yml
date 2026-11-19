@@ -38,9 +38,10 @@ jobs:
             exit 0
           fi
           # HEAD is the PR merge commit; diffing it against the base commit
-          # lists exactly the files the PR changes.
+          # lists exactly the files the PR changes. --no-renames keeps both
+          # paths of a moved file, so moves out of app/ or server/ still count.
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          files="$(git diff --name-only "$BASE_SHA" HEAD)"
+          files="$(git diff --name-only --no-renames "$BASE_SHA" HEAD)"
           echo "Changed files:"
           echo "$files"
           app=false
