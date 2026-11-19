@@ -56,7 +56,25 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(schema.episodes, schema.episodes.firstSeenAt);
       },
     ),
+    beforeOpen: (details) async {
+      if (details.versionNow >= 4) await _repairPreReleaseV4();
+    },
   );
+
+  /// Pre-release v4 builds (test devices only) lacked `uses_credentials` and
+  /// never rerun the v3-to-v4 step: add it, true for existing rows (those
+  /// builds read the keychain on every refresh). No-op otherwise.
+  Future<void> _repairPreReleaseV4() async {
+    final columns = await customSelect('PRAGMA table_info(podcasts)').get();
+    if (columns.any((c) => c.read<String>('name') == 'uses_credentials')) {
+      return;
+    }
+    await customStatement(
+      'ALTER TABLE podcasts ADD COLUMN "uses_credentials" INTEGER NOT NULL '
+      'DEFAULT 0 CHECK ("uses_credentials" IN (0, 1))',
+    );
+    await customStatement('UPDATE podcasts SET uses_credentials = 1');
+  }
 
   /// Rewrites the `position` of every queue row as 0..n-1, keeping the
   /// current order. Call it in the transaction that changed the queue.

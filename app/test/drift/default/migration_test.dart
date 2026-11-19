@@ -1,8 +1,16 @@
+import 'dart:convert';
+
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_podcast_repository.dart';
+import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import '../../support/fake_credential_store.dart';
 
 import 'generated/schema.dart';
 import 'generated/schema_v1.dart' as v1;
@@ -839,6 +847,67 @@ void main() {
       expect(after.etag, '"e"');
       expect(after.lastRefreshedAt, DateTime.utc(2026, 5, 1));
       expect(after.refreshError, 'network');
+    });
+  });
+
+  group('a pre-release v4 database without uses_credentials', () {
+    // Pre-release builds wrote v4 before the column existed; the v3-to-v4
+    // step never runs again for them, so opening repairs it.
+    Future<AppDatabase> openPreRelease() async {
+      final schema = await verifier.schemaAt(4);
+      final raw = schema.rawDatabase;
+      raw.execute('''
+        INSERT INTO podcasts (feed_url, title, type, added_at, updated_at,
+          device_id, revision, uses_credentials)
+        VALUES ('https://private.example.com/feed', 'Private', 'episodic',
+          '2026-01-02T03:04:05.000Z', '2026-01-02T03:04:05.000Z', 'dev-1', 3, 0);
+        ALTER TABLE podcasts DROP COLUMN uses_credentials;
+      ''');
+      expect(
+        raw.select('PRAGMA table_info(podcasts)').map((r) => r['name']),
+        isNot(contains('uses_credentials')),
+      );
+      return AppDatabase(schema.newConnection());
+    }
+
+    test('opens as the exact v4 schema and keeps its rows', () async {
+      final db = await openPreRelease();
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 4);
+      final row = (await db.select(db.podcasts).get()).single;
+      expect(row.title, 'Private');
+      expect(row.revision, 3);
+      expect(row.usesCredentials, isTrue);
+    });
+
+    test('a refresh still sends the login a pre-release build saved', () async {
+      final db = await openPreRelease();
+      addTearDown(db.close);
+      final feed = Uri.parse('https://private.example.com/feed');
+      final store = FakeCredentialStore()
+        ..seed(feed, const FeedCredentials(username: 'u', password: 'p'));
+      final requests = <http.BaseRequest>[];
+      final repository = DriftPodcastRepository(
+        db,
+        FeedFetcher(
+          client: MockClient((request) async {
+            requests.add(request);
+            return http.Response(
+              '<?xml version="1.0"?><rss version="2.0"><channel>'
+              '<title>Private</title></channel></rss>',
+              200,
+              headers: {'content-type': 'application/rss+xml'},
+            );
+          }),
+          userAgent: 'test',
+        ),
+        credentialStore: store,
+      );
+      await repository.refresh(feed);
+      expect(
+        requests.single.headers['Authorization'],
+        'Basic ${base64.encode(utf8.encode('u:p'))}',
+      );
     });
   });
 }
