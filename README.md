@@ -109,10 +109,22 @@ CI runs both and fails if the generated files differ from what is committed.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`.
 
-- App: `flutter pub get`, generated code up to date (`swagger_parser` API models, `build_runner`), `dart format` check, `flutter analyze`, `flutter test`.
-- Server: `gofmt` check, `go vet`, `go test`.
+A small `changes` job decides what runs:
+
+- Pushes to `main` always run every job.
+- Pull requests run only what their changed files (git diff against the PR base) can affect: the app jobs when `app/**`, `server/api/openapi.yaml` or `.github/workflows/**` change; the server job when `server/**` or `.github/workflows/**` change. A docs-only PR (for example README or `docs/`) runs nothing heavy.
+
+Jobs:
+
+- Generated code: `swagger_parser` API models and `build_runner`, then fails on modified or untracked files under `app/lib`.
+- App format and analyze: `dart format` check, `flutter analyze`.
+- App tests: `flutter test` split in 2 shards (`--total-shards 2 --shard-index 0|1`) running in parallel.
+- Server (Go): `gofmt` check, `go vet`, `go test`.
+- CI result: always runs and fails if any job failed or was cancelled (skipped jobs count as success). Use it as the single status to look at.
+
+Caching: the Flutter SDK (`flutter-action`), `~/.pub-cache` and `app/.dart_tool` (including `build_runner` output) are cached, keyed on `app/pubspec.lock`. Go caching stays off until the server has a `go.sum`.
 
 Integration tests and iOS/Android builds need a simulator or device and are run locally (see above). Actions are pinned by commit SHA.
 
