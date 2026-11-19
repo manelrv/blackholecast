@@ -86,6 +86,24 @@ func TestAppTokenNeverLogged(t *testing.T) {
 	}
 }
 
+// A rejected token is logged with a fixed message (no token, no query), so a
+// deployment whose app token does not match the builds is visible.
+func TestAppTokenRejectionIsLogged(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	h := httpapi.NewHandler(httpapi.WithSearcher(&fakeSearcher{}), httpapi.WithAppToken(testToken), httpapi.WithLogger(logger))
+	doWith(h, "/v1/search/podcasts?q=secretquery", "", map[string]string{"X-App-Token": "wrong-value"})
+	out := buf.String()
+	if !strings.Contains(out, "app token rejected") {
+		t.Fatalf("no rejection log line: %q", out)
+	}
+	for _, leak := range []string{"wrong-value", "secretquery", testToken} {
+		if strings.Contains(out, leak) {
+			t.Errorf("log leaks %q: %q", leak, out)
+		}
+	}
+}
+
 // Unauthenticated floods are throttled by their own budget and never consume
 // the budget of authenticated requests from the same client.
 func TestAuthFailuresAreRateLimitedSeparately(t *testing.T) {

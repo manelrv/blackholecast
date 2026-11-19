@@ -88,6 +88,11 @@ func runHealthcheck(addr string, client *http.Client) int {
 	}
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if c.Transport == nil {
+		// Direct connection only: an HTTP_PROXY in the container environment
+		// must not answer for (or hide) the local listener.
+		c.Transport = &http.Transport{Proxy: nil}
+	}
 	for _, h := range hosts {
 		resp, err := c.Get("http://" + net.JoinHostPort(h, port) + "/health")
 		if err != nil {

@@ -60,6 +60,9 @@ func requireToken(cfg config, next http.Handler) http.Handler {
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
 			return
 		}
+		// Fixed message, no token, query or path: makes an app token that
+		// does not match the builds visible. Bounded by the limiter above.
+		cfg.logger.Warn("app token rejected")
 		writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid app token")
 	})
 }

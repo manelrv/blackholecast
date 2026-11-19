@@ -31,9 +31,12 @@ Future<Object?> getJson(
         'Accept': 'application/json',
         ...extraHeaders,
       });
-    response = await http.Response.fromStream(
-      await client.send(request).timeout(timeout),
-    ).timeout(timeout);
+    // One deadline for headers and body together, so a stalled body cannot
+    // stretch the fallback past [timeout].
+    response = await Future(() async {
+      final streamed = await client.send(request);
+      return http.Response.fromStream(streamed);
+    }).timeout(timeout);
   } on TimeoutException {
     throw const SearchException(
       SearchErrorKind.timeout,
