@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+      - name: Test the CI logic
+        run: python3 -I .github/tests/test_ci.py
       - name: Compute changed areas
         id: filter
         env:
@@ -37,17 +39,36 @@ jobs:
             echo "server=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # HEAD is the PR merge commit; diffing it against the base commit
-          # lists exactly the files the PR changes. --no-renames keeps both
-          # paths of a moved file, so moves out of app/ or server/ still count.
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          files="$(git diff --name-only --no-renames "$BASE_SHA" HEAD)"
-          echo "Changed files:"
-          echo "$files"
+          # HEAD is the PR merge commit and the depth-2 checkout already holds
+          # its first parent (the base). Fetch the base only if it is missing;
+          # a failed fetch fails the job rather than skipping checks.
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || {
+              echo "::error::cannot fetch base commit $BASE_SHA"
+              exit 1
+            }
+          fi
+          # NUL-delimited raw paths (no quoting of non-ASCII names). --no-renames
+          # keeps both paths of a moved file, so moves out of app/ or server/
+          # still count. The diff runs on its own so its exit status is checked.
+          list="$(mktemp)"
+          trap 'rm -f "$list"' EXIT
+          git diff --name-only --no-renames -z "$BASE_SHA" HEAD > "$list" || {
+            echo "::error::git diff failed"
+            exit 1
+          }
           app=false
           server=false
-          if echo "$files" | grep -qE '^(app/|server/api/openapi\.yaml$|\.github/workflows/)'; then app=true; fi
-          if echo "$files" | grep -qE '^(server/|\.github/workflows/)'; then server=true; fi
+          echo "Changed files:"
+          while IFS= read -r -d '' path; do
+            printf '  %q\n' "$path"
+            case "$path" in
+              app/* | server/api/openapi.yaml | .github/workflows/*) app=true ;;
+            esac
+            case "$path" in
+              server/* | .github/workflows/*) server=true ;;
+            esac
+          done < "$list"
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "server=$server" >> "$GITHUB_OUTPUT"
 
@@ -67,15 +88,20 @@ jobs:
           channel: stable
           flutter-version: 3.50.0
           cache: true
-      - name: Cache pub packages and build_runner output
+      - name: Cache pub packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.pub-cache
-            app/.dart_tool
+          path: ~/.pub-cache
           key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
           restore-keys: |
             pub-${{ runner.os }}-
+      - name: Cache build_runner output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/.dart_tool
+          key: codegen-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'app/build.yaml', 'app/swagger_parser.yaml', 'server/api/openapi.yaml', 'app/lib/data/database/**') }}
+          restore-keys: |
+            codegen-${{ runner.os }}-
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Generated code is up to date
@@ -103,12 +129,10 @@ jobs:
           channel: stable
           flutter-version: 3.50.0
           cache: true
-      - name: Cache pub packages and build_runner output
+      - name: Cache pub packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.pub-cache
-            app/.dart_tool
+          path: ~/.pub-cache
           key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
           restore-keys: |
             pub-${{ runner.os }}-
@@ -139,12 +163,10 @@ jobs:
           channel: stable
           flutter-version: 3.50.0
           cache: true
-      - name: Cache pub packages and build_runner output
+      - name: Cache pub packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.pub-cache
-            app/.dart_tool
+          path: ~/.pub-cache
           key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
           restore-keys: |
             pub-${{ runner.os }}-
@@ -185,6 +207,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Fail if any job failed or was cancelled
+        id: result
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
