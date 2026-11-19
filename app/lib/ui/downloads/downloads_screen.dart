@@ -204,9 +204,10 @@ class _DownloadTile extends ConsumerWidget {
     final episode = podcast?.episodes
         .where((e) => e.guid == download.guid)
         .firstOrNull;
+    final wait = downloadWait(download, ref.watch(networkTypeProvider).value);
     final detail = download.status == DownloadStatus.downloaded
         ? formatBytes(download.bytes, locale)
-        : downloadStatusText(l10n, download, progress: true);
+        : downloadStatusText(l10n, download, progress: true, wait: wait);
     final failed = download.status == DownloadStatus.failed;
     return Dismissible(
       key: ValueKey('dismiss-${download.feedUrl}|${download.guid}'),
@@ -225,11 +226,25 @@ class _DownloadTile extends ConsumerWidget {
         title: Text(episode?.title ?? l10n.downloadsUnknownEpisode),
         subtitle: detail == null
             ? null
-            : Text(
-                detail,
-                style: failed
-                    ? TextStyle(color: Theme.of(context).colorScheme.error)
-                    : null,
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    detail,
+                    style: failed
+                        ? TextStyle(color: Theme.of(context).colorScheme.error)
+                        : null,
+                  ),
+                  if (wait == DownloadWait.wifi)
+                    DownloadOverMobileButton(
+                      onPressed: () => unawaited(
+                        manager.downloadOverMobile(
+                          download.feedUrl,
+                          download.guid,
+                        ),
+                      ),
+                    ),
+                ],
               ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -237,6 +252,7 @@ class _DownloadTile extends ConsumerWidget {
             if (download.status != DownloadStatus.downloaded)
               DownloadControl(
                 download: download,
+                wait: wait,
                 onDownload: () {},
                 onCancel: () =>
                     unawaited(manager.cancel(download.feedUrl, download.guid)),

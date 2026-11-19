@@ -17,6 +17,7 @@ import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
+import '../data/network/connectivity_network_status.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
@@ -25,6 +26,7 @@ import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
+import '../domain/network_status.dart';
 import '../domain/opml_files.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast.dart';
@@ -101,6 +103,19 @@ final downloadManagerProvider = Provider<DownloadManager>((ref) {
   ref.onDispose(manager.dispose);
   return manager;
 });
+
+/// The device's connection type (`connectivity_plus`), read only once a
+/// widget watches [networkTypeProvider]. Tests override it with a fake so no
+/// platform channel is touched.
+final networkStatusProvider = Provider<NetworkStatus>(
+  (ref) => ConnectivityNetworkStatus(),
+);
+
+/// The current connection type; no value until the first reading, which the
+/// UI treats as "no claim" (the normal download states show).
+final networkTypeProvider = StreamProvider<NetworkType>(
+  (ref) => ref.watch(networkStatusProvider).watch(),
+);
 
 /// Every download, newest request first.
 final downloadsProvider = StreamProvider<List<EpisodeDownload>>(

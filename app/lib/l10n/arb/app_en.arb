@@ -664,6 +664,26 @@
   "@episodeDownloadPausedCancel": {
     "description": "Tooltip of the paused indicator, which cancels the download when tapped."
   },
+  "episodeDownloadWaitingWifi": "Waiting for Wi-Fi",
+  "@episodeDownloadWaitingWifi": {
+    "description": "Download status: the download is Wi-Fi only and the phone is on mobile data, so it does not start."
+  },
+  "episodeDownloadWaitingNetwork": "Waiting for network",
+  "@episodeDownloadWaitingNetwork": {
+    "description": "Download status: the phone has no network connection, so the download does not start."
+  },
+  "episodeDownloadWaitingWifiCancel": "Waiting for Wi-Fi. Tap to cancel",
+  "@episodeDownloadWaitingWifiCancel": {
+    "description": "Tooltip of the indicator of a download that waits for Wi-Fi, which cancels the download when tapped."
+  },
+  "episodeDownloadWaitingNetworkCancel": "Waiting for network. Tap to cancel",
+  "@episodeDownloadWaitingNetworkCancel": {
+    "description": "Tooltip of the indicator of a download that waits for a network connection, which cancels the download when tapped."
+  },
+  "episodeDownloadUseMobileData": "Download using mobile data",
+  "@episodeDownloadUseMobileData": {
+    "description": "Action of a download that waits for Wi-Fi: download this episode now over mobile data. Applies to this download only; the setting is not changed."
+  },
   "episodeDownloadProgress": "Downloading, {percent}%",
   "@episodeDownloadProgress": {
     "description": "Accessibility label and status of a running download; percent is 0 to 100.",

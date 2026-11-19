@@ -2065,4 +2065,152 @@ void main() {
       },
     );
   });
+
+  group('per-attempt network policy (waiting for Wi-Fi)', () {
+    setUp(() => manager.start());
+
+    test('a request is Wi-Fi only by default, and says so', () async {
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      expect((await row(_feedA, 'g1'))!.wifiOnly, isTrue);
+      expect(requestOf(_feedA, 'g1').requiresWifi, isTrue);
+    });
+
+    test('with mobile data allowed the attempt is not Wi-Fi only', () async {
+      await setMobile(true);
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      expect((await row(_feedA, 'g1'))!.wifiOnly, isFalse);
+    });
+
+    test('each attempt keeps the policy it was requested with', () async {
+      final e = _episode('g1');
+      final f = _episode('g2');
+      final p = _podcast(_feedA, [e, f]);
+      await manager.enqueue(p, e);
+      await setMobile(true);
+      await manager.enqueue(p, f);
+      await setMobile(false);
+      expect((await row(_feedA, 'g1'))!.wifiOnly, isTrue);
+      expect((await row(_feedA, 'g2'))!.wifiOnly, isFalse);
+    });
+
+    test('the policy shows from the first emission of the watch', () async {
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final seen = (await manager.watchAll().first).single;
+      expect(seen.wifiOnly, isTrue);
+    });
+
+    test('a retry is a new attempt with the current switch', () async {
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.network);
+      await manager.idle;
+      await setMobile(true);
+      await manager.retry(_feedA, 'g1');
+      expect((await row(_feedA, 'g1'))!.wifiOnly, isFalse);
+    });
+
+    group('downloadOverMobile', () {
+      Future<(String, Episode)> waiting({bool pause = false}) async {
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        final id = taskOf(_feedA, 'g1');
+        if (pause) {
+          downloader.emit(DownloaderUpdate(id, DownloaderStatus.paused));
+          await manager.idle;
+        }
+        return (id, e);
+      }
+
+      for (final pause in [false, true]) {
+        test(
+          'a ${pause ? 'paused' : 'queued'} attempt is replaced by one that allows mobile data',
+          () async {
+            final (oldId, e) = await waiting(pause: pause);
+            await manager.downloadOverMobile(_feedA, 'g1');
+
+            expect(downloader.canceled, contains(oldId));
+            expect(downloader.requests, hasLength(2));
+            final fresh = downloader.requests.last;
+            expect(fresh.taskId, isNot(oldId));
+            expect(fresh.requiresWifi, isFalse);
+            expect(fresh.url, e.enclosure.url);
+            expect(fresh.headers, {'User-Agent': _ua});
+            final d = (await row(_feedA, 'g1'))!;
+            expect(d.status, DownloadStatus.queued);
+            expect(d.wifiOnly, isFalse);
+            expect(d.bytes, 0);
+            expect(d.createdAt, now);
+            expect(await db.select(db.downloads).get(), hasLength(1));
+          },
+        );
+      }
+
+      test('the global setting is not changed', () async {
+        await waiting();
+        await manager.downloadOverMobile(_feedA, 'g1');
+        expect(settings.allowMobileDataCalls, isEmpty);
+        expect(settings.current.allowMobileData, isFalse);
+        final f = _episode('g2');
+        await manager.enqueue(_podcast(_feedA, [f]), f);
+        expect(requestOf(_feedA, 'g2').requiresWifi, isTrue);
+        expect((await row(_feedA, 'g2'))!.wifiOnly, isTrue);
+      });
+
+      test('a report of the replaced attempt changes nothing', () async {
+        final (oldId, _) = await waiting();
+        await manager.downloadOverMobile(_feedA, 'g1');
+        final fresh = taskOf(_feedA, 'g1');
+        downloader.running(oldId, progress: .5, expectedBytes: 10);
+        await manager.idle;
+        final d = (await row(_feedA, 'g1'))!;
+        expect(d.status, DownloadStatus.queued);
+        expect(taskOf(_feedA, 'g1'), fresh);
+      });
+
+      test('the new attempt completes like any other', () async {
+        await waiting();
+        await manager.downloadOverMobile(_feedA, 'g1');
+        await downloader.complete(taskOf(_feedA, 'g1'), bytes: 1000);
+        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloaded);
+      });
+
+      test(
+        'running, downloaded, failed and unknown downloads are left alone',
+        () async {
+          final (id, _) = await waiting();
+          downloader.running(id, progress: .2, expectedBytes: 10);
+          await manager.idle;
+          await manager.downloadOverMobile(_feedA, 'g1');
+          expect(downloader.requests, hasLength(1));
+          expect(downloader.canceled, isEmpty);
+          expect((await row(_feedA, 'g1'))!.wifiOnly, isTrue);
+
+          await downloader.complete(id, bytes: 1000);
+          await manager.downloadOverMobile(_feedA, 'g1');
+          expect(downloader.requests, hasLength(1));
+          expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloaded);
+
+          await manager.downloadOverMobile(_feedA, 'nope');
+          expect(downloader.requests, hasLength(1));
+        },
+      );
+
+      test(
+        'a waiting attempt whose episode is not stored stays as it is',
+        () async {
+          final e = _episode('g1');
+          await manager.enqueue(_podcast(_feedA, [e]), e);
+          await db.delete(db.episodes).go();
+          await manager.downloadOverMobile(_feedA, 'g1');
+          expect(downloader.requests, hasLength(1));
+          expect(downloader.canceled, isEmpty);
+          expect((await row(_feedA, 'g1'))!.wifiOnly, isTrue);
+        },
+      );
+    });
+  });
 }

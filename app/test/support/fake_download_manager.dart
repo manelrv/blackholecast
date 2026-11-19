@@ -21,11 +21,16 @@ class FakeDownloadManager implements DownloadManager {
   final enqueueCalls = <(Podcast, Episode)>[];
   final cancelCalls = <(Uri, String)>[];
   final retryCalls = <(Uri, String)>[];
+  final downloadOverMobileCalls = <(Uri, String)>[];
   final deleteCalls = <(Uri, String)>[];
   final deletePodcastCalls = <Uri>[];
   var deleteAllCalls = 0;
   var startCalls = 0;
   var now = DateTime.utc(2026, 5, 1);
+
+  /// The network policy [enqueue] and [retry] give new attempts (Wi-Fi only is
+  /// the app's default).
+  var requestWifiOnly = true;
 
   /// Sets a download without recording a call.
   void seed(EpisodeDownload download) {
@@ -97,6 +102,7 @@ class FakeDownloadManager implements DownloadManager {
         guid: episode.guid,
         status: DownloadStatus.queued,
         createdAt: now,
+        wifiOnly: requestWifiOnly,
       ),
     );
   }
@@ -124,6 +130,28 @@ class FakeDownloadManager implements DownloadManager {
         status: DownloadStatus.queued,
         totalBytes: old.totalBytes,
         createdAt: old.createdAt,
+        wifiOnly: requestWifiOnly,
+      ),
+    );
+  }
+
+  @override
+  Future<void> downloadOverMobile(Uri feedUrl, String guid) async {
+    downloadOverMobileCalls.add((feedUrl, guid));
+    final old = _items[(normalizeFeedUrl(feedUrl), guid)];
+    if (old == null ||
+        (old.status != DownloadStatus.queued &&
+            old.status != DownloadStatus.paused)) {
+      return;
+    }
+    seed(
+      EpisodeDownload(
+        feedUrl: old.feedUrl,
+        guid: guid,
+        status: DownloadStatus.queued,
+        totalBytes: old.totalBytes,
+        createdAt: old.createdAt,
+        wifiOnly: false,
       ),
     );
   }

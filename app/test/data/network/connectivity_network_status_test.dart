@@ -1,0 +1,73 @@
+import 'dart:async';
+
+import 'package:blackholecast/data/network/connectivity_network_status.dart';
+import 'package:blackholecast/domain/network_status.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('networkTypeOf', () {
+    test('maps connectivity_plus results to a network type', () {
+      expect(networkTypeOf([ConnectivityResult.wifi]), NetworkType.wifi);
+      expect(networkTypeOf([ConnectivityResult.ethernet]), NetworkType.wifi);
+      expect(networkTypeOf([ConnectivityResult.mobile]), NetworkType.mobile);
+      expect(networkTypeOf([ConnectivityResult.none]), NetworkType.none);
+      expect(networkTypeOf(const []), NetworkType.none);
+      expect(networkTypeOf([ConnectivityResult.vpn]), NetworkType.other);
+      expect(networkTypeOf([ConnectivityResult.other]), NetworkType.other);
+      expect(networkTypeOf([ConnectivityResult.bluetooth]), NetworkType.other);
+    });
+
+    test('Wi-Fi wins when several networks are up', () {
+      expect(
+        networkTypeOf([ConnectivityResult.mobile, ConnectivityResult.wifi]),
+        NetworkType.wifi,
+      );
+      expect(
+        networkTypeOf([ConnectivityResult.vpn, ConnectivityResult.mobile]),
+        NetworkType.mobile,
+      );
+    });
+  });
+
+  group('ConnectivityNetworkStatus', () {
+    test('emits the current type on listen, then distinct changes', () async {
+      final changes = StreamController<List<ConnectivityResult>>.broadcast();
+      final status = ConnectivityNetworkStatus.withSource(
+        check: () async => [ConnectivityResult.mobile],
+        changes: changes.stream,
+      );
+      final seen = <NetworkType>[];
+      final sub = status.watch().listen(seen.add);
+      await pumpEventQueue();
+      changes.add([ConnectivityResult.mobile]);
+      changes.add([ConnectivityResult.none]);
+      changes.add([ConnectivityResult.none]);
+      changes.add([ConnectivityResult.wifi, ConnectivityResult.mobile]);
+      await pumpEventQueue();
+      await sub.cancel();
+      await changes.close();
+      expect(seen, [NetworkType.mobile, NetworkType.none, NetworkType.wifi]);
+    });
+
+    test('a change that arrives before the first check is not lost', () async {
+      final changes = StreamController<List<ConnectivityResult>>.broadcast();
+      final check = Completer<List<ConnectivityResult>>();
+      final status = ConnectivityNetworkStatus.withSource(
+        check: () => check.future,
+        changes: changes.stream,
+      );
+      final seen = <NetworkType>[];
+      final sub = status.watch().listen(seen.add);
+      await pumpEventQueue();
+      changes.add([ConnectivityResult.wifi]);
+      await pumpEventQueue();
+      check.complete([ConnectivityResult.mobile]);
+      await pumpEventQueue();
+      await sub.cancel();
+      await changes.close();
+      // The newer event wins over the stale first check.
+      expect(seen.last, NetworkType.wifi);
+    });
+  });
+}
