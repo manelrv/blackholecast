@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../domain/download_manager.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
@@ -13,13 +14,20 @@ import 'row_mapping.dart';
 /// Unsubscribing sets the `removed` tombstone and keeps the row, its episodes
 /// and the episode states. Credentials are not stored: they go to the
 /// platform keychain when background refresh arrives.
+///
+/// With [downloads], unsubscribing also deletes the podcast's downloads (S7).
 class DriftPodcastRepository implements PodcastRepository {
-  DriftPodcastRepository(this._db, this._fetcher, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+  DriftPodcastRepository(
+    this._db,
+    this._fetcher, {
+    DateTime Function()? clock,
+    this._downloads,
+  }) : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
   final FeedFetcher _fetcher;
   final DateTime Function() _clock;
+  final DownloadManager? _downloads;
 
   @override
   Stream<List<Podcast>> watchSubscriptions() {
@@ -126,6 +134,12 @@ class DriftPodcastRepository implements PodcastRepository {
       await _db.renumberQueue();
       await _db.stampQueue(now, deviceId);
     });
+    // S7: its downloads go too. Files cannot join the transaction; a failure
+    // here leaves them for the user to delete and never undoes the
+    // unsubscribe.
+    try {
+      await _downloads?.deletePodcast(feedUrl);
+    } catch (_) {}
   }
 }
 

@@ -1,5 +1,5 @@
 import 'package:blackholecast/data/database/app_database.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'generated/schema.dart';
 import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
+import 'generated/schema_v3.dart' as v3;
 
 /// Migration tests with drift's generated schema helpers. The schemas come
 /// from `drift_schemas/` (`dart run drift_dev make-migrations`).
@@ -32,10 +33,16 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v2 schema', () async {
+  test('a fresh install creates exactly the v3 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
+  });
+
+  test('a fresh install has an empty downloads table', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    expect(await db.select(db.downloads).get(), isEmpty);
   });
 
   test('a fresh install has an empty queue and a working database', () async {
@@ -349,4 +356,227 @@ void main() {
       expect(await db.select(db.queueItems).get(), hasLength(1));
     },
   );
+
+  test(
+    'v2 to v3 keeps every v2 row and value and starts empty downloads',
+    () async {
+      const feedA = 'https://a.example.com/feed';
+      const feedB = 'https://b.example.com/feed?token=x';
+      await verifier.testWithDataIntegrity(
+        oldVersion: 2,
+        newVersion: 3,
+        createOld: v2.DatabaseAtV2.new,
+        createNew: v3.DatabaseAtV3.new,
+        openTestedDatabase: AppDatabase.new,
+        createItems: (batch, oldDb) {
+          batch.insert(
+            oldDb.podcasts,
+            v2.PodcastsData(
+              feedUrl: feedA,
+              title: 'Alpha',
+              author: 'Ann',
+              description: 'About alpha',
+              link: 'https://a.example.com',
+              imageUrl: 'https://a.example.com/c.png',
+              language: 'en',
+              type: 'serial',
+              addedAt: '2026-01-02T03:04:05.000Z',
+              removed: 0,
+              updatedAt: '2026-02-03T04:05:06.000Z',
+              deviceId: 'dev-1',
+            ),
+          );
+          batch.insert(
+            oldDb.podcasts,
+            v2.PodcastsData(
+              feedUrl: feedB,
+              title: 'Bravo',
+              type: 'episodic',
+              addedAt: '2026-01-05T00:00:00.000Z',
+              removed: 1,
+              updatedAt: '2026-03-01T12:00:00.000Z',
+              deviceId: 'dev-2',
+            ),
+          );
+          batch.insert(
+            oldDb.episodes,
+            v2.EpisodesData(
+              feedUrl: feedA,
+              guid: 'g1',
+              feedIndex: 0,
+              title: 'Episode one',
+              description: 'Desc',
+              link: 'https://a.example.com/1',
+              imageUrl: 'https://a.example.com/1.png',
+              enclosureUrl: 'https://cdn.example.com/1.mp3',
+              enclosureLengthBytes: 1234,
+              enclosureMimeType: 'audio/mpeg',
+              publishedAt: '2026-01-01T10:00:00.000Z',
+              durationMs: 3600000,
+              season: 2,
+              seasonName: 'Volume two',
+              number: 1.5,
+              numberDisplay: 'Ep 1.5',
+              type: 'bonus',
+              explicit: 1,
+              transcripts: '[{"url":"https://t.example.com/1.vtt"}]',
+              chaptersUrl: 'https://a.example.com/1.json',
+              chaptersMimeType: 'application/json+chapters',
+            ),
+          );
+          batch.insert(
+            oldDb.episodes,
+            v2.EpisodesData(
+              feedUrl: feedA,
+              guid: 'g2',
+              feedIndex: 1,
+              title: 'Episode two',
+              enclosureUrl: 'https://cdn.example.com/2.mp3',
+              type: 'full',
+              transcripts: '[]',
+            ),
+          );
+          batch.insert(
+            oldDb.episodeStates,
+            v2.EpisodeStatesData(
+              feedUrl: feedA,
+              guid: 'g1',
+              positionMs: 90000,
+              played: 0,
+              updatedAt: '2026-02-03T04:05:06.000Z',
+              deviceId: 'dev-1',
+            ),
+          );
+          batch.insert(
+            oldDb.episodeStates,
+            v2.EpisodeStatesData(
+              feedUrl: feedA,
+              guid: 'g2',
+              positionMs: 0,
+              played: 1,
+              playedAt: '2026-02-04T05:06:07.000Z',
+              updatedAt: '2026-02-04T05:06:07.000Z',
+              deviceId: 'dev-2',
+            ),
+          );
+          batch.insert(
+            oldDb.settings,
+            v2.SettingsData(
+              key: 'device_id',
+              value: '0123456789abcdef0123456789abcdef',
+            ),
+          );
+          batch.insert(
+            oldDb.settings,
+            v2.SettingsData(key: 'autoplay_queue', value: 'false'),
+          );
+          batch.insert(
+            oldDb.queueItems,
+            v2.QueueItemsData(
+              feedUrl: feedA,
+              guid: 'g2',
+              position: 0,
+              addedAt: '2026-02-05T00:00:00.000Z',
+            ),
+          );
+          batch.insert(
+            oldDb.queueItems,
+            v2.QueueItemsData(
+              feedUrl: feedA,
+              guid: 'g1',
+              position: 1,
+              addedAt: '2026-02-06T00:00:00.000Z',
+            ),
+          );
+          batch.insert(
+            oldDb.queueMeta,
+            v2.QueueMetaData(
+              id: 1,
+              updatedAt: '2026-02-06T00:00:00.000Z',
+              deviceId: 'dev-1',
+            ),
+          );
+        },
+        validateItems: (newDb) async {
+          final podcasts = await (newDb.select(
+            newDb.podcasts,
+          )..orderBy([(t) => OrderingTerm.asc(t.feedUrl)])).get();
+          expect(
+            podcasts.map((p) => (p.feedUrl, p.title, p.author, p.removed)),
+            [(feedA, 'Alpha', 'Ann', 0), (feedB, 'Bravo', null, 1)],
+          );
+          expect(podcasts.first.description, 'About alpha');
+          expect(podcasts.first.addedAt, '2026-01-02T03:04:05.000Z');
+          expect(podcasts.first.type, 'serial');
+          expect(podcasts.first.deviceId, 'dev-1');
+          final episodes =
+              await (newDb.select(newDb.episodes)..orderBy([
+                    (t) => OrderingTerm.asc(t.feedUrl),
+                    (t) => OrderingTerm.asc(t.guid),
+                  ]))
+                  .get();
+          expect(episodes.map((e) => (e.guid, e.title, e.feedIndex)), [
+            ('g1', 'Episode one', 0),
+            ('g2', 'Episode two', 1),
+          ]);
+          final g1 = episodes.first;
+          expect(g1.enclosureUrl, 'https://cdn.example.com/1.mp3');
+          expect(g1.enclosureLengthBytes, 1234);
+          expect(g1.durationMs, 3600000);
+          expect(g1.number, 1.5);
+          expect(g1.explicit, 1);
+          expect(g1.transcripts, '[{"url":"https://t.example.com/1.vtt"}]');
+          expect(g1.chaptersMimeType, 'application/json+chapters');
+          final states = await (newDb.select(
+            newDb.episodeStates,
+          )..orderBy([(t) => OrderingTerm.asc(t.guid)])).get();
+          expect(states.map((s) => (s.guid, s.positionMs, s.played)), [
+            ('g1', 90000, 0),
+            ('g2', 0, 1),
+          ]);
+          expect(states.last.playedAt, '2026-02-04T05:06:07.000Z');
+          final settings = await (newDb.select(
+            newDb.settings,
+          )..orderBy([(t) => OrderingTerm.asc(t.key)])).get();
+          expect(settings.map((s) => (s.key, s.value)), [
+            ('autoplay_queue', 'false'),
+            ('device_id', '0123456789abcdef0123456789abcdef'),
+          ]);
+          final queue = await (newDb.select(
+            newDb.queueItems,
+          )..orderBy([(t) => OrderingTerm.asc(t.position)])).get();
+          expect(queue.map((q) => (q.guid, q.position)), [
+            ('g2', 0),
+            ('g1', 1),
+          ]);
+          final meta = await newDb.select(newDb.queueMeta).get();
+          expect(meta.single.deviceId, 'dev-1');
+          expect(meta.single.updatedAt, '2026-02-06T00:00:00.000Z');
+          expect(await newDb.select(newDb.downloads).get(), isEmpty);
+        },
+      );
+    },
+  );
+
+  test('a v3 database accepts and returns a download row', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db
+        .into(db.downloads)
+        .insert(
+          DownloadsCompanion.insert(
+            feedUrl: 'https://a.example.com/feed',
+            guid: 'g1',
+            localPath: 'abc.mp3',
+            state: 'queued',
+            createdAt: DateTime.utc(2026, 5, 1),
+          ),
+        );
+    final row = (await db.select(db.downloads).get()).single;
+    expect(row.bytes, 0);
+    expect(row.total, isNull);
+    expect(row.error, isNull);
+    expect(row.completedAt, isNull);
+    expect(row.createdAt, DateTime.utc(2026, 5, 1));
+  });
 }

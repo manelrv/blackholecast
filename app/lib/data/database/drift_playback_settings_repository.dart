@@ -14,12 +14,16 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   static const skipForwardKey = 'skip_forward_seconds';
   static const autoplayQueueKey = 'autoplay_queue';
   static const headsetButtonsKey = 'headset_buttons';
+  static const allowMobileDataKey = 'allow_mobile_data';
+  static const deleteAfterPlayedKey = 'delete_after_played';
   static const _keys = [
     speedKey,
     skipBackKey,
     skipForwardKey,
     autoplayQueueKey,
     headsetButtonsKey,
+    allowMobileDataKey,
+    deleteAfterPlayedKey,
   ];
 
   @override
@@ -40,16 +44,26 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
         skipForwardOptions,
         defaultSkipForward,
       ),
-      autoplayQueue: switch (values[autoplayQueueKey]) {
-        'true' => true,
-        'false' => false,
-        _ => defaultAutoplayQueue,
-      },
+      autoplayQueue: _bool(values[autoplayQueueKey], defaultAutoplayQueue),
       headsetButtons:
           HeadsetButtonsMode.values.asNameMap()[values[headsetButtonsKey]] ??
           defaultHeadsetButtons,
+      allowMobileData: _bool(
+        values[allowMobileDataKey],
+        defaultAllowMobileData,
+      ),
+      deleteAfterPlayed: _bool(
+        values[deleteAfterPlayedKey],
+        defaultDeleteAfterPlayed,
+      ),
     );
   }
+
+  static bool _bool(String? raw, bool fallback) => switch (raw) {
+    'true' => true,
+    'false' => false,
+    _ => fallback,
+  };
 
   static double _speed(String? raw) {
     final value = raw == null ? null : double.tryParse(raw);
@@ -100,4 +114,12 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   @override
   Future<void> setHeadsetButtons(HeadsetButtonsMode mode) =>
       _put(headsetButtonsKey, mode.name);
+
+  @override
+  Future<void> setAllowMobileData(bool allow) =>
+      _put(allowMobileDataKey, '$allow');
+
+  @override
+  Future<void> setDeleteAfterPlayed(bool delete) =>
+      _put(deleteAfterPlayedKey, '$delete');
 }
