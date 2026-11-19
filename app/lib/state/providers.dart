@@ -70,6 +70,7 @@ final searchRepositoryProvider = Provider<SearchRepository>((ref) {
             baseUrl: server,
             client: client,
             userAgent: userAgent,
+            appToken: searchAppToken,
           ),
     fallback: ItunesSearchRepository(client: client, userAgent: userAgent),
   );

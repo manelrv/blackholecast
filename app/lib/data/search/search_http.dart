@@ -7,21 +7,33 @@ import 'package:http/http.dart' as http;
 import '../../domain/search_repository.dart';
 
 /// GET [url] with [userAgent] and [timeout]; returns the 2xx body decoded as
-/// UTF-8 JSON. Failures become [SearchException]s (400 → invalidQuery).
+/// UTF-8 JSON. Failures become [SearchException]s (400 → invalidQuery; any
+/// other non-2xx, including 401 for a wrong app token and any
+/// unfollowed 3xx, → unavailable). [followRedirects] false is used for requests
+/// that carry the app token.
 Future<Object?> getJson(
   http.Client client,
   Uri url, {
   required String userAgent,
   required Duration timeout,
+  Map<String, String> extraHeaders = const {},
+  bool followRedirects = true,
 }) async {
   final http.Response response;
   try {
-    response = await client
-        .get(
-          url,
-          headers: {'User-Agent': userAgent, 'Accept': 'application/json'},
-        )
-        .timeout(timeout);
+    // With followRedirects false (our server, which gets the app token) a
+    // redirect could forward the token and query to another host: it is not
+    // followed and the 3xx is handled below as a server failure.
+    final request = http.Request('GET', url)
+      ..followRedirects = followRedirects
+      ..headers.addAll({
+        'User-Agent': userAgent,
+        'Accept': 'application/json',
+        ...extraHeaders,
+      });
+    response = await http.Response.fromStream(
+      await client.send(request).timeout(timeout),
+    ).timeout(timeout);
   } on TimeoutException {
     throw const SearchException(
       SearchErrorKind.timeout,
