@@ -17,6 +17,7 @@ EpisodeDownload dl(
   bool wifiOnly = true,
   int? total,
   int bytes = 0,
+  bool auto = false,
 }) => EpisodeDownload(
   feedUrl: alpha.feedUrl,
   guid: 'E1',
@@ -24,6 +25,7 @@ EpisodeDownload dl(
   bytes: bytes,
   totalBytes: total,
   wifiOnly: wifiOnly,
+  auto: auto,
   createdAt: DateTime.utc(2026, 5, 1),
 );
 
@@ -97,6 +99,24 @@ void main() {
           expect(find.text(en.episodeDownloadQueued), findsNothing);
           expect(find.text(en.episodeDownloadPaused), findsNothing);
           expect(find.text('Download using mobile data'), findsNothing);
+          expect(
+            find.byTooltip(en.episodeDownloadWaitingWifiCancel),
+            findsOneWidget,
+          );
+        });
+      }
+
+      for (final status in [DownloadStatus.queued, DownloadStatus.paused]) {
+        testWidgets('${status.name} automatic download on mobile data: says '
+            'waiting for Wi-Fi, without the mobile data warning or Open '
+            'Settings (it is Wi-Fi only by design)', (tester) async {
+          await open(tester, screen, download: dl(status, auto: true));
+          expect(find.text(en.episodeDownloadWaitingWifi), findsOneWidget);
+          expect(find.text(en.episodeDownloadMobileDataOff), findsNothing);
+          expect(
+            find.widgetWithText(TextButton, en.episodeDownloadOpenSettings),
+            findsNothing,
+          );
           expect(
             find.byTooltip(en.episodeDownloadWaitingWifiCancel),
             findsOneWidget,

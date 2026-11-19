@@ -3,6 +3,8 @@ library;
 
 import 'dart:async';
 
+import 'podcast_repository.dart' show normalizeFeedUrl;
+
 /// Where the listener left an episode.
 class EpisodeState {
   const EpisodeState({
@@ -33,8 +35,32 @@ class EpisodeState {
       'EpisodeState(position: $position, played: $played, playedAt: $playedAt)';
 }
 
+/// An episode, by normalized feed URL (see `normalizeFeedUrl`) and GUID.
+class EpisodeRef {
+  EpisodeRef(Uri feedUrl, this.guid) : feedUrl = normalizeFeedUrl(feedUrl);
+
+  final Uri feedUrl;
+  final String guid;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EpisodeRef && other.feedUrl == feedUrl && other.guid == guid;
+
+  @override
+  int get hashCode => Object.hash(feedUrl, guid);
+
+  @override
+  String toString() => 'EpisodeRef($feedUrl, $guid)';
+}
+
 /// Per-episode state, keyed by feed URL (see `normalizeFeedUrl`) and GUID.
 abstract interface class EpisodeStateRepository {
+  /// One event each time an episode changes from unplayed (or never touched)
+  /// to played, after the state is stored: the natural end of an episode or a
+  /// manual mark. Marking an already played episode emits nothing. Not
+  /// replayed to late listeners, and not emitted for [savePosition].
+  Stream<EpisodeRef> get playedEvents;
+
   /// The saved state; a default [EpisodeState] for an episode never touched.
   Future<EpisodeState> get(Uri feedUrl, String guid);
 

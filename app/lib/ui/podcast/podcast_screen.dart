@@ -14,12 +14,13 @@ import '../../domain/podcast_repository.dart'
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
+import 'podcast_download_settings_screen.dart';
 import '../settings/settings_screen.dart';
 import '../widgets/feed_error_message.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
 
-enum _MenuAction { unsubscribe }
+enum _MenuAction { downloadSettings, unsubscribe }
 
 enum _EpisodeAction { playNext, addLast, deleteDownload }
 
@@ -41,7 +42,7 @@ class PodcastScreen extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context);
     try {
-      await ref.read(podcastRepositoryProvider).refresh(podcast.feedUrl);
+      await ref.read(feedRefreshControllerProvider).refresh(podcast.feedUrl);
     } on FeedFetchException catch (e) {
       messenger
         ..hideCurrentSnackBar()
@@ -95,14 +96,28 @@ class PodcastScreen extends ConsumerWidget {
         actions: [
           PopupMenuButton<_MenuAction>(
             tooltip: l10n.moreOptions,
-            onSelected: (_) async {
+            onSelected: (action) async {
               final navigator = Navigator.of(context);
-              await ref
-                  .read(podcastRepositoryProvider)
-                  .unsubscribe(podcast.feedUrl);
-              navigator.pop();
+              switch (action) {
+                case _MenuAction.downloadSettings:
+                  await navigator.push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          PodcastDownloadSettingsScreen(podcast: podcast),
+                    ),
+                  );
+                case _MenuAction.unsubscribe:
+                  await ref
+                      .read(podcastRepositoryProvider)
+                      .unsubscribe(podcast.feedUrl);
+                  navigator.pop();
+              }
             },
             itemBuilder: (_) => [
+              PopupMenuItem(
+                value: _MenuAction.downloadSettings,
+                child: Text(l10n.podcastMenuDownloadSettings),
+              ),
               PopupMenuItem(
                 value: _MenuAction.unsubscribe,
                 child: Text(l10n.unsubscribe),
@@ -232,7 +247,7 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
     var removed = false;
     try {
       await ref
-          .read(podcastRepositoryProvider)
+          .read(feedRefreshControllerProvider)
           .refresh(
             widget.feedUrl,
             credentials: FeedCredentials(
@@ -492,7 +507,9 @@ class _EpisodeDetails extends StatelessWidget {
                 ? TextStyle(color: Theme.of(context).colorScheme.error)
                 : null,
           ),
-        if (wait == DownloadWait.wifi)
+        // Automatic downloads are Wi-Fi only by design: the mobile data
+        // switch is not what they wait for, so no warning about it.
+        if (wait == DownloadWait.wifi && !(download?.auto ?? false))
           MobileDataOffNotice(onOpenSettings: onOpenSettings),
       ],
     );

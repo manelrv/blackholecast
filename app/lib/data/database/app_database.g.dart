@@ -3687,6 +3687,19 @@ class $DownloadsTable extends Downloads
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _autoMeta = const VerificationMeta('auto');
+  @override
+  late final GeneratedColumn<bool> auto = GeneratedColumn<bool>(
+    'auto',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     feedUrl,
@@ -3698,6 +3711,7 @@ class $DownloadsTable extends Downloads
     error,
     createdAt,
     completedAt,
+    auto,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3778,6 +3792,12 @@ class $DownloadsTable extends Downloads
         ),
       );
     }
+    if (data.containsKey('auto')) {
+      context.handle(
+        _autoMeta,
+        auto.isAcceptableOrUnknown(data['auto']!, _autoMeta),
+      );
+    }
     return context;
   }
 
@@ -3823,6 +3843,10 @@ class $DownloadsTable extends Downloads
         DriftSqlType.dateTime,
         data['${effectivePrefix}completed_at'],
       ),
+      auto: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto'],
+      )!,
     );
   }
 
@@ -3854,6 +3878,11 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
   final String? error;
   final DateTime createdAt;
   final DateTime? completedAt;
+
+  /// Whether the auto-downloader requested this download (S11, v5). Only
+  /// automatic downloads count against the keep limit; manual ones are never
+  /// pruned.
+  final bool auto;
   const DownloadRow({
     required this.feedUrl,
     required this.guid,
@@ -3864,6 +3893,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     this.error,
     required this.createdAt,
     this.completedAt,
+    required this.auto,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3883,6 +3913,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     if (!nullToAbsent || completedAt != null) {
       map['completed_at'] = Variable<DateTime>(completedAt);
     }
+    map['auto'] = Variable<bool>(auto);
     return map;
   }
 
@@ -3903,6 +3934,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(completedAt),
+      auto: Value(auto),
     );
   }
 
@@ -3921,6 +3953,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       error: serializer.fromJson<String?>(json['error']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
+      auto: serializer.fromJson<bool>(json['auto']),
     );
   }
   @override
@@ -3936,6 +3969,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       'error': serializer.toJson<String?>(error),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'completedAt': serializer.toJson<DateTime?>(completedAt),
+      'auto': serializer.toJson<bool>(auto),
     };
   }
 
@@ -3949,6 +3983,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     Value<String?> error = const Value.absent(),
     DateTime? createdAt,
     Value<DateTime?> completedAt = const Value.absent(),
+    bool? auto,
   }) => DownloadRow(
     feedUrl: feedUrl ?? this.feedUrl,
     guid: guid ?? this.guid,
@@ -3959,6 +3994,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     error: error.present ? error.value : this.error,
     createdAt: createdAt ?? this.createdAt,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
+    auto: auto ?? this.auto,
   );
   DownloadRow copyWithCompanion(DownloadsCompanion data) {
     return DownloadRow(
@@ -3973,6 +4009,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       completedAt: data.completedAt.present
           ? data.completedAt.value
           : this.completedAt,
+      auto: data.auto.present ? data.auto.value : this.auto,
     );
   }
 
@@ -3987,7 +4024,8 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
           ..write('state: $state, ')
           ..write('error: $error, ')
           ..write('createdAt: $createdAt, ')
-          ..write('completedAt: $completedAt')
+          ..write('completedAt: $completedAt, ')
+          ..write('auto: $auto')
           ..write(')'))
         .toString();
   }
@@ -4003,6 +4041,7 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     error,
     createdAt,
     completedAt,
+    auto,
   );
   @override
   bool operator ==(Object other) =>
@@ -4016,7 +4055,8 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
           other.state == this.state &&
           other.error == this.error &&
           other.createdAt == this.createdAt &&
-          other.completedAt == this.completedAt);
+          other.completedAt == this.completedAt &&
+          other.auto == this.auto);
 }
 
 class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
@@ -4029,6 +4069,7 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
   final Value<String?> error;
   final Value<DateTime> createdAt;
   final Value<DateTime?> completedAt;
+  final Value<bool> auto;
   final Value<int> rowid;
   const DownloadsCompanion({
     this.feedUrl = const Value.absent(),
@@ -4040,6 +4081,7 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     this.error = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.auto = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DownloadsCompanion.insert({
@@ -4052,6 +4094,7 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     this.error = const Value.absent(),
     required DateTime createdAt,
     this.completedAt = const Value.absent(),
+    this.auto = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
        guid = Value(guid),
@@ -4068,6 +4111,7 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     Expression<String>? error,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? completedAt,
+    Expression<bool>? auto,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4080,6 +4124,7 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
       if (error != null) 'error': error,
       if (createdAt != null) 'created_at': createdAt,
       if (completedAt != null) 'completed_at': completedAt,
+      if (auto != null) 'auto': auto,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4094,6 +4139,7 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     Value<String?>? error,
     Value<DateTime>? createdAt,
     Value<DateTime?>? completedAt,
+    Value<bool>? auto,
     Value<int>? rowid,
   }) {
     return DownloadsCompanion(
@@ -4106,6 +4152,7 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
       error: error ?? this.error,
       createdAt: createdAt ?? this.createdAt,
       completedAt: completedAt ?? this.completedAt,
+      auto: auto ?? this.auto,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4140,6 +4187,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     if (completedAt.present) {
       map['completed_at'] = Variable<DateTime>(completedAt.value);
     }
+    if (auto.present) {
+      map['auto'] = Variable<bool>(auto.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4158,6 +4208,667 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
           ..write('error: $error, ')
           ..write('createdAt: $createdAt, ')
           ..write('completedAt: $completedAt, ')
+          ..write('auto: $auto, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PodcastDownloadSettingsTable extends PodcastDownloadSettings
+    with TableInfo<$PodcastDownloadSettingsTable, PodcastDownloadSettingsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastDownloadSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _autoDownloadMeta = const VerificationMeta(
+    'autoDownload',
+  );
+  @override
+  late final GeneratedColumn<bool> autoDownload = GeneratedColumn<bool>(
+    'auto_download',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto_download" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _keepLimitMeta = const VerificationMeta(
+    'keepLimit',
+  );
+  @override
+  late final GeneratedColumn<int> keepLimit = GeneratedColumn<int>(
+    'keep_limit',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(3),
+  );
+  static const VerificationMeta _enabledAtMeta = const VerificationMeta(
+    'enabledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> enabledAt = GeneratedColumn<DateTime>(
+    'enabled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _generationMeta = const VerificationMeta(
+    'generation',
+  );
+  @override
+  late final GeneratedColumn<int> generation = GeneratedColumn<int>(
+    'generation',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    autoDownload,
+    keepLimit,
+    enabledAt,
+    generation,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_download_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodcastDownloadSettingsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('auto_download')) {
+      context.handle(
+        _autoDownloadMeta,
+        autoDownload.isAcceptableOrUnknown(
+          data['auto_download']!,
+          _autoDownloadMeta,
+        ),
+      );
+    }
+    if (data.containsKey('keep_limit')) {
+      context.handle(
+        _keepLimitMeta,
+        keepLimit.isAcceptableOrUnknown(data['keep_limit']!, _keepLimitMeta),
+      );
+    }
+    if (data.containsKey('enabled_at')) {
+      context.handle(
+        _enabledAtMeta,
+        enabledAt.isAcceptableOrUnknown(data['enabled_at']!, _enabledAtMeta),
+      );
+    }
+    if (data.containsKey('generation')) {
+      context.handle(
+        _generationMeta,
+        generation.isAcceptableOrUnknown(data['generation']!, _generationMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl};
+  @override
+  PodcastDownloadSettingsRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastDownloadSettingsRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      autoDownload: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_download'],
+      )!,
+      keepLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}keep_limit'],
+      )!,
+      enabledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}enabled_at'],
+      ),
+      generation: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}generation'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastDownloadSettingsTable createAlias(String alias) {
+    return $PodcastDownloadSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class PodcastDownloadSettingsRow extends DataClass
+    implements Insertable<PodcastDownloadSettingsRow> {
+  final String feedUrl;
+  final bool autoDownload;
+  final int keepLimit;
+
+  /// When auto-download was last turned on: only episodes first seen at or
+  /// after it are candidates ("nothing retroactive"). Null until first on.
+  final DateTime? enabledAt;
+
+  /// Incremented every time auto-download is turned on or off, so a pass that
+  /// started under one setting cannot act under another.
+  final int generation;
+  const PodcastDownloadSettingsRow({
+    required this.feedUrl,
+    required this.autoDownload,
+    required this.keepLimit,
+    this.enabledAt,
+    required this.generation,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['auto_download'] = Variable<bool>(autoDownload);
+    map['keep_limit'] = Variable<int>(keepLimit);
+    if (!nullToAbsent || enabledAt != null) {
+      map['enabled_at'] = Variable<DateTime>(enabledAt);
+    }
+    map['generation'] = Variable<int>(generation);
+    return map;
+  }
+
+  PodcastDownloadSettingsCompanion toCompanion(bool nullToAbsent) {
+    return PodcastDownloadSettingsCompanion(
+      feedUrl: Value(feedUrl),
+      autoDownload: Value(autoDownload),
+      keepLimit: Value(keepLimit),
+      enabledAt: enabledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(enabledAt),
+      generation: Value(generation),
+    );
+  }
+
+  factory PodcastDownloadSettingsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastDownloadSettingsRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      autoDownload: serializer.fromJson<bool>(json['autoDownload']),
+      keepLimit: serializer.fromJson<int>(json['keepLimit']),
+      enabledAt: serializer.fromJson<DateTime?>(json['enabledAt']),
+      generation: serializer.fromJson<int>(json['generation']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'autoDownload': serializer.toJson<bool>(autoDownload),
+      'keepLimit': serializer.toJson<int>(keepLimit),
+      'enabledAt': serializer.toJson<DateTime?>(enabledAt),
+      'generation': serializer.toJson<int>(generation),
+    };
+  }
+
+  PodcastDownloadSettingsRow copyWith({
+    String? feedUrl,
+    bool? autoDownload,
+    int? keepLimit,
+    Value<DateTime?> enabledAt = const Value.absent(),
+    int? generation,
+  }) => PodcastDownloadSettingsRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    autoDownload: autoDownload ?? this.autoDownload,
+    keepLimit: keepLimit ?? this.keepLimit,
+    enabledAt: enabledAt.present ? enabledAt.value : this.enabledAt,
+    generation: generation ?? this.generation,
+  );
+  PodcastDownloadSettingsRow copyWithCompanion(
+    PodcastDownloadSettingsCompanion data,
+  ) {
+    return PodcastDownloadSettingsRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      autoDownload: data.autoDownload.present
+          ? data.autoDownload.value
+          : this.autoDownload,
+      keepLimit: data.keepLimit.present ? data.keepLimit.value : this.keepLimit,
+      enabledAt: data.enabledAt.present ? data.enabledAt.value : this.enabledAt,
+      generation: data.generation.present
+          ? data.generation.value
+          : this.generation,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastDownloadSettingsRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('autoDownload: $autoDownload, ')
+          ..write('keepLimit: $keepLimit, ')
+          ..write('enabledAt: $enabledAt, ')
+          ..write('generation: $generation')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(feedUrl, autoDownload, keepLimit, enabledAt, generation);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastDownloadSettingsRow &&
+          other.feedUrl == this.feedUrl &&
+          other.autoDownload == this.autoDownload &&
+          other.keepLimit == this.keepLimit &&
+          other.enabledAt == this.enabledAt &&
+          other.generation == this.generation);
+}
+
+class PodcastDownloadSettingsCompanion
+    extends UpdateCompanion<PodcastDownloadSettingsRow> {
+  final Value<String> feedUrl;
+  final Value<bool> autoDownload;
+  final Value<int> keepLimit;
+  final Value<DateTime?> enabledAt;
+  final Value<int> generation;
+  final Value<int> rowid;
+  const PodcastDownloadSettingsCompanion({
+    this.feedUrl = const Value.absent(),
+    this.autoDownload = const Value.absent(),
+    this.keepLimit = const Value.absent(),
+    this.enabledAt = const Value.absent(),
+    this.generation = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastDownloadSettingsCompanion.insert({
+    required String feedUrl,
+    this.autoDownload = const Value.absent(),
+    this.keepLimit = const Value.absent(),
+    this.enabledAt = const Value.absent(),
+    this.generation = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl);
+  static Insertable<PodcastDownloadSettingsRow> custom({
+    Expression<String>? feedUrl,
+    Expression<bool>? autoDownload,
+    Expression<int>? keepLimit,
+    Expression<DateTime>? enabledAt,
+    Expression<int>? generation,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (autoDownload != null) 'auto_download': autoDownload,
+      if (keepLimit != null) 'keep_limit': keepLimit,
+      if (enabledAt != null) 'enabled_at': enabledAt,
+      if (generation != null) 'generation': generation,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastDownloadSettingsCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<bool>? autoDownload,
+    Value<int>? keepLimit,
+    Value<DateTime?>? enabledAt,
+    Value<int>? generation,
+    Value<int>? rowid,
+  }) {
+    return PodcastDownloadSettingsCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      autoDownload: autoDownload ?? this.autoDownload,
+      keepLimit: keepLimit ?? this.keepLimit,
+      enabledAt: enabledAt ?? this.enabledAt,
+      generation: generation ?? this.generation,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (autoDownload.present) {
+      map['auto_download'] = Variable<bool>(autoDownload.value);
+    }
+    if (keepLimit.present) {
+      map['keep_limit'] = Variable<int>(keepLimit.value);
+    }
+    if (enabledAt.present) {
+      map['enabled_at'] = Variable<DateTime>(enabledAt.value);
+    }
+    if (generation.present) {
+      map['generation'] = Variable<int>(generation.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastDownloadSettingsCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('autoDownload: $autoDownload, ')
+          ..write('keepLimit: $keepLimit, ')
+          ..write('enabledAt: $enabledAt, ')
+          ..write('generation: $generation, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AutoDownloadDecisionsTable extends AutoDownloadDecisions
+    with TableInfo<$AutoDownloadDecisionsTable, AutoDownloadDecisionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AutoDownloadDecisionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _guidMeta = const VerificationMeta('guid');
+  @override
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _decidedAtMeta = const VerificationMeta(
+    'decidedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> decidedAt = GeneratedColumn<DateTime>(
+    'decided_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [feedUrl, guid, decidedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'auto_download_decisions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AutoDownloadDecisionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('guid')) {
+      context.handle(
+        _guidMeta,
+        guid.isAcceptableOrUnknown(data['guid']!, _guidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_guidMeta);
+    }
+    if (data.containsKey('decided_at')) {
+      context.handle(
+        _decidedAtMeta,
+        decidedAt.isAcceptableOrUnknown(data['decided_at']!, _decidedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_decidedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, guid};
+  @override
+  AutoDownloadDecisionRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AutoDownloadDecisionRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      decidedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}decided_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AutoDownloadDecisionsTable createAlias(String alias) {
+    return $AutoDownloadDecisionsTable(attachedDatabase, alias);
+  }
+}
+
+class AutoDownloadDecisionRow extends DataClass
+    implements Insertable<AutoDownloadDecisionRow> {
+  final String feedUrl;
+  final String guid;
+  final DateTime decidedAt;
+  const AutoDownloadDecisionRow({
+    required this.feedUrl,
+    required this.guid,
+    required this.decidedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['decided_at'] = Variable<DateTime>(decidedAt);
+    return map;
+  }
+
+  AutoDownloadDecisionsCompanion toCompanion(bool nullToAbsent) {
+    return AutoDownloadDecisionsCompanion(
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      decidedAt: Value(decidedAt),
+    );
+  }
+
+  factory AutoDownloadDecisionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AutoDownloadDecisionRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      guid: serializer.fromJson<String>(json['guid']),
+      decidedAt: serializer.fromJson<DateTime>(json['decidedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'decidedAt': serializer.toJson<DateTime>(decidedAt),
+    };
+  }
+
+  AutoDownloadDecisionRow copyWith({
+    String? feedUrl,
+    String? guid,
+    DateTime? decidedAt,
+  }) => AutoDownloadDecisionRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    decidedAt: decidedAt ?? this.decidedAt,
+  );
+  AutoDownloadDecisionRow copyWithCompanion(
+    AutoDownloadDecisionsCompanion data,
+  ) {
+    return AutoDownloadDecisionRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      decidedAt: data.decidedAt.present ? data.decidedAt.value : this.decidedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AutoDownloadDecisionRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('decidedAt: $decidedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, guid, decidedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AutoDownloadDecisionRow &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.decidedAt == this.decidedAt);
+}
+
+class AutoDownloadDecisionsCompanion
+    extends UpdateCompanion<AutoDownloadDecisionRow> {
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<DateTime> decidedAt;
+  final Value<int> rowid;
+  const AutoDownloadDecisionsCompanion({
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.decidedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AutoDownloadDecisionsCompanion.insert({
+    required String feedUrl,
+    required String guid,
+    required DateTime decidedAt,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       decidedAt = Value(decidedAt);
+  static Insertable<AutoDownloadDecisionRow> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<DateTime>? decidedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (decidedAt != null) 'decided_at': decidedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AutoDownloadDecisionsCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<DateTime>? decidedAt,
+    Value<int>? rowid,
+  }) {
+    return AutoDownloadDecisionsCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      decidedAt: decidedAt ?? this.decidedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (decidedAt.present) {
+      map['decided_at'] = Variable<DateTime>(decidedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AutoDownloadDecisionsCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('decidedAt: $decidedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4174,6 +4885,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $QueueItemsTable queueItems = $QueueItemsTable(this);
   late final $QueueMetaTable queueMeta = $QueueMetaTable(this);
   late final $DownloadsTable downloads = $DownloadsTable(this);
+  late final $PodcastDownloadSettingsTable podcastDownloadSettings =
+      $PodcastDownloadSettingsTable(this);
+  late final $AutoDownloadDecisionsTable autoDownloadDecisions =
+      $AutoDownloadDecisionsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4186,6 +4901,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     queueItems,
     queueMeta,
     downloads,
+    podcastDownloadSettings,
+    autoDownloadDecisions,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -5970,6 +6687,7 @@ typedef $$DownloadsTableCreateCompanionBuilder = DownloadsCompanion Function({
   Value<String?> error,
   required DateTime createdAt,
   Value<DateTime?> completedAt,
+  Value<bool> auto,
   Value<int> rowid,
 });
 typedef $$DownloadsTableUpdateCompanionBuilder = DownloadsCompanion Function({
@@ -5982,6 +6700,7 @@ typedef $$DownloadsTableUpdateCompanionBuilder = DownloadsCompanion Function({
   Value<String?> error,
   Value<DateTime> createdAt,
   Value<DateTime?> completedAt,
+  Value<bool> auto,
   Value<int> rowid,
 });
 
@@ -6036,6 +6755,11 @@ class $$DownloadsTableFilterComposer
 
   ColumnFilters<DateTime> get completedAt => $composableBuilder(
     column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get auto => $composableBuilder(
+    column: $table.auto,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6093,6 +6817,11 @@ class $$DownloadsTableOrderingComposer
     column: $table.completedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get auto => $composableBuilder(
+    column: $table.auto,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$DownloadsTableAnnotationComposer
@@ -6132,6 +6861,9 @@ class $$DownloadsTableAnnotationComposer
     column: $table.completedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get auto =>
+      $composableBuilder(column: $table.auto, builder: (column) => column);
 }
 
 class $$DownloadsTableTableManager
@@ -6174,6 +6906,7 @@ class $$DownloadsTableTableManager
                 Value<String?> error = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
+                Value<bool> auto = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DownloadsCompanion(
                 feedUrl: feedUrl,
@@ -6185,6 +6918,7 @@ class $$DownloadsTableTableManager
                 error: error,
                 createdAt: createdAt,
                 completedAt: completedAt,
+                auto: auto,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6198,6 +6932,7 @@ class $$DownloadsTableTableManager
                 Value<String?> error = const Value.absent(),
                 required DateTime createdAt,
                 Value<DateTime?> completedAt = const Value.absent(),
+                Value<bool> auto = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DownloadsCompanion.insert(
                 feedUrl: feedUrl,
@@ -6209,6 +6944,7 @@ class $$DownloadsTableTableManager
                 error: error,
                 createdAt: createdAt,
                 completedAt: completedAt,
+                auto: auto,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6245,6 +6981,434 @@ typedef $$DownloadsTableProcessedTableManager =
       DownloadRow,
       PrefetchHooks Function()
     >;
+typedef $$PodcastDownloadSettingsTableCreateCompanionBuilder =
+    PodcastDownloadSettingsCompanion Function({
+      required String feedUrl,
+      Value<bool> autoDownload,
+      Value<int> keepLimit,
+      Value<DateTime?> enabledAt,
+      Value<int> generation,
+      Value<int> rowid,
+    });
+typedef $$PodcastDownloadSettingsTableUpdateCompanionBuilder =
+    PodcastDownloadSettingsCompanion Function({
+      Value<String> feedUrl,
+      Value<bool> autoDownload,
+      Value<int> keepLimit,
+      Value<DateTime?> enabledAt,
+      Value<int> generation,
+      Value<int> rowid,
+    });
+
+class $$PodcastDownloadSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastDownloadSettingsTable> {
+  $$PodcastDownloadSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoDownload => $composableBuilder(
+    column: $table.autoDownload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get keepLimit => $composableBuilder(
+    column: $table.keepLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get enabledAt => $composableBuilder(
+    column: $table.enabledAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastDownloadSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastDownloadSettingsTable> {
+  $$PodcastDownloadSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get autoDownload => $composableBuilder(
+    column: $table.autoDownload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get keepLimit => $composableBuilder(
+    column: $table.keepLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get enabledAt => $composableBuilder(
+    column: $table.enabledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastDownloadSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastDownloadSettingsTable> {
+  $$PodcastDownloadSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<bool> get autoDownload => $composableBuilder(
+    column: $table.autoDownload,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get keepLimit =>
+      $composableBuilder(column: $table.keepLimit, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get enabledAt =>
+      $composableBuilder(column: $table.enabledAt, builder: (column) => column);
+
+  GeneratedColumn<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => column,
+  );
+}
+
+class $$PodcastDownloadSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastDownloadSettingsTable,
+          PodcastDownloadSettingsRow,
+          $$PodcastDownloadSettingsTableFilterComposer,
+          $$PodcastDownloadSettingsTableOrderingComposer,
+          $$PodcastDownloadSettingsTableAnnotationComposer,
+          $$PodcastDownloadSettingsTableCreateCompanionBuilder,
+          $$PodcastDownloadSettingsTableUpdateCompanionBuilder,
+          (
+            PodcastDownloadSettingsRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastDownloadSettingsTable,
+              PodcastDownloadSettingsRow
+            >,
+          ),
+          PodcastDownloadSettingsRow,
+          PrefetchHooks Function()
+        > {
+  $$PodcastDownloadSettingsTableTableManager(
+    _$AppDatabase db,
+    $PodcastDownloadSettingsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastDownloadSettingsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PodcastDownloadSettingsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PodcastDownloadSettingsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<bool> autoDownload = const Value.absent(),
+                Value<int> keepLimit = const Value.absent(),
+                Value<DateTime?> enabledAt = const Value.absent(),
+                Value<int> generation = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastDownloadSettingsCompanion(
+                feedUrl: feedUrl,
+                autoDownload: autoDownload,
+                keepLimit: keepLimit,
+                enabledAt: enabledAt,
+                generation: generation,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                Value<bool> autoDownload = const Value.absent(),
+                Value<int> keepLimit = const Value.absent(),
+                Value<DateTime?> enabledAt = const Value.absent(),
+                Value<int> generation = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastDownloadSettingsCompanion.insert(
+                feedUrl: feedUrl,
+                autoDownload: autoDownload,
+                keepLimit: keepLimit,
+                enabledAt: enabledAt,
+                generation: generation,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PodcastDownloadSettingsTable,
+                    PodcastDownloadSettingsRow
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastDownloadSettingsTable,
+                    PodcastDownloadSettingsRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastDownloadSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastDownloadSettingsTable,
+      PodcastDownloadSettingsRow,
+      $$PodcastDownloadSettingsTableFilterComposer,
+      $$PodcastDownloadSettingsTableOrderingComposer,
+      $$PodcastDownloadSettingsTableAnnotationComposer,
+      $$PodcastDownloadSettingsTableCreateCompanionBuilder,
+      $$PodcastDownloadSettingsTableUpdateCompanionBuilder,
+      (
+        PodcastDownloadSettingsRow,
+        BaseReferences<
+          _$AppDatabase,
+          $PodcastDownloadSettingsTable,
+          PodcastDownloadSettingsRow
+        >,
+      ),
+      PodcastDownloadSettingsRow,
+      PrefetchHooks Function()
+    >;
+typedef $$AutoDownloadDecisionsTableCreateCompanionBuilder =
+    AutoDownloadDecisionsCompanion Function({
+      required String feedUrl,
+      required String guid,
+      required DateTime decidedAt,
+      Value<int> rowid,
+    });
+typedef $$AutoDownloadDecisionsTableUpdateCompanionBuilder =
+    AutoDownloadDecisionsCompanion Function({
+      Value<String> feedUrl,
+      Value<String> guid,
+      Value<DateTime> decidedAt,
+      Value<int> rowid,
+    });
+
+class $$AutoDownloadDecisionsTableFilterComposer
+    extends Composer<_$AppDatabase, $AutoDownloadDecisionsTable> {
+  $$AutoDownloadDecisionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get decidedAt => $composableBuilder(
+    column: $table.decidedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AutoDownloadDecisionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AutoDownloadDecisionsTable> {
+  $$AutoDownloadDecisionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get decidedAt => $composableBuilder(
+    column: $table.decidedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AutoDownloadDecisionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AutoDownloadDecisionsTable> {
+  $$AutoDownloadDecisionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get guid =>
+      $composableBuilder(column: $table.guid, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get decidedAt =>
+      $composableBuilder(column: $table.decidedAt, builder: (column) => column);
+}
+
+class $$AutoDownloadDecisionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AutoDownloadDecisionsTable,
+          AutoDownloadDecisionRow,
+          $$AutoDownloadDecisionsTableFilterComposer,
+          $$AutoDownloadDecisionsTableOrderingComposer,
+          $$AutoDownloadDecisionsTableAnnotationComposer,
+          $$AutoDownloadDecisionsTableCreateCompanionBuilder,
+          $$AutoDownloadDecisionsTableUpdateCompanionBuilder,
+          (
+            AutoDownloadDecisionRow,
+            BaseReferences<
+              _$AppDatabase,
+              $AutoDownloadDecisionsTable,
+              AutoDownloadDecisionRow
+            >,
+          ),
+          AutoDownloadDecisionRow,
+          PrefetchHooks Function()
+        > {
+  $$AutoDownloadDecisionsTableTableManager(
+    _$AppDatabase db,
+    $AutoDownloadDecisionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AutoDownloadDecisionsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$AutoDownloadDecisionsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$AutoDownloadDecisionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> guid = const Value.absent(),
+                Value<DateTime> decidedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AutoDownloadDecisionsCompanion(
+                feedUrl: feedUrl,
+                guid: guid,
+                decidedAt: decidedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                required String guid,
+                required DateTime decidedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => AutoDownloadDecisionsCompanion.insert(
+                feedUrl: feedUrl,
+                guid: guid,
+                decidedAt: decidedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $AutoDownloadDecisionsTable,
+                    AutoDownloadDecisionRow
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $AutoDownloadDecisionsTable,
+                    AutoDownloadDecisionRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AutoDownloadDecisionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AutoDownloadDecisionsTable,
+      AutoDownloadDecisionRow,
+      $$AutoDownloadDecisionsTableFilterComposer,
+      $$AutoDownloadDecisionsTableOrderingComposer,
+      $$AutoDownloadDecisionsTableAnnotationComposer,
+      $$AutoDownloadDecisionsTableCreateCompanionBuilder,
+      $$AutoDownloadDecisionsTableUpdateCompanionBuilder,
+      (
+        AutoDownloadDecisionRow,
+        BaseReferences<
+          _$AppDatabase,
+          $AutoDownloadDecisionsTable,
+          AutoDownloadDecisionRow
+        >,
+      ),
+      AutoDownloadDecisionRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6263,4 +7427,11 @@ class $AppDatabaseManager {
       $$QueueMetaTableTableManager(_db, _db.queueMeta);
   $$DownloadsTableTableManager get downloads =>
       $$DownloadsTableTableManager(_db, _db.downloads);
+  $$PodcastDownloadSettingsTableTableManager get podcastDownloadSettings =>
+      $$PodcastDownloadSettingsTableTableManager(
+        _db,
+        _db.podcastDownloadSettings,
+      );
+  $$AutoDownloadDecisionsTableTableManager get autoDownloadDecisions =>
+      $$AutoDownloadDecisionsTableTableManager(_db, _db.autoDownloadDecisions);
 }

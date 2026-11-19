@@ -6,12 +6,17 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../domain/download.dart';
 import '../../domain/download_manager.dart';
+import '../../domain/download_pins.dart';
+import '../../domain/podcast_download_settings.dart'
+    show defaultKeepLimit, keepLimitOptions;
 import '../../domain/downloader.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../database/app_database.dart';
+import '../database/drift_playback_settings_repository.dart';
 import '../database/row_mapping.dart';
+import 'deletion_rules.dart';
 import 'download_naming.dart';
 
 /// [DownloadManager] on the `downloads` table, over a [Downloader].
@@ -55,6 +60,7 @@ class DriftDownloadManager implements DownloadManager {
   Future<void> _tail = Future.value();
   String? _directory;
   var _disposed = false;
+  final _pins = DownloadPins();
 
   /// Whether each live attempt (by task id) was requested Wi-Fi only. In
   /// memory: an unfinished row is "interrupted" after a restart anyway.
@@ -147,6 +153,8 @@ class DriftDownloadManager implements DownloadManager {
     createdAt: row.createdAt,
     completedAt: row.completedAt,
     wifiOnly: _wifiOnly[_taskId(row)] ?? false,
+    auto: row.auto,
+    attemptId: _taskId(row),
   );
 
   // --- start and reconcile ---
@@ -192,6 +200,10 @@ class DriftDownloadManager implements DownloadManager {
         continue;
       }
       if (_wifiOnly[_taskId(row)] != true) continue;
+      // Automatic downloads stay Wi-Fi only (S11): the switch is about what
+      // the user asks for. A single automatic download can still be sent over
+      // mobile data by the user (downloadOverMobile).
+      if (row.auto) continue;
       await _replaceOverMobile(row);
     }
   }
@@ -518,11 +530,20 @@ class DriftDownloadManager implements DownloadManager {
   // --- commands ---
 
   @override
-  Future<void> enqueue(Podcast podcast, Episode episode) => _run(() async {
+  Future<void> enqueue(
+    Podcast podcast,
+    Episode episode, {
+    bool auto = false,
+    AutoEnqueueGuard? guard,
+  }) => _run(() async {
     final feed = _key(podcast.feedUrl);
-    final existing = await _row(podcast.feedUrl, episode.guid);
+    // Manual: an existing row that is not failed means nothing to do (a
+    // failed one starts again). Automatic: decided in the transaction below.
+    final existing = auto ? null : await _row(podcast.feedUrl, episode.guid);
     if (existing != null && _status(existing) != DownloadStatus.failed) return;
-    final wifiOnly = !(await _settings.watch().first).allowMobileData;
+    // Automatic downloads are always Wi-Fi only (S11); manual ones follow the
+    // mobile data setting.
+    final wifiOnly = auto || !(await _settings.watch().first).allowMobileData;
     final fileName = newDownloadFileName(
       podcast.feedUrl,
       episode.guid,
@@ -539,29 +560,57 @@ class DriftDownloadManager implements DownloadManager {
       total: episode.enclosure.lengthBytes,
       state: DownloadStatus.queued.name,
       createdAt: _clock().toUtc(),
+      auto: auto,
     );
     // The episode row goes in the same transaction: a refresh may have
     // dropped it since the screen's snapshot was taken, and a downloaded
     // episode must always have a stored row to play from (a refresh keeps the
     // rows of episodes that have a download). An existing row is left alone.
-    await _db.transaction(() async {
-      final stored =
-          await (_db.select(_db.episodes)..where(
-                (e) => e.feedUrl.equals(feed) & e.guid.equals(episode.guid),
-              ))
-              .getSingleOrNull();
-      if (stored == null) {
-        final last = _db.episodes.feedIndex.max();
-        final query = _db.selectOnly(_db.episodes)
-          ..addColumns([last])
-          ..where(_db.episodes.feedUrl.equals(feed));
-        final highest = (await query.getSingle()).read(last);
-        await _db
-            .into(_db.episodes)
-            .insert(episodeToCompanion(feed, (highest ?? -1) + 1, episode));
-      }
-      await _db.into(_db.downloads).insertOnConflictUpdate(row);
-    });
+    final written = await _db
+        .transaction(() async {
+          if (auto && !await _mayAccept(feed, episode.guid, guard)) {
+            return false;
+          }
+          final stored =
+              await (_db.select(_db.episodes)..where(
+                    (e) => e.feedUrl.equals(feed) & e.guid.equals(episode.guid),
+                  ))
+                  .getSingleOrNull();
+          if (stored == null) {
+            final last = _db.episodes.feedIndex.max();
+            final query = _db.selectOnly(_db.episodes)
+              ..addColumns([last])
+              ..where(_db.episodes.feedUrl.equals(feed));
+            final highest = (await query.getSingle()).read(last);
+            await _db
+                .into(_db.episodes)
+                .insert(episodeToCompanion(feed, (highest ?? -1) + 1, episode));
+          }
+          await _db.into(_db.downloads).insertOnConflictUpdate(row);
+          if (auto && guard != null) {
+            // Accepted and decided together: whatever happens to the download
+            // later, the episode is not requested again.
+            await _db
+                .into(_db.autoDownloadDecisions)
+                .insert(
+                  AutoDownloadDecisionsCompanion.insert(
+                    feedUrl: feed,
+                    guid: episode.guid,
+                    decidedAt: _clock().toUtc(),
+                  ),
+                  mode: InsertMode.insertOrIgnore,
+                );
+            // Sampled again after the last read and write: an app that went to
+            // the background while this transaction ran rolls both rows back.
+            if (!guard.isForeground()) throw const _NotAccepted();
+          }
+          return true;
+        })
+        .catchError((Object _) => false, test: (e) => e is _NotAccepted);
+    if (!written) {
+      _wifiOnly.remove(taskIdOfFileName(fileName));
+      return;
+    }
     await _startTransfer(
       row,
       episode.enclosure.url,
@@ -569,6 +618,43 @@ class DriftDownloadManager implements DownloadManager {
       renew: false,
     );
   });
+
+  /// Whether an automatic request may be accepted now, from reads inside the
+  /// caller's transaction: no download row of any state, the podcast is
+  /// subscribed and, with a [guard], auto-download is on in the same
+  /// generation, the episode is unplayed and undecided, and (read last, and
+  /// synchronously) the app is in the foreground.
+  Future<bool> _mayAccept(
+    String feed,
+    String guid,
+    AutoEnqueueGuard? guard,
+  ) async {
+    if (await _row(Uri.parse(feed), guid) != null) return false;
+    final owner = await (_db.select(
+      _db.podcasts,
+    )..where((p) => p.feedUrl.equals(feed))).getSingleOrNull();
+    if (owner == null || owner.removed) return false;
+    if (guard == null) return true;
+    final settings = await (_db.select(
+      _db.podcastDownloadSettings,
+    )..where((s) => s.feedUrl.equals(feed))).getSingleOrNull();
+    if (settings == null ||
+        !settings.autoDownload ||
+        settings.generation != guard.generation) {
+      return false;
+    }
+    final state =
+        await (_db.select(_db.episodeStates)
+              ..where((s) => s.feedUrl.equals(feed) & s.guid.equals(guid)))
+            .getSingleOrNull();
+    if (state?.played == true) return false;
+    final decided =
+        await (_db.select(_db.autoDownloadDecisions)
+              ..where((d) => d.feedUrl.equals(feed) & d.guid.equals(guid)))
+            .getSingleOrNull();
+    if (decided != null) return false;
+    return guard.isForeground();
+  }
 
   /// Hands the transfer to the downloader; the row becomes queued, or failed
   /// when the downloader cannot schedule it. [wifiOnly] is the network policy
@@ -649,6 +735,123 @@ class DriftDownloadManager implements DownloadManager {
   });
 
   @override
+  void pin(Uri feedUrl, String guid) => _pins.pin(feedUrl, guid);
+
+  @override
+  void unpin(Uri feedUrl, String guid) {
+    final waiting = _pins.unpin(feedUrl, guid);
+    if (waiting.isEmpty) return;
+    unawaited(
+      _run(() => _deleteAutomatically(feedUrl, guid, waiting))
+          .catchError((Object _) {}),
+    );
+  }
+
+  @override
+  Future<void> deleteAutomatically(
+    Uri feedUrl,
+    String guid, {
+    required String attemptId,
+    required DeletionReason reason,
+  }) => _run(() => _deleteAutomatically(feedUrl, guid, {(attemptId, reason)}));
+
+  /// Decides in one transaction: reads the row, evaluates every reason on
+  /// what it reads, checks the pin as the last synchronous step before the
+  /// DELETE, then (after the commit) cancels and unlinks. The reasons that
+  /// hold stay pending when the episode is pinned.
+  Future<void> _deleteAutomatically(
+    Uri feedUrl,
+    String guid,
+    Set<(String, DeletionReason)> reasons,
+  ) async {
+    final feed = _key(feedUrl);
+    final removed = await _db.transaction(() async {
+      final row = await _row(feedUrl, guid);
+      if (row == null) return null;
+      final attempt = _taskId(row);
+      final live = <(String, DeletionReason)>{};
+      for (final (id, reason) in reasons) {
+        if (id == attempt && await _holds(reason, row, feed)) {
+          live.add((id, reason));
+        }
+      }
+      if (live.isEmpty) return null;
+      // Last synchronous step before the DELETE. A pin that comes later waits
+      // for this transaction in the same queue (see the interface doc).
+      if (_pins.isPinned(feedUrl, guid)) {
+        _pins.defer(feedUrl, guid, live);
+        return null;
+      }
+      await _deleteRow(row);
+      return row;
+    });
+    if (removed != null) await _release(removed);
+  }
+
+  /// Whether [reason] holds for [row] on what is stored now.
+  Future<bool> _holds(DeletionReason reason, DownloadRow row, String feed) {
+    switch (reason) {
+      case DeletionReason.afterListening:
+        return _afterListeningHolds(row, feed);
+      case DeletionReason.keepLimit:
+        return _keepLimitHolds(row, feed);
+    }
+  }
+
+  Future<bool> _afterListeningHolds(DownloadRow row, String feed) async {
+    final setting =
+        await (_db.select(_db.settings)..where(
+              (s) => s.key.equals(
+                DriftPlaybackSettingsRepository.deleteAfterListeningKey,
+              ),
+            ))
+            .getSingleOrNull();
+    if (setting?.value == 'false') return false;
+    final state =
+        await (_db.select(_db.episodeStates)
+              ..where((s) => s.feedUrl.equals(feed) & s.guid.equals(row.guid)))
+            .getSingleOrNull();
+    return state?.played == true;
+  }
+
+  Future<bool> _keepLimitHolds(DownloadRow row, String feed) async {
+    if (!row.auto) return false;
+    final auto = await (_db.select(
+      _db.downloads,
+    )..where((d) => d.feedUrl.equals(feed) & d.auto.equals(true))).get();
+    final settings = await (_db.select(
+      _db.podcastDownloadSettings,
+    )..where((s) => s.feedUrl.equals(feed))).getSingleOrNull();
+    final limit =
+        settings != null && keepLimitOptions.contains(settings.keepLimit)
+        ? settings.keepLimit
+        : defaultKeepLimit;
+    final published = {
+      for (final e in await (_db.select(
+        _db.episodes,
+      )..where((e) => e.feedUrl.equals(feed))).get())
+        e.guid: e.publishedAt,
+    };
+    return keepLimitExcess(
+      autoDownloads: [for (final d in auto) (d.guid, d.createdAt)],
+      published: published,
+      limit: limit,
+    ).contains(row.guid);
+  }
+
+  /// After the row is gone and committed: stop its transfer and unlink.
+  Future<void> _release(DownloadRow row) async {
+    final id = _taskId(row);
+    _percent.remove(id);
+    if (_toDownload(row).isActive) {
+      try {
+        await _downloader.cancel(id);
+      } catch (_) {}
+    }
+    await _unlinkOf(row);
+  }
+
+  @override
   Future<void> cancel(Uri feedUrl, String guid) => _run(() async {
     final row = await _row(feedUrl, guid);
     if (row == null || !_toDownload(row).isActive) return;
@@ -687,14 +890,7 @@ class DriftDownloadManager implements DownloadManager {
       }
     });
     for (final row in rows) {
-      final id = _taskId(row);
-      _percent.remove(id);
-      if (_toDownload(row).isActive) {
-        try {
-          await _downloader.cancel(id);
-        } catch (_) {}
-      }
-      await _unlinkOf(row);
+      await _release(row);
     }
   }
 
@@ -718,4 +914,10 @@ class DriftDownloadManager implements DownloadManager {
     await idle;
     await _downloader.dispose();
   }
+}
+
+/// Rolls back an automatic acceptance whose foreground check failed at the
+/// end of its transaction.
+class _NotAccepted implements Exception {
+  const _NotAccepted();
 }

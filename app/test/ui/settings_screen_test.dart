@@ -243,14 +243,21 @@ void main() {
       expect(find.text(l10n.settingsAllowMobileDataHint), findsOneWidget);
     });
 
-    testWidgets('there is no delete-after-listening switch in this slice', (
+    testWidgets('the Downloads section has the mobile data and the '
+        'delete-after-listening switches (the latter on by default, S12)', (
       tester,
     ) async {
       await openSettings(tester);
       await reveal(tester, tile(l10n.settingsAllowMobileData));
-      // Autoplay, mobile data and the new-episode notification.
-      expect(find.byType(SwitchListTile), findsNWidgets(3));
-      expect(find.textContaining('after listening'), findsNothing);
+      // Autoplay, mobile data, delete after listening and the new-episode
+      // notification.
+      expect(find.byType(SwitchListTile), findsNWidgets(4));
+      expect(
+        tester
+            .widget<SwitchListTile>(tile(l10n.settingsDeleteAfterListening))
+            .value,
+        isTrue,
+      );
     });
 
     testWidgets('toggling mobile data stores the choice', (tester) async {

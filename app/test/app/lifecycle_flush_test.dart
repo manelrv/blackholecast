@@ -7,10 +7,12 @@ import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_auto_downloader.dart';
 import '../support/fake_download_manager.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
+import '../support/fake_podcast_download_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_queue_repository.dart';
 import '../support/pump_app.dart';
@@ -106,6 +108,10 @@ void main() {
           ),
           queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
           downloadManagerProvider.overrideWithValue(FakeDownloadManager()),
+          autoDownloaderProvider.overrideWithValue(FakeAutoDownloader()),
+          podcastDownloadSettingsRepositoryProvider.overrideWithValue(
+            FakePodcastDownloadSettingsRepository(),
+          ),
         ],
         child: const BlackholeCastApp(),
       ),

@@ -7,6 +7,7 @@ import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_download_settings.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/data/database/drift_queue_repository.dart';
@@ -31,6 +32,7 @@ import '../support/fake_queue_repository.dart';
 void main() {
   searchProviderTests();
   downloadProviderTests();
+  autoDownloadProviderTests();
   test(
     'repository fetches with the app User-Agent and feeds the stream',
     () async {
@@ -579,5 +581,106 @@ void searchProviderTests() {
     expect(searchApiUrl, isEmpty);
     expect(hosts, ['itunes.apple.com']);
     expect(agents, [userAgent]);
+  });
+}
+
+/// Per-podcast download settings, the auto-downloader and delete-after-
+/// listening (S10-S12) wired through the real providers.
+void autoDownloadProviderTests() {
+  group('auto-downloads', () {
+    final feed = Uri.parse('https://a.example.com/feed');
+
+    test('the settings provider is backed by the database', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final container = ProviderContainer(
+        overrides: [databaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+      final sub = container.listen(
+        podcastDownloadSettingsProvider(feed),
+        (_, _) {},
+      );
+      await pumpEventQueue();
+      expect(sub.read().value, const PodcastDownloadSettings());
+      await container
+          .read(podcastDownloadSettingsRepositoryProvider)
+          .setAutoDownload(feed, true);
+      await pumpEventQueue();
+      expect(
+        sub.read().value,
+        const PodcastDownloadSettings(autoDownload: true),
+      );
+    });
+
+    test('a foreground refresh that found a new episode enqueues it '
+        'automatically (Wi-Fi only) through the real providers', () async {
+      var xml = '<rss version="2.0"><channel><title>T</title></channel></rss>';
+      final client = MockClient(
+        (request) async => http.Response(
+          xml,
+          200,
+          headers: {'content-type': 'application/rss+xml'},
+        ),
+      );
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final downloads = FakeDownloadManager();
+      final container = ProviderContainer(
+        overrides: [
+          httpClientProvider.overrideWithValue(client),
+          databaseProvider.overrideWithValue(db),
+          downloadManagerProvider.overrideWithValue(downloads),
+          episodePlayerProvider.overrideWithValue(FakeEpisodePlayer()),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(podcastRepositoryProvider).subscribe(feed);
+      await container
+          .read(podcastDownloadSettingsRepositoryProvider)
+          .setAutoDownload(feed, true);
+      final now = DateTime.now().toUtc();
+      xml =
+          '<rss version="2.0"><channel><title>T</title><item><title>E</title>'
+          '<guid>new</guid><pubDate>${HttpDate.format(now)}</pubDate>'
+          '<enclosure url="https://cdn.example.com/e.mp3" type="audio/mpeg"/>'
+          '</item></channel></rss>';
+      // Later than the moment auto-download was turned on.
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await container.read(feedRefreshControllerProvider).refreshAll();
+      await pumpEventQueue();
+      await container.read(autoDownloaderProvider).run();
+      expect(downloads.autoEnqueueCalls, [(feed, 'new')]);
+      expect((await downloads.get(feed, 'new'))!.wifiOnly, isTrue);
+    });
+
+    test('the delete-after-listening service is built from the shared '
+        'state repository', () async {
+      final states = FakeEpisodeStateRepository();
+      final downloads = FakeDownloadManager([
+        EpisodeDownload(
+          feedUrl: feed,
+          guid: 'g',
+          status: DownloadStatus.downloaded,
+          createdAt: DateTime.utc(2026, 5, 1),
+        ),
+      ]);
+      final container = ProviderContainer(
+        overrides: [
+          episodeStateRepositoryProvider.overrideWithValue(states),
+          episodePlayerProvider.overrideWithValue(FakeEpisodePlayer()),
+          downloadManagerProvider.overrideWithValue(downloads),
+          playbackSettingsRepositoryProvider.overrideWithValue(
+            FakePlaybackSettingsRepository(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final service = container.read(deleteAfterListeningProvider);
+      await states.markPlayed(feed, 'g');
+      await pumpEventQueue();
+      await service.idle;
+      expect(await downloads.get(feed, 'g'), isNull);
+    });
   });
 }

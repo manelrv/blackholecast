@@ -2,17 +2,21 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_podcast_download_settings_repository.dart';
 import 'package:blackholecast/data/downloads/download_naming.dart';
+import 'package:blackholecast/data/downloads/drift_auto_downloader.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
 import 'package:blackholecast/domain/download.dart';
+import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/downloader.dart';
 import 'package:blackholecast/domain/podcast.dart';
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show ApplyInterceptor, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_downloader.dart';
 import '../../support/fake_playback_settings_repository.dart';
+import '../../support/select_gate.dart';
 
 final _feedA = Uri.parse('https://a.example.com/feed');
 final _feedB = Uri.parse('https://b.example.com/feed');
@@ -34,6 +38,7 @@ Podcast _podcast(Uri feed, [List<Episode> episodes = const []]) =>
 
 void main() {
   late AppDatabase db;
+  late SelectGate gate;
   late Directory dir;
   late FakeDownloader downloader;
   late FakePlaybackSettingsRepository settings;
@@ -98,7 +103,8 @@ void main() {
 
   setUp(() async {
     now = DateTime.utc(2026, 5, 1, 10);
-    db = AppDatabase(NativeDatabase.memory());
+    gate = SelectGate();
+    db = AppDatabase(NativeDatabase.memory().interceptWith(gate));
     await storePodcast(_feedA);
     await storePodcast(_feedB);
     dir = await Directory.systemTemp.createTemp('downloads_test');
@@ -2356,5 +2362,810 @@ void main() {
       expect(downloader.canceled, isEmpty);
       expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
     });
+  });
+
+  group('automatic downloads (S11)', () {
+    setUp(() => manager.start());
+
+    Future<DownloadRow> stored(String guid) => (db.select(
+      db.downloads,
+    )..where((d) => d.guid.equals(guid))).getSingle();
+
+    test('an automatic enqueue is Wi-Fi only and stores the auto flag, '
+        'even with mobile data allowed', () async {
+      await setMobile(true);
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e, auto: true);
+      expect(requestOf(_feedA, 'g1').requiresWifi, isTrue);
+      expect((await stored('g1')).auto, isTrue);
+      final d = (await row(_feedA, 'g1'))!;
+      expect(d.auto, isTrue);
+      expect(d.wifiOnly, isTrue);
+      expect(d.status, DownloadStatus.queued);
+    });
+
+    test('it takes the same path as a manual one: the episode row is stored, '
+        'the user agent is sent', () async {
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e, auto: true);
+      expect(requestOf(_feedA, 'g1').headers, {'User-Agent': _ua});
+      expect(await db.select(db.episodes).get(), hasLength(1));
+    });
+
+    test('regression: a manual enqueue still follows the mobile-data setting '
+        'and is not automatic', () async {
+      final e = _episode('g1');
+      final f = _episode('g2');
+      await manager.enqueue(_podcast(_feedA, [e, f]), e);
+      await setMobile(true);
+      await manager.enqueue(_podcast(_feedA, [e, f]), f);
+      // g1 asked for Wi-Fi only; turning the switch on then freed it (the
+      // existing replace path), and g2 was requested with mobile data.
+      expect(downloader.requests.first.requiresWifi, isTrue);
+      expect(requestOf(_feedA, 'g1').requiresWifi, isFalse);
+      expect(requestOf(_feedA, 'g2').requiresWifi, isFalse);
+      expect((await stored('g1')).auto, isFalse);
+      expect((await stored('g2')).auto, isFalse);
+      expect((await row(_feedA, 'g2'))!.auto, isFalse);
+    });
+
+    test('an automatic enqueue of a pending or downloaded episode does '
+        'nothing', () async {
+      final e = _episode('g1');
+      final p = _podcast(_feedA, [e]);
+      await manager.enqueue(p, e);
+      await manager.enqueue(p, e, auto: true);
+      expect(downloader.requests, hasLength(1));
+      expect((await stored('g1')).auto, isFalse);
+    });
+
+    test('a manual enqueue of a failed automatic download makes it manual '
+        '(the user asked for it)', () async {
+      final e = _episode('g1');
+      final p = _podcast(_feedA, [e]);
+      await manager.enqueue(p, e, auto: true);
+      downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.network);
+      await manager.idle;
+      await manager.enqueue(p, e);
+      expect((await stored('g1')).auto, isFalse);
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
+    });
+
+    test('retry keeps the automatic flag and follows the current '
+        'mobile-data setting (it is a request by the user)', () async {
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e, auto: true);
+      downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.network);
+      await manager.idle;
+      await setMobile(true);
+      await manager.retry(_feedA, 'g1');
+      expect((await stored('g1')).auto, isTrue);
+      expect(requestOf(_feedA, 'g1').requiresWifi, isFalse);
+    });
+
+    test('turning mobile data on does not free waiting automatic downloads, '
+        'only the manual ones', () async {
+      final a = _episode('auto');
+      final m = _episode('manual');
+      final p = _podcast(_feedA, [a, m]);
+      await manager.enqueue(p, a, auto: true);
+      await manager.enqueue(p, m);
+      final autoTask = taskOf(_feedA, 'auto');
+      await setMobile(true);
+      expect(taskOf(_feedA, 'auto'), autoTask);
+      expect(requestOf(_feedA, 'auto').requiresWifi, isTrue);
+      expect(downloader.canceled, isNot(contains(autoTask)));
+      expect(requestOf(_feedA, 'manual').requiresWifi, isFalse);
+      expect((await row(_feedA, 'auto'))!.wifiOnly, isTrue);
+    });
+
+    test(
+      'the user can still send one automatic download over mobile data',
+      () async {
+        final e = _episode('g1');
+        await manager.enqueue(_podcast(_feedA, [e]), e, auto: true);
+        await manager.downloadOverMobile(_feedA, 'g1');
+        expect(requestOf(_feedA, 'g1').requiresWifi, isFalse);
+        expect((await stored('g1')).auto, isTrue);
+      },
+    );
+
+    test('an automatic download is completed, failed and deleted like any '
+        'other (fail-closed)', () async {
+      final e = _episode('g1');
+      await manager.enqueue(_podcast(_feedA, [e]), e, auto: true);
+      // A completion without a file is incomplete, whatever its origin.
+      await downloader.complete(taskOf(_feedA, 'g1'), bytes: 0);
+      await manager.idle;
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.failed);
+      await manager.delete(_feedA, 'g1');
+      expect(await row(_feedA, 'g1'), isNull);
+    });
+  });
+
+  group('an automatic enqueue is decided in one transaction (S11)', () {
+    setUp(() => manager.start());
+
+    final guardFeed = _feedA;
+    var foreground = true;
+    var generation = 1;
+    setUp(() {
+      foreground = true;
+      generation = 1;
+    });
+
+    Future<void> enableAuto([Uri? feed]) =>
+        DriftPodcastDownloadSettingsRepository(
+          db,
+          clock: () => now,
+        ).setAutoDownload(feed ?? guardFeed, true);
+
+    Future<void> autoEnqueue(Episode e, {bool guarded = true}) =>
+        manager.enqueue(
+          _podcast(guardFeed, [e]),
+          e,
+          auto: true,
+          guard: guarded
+              ? AutoEnqueueGuard(
+                  generation: generation,
+                  isForeground: () => foreground,
+                )
+              : null,
+        );
+
+    Future<void> markPlayed(String guid) => db
+        .into(db.episodeStates)
+        .insert(
+          EpisodeStatesCompanion.insert(
+            feedUrl: guardFeed.toString(),
+            guid: guid,
+            played: const Value(true),
+            updatedAt: now,
+            deviceId: 'dev',
+          ),
+        );
+
+    Future<List<String>> decided() async => [
+      for (final d in await db.select(db.autoDownloadDecisions).get()) d.guid,
+    ];
+
+    test('does nothing when a row exists, in any state, and leaves it as '
+        'it was', () async {
+      final queued = _episode('q');
+      final failed = _episode('f');
+      final done = _episode('d');
+      final p = _podcast(_feedA, [queued, failed, done]);
+      for (final e in [queued, failed, done]) {
+        await manager.enqueue(p, e);
+      }
+      downloader.fail(taskOf(_feedA, 'f'), DownloadFailure.network);
+      await downloader.complete(taskOf(_feedA, 'd'));
+      await manager.idle;
+      final requests = downloader.requests.length;
+      for (final e in [queued, failed, done]) {
+        await autoEnqueue(e, guarded: false);
+      }
+      expect(downloader.requests, hasLength(requests));
+      expect((await row(_feedA, 'f'))!.status, DownloadStatus.failed);
+      expect((await row(_feedA, 'f'))!.auto, isFalse);
+      expect((await row(_feedA, 'q'))!.auto, isFalse);
+      expect((await row(_feedA, 'd'))!.status, DownloadStatus.downloaded);
+    });
+
+    test('does nothing for a tombstoned or unknown podcast', () async {
+      await (db.update(db.podcasts)
+            ..where((p) => p.feedUrl.equals(_feedA.toString())))
+          .write(const PodcastsCompanion(removed: Value(true)));
+      final e = _episode('g1');
+      await autoEnqueue(e, guarded: false);
+      await manager.enqueue(
+        _podcast(Uri.parse('https://nobody.example.com/f'), [e]),
+        e,
+        auto: true,
+      );
+      expect(downloader.requests, isEmpty);
+      expect(await db.select(db.downloads).get(), isEmpty);
+      expect(await db.select(db.episodes).get(), isEmpty);
+    });
+
+    group('with a guard it also needs', () {
+      Future<void> expectRefused(Episode e) async {
+        await autoEnqueue(e);
+        expect(downloader.requests, isEmpty);
+        expect(await db.select(db.downloads).get(), isEmpty);
+        expect(await decided(), isEmpty, reason: 'still eligible');
+      }
+
+      test('auto-download to be on', () async {
+        await expectRefused(_episode('g1'));
+      });
+
+      test('the same generation (turned off, or off and on again)', () async {
+        await enableAuto(); // generation 1
+        final repo = DriftPodcastDownloadSettingsRepository(db);
+        await repo.setAutoDownload(_feedA, false);
+        await expectRefused(_episode('g1'));
+        await repo.setAutoDownload(_feedA, true); // generation 3
+        await expectRefused(_episode('g1'));
+      });
+
+      test('the episode to be unplayed', () async {
+        await enableAuto();
+        await markPlayed('g1');
+        await expectRefused(_episode('g1'));
+      });
+
+      test('the episode not to be decided yet', () async {
+        await enableAuto();
+        await db
+            .into(db.autoDownloadDecisions)
+            .insert(
+              AutoDownloadDecisionsCompanion.insert(
+                feedUrl: _feedA.toString(),
+                guid: 'g1',
+                decidedAt: now,
+              ),
+            );
+        await autoEnqueue(_episode('g1'));
+        expect(downloader.requests, isEmpty);
+        expect(await db.select(db.downloads).get(), isEmpty);
+      });
+
+      test('the app to be in the foreground', () async {
+        await enableAuto();
+        foreground = false;
+        await expectRefused(_episode('g1'));
+      });
+    });
+
+    test('is accepted when everything holds: the download row and the '
+        'decision are written together, automatic, Wi-Fi only', () async {
+      await enableAuto();
+      await setMobile(true);
+      final e = _episode('g1');
+      await autoEnqueue(e);
+      final d = (await row(_feedA, 'g1'))!;
+      expect(d.auto, isTrue);
+      expect(d.status, DownloadStatus.queued);
+      expect(requestOf(_feedA, 'g1').requiresWifi, isTrue);
+      expect(await decided(), ['g1']);
+      expect(await db.select(db.episodes).get(), hasLength(1));
+    });
+
+    test('an accepted request that is canceled, deleted or fails stays '
+        'decided and is not accepted again', () async {
+      await enableAuto();
+      final e = _episode('g1');
+      await autoEnqueue(e);
+      await manager.cancel(_feedA, 'g1');
+      await autoEnqueue(e);
+      expect(downloader.requests, hasLength(1));
+      expect(await row(_feedA, 'g1'), isNull);
+    });
+
+    test(
+      'an engine refusal fails the row as today and keeps the decision',
+      () async {
+        await enableAuto();
+        downloader.acceptEnqueue = false;
+        await autoEnqueue(_episode('g1'));
+        final d = (await row(_feedA, 'g1'))!;
+        expect(d.status, DownloadStatus.failed);
+        expect(d.failure, DownloadFailure.unknown);
+        expect(await decided(), ['g1']);
+      },
+    );
+
+    test('a manual enqueue ignores the guard machinery and still retries a '
+        'failed row (unchanged)', () async {
+      final e = _episode('g1');
+      final p = _podcast(_feedA, [e]);
+      await manager.enqueue(p, e);
+      downloader.fail(taskOf(_feedA, 'g1'), DownloadFailure.network);
+      await manager.idle;
+      await manager.enqueue(p, e);
+      expect((await row(_feedA, 'g1'))!.status, DownloadStatus.queued);
+      expect(await decided(), isEmpty);
+    });
+  });
+
+  group('automatic deletion is decided in one transaction (S11, S12)', () {
+    setUp(() => manager.start());
+
+    var step = 0;
+    setUp(() => step = 0);
+
+    Future<String> download(String guid, {bool auto = true}) async {
+      final e = _episode(guid);
+      // Later requests are newer for the keep limit (no published date).
+      now = DateTime.utc(2026, 5, 1, 10).add(Duration(hours: step++));
+      await manager.enqueue(_podcast(_feedA, [e]), e, auto: auto);
+      await downloader.complete(taskOf(_feedA, guid));
+      await manager.idle;
+      return (await row(_feedA, guid))!.attemptId;
+    }
+
+    Future<void> played(String guid) => db
+        .into(db.episodeStates)
+        .insert(
+          EpisodeStatesCompanion.insert(
+            feedUrl: _feedA.toString(),
+            guid: guid,
+            played: const Value(true),
+            updatedAt: now,
+            deviceId: 'dev',
+          ),
+        );
+
+    Future<void> setDeleteAfterListening(bool on) => db
+        .into(db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(key: 'delete_after_listening', value: '$on'),
+        );
+
+    Future<void> limit(int n) =>
+        DriftPodcastDownloadSettingsRepository(db).setKeepLimit(_feedA, n);
+
+    Future<void> ask(String guid, String attempt, DeletionReason reason) =>
+        manager.deleteAutomatically(
+          _feedA,
+          guid,
+          attemptId: attempt,
+          reason: reason,
+        );
+
+    File file(String guid) =>
+        File('${dir.path}/${nameOf(_feedA, _episode(guid))}');
+
+    group('after listening', () {
+      test('deletes the row and its file once the episode is played, '
+          'automatic or manual alike', () async {
+        final a = await download('auto');
+        final m = await download('manual', auto: false);
+        await played('auto');
+        await played('manual');
+        await ask('auto', a, DeletionReason.afterListening);
+        await ask('manual', m, DeletionReason.afterListening);
+        expect(await row(_feedA, 'auto'), isNull);
+        expect(await row(_feedA, 'manual'), isNull);
+        expect(file('auto').existsSync(), isFalse);
+        expect(file('manual').existsSync(), isFalse);
+      });
+
+      test('does nothing when the episode is unplayed, the setting is off, '
+          'the attempt is another one or there is no row', () async {
+        final a = await download('g1');
+        await ask('g1', a, DeletionReason.afterListening);
+        expect(await row(_feedA, 'g1'), isNotNull, reason: 'unplayed');
+        await played('g1');
+        await setDeleteAfterListening(false);
+        await ask('g1', a, DeletionReason.afterListening);
+        expect(await row(_feedA, 'g1'), isNotNull, reason: 'setting off');
+        await setDeleteAfterListening(true);
+        await ask('g1', 'not-the-attempt', DeletionReason.afterListening);
+        expect(await row(_feedA, 'g1'), isNotNull, reason: 'other attempt');
+        await ask('nothing', 'x', DeletionReason.afterListening);
+        expect(file('g1').existsSync(), isTrue);
+      });
+    });
+
+    group('keep limit', () {
+      test('deletes the oldest automatic download beyond the CURRENT limit, '
+          'with its file; the newest stay', () async {
+        final old = await download('old');
+        final newer = await download('newer');
+        await limit(1);
+        await ask('newer', newer, DeletionReason.keepLimit);
+        expect(await row(_feedA, 'newer'), isNotNull, reason: 'within limit');
+        await ask('old', old, DeletionReason.keepLimit);
+        expect(await row(_feedA, 'old'), isNull);
+        expect(file('old').existsSync(), isFalse);
+        expect(file('newer').existsSync(), isTrue);
+      });
+
+      test('a limit raised before the request keeps everything', () async {
+        final old = await download('old');
+        await download('newer');
+        await limit(1);
+        await limit(3);
+        await ask('old', old, DeletionReason.keepLimit);
+        expect(await row(_feedA, 'old'), isNotNull);
+        expect(file('old').existsSync(), isTrue);
+      });
+
+      test('never a manual download, which does not count', () async {
+        final m = await download('manual', auto: false);
+        await download('a1');
+        await limit(1);
+        await ask('manual', m, DeletionReason.keepLimit);
+        expect(await row(_feedA, 'manual'), isNotNull);
+      });
+    });
+
+    group('the player pin', () {
+      test(
+        'a pinned episode is not deleted; the deletion runs on unpin',
+        () async {
+          final attempt = await download('g1');
+          await played('g1');
+          manager.pin(_feedA, 'g1');
+          await ask('g1', attempt, DeletionReason.afterListening);
+          expect(await row(_feedA, 'g1'), isNotNull);
+          expect(file('g1').existsSync(), isTrue);
+          manager.unpin(_feedA, 'g1');
+          await manager.idle;
+          expect(await row(_feedA, 'g1'), isNull);
+          expect(file('g1').existsSync(), isFalse);
+        },
+      );
+
+      test('a reason that does not hold when it is asked is not kept '
+          'pending', () async {
+        final attempt = await download('g1'); // not played
+        manager.pin(_feedA, 'g1');
+        await ask('g1', attempt, DeletionReason.afterListening);
+        await played('g1');
+        manager.unpin(_feedA, 'g1');
+        await manager.idle;
+        expect(await row(_feedA, 'g1'), isNotNull);
+      });
+
+      test('the user can still delete by hand while it is pinned', () async {
+        await download('g1');
+        manager.pin(_feedA, 'g1');
+        await manager.delete(_feedA, 'g1');
+        expect(await row(_feedA, 'g1'), isNull);
+      });
+
+      test(
+        'on unpin it is decided again: the setting was turned off',
+        () async {
+          final attempt = await download('g1');
+          await played('g1');
+          manager.pin(_feedA, 'g1');
+          await ask('g1', attempt, DeletionReason.afterListening);
+          await setDeleteAfterListening(false);
+          manager.unpin(_feedA, 'g1');
+          await manager.idle;
+          expect(await row(_feedA, 'g1'), isNotNull);
+          expect(file('g1').existsSync(), isTrue);
+        },
+      );
+
+      test('on unpin it is decided again: the limit was raised', () async {
+        final old = await download('old');
+        await download('newer');
+        await limit(1);
+        manager.pin(_feedA, 'old');
+        await ask('old', old, DeletionReason.keepLimit);
+        await limit(3);
+        manager.unpin(_feedA, 'old');
+        await manager.idle;
+        expect(await row(_feedA, 'old'), isNotNull);
+      });
+
+      test('on unpin it is decided again: the attempt was replaced', () async {
+        final attempt = await download('g1');
+        await played('g1');
+        manager.pin(_feedA, 'g1');
+        await ask('g1', attempt, DeletionReason.afterListening);
+        // The download fails and is retried: a new attempt owns the row.
+        await db
+            .update(db.downloads)
+            .write(
+              const DownloadsCompanion(
+                state: Value('failed'),
+                error: Value('network'),
+              ),
+            );
+        await manager.retry(_feedA, 'g1');
+        await manager.idle;
+        expect((await row(_feedA, 'g1'))!.attemptId, isNot(attempt));
+        manager.unpin(_feedA, 'g1');
+        await manager.idle;
+        expect(await row(_feedA, 'g1'), isNotNull);
+      });
+
+      test('asking again for the same reason is kept once', () async {
+        final attempt = await download('g1');
+        await played('g1');
+        manager.pin(_feedA, 'g1');
+        for (var i = 0; i < 3; i++) {
+          await ask('g1', attempt, DeletionReason.afterListening);
+        }
+        manager.unpin(_feedA, 'g1');
+        await manager.idle;
+        expect(await row(_feedA, 'g1'), isNull);
+      });
+
+      test('pinned again while the transaction is reading: not deleted, '
+          'and it goes on the next unpin', () async {
+        final attempt = await download('g1');
+        await played('g1');
+        gate.match = (sql, _) => sql.contains('FROM "settings"');
+        final done = ask('g1', attempt, DeletionReason.afterListening);
+        await gate.entered.future.timeout(const Duration(seconds: 5));
+        manager.pin(_feedA, 'g1');
+        gate.release.complete();
+        await done;
+        expect(await row(_feedA, 'g1'), isNotNull);
+        expect(file('g1').existsSync(), isTrue);
+        manager.unpin(_feedA, 'g1');
+        await manager.idle;
+        expect(await row(_feedA, 'g1'), isNull);
+      });
+    });
+
+    test('the keep limit cannot change in the middle of the decision: a '
+        'write to the settings waits for the transaction', () async {
+      final old = await download('old');
+      await download('newer');
+      await limit(1);
+      gate.match = (sql, _) => sql.contains('FROM "episodes"');
+      final ask1 = ask('old', old, DeletionReason.keepLimit);
+      await gate.entered.future.timeout(const Duration(seconds: 5));
+      var raised = false;
+      final raise = limit(3).then((_) => raised = true);
+      await pumpEventQueue();
+      expect(raised, isFalse, reason: 'serialized behind the transaction');
+      gate.release.complete();
+      await Future.wait([ask1, raise]);
+      // Decided on the limit the transaction read (1): the file went with
+      // its row, nothing is left half done.
+      expect(await row(_feedA, 'old'), isNull);
+      expect(file('old').existsSync(), isFalse);
+      expect(await row(_feedA, 'newer'), isNotNull);
+      expect(file('newer').existsSync(), isTrue);
+    });
+  });
+  group('L15 verifier probes', () {
+    test(
+      'backgrounding in the final episode read does not accept an auto request',
+      () async {
+        await manager.start();
+        final settings = DriftPodcastDownloadSettingsRepository(
+          db,
+          clock: () => now,
+        );
+        await settings.setAutoDownload(_feedA, true);
+        final storedSettings = await db
+            .select(db.podcastDownloadSettings)
+            .getSingle();
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        var foreground = true;
+        gate.match = (sql, args) =>
+            sql.contains('FROM "episodes"') && args.contains(e.guid);
+        final enqueue = manager.enqueue(
+          _podcast(_feedA, [e]),
+          e,
+          auto: true,
+          guard: AutoEnqueueGuard(
+            generation: storedSettings.generation,
+            isForeground: () => foreground,
+          ),
+        );
+        await gate.entered.future.timeout(const Duration(seconds: 5));
+        foreground = false;
+        gate.release.complete();
+        await enqueue;
+        expect(downloader.requests, isEmpty);
+        expect(await row(_feedA, e.guid), isNull);
+        expect(await db.select(db.autoDownloadDecisions).get(), isEmpty);
+      },
+    );
+
+    // Adapted to L16: the reasons are declared and decided by the manager in
+    // one transaction (no stillWanted callbacks); see each test.
+    test(
+      'a newly pinned download keeps both independent deletion reasons',
+      () async {
+        // Adapted: `exceedsLimit` is now data the manager reads (the keep
+        // limit), and "after listening" is the played flag plus the setting.
+        await manager.start();
+        final old = _episode('old');
+        final newer = _episode('newer');
+        await manager.enqueue(_podcast(_feedA, [old]), old, auto: true);
+        await downloader.complete(taskOf(_feedA, old.guid));
+        now = now.add(const Duration(hours: 1));
+        await manager.enqueue(_podcast(_feedA, [newer]), newer, auto: true);
+        await downloader.complete(taskOf(_feedA, newer.guid));
+        await manager.idle;
+        final attempt = (await row(_feedA, old.guid))!.attemptId;
+        final file = fileOf(_feedA, old);
+        final repo = DriftPodcastDownloadSettingsRepository(db);
+        await repo.setKeepLimit(_feedA, 1);
+        await db
+            .into(db.episodeStates)
+            .insert(
+              EpisodeStatesCompanion.insert(
+                feedUrl: _feedA.toString(),
+                guid: old.guid,
+                played: const Value(true),
+                updatedAt: now,
+                deviceId: 'dev',
+              ),
+            );
+        manager.pin(_feedA, old.guid);
+        await manager.deleteAutomatically(
+          _feedA,
+          old.guid,
+          attemptId: attempt,
+          reason: DeletionReason.afterListening,
+        );
+        await manager.deleteAutomatically(
+          _feedA,
+          old.guid,
+          attemptId: attempt,
+          reason: DeletionReason.keepLimit,
+        );
+        await repo.setKeepLimit(_feedA, 3); // keepLimit stops holding
+        manager.unpin(_feedA, old.guid);
+        await manager.idle;
+        expect(await row(_feedA, old.guid), isNull);
+        expect(file.existsSync(), isFalse);
+      },
+    );
+
+    test(
+      'raising the limit during the final pruning read preserves files',
+      () async {
+        // Adapted: a write to the settings cannot interleave with the
+        // transaction that decides (it waits for it), so the old assertion
+        // "b survives" depends on which side of the raise the decision for b
+        // falls. What must hold either way: a row and its file go together,
+        // and the newest download is never touched.
+        await manager.start();
+        for (final guid in ['a', 'b']) {
+          final e = _episode(guid);
+          now = now.add(const Duration(hours: 1));
+          await manager.enqueue(_podcast(_feedA, [e]), e, auto: true);
+          await downloader.complete(taskOf(_feedA, guid));
+        }
+        await manager.idle;
+        final repo = DriftPodcastDownloadSettingsRepository(db);
+        final auto = DriftAutoDownloader(db, manager);
+        addTearDown(auto.dispose);
+        await pumpEventQueue();
+        await auto.idle;
+        gate.match = (sql, _) => sql.contains('FROM "episodes"');
+        await repo.setKeepLimit(_feedA, 1);
+        await gate.entered.future.timeout(const Duration(seconds: 5));
+        final raise = repo.setKeepLimit(_feedA, 3);
+        gate.release.complete();
+        await raise;
+        await auto.idle;
+        await manager.idle;
+        for (final guid in ['a', 'b']) {
+          expect(
+            fileOf(_feedA, _episode(guid)).existsSync(),
+            (await row(_feedA, guid)) != null,
+            reason: guid,
+          );
+        }
+        expect(await row(_feedA, 'b'), isNotNull, reason: 'the newest stays');
+      },
+    );
+
+    test(
+      'backgrounding during the queued played check prevents auto enqueue',
+      () async {
+        await manager.start();
+        await DriftPodcastDownloadSettingsRepository(
+          db,
+          clock: () => now,
+        ).setAutoDownload(_feedA, true);
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await db
+            .update(db.episodes)
+            .write(EpisodesCompanion(firstSeenAt: Value(now)));
+        var foreground = true;
+        final auto = DriftAutoDownloader(
+          db,
+          manager,
+          clock: () => now,
+          isForeground: () => foreground,
+        );
+        addTearDown(auto.dispose);
+        gate.match = (sql, args) =>
+            sql.contains('FROM "episode_states"') && args.contains(e.guid);
+        final pass = auto.run();
+        await gate.entered.future.timeout(const Duration(seconds: 5));
+        foreground = false;
+        gate.release.complete();
+        await pass;
+        expect(downloader.requests, isEmpty);
+      },
+    );
+
+    test(
+      'a canceled accepted automatic request is decided even before readback',
+      () async {
+        // Adapted: there is no readback any more (the decision is written with
+        // the download row), so there is no gap to hold open; the scenario is
+        // the pass followed by a cancel and another pass.
+        await manager.start();
+        await DriftPodcastDownloadSettingsRepository(
+          db,
+          clock: () => now,
+        ).setAutoDownload(_feedA, true);
+        final e = _episode('g1');
+        await storeEpisode(_feedA, e);
+        await db
+            .update(db.episodes)
+            .write(EpisodesCompanion(firstSeenAt: Value(now)));
+        final auto = DriftAutoDownloader(db, manager, clock: () => now);
+        addTearDown(auto.dispose);
+        await auto.run();
+        await manager.cancel(_feedA, e.guid);
+        await auto.run();
+        expect(downloader.requests, hasLength(1));
+        expect(await row(_feedA, e.guid), isNull);
+      },
+    );
+
+    test(
+      'a pending deletion preserves the file if repinned before row removal',
+      () async {
+        // Adapted: a pin that arrives after the pin check and while the DELETE
+        // is held cannot be refused, but the player's lookup (made after the
+        // pin) queues behind the transaction and finds no row, so it streams
+        // and never points at a deleted file; row and file go together.
+        await manager.start();
+        final e = _episode('g1');
+        await manager.enqueue(_podcast(_feedA, [e]), e, auto: true);
+        await downloader.complete(taskOf(_feedA, e.guid));
+        final attempt = (await row(_feedA, e.guid))!.attemptId;
+        final file = fileOf(_feedA, e);
+        await db
+            .into(db.episodeStates)
+            .insert(
+              EpisodeStatesCompanion.insert(
+                feedUrl: _feedA.toString(),
+                guid: e.guid,
+                played: const Value(true),
+                updatedAt: now,
+                deviceId: 'dev',
+              ),
+            );
+        manager.pin(_feedA, e.guid);
+        await manager.deleteAutomatically(
+          _feedA,
+          e.guid,
+          attemptId: attempt,
+          reason: DeletionReason.afterListening,
+        );
+        gate.beforeDelete = true;
+        manager.unpin(_feedA, e.guid);
+        await gate.entered.future.timeout(const Duration(seconds: 5));
+        manager.pin(_feedA, e.guid);
+        final lookup = manager.localPath(_feedA, e.guid);
+        gate.release.complete();
+        expect(await lookup, isNull);
+        await manager.idle;
+        expect(await row(_feedA, e.guid), isNull);
+        expect(file.existsSync(), isFalse);
+      },
+    );
+
+    test(
+      'startup never adopts a file of an automatic row with no live task',
+      () async {
+        final e = _episode('g1');
+        await manager.enqueue(_podcast(_feedA, [e]), e, auto: true);
+        final task = taskOf(_feedA, e.guid);
+        final file = fileOf(_feedA, e);
+        await file.writeAsBytes(List.filled(1000, 1));
+        downloader.known.remove(task);
+        await manager.start();
+        final failed = (await row(_feedA, e.guid))!;
+        expect(failed.auto, isTrue);
+        expect(failed.status, DownloadStatus.failed);
+        expect(failed.failure, DownloadFailure.interrupted);
+        expect(file.existsSync(), isFalse);
+        expect(downloader.requests, hasLength(1));
+      },
+    );
   });
 }

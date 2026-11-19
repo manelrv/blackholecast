@@ -164,6 +164,49 @@ class Downloads extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get completedAt => dateTime().nullable()();
 
+  /// Whether the auto-downloader requested this download (S11, v5). Only
+  /// automatic downloads count against the keep limit; manual ones are never
+  /// pruned.
+  BoolColumn get auto => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, guid};
+}
+
+/// Per-podcast download settings (S10, v5). Device-local, never synced. Keyed
+/// by the normalized feed URL with no foreign key: like episode states, a row
+/// survives unsubscribing. No row means the defaults (auto-download off, keep
+/// 3).
+@DataClassName('PodcastDownloadSettingsRow')
+class PodcastDownloadSettings extends Table {
+  TextColumn get feedUrl => text()();
+  BoolColumn get autoDownload => boolean().withDefault(const Constant(false))();
+  IntColumn get keepLimit => integer().withDefault(const Constant(3))();
+
+  /// When auto-download was last turned on: only episodes first seen at or
+  /// after it are candidates ("nothing retroactive"). Null until first on.
+  DateTimeColumn get enabledAt => dateTime().nullable()();
+
+  /// Incremented every time auto-download is turned on or off, so a pass that
+  /// started under one setting cannot act under another.
+  IntColumn get generation => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl};
+}
+
+/// What the auto-downloader decided about an episode (S11, v5): a row exists
+/// once the episode was accepted (its download was requested, whatever
+/// happened to it later) or permanently skipped (played, too old, outside the
+/// newest few). An episode with a row is never looked at again, so a deleted
+/// or failed download is not replayed and a GUID that leaves the feed and
+/// returns is not new. Keyed like `episodes`, no foreign key; device-local.
+@DataClassName('AutoDownloadDecisionRow')
+class AutoDownloadDecisions extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+  DateTimeColumn get decidedAt => dateTime()();
+
   @override
   Set<Column> get primaryKey => {feedUrl, guid};
 }

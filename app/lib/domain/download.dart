@@ -67,6 +67,8 @@ class EpisodeDownload {
     required this.createdAt,
     this.completedAt,
     this.wifiOnly = false,
+    this.auto = false,
+    this.attemptId = '',
   });
 
   final Uri feedUrl;
@@ -94,6 +96,15 @@ class EpisodeDownload {
   /// claim), and the flag means nothing once the download is not [isActive].
   final bool wifiOnly;
 
+  /// Whether the auto-downloader requested this download (S11), as opposed
+  /// to the user. Only automatic downloads count against the keep limit.
+  final bool auto;
+
+  /// Identifies the current attempt of this download (a retry starts a new
+  /// one); automatic deletions name the attempt they decided about. Not part
+  /// of equality.
+  final String attemptId;
+
   /// Received share, `0..1`; null while the total is unknown.
   double? get progress {
     final total = totalBytes;
@@ -119,7 +130,8 @@ class EpisodeDownload {
       other.failure == failure &&
       other.createdAt == createdAt &&
       other.completedAt == completedAt &&
-      other.wifiOnly == wifiOnly;
+      other.wifiOnly == wifiOnly &&
+      other.auto == auto;
 
   @override
   int get hashCode => Object.hash(
@@ -132,10 +144,12 @@ class EpisodeDownload {
     createdAt,
     completedAt,
     wifiOnly,
+    auto,
   );
 
   @override
   String toString() =>
       'EpisodeDownload($guid, ${status.name}, $bytes/$totalBytes'
-      '${failure == null ? '' : ', ${failure!.name}'})';
+      '${failure == null ? '' : ', ${failure!.name}'}'
+      '${auto ? ', auto' : ''})';
 }

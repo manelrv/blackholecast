@@ -242,4 +242,37 @@ void main() {
       expect((await repository.watch().first).notifyNewEpisodes, isFalse);
     });
   });
+
+  group('delete after listening', () {
+    test('defaults to on, writing nothing', () async {
+      expect((await repository.watch().first).deleteAfterListening, isTrue);
+      expect(await db.select(db.settings).get(), isEmpty);
+    });
+
+    test('persists under its own key and keeps the other settings', () async {
+      await repository.setAllowMobileData(true);
+      await repository.setDeleteAfterListening(false);
+      final stored = {
+        for (final r in await db.select(db.settings).get()) r.key: r.value,
+      };
+      expect(stored, {
+        'allow_mobile_data': 'true',
+        'delete_after_listening': 'false',
+      });
+      expect(
+        await DriftPlaybackSettingsRepository(db).watch().first,
+        const PlaybackSettings(
+          allowMobileData: true,
+          deleteAfterListening: false,
+        ),
+      );
+      await repository.setDeleteAfterListening(true);
+      expect((await repository.watch().first).deleteAfterListening, isTrue);
+    });
+
+    test('an unparsable stored value reads as the default (on)', () async {
+      await seed('delete_after_listening', 'maybe');
+      expect((await repository.watch().first).deleteAfterListening, isTrue);
+    });
+  });
 }

@@ -41,10 +41,10 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v4 schema', () async {
+  test('a fresh install creates exactly the v5 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 4);
+    await verifier.migrateAndValidate(db, 5);
   });
 
   test('a fresh install has an empty downloads table', () async {
@@ -696,8 +696,11 @@ void main() {
       'error',
       'created_at',
       'completed_at',
+      // The v4 to v5 step appends the auto flag.
+      'auto',
     ]);
-    expect(columns.last, ('completed_at', 'TEXT', 0));
+    expect(columns[8], ('completed_at', 'TEXT', 0));
+    expect(columns.last, ('auto', 'INTEGER', 1));
   });
 
   group('v3 to v4 (feed refresh state)', () {
@@ -850,6 +853,122 @@ void main() {
     });
   });
 
+  group('v4 to v5 (auto-downloads)', () {
+    const feedA = 'https://a.example.com/feed';
+    const tables = [
+      'podcasts',
+      'episodes',
+      'episode_states',
+      'settings',
+      'queue_items',
+      'queue_meta',
+      'downloads',
+    ];
+
+    Future<
+      ({
+        AppDatabase db,
+        Map<String, List<Map<String, Object?>>> before,
+        Map<String, List<String>> columns,
+      })
+    >
+    openV4() async {
+      final schema = await verifier.schemaAt(4);
+      final raw = schema.rawDatabase;
+      raw.execute('''
+      INSERT INTO podcasts (feed_url, title, type, added_at, updated_at,
+        device_id, etag, last_modified, body_hash, last_refreshed_at,
+        refresh_error, revision, uses_credentials)
+      VALUES ('$feedA','Alpha','episodic','2026-01-02T03:04:05.000Z',
+        '2026-02-03T04:05:06.000Z','dev-1','"e"','Mon','abc',
+        '2026-04-01T00:00:00.000Z','network',7,1);
+      INSERT INTO episodes (feed_url, guid, feed_index, title,
+        enclosure_url, type, first_seen_at)
+      VALUES ('$feedA','g1',0,'One','https://cdn.example.com/1.mp3','full',
+        '2026-04-01T00:00:00.000Z');
+      INSERT INTO episode_states VALUES
+        ('$feedA','g1',90000,0,NULL,'2026-02-03T04:05:06.000Z','dev-1');
+      INSERT INTO settings VALUES ('device_id','0123456789abcdef0123456789abcdef');
+      INSERT INTO queue_items VALUES ('$feedA','g1',0,'2026-02-05T00:00:00.000Z');
+      INSERT INTO queue_meta VALUES (1,'2026-02-06T00:00:00.000Z','dev-1');
+      INSERT INTO downloads VALUES
+        ('$feedA','g1','abc.mp3',1234,1234,'downloaded',NULL,
+         '2026-02-01T00:00:00.000Z','2026-02-02T00:00:00.000Z'),
+        ('$feedA','g2','def.mp3',0,NULL,'failed','incomplete',
+         '2026-02-03T00:00:00.000Z',NULL);
+    ''');
+      List<Map<String, Object?>> rawRows(String table) => [
+        for (final r in raw.select('SELECT * FROM $table ORDER BY rowid'))
+          Map<String, Object?>.of(r),
+      ];
+      final columns = {
+        for (final t in tables)
+          t: [
+            for (final r in raw.select('PRAGMA table_info($t)'))
+              r['name']! as String,
+          ],
+      };
+      final before = {for (final t in tables) t: rawRows(t)};
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      return (db: db, before: before, columns: columns);
+    }
+
+    test('keeps every column of every row of every v4 table', () async {
+      final (:db, :before, :columns) = await openV4();
+      expect(await db.select(db.downloads).get(), hasLength(2));
+      for (final t in tables) {
+        expect(before[t], isNotEmpty, reason: '$t has test data');
+        final after = [
+          for (final r
+              in await db
+                  .customSelect(
+                    'SELECT ${columns[t]!.join(', ')} FROM $t ORDER BY rowid',
+                  )
+                  .get())
+            Map<String, Object?>.of(r.data),
+        ];
+        expect(after, before[t], reason: 'every original column of $t');
+      }
+    });
+
+    test(
+      'existing downloads are manual and the new tables are empty',
+      () async {
+        final (:db, before: _, columns: _) = await openV4();
+        final downloads = await db.select(db.downloads).get();
+        expect(downloads, hasLength(2));
+        expect(downloads.map((d) => d.auto), everyElement(isFalse));
+        expect(await db.select(db.podcastDownloadSettings).get(), isEmpty);
+        expect(await db.select(db.autoDownloadDecisions).get(), isEmpty);
+      },
+    );
+
+    test('a migrated database reads and writes the new columns', () async {
+      final (:db, before: _, columns: _) = await openV4();
+      await db
+          .into(db.podcastDownloadSettings)
+          .insert(PodcastDownloadSettingsCompanion.insert(feedUrl: feedA));
+      final defaults = await db.select(db.podcastDownloadSettings).getSingle();
+      expect(defaults.autoDownload, isFalse);
+      expect(defaults.keepLimit, 3);
+      expect(defaults.enabledAt, isNull);
+      expect(defaults.generation, 0);
+      await (db.update(db.downloads)..where((d) => d.guid.equals('g2'))).write(
+        const DownloadsCompanion(auto: Value(true)),
+      );
+      final g2 = await (db.select(
+        db.downloads,
+      )..where((d) => d.guid.equals('g2'))).getSingle();
+      expect(g2.auto, isTrue);
+    });
+
+    test('migrates and validates against the exact v5 schema', () async {
+      final (:db, before: _, columns: _) = await openV4();
+      await verifier.migrateAndValidate(db, 5);
+    });
+  });
+
   group('a pre-release v4 database without uses_credentials', () {
     // Pre-release builds wrote v4 before the column existed; the v3-to-v4
     // step never runs again for them, so opening repairs it.
@@ -870,10 +989,10 @@ void main() {
       return AppDatabase(schema.newConnection());
     }
 
-    test('opens as the exact v4 schema and keeps its rows', () async {
+    test('opens as the exact v5 schema and keeps its rows', () async {
       final db = await openPreRelease();
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 4);
+      await verifier.migrateAndValidate(db, 5);
       final row = (await db.select(db.podcasts).get()).single;
       expect(row.title, 'Private');
       expect(row.revision, 3);

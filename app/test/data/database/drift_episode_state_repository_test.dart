@@ -148,4 +148,54 @@ void main() {
       expect(emissions.last.keys, ['g1']);
     },
   );
+
+  group('playedEvents', () {
+    test(
+      'emits the episode (normalized feed URL) after markPlayed stored it',
+      () async {
+        final events = <EpisodeRef>[];
+        final sub = repository.playedEvents.listen(events.add);
+        await repository.markPlayed(
+          Uri.parse('https://A.example.com/feed'),
+          'g1',
+        );
+        await pumpEventQueue();
+        expect(events, [EpisodeRef(feed, 'g1')]);
+        // Stored before the event: a listener that reads sees played.
+        expect((await repository.get(feed, 'g1')).played, isTrue);
+        await sub.cancel();
+      },
+    );
+
+    test('emits only on a real change to played: marking again emits '
+        'nothing and leaves the stored state as it was', () async {
+      final events = <EpisodeRef>[];
+      final sub = repository.playedEvents.listen(events.add);
+      await repository.markPlayed(feed, 'g1');
+      await repository.markPlayed(feed, 'g1');
+      await repository.markPlayed(feed, 'g2');
+      await pumpEventQueue();
+      expect(events, [EpisodeRef(feed, 'g1'), EpisodeRef(feed, 'g2')]);
+      await sub.cancel();
+    });
+
+    test('emits for an episode that had progress but was not played', () async {
+      await repository.savePosition(feed, 'g1', const Duration(seconds: 9));
+      final events = <EpisodeRef>[];
+      final sub = repository.playedEvents.listen(events.add);
+      await repository.markPlayed(feed, 'g1');
+      await pumpEventQueue();
+      expect(events, [EpisodeRef(feed, 'g1')]);
+      await sub.cancel();
+    });
+
+    test('savePosition does not emit', () async {
+      final events = <EpisodeRef>[];
+      final sub = repository.playedEvents.listen(events.add);
+      await repository.savePosition(feed, 'g1', const Duration(seconds: 5));
+      await pumpEventQueue();
+      expect(events, isEmpty);
+      await sub.cancel();
+    });
+  });
 }

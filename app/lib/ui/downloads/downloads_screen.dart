@@ -239,7 +239,9 @@ class _DownloadTile extends ConsumerWidget {
                         : null,
                   ),
                   if (overMobile) Text(l10n.episodeDownloadUsingMobileData),
-                  if (wait == DownloadWait.wifi)
+                  // Automatic downloads are Wi-Fi only by design: no warning
+                  // about the mobile data switch.
+                  if (wait == DownloadWait.wifi && !download.auto)
                     MobileDataOffNotice(
                       onOpenSettings: () => openSettingsAtDownloads(context),
                     ),

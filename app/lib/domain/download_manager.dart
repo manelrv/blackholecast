@@ -1,6 +1,31 @@
 import 'download.dart';
 import 'podcast.dart';
 
+/// Why an automatic service wants a download deleted. Each is a rule the
+/// manager evaluates itself, against the data it reads when it decides.
+enum DeletionReason {
+  /// The download is automatic and is among the automatic downloads of its
+  /// podcast beyond the CURRENT keep limit (oldest published first).
+  keepLimit,
+
+  /// "Delete downloads after listening" is on now and the episode is played.
+  afterListening,
+}
+
+/// What an automatic enqueue needs to still hold when the manager writes it.
+class AutoEnqueueGuard {
+  const AutoEnqueueGuard({
+    required this.generation,
+    required this.isForeground,
+  });
+
+  /// The generation of the podcast's auto-download setting the caller saw.
+  final int generation;
+
+  /// Read synchronously inside the transaction that accepts the request.
+  final bool Function() isForeground;
+}
+
 /// Finds the local file of a downloaded episode (S6).
 abstract interface class LocalEpisodeFiles {
   /// Absolute path of the downloaded file of the episode, or null when it is
@@ -8,6 +33,15 @@ abstract interface class LocalEpisodeFiles {
   /// episode becomes "not downloaded" (its record is removed) and this
   /// returns null.
   Future<String?> localPath(Uri feedUrl, String guid);
+
+  /// The player holds this episode (call it before [localPath]): its download
+  /// is not deleted automatically while pinned (see
+  /// [DownloadManager.deleteAutomatically]). Deleting by the user is not
+  /// affected.
+  void pin(Uri feedUrl, String guid);
+
+  /// Releases the episode; automatic deletions that waited for it run again.
+  void unpin(Uri feedUrl, String guid);
 }
 
 /// Manual episode downloads: request, watch, cancel, retry and delete.
@@ -44,7 +78,41 @@ abstract interface class DownloadManager implements LocalEpisodeFiles {
   /// (S5); the policy is fixed for this attempt. The episode's stored row is
   /// written with the request when it is missing (a refresh may have dropped
   /// it since the caller's snapshot), so a downloaded episode always plays.
-  Future<void> enqueue(Podcast podcast, Episode episode);
+  ///
+  /// With [auto] (the auto-downloader, S11) the request is automatic and
+  /// always Wi-Fi only, and it is decided here, in one database transaction
+  /// in the manager's queue: it does nothing when ANY download row exists for
+  /// the episode (even a failed one) or the podcast is not subscribed. With
+  /// a [guard] it also needs auto-download to be on in the same generation,
+  /// the episode unplayed and not decided yet, and the app in the foreground
+  /// (read synchronously at the end of those reads); then the download row
+  /// and the episode's decision row are written together, so an accepted
+  /// request is decided whatever happens to it later. The engine request
+  /// follows the commit.
+  Future<void> enqueue(
+    Podcast podcast,
+    Episode episode, {
+    bool auto = false,
+    AutoEnqueueGuard? guard,
+  });
+
+  /// Deletes the download of an episode for the declared [reason]; the manager
+  /// decides in ONE transaction that reads the current row, settings and
+  /// episode data: the row must still be the attempt [attemptId] and the
+  /// reason must hold on what it reads then (see [DeletionReason]). As the
+  /// last synchronous step before the DELETE it checks the player's pin: a
+  /// pinned episode is not deleted and the reason stays pending; when the
+  /// episode is unpinned every pending reason is evaluated again the same
+  /// way. The file is unlinked after the commit. A player that pins and then
+  /// asks for the local path queues behind this transaction and so finds
+  /// either the row (aborted) or no row (it streams), never a deleted file.
+  /// Nothing here throws for a missing row.
+  Future<void> deleteAutomatically(
+    Uri feedUrl,
+    String guid, {
+    required String attemptId,
+    required DeletionReason reason,
+  });
 
   /// Stops a pending transfer and forgets it (back to "not downloaded"),
   /// deleting what was received. A finished or failed download is not
@@ -52,8 +120,10 @@ abstract interface class DownloadManager implements LocalEpisodeFiles {
   Future<void> cancel(Uri feedUrl, String guid);
 
   /// Starts a failed download again as a fresh attempt, from the stored
-  /// episode, with the current "Download using mobile data" setting. It stays
-  /// failed when the episode is not stored. Other states: nothing.
+  /// episode, with the current "Download using mobile data" setting (also for
+  /// an automatic download: the user asked for it) and keeping its automatic
+  /// flag. It stays failed when the episode is not stored. Other states:
+  /// nothing.
   Future<void> retry(Uri feedUrl, String guid);
 
   /// Gives a queued or paused download that was requested Wi-Fi only a fresh

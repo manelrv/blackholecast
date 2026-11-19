@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -9,6 +10,13 @@ import 'package:blackholecast/domain/podcast.dart';
 /// [play] moves to a playing state for the episode; [pause], [resume] and
 /// [seek] update the state accordingly. Use [emit] to force any state.
 class FakeEpisodePlayer implements EpisodePlayer {
+  /// With [files] the player pins the episode it plays there, like the real
+  /// one (the downloads never delete a pinned episode automatically).
+  FakeEpisodePlayer({this.files});
+
+  final LocalEpisodeFiles? files;
+  (Uri, String)? _held;
+
   PlaybackState _state = PlaybackState.idle;
   final _changes = StreamController<PlaybackState>.broadcast();
 
@@ -38,6 +46,13 @@ class FakeEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> play(Podcast podcast, Episode episode) async {
     playCalls.add((podcast, episode));
+    final key = (podcast.feedUrl, episode.guid);
+    final old = _held;
+    if (old != key) {
+      _held = key;
+      files?.pin(key.$1, key.$2);
+      if (old != null) files?.unpin(old.$1, old.$2);
+    }
     emit(
       PlaybackState(
         podcast: podcast,
@@ -78,6 +93,9 @@ class FakeEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> dispose() async {
     disposed = true;
+    final held = _held;
+    _held = null;
+    if (held != null) files?.unpin(held.$1, held.$2);
     await _changes.close();
   }
 }

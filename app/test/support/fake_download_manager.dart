@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/download_manager.dart';
+import 'package:blackholecast/domain/download_pins.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
@@ -31,7 +32,10 @@ class FakeDownloadManager implements DownloadManager {
         allowed = s.allowMobileData;
         if (!turnedOn) return;
         for (final d in [..._items.values]) {
-          if (d.wifiOnly) unawaited(downloadOverMobile(d.feedUrl, d.guid));
+          // Automatic downloads stay Wi-Fi only (S11).
+          if (d.wifiOnly && !d.auto) {
+            unawaited(downloadOverMobile(d.feedUrl, d.guid));
+          }
         }
       });
     }
@@ -42,6 +46,15 @@ class FakeDownloadManager implements DownloadManager {
   final _items = <(Uri, String), EpisodeDownload>{};
   final _changes = StreamController<void>.broadcast();
   final enqueueCalls = <(Podcast, Episode)>[];
+
+  /// The subset of [enqueueCalls] made with `auto: true`, as (feed, guid).
+  final autoEnqueueCalls = <(Uri, String)>[];
+
+  /// Waited for by [enqueue] after recording the call.
+  Future<void>? enqueueGate;
+
+  /// Decides whether [enqueue] fails: the error to throw, or null to succeed.
+  Object? Function(Episode episode)? enqueueFailure;
   final cancelCalls = <(Uri, String)>[];
   final retryCalls = <(Uri, String)>[];
   final downloadOverMobileCalls = <(Uri, String)>[];
@@ -50,6 +63,11 @@ class FakeDownloadManager implements DownloadManager {
   var deleteAllCalls = 0;
   var startCalls = 0;
   var now = DateTime.utc(2026, 5, 1);
+  final _pins = DownloadPins();
+  var _attempts = 0;
+
+  /// The automatic deletions that were handed to [deleteAutomatically].
+  final autoDeleteCalls = <(Uri, String)>[];
 
   /// The network policy [enqueue] and [retry] give new attempts (Wi-Fi only is
   /// the app's default).
@@ -114,10 +132,25 @@ class FakeDownloadManager implements DownloadManager {
   Future<String?> localPath(Uri feedUrl, String guid) async => null;
 
   @override
-  Future<void> enqueue(Podcast podcast, Episode episode) async {
+  Future<void> enqueue(
+    Podcast podcast,
+    Episode episode, {
+    bool auto = false,
+    AutoEnqueueGuard? guard,
+  }) async {
     enqueueCalls.add((podcast, episode));
+    if (auto) {
+      autoEnqueueCalls.add((normalizeFeedUrl(podcast.feedUrl), episode.guid));
+    }
+    await enqueueGate;
+    final failure = enqueueFailure?.call(episode);
+    if (failure != null) throw failure;
     final key = (normalizeFeedUrl(podcast.feedUrl), episode.guid);
+    // The fake has no settings or episode data: only the parts of the real
+    // decision it can make (an existing row, the foreground flag).
+    if (auto && guard != null && !guard.isForeground()) return;
     final old = _items[key];
+    if (auto && old != null) return;
     if (old != null && old.status != DownloadStatus.failed) return;
     seed(
       EpisodeDownload(
@@ -125,9 +158,57 @@ class FakeDownloadManager implements DownloadManager {
         guid: episode.guid,
         status: DownloadStatus.queued,
         createdAt: now,
-        wifiOnly: requestWifiOnly,
+        // Automatic downloads are always Wi-Fi only.
+        wifiOnly: auto || requestWifiOnly,
+        auto: auto,
+        attemptId: 'attempt-${++_attempts}',
       ),
     );
+  }
+
+  @override
+  void pin(Uri feedUrl, String guid) => _pins.pin(feedUrl, guid);
+
+  @override
+  void unpin(Uri feedUrl, String guid) {
+    final waiting = _pins.unpin(feedUrl, guid);
+    if (waiting.isNotEmpty) _autoDelete(feedUrl, guid, waiting);
+  }
+
+  /// Decides whether a [DeletionReason] holds. The fake has no settings or
+  /// episode data, so by default every reason holds; tests that need the
+  /// real evaluation use the real manager.
+  bool Function(Uri feedUrl, String guid, DeletionReason reason)? reasonHolds;
+
+  @override
+  Future<void> deleteAutomatically(
+    Uri feedUrl,
+    String guid, {
+    required String attemptId,
+    required DeletionReason reason,
+  }) async {
+    autoDeleteCalls.add((feedUrl, guid));
+    _autoDelete(feedUrl, guid, {(attemptId, reason)});
+  }
+
+  void _autoDelete(Uri feedUrl, String guid, Set<(String, DeletionReason)> rs) {
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    final d = _items[key];
+    if (d == null) return;
+    final live = {
+      for (final (id, reason) in rs)
+        if (id == d.attemptId &&
+            (reason != DeletionReason.keepLimit || d.auto) &&
+            (reasonHolds?.call(feedUrl, guid, reason) ?? true))
+          (id, reason),
+    };
+    if (live.isEmpty) return;
+    if (_pins.isPinned(feedUrl, guid)) {
+      _pins.defer(feedUrl, guid, live);
+      return;
+    }
+    _items.remove(key);
+    _changes.add(null);
   }
 
   @override
@@ -154,6 +235,8 @@ class FakeDownloadManager implements DownloadManager {
         totalBytes: old.totalBytes,
         createdAt: old.createdAt,
         wifiOnly: requestWifiOnly,
+        auto: old.auto,
+        attemptId: 'attempt-${++_attempts}',
       ),
     );
   }
@@ -175,6 +258,7 @@ class FakeDownloadManager implements DownloadManager {
         totalBytes: old.totalBytes,
         createdAt: old.createdAt,
         wifiOnly: false,
+        auto: old.auto,
       ),
     );
   }

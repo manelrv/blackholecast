@@ -1,4 +1,5 @@
 import 'package:blackholecast/app/app.dart';
+import 'package:blackholecast/domain/auto_downloader.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
@@ -6,6 +7,7 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_download_settings.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,12 +15,14 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_auto_downloader.dart';
 import 'fake_download_manager.dart';
 import 'fake_episode_player.dart';
 import 'fake_episode_state_repository.dart';
 import 'fake_playback_settings_repository.dart';
 import 'fake_network_status.dart';
 import 'fake_new_episode_notifier.dart';
+import 'fake_podcast_download_settings_repository.dart';
 import 'fake_podcast_repository.dart';
 import 'fake_queue_repository.dart';
 
@@ -34,6 +38,8 @@ Future<void> pumpApp(
   DownloadManager? downloads,
   NetworkStatus? network,
   NewEpisodeNotifier? notifier,
+  AutoDownloader? autoDownloader,
+  PodcastDownloadSettingsRepository? downloadSettings,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -56,6 +62,12 @@ Future<void> pumpApp(
         networkStatusProvider.overrideWithValue(network ?? FakeNetworkStatus()),
         newEpisodeNotifierProvider.overrideWithValue(
           notifier ?? FakeNewEpisodeNotifier(),
+        ),
+        autoDownloaderProvider.overrideWithValue(
+          autoDownloader ?? FakeAutoDownloader(),
+        ),
+        podcastDownloadSettingsRepositoryProvider.overrideWithValue(
+          downloadSettings ?? FakePodcastDownloadSettingsRepository(),
         ),
         ...overrides,
         if (onEpisodeTap != null)

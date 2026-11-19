@@ -12,7 +12,7 @@ Layers follow `docs/architecture.md`. Dependencies point inwards:
 | `data/feed/` | Feed engine: fetch and parse RSS / Podcasting 2.0, background refresh |
 | `data/opml/` | OPML import and export: parser, exporter, file picker and share sheet wrappers |
 | `data/player/` | `just_audio` episode player, `audio_service` handler (lock screen, notification, headset), audio-session policy, listening-progress tracker; later chapters |
-| `data/downloads/` | Episode downloads (S11): drift-backed `DownloadManager`, the `background_downloader` wrapper, file naming; auto-delete after listening and storage limits later (S12) |
+| `data/downloads/` | Episode downloads (S11): drift-backed `DownloadManager`, the `background_downloader` wrapper, file naming; `DriftAutoDownloader` (auto-downloads and the keep limit, S10-S12); storage limits later |
 | `data/database/` | drift database (tables, generated `*.g.dart` and the migration `*.steps.dart` committed), podcast, episode-state, playback-settings and queue repositories; the source of truth on the device |
 | `data/background/` | Background refresh (S8, S9): `workmanager` scheduler and isolate entry point, `flutter_local_notifications` notifier |
 | `data/sync/` | Sync client: push local changes, pull remote changes |
