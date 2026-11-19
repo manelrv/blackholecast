@@ -79,6 +79,20 @@ void main() {
     expect(r.status, DownloaderStatus.running);
     expect(r.progress, 0.4);
     expect(r.expectedBytes, 500);
+    expect(r.requiresWifi, isFalse);
+    final wifi = downloaderRecordFor(
+      TaskRecord(
+        DownloadTask(
+          taskId: 't2',
+          url: 'https://x.example.com/b.mp3',
+          requiresWiFi: true,
+        ),
+        TaskStatus.enqueued,
+        0,
+        -1,
+      ),
+    );
+    expect(wifi.requiresWifi, isTrue);
     final failed = downloaderRecordFor(
       TaskRecord(
         task,

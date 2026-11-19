@@ -476,6 +476,7 @@ void downloadProviderTests() {
         httpClientProvider.overrideWithValue(client),
         databaseProvider.overrideWithValue(db),
         downloaderProvider.overrideWithValue(downloader),
+        episodePlayerProvider.overrideWithValue(FakeEpisodePlayer()),
       ],
     );
   });

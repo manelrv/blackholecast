@@ -22,6 +22,9 @@ class FakeDownloader implements Downloader {
 
   /// Runs inside [start], like backlog the engine delivers on start.
   Future<void> Function()? onStart;
+
+  /// Runs inside [cancel], before the task is dropped.
+  Future<void> Function(String taskId)? onCancel;
   var disposed = false;
 
   /// What [enqueue] answers.
@@ -46,6 +49,7 @@ class FakeDownloader implements Downloader {
     known[request.taskId] = DownloaderUpdate(
       request.taskId,
       DownloaderStatus.enqueued,
+      requiresWifi: request.requiresWifi,
     );
     return true;
   }
@@ -53,6 +57,7 @@ class FakeDownloader implements Downloader {
   @override
   Future<void> cancel(String taskId) async {
     canceled.add(taskId);
+    await onCancel?.call(taskId);
     known.remove(taskId);
   }
 

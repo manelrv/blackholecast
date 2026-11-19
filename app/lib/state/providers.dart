@@ -80,13 +80,18 @@ final podcastRepositoryProvider = Provider<PodcastRepository>(
 
 /// Listening state. Marking an episode played also deletes its download when
 /// "Delete downloads after listening" is on (S7).
-final episodeStateRepositoryProvider = Provider<EpisodeStateRepository>(
-  (ref) => AutoDeleteEpisodeStateRepository(
-    DriftEpisodeStateRepository(ref.watch(databaseProvider)),
-    ref.watch(downloadManagerProvider),
-    ref.watch(playbackSettingsRepositoryProvider),
-  ),
-);
+final Provider<EpisodeStateRepository> episodeStateRepositoryProvider =
+    Provider<EpisodeStateRepository>((ref) {
+      final repository = AutoDeleteEpisodeStateRepository(
+        DriftEpisodeStateRepository(ref.watch(databaseProvider)),
+        ref.watch(downloadManagerProvider),
+        ref.watch(playbackSettingsRepositoryProvider),
+        // Looked up when needed: the player itself reads this repository.
+        player: () => ref.read(episodePlayerProvider),
+      );
+      ref.onDispose(repository.dispose);
+      return repository;
+    });
 
 /// The transfer engine under the downloads (`background_downloader`). Tests
 /// override it with a fake so no platform channel is touched; it is only used
@@ -152,7 +157,9 @@ final subscriptionsProvider = StreamProvider<List<Podcast>>(
 );
 
 /// Foreground audio player, disposed with the container.
-final episodePlayerProvider = Provider<EpisodePlayer>((ref) {
+final Provider<EpisodePlayer> episodePlayerProvider = Provider<EpisodePlayer>((
+  ref,
+) {
   final player = JustAudioEpisodePlayer(
     states: ref.watch(episodeStateRepositoryProvider),
     localFiles: ref.watch(downloadManagerProvider),

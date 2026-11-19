@@ -119,12 +119,16 @@ Future<List<Override>> bootstrapAudio({
     settings,
     userAgent: userAgent,
   );
+  // The player needs the repository and the repository needs the player (to
+  // keep the file of the episode that plays): the player is set right below.
+  late final EpisodePlayer player;
   final states = AutoDeleteEpisodeStateRepository(
     DriftEpisodeStateRepository(db),
     downloads,
     settings,
+    player: () => player,
   );
-  final player = (createPlayer ?? _createPlayer)(states, downloads);
+  player = (createPlayer ?? _createPlayer)(states, downloads);
   final tracker = ListeningProgressTracker(player, states);
   final queue = DriftQueueRepository(db);
   final sleepTimer = SleepTimer(player, flush: tracker.flush);

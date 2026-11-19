@@ -8,6 +8,7 @@ import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/data/player/listening_progress_tracker.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/download_manager.dart';
+import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,6 +186,198 @@ void main() {
       expect(states.markPlayedCalls, [(_feed, 'g1')]);
       expect(await manager.get(_feed, 'g1'), isNull);
       expect(dir.listSync(), isEmpty);
+    });
+  });
+
+  group('the episode that is loaded in the player (S7)', () {
+    late FakeEpisodeStateRepository states;
+    late FakeEpisodePlayer player;
+    late AutoDeleteEpisodeStateRepository repository;
+    final podcast = _podcast(_feed, [_ep('g1'), _ep('g2')]);
+
+    Future<void> settleAll() async {
+      await pumpEventQueue();
+      await manager.idle;
+      await pumpEventQueue();
+      await manager.idle;
+    }
+
+    File fileOf(String guid) {
+      final name = downloader.requests
+          .lastWhere((r) => r.url.path.endsWith('$guid.mp3'))
+          .fileName;
+      return File('${dir.path}/$name');
+    }
+
+    setUp(() {
+      states = FakeEpisodeStateRepository();
+      player = FakeEpisodePlayer();
+      repository = AutoDeleteEpisodeStateRepository(
+        states,
+        manager,
+        settings,
+        player: () => player,
+      );
+      addTearDown(repository.dispose);
+    });
+
+    test(
+      'a delayed completion write while it is replayed keeps its file',
+      () async {
+        await download(_feed, _ep('g1'));
+        final file = fileOf('g1');
+        // Completed; the write is slow; meanwhile the user replays it.
+        await player.play(podcast, podcast.episodes[0]);
+        await repository.markPlayed(_feed, 'g1');
+        await settleAll();
+
+        expect(file.existsSync(), isTrue, reason: 'it is being played');
+        expect(
+          (await manager.get(_feed, 'g1'))!.status,
+          DownloadStatus.downloaded,
+        );
+      },
+    );
+
+    test('a loading episode is protected too', () async {
+      await download(_feed, _ep('g1'));
+      final file = fileOf('g1');
+      player.emit(
+        PlaybackState(
+          podcast: podcast,
+          episode: podcast.episodes[0],
+          playing: true,
+          loading: true,
+          loadId: 2,
+        ),
+      );
+      await repository.markPlayed(_feed, 'g1');
+      await settleAll();
+      expect(file.existsSync(), isTrue);
+    });
+
+    test('the deferred deletion happens when another episode starts', () async {
+      await download(_feed, _ep('g1'));
+      await download(_feed, _ep('g2'));
+      final file = fileOf('g1');
+      await player.play(podcast, podcast.episodes[0]);
+      await repository.markPlayed(_feed, 'g1');
+      await settleAll();
+      expect(file.existsSync(), isTrue);
+
+      await player.play(podcast, podcast.episodes[1]);
+      await settleAll();
+      expect(file.existsSync(), isFalse);
+      expect(await manager.get(_feed, 'g1'), isNull);
+      expect(
+        (await manager.get(_feed, 'g2'))!.status,
+        DownloadStatus.downloaded,
+        reason: 'the episode that plays now is not touched',
+      );
+    });
+
+    test(
+      'it also happens when the player has nothing loaded any more',
+      () async {
+        await download(_feed, _ep('g1'));
+        final file = fileOf('g1');
+        await player.play(podcast, podcast.episodes[0]);
+        await repository.markPlayed(_feed, 'g1');
+        player.emit(PlaybackState.idle);
+        await settleAll();
+        expect(file.existsSync(), isFalse);
+      },
+    );
+
+    test('and when it finished and nothing replays it', () async {
+      await download(_feed, _ep('g1'));
+      final file = fileOf('g1');
+      await player.play(podcast, podcast.episodes[0]);
+      await repository.markPlayed(_feed, 'g1');
+      await settleAll();
+      expect(file.existsSync(), isTrue);
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await settleAll();
+      expect(file.existsSync(), isFalse);
+    });
+
+    test(
+      'a finished episode that is still loaded is deleted at once',
+      () async {
+        await download(_feed, _ep('g1'));
+        final file = fileOf('g1');
+        await player.play(podcast, podcast.episodes[0]);
+        player.emit(player.state.copyWith(playing: false, completed: true));
+        await repository.markPlayed(_feed, 'g1');
+        await settleAll();
+        expect(file.existsSync(), isFalse);
+      },
+    );
+
+    test(
+      'a deferred deletion is dropped when it is no longer wanted',
+      () async {
+        await download(_feed, _ep('g1'));
+        final file = fileOf('g1');
+        await player.play(podcast, podcast.episodes[0]);
+        await repository.markPlayed(_feed, 'g1');
+        await settings.setDeleteAfterPlayed(false);
+        await pumpEventQueue();
+        await player.play(podcast, podcast.episodes[1]);
+        await settleAll();
+        expect(file.existsSync(), isTrue);
+      },
+    );
+
+    test(
+      'the same GUID in another podcast does not protect the file',
+      () async {
+        await download(_feed, _ep('g1'));
+        final file = fileOf('g1');
+        await player.play(_podcast(_other, [_ep('g1')]), _ep('g1'));
+        await repository.markPlayed(_feed, 'g1');
+        await settleAll();
+        expect(file.existsSync(), isFalse);
+      },
+    );
+
+    test('another episode playing does not delay the deletion', () async {
+      await download(_feed, _ep('g1'));
+      final file = fileOf('g1');
+      await player.play(podcast, podcast.episodes[1]);
+      await repository.markPlayed(_feed, 'g1');
+      await settleAll();
+      expect(file.existsSync(), isFalse);
+    });
+
+    test('marking twice defers once and still deletes once', () async {
+      await download(_feed, _ep('g1'));
+      final file = fileOf('g1');
+      await player.play(podcast, podcast.episodes[0]);
+      await repository.markPlayed(_feed, 'g1');
+      await repository.markPlayed(_feed, 'g1');
+      await player.play(podcast, podcast.episodes[1]);
+      await settleAll();
+      expect(file.existsSync(), isFalse);
+      expect(downloader.canceled, isEmpty);
+    });
+
+    test('after dispose nothing is deleted any more', () async {
+      await download(_feed, _ep('g1'));
+      final file = fileOf('g1');
+      await player.play(podcast, podcast.episodes[0]);
+      await repository.markPlayed(_feed, 'g1');
+      await repository.dispose();
+      await player.play(podcast, podcast.episodes[1]);
+      await settleAll();
+      expect(file.existsSync(), isTrue);
+    });
+
+    test('without a player it deletes at once, as before', () async {
+      final plain = AutoDeleteEpisodeStateRepository(states, manager, settings);
+      await download(_feed, _ep('g1'));
+      await plain.markPlayed(_feed, 'g1');
+      expect(await manager.get(_feed, 'g1'), isNull);
     });
   });
 

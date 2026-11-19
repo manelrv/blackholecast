@@ -7,7 +7,7 @@ import 'package:blackholecast/data/database/drift_episode_state_repository.dart'
 import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show OrderingTerm, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -134,6 +134,143 @@ void main() {
       await repository.subscribe(Uri.parse('https://a.example.com/$n'));
     }
     expect(await titles(), ['banana', 'ábaco', 'Ângle']);
+  });
+
+  group('episodes with a download survive a refresh (S11)', () {
+    final feed = Uri.parse('https://a.example.com/feed');
+
+    Future<void> addDownload(String guid, {String state = 'downloaded'}) => db
+        .into(db.downloads)
+        .insert(
+          DownloadsCompanion.insert(
+            feedUrl: feed.toString(),
+            guid: guid,
+            localPath: '0123456789abcdef0123456789abcdef-00000000.mp3',
+            state: state,
+            createdAt: now,
+          ),
+        );
+
+    Future<List<String>> guids() async => [
+      for (final e
+          in (await repository.watchSubscriptions().first).single.episodes)
+        e.guid,
+    ];
+
+    test(
+      'an episode that left the feed stays while it has a download',
+      () async {
+        responses[feed.toString()] = xml('Alpha', episodes: '3');
+        await repository.subscribe(feed);
+        await addDownload('g2');
+
+        responses[feed.toString()] = xml('Alpha', episodes: '1');
+        await repository.subscribe(feed);
+        expect(await guids(), ['g0', 'g2'], reason: 'g1 had no download');
+      },
+    );
+
+    test(
+      'the kept episode is whole and stays after the current ones',
+      () async {
+        responses[feed.toString()] = xml('Alpha', episodes: '3');
+        await repository.subscribe(feed);
+        await addDownload('g2');
+        responses[feed.toString()] = xml('Alpha', episodes: '2');
+        await repository.subscribe(feed);
+
+        final kept = (await repository.watchSubscriptions().first)
+            .single
+            .episodes
+            .firstWhere((e) => e.guid == 'g2');
+        expect(kept.title, 'Ep 2');
+        expect(kept.enclosure.url.toString(), 'https://cdn.example.com/2.mp3');
+        final rows = await (db.select(
+          db.episodes,
+        )..orderBy([(t) => OrderingTerm.asc(t.feedIndex)])).get();
+        expect(rows.map((r) => r.guid), ['g0', 'g1', 'g2']);
+        expect(rows.map((r) => r.feedIndex), [0, 1, 2]);
+      },
+    );
+
+    test('an episode that is still in the feed takes the new data', () async {
+      responses[feed.toString()] = xml('Alpha', episodes: '2');
+      await repository.subscribe(feed);
+      await addDownload('g1');
+      responses[feed.toString()] = http.Response(
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>A</title>'
+        '<item><title>Renamed</title><guid>g1</guid>'
+        '<enclosure url="https://cdn.example.com/new.mp3" type="audio/mpeg"/>'
+        '</item></channel></rss>',
+        200,
+        headers: {'content-type': 'application/rss+xml'},
+      );
+      await repository.subscribe(feed);
+
+      final episodes =
+          (await repository.watchSubscriptions().first).single.episodes;
+      expect(episodes.map((e) => e.guid), ['g1']);
+      expect(episodes.single.title, 'Renamed');
+    });
+
+    test('any download state keeps the episode (a retry needs it)', () async {
+      responses[feed.toString()] = xml('Alpha', episodes: '2');
+      await repository.subscribe(feed);
+      await addDownload('g1', state: 'failed');
+      responses[feed.toString()] = xml('Alpha', episodes: '1');
+      await repository.subscribe(feed);
+      expect(await guids(), ['g0', 'g1']);
+    });
+
+    test(
+      'once the download is gone the next refresh drops the episode',
+      () async {
+        responses[feed.toString()] = xml('Alpha', episodes: '2');
+        await repository.subscribe(feed);
+        await addDownload('g1');
+        responses[feed.toString()] = xml('Alpha', episodes: '1');
+        await repository.subscribe(feed);
+        expect(await guids(), ['g0', 'g1']);
+
+        await db.delete(db.downloads).go();
+        await repository.subscribe(feed);
+        expect(await guids(), ['g0']);
+      },
+    );
+
+    test('downloads of another podcast keep nothing here', () async {
+      responses[feed.toString()] = xml('Alpha', episodes: '2');
+      await repository.subscribe(feed);
+      await db
+          .into(db.downloads)
+          .insert(
+            DownloadsCompanion.insert(
+              feedUrl: 'https://b.example.com/feed',
+              guid: 'g1',
+              localPath: '0123456789abcdef0123456789abcdef-00000000.mp3',
+              state: 'downloaded',
+              createdAt: now,
+            ),
+          );
+      responses[feed.toString()] = xml('Alpha', episodes: '1');
+      await repository.subscribe(feed);
+      expect(await guids(), ['g0']);
+    });
+
+    test(
+      'the kept episode does not duplicate over repeated refreshes',
+      () async {
+        responses[feed.toString()] = xml('Alpha', episodes: '2');
+        await repository.subscribe(feed);
+        await addDownload('g1');
+        responses[feed.toString()] = xml('Alpha', episodes: '1');
+        await repository.subscribe(feed);
+        await repository.subscribe(feed);
+        await repository.subscribe(feed);
+        expect(await guids(), ['g0', 'g1']);
+        expect(await db.select(db.episodes).get(), hasLength(2));
+      },
+    );
   });
 
   test('a write failure inside subscribe rolls back everything', () async {

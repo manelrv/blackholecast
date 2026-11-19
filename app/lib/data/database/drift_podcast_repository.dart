@@ -98,6 +98,24 @@ class DriftPodcastRepository implements PodcastRepository {
               deviceId: deviceId,
             ),
           );
+      // S11: an episode that has a download (in any state) stays stored even
+      // when the feed dropped it, so the offline copy still plays and a failed
+      // download can be retried. It goes after the feed's own episodes.
+      final inFeed = {for (final e in podcast.episodes) e.guid};
+      final downloaded = {
+        for (final d in await (_db.select(
+          _db.downloads,
+        )..where((d) => d.feedUrl.equals(key))).get())
+          d.guid,
+      };
+      final kept = [
+        for (final e
+            in await (_db.select(_db.episodes)
+                  ..where((e) => e.feedUrl.equals(key))
+                  ..orderBy([(e) => OrderingTerm.asc(e.feedIndex)]))
+                .get())
+          if (downloaded.contains(e.guid) && !inFeed.contains(e.guid)) e,
+      ];
       await (_db.delete(
         _db.episodes,
       )..where((e) => e.feedUrl.equals(key))).go();
@@ -105,6 +123,10 @@ class DriftPodcastRepository implements PodcastRepository {
         batch.insertAll(_db.episodes, [
           for (var i = 0; i < podcast.episodes.length; i++)
             _episodeToCompanion(key, i, podcast.episodes[i]),
+          for (var i = 0; i < kept.length; i++)
+            kept[i]
+                .toCompanion(true)
+                .copyWith(feedIndex: Value(podcast.episodes.length + i)),
         ], mode: InsertMode.insertOrReplace);
       });
     });

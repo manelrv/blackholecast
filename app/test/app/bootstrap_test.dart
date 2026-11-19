@@ -193,6 +193,42 @@ void main() {
     );
   });
 
+  group('downloads and the player in use', () {
+    test(
+      'the file of the episode that plays is kept until it changes',
+      () async {
+        final container = ProviderContainer(
+          overrides: await boot(initService: (builder) async => builder()),
+        );
+        addTearDown(container.dispose);
+        await pumpEventQueue();
+        final manager =
+            container.read(downloadManagerProvider) as DriftDownloadManager;
+        final p = Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P');
+        Episode ep(String g) => Episode(
+          guid: g,
+          title: g,
+          enclosure: Enclosure(url: Uri.parse('https://x.test/$g.mp3')),
+        );
+        await manager.enqueue(p, ep('g'));
+        await downloader.complete(downloader.requests.single.taskId);
+        await manager.idle;
+
+        await player.play(p, ep('g'));
+        await container
+            .read(episodeStateRepositoryProvider)
+            .markPlayed(p.feedUrl, 'g');
+        await manager.idle;
+        expect(await manager.get(p.feedUrl, 'g'), isNotNull);
+
+        await player.play(p, ep('other'));
+        await pumpEventQueue();
+        await manager.idle;
+        expect(await manager.get(p.feedUrl, 'g'), isNull);
+      },
+    );
+  });
+
   group('queue', () {
     final alpha = contractAlpha;
     final bravo = contractBravo;

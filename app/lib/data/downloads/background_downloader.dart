@@ -137,6 +137,7 @@ DownloaderUpdate downloaderRecordFor(bgd.TaskRecord record) {
     progress: record.progress >= 0 ? record.progress : null,
     expectedBytes: record.expectedFileSize > 0 ? record.expectedFileSize : null,
     failure: base.failure,
+    requiresWifi: record.task.requiresWiFi,
   );
 }
 

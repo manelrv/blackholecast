@@ -579,4 +579,87 @@ void main() {
     expect(row.completedAt, isNull);
     expect(row.createdAt, DateTime.utc(2026, 5, 1));
   });
+
+  test(
+    'v2 to v3 leaves every row of every v2 table identical, column for column',
+    () async {
+      const tables = [
+        'podcasts',
+        'episodes',
+        'episode_states',
+        'settings',
+        'queue_items',
+        'queue_meta',
+      ];
+      final schema = await verifier.schemaAt(2);
+      final raw = schema.rawDatabase;
+      // Rows with every column set, and rows with every nullable one unset.
+      raw.execute('''
+      INSERT INTO podcasts VALUES
+        ('https://a.example.com/feed','Alpha','Ann','About','https://a.example.com',
+         'https://a.example.com/c.png','en','serial','2026-01-02T03:04:05.000Z',0,
+         '2026-02-03T04:05:06.000Z','dev-1'),
+        ('https://b.example.com/feed','Bravo',NULL,NULL,NULL,NULL,NULL,'episodic',
+         '2026-01-05T00:00:00.000Z',1,'2026-03-01T12:00:00.000Z','dev-2');
+      INSERT INTO episodes VALUES
+        ('https://a.example.com/feed','g1',0,'Episode one','Desc','https://a.example.com/1',
+         'https://a.example.com/1.png','https://cdn.example.com/1.mp3',1234,'audio/mpeg',
+         '2026-01-01T10:00:00.000Z',3600000,2,'Volume two',1.5,'Ep 1.5','bonus',1,
+         '[{"url":"https://t.example.com/1.vtt"}]','https://a.example.com/1.json',
+         'application/json+chapters'),
+        ('https://a.example.com/feed','g2',1,'Episode two',NULL,NULL,NULL,
+         'https://cdn.example.com/2.mp3',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'full',
+         NULL,'[]',NULL,NULL);
+      INSERT INTO episode_states VALUES
+        ('https://a.example.com/feed','g1',90000,0,NULL,'2026-02-03T04:05:06.000Z','dev-1'),
+        ('https://a.example.com/feed','g2',0,1,'2026-02-04T05:06:07.000Z',
+         '2026-02-04T05:06:07.000Z','dev-2');
+      INSERT INTO settings VALUES
+        ('device_id','0123456789abcdef0123456789abcdef'),
+        ('playback_speed','1.5'),
+        ('autoplay_queue','false');
+      INSERT INTO queue_items VALUES
+        ('https://a.example.com/feed','g2',0,'2026-02-05T00:00:00.000Z'),
+        ('https://a.example.com/feed','g1',1,'2026-02-06T00:00:00.000Z');
+      INSERT INTO queue_meta VALUES (1,'2026-02-06T00:00:00.000Z','dev-1');
+    ''');
+
+      List<Map<String, Object?>> rawRows(String table) => [
+        for (final r in raw.select('SELECT * FROM $table ORDER BY rowid'))
+          Map<String, Object?>.of(r),
+      ];
+      List<Map<String, Object?>> rawColumns(String table) => [
+        for (final r in raw.select('PRAGMA table_info($table)'))
+          Map<String, Object?>.of(r),
+      ];
+      final rowsBefore = {for (final t in tables) t: rawRows(t)};
+      final columnsBefore = {for (final t in tables) t: rawColumns(t)};
+      for (final t in tables) {
+        expect(rowsBefore[t], isNotEmpty, reason: '$t has test data');
+      }
+
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      // Opening runs the migration.
+      expect(await db.select(db.downloads).get(), isEmpty);
+
+      for (final t in tables) {
+        final after = [
+          for (final r
+              in await db.customSelect('SELECT * FROM $t ORDER BY rowid').get())
+            Map<String, Object?>.of(r.data),
+        ];
+        expect(after, rowsBefore[t], reason: 'every column of every $t row');
+        expect(
+          [
+            for (final r
+                in await db.customSelect('PRAGMA table_info($t)').get())
+              Map<String, Object?>.of(r.data),
+          ],
+          columnsBefore[t],
+          reason: 'the columns of $t are unchanged',
+        );
+      }
+    },
+  );
 }

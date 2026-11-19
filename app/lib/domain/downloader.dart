@@ -16,7 +16,9 @@ class DownloadRequest {
     this.requiresWifi = true,
   });
 
-  /// Identifies the task; stable for an episode (see `downloadTaskId`).
+  /// Identifies the task: unique per attempt to download an episode (the
+  /// attempt's file name without its extension), so a report that names an
+  /// earlier attempt is recognizably stale.
   final String taskId;
   final Uri url;
 
@@ -36,6 +38,7 @@ class DownloaderUpdate {
     this.progress,
     this.expectedBytes,
     this.failure,
+    this.requiresWifi,
   });
 
   final String taskId;
@@ -49,6 +52,10 @@ class DownloaderUpdate {
 
   /// Set with [DownloaderStatus.failed].
   final DownloadFailure? failure;
+
+  /// The network policy the task was scheduled with, when the engine knows
+  /// it (only [Downloader.tasks] fills it); true means Wi-Fi only.
+  final bool? requiresWifi;
 }
 
 /// The transfer engine under the download manager: background transfers that

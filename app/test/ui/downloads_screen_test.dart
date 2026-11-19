@@ -305,7 +305,31 @@ void main() {
       expect(find.text(l10n.episodeDownloadQueued), findsOneWidget);
     });
 
-    testWidgets('an episode that left the feed can still be deleted', (
+    testWidgets(
+      'an episode kept after it left the feed plays from its local file',
+      (tester) async {
+        // The library keeps the stored episode of a download when a refresh
+        // drops it from the feed, so the row resolves and plays.
+        final kept = podcastOf(
+          'Alpha',
+          episodes: [episodeOf('A1'), episodeOf('old')],
+        );
+        final s = await open(
+          tester,
+          podcasts: [kept],
+          downloads: [
+            dl(kept, 'old', DownloadStatus.downloaded, bytes: 10, total: 10),
+          ],
+        );
+        expect(find.text(l10n.downloadsUnknownEpisode), findsNothing);
+        await tester.tap(row('old'));
+        await settle(tester);
+        expect(s.player.playCalls.single.$2.guid, 'old');
+        expect(s.player.playCalls.single.$1.feedUrl, kept.feedUrl);
+      },
+    );
+
+    testWidgets('a download whose episode is no longer stored is delete-only', (
       tester,
     ) async {
       final s = await open(
