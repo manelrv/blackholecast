@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
 
 import '../../domain/feed_credentials.dart';
@@ -33,6 +34,7 @@ class FeedUpdated extends FeedFetchResult {
     required this.podcast,
     required this.validators,
     this.movedTo,
+    this.bodyHash,
   });
 
   /// Parsed feed. [Podcast.feedUrl] is the URL requested, without userinfo.
@@ -44,6 +46,11 @@ class FeedUpdated extends FeedFetchResult {
   /// Final URL when every redirect on the way was permanent (301/308);
   /// null otherwise.
   final Uri? movedTo;
+
+  /// SHA-256 (lower-case hex) of the raw response body: many hosts ignore
+  /// conditional requests, so an unchanged hash tells the feed did not change.
+  /// Null only for fetchers that do not read a body.
+  final String? bodyHash;
 }
 
 /// The server answered 304: the stored copy is still current.
@@ -117,6 +124,14 @@ class FeedFetcher {
     FeedValidators? validators,
   }) async {
     _requireHttp(feedUrl);
+    if (feedUrl.userInfo.isNotEmpty &&
+        credentialsFromUserInfo(feedUrl) == null) {
+      // Malformed percent escape. Fixed text: the userinfo is a secret.
+      throw const FeedFetchException(
+        FeedFetchErrorKind.invalidUrl,
+        'the feed URL has an invalid username or password',
+      );
+    }
     final cancelled = _Cancelled();
     return _fetch(feedUrl, credentials, validators, cancelled).timeout(
       _timeout,
@@ -238,6 +253,7 @@ class FeedFetcher {
           lastModified: response.headers['last-modified'],
         ),
         movedTo: redirects > 0 && allPermanent ? url : null,
+        bodyHash: sha256.convert(bytes).toString(),
       );
     }
   }
@@ -330,23 +346,10 @@ class FeedFetcher {
 
   /// Explicit [credentials] win over the userinfo of [url].
   static String? _basicAuth(FeedCredentials? credentials, Uri url) {
-    String? user;
-    String? password;
-    if (credentials != null) {
-      user = credentials.username;
-      password = credentials.password;
-    } else if (url.userInfo.isNotEmpty) {
-      final separator = url.userInfo.indexOf(':');
-      final raw = separator < 0
-          ? url.userInfo
-          : url.userInfo.substring(0, separator);
-      final rawPassword = separator < 0
-          ? ''
-          : url.userInfo.substring(separator + 1);
-      user = Uri.decodeComponent(raw);
-      password = Uri.decodeComponent(rawPassword);
-    }
-    if (user == null) return null;
+    final resolved = credentials ?? credentialsFromUserInfo(url);
+    if (resolved == null) return null;
+    final user = resolved.username;
+    final password = resolved.password;
     return 'Basic ${base64.encode(utf8.encode('$user:$password'))}';
   }
 

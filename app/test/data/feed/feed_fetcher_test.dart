@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -88,6 +89,34 @@ Future<FeedFetchException> _failure(Future<FeedFetchResult> call) async {
 }
 
 void main() {
+  group('malformed userinfo', () {
+    test('is a fixed invalidUrl error and sends nothing', () async {
+      final fake = _Fake((_) => _Reply.ok(_rss));
+      final e = await _failure(
+        fake.fetcher().fetch(
+          Uri.parse('https://us%FFer:pw@orbit.example.com/f'),
+        ),
+      );
+      expect(e.kind, FeedFetchErrorKind.invalidUrl);
+      expect(e.toString(), isNot(contains('us%FF')));
+      expect(fake.requests, isEmpty);
+    });
+  });
+
+  group('body hash', () {
+    test('is the SHA-256 hex of the raw body bytes', () async {
+      final fake = _Fake((_) => _Reply.ok(_rss));
+      final result = await fake.fetcher().fetch(_url) as FeedUpdated;
+      expect(result.bodyHash, sha256.convert(utf8.encode(_rss)).toString());
+    });
+
+    test('differs when the body differs', () async {
+      final a = await _Fake((_) => _Reply.ok(_rss)).fetcher().fetch(_url);
+      final b = await _Fake((_) => _Reply.ok('$_rss ')).fetcher().fetch(_url);
+      expect((a as FeedUpdated).bodyHash, isNot((b as FeedUpdated).bodyHash));
+    });
+  });
+
   group('S4 user agent', () {
     test('is sent on every hop', () async {
       final fake = _sequence([

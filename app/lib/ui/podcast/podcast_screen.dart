@@ -3,15 +3,19 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/feed/feed_fetcher.dart';
 import '../../domain/download.dart';
 import '../../domain/episode_order.dart';
 import '../../domain/episode_state_repository.dart';
+import '../../domain/feed_refresh.dart';
 import '../../domain/podcast.dart';
-import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../domain/podcast_repository.dart'
+    show PodcastNotSubscribedException, normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
 import '../settings/settings_screen.dart';
+import '../widgets/feed_error_message.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
 
@@ -21,13 +25,59 @@ enum _EpisodeAction { playNext, addLast, deleteDownload }
 
 /// A subscribed podcast and its episodes, in listening order.
 class PodcastScreen extends ConsumerWidget {
-  const PodcastScreen({super.key, required this.podcast});
+  const PodcastScreen({super.key, required Podcast podcast})
+    : _initial = podcast;
 
-  final Podcast podcast;
+  /// The podcast as it was when the screen opened; the screen follows the
+  /// stored one (a refresh changes its episodes) and falls back to this.
+  final Podcast _initial;
+
+  /// Pull-to-refresh: fetches this feed again; a failure shows its message.
+  Future<void> _refresh(
+    BuildContext context,
+    WidgetRef ref,
+    Podcast podcast,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    try {
+      await ref.read(podcastRepositoryProvider).refresh(podcast.feedUrl);
+    } on FeedFetchException catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(feedErrorMessage(l10n, e.kind))));
+    } catch (_) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.feedErrorNetwork)));
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final initialKey = normalizeFeedUrl(_initial.feedUrl);
+    // The snapshot the screen opened with stands in until the subscriptions
+    // have loaded; after that the stored podcast is the truth, and a podcast
+    // that is not in the loaded list was removed elsewhere.
+    final subscriptions = ref.watch(subscriptionsProvider).value;
+    Podcast? stored;
+    for (final p in subscriptions ?? const <Podcast>[]) {
+      if (normalizeFeedUrl(p.feedUrl) == initialKey) stored = p;
+    }
+    if (subscriptions != null && stored == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(l10n.podcastRemoved, textAlign: TextAlign.center),
+          ),
+        ),
+      );
+    }
+    final podcast = stored ?? _initial;
+    final problem = ref.watch(refreshProblemProvider(podcast.feedUrl)).value;
     final episodes = sortEpisodes(podcast.episodes, podcast.type);
     final onEpisodeTap = ref.watch(episodeTapProvider);
     final states =
@@ -61,41 +111,200 @@ class PodcastScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                CoverImage(url: podcast.imageUrl, size: 96),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        podcast.title,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      if (podcast.author != null) Text(podcast.author!),
-                    ],
+      body: RefreshIndicator(
+        onRefresh: () => _refresh(context, ref, podcast),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            if (problem != null)
+              _RefreshProblemNotice(problem: problem, feedUrl: podcast.feedUrl),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  CoverImage(url: podcast.imageUrl, size: 96),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          podcast.title,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        if (podcast.author != null) Text(podcast.author!),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            for (final episode in episodes)
+              _EpisodeTile(
+                key: ValueKey(episode.guid),
+                podcast: podcast,
+                episode: episode,
+                state: states[episode.guid] ?? const EpisodeState(),
+                queued: queued.contains(episode.guid),
+                download: downloads[episode.guid],
+                onTap: () => onEpisodeTap(podcast, episode),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Why the last refresh failed. For a private feed that refuses the stored
+/// login it offers to sign in again.
+class _RefreshProblemNotice extends ConsumerWidget {
+  const _RefreshProblemNotice({required this.problem, required this.feedUrl});
+
+  final RefreshProblem problem;
+  final Uri feedUrl;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final unauthorized = problem == RefreshProblem.unauthorized;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            unauthorized
+                ? l10n.refreshUnauthorizedNotice
+                : l10n.refreshFailedNotice,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-          for (final episode in episodes)
-            _EpisodeTile(
-              key: ValueKey(episode.guid),
-              podcast: podcast,
-              episode: episode,
-              state: states[episode.guid] ?? const EpisodeState(),
-              queued: queued.contains(episode.guid),
-              download: downloads[episode.guid],
-              onTap: () => onEpisodeTap(podcast, episode),
+          if (unauthorized)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _SignInDialog(feedUrl: feedUrl),
+                ),
+                child: Text(l10n.refreshSignIn),
+              ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Asks for the username and password again and refreshes with them. Closes
+/// when the refresh works; shows the error and stays open when it does not.
+class _SignInDialog extends ConsumerStatefulWidget {
+  const _SignInDialog({required this.feedUrl});
+
+  final Uri feedUrl;
+
+  @override
+  ConsumerState<_SignInDialog> createState() => _SignInDialogState();
+}
+
+class _SignInDialogState extends ConsumerState<_SignInDialog> {
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  FeedFetchErrorKind? _error;
+  bool _removed = false;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _username.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final navigator = Navigator.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+      _removed = false;
+    });
+    FeedFetchErrorKind? error;
+    var removed = false;
+    try {
+      await ref
+          .read(podcastRepositoryProvider)
+          .refresh(
+            widget.feedUrl,
+            credentials: FeedCredentials(
+              username: _username.text,
+              password: _password.text,
+            ),
+          );
+    } on FeedFetchException catch (e) {
+      error = e.kind;
+    } on PodcastNotSubscribedException {
+      removed = true;
+    } catch (_) {
+      error = FeedFetchErrorKind.network;
+    }
+    if (!mounted) return;
+    if (error == null && !removed) {
+      navigator.pop();
+    } else {
+      setState(() {
+        _busy = false;
+        _error = error;
+        _removed = removed;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final error = _error;
+    return AlertDialog(
+      title: Text(l10n.refreshSignInTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _username,
+            enabled: !_busy,
+            autocorrect: false,
+            autofillHints: const [AutofillHints.username],
+            decoration: InputDecoration(labelText: l10n.usernameLabel),
+          ),
+          TextField(
+            controller: _password,
+            enabled: !_busy,
+            obscureText: true,
+            autocorrect: false,
+            autofillHints: const [AutofillHints.password],
+            decoration: InputDecoration(labelText: l10n.passwordLabel),
+          ),
+          if (error != null || _removed)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                error == null
+                    ? l10n.podcastRemoved
+                    : feedErrorMessage(l10n, error),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.dialogCancel),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: Text(l10n.refreshSignIn),
+        ),
+      ],
     );
   }
 }

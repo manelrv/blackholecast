@@ -1,11 +1,20 @@
 import 'dart:async';
 
+import 'package:blackholecast/data/feed/feed_fetcher.dart'
+    show FeedFetchException, FeedFetchErrorKind;
 import 'package:blackholecast/domain/feed_credentials.dart';
+import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
 
 class SubscribeCall {
   SubscribeCall(this.feedUrl, this.credentials);
+  final Uri feedUrl;
+  final FeedCredentials? credentials;
+}
+
+class RefreshCall {
+  RefreshCall(this.feedUrl, this.credentials);
   final Uri feedUrl;
   final FeedCredentials? credentials;
 }
@@ -29,6 +38,35 @@ class FakePodcastRepository implements PodcastRepository {
   Podcast? result;
   Object? error;
   Future<void>? gate;
+
+  final refreshCalls = <RefreshCall>[];
+  int refreshAllCalls = 0;
+
+  /// Waited for by [refresh] and [refreshAll] after recording the call.
+  Future<void>? refreshGate;
+
+  /// Decides whether a [refresh] fails: the error to throw, or null to
+  /// succeed. Receives the explicit credentials of the call.
+  Object? Function(FeedCredentials? credentials)? refreshFailure;
+
+  /// What a successful [refresh] stores (replacing the podcast). The returned
+  /// new episodes are those whose GUID the stored podcast did not have.
+  Podcast? refreshedPodcast;
+
+  /// What [refreshAll] returns.
+  RefreshSummary refreshAllResult = const RefreshSummary(
+    newEpisodes: [],
+    failed: 0,
+  );
+
+  final _problems = <Uri, RefreshProblem?>{};
+  final _problemChanges = StreamController<Uri>.broadcast();
+
+  /// Sets the refresh problem [watchRefreshProblem] reports for [feedUrl].
+  void setProblem(Uri feedUrl, RefreshProblem? problem) {
+    _problems[normalizeFeedUrl(feedUrl)] = problem;
+    _problemChanges.add(normalizeFeedUrl(feedUrl));
+  }
 
   List<Podcast> _snapshot() {
     final list = _byKey.values.toList()
@@ -67,5 +105,61 @@ class FakePodcastRepository implements PodcastRepository {
     unsubscribeCalls.add(feedUrl);
     _byKey.remove(normalizeFeedUrl(feedUrl));
     _changes.add(_snapshot());
+  }
+
+  @override
+  Future<List<Episode>> refresh(
+    Uri feedUrl, {
+    FeedCredentials? credentials,
+  }) async {
+    refreshCalls.add(RefreshCall(feedUrl, credentials));
+    await refreshGate;
+    final failure = refreshFailure?.call(credentials);
+    if (failure != null) {
+      setProblem(
+        feedUrl,
+        failure is FeedFetchException &&
+                failure.kind == FeedFetchErrorKind.unauthorized
+            ? RefreshProblem.unauthorized
+            : RefreshProblem.failed,
+      );
+      throw failure;
+    }
+    setProblem(feedUrl, null);
+    final key = normalizeFeedUrl(feedUrl);
+    final updated = refreshedPodcast;
+    final current = _byKey[key];
+    if (updated == null || current == null) return const [];
+    final known = {for (final e in current.episodes) e.guid};
+    _byKey[key] = updated;
+    _changes.add(_snapshot());
+    return [
+      for (final e in updated.episodes)
+        if (!known.contains(e.guid)) e,
+    ];
+  }
+
+  @override
+  Future<RefreshSummary> refreshAll() async {
+    refreshAllCalls++;
+    await refreshGate;
+    return refreshAllResult;
+  }
+
+  @override
+  Stream<RefreshProblem?> watchRefreshProblem(Uri feedUrl) {
+    final key = normalizeFeedUrl(feedUrl);
+    late final StreamController<RefreshProblem?> controller;
+    StreamSubscription<Uri>? sub;
+    controller = StreamController<RefreshProblem?>(
+      onListen: () {
+        controller.add(_problems[key]);
+        sub = _problemChanges.stream
+            .where((k) => k == key)
+            .listen((_) => controller.add(_problems[key]));
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return controller.stream;
   }
 }

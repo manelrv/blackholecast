@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/opml_feed.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
@@ -44,6 +45,20 @@ class ScriptedRepository implements PodcastRepository {
 
   @override
   Future<void> unsubscribe(Uri feedUrl) async {}
+
+  @override
+  Future<List<Episode>> refresh(
+    Uri feedUrl, {
+    FeedCredentials? credentials,
+  }) async => const [];
+
+  @override
+  Future<RefreshSummary> refreshAll() async =>
+      const RefreshSummary(newEpisodes: [], failed: 0);
+
+  @override
+  Stream<RefreshProblem?> watchRefreshProblem(Uri feedUrl) =>
+      const Stream.empty();
 }
 
 OpmlFeed feed(int n) => OpmlFeed(
