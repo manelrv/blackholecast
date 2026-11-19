@@ -226,11 +226,11 @@ void main() {
       expect(await fileOf(_feedA, e).length(), 321);
     });
 
-    test('complete without a file on disk fails with storage', () async {
+    test('complete without a file on disk fails as incomplete', () async {
       downloader.emit(DownloaderUpdate(task, DownloaderStatus.complete));
       final d = await row(_feedA, 'g1');
       expect(d!.status, DownloadStatus.failed);
-      expect(d.failure, DownloadFailure.storage);
+      expect(d.failure, DownloadFailure.incomplete);
     });
 
     test('failure keeps the reason and removes partial data', () async {
@@ -1961,5 +1961,108 @@ void main() {
         },
       );
     });
+  });
+
+  group('the final Content-Length of a 200', () {
+    Future<EpisodeDownload?> completeWith(
+      Episode e, {
+      required int bytes,
+      int? contentLength,
+      int? expected,
+    }) async {
+      await manager.start();
+      await manager.enqueue(_podcast(_feedA, [e]), e);
+      final id = taskOf(_feedA, 'g1');
+      if (expected != null) {
+        downloader.running(id, progress: .3, expectedBytes: expected);
+      }
+      await downloader.complete(
+        id,
+        bytes: bytes,
+        httpStatus: 200,
+        contentLength: contentLength,
+      );
+      return row(_feedA, 'g1');
+    }
+
+    test(
+      'live 200 checks final Content-Length without RSS or progress',
+      () async {
+        final e = _episode('g1', length: null);
+        final d = await completeWith(e, bytes: 600, contentLength: 1000);
+        expect(d!.status, DownloadStatus.failed);
+        expect(d.failure, DownloadFailure.incomplete);
+        expect(File('${dir.path}/${nameOf(_feedA, e)}').existsSync(), isFalse);
+      },
+    );
+
+    test('a matching Content-Length downloads', () async {
+      final e = _episode('g1', length: null);
+      final d = await completeWith(e, bytes: 1000, contentLength: 1000);
+      expect(d!.status, DownloadStatus.downloaded);
+    });
+
+    test(
+      'a longer file than the Content-Length is not trusted either',
+      () async {
+        final e = _episode('g1', length: null);
+        final d = await completeWith(e, bytes: 1200, contentLength: 1000);
+        expect(d!.failure, DownloadFailure.incomplete);
+      },
+    );
+
+    test(
+      'Content-Length wins over a wrong RSS length that would pass',
+      () async {
+        final e = _episode('g1', length: 100);
+        final d = await completeWith(e, bytes: 600, contentLength: 1000);
+        expect(d!.failure, DownloadFailure.incomplete);
+      },
+    );
+
+    test(
+      'Content-Length wins over a wrong RSS length that would fail',
+      () async {
+        final e = _episode('g1', length: 5000);
+        final d = await completeWith(e, bytes: 1000, contentLength: 1000);
+        expect(d!.status, DownloadStatus.downloaded);
+      },
+    );
+
+    test(
+      'an absent or invalid Content-Length falls back to the known total',
+      () async {
+        final short = _episode('g1', length: 1000);
+        expect(
+          (await completeWith(short, bytes: 600))!.failure,
+          DownloadFailure.incomplete,
+        );
+      },
+    );
+
+    test('with no Content-Length and no total the file is accepted', () async {
+      final e = _episode('g1', length: null);
+      expect(
+        (await completeWith(e, bytes: 600))!.status,
+        DownloadStatus.downloaded,
+      );
+    });
+
+    test(
+      'a 206 is not judged by its Content-Length (the slice length)',
+      () async {
+        final e = _episode('g1', length: null);
+        await manager.start();
+        await manager.enqueue(_podcast(_feedA, [e]), e);
+        await downloader.complete(
+          taskOf(_feedA, 'g1'),
+          bytes: 1000,
+          httpStatus: 206,
+          contentRange: 'bytes 500-999/1000',
+          contentLength: 500,
+        );
+        expect((await row(_feedA, 'g1'))!.status, DownloadStatus.downloaded);
+      },
+    );
   });
 }

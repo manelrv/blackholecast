@@ -19,8 +19,9 @@ abstract interface class DownloadManager implements LocalEpisodeFiles {
   /// Starts the engine and reconciles the records with the downloader and
   /// with the files on disk: a downloaded record whose file is gone becomes
   /// "not downloaded", a file or transfer without a record is deleted, and an
-  /// unfinished record whose transfer was lost starts again. Call it once at
-  /// app start.
+  /// unfinished record with no live engine task becomes failed as interrupted
+  /// (nothing restarts by itself; the user retries). Call it once at app
+  /// start.
   Future<void> start();
 
   /// Every download (any state), newest request first; emits on listen and

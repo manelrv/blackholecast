@@ -158,20 +158,25 @@ DownloaderUpdate? downloaderUpdateFor(bgd.TaskUpdate update) =>
               ),
     };
 
-/// The reports of the records whose task is still there: finished records,
-/// paused ones (the native queue does not list those) and pending ones whose
-/// task is among [aliveIds] (the native queue). A pending record without a
-/// native task was killed with the app.
+/// The reports of the tasks that are still there: finished records, and
+/// pending or paused records whose task is among [aliveIds] (the native
+/// queue). A pending or paused record without a native task was killed with
+/// the app and is not listed. An id the native queue lists that has no record
+/// yet counts as enqueued.
 List<DownloaderUpdate> liveTaskUpdates(
   Iterable<bgd.TaskRecord> records,
   Set<String> aliveIds,
-) => [
-  for (final record in records)
-    if (record.status.isFinalState ||
-        record.status == bgd.TaskStatus.paused ||
-        aliveIds.contains(record.taskId))
-      downloaderRecordFor(record),
-];
+) {
+  final recorded = {for (final r in records) r.taskId};
+  return [
+    for (final record in records)
+      if (record.status.isFinalState || aliveIds.contains(record.taskId))
+        downloaderRecordFor(record),
+    for (final id in aliveIds)
+      if (!recorded.contains(id))
+        DownloaderUpdate(id, DownloaderStatus.enqueued),
+  ];
+}
 
 /// The domain report for a stored task record.
 DownloaderUpdate downloaderRecordFor(bgd.TaskRecord record) {
@@ -185,17 +190,26 @@ DownloaderUpdate downloaderRecordFor(bgd.TaskRecord record) {
   );
 }
 
-/// [update] with the status code and `Content-Range` of the final response.
+/// [update] with the status code, `Content-Range` and `Content-Length` of the
+/// final response.
 DownloaderUpdate _withResponse(
   DownloaderUpdate update,
   int? statusCode,
   Map<String, String>? headers,
 ) {
   String? range;
+  int? length;
   for (final entry in (headers ?? const <String, String>{}).entries) {
-    if (entry.key.toLowerCase() == 'content-range') range = entry.value;
+    final name = entry.key.toLowerCase();
+    if (name == 'content-range') range = entry.value;
+    if (name == 'content-length') {
+      // Only a plain non-negative decimal number counts; anything else is as
+      // good as absent.
+      final text = entry.value.trim();
+      length = RegExp(r'^\d+$').hasMatch(text) ? int.tryParse(text) : null;
+    }
   }
-  if (statusCode == null && range == null) return update;
+  if (statusCode == null && range == null && length == null) return update;
   return DownloaderUpdate(
     update.taskId,
     update.status,
@@ -204,6 +218,7 @@ DownloaderUpdate _withResponse(
     failure: update.failure,
     httpStatus: statusCode,
     contentRange: range,
+    contentLength: length,
   );
 }
 

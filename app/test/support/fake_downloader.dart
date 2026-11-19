@@ -112,6 +112,7 @@ class FakeDownloader implements Downloader {
     int bytes = 1000,
     int? httpStatus = 200,
     String? contentRange,
+    int? contentLength,
   }) async {
     final request = requests.lastWhere((r) => r.taskId == taskId);
     await File('$directoryPath/${request.fileName}')
@@ -123,6 +124,7 @@ class FakeDownloader implements Downloader {
         progress: 1,
         httpStatus: httpStatus,
         contentRange: contentRange,
+        contentLength: contentLength,
       ),
     );
   }

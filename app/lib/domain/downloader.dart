@@ -40,6 +40,7 @@ class DownloaderUpdate {
     this.failure,
     this.httpStatus,
     this.contentRange,
+    this.contentLength,
   });
 
   final String taskId;
@@ -60,6 +61,10 @@ class DownloaderUpdate {
 
   /// The `Content-Range` header of the final response, if it had one.
   final String? contentRange;
+
+  /// The numeric `Content-Length` of the final response; null when absent or
+  /// not a plain non-negative number.
+  final int? contentLength;
 }
 
 /// The transfer engine under the download manager: background transfers that

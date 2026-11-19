@@ -83,6 +83,40 @@ void main() {
     });
   });
 
+  group('Content-Length of the final response', () {
+    DownloaderUpdate map(Map<String, String> headers) => downloaderUpdateFor(
+      TaskStatusUpdate(task, TaskStatus.complete, null, null, headers, 200),
+    )!;
+
+    test('a numeric Content-Length is kept, any header case', () {
+      expect(map({'Content-Length': '1000'}).contentLength, 1000);
+      expect(map({'content-length': '0'}).contentLength, 0);
+      expect(map({'CONTENT-LENGTH': ' 42 '}).contentLength, 42);
+    });
+
+    test('absent, malformed, negative or huge values are null', () {
+      expect(map({}).contentLength, isNull);
+      for (final bad in [
+        'abc',
+        '-5',
+        '10x',
+        '',
+        '1e3',
+        '1,000',
+        '99999999999999999999999',
+      ]) {
+        expect(map({'content-length': bad}).contentLength, isNull, reason: bad);
+      }
+    });
+
+    test('it comes with the status code and the range', () {
+      final u = map({'Content-Length': '10', 'Content-Range': 'bytes 0-9/10'});
+      expect(u.httpStatus, 200);
+      expect(u.contentRange, 'bytes 0-9/10');
+      expect(u.contentLength, 10);
+    });
+  });
+
   group('progress updates', () {
     test('progress and expected size', () {
       final u = downloaderUpdateFor(TaskProgressUpdate(task, 0.5, 2000))!;
@@ -160,11 +194,26 @@ void main() {
       expect(live.map((u) => u.taskId), ['a']);
     });
 
-    test('a paused record is alive without a native task', () {
-      final live = liveTaskUpdates([
+    test(
+      'an id the native queue lists without a record counts as enqueued',
+      () {
+        final live = liveTaskUpdates(
+          [record('a', TaskStatus.running)],
+          {'a', 'n'},
+        );
+        expect(live.map((u) => u.taskId), ['a', 'n']);
+        final n = live.last;
+        expect(n.status, DownloaderStatus.enqueued);
+      },
+    );
+
+    test('a paused record is alive only if the native queue lists it', () {
+      final listed = liveTaskUpdates([record('p', TaskStatus.paused)], {'p'});
+      expect(listed.single.status, DownloaderStatus.paused);
+      final unlisted = liveTaskUpdates([
         record('p', TaskStatus.paused),
       ], <String>{});
-      expect(live.single.status, DownloaderStatus.paused);
+      expect(unlisted, isEmpty);
     });
 
     test('finished records are always listed', () {

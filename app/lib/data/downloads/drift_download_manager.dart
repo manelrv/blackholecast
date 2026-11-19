@@ -291,10 +291,11 @@ class DriftDownloadManager implements DownloadManager {
         final size = file != null && await file.exists()
             ? await file.length()
             : null;
-        if (size != null && _isIncomplete(size, row.total, update)) {
-          // A truncated, empty or partial-response copy is never "downloaded".
+        if (size == null || _isIncomplete(size, row.total, update)) {
+          // No file, or a truncated, empty or partial-response one, is never
+          // "downloaded".
           await _fail(row, DownloadFailure.incomplete);
-        } else if (size != null) {
+        } else {
           await (_db.update(_db.downloads)..where(_is(row))).write(
             DownloadsCompanion(
               state: Value(DownloadStatus.downloaded.name),
@@ -304,8 +305,6 @@ class DriftDownloadManager implements DownloadManager {
               completedAt: Value(_clock().toUtc()),
             ),
           );
-        } else {
-          await _fail(row, DownloadFailure.storage);
         }
         await _downloader.forget(id);
       case DownloaderStatus.failed:
@@ -341,9 +340,10 @@ class DriftDownloadManager implements DownloadManager {
 
   /// Whether a finished file is not provably a whole download. Only the
   /// engine's final response can prove it, so no response information (no
-  /// status) is "incomplete". Empty is incomplete. A 200 must hold at least the
-  /// expected size when one is known (the engine's, else the enclosure's
-  /// declared length when positive). A 206 must be exactly
+  /// status) is "incomplete". Empty is incomplete. A 200 must be exactly the
+  /// response's Content-Length long when that is present and numeric; else it
+  /// must hold at least the expected size when one is known (the engine's, else
+  /// the enclosure's declared length when positive). A 206 must be exactly
   /// `bytes a-(total-1)/total` with 0 <= a <= total-1 and total equal to the
   /// file's size: a is 0 for an initial download and larger for one the engine
   /// resumed (Android pauses and resumes past WorkManager's 9-minute limit)
@@ -354,6 +354,11 @@ class DriftDownloadManager implements DownloadManager {
     if (size <= 0) return true;
     switch (update.httpStatus) {
       case 200:
+        // The response's own Content-Length is the best proof there is: the
+        // file must be exactly that long. Without a usable one, fall back to
+        // the expected size, when known.
+        final length = update.contentLength;
+        if (length != null) return size != length;
         return expected != null && expected > 0 && size < expected;
       case 206:
         final match = RegExp(
