@@ -1,0 +1,74 @@
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:workmanager/workmanager.dart';
+
+import '../../app/app_info.dart';
+import '../../app/background_refresh.dart';
+import '../credentials/secure_credential_store.dart';
+import '../database/app_database.dart';
+import '../database/device_database.dart';
+import '../database/drift_playback_settings_repository.dart';
+import '../database/drift_podcast_repository.dart';
+import '../feed/feed_fetcher.dart';
+import 'local_notifications_notifier.dart';
+
+/// Entry point of the background isolate, registered with `workmanager`.
+///
+/// Runs in its own isolate with its own plugin registrations (on iOS only
+/// the keychain and notification plugins, see AppDelegate.swift). Nothing
+/// here starts a download.
+@pragma('vm:entry-point')
+void backgroundRefreshDispatcher() {
+  Workmanager().executeTask((task, inputData) => executeBackgroundRefresh());
+}
+
+/// One background run, from setup to cleanup, that never throws: opens the
+/// database (shared with the UI isolate) and an HTTP client, runs
+/// [runBackgroundRefresh] and closes both, each on its own so one failing
+/// close cannot leak the other. True only when setup, the run and the
+/// cleanup all worked.
+///
+/// [openDatabase], [createClient] and [run] replace the platform pieces in
+/// tests.
+Future<bool> executeBackgroundRefresh({
+  AppDatabase Function()? openDatabase,
+  http.Client Function()? createClient,
+  Future<bool> Function(AppDatabase database, http.Client client)? run,
+}) async {
+  AppDatabase? database;
+  http.Client? client;
+  var ok = false;
+  try {
+    database = (openDatabase ?? openDeviceDatabase)();
+    client = (createClient ?? http.Client.new)();
+    ok = await (run ?? _run)(database, client);
+  } catch (e) {
+    debugPrint('Background refresh setup failed (${e.runtimeType}).');
+  }
+  try {
+    client?.close();
+  } catch (e) {
+    ok = false;
+    debugPrint('Closing the HTTP client failed (${e.runtimeType}).');
+  }
+  try {
+    await database?.close();
+  } catch (e) {
+    ok = false;
+    debugPrint('Closing the database failed (${e.runtimeType}).');
+  }
+  return ok;
+}
+
+Future<bool> _run(AppDatabase database, http.Client client) =>
+    runBackgroundRefresh(
+      repository: DriftPodcastRepository(
+        database,
+        FeedFetcher(client: client, userAgent: userAgent),
+        credentialStore: const SecureCredentialStore(),
+      ),
+      settings: DriftPlaybackSettingsRepository(database),
+      notifier: LocalNotificationsNotifier(),
+      now: DateTime.now,
+      locale: () => PlatformDispatcher.instance.locale,
+    );

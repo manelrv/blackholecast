@@ -248,7 +248,8 @@ void main() {
     ) async {
       await openSettings(tester);
       await reveal(tester, tile(l10n.settingsAllowMobileData));
-      expect(find.byType(SwitchListTile), findsNWidgets(2));
+      // Autoplay, mobile data and the new-episode notification.
+      expect(find.byType(SwitchListTile), findsNWidgets(3));
       expect(find.textContaining('after listening'), findsNothing);
     });
 

@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../app/app_info.dart';
+import '../data/background/local_notifications_notifier.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/opml/platform_opml_files.dart';
@@ -12,6 +12,7 @@ import '../data/search/fallback_search_repository.dart';
 import '../data/search/itunes_search_repository.dart';
 import '../data/search/server_search_repository.dart';
 import '../data/database/app_database.dart';
+import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
@@ -22,6 +23,7 @@ import '../data/network/connectivity_network_status.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../domain/background_refresh.dart';
 import '../domain/credential_store.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
@@ -70,10 +72,16 @@ final searchRepositoryProvider = Provider<SearchRepository>((ref) {
 
 /// The device database, closed with the container.
 final databaseProvider = Provider<AppDatabase>((ref) {
-  final database = AppDatabase(driftDatabase(name: 'blackholecast'));
+  final database = openDeviceDatabase();
   ref.onDispose(database.close);
   return database;
 });
+
+/// Posts the new-episode notification and asks for its permission (S9).
+/// Tests override it with a fake so no platform channel is touched.
+final newEpisodeNotifierProvider = Provider<NewEpisodeNotifier>(
+  (ref) => LocalNotificationsNotifier(),
+);
 
 /// Usernames and passwords of private feeds, in the platform keychain.
 /// Tests override it with an in-memory fake.

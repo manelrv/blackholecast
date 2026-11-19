@@ -212,4 +212,34 @@ void main() {
       },
     );
   });
+
+  group('notification settings', () {
+    test('default to off, writing nothing', () async {
+      expect((await repository.watch().first).notifyNewEpisodes, isFalse);
+      expect(await db.select(db.settings).get(), isEmpty);
+    });
+
+    test('persist under their own key and keep the other settings', () async {
+      await repository.setAllowMobileData(true);
+      await repository.setNotifyNewEpisodes(true);
+      final stored = {
+        for (final r in await db.select(db.settings).get()) r.key: r.value,
+      };
+      expect(stored, {
+        'allow_mobile_data': 'true',
+        'notify_new_episodes': 'true',
+      });
+      expect(
+        await DriftPlaybackSettingsRepository(db).watch().first,
+        const PlaybackSettings(allowMobileData: true, notifyNewEpisodes: true),
+      );
+      await repository.setNotifyNewEpisodes(false);
+      expect((await repository.watch().first).notifyNewEpisodes, isFalse);
+    });
+
+    test('an unparsable stored value reads as off', () async {
+      await seed('notify_new_episodes', 'yes');
+      expect((await repository.watch().first).notifyNewEpisodes, isFalse);
+    });
+  });
 }

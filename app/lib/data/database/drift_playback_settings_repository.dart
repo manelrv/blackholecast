@@ -15,6 +15,7 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   static const autoplayQueueKey = 'autoplay_queue';
   static const headsetButtonsKey = 'headset_buttons';
   static const allowMobileDataKey = 'allow_mobile_data';
+  static const notifyNewEpisodesKey = 'notify_new_episodes';
   static const _keys = [
     speedKey,
     skipBackKey,
@@ -22,6 +23,7 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     autoplayQueueKey,
     headsetButtonsKey,
     allowMobileDataKey,
+    notifyNewEpisodesKey,
   ];
 
   @override
@@ -49,6 +51,10 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
       allowMobileData: _bool(
         values[allowMobileDataKey],
         defaultAllowMobileData,
+      ),
+      notifyNewEpisodes: _bool(
+        values[notifyNewEpisodesKey],
+        defaultNotifyNewEpisodes,
       ),
     );
   }
@@ -112,4 +118,8 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   @override
   Future<void> setAllowMobileData(bool allow) =>
       _put(allowMobileDataKey, '$allow');
+
+  @override
+  Future<void> setNotifyNewEpisodes(bool notify) =>
+      _put(notifyNewEpisodesKey, '$notify');
 }

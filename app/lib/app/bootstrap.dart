@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
-import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:just_audio/just_audio.dart';
 
+import '../data/background/workmanager_refresh_scheduler.dart';
 import '../data/database/app_database.dart';
+import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_queue_repository.dart';
@@ -17,6 +18,7 @@ import '../data/player/audio_session_controller.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../domain/background_refresh.dart';
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
@@ -71,6 +73,10 @@ Future<void> _setUpSession(EpisodePlayer player) async {
   );
 }
 
+/// How long [bootstrapAudio] waits for `AudioService.init` before starting
+/// with foreground-only playback.
+const audioServiceInitTimeout = Duration(seconds: 10);
+
 /// Starts the platform side of background audio and returns the provider
 /// overrides that share its objects with the widgets.
 ///
@@ -97,6 +103,9 @@ Future<void> _setUpSession(EpisodePlayer player) async {
 /// downloads. Played episodes keep their downloads (auto-delete is planned
 /// with S12).
 ///
+/// Also registers the periodic background refresh with [refreshScheduler]
+/// (`workmanager` by default); a failure is only logged.
+///
 /// The parameters replace the platform pieces in tests.
 Future<List<Override>> bootstrapAudio({
   AppDatabase? database,
@@ -110,8 +119,10 @@ Future<List<Override>> bootstrapAudio({
   initService,
   Future<void> Function(EpisodePlayer player)? setUpSession,
   bool? nextTrackControl,
+  BackgroundRefreshScheduler? refreshScheduler,
+  Duration? initTimeout,
 }) async {
-  final db = database ?? AppDatabase(driftDatabase(name: 'blackholecast'));
+  final db = database ?? openDeviceDatabase();
   final settings = DriftPlaybackSettingsRepository(db);
   final downloads = DriftDownloadManager(
     db,
@@ -141,7 +152,11 @@ Future<List<Override>> bootstrapAudio({
       nextTrackControl:
           nextTrackControl ?? defaultTargetPlatform == TargetPlatform.android,
     );
-    handler = await (initService ?? _initService)(build);
+    // Bounded: on Android a background-refresh engine that attached first
+    // can leave audio_service's `configure` unanswered, and the app must
+    // still start (foreground-only playback for that launch).
+    handler = await (initService ?? _initService)(build)
+        .timeout(initTimeout ?? audioServiceInitTimeout);
   } catch (e) {
     debugPrint('Background audio unavailable (${e.runtimeType}).');
   }
@@ -155,6 +170,16 @@ Future<List<Override>> bootstrapAudio({
     downloads.start().catchError((Object e) {
       debugPrint('Downloads unavailable (${e.runtimeType}).');
     }),
+  );
+
+  // Background refresh (S8): a failure only means no refresh while the app is
+  // closed.
+  unawaited(
+    (refreshScheduler ?? WorkmanagerRefreshScheduler())
+        .ensureScheduled()
+        .catchError((Object e) {
+          debugPrint('Background refresh unavailable (${e.runtimeType}).');
+        }),
   );
 
   return [

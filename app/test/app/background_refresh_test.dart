@@ -1,0 +1,244 @@
+import 'package:blackholecast/app/background_refresh.dart';
+import 'package:blackholecast/domain/feed_refresh.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
+import 'package:blackholecast/domain/podcast.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_new_episode_notifier.dart';
+import '../support/fake_playback_settings_repository.dart';
+import '../support/fake_podcast_repository.dart';
+
+final _now = DateTime.utc(2026, 11, 19, 12);
+
+NewEpisode _episode(
+  String podcast,
+  String guid, {
+  DateTime? publishedAt,
+  bool dated = true,
+}) => NewEpisode(
+  feedUrl: Uri.parse('https://example.com/$podcast.xml'),
+  podcastTitle: podcast,
+  episode: Episode(
+    guid: guid,
+    title: guid,
+    enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/$guid.mp3')),
+    publishedAt: dated ? (publishedAt ?? _now) : null,
+  ),
+);
+
+void main() {
+  late FakePodcastRepository repository;
+  late FakePlaybackSettingsRepository settings;
+  late FakeNewEpisodeNotifier notifier;
+  var locale = const Locale('en');
+
+  setUp(() {
+    repository = FakePodcastRepository();
+    settings = FakePlaybackSettingsRepository(
+      const PlaybackSettings(notifyNewEpisodes: true),
+    );
+    notifier = FakeNewEpisodeNotifier();
+    locale = const Locale('en');
+  });
+
+  Future<bool> run() => runBackgroundRefresh(
+    repository: repository,
+    settings: settings,
+    notifier: notifier,
+    now: () => _now,
+    locale: () => locale,
+  );
+
+  void found(List<NewEpisode> episodes, {int failed = 0, int attempted = 0}) {
+    repository.refreshAllResult = RefreshSummary(
+      newEpisodes: episodes,
+      failed: failed,
+      attempted: attempted,
+    );
+  }
+
+  test('refreshes every feed once and succeeds', () async {
+    expect(await run(), isTrue);
+    expect(repository.refreshAllCalls, 1);
+    expect(notifier.shown, isEmpty);
+  });
+
+  test('posts one grouped notification when the setting is on', () async {
+    found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+    expect(await run(), isTrue);
+    expect(notifier.shown, hasLength(1));
+    expect(notifier.shown.single.title, '2 new episodes');
+    expect(notifier.shown.single.body, 'Alpha');
+    expect(notifier.shown.single.channelName, 'New episodes');
+  });
+
+  test('a single episode reads in the singular', () async {
+    found([_episode('Alpha', 'a1')]);
+    await run();
+    expect(notifier.shown.single.title, '1 new episode');
+  });
+
+  test('names two podcasts, then two and "N more"', () async {
+    found([_episode('Alpha', 'a1'), _episode('Bravo', 'b1')]);
+    await run();
+    expect(notifier.shown.single.body, 'Alpha and Bravo');
+
+    notifier.shown.clear();
+    found([
+      _episode('Alpha', 'a1'),
+      _episode('Bravo', 'b1'),
+      _episode('Charlie', 'c1'),
+      _episode('Delta', 'd1'),
+      _episode('Delta', 'd2'),
+    ]);
+    await run();
+    expect(notifier.shown.single.title, '5 new episodes');
+    expect(notifier.shown.single.body, 'Alpha, Bravo and 2 more');
+  });
+
+  test('three podcasts read "and 1 more"', () async {
+    found([
+      _episode('Alpha', 'a1'),
+      _episode('Bravo', 'b1'),
+      _episode('Charlie', 'c1'),
+    ]);
+    await run();
+    expect(notifier.shown.single.body, 'Alpha, Bravo and 1 more');
+  });
+
+  test('posts nothing when the setting is off, but still refreshes', () async {
+    await settings.setNotifyNewEpisodes(false);
+    found([_episode('Alpha', 'a1')]);
+    expect(await run(), isTrue);
+    expect(repository.refreshAllCalls, 1);
+    expect(notifier.shown, isEmpty);
+  });
+
+  test('only episodes of the last 14 days (or undated) count', () async {
+    found([
+      _episode(
+        'Old',
+        'o1',
+        publishedAt: _now.subtract(const Duration(days: 15)),
+      ),
+      _episode(
+        'Edge',
+        'e1',
+        publishedAt: _now.subtract(const Duration(days: 14)),
+      ),
+      _episode('Undated', 'u1', dated: false),
+    ]);
+    await run();
+    expect(notifier.shown.single.title, '2 new episodes');
+    expect(notifier.shown.single.body, 'Edge and Undated');
+  });
+
+  test('posts nothing when every new episode is too old', () async {
+    found([
+      _episode(
+        'Old',
+        'o1',
+        publishedAt: _now.subtract(const Duration(days: 30)),
+      ),
+    ]);
+    expect(await run(), isTrue);
+    expect(notifier.shown, isEmpty);
+  });
+
+  test('is localized to the device language (es, ca)', () async {
+    found([_episode('Alpha', 'a1'), _episode('Bravo', 'b1')]);
+    locale = const Locale('es', 'ES');
+    await run();
+    expect(notifier.shown.last.title, '2 episodios nuevos');
+    expect(notifier.shown.last.body, 'Alpha y Bravo');
+    expect(notifier.shown.last.channelName, 'Episodios nuevos');
+
+    locale = const Locale('ca');
+    await run();
+    expect(notifier.shown.last.title, '2 episodis nous');
+    expect(notifier.shown.last.body, 'Alpha i Bravo');
+    expect(notifier.shown.last.channelName, 'Episodis nous');
+  });
+
+  test('an unsupported language falls back to English', () async {
+    found([_episode('Alpha', 'a1')]);
+    locale = const Locale('fr');
+    await run();
+    expect(notifier.shown.single.title, '1 new episode');
+  });
+
+  test('a failing refresh returns false and posts nothing', () async {
+    repository.refreshGate = Future<void>.error(StateError('db closed'));
+    expect(await run(), isFalse);
+    expect(notifier.shown, isEmpty);
+  });
+
+  test('a failing notifier returns false without throwing', () async {
+    found([_episode('Alpha', 'a1')]);
+    notifier.showFailure = StateError('no channel');
+    expect(await run(), isFalse);
+  });
+
+  test('a run where every feed failed (offline) reports failure', () async {
+    found([], failed: 3, attempted: 3);
+    expect(await run(), isFalse);
+    expect(notifier.shown, isEmpty);
+  });
+
+  test('some feeds failing still succeeds and notifies the rest', () async {
+    found([_episode('Alpha', 'a1')], failed: 1, attempted: 2);
+    expect(await run(), isTrue);
+    expect(notifier.shown, hasLength(1));
+  });
+
+  test('future-dated items are rejected; both window edges are kept', () async {
+    found([
+      _episode(
+        'Future',
+        'f1',
+        publishedAt: _now.add(const Duration(seconds: 1)),
+      ),
+      _episode('Now', 'n1', publishedAt: _now),
+      _episode(
+        'Edge',
+        'e1',
+        publishedAt: _now.subtract(const Duration(days: 14)),
+      ),
+      _episode(
+        'TooOld',
+        'o1',
+        publishedAt: _now.subtract(const Duration(days: 14, seconds: 1)),
+      ),
+    ]);
+    await run();
+    expect(notifier.shown.single.title, '2 new episodes');
+    expect(notifier.shown.single.body, 'Now and Edge');
+  });
+
+  test('only future-dated items: nothing is posted', () async {
+    found([
+      _episode('Future', 'f1', publishedAt: _now.add(const Duration(days: 2))),
+    ]);
+    expect(await run(), isTrue);
+    expect(notifier.shown, isEmpty);
+  });
+
+  test('two feeds with the same title are two podcasts', () async {
+    NewEpisode same(String feed, String guid) => NewEpisode(
+      feedUrl: Uri.parse('https://example.com/$feed.xml'),
+      podcastTitle: 'Same Title',
+      episode: _episode('x', guid).episode,
+    );
+    found([same('one', 'a'), same('two', 'b'), same('one', 'c')]);
+    await run();
+    expect(notifier.shown.single.title, '3 new episodes');
+    expect(notifier.shown.single.body, 'Same Title and Same Title');
+  });
+
+  test('one feed with several episodes is named once', () async {
+    found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+    await run();
+    expect(notifier.shown.single.body, 'Alpha');
+  });
+}

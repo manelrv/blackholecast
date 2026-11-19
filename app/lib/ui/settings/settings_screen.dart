@@ -17,8 +17,8 @@ Future<void> openSettingsAtDownloads(BuildContext context) =>
     );
 
 /// App settings: playback defaults (speed and skip intervals), the queue's
-/// autoplay, what the headset buttons do, the download options and the OPML
-/// import and export.
+/// autoplay, what the headset buttons do, the download options, the
+/// new-episode notification and the OPML import and export.
 class SettingsScreen extends ConsumerStatefulWidget {
   /// With [showDownloads] the screen opens scrolled to the Downloads section.
   const SettingsScreen({super.key, this.showDownloads = false});
@@ -107,6 +107,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         HeadsetButtonsMode.episode => l10n.headsetButtonsEpisode,
       };
 
+  /// Turning the switch on needs the system permission; without it the switch
+  /// stays off and the message says where to allow notifications.
+  Future<void> _setNotify(bool value) async {
+    final repository = ref.read(playbackSettingsRepositoryProvider);
+    if (!value) {
+      await repository.setNotifyNewEpisodes(false);
+      return;
+    }
+    final notifier = ref.read(newEpisodeNotifierProvider);
+    var granted = false;
+    try {
+      granted = await notifier.requestPermission();
+    } catch (e) {
+      debugPrint('Notification permission request failed (${e.runtimeType}).');
+    }
+    if (granted) {
+      await repository.setNotifyNewEpisodes(true);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).settingsNotifyNewEpisodesDenied,
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -185,6 +213,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: Text(l10n.settingsAllowMobileDataHint),
               value: settings.allowMobileData,
               onChanged: repository.setAllowMobileData,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text(
+                l10n.settingsNotifications,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
+              ),
+            ),
+            SwitchListTile(
+              title: Text(l10n.settingsNotifyNewEpisodes),
+              subtitle: Text(l10n.settingsNotifyNewEpisodesHint),
+              value: settings.notifyNewEpisodes,
+              onChanged: _setNotify,
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),

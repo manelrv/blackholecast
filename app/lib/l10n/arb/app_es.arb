@@ -152,5 +152,13 @@
   "refreshUnauthorizedNotice": "Este feed privado necesita de nuevo tu usuario y contraseña.",
   "refreshSignIn": "Iniciar sesión",
   "refreshSignInTitle": "Inicia sesión de nuevo",
-  "podcastRemoved": "Este podcast ya no está en tu biblioteca."
+  "podcastRemoved": "Este podcast ya no está en tu biblioteca.",
+  "settingsNotifications": "Notificaciones",
+  "settingsNotifyNewEpisodes": "Avisar de episodios nuevos",
+  "settingsNotifyNewEpisodesHint": "Desactivado por defecto. Se comprueba en segundo plano aproximadamente cada hora; el sistema decide el momento exacto.",
+  "settingsNotifyNewEpisodesDenied": "Las notificaciones están bloqueadas para BlackholeCast. Permítelas en los ajustes del sistema para activar esto.",
+  "newEpisodesChannelName": "Episodios nuevos",
+  "newEpisodesNotificationTitle": "{count, plural, =1{1 episodio nuevo} other{{count} episodios nuevos}}",
+  "newEpisodesNotificationBodyTwo": "{first} y {second}",
+  "newEpisodesNotificationBodyMore": "{first}, {second} y {count} más"
 }

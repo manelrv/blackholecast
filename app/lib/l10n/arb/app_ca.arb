@@ -152,5 +152,13 @@
   "refreshUnauthorizedNotice": "Aquest feed privat necessita de nou el teu usuari i contrasenya.",
   "refreshSignIn": "Inicia la sessió",
   "refreshSignInTitle": "Inicia la sessió de nou",
-  "podcastRemoved": "Aquest podcast ja no és a la teva biblioteca."
+  "podcastRemoved": "Aquest podcast ja no és a la teva biblioteca.",
+  "settingsNotifications": "Notificacions",
+  "settingsNotifyNewEpisodes": "Avisa d'episodis nous",
+  "settingsNotifyNewEpisodesHint": "Desactivat per defecte. Es comprova en segon pla aproximadament cada hora; el sistema decideix el moment exacte.",
+  "settingsNotifyNewEpisodesDenied": "Les notificacions estan bloquejades per a BlackholeCast. Permet-les als ajustos del sistema per activar-ho.",
+  "newEpisodesChannelName": "Episodis nous",
+  "newEpisodesNotificationTitle": "{count, plural, =1{1 episodi nou} other{{count} episodis nous}}",
+  "newEpisodesNotificationBodyTwo": "{first} i {second}",
+  "newEpisodesNotificationBodyMore": "{first}, {second} i {count} més"
 }

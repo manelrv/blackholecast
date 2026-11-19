@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:blackholecast/app/app.dart';
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
+import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
@@ -21,6 +24,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../data/database/drift_queue_repository_test.dart' show subscribeAll;
+import '../support/fake_background_refresh_scheduler.dart';
 import '../support/fake_downloader.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_playback_settings_repository.dart';
@@ -58,6 +62,8 @@ void main() {
     initService,
     Future<void> Function(EpisodePlayer)? setUpSession,
     bool? nextTrackControl,
+    BackgroundRefreshScheduler? scheduler,
+    Duration? initTimeout,
   }) => bootstrapAudio(
     database: db,
     createPlayer: (_, localFiles) {
@@ -69,7 +75,30 @@ void main() {
     initService: initService,
     setUpSession: setUpSession ?? (_) async => sessions++,
     nextTrackControl: nextTrackControl,
+    refreshScheduler: scheduler ?? FakeBackgroundRefreshScheduler(),
+    initTimeout: initTimeout,
   );
+
+  test('registers the background refresh once at start', () async {
+    final scheduler = FakeBackgroundRefreshScheduler();
+    await boot(initService: (builder) async => builder(), scheduler: scheduler);
+    await pumpEventQueue();
+    expect(scheduler.calls, 1);
+  });
+
+  test('a scheduler that fails does not stop the app', () async {
+    final scheduler = FakeBackgroundRefreshScheduler()
+      ..failure = StateError('no workmanager');
+    final overrides = await boot(
+      initService: (builder) async => builder(),
+      scheduler: scheduler,
+    );
+    await pumpEventQueue();
+    final container = ProviderContainer(overrides: overrides);
+    addTearDown(container.dispose);
+    expect(scheduler.calls, 1);
+    expect(container.read(episodePlayerProvider), same(player));
+  });
 
   test('wires the handler and the session over one player', () async {
     final overrides = await boot(initService: (builder) async => builder());
@@ -95,6 +124,23 @@ void main() {
     expect(() => container.read(audioHandlerProvider), throwsA(anything));
     expect(sessions, 1, reason: 'the session policy still applies');
   });
+
+  test(
+    'an AudioService.init that never answers still starts the app',
+    () async {
+      // On Android a background-refresh engine that attached first can leave
+      // audio_service's configure unanswered; the app must not hang on it.
+      final overrides = await boot(
+        initService: (_) => Completer<EpisodeAudioHandler>().future,
+        initTimeout: const Duration(milliseconds: 10),
+      );
+      final container = ProviderContainer(overrides: overrides);
+      addTearDown(container.dispose);
+      expect(container.read(episodePlayerProvider), same(player));
+      expect(() => container.read(audioHandlerProvider), throwsA(anything));
+      expect(sessions, 1, reason: 'the session policy still applies');
+    },
+  );
 
   test('a failing session setup keeps the handler and the player', () async {
     final overrides = await boot(
