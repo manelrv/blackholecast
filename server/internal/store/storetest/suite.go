@@ -63,6 +63,8 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		return u, tk
 	}
 
+	runSync(t, newStore)
+
 	sub("sign in creates the user once", func(t *testing.T, s store.Store) {
 		u1, _ := open(t, s, "a@example.com", "one")
 		if u1.ID == "" || u1.Email != "a@example.com" {

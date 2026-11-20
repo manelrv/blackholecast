@@ -46,7 +46,9 @@ type Fake struct {
 	users    map[string]store.User
 	sessions map[string]*session
 	refresh  map[string]*refresh
+	sync     map[string]*syncData
 	fail     error
+	skip     int
 }
 
 // NewFake returns an empty store.
@@ -64,7 +66,19 @@ func (f *Fake) Counts() (users, codes, sessions, refreshTokens int) {
 	return len(f.users), len(f.codes), len(f.sessions), len(f.refresh)
 }
 
-func (f *Fake) failure() error { err := f.fail; f.fail = nil; return err }
+// FailAfter lets the next skip store calls succeed and makes the one after
+// them return err (the sync handler first authenticates: skip 1).
+func (f *Fake) FailAfter(skip int, err error) { f.mu.Lock(); f.fail, f.skip = err, skip; f.mu.Unlock() }
+
+func (f *Fake) failure() error {
+	if f.skip > 0 {
+		f.skip--
+		return nil
+	}
+	err := f.fail
+	f.fail = nil
+	return err
+}
 
 func (f *Fake) nextID() string { f.seq++; return "id-" + strconv.Itoa(f.seq) }
 
@@ -295,5 +309,6 @@ func (f *Fake) DeleteUser(_ context.Context, id string) error {
 	}
 	f.codes = kept
 	delete(f.users, id)
+	delete(f.sync, id)
 	return nil
 }

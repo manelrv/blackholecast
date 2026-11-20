@@ -121,4 +121,13 @@ type Store interface {
 	// DeleteUser deletes the user, sessions and login codes for the user's
 	// email in one transaction.
 	DeleteUser(ctx context.Context, id string) error
+	// Sync applies the request's items and returns the page of changes after
+	// its cursor, in one transaction (see SyncParams and SyncResult). Each
+	// item is stored only if its (updated_at, device_id) is greater than the
+	// stored one (updated_at clamped to the server clock plus SyncClockSkew
+	// first); every stored change gets the next per-user sequence number.
+	// Errors: ErrNotFound (no such user, also when deleted meanwhile),
+	// ErrInvalidCursor (cursor beyond the user's last sequence number; nothing
+	// is applied).
+	Sync(ctx context.Context, p SyncParams) (SyncResult, error)
 }

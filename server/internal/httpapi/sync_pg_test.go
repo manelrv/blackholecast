@@ -1,0 +1,86 @@
+package httpapi_test
+
+import (
+	"context"
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"blackholecast/server/internal/httpapi"
+	"blackholecast/server/internal/store"
+	"blackholecast/server/internal/store/pgtest"
+)
+
+func pgEnv(t *testing.T) *env {
+	t.Helper()
+	s, err := store.Open(context.Background(), pgtest.SchemaURL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return newEnv(t, httpapi.WithStore(s))
+}
+
+func TestSyncRoundTripOnPostgres(t *testing.T) {
+	e := pgEnv(t)
+	phone := e.signIn("a@example.com", "phone").AccessToken
+	tablet := e.signIn("a@example.com", "tablet").AccessToken
+	e.syncOK(phone, req(nil, map[string]any{
+		"subscriptions":  []syncItem{sub(feed, "Show", nowMS, "phone")},
+		"episode_states": []syncItem{ep(feed, "ep1", 4200, nowMS, "phone")},
+		"queue":          syncItem{"items": []syncItem{{"feed_url": feed, "guid": "b"}, {"feed_url": feed, "guid": "a"}}, "updated_at": nowMS, "device_id": "phone"},
+		"settings": []syncItem{
+			setting("playback_speed", 1.25, nowMS, "phone"), setting("skip_back_seconds", 15.0, nowMS, "phone"),
+			setting("autoplay_queue", true, nowMS, "phone"), setting("headset_buttons", "episode", nowMS, "phone"),
+		},
+	}))
+	rec := e.syncCall(tablet, req(nil, nil))
+	if rec.Code != 200 {
+		t.Fatalf("= %d %s", rec.Code, rec.Body)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`"value":1.25,`, `"value":15,`, `"value":true,`, `"value":"episode",`, `"played_at":null`, `"position_ms":4200`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %s:\n%s", want, body)
+		}
+	}
+	r := decode[syncResp](t, rec)
+	items := r.Changes.Queue["items"].([]any)
+	if r.Cursor != "7" || len(items) != 2 || items[0].(map[string]any)["guid"] != "b" {
+		t.Errorf("cursor %s queue %v", r.Cursor, r.Changes.Queue)
+	}
+}
+
+func TestSyncRacesAccountDeletionOnPostgres(t *testing.T) {
+	e := pgEnv(t)
+	for round := 0; round < 5; round++ {
+		tok := e.signIn(fmt.Sprintf("race%d@example.com", round), "d").AccessToken
+		e.syncOK(tok, req(nil, changes("subscriptions", sub(feed, "t", nowMS, "d"))))
+		var wg sync.WaitGroup
+		recs := make(chan *httptest.ResponseRecorder, 40)
+		for w := 0; w < 4; w++ {
+			wg.Go(func() {
+				for i := 0; i < 5; i++ {
+					recs <- e.syncCall(tok, req(nil, map[string]any{
+						"subscriptions":  []syncItem{sub(fmt.Sprintf("https://f%d-%d.example/rss", w, i), "t", nowMS, "d")},
+						"episode_states": []syncItem{ep(feed, fmt.Sprintf("g%d-%d", w, i), 1, nowMS, "d")},
+					}))
+				}
+			})
+		}
+		wg.Go(func() { recs <- e.call("DELETE", "/v1/account", nil, bearer(tok)) })
+		wg.Wait()
+		close(recs)
+		for rec := range recs {
+			if rec.Code != 200 && rec.Code != 401 && rec.Code != 204 {
+				t.Fatalf("round %d: status %d %s", round, rec.Code, rec.Body)
+			}
+		}
+		e.wantError(e.syncCall(tok, req(nil, nil)), 401, "unauthorized")
+	}
+	if strings.Contains(e.logs.String(), "store operation failed") {
+		t.Errorf("a store operation failed:\n%s", e.logs)
+	}
+}

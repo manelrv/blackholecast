@@ -1,0 +1,252 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sort"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Sync runs in one READ COMMITTED transaction. Lock order: the user row
+// (FOR KEY SHARE, so syncs do not block each other on it, but account deletion
+// waits for them) -> the user's sync_cursors row (FOR UPDATE: syncs of one
+// user serialize here) -> item rows (taken by the upserts). DeleteUser takes
+// the user row FOR UPDATE and then the cascade deletes the cursor and item
+// rows: the same order, so the two cannot deadlock. A sync never takes the
+// per-address advisory lock, session or refresh token locks.
+func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) {
+	if in.Limit <= 0 {
+		in.Limit = SyncPageSize
+	}
+	var res SyncResult
+	err := p.inTx(ctx, "sync", func(tx pgx.Tx) (bool, error) {
+		var one int
+		err := tx.QueryRow(ctx, "SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE", in.UserID).Scan(&one)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, ErrNotFound // no such user, or deleted while we waited
+		}
+		if err != nil {
+			return false, fail("sync", err)
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO sync_cursors (user_id) VALUES ($1) ON CONFLICT DO NOTHING", in.UserID); err != nil {
+			return false, fail("sync", err)
+		}
+		var last int64
+		if err := tx.QueryRow(ctx, "SELECT last_seq FROM sync_cursors WHERE user_id = $1 FOR UPDATE", in.UserID).Scan(&last); err != nil {
+			return false, fail("sync", err)
+		}
+		if in.Cursor < 0 || in.Cursor > last {
+			return false, ErrInvalidCursor
+		}
+
+		// next stores one item (the statement is an upsert that only writes
+		// when the stamp is greater) and takes the next number if it did.
+		next := func(sql string, args func(seq int64) []any) error {
+			tag, err := tx.Exec(ctx, sql, args(last+1)...)
+			if err != nil {
+				return fail("sync", err)
+			}
+			if tag.RowsAffected() == 1 {
+				last++
+			}
+			return nil
+		}
+		for _, s := range in.Changes.Subscriptions {
+			s.UpdatedAt = ClampUpdatedAt(s.UpdatedAt, in.Now)
+			if err := next(upsertSubscription, func(seq int64) []any {
+				return []any{in.UserID, s.FeedURL, s.Title, s.AddedAt, s.Removed, s.UpdatedAt, s.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
+		for _, e := range in.Changes.EpisodeStates {
+			e.UpdatedAt = ClampUpdatedAt(e.UpdatedAt, in.Now)
+			if err := next(upsertEpisodeState, func(seq int64) []any {
+				return []any{in.UserID, e.FeedURL, e.GUID, e.PositionMS, e.Played, e.PlayedAt, e.UpdatedAt, e.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
+		if q := in.Changes.Queue; q != nil {
+			items, err := json.Marshal(queueJSON(q.Items))
+			if err != nil {
+				return false, fail("sync", err)
+			}
+			if err := next(upsertQueue, func(seq int64) []any {
+				return []any{in.UserID, string(items), ClampUpdatedAt(q.UpdatedAt, in.Now), q.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
+		for _, s := range in.Changes.Settings {
+			s.UpdatedAt = ClampUpdatedAt(s.UpdatedAt, in.Now)
+			if err := next(upsertSetting, func(seq int64) []any {
+				return []any{in.UserID, s.Key, string(s.Value), s.UpdatedAt, s.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
+		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
+			return false, fail("sync", err)
+		}
+
+		changes, err := readSyncChanges(ctx, tx, in.UserID, in.Cursor, in.Limit+1)
+		if err != nil {
+			return false, err
+		}
+		res = SyncResult{Cursor: in.Cursor, Changes: changes}
+		if len(changes) > in.Limit {
+			res.Changes, res.More = changes[:in.Limit], true
+		}
+		if n := len(res.Changes); n > 0 {
+			res.Cursor = res.Changes[n-1].Seq
+		}
+		return true, nil
+	})
+	if err != nil {
+		return SyncResult{}, err
+	}
+	return res, nil
+}
+
+// The upserts write only when (updated_at, device_id) is greater than the
+// stored pair (row comparison; device_id is COLLATE "C", so bytewise like
+// SyncStamp.After), which is what makes the affected-row count tell whether
+// the change was stored.
+const (
+	upsertSubscription = `
+INSERT INTO sync_subscriptions AS t (user_id, feed_url, title, added_at, removed, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (user_id, feed_url) DO UPDATE SET title = EXCLUDED.title, added_at = EXCLUDED.added_at,
+  removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertEpisodeState = `
+INSERT INTO sync_episode_states AS t (user_id, feed_url, guid, position_ms, played, played_at, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (user_id, feed_url, guid) DO UPDATE SET position_ms = EXCLUDED.position_ms, played = EXCLUDED.played,
+  played_at = EXCLUDED.played_at, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertQueue = `
+INSERT INTO sync_queues AS t (user_id, items, updated_at, device_id, seq)
+VALUES ($1, $2::jsonb, $3, $4, $5)
+ON CONFLICT (user_id) DO UPDATE SET items = EXCLUDED.items, updated_at = EXCLUDED.updated_at,
+  device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertSetting = `
+INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
+VALUES ($1, $2, $3::jsonb, $4, $5, $6)
+ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at,
+  device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+)
+
+type queueEntryJSON struct {
+	FeedURL string `json:"feed_url"`
+	GUID    string `json:"guid"`
+}
+
+func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
+	out := make([]queueEntryJSON, len(items)) // never nil: an empty queue is []
+	for i, it := range items {
+		out[i] = queueEntryJSON{FeedURL: it.FeedURL, GUID: it.GUID}
+	}
+	return out
+}
+
+// readSyncChanges returns up to limit items with seq > cursor, ordered by seq
+// across the four kinds: each kind's first limit items by seq, merged.
+func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
+	var out []SyncChange
+
+	rows, err := tx.Query(ctx, `SELECT seq, feed_url, title, added_at, removed, updated_at, device_id
+		FROM sync_subscriptions WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var s SyncSubscription
+		if err := rows.Scan(&c.Seq, &s.FeedURL, &s.Title, &s.AddedAt, &s.Removed, &s.UpdatedAt, &s.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.Subscription = &s
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, position_ms, played, played_at, updated_at, device_id
+		FROM sync_episode_states WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var e SyncEpisodeState
+		if err := rows.Scan(&c.Seq, &e.FeedURL, &e.GUID, &e.PositionMS, &e.Played, &e.PlayedAt, &e.UpdatedAt, &e.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.EpisodeState = &e
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	var c SyncChange
+	var q SyncQueue
+	var raw []byte
+	err = tx.QueryRow(ctx, `SELECT seq, items, updated_at, device_id FROM sync_queues WHERE user_id = $1 AND seq > $2`,
+		user, cursor).Scan(&c.Seq, &raw, &q.UpdatedAt, &q.DeviceID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return nil, fail("sync", err)
+	default:
+		var entries []queueEntryJSON
+		if err := json.Unmarshal(raw, &entries); err != nil {
+			return nil, &dbError{op: "sync", why: "stored queue is not valid"}
+		}
+		q.Items = make([]SyncQueueEntry, len(entries))
+		for i, e := range entries {
+			q.Items[i] = SyncQueueEntry(e)
+		}
+		c.Queue = &q
+		out = append(out, c)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, key, value, updated_at, device_id
+		FROM sync_settings WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var s SyncSetting
+		var v []byte
+		if err := rows.Scan(&c.Seq, &s.Key, &v, &s.UpdatedAt, &s.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		s.Value = json.RawMessage(v)
+		c.Setting = &s
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	sort.Slice(out, func(i, j int) bool { return out[i].Seq < out[j].Seq })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}

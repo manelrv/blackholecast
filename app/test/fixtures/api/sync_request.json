@@ -1,0 +1,44 @@
+{
+  "cursor": "41",
+  "changes": {
+    "subscriptions": [
+      {
+        "feed_url": "https://feeds.example.com/batman-university",
+        "title": "Batman University",
+        "added_at": 1763640000000,
+        "removed": false,
+        "updated_at": 1763640000000,
+        "device_id": "0a1b2c3d"
+      }
+    ],
+    "episode_states": [
+      {
+        "feed_url": "https://feeds.example.com/batman-university",
+        "guid": "ep-19",
+        "position_ms": 61000,
+        "played": true,
+        "played_at": 1763640090000,
+        "updated_at": 1763640100000,
+        "device_id": "0a1b2c3d"
+      }
+    ],
+    "queue": {
+      "items": [
+        {
+          "feed_url": "https://feeds.example.com/batman-university",
+          "guid": "ep-19"
+        }
+      ],
+      "updated_at": 1763640100000,
+      "device_id": "0a1b2c3d"
+    },
+    "settings": [
+      {
+        "key": "playback_speed",
+        "value": 1.25,
+        "updated_at": 1763640100000,
+        "device_id": "0a1b2c3d"
+      }
+    ]
+  }
+}

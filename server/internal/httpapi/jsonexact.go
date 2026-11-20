@@ -1,0 +1,112 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+)
+
+// encoding/json matches object keys to struct fields case-insensitively, so a
+// key such as "TITLE" would silently overwrite "title". The request types
+// below implement json.Unmarshaler with decodeObject instead, which picks
+// exactly the keys it knows (case-sensitive) and ignores every other key.
+
+var (
+	errNotObject = errors.New("not a JSON object")
+	errNullField = errors.New("null where a value is required")
+)
+
+// jsonField is one known key of an object and where its value goes. A field
+// that is not nullable refuses an explicit JSON null (an omitted key is fine);
+// a nullable one treats null like an omitted key.
+type jsonField struct {
+	name     string
+	into     any
+	nullable bool
+}
+
+// decodeObject decodes data, which must be a JSON object (null is not one),
+// into the known fields.
+func decodeObject(data []byte, fields ...jsonField) error {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(data, &m); err != nil {
+		return err
+	}
+	if m == nil {
+		return errNotObject
+	}
+	for _, f := range fields {
+		raw, ok := m[f.name]
+		if !ok {
+			continue
+		}
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			if !f.nullable {
+				return errNullField
+			}
+			continue
+		}
+		if err := json.Unmarshal(raw, f.into); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---- account requests ----
+
+func (r *codeRequest) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"email", &r.Email, true}, jsonField{"locale", &r.Locale, true})
+}
+
+func (r *tokenRequest) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"email", &r.Email, true}, jsonField{"code", &r.Code, true}, jsonField{"device_name", &r.DeviceName, true})
+}
+
+func (r *refreshRequest) UnmarshalJSON(b []byte) error {
+	return decodeObject(b, jsonField{"refresh_token", &r.RefreshToken, true})
+}
+
+// ---- sync requests ----
+
+func (r *syncRequest) UnmarshalJSON(b []byte) error {
+	return decodeObject(b, jsonField{"cursor", &r.Cursor, true}, jsonField{"changes", &r.Changes, false})
+}
+
+func (c *syncChanges) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"subscriptions", &c.Subscriptions, false},
+		jsonField{"episode_states", &c.EpisodeStates, false},
+		jsonField{"queue", &c.Queue, true},
+		jsonField{"settings", &c.Settings, false})
+}
+
+func (s *syncSubscriptionIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"feed_url", &s.FeedURL, true}, jsonField{"title", &s.Title, true}, jsonField{"added_at", &s.AddedAt, true},
+		jsonField{"removed", &s.Removed, true}, jsonField{"updated_at", &s.UpdatedAt, true}, jsonField{"device_id", &s.DeviceID, true})
+}
+
+func (e *syncEpisodeStateIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"feed_url", &e.FeedURL, true}, jsonField{"guid", &e.GUID, true}, jsonField{"position_ms", &e.PositionMS, true},
+		jsonField{"played", &e.Played, true}, jsonField{"played_at", &e.PlayedAt, true},
+		jsonField{"updated_at", &e.UpdatedAt, true}, jsonField{"device_id", &e.DeviceID, true})
+}
+
+func (e *syncQueueEntryIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b, jsonField{"feed_url", &e.FeedURL, true}, jsonField{"guid", &e.GUID, true})
+}
+
+func (q *syncQueueIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"items", &q.Items, true}, jsonField{"updated_at", &q.UpdatedAt, true}, jsonField{"device_id", &q.DeviceID, true})
+}
+
+func (s *syncSettingIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"key", &s.Name, true}, jsonField{"value", &s.Value, true},
+		jsonField{"updated_at", &s.UpdatedAt, true}, jsonField{"device_id", &s.DeviceID, true})
+}

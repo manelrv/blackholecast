@@ -1,0 +1,435 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"blackholecast/server/internal/store"
+)
+
+// Limits of POST /v1/sync (contract: server/api/openapi.yaml). A request over
+// any of them is a 400 invalid_request and nothing is applied.
+const (
+	maxSyncBody        = 1 << 20
+	maxSyncItems       = 1000 // subscriptions + episode states + settings + (queue ? 1 : 0)
+	maxFeedURLBytes    = 2048
+	maxGUIDBytes       = 1024
+	maxEpisodeKeyBytes = 2500 // feed URL + GUID: the primary key must fit a btree row
+	maxTitleRunes      = 512
+	maxSyncDeviceRunes = 64
+	maxQueueEntries    = 500
+)
+
+// ---- request ----
+
+type syncRequest struct {
+	Cursor  *string      `json:"cursor"`
+	Changes *syncChanges `json:"changes"`
+}
+
+type syncChanges struct {
+	Subscriptions []syncSubscriptionIn `json:"subscriptions"`
+	EpisodeStates []syncEpisodeStateIn `json:"episode_states"`
+	Queue         *syncQueueIn         `json:"queue"`
+	Settings      []syncSettingIn      `json:"settings"`
+}
+
+type syncSubscriptionIn struct {
+	FeedURL   *string `json:"feed_url"`
+	Title     *string `json:"title"`
+	AddedAt   *int64  `json:"added_at"`
+	Removed   *bool   `json:"removed"`
+	UpdatedAt *int64  `json:"updated_at"`
+	DeviceID  *string `json:"device_id"`
+}
+
+type syncEpisodeStateIn struct {
+	FeedURL    *string `json:"feed_url"`
+	GUID       *string `json:"guid"`
+	PositionMS *int64  `json:"position_ms"`
+	Played     *bool   `json:"played"`
+	PlayedAt   *int64  `json:"played_at"`
+	UpdatedAt  *int64  `json:"updated_at"`
+	DeviceID   *string `json:"device_id"`
+}
+
+type syncQueueEntryIn struct {
+	FeedURL *string `json:"feed_url"`
+	GUID    *string `json:"guid"`
+}
+
+type syncQueueIn struct {
+	Items     *[]syncQueueEntryIn `json:"items"`
+	UpdatedAt *int64              `json:"updated_at"`
+	DeviceID  *string             `json:"device_id"`
+}
+
+type syncSettingIn struct {
+	Name      *string         `json:"key"`
+	Value     json.RawMessage `json:"value"`
+	UpdatedAt *int64          `json:"updated_at"`
+	DeviceID  *string         `json:"device_id"`
+}
+
+// ---- response ----
+
+type syncResponse struct {
+	Cursor     string          `json:"cursor"`
+	ServerTime int64           `json:"server_time"`
+	More       bool            `json:"more"`
+	Changes    syncChangesJSON `json:"changes"`
+}
+
+type syncChangesJSON struct {
+	Subscriptions []syncSubscriptionOut `json:"subscriptions"`
+	EpisodeStates []syncEpisodeStateOut `json:"episode_states"`
+	Queue         *syncQueueOut         `json:"queue"`
+	Settings      []syncSettingOut      `json:"settings"`
+}
+
+type syncSubscriptionOut struct {
+	FeedURL   string `json:"feed_url"`
+	Title     string `json:"title"`
+	AddedAt   int64  `json:"added_at"`
+	Removed   bool   `json:"removed"`
+	UpdatedAt int64  `json:"updated_at"`
+	DeviceID  string `json:"device_id"`
+}
+
+type syncEpisodeStateOut struct {
+	FeedURL    string `json:"feed_url"`
+	GUID       string `json:"guid"`
+	PositionMS int64  `json:"position_ms"`
+	Played     bool   `json:"played"`
+	PlayedAt   *int64 `json:"played_at"`
+	UpdatedAt  int64  `json:"updated_at"`
+	DeviceID   string `json:"device_id"`
+}
+
+type syncQueueEntryOut struct {
+	FeedURL string `json:"feed_url"`
+	GUID    string `json:"guid"`
+}
+
+type syncQueueOut struct {
+	Items     []syncQueueEntryOut `json:"items"`
+	UpdatedAt int64               `json:"updated_at"`
+	DeviceID  string              `json:"device_id"`
+}
+
+type syncSettingOut struct {
+	Name      string          `json:"key"`
+	Value     json.RawMessage `json:"value"`
+	UpdatedAt int64           `json:"updated_at"`
+	DeviceID  string          `json:"device_id"`
+}
+
+// ---- handler ----
+
+func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session) {
+	var req syncRequest
+	if !decodeBodyLimit(w, r, &req, maxSyncBody) {
+		return
+	}
+	var in store.SyncChanges
+	if req.Changes != nil {
+		var msg string
+		if in, msg = validateSyncChanges(req.Changes); msg != "" {
+			badRequest(w, msg)
+			return
+		}
+	}
+	var cursor int64
+	if req.Cursor != nil {
+		var ok bool
+		if cursor, ok = parseCursor(*req.Cursor); !ok {
+			writeInvalidCursor(w)
+			return
+		}
+	}
+	now := a.cfg.now()
+	res, err := a.cfg.store.Sync(r.Context(), store.SyncParams{
+		UserID: s.UserID, Cursor: cursor, Changes: in, Now: now, Limit: store.SyncPageSize,
+	})
+	switch {
+	case errors.Is(err, store.ErrInvalidCursor):
+		writeInvalidCursor(w)
+	case errors.Is(err, store.ErrNotFound): // the account was deleted meanwhile
+		writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid access token")
+	case err != nil:
+		a.internal(w, r, "sync")
+	default:
+		writeNoStore(w, http.StatusOK, toSyncResponse(res, now.UnixMilli()))
+	}
+}
+
+func writeInvalidCursor(w http.ResponseWriter) {
+	writeError(w, http.StatusBadRequest, "invalid_cursor", "cursor is not valid, sync again from the start")
+}
+
+// parseCursor accepts exactly what the server issues: the decimal form of a
+// non-negative int64 (digits only, no sign, no leading zeros).
+func parseCursor(s string) (int64, bool) {
+	if s == "" || len(s) > 19 || (len(s) > 1 && s[0] == '0') {
+		return 0, false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return n, err == nil
+}
+
+func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
+	out := syncResponse{
+		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
+		Changes: syncChangesJSON{
+			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
+		},
+	}
+	for _, c := range res.Changes {
+		switch {
+		case c.Subscription != nil:
+			x := c.Subscription
+			out.Changes.Subscriptions = append(out.Changes.Subscriptions, syncSubscriptionOut{
+				FeedURL: x.FeedURL, Title: x.Title, AddedAt: x.AddedAt, Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.EpisodeState != nil:
+			x := c.EpisodeState
+			out.Changes.EpisodeStates = append(out.Changes.EpisodeStates, syncEpisodeStateOut{
+				FeedURL: x.FeedURL, GUID: x.GUID, PositionMS: x.PositionMS, Played: x.Played, PlayedAt: x.PlayedAt, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.Queue != nil:
+			q := &syncQueueOut{Items: make([]syncQueueEntryOut, len(c.Queue.Items)), UpdatedAt: c.Queue.UpdatedAt, DeviceID: c.Queue.DeviceID}
+			for i, it := range c.Queue.Items {
+				q.Items[i] = syncQueueEntryOut(it)
+			}
+			out.Changes.Queue = q
+		case c.Setting != nil:
+			x := c.Setting
+			out.Changes.Settings = append(out.Changes.Settings, syncSettingOut{Name: x.Key, Value: x.Value, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		}
+	}
+	return out
+}
+
+// ---- validation ----
+//
+// Messages name the field by position and never repeat a value from the
+// request: they are sent to the client, and the values (feed URLs especially)
+// can be private.
+
+func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
+	var out store.SyncChanges
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings)
+	if c.Queue != nil {
+		total++
+	}
+	if total > maxSyncItems {
+		return out, fmt.Sprintf("a request carries at most %d items", maxSyncItems)
+	}
+	for i, s := range c.Subscriptions {
+		at := fmt.Sprintf("changes.subscriptions[%d]", i)
+		if s.FeedURL == nil || s.Title == nil || s.AddedAt == nil || s.Removed == nil || s.UpdatedAt == nil || s.DeviceID == nil {
+			return out, at + " needs feed_url, title, added_at, removed, updated_at and device_id"
+		}
+		if !validFeedURL(*s.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if !validTitle(*s.Title) {
+			return out, at + ".title must be at most 512 characters without NUL"
+		}
+		if *s.AddedAt < 0 || *s.UpdatedAt < 0 {
+			return out, at + " times must not be negative"
+		}
+		if !validDeviceID(*s.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.Subscriptions = append(out.Subscriptions, store.SyncSubscription{
+			FeedURL: *s.FeedURL, Title: *s.Title, AddedAt: *s.AddedAt, Removed: *s.Removed,
+			SyncStamp: store.SyncStamp{UpdatedAt: *s.UpdatedAt, DeviceID: *s.DeviceID}})
+	}
+	for i, e := range c.EpisodeStates {
+		at := fmt.Sprintf("changes.episode_states[%d]", i)
+		if e.FeedURL == nil || e.GUID == nil || e.PositionMS == nil || e.Played == nil || e.UpdatedAt == nil || e.DeviceID == nil {
+			return out, at + " needs feed_url, guid, position_ms, played, updated_at and device_id"
+		}
+		if !validFeedURL(*e.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if !validGUID(*e.GUID) {
+			return out, at + ".guid must be 1 to 1024 bytes without NUL"
+		}
+		if len(*e.FeedURL)+len(*e.GUID) > maxEpisodeKeyBytes {
+			return out, at + ": feed_url and guid together must be at most 2500 bytes"
+		}
+		if *e.PositionMS < 0 {
+			return out, at + ".position_ms must not be negative"
+		}
+		if *e.UpdatedAt < 0 || (e.PlayedAt != nil && *e.PlayedAt < 0) {
+			return out, at + " times must not be negative"
+		}
+		if !validDeviceID(*e.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.EpisodeStates = append(out.EpisodeStates, store.SyncEpisodeState{
+			FeedURL: *e.FeedURL, GUID: *e.GUID, PositionMS: *e.PositionMS, Played: *e.Played, PlayedAt: e.PlayedAt,
+			SyncStamp: store.SyncStamp{UpdatedAt: *e.UpdatedAt, DeviceID: *e.DeviceID}})
+	}
+	if q := c.Queue; q != nil {
+		const at = "changes.queue"
+		if q.Items == nil || q.UpdatedAt == nil || q.DeviceID == nil {
+			return out, at + " needs items, updated_at and device_id"
+		}
+		if len(*q.Items) > maxQueueEntries {
+			return out, at + ".items has at most 500 entries"
+		}
+		if *q.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*q.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		items := make([]store.SyncQueueEntry, len(*q.Items))
+		for i, it := range *q.Items {
+			if it.FeedURL == nil || it.GUID == nil || !validFeedURL(*it.FeedURL) || !validGUID(*it.GUID) {
+				return out, fmt.Sprintf("%s.items[%d] needs an http or https feed_url and a guid within the limits", at, i)
+			}
+			items[i] = store.SyncQueueEntry{FeedURL: *it.FeedURL, GUID: *it.GUID}
+		}
+		out.Queue = &store.SyncQueue{Items: items, SyncStamp: store.SyncStamp{UpdatedAt: *q.UpdatedAt, DeviceID: *q.DeviceID}}
+	}
+	for i, s := range c.Settings {
+		at := fmt.Sprintf("changes.settings[%d]", i)
+		if s.Name == nil || s.Value == nil || s.UpdatedAt == nil || s.DeviceID == nil {
+			return out, at + " needs key, value, updated_at and device_id"
+		}
+		value, ok := canonicalSetting(*s.Name, s.Value)
+		if !ok {
+			return out, at + ": unknown key or a value that is not valid for it"
+		}
+		if *s.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*s.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.Settings = append(out.Settings, store.SyncSetting{
+			Key: *s.Name, Value: value, SyncStamp: store.SyncStamp{UpdatedAt: *s.UpdatedAt, DeviceID: *s.DeviceID}})
+	}
+	return out, ""
+}
+
+func validFeedURL(s string) bool {
+	if s == "" || len(s) > maxFeedURLBytes || !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if r <= ' ' || r == 0x7f || unicode.IsControl(r) {
+			return false
+		}
+	}
+	u, err := url.Parse(s)
+	// Usernames and passwords never sync (D14): a URL with userinfo is refused.
+	// Private feed tokens in the path or query are fine.
+	if err != nil || u.Hostname() == "" || u.User != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	return scheme == "http" || scheme == "https"
+}
+
+func validGUID(s string) bool {
+	return s != "" && len(s) <= maxGUIDBytes && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
+}
+
+func validTitle(s string) bool {
+	return utf8.RuneCountInString(s) <= maxTitleRunes && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
+}
+
+func validDeviceID(s string) bool {
+	n := utf8.RuneCountInString(s)
+	return n >= 1 && n <= maxSyncDeviceRunes && utf8.ValidString(s) && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+// maxNumberText bounds the text of a setting number before it is parsed.
+const maxNumberText = 32
+
+// settingNumber returns the exact value of a JSON number (not rounded to a
+// float first, so 15.0000000000000001 is not 15 and 0.49999999999999999 is
+// below 0.5).
+func settingNumber(raw json.RawMessage) (*big.Rat, bool) {
+	text := strings.TrimSpace(string(raw))
+	if len(text) == 0 || len(text) > maxNumberText {
+		return nil, false
+	}
+	var f float64
+	if err := json.Unmarshal([]byte(text), &f); err != nil { // not a JSON number
+		return nil, false
+	}
+	r, ok := new(big.Rat).SetString(text)
+	return r, ok
+}
+
+// canonicalSetting checks the typed value of a playback setting and returns it
+// as canonical JSON (so 15.0 is stored and returned as 15).
+func canonicalSetting(name string, raw json.RawMessage) (json.RawMessage, bool) {
+	oneOf := func(r *big.Rat, allowed ...int64) (int64, bool) {
+		if !r.IsInt() {
+			return 0, false
+		}
+		for _, a := range allowed {
+			if r.Num().Cmp(big.NewInt(a)) == 0 {
+				return a, true
+			}
+		}
+		return 0, false
+	}
+	var out any
+	switch name {
+	case "playback_speed":
+		r, ok := settingNumber(raw)
+		if !ok || r.Cmp(big.NewRat(1, 2)) < 0 || r.Cmp(big.NewRat(3, 1)) > 0 {
+			return nil, false
+		}
+		out, _ = r.Float64()
+	case "skip_back_seconds", "skip_forward_seconds":
+		r, ok := settingNumber(raw)
+		if !ok {
+			return nil, false
+		}
+		allowed := []int64{5, 10, 15, 30, 45, 60}
+		if name == "skip_forward_seconds" {
+			allowed = []int64{10, 15, 30, 45, 60, 90}
+		}
+		n, ok := oneOf(r, allowed...)
+		if !ok {
+			return nil, false
+		}
+		out = n
+	case "autoplay_queue":
+		var b bool
+		if json.Unmarshal(raw, &b) != nil || strings.TrimSpace(string(raw)) == "null" {
+			return nil, false
+		}
+		out = b
+	case "headset_buttons":
+		var str string
+		if json.Unmarshal(raw, &str) != nil || (str != "skip" && str != "episode") {
+			return nil, false
+		}
+		out = str
+	default:
+		return nil, false
+	}
+	b, err := json.Marshal(out)
+	return b, err == nil
+}
