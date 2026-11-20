@@ -1,0 +1,271 @@
+import 'dart:convert';
+
+import 'package:blackholecast/data/api/generated/exports.dart';
+import 'package:blackholecast/data/sync/sync_transport.dart';
+import 'package:blackholecast/domain/sync.dart';
+
+/// An in-memory `POST /v1/sync` with the contract of the real server
+/// (`server/api/openapi.yaml`): per-user items stored only when their
+/// `(updated_at, device_id)` is greater than the stored pair, a sequence
+/// number per stored change, cursor paging across the four kinds (the caller's
+/// own items included), `server_time`, the 2-minute clamp, `invalid_cursor`
+/// and the request limits. Requests and answers go through JSON, like on the
+/// wire.
+///
+/// The bearer token `token-<user>` identifies the user.
+class FakeSyncServer implements SyncTransport {
+  FakeSyncServer({DateTime Function()? clock, this.pageSize = 500})
+    : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+  int pageSize;
+
+  /// Every request as the server saw it (decoded JSON), in order.
+  final requests = <Map<String, Object?>>[];
+
+  /// Failures to throw for the next requests, oldest first.
+  final failures = <SyncException>[];
+
+  /// Called at the start of each request, before it is handled.
+  Future<void> Function(Map<String, Object?> request)? onRequest;
+
+  /// Replaces `server_time`; default is the server clock.
+  int Function()? serverTimeOverride;
+
+  /// Advances the (fake) clock while a request is "in flight".
+  void Function()? duringRequest;
+
+  final _users = <String, _User>{};
+
+  _User _user(String id) => _users.putIfAbsent(id, _User.new);
+
+  static String tokenFor(String userId) => 'token-$userId';
+
+  int lastSeq(String userId) => _user(userId).lastSeq;
+
+  /// Subscription as stored: `(title, added, removed, updatedAt, deviceId)`.
+  Map<String, Object?>? subscription(String userId, String feedUrl) =>
+      _user(userId).subscriptions[feedUrl]?.json;
+
+  Map<String, Object?>? episodeState(
+    String userId,
+    String feedUrl,
+    String guid,
+  ) => _user(userId).states['$feedUrl\n$guid']?.json;
+
+  Map<String, Object?>? queue(String userId) => _user(userId).queue?.json;
+
+  Map<String, Object?>? setting(String userId, String key) =>
+      _user(userId).settings[key]?.json;
+
+  /// Stores [item] as another device would have pushed it.
+  void seedSubscription(
+    String userId, {
+    required String feedUrl,
+    String title = 'Seeded',
+    int addedAt = 1,
+    bool removed = false,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'subscriptions': [
+      {
+        'feed_url': feedUrl,
+        'title': title,
+        'added_at': addedAt,
+        'removed': removed,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  void seedEpisodeState(
+    String userId, {
+    required String feedUrl,
+    required String guid,
+    int positionMs = 0,
+    bool played = false,
+    int? playedAt,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'episode_states': [
+      {
+        'feed_url': feedUrl,
+        'guid': guid,
+        'position_ms': positionMs,
+        'played': played,
+        'played_at': playedAt,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  void seedQueue(
+    String userId, {
+    required List<(String feedUrl, String guid)> items,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'queue': {
+      'items': [
+        for (final (f, g) in items) {'feed_url': f, 'guid': g},
+      ],
+      'updated_at': updatedAt,
+      'device_id': deviceId,
+    },
+  });
+
+  void seedSetting(
+    String userId, {
+    required String key,
+    required Object value,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'settings': [
+      {
+        'key': key,
+        'value': value,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  @override
+  Future<SyncResponse> sync(String accessToken, SyncRequest request) async {
+    if (!accessToken.startsWith('token-')) {
+      throw const SyncException(SyncFailureKind.unauthorized);
+    }
+    final userId = accessToken.substring('token-'.length);
+    final body =
+        jsonDecode(jsonEncode(request.toJson())) as Map<String, Object?>;
+    requests.add(body);
+    await onRequest?.call(body);
+    duringRequest?.call();
+    if (failures.isNotEmpty) throw failures.removeAt(0);
+
+    final user = _user(userId);
+    final changes = (body['changes'] as Map<String, Object?>?) ?? const {};
+    var count = 0;
+    for (final k in ['subscriptions', 'episode_states', 'settings']) {
+      count += ((changes[k] as List?) ?? const []).length;
+    }
+    if (changes['queue'] != null) count++;
+    if (count > 1000) {
+      throw const SyncException(SyncFailureKind.invalidRequest);
+    }
+    final cursor = body['cursor'];
+    var from = 0;
+    if (cursor != null) {
+      final parsed = cursor is String ? int.tryParse(cursor) : null;
+      if (parsed == null || parsed < 0 || parsed > user.lastSeq) {
+        throw const SyncException(SyncFailureKind.invalidCursor);
+      }
+      from = parsed;
+    }
+    _store(userId, changes);
+
+    final items = <(int seq, String kind, Map<String, Object?> json)>[
+      for (final e in user.subscriptions.values)
+        if (e.seq > from) (e.seq, 'subscriptions', e.json),
+      for (final e in user.states.values)
+        if (e.seq > from) (e.seq, 'episode_states', e.json),
+      if (user.queue case final q? when q.seq > from) (q.seq, 'queue', q.json),
+      for (final e in user.settings.values)
+        if (e.seq > from) (e.seq, 'settings', e.json),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    final page = items.take(pageSize).toList();
+    final out = <String, Object?>{
+      'subscriptions': <Object?>[],
+      'episode_states': <Object?>[],
+      'queue': null,
+      'settings': <Object?>[],
+    };
+    for (final (_, kind, json) in page) {
+      if (kind == 'queue') {
+        out['queue'] = json;
+      } else {
+        (out[kind]! as List<Object?>).add(json);
+      }
+    }
+    final response = {
+      'cursor': page.isEmpty ? '$from' : '${page.last.$1}',
+      'server_time': (serverTimeOverride ?? _serverNow)(),
+      'more': items.length > page.length,
+      'changes': out,
+    };
+    return SyncResponse.fromJson(
+      jsonDecode(jsonEncode(response)) as Map<String, Object?>,
+    );
+  }
+
+  int _serverNow() => _clock().millisecondsSinceEpoch;
+
+  void _store(String userId, Map<String, Object?> changes) {
+    final user = _user(userId);
+    final limit = _serverNow() + const Duration(minutes: 2).inMilliseconds;
+    bool wins(Map<String, Object?> incoming, _Item? stored) {
+      if (stored == null) return true;
+      final a = (
+        incoming['updated_at']! as int,
+        incoming['device_id']! as String,
+      );
+      final b = (
+        stored.json['updated_at']! as int,
+        stored.json['device_id']! as String,
+      );
+      return a.$1 != b.$1 ? a.$1 > b.$1 : a.$2.compareTo(b.$2) > 0;
+    }
+
+    _Item? put(Map<String, Object?> item, _Item? old) {
+      final json = Map<String, Object?>.of(item);
+      if ((json['updated_at']! as int) > limit) {
+        json['updated_at'] = _serverNow();
+      }
+      if (!wins(json, old)) return null;
+      return _Item(json, ++user.lastSeq);
+    }
+
+    for (final raw in (changes['subscriptions'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final key = item['feed_url']! as String;
+      final stored = put(item, user.subscriptions[key]);
+      if (stored != null) user.subscriptions[key] = stored;
+    }
+    for (final raw in (changes['episode_states'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final key = '${item['feed_url']}\n${item['guid']}';
+      final stored = put(item, user.states[key]);
+      if (stored != null) user.states[key] = stored;
+    }
+    if (changes['queue'] case final Map<String, Object?> queue) {
+      final stored = put(queue, user.queue);
+      if (stored != null) user.queue = stored;
+    }
+    for (final raw in (changes['settings'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final key = item['key']! as String;
+      final stored = put(item, user.settings[key]);
+      if (stored != null) user.settings[key] = stored;
+    }
+  }
+}
+
+class _Item {
+  _Item(this.json, this.seq);
+
+  final Map<String, Object?> json;
+  final int seq;
+}
+
+class _User {
+  int lastSeq = 0;
+  final subscriptions = <String, _Item>{};
+  final states = <String, _Item>{};
+  final settings = <String, _Item>{};
+  _Item? queue;
+}

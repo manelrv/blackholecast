@@ -1,0 +1,1102 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import '../../domain/account_repository.dart';
+import '../../domain/playback_settings.dart';
+import '../../domain/podcast.dart';
+import '../../domain/podcast_repository.dart';
+import '../../domain/sync.dart';
+import '../api/generated/exports.dart';
+import '../database/app_database.dart';
+import '../database/sync_keys.dart';
+import 'queue_projection.dart';
+import 'sync_transport.dart';
+
+/// The access token for a request and the user it belongs to.
+/// [generation] is the session generation they were issued under
+/// (`AuthSession.generation`).
+typedef SyncCredentials = ({String accessToken, String userId, int generation});
+
+/// One sync run at a time between the device database and the server (S18,
+/// S19; design in `docs/architecture.md`, "Account and sync").
+///
+/// A run needs a signed-in session. It pushes the items in `sync_outbox`
+/// (built from their current rows), then keeps calling with the cursor until
+/// the server says `more` is false, applying every page with the same
+/// last-writer-wins rule as the server, `(updated_at, device_id)`. The sent
+/// outbox rows are removed only after the last page of their request, and
+/// only those that were not queued again meanwhile. Applying a remote change
+/// never queues anything.
+///
+/// Every write of a run (applying a page, the cursor, clearing the outbox, the
+/// clock measurement, binding the account) is one commit through the session
+/// (`AuthSession.commit`): it takes the session lock, so no sign-in, sign-out
+/// or refusal can happen in the middle of it, re-checks that the session
+/// generation is still the one the run started under (else nothing is written
+/// and the run fails with `notSignedIn`), commits, and releases the lock. The
+/// lock is never held across the network.
+///
+/// For the items this device sent in a run, the server's answer is
+/// authoritative: it may have clamped a stamp (a device clock far ahead), so
+/// the stored stamp and value are adopted locally, unless the item was
+/// changed again after it was sent. Local stamps never repeat (see
+/// `AppDatabase.allocateStamp`), so two edits in one millisecond both reach
+/// the server.
+///
+/// Nothing from an item (feed URL, GUID, title, value) or a token is logged
+/// or put in an exception.
+class SyncEngine implements SyncRunner {
+  SyncEngine({
+    required this._db,
+    required this._transport,
+    required this._credentials,
+    required this._commit,
+    DateTime Function()? clock,
+    this._refreshFeed,
+    this._onRemoteUnsubscribed,
+    this.maxItemsPerRequest = 500,
+    @visibleForTesting this.afterCommit,
+  }) : _clock = clock ?? DateTime.now;
+
+  /// Items per request (the server accepts 1000 and 1 MiB).
+  final int maxItemsPerRequest;
+  static const _maxRequestBytes = 700 * 1024;
+  static const _clockSamples = 5;
+  static const _concurrentFetches = 3;
+
+  final AppDatabase _db;
+  final SyncTransport _transport;
+  final Future<SyncCredentials> Function() _credentials;
+  final DateTime Function() _clock;
+  final Future<T> Function<T>(int generation, Future<T> Function() body)
+  _commit;
+
+  /// Called after a page was committed, before its clean-up (tests).
+  final Future<void> Function()? afterCommit;
+
+  /// The session generation of the run in progress.
+  int _runGeneration = 0;
+
+  /// This installation's id, read before the run's first transaction: it is a
+  /// cached future that may have to open a transaction of its own, so awaiting
+  /// it inside one can wait for a transaction queued behind it.
+  late String _deviceId;
+
+  /// Fetches a subscription that arrived from another device (its row has a
+  /// title and no episodes yet). Failures are dropped: the next refresh tries
+  /// again.
+  final Future<void> Function(Uri feedUrl)? _refreshFeed;
+
+  /// Cleans up what the database cannot (downloaded files, the saved login)
+  /// after a remote unsubscribe, given the revision the tombstone was written
+  /// as: it runs under the podcast's own lock and does nothing when the
+  /// podcast is not that tombstone any more (`cleanUpRemoteUnsubscribe`).
+  final Future<void> Function(Uri feedUrl, int revision)? _onRemoteUnsubscribed;
+
+  Future<void>? _running;
+  final _toFetch = <String>{};
+  Future<void> _fetches = Future.value();
+
+  /// Completes when the fetches of the subscriptions applied so far are done
+  /// (never with an error). A run does not wait for them.
+  Future<void> get refreshesDone => _fetches;
+
+  @override
+  Future<void> run() => _running ??= _guarded().whenComplete(() {
+    _running = null;
+  });
+
+  Future<void> _guarded() async {
+    try {
+      await _run();
+    } on SyncException {
+      rethrow;
+    } catch (_) {
+      // A local database error: its text could hold item values.
+      throw const SyncException(SyncFailureKind.unknown);
+    } finally {
+      _startFetches();
+    }
+  }
+
+  Future<void> _run() async {
+    final credentials = await _signedIn();
+    _runGeneration = credentials.generation;
+    _deviceId = await _db.deviceId();
+    await _bindAccount(credentials.userId);
+    var retriedCursor = false;
+    while (true) {
+      try {
+        await _pass(credentials.accessToken);
+        break;
+      } on SyncException catch (e) {
+        if (e.kind != SyncFailureKind.invalidCursor || retriedCursor) rethrow;
+        retriedCursor = true;
+        await _write(() => _delete(SyncKeys.cursor));
+      }
+    }
+    await _write(() async {
+      await _put(SyncKeys.lastSyncedAt, '${_clock().millisecondsSinceEpoch}');
+      final waiting = await _db.select(_db.syncOutbox).get();
+      if (waiting.isEmpty) await _rebaseStamps();
+    });
+  }
+
+  /// Stamps the server clamped (or a clock that was set back) must not keep
+  /// every later stamp ahead: lower the allocator to the newest stamp that
+  /// still sits on a row that can sync. A row that can never be sent is
+  /// ignored, or it would pin the allocator for good. Call it in a commit.
+  Future<void> _rebaseStamps() async {
+    final last = await _db.lastStamp();
+    final now = _clock().millisecondsSinceEpoch + await _db.clockOffsetMs();
+    if (last <= now) return;
+    var newest = 0;
+    void see(DateTime at) {
+      final ms = at.toUtc().millisecondsSinceEpoch;
+      if (ms > newest) newest = ms;
+    }
+
+    final own = _deviceId;
+    for (final p in await (_db.select(
+      _db.podcasts,
+    )..where((p) => p.deviceId.equals(own))).get()) {
+      if (_validFeedUrl(p.feedUrl)) see(p.updatedAt);
+    }
+    for (final s in await (_db.select(
+      _db.episodeStates,
+    )..where((s) => s.deviceId.equals(own))).get()) {
+      if (_validFeedUrl(s.feedUrl) && _validGuid(s.feedUrl, s.guid)) {
+        see(s.updatedAt);
+      }
+    }
+    final meta = await _db.select(_db.queueMeta).getSingleOrNull();
+    if (meta != null && meta.deviceId == own) see(meta.updatedAt);
+    for (final s in await (_db.select(
+      _db.settingStamps,
+    )..where((s) => s.deviceId.equals(own))).get()) {
+      see(s.updatedAt);
+    }
+    if (newest < last) await _db.setLastStamp(newest);
+  }
+
+  /// One commit of the run (see the class comment). Never nest them: the
+  /// session lock is not reentrant.
+  Future<T> _write<T>(Future<T> Function() body) async {
+    try {
+      return await _commit<T>(_runGeneration, () => _db.transaction(body));
+    } on AccountException {
+      // The session changed since the run started.
+      throw const SyncException(SyncFailureKind.notSignedIn);
+    }
+  }
+
+  Future<SyncCredentials> _signedIn() async {
+    try {
+      return await _credentials();
+    } on AccountException catch (e) {
+      throw SyncException(switch (e.kind) {
+        AccountFailureKind.notSignedIn => SyncFailureKind.notSignedIn,
+        AccountFailureKind.network => SyncFailureKind.network,
+        AccountFailureKind.accountsUnavailable => SyncFailureKind.unavailable,
+        _ => SyncFailureKind.unknown,
+      });
+    }
+  }
+
+  @override
+  Future<void> reset() => _db.transaction(() async {
+    for (final name in [
+      SyncKeys.cursor,
+      SyncKeys.accountId,
+      SyncKeys.lastSyncedAt,
+    ]) {
+      await _delete(name);
+    }
+    await _db.delete(_db.syncOutbox).go();
+    await _db.delete(_db.syncQueueRetained).go();
+  });
+
+  @override
+  Future<DateTime?> lastSyncedAt() async {
+    final ms = int.tryParse(await _get(SyncKeys.lastSyncedAt) ?? '');
+    return ms == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  }
+
+  /// Fires when the newest `enqueued_at` rises: a local change was queued (or
+  /// was there when listening started). Removing sent rows never fires, and
+  /// remote applies queue nothing.
+  @override
+  Stream<void> get pendingChanges {
+    int? last;
+    return _db
+        .customSelect(
+          'SELECT MAX(enqueued_at) AS m FROM sync_outbox',
+          readsFrom: {_db.syncOutbox},
+        )
+        .watch()
+        .map((rows) => rows.single.read<int?>('m'))
+        .where((newest) {
+          final before = last;
+          last = newest;
+          return newest != null && (before == null || newest > before);
+        })
+        .map((_) {});
+  }
+
+  // --- stored sync state ----------------------------------------------------
+
+  Future<String?> _get(String name) async => (await (_db.select(
+    _db.settings,
+  )..where((s) => s.key.equals(name))).getSingleOrNull())?.value;
+
+  Future<void> _put(String name, String value) => _db
+      .into(_db.settings)
+      .insertOnConflictUpdate(
+        SettingsCompanion(key: Value(name), value: Value(value)),
+      );
+
+  Future<void> _delete(String name) =>
+      (_db.delete(_db.settings)..where((s) => s.key.equals(name))).go();
+
+  // --- the account ------------------------------------------------------------
+
+  /// A cursor belongs to the account that received it. When the signed-in
+  /// user is not the one it was issued for (or none was recorded), start from
+  /// the beginning and queue every synced item, so the first sync of an
+  /// account merges both ways.
+  Future<void> _bindAccount(String userId) async {
+    if (await _get(SyncKeys.accountId) == userId) return;
+    await _write(() async {
+      await _delete(SyncKeys.cursor);
+      await _enqueueSnapshot();
+      await _put(SyncKeys.accountId, userId);
+    });
+  }
+
+  Future<void> _enqueueSnapshot() async {
+    final items = <(String, String)>[
+      for (final p in await _db.select(_db.podcasts).get())
+        (SyncKind.subscription, p.feedUrl),
+      for (final s in await _db.select(_db.episodeStates).get())
+        (SyncKind.episodeState, episodeStateKey(s.feedUrl, s.guid)),
+      if (await _db.select(_db.queueMeta).getSingleOrNull() != null)
+        (SyncKind.queue, ''),
+      for (final s in await (_db.select(
+        _db.settings,
+      )..where((r) => r.key.isIn(SyncedSettings.keys))).get())
+        (SyncKind.setting, s.key),
+    ];
+    if (items.isEmpty) return;
+    final first = await _db.allocateOutboxGenerations(items.length);
+    await _db.batch((batch) {
+      batch.insertAll(_db.syncOutbox, [
+        for (final (i, (kind, itemKey)) in items.indexed)
+          SyncOutboxCompanion.insert(
+            kind: kind,
+            itemKey: itemKey,
+            enqueuedAt: first + i,
+          ),
+      ], mode: InsertMode.insertOrReplace);
+    });
+  }
+
+  // --- one pass ---------------------------------------------------------------
+
+  Future<void> _pass(String accessToken) async {
+    var cursor = await _get(SyncKeys.cursor);
+    for (final chunk in await _plan()) {
+      cursor = await _exchange(accessToken, chunk, cursor);
+      await _clearSent(chunk.rows);
+    }
+  }
+
+  /// Sends [changes] with [cursor], then pulls page after page until `more`
+  /// is false; every page is applied and its cursor stored in one transaction.
+  /// Returns the last cursor.
+  Future<String?> _exchange(
+    String accessToken,
+    _Chunk chunk,
+    String? cursor,
+  ) async {
+    var sending = chunk.changes;
+    while (true) {
+      final sentAt = _clock();
+      final response = await _transport.sync(
+        accessToken,
+        SyncRequest(cursor: cursor, changes: sending),
+      );
+      final receivedAt = _clock();
+      await _recordClock(response.serverTime, sentAt, receivedAt);
+      await _applyPage(response, chunk);
+      cursor = response.cursor;
+      if (!response.more) return cursor;
+      sending = null;
+    }
+  }
+
+  // --- the clock ----------------------------------------------------------------
+
+  /// Offset = server time minus the midpoint of the request on the device
+  /// clock; the stored offset is the median of the last few measurements, so
+  /// one slow request does not move it much.
+  Future<void> _recordClock(
+    int serverTime,
+    DateTime sentAt,
+    DateTime receivedAt,
+  ) async {
+    final midpoint =
+        (sentAt.millisecondsSinceEpoch + receivedAt.millisecondsSinceEpoch) ~/
+        2;
+    await _write(() async {
+      final samples = [
+        for (final part in (await _get(SyncKeys.clockSamples) ?? '').split(','))
+          ?int.tryParse(part),
+        serverTime - midpoint,
+      ];
+      final recent = samples.sublist(max(0, samples.length - _clockSamples));
+      final sorted = [...recent]..sort();
+      final mid = sorted.length ~/ 2;
+      final median = sorted.length.isOdd
+          ? sorted[mid]
+          : (sorted[mid - 1] + sorted[mid]) ~/ 2;
+      await _put(SyncKeys.clockSamples, recent.join(','));
+      await _put(SyncKeys.clockOffsetMs, '$median');
+    });
+  }
+
+  // --- building the requests --------------------------------------------------
+
+  Future<List<_Chunk>> _plan() => _write(() async {
+    final rows = await (_db.select(
+      _db.syncOutbox,
+    )..orderBy([(o) => OrderingTerm.asc(o.enqueuedAt)])).get();
+    final deviceId = _deviceId;
+    await _pruneRetained();
+    final built = <_Built>[];
+    final dropped = <_Sent>[];
+    for (final row in rows) {
+      final item = switch (row.kind) {
+        SyncKind.subscription => await _subscriptionOf(row.itemKey),
+        SyncKind.episodeState => await _episodeStateOf(row.itemKey),
+        SyncKind.queue => await _queueOf(),
+        SyncKind.setting => await _settingOf(row.itemKey, deviceId),
+        _ => null,
+      };
+      if (item == null) {
+        // A missing row, or an item the server would refuse: it can never be
+        // sent, and one such item would fail every request.
+        dropped.add(_Sent(row));
+      } else {
+        built.add(_Built(row, item));
+      }
+    }
+    await _deleteRows(dropped);
+    return _chunks(built);
+  });
+
+  List<_Chunk> _chunks(List<_Built> built) {
+    const order = [
+      SyncKind.subscription,
+      SyncKind.episodeState,
+      SyncKind.queue,
+      SyncKind.setting,
+    ];
+    final sorted = [
+      for (final kind in order) ...built.where((b) => b.kind == kind),
+    ];
+    final chunks = <_Chunk>[];
+    var current = _Chunk();
+    for (final b in sorted) {
+      if (b.bytes > _maxRequestBytes) continue; // would never fit
+      if (current.count >= maxItemsPerRequest ||
+          current.bytes + b.bytes > _maxRequestBytes) {
+        chunks.add(current);
+        current = _Chunk();
+      }
+      current.add(b);
+    }
+    if (current.count > 0 || chunks.isEmpty) chunks.add(current);
+    return chunks;
+  }
+
+  Future<Object?> _subscriptionOf(String feedUrl) async {
+    final row = await (_db.select(
+      _db.podcasts,
+    )..where((p) => p.feedUrl.equals(feedUrl))).getSingleOrNull();
+    if (row == null || !_validFeedUrl(row.feedUrl)) return null;
+    return SyncSubscription(
+      feedUrl: row.feedUrl,
+      title: _title(row.title),
+      addedAt: row.addedAt.toUtc().millisecondsSinceEpoch,
+      removed: row.removed,
+      updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
+      deviceId: row.deviceId,
+    );
+  }
+
+  Future<Object?> _episodeStateOf(String itemKey) async {
+    final parts = parseEpisodeStateKey(itemKey);
+    if (parts == null) return null;
+    final (feedUrl, guid) = parts;
+    if (!_validFeedUrl(feedUrl) || !_validGuid(feedUrl, guid)) return null;
+    final row =
+        await (_db.select(_db.episodeStates)
+              ..where((s) => s.feedUrl.equals(feedUrl) & s.guid.equals(guid)))
+            .getSingleOrNull();
+    if (row == null) return null;
+    return SyncEpisodeState(
+      feedUrl: row.feedUrl,
+      guid: row.guid,
+      positionMs: max(0, row.positionMs),
+      played: row.played,
+      playedAt: row.playedAt?.toUtc().millisecondsSinceEpoch,
+      updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
+      deviceId: row.deviceId,
+    );
+  }
+
+  Future<Object?> _queueOf() async {
+    final meta = await _db.select(_db.queueMeta).getSingleOrNull();
+    if (meta == null) return null;
+    final projection = await _queueProjection();
+    return SyncQueue(
+      items: [
+        for (final r in projection.sent)
+          SyncQueueEntry(feedUrl: r.feedUrl, guid: r.guid),
+      ],
+      updatedAt: meta.updatedAt.toUtc().millisecondsSinceEpoch,
+      deviceId: meta.deviceId,
+    );
+  }
+
+  /// The local queue split into what goes to the server and what stays here
+  /// (see [QueueProjection]).
+  Future<QueueProjection> _queueProjection() async {
+    final rows = await (_db.select(
+      _db.queueItems,
+    )..orderBy([(q) => OrderingTerm.asc(q.position)])).get();
+    final removed = {
+      for (final p in await (_db.select(
+        _db.podcasts,
+      )..where((p) => p.removed.equals(true))).get())
+        p.feedUrl,
+    };
+    return QueueProjection.of(
+      rows,
+      removedFeeds: removed,
+      syncable: _syncableEntry,
+    );
+  }
+
+  @override
+  Future<bool> queueNotFullySynced() async =>
+      (await _queueProjection()).retained.isNotEmpty ||
+      (await _retainedRows()).isNotEmpty;
+
+  /// The retained entries (see `SyncQueueRetained`) that are still in the
+  /// queue and belong to a podcast that is not removed.
+  Future<List<QueueItemRow>> _retainedRows() async {
+    final keys = {
+      for (final r in await _db.select(_db.syncQueueRetained).get())
+        (r.feedUrl, r.guid),
+    };
+    if (keys.isEmpty) return const [];
+    final removed = {
+      for (final p in await (_db.select(
+        _db.podcasts,
+      )..where((p) => p.removed.equals(true))).get())
+        p.feedUrl,
+    };
+    return [
+      for (final r in await _db.select(_db.queueItems).get())
+        if (keys.contains((r.feedUrl, r.guid)) && !removed.contains(r.feedUrl))
+          r,
+    ];
+  }
+
+  /// Forgets retained keys whose row left the queue (removed locally or
+  /// pruned by a tombstone). Call it in a commit.
+  Future<void> _pruneRetained() => _db.customUpdate(
+    'DELETE FROM sync_queue_retained WHERE NOT EXISTS (SELECT 1 FROM '
+    'queue_items q WHERE q.feed_url = sync_queue_retained.feed_url AND '
+    'q.guid = sync_queue_retained.guid)',
+    updates: {_db.syncQueueRetained},
+  );
+
+  static bool _syncableEntry(String feedUrl, String guid) =>
+      _validFeedUrl(feedUrl) && _validGuid(feedUrl, guid);
+
+  Future<Object?> _settingOf(String name, String deviceId) async {
+    if (!SyncedSettings.keys.contains(name)) return null;
+    final raw = await _get(name);
+    final value = raw == null ? null : _typedSetting(name, raw);
+    if (value == null) return null;
+    final stamp = await (_db.select(
+      _db.settingStamps,
+    )..where((s) => s.key.equals(name))).getSingleOrNull();
+    // A value without a stamp predates stamps: older than any real change.
+    return SyncSetting(
+      key: name,
+      value: value,
+      updatedAt: stamp?.updatedAt.toUtc().millisecondsSinceEpoch ?? 0,
+      deviceId: stamp?.deviceId ?? deviceId,
+    );
+  }
+
+  /// The JSON value of a stored setting, null when it is not valid.
+  static Object? _typedSetting(String name, String raw) {
+    switch (name) {
+      case SyncedSettings.speed:
+        final v = double.tryParse(raw);
+        return v != null && v >= minSpeed && v <= maxSpeed ? v : null;
+      case SyncedSettings.skipBack:
+        final v = int.tryParse(raw);
+        return v != null && skipBackOptions.contains(v) ? v : null;
+      case SyncedSettings.skipForward:
+        final v = int.tryParse(raw);
+        return v != null && skipForwardOptions.contains(v) ? v : null;
+      case SyncedSettings.autoplayQueue:
+        return switch (raw) {
+          'true' => true,
+          'false' => false,
+          _ => null,
+        };
+      case SyncedSettings.headsetButtons:
+        return HeadsetButtonsMode.values.asNameMap().containsKey(raw)
+            ? raw
+            : null;
+    }
+    return null;
+  }
+
+  /// The stored string for a setting received from the server, null when the
+  /// value is not valid for it.
+  static String? _storedSetting(String name, Object? value) {
+    switch (name) {
+      case SyncedSettings.speed:
+        if (value is! num) return null;
+        final v = value.toDouble();
+        if (!v.isFinite || v < minSpeed || v > maxSpeed) return null;
+        return normalizeSpeed(v).toString();
+      case SyncedSettings.skipBack:
+        return _option(value, skipBackOptions);
+      case SyncedSettings.skipForward:
+        return _option(value, skipForwardOptions);
+      case SyncedSettings.autoplayQueue:
+        return value is bool ? '$value' : null;
+      case SyncedSettings.headsetButtons:
+        return value is String &&
+                HeadsetButtonsMode.values.asNameMap().containsKey(value)
+            ? value
+            : null;
+    }
+    return null;
+  }
+
+  static String? _option(Object? value, List<int> options) {
+    if (value is! num || value != value.truncate()) return null;
+    return options.contains(value.toInt()) ? '${value.toInt()}' : null;
+  }
+
+  // The limits of the server (`server/internal/httpapi/sync.go`): an item it
+  // would refuse fails the whole request, so such items are never sent.
+
+  static final _forbidden = RegExp(r'[\s\u0000-\u001f\u007f]');
+
+  static bool _validFeedUrl(String url) {
+    if (url.isEmpty ||
+        utf8.encode(url).length > 2048 ||
+        _forbidden.hasMatch(url)) {
+      return false;
+    }
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty;
+  }
+
+  static bool _validGuid(String feedUrl, String guid) {
+    final guidBytes = utf8.encode(guid).length;
+    return guidBytes >= 1 &&
+        guidBytes <= 1024 &&
+        !guid.contains('\u0000') &&
+        utf8.encode(feedUrl).length + guidBytes <= 2500;
+  }
+
+  static String _title(String title) {
+    final clean = title.replaceAll('\u0000', '');
+    final runes = clean.runes.toList();
+    return runes.length <= 512 ? clean : String.fromCharCodes(runes.take(512));
+  }
+
+  /// Removes exactly the rows that were sent (generations are never reused,
+  /// so a row queued again meanwhile stays).
+  Future<void> _clearSent(List<_Sent> rows) => _write(() => _deleteRows(rows));
+
+  /// The deletes themselves, for use inside a commit.
+  Future<void> _deleteRows(List<_Sent> rows) => _db.batch((batch) {
+    for (final r in rows) {
+      batch.deleteWhere(
+        _db.syncOutbox,
+        (o) =>
+            o.kind.equals(r.kind) &
+            o.itemKey.equals(r.itemKey) &
+            o.enqueuedAt.equals(r.enqueuedAt),
+      );
+    }
+  });
+
+  // --- applying ---------------------------------------------------------------
+
+  Future<void> _applyPage(SyncResponse response, _Chunk chunk) async {
+    final sent = chunk.generations;
+    final effects = await _write(() async {
+      final own = _deviceId;
+      final queued = {
+        for (final r in await _db.select(_db.syncOutbox).get())
+          _sentKey(r.kind, r.itemKey): r.enqueuedAt,
+      };
+      // An item of this device that was sent in this run: the server's stored
+      // version is authoritative (it may have clamped the stamp), unless the
+      // item was changed again after it was sent.
+      bool adopt(String kind, String itemKey, String deviceId) {
+        if (deviceId != own) return false;
+        final key = _sentKey(kind, itemKey);
+        final generation = sent[key];
+        if (generation == null) return false;
+        final waiting = queued[key];
+        return waiting == null || waiting <= generation;
+      }
+
+      final effects = _Effects();
+      final changes = response.changes;
+      for (final s in changes.subscriptions) {
+        await _applySubscription(s, effects, adopt);
+      }
+      for (final s in changes.episodeStates) {
+        await _applyEpisodeState(s, adopt);
+      }
+      if (changes.queue case final queue?) {
+        await _applyQueue(queue, adopt, chunk.queueKeys);
+      }
+      for (final s in changes.settings) {
+        await _applySetting(s, adopt);
+      }
+      await _put(SyncKeys.cursor, response.cursor);
+      return effects;
+    });
+    _toFetch.addAll(effects.fetch);
+    await afterCommit?.call();
+    final cleanup = _onRemoteUnsubscribed;
+    if (cleanup == null) return;
+    for (final MapEntry(key: feed, value: revision)
+        in effects.unsubscribed.entries) {
+      try {
+        await cleanup(Uri.parse(feed), revision);
+      } catch (_) {
+        // The tombstone is stored; start-up removes leftover downloads.
+      }
+    }
+  }
+
+  static String _sentKey(String kind, String itemKey) => '$kind\u0000$itemKey';
+
+  /// Whether the remote pair beats the local one: later `updated_at`, or the
+  /// same with the greater `device_id`. No local pair is older than anything.
+  static bool _wins(
+    bool adopted,
+    int updatedAt,
+    String deviceId,
+    DateTime? localAt,
+    String? localDevice,
+  ) {
+    if (!adopted) return _beats(updatedAt, deviceId, localAt, localDevice);
+    // Adopting our own item back: anything but the very same stamp.
+    return localAt == null ||
+        localAt.toUtc().millisecondsSinceEpoch != updatedAt ||
+        localDevice != deviceId;
+  }
+
+  static bool _beats(
+    int updatedAt,
+    String deviceId,
+    DateTime? localAt,
+    String? localDevice,
+  ) {
+    if (localAt == null) return true;
+    final local = localAt.toUtc().millisecondsSinceEpoch;
+    if (updatedAt != local) return updatedAt > local;
+    return deviceId.compareTo(localDevice!) > 0;
+  }
+
+  static DateTime _time(int ms) =>
+      DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+
+  static String? _normalizedFeed(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return null;
+    }
+    if (uri.host.isEmpty) return null;
+    return normalizeFeedUrl(uri).toString();
+  }
+
+  Future<void> _applySubscription(
+    SyncSubscription s,
+    _Effects effects,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final feedUrl = _normalizedFeed(s.feedUrl);
+    if (feedUrl == null) return;
+    final local = await (_db.select(
+      _db.podcasts,
+    )..where((p) => p.feedUrl.equals(feedUrl))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.subscription, feedUrl, s.deviceId),
+      s.updatedAt,
+      s.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    if (local == null) {
+      await _db
+          .into(_db.podcasts)
+          .insert(
+            PodcastsCompanion.insert(
+              feedUrl: feedUrl,
+              title: s.title,
+              type: PodcastType.episodic.name,
+              addedAt: _time(s.addedAt),
+              removed: Value(s.removed),
+              updatedAt: _time(s.updatedAt),
+              deviceId: s.deviceId,
+            ),
+          );
+    } else {
+      await (_db.update(
+        _db.podcasts,
+      )..where((p) => p.feedUrl.equals(feedUrl))).write(
+        PodcastsCompanion(
+          title: s.removed ? const Value.absent() : Value(s.title),
+          addedAt: Value(_time(s.addedAt)),
+          removed: Value(s.removed),
+          updatedAt: Value(_time(s.updatedAt)),
+          deviceId: Value(s.deviceId),
+          usesCredentials: s.removed
+              ? const Value(false)
+              : const Value.absent(),
+          // A refresh that started before this must not overwrite it.
+          revision: Value(local.revision + 1),
+        ),
+      );
+    }
+    if (!s.removed) {
+      if (local == null || local.removed) effects.fetch.add(feedUrl);
+      return;
+    }
+    // Like unsubscribe: the episodes and states stay, the queue rows go (the
+    // downloads and the saved login are cleaned up after the commit). The
+    // queue is not re-stamped: this follows from the remote change.
+    final dropped = await (_db.delete(
+      _db.queueItems,
+    )..where((q) => q.feedUrl.equals(feedUrl))).go();
+    if (dropped > 0) await _db.renumberQueue();
+    if (local != null && !local.removed) {
+      effects.unsubscribed[feedUrl] = local.revision + 1;
+    }
+  }
+
+  Future<void> _applyEpisodeState(
+    SyncEpisodeState s,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final feedUrl = _normalizedFeed(s.feedUrl);
+    if (feedUrl == null || s.guid.isEmpty) return;
+    final local =
+        await (_db.select(_db.episodeStates)
+              ..where((r) => r.feedUrl.equals(feedUrl) & r.guid.equals(s.guid)))
+            .getSingleOrNull();
+    if (!_wins(
+      adopt(
+        SyncKind.episodeState,
+        episodeStateKey(feedUrl, s.guid),
+        s.deviceId,
+      ),
+      s.updatedAt,
+      s.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    await _db
+        .into(_db.episodeStates)
+        .insertOnConflictUpdate(
+          EpisodeStatesCompanion.insert(
+            feedUrl: feedUrl,
+            guid: s.guid,
+            positionMs: Value(max(0, s.positionMs)),
+            played: Value(s.played),
+            playedAt: Value(s.playedAt == null ? null : _time(s.playedAt!)),
+            updatedAt: _time(s.updatedAt),
+            deviceId: s.deviceId,
+          ),
+        );
+  }
+
+  Future<void> _applyQueue(
+    SyncQueue q,
+    bool Function(String, String, String) adopt,
+    Set<(String, String)> sentKeys,
+  ) async {
+    final local = await _db.select(_db.queueMeta).getSingleOrNull();
+    final ours = adopt(SyncKind.queue, '', q.deviceId);
+    if (ours && sentKeys.isNotEmpty) {
+      // The server stored the queue this device sent: those entries are
+      // uploaded, so they are no longer retained.
+      for (final (feedUrl, guid) in sentKeys) {
+        await (_db.delete(
+          _db.syncQueueRetained,
+        )..where((r) => r.feedUrl.equals(feedUrl) & r.guid.equals(guid))).go();
+      }
+    }
+    if (!_wins(
+      ours,
+      q.updatedAt,
+      q.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    final seen = <(String, String)>{};
+    final entries = <(String, String)>[];
+    for (final e in q.items) {
+      final feedUrl = _normalizedFeed(e.feedUrl);
+      if (feedUrl == null || e.guid.isEmpty || !seen.add((feedUrl, e.guid))) {
+        continue;
+      }
+      entries.add((feedUrl, e.guid));
+    }
+    // What never left this device (entries the server would refuse, and the
+    // overflow tail) is not part of the remote queue and is never deleted by
+    // it; it follows the remote order.
+    // Everything retained before (the persistent set) or by this projection
+    // of the local queue, which the remote one does not itself carry.
+    final localRows = await (_db.select(
+      _db.queueItems,
+    )..orderBy([(q) => OrderingTerm.asc(q.position)])).get();
+    final kept = {
+      for (final r in await _db.select(_db.syncQueueRetained).get())
+        (r.feedUrl, r.guid),
+      for (final r in (await _queueProjection()).retained) (r.feedUrl, r.guid),
+    };
+    final removedFeeds = {
+      for (final p in await (_db.select(
+        _db.podcasts,
+      )..where((p) => p.removed.equals(true))).get())
+        p.feedUrl,
+    };
+    final retained = [
+      for (final r in localRows)
+        if (kept.contains((r.feedUrl, r.guid)) &&
+            !removedFeeds.contains(r.feedUrl) &&
+            !seen.contains((r.feedUrl, r.guid)))
+          r,
+    ];
+    await _db.delete(_db.syncQueueRetained).go();
+    await _db.batch((batch) {
+      batch.insertAll(_db.syncQueueRetained, [
+        for (final r in retained)
+          SyncQueueRetainedCompanion.insert(feedUrl: r.feedUrl, guid: r.guid),
+      ]);
+    });
+    await _db.delete(_db.queueItems).go();
+    final now = _clock().toUtc();
+    await _db.batch((batch) {
+      batch.insertAll(_db.queueItems, [
+        for (final (i, (feedUrl, guid)) in entries.indexed)
+          QueueItemsCompanion.insert(
+            feedUrl: feedUrl,
+            guid: guid,
+            position: i,
+            addedAt: now,
+          ),
+        for (final (i, r) in retained.indexed)
+          QueueItemsCompanion.insert(
+            feedUrl: r.feedUrl,
+            guid: r.guid,
+            position: entries.length + i,
+            addedAt: r.addedAt,
+          ),
+      ]);
+    });
+    // Entries of a podcast that is unsubscribed here stay out (a tombstone
+    // from the same response may have come first).
+    final dropped = await _db.customUpdate(
+      'DELETE FROM queue_items WHERE feed_url IN '
+      '(SELECT feed_url FROM podcasts WHERE removed = 1)',
+      updates: {_db.queueItems},
+    );
+    if (dropped > 0) await _db.renumberQueue();
+    await _db
+        .into(_db.queueMeta)
+        .insertOnConflictUpdate(
+          QueueMetaCompanion.insert(
+            id: const Value(1),
+            updatedAt: _time(q.updatedAt),
+            deviceId: q.deviceId,
+          ),
+        );
+  }
+
+  Future<void> _applySetting(
+    SyncSetting s,
+    bool Function(String, String, String) adopt,
+  ) async {
+    if (!SyncedSettings.keys.contains(s.key)) return;
+    final stored = _storedSetting(s.key, s.value);
+    if (stored == null) return;
+    final stamp = await (_db.select(
+      _db.settingStamps,
+    )..where((r) => r.key.equals(s.key))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.setting, s.key, s.deviceId),
+      s.updatedAt,
+      s.deviceId,
+      stamp?.updatedAt,
+      stamp?.deviceId,
+    )) {
+      return;
+    }
+    await _put(s.key, stored);
+    await _db
+        .into(_db.settingStamps)
+        .insertOnConflictUpdate(
+          SettingStampsCompanion.insert(
+            key: s.key,
+            updatedAt: _time(s.updatedAt),
+            deviceId: s.deviceId,
+          ),
+        );
+  }
+
+  // --- background fetches -------------------------------------------------------
+
+  void _startFetches() {
+    final refresh = _refreshFeed;
+    final feeds = _toFetch.toList();
+    _toFetch.clear();
+    if (refresh == null || feeds.isEmpty) return;
+    _fetches = _fetches.then((_) async {
+      var next = 0;
+      Future<void> worker() async {
+        while (next < feeds.length) {
+          final feed = feeds[next++];
+          try {
+            await refresh(Uri.parse(feed));
+          } catch (_) {
+            // Offline or a host problem: the row shows with its title and the
+            // next refresh fills in the episodes.
+          }
+        }
+      }
+
+      await Future.wait([
+        for (var i = 0; i < min(_concurrentFetches, feeds.length); i++)
+          worker(),
+      ]);
+    });
+  }
+}
+
+/// An outbox row as it was read: what was sent, so exactly that is removed.
+class _Sent {
+  _Sent(SyncOutboxRow row)
+    : kind = row.kind,
+      itemKey = row.itemKey,
+      enqueuedAt = row.enqueuedAt;
+
+  final String kind;
+  final String itemKey;
+  final int enqueuedAt;
+}
+
+class _Built extends _Sent {
+  _Built(super.row, this.item) : bytes = _size(item);
+
+  final Object item;
+  final int bytes;
+
+  static int _size(Object item) {
+    final json = switch (item) {
+      final SyncSubscription s => s.toJson(),
+      final SyncEpisodeState s => s.toJson(),
+      final SyncQueue q => q.toJson(),
+      final SyncSetting s => s.toJson(),
+      _ => const <String, Object?>{},
+    };
+    return utf8.encode(jsonEncode(json)).length;
+  }
+}
+
+class _Chunk {
+  final subscriptions = <SyncSubscription>[];
+  final episodeStates = <SyncEpisodeState>[];
+  SyncQueue? queue;
+
+  /// The entries of [queue], to forget as retained once it is acknowledged.
+  Set<(String, String)> queueKeys = const {};
+  final settings = <SyncSetting>[];
+  final rows = <_Sent>[];
+
+  /// What was sent: kind and key to the generation of the row.
+  final generations = <String, int>{};
+  int count = 0;
+  int bytes = 0;
+
+  void add(_Built built) {
+    switch (built.item) {
+      case final SyncSubscription s:
+        subscriptions.add(s);
+      case final SyncEpisodeState s:
+        episodeStates.add(s);
+      case final SyncQueue q:
+        queue = q;
+        queueKeys = {for (final e in q.items) (e.feedUrl, e.guid)};
+      case final SyncSetting s:
+        settings.add(s);
+    }
+    rows.add(built);
+    generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
+        built.enqueuedAt;
+    count++;
+    bytes += built.bytes;
+  }
+
+  SyncChanges? get changes => count == 0
+      ? null
+      : SyncChanges(
+          subscriptions: subscriptions,
+          episodeStates: episodeStates,
+          queue: queue,
+          settings: settings,
+        );
+}
+
+/// What a page asks for after it was committed.
+class _Effects {
+  final fetch = <String>{};
+
+  /// Feed to the revision its tombstone was written as.
+  final unsubscribed = <String, int>{};
+}

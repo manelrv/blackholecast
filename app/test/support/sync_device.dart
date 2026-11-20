@@ -1,0 +1,159 @@
+import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
+import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
+import 'package:blackholecast/data/database/drift_podcast_repository.dart';
+import 'package:blackholecast/data/database/drift_queue_repository.dart';
+import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:blackholecast/data/sync/sync_engine.dart';
+import 'package:blackholecast/domain/account_repository.dart';
+import 'package:blackholecast/data/sync/sync_transport.dart';
+
+import 'dart:async';
+
+import 'package:drift/drift.dart' show QueryExecutor;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'fake_credential_store.dart';
+import 'fake_download_manager.dart';
+import 'fake_sync_server.dart';
+
+final syncEpoch = DateTime.utc(2026, 5, 1, 8);
+
+/// One installation: its own database, repositories and [SyncEngine] against
+/// a shared [FakeSyncServer]. [now] is the device clock (shared by the
+/// repositories and the engine).
+class SyncDevice {
+  SyncDevice(
+    this.server, {
+    this.userId = 'u1',
+    DateTime? start,
+    this.transport,
+    Map<String, List<String>>? feeds,
+    QueryExecutor? executor,
+  }) : now = start ?? syncEpoch,
+       feeds = feeds ?? {} {
+    db = AppDatabase(executor ?? NativeDatabase.memory());
+    addTearDown(db.close);
+    podcasts = DriftPodcastRepository(
+      db,
+      FeedFetcher(
+        client: MockClient((request) async {
+          final guids =
+              this.feeds[request.url.toString()] ?? const ['g1', 'g2'];
+          return http.Response(
+            '<?xml version="1.0"?><rss version="2.0"><channel>'
+            '<title>${request.url.host}</title>'
+            '${[for (final g in guids) '<item><title>$g</title><guid>$g</guid>'
+                  '<enclosure url="https://cdn.example.com/$g.mp3" '
+                  'type="audio/mpeg"/></item>'].join()}</channel></rss>',
+            200,
+            headers: {'content-type': 'application/rss+xml; charset=utf-8'},
+          );
+        }),
+        userAgent: 'test',
+      ),
+      clock: () => now,
+      downloads: downloads,
+      credentialStore: credentialStore,
+    );
+    states = DriftEpisodeStateRepository(db, clock: () => now);
+    queue = DriftQueueRepository(db, clock: () => now);
+    settings = DriftPlaybackSettingsRepository(db, clock: () => now);
+    engine = engineWith();
+  }
+
+  /// An engine over this device's database. By default it uses this device's
+  /// session (the [generation] and a lock that serializes commits with it);
+  /// [credentials] and [commit] replace them (a real `AuthSession`).
+  SyncEngine engineWith({
+    Future<SyncCredentials> Function()? credentials,
+    Future<T> Function<T>(int generation, Future<T> Function() body)? commit,
+    Future<void> Function(Uri feedUrl, int revision)? onRemoteUnsubscribed,
+    Future<void> Function()? afterCommit,
+  }) => SyncEngine(
+    db: db,
+    transport: transport ?? server,
+    credentials:
+        credentials ??
+        () async => (
+          accessToken: FakeSyncServer.tokenFor(userId),
+          userId: userId,
+          generation: generation,
+        ),
+    commit: commit ?? _commit,
+    clock: () => now,
+    refreshFeed: (url) async {
+      refreshed.add(url);
+      await podcasts.refresh(url);
+    },
+    onRemoteUnsubscribed:
+        onRemoteUnsubscribed ?? podcasts.cleanUpRemoteUnsubscribe,
+    afterCommit: afterCommit,
+  );
+
+  Future<void> _tail = Future.value();
+
+  /// The device's stand-in for `AuthSession.commit`: one commit at a time,
+  /// refused when the session generation changed.
+  Future<T> _commit<T>(int expected, Future<T> Function() body) {
+    final previous = _tail;
+    final done = Completer<void>();
+    _tail = done.future;
+    return previous.then((_) async {
+      try {
+        if (expected != generation) {
+          throw const AccountException(AccountFailureKind.notSignedIn);
+        }
+        return await body();
+      } finally {
+        done.complete();
+      }
+    });
+  }
+
+  final FakeSyncServer server;
+  final SyncTransport? transport;
+  String userId;
+
+  final downloads = FakeDownloadManager();
+  final credentialStore = FakeCredentialStore();
+
+  /// The session generation (`AuthSession.generation`): a sign-in, sign-out
+  /// or account switch bumps it; a run started under another one writes
+  /// nothing.
+  int generation = 1;
+  DateTime now;
+  final Map<String, List<String>> feeds;
+  late final AppDatabase db;
+  late final DriftPodcastRepository podcasts;
+  late final DriftEpisodeStateRepository states;
+  late final DriftQueueRepository queue;
+  late final DriftPlaybackSettingsRepository settings;
+  late final SyncEngine engine;
+
+  /// Feeds the engine asked to refresh, and those it asked to clean up.
+  final refreshed = <Uri>[];
+
+  /// The podcasts whose downloads were deleted (a remote tombstone's cleanup
+  /// or a local unsubscribe).
+  List<Uri> get unsubscribed => downloads.deletePodcastCalls;
+
+  /// A run, then the background fetches of new subscriptions it started.
+  Future<void> sync() async {
+    await engine.run();
+    await engine.refreshesDone;
+  }
+
+  Future<Set<(String, String)>> outbox() async => {
+    for (final r in await db.select(db.syncOutbox).get()) (r.kind, r.itemKey),
+  };
+
+  Future<String?> setting(String key) async => (await (db.select(
+    db.settings,
+  )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
+}
+
+int ms(DateTime t) => t.millisecondsSinceEpoch;
