@@ -216,16 +216,17 @@ class AuthSession {
   /// needs). Throws like [accessToken].
   Future<({String accessToken, String userId, int generation})>
   credentials() async {
-    final token = await accessToken();
+    await _ensureLoaded();
+    // The token, the user and the generation must belong to the same
+    // session: capture the generation first and refuse a token that
+    // resolves after a sign-in, sign-out or refusal changed it.
+    final generation = _generation;
+    final token = await accessToken(expectedGeneration: generation);
     final session = _session;
-    if (session == null) {
+    if (session == null || _generation != generation) {
       throw const AccountException(AccountFailureKind.notSignedIn);
     }
-    return (
-      accessToken: token,
-      userId: session.userId,
-      generation: _generation,
-    );
+    return (accessToken: token, userId: session.userId, generation: generation);
   }
 
   /// Runs [body] (a short database commit of a sync run) while no sign-in,
