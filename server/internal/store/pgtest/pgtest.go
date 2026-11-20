@@ -1,0 +1,49 @@
+// Package pgtest gives Postgres-backed tests an isolated schema.
+package pgtest
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var seq atomic.Int64
+
+// SchemaURL skips the test unless TEST_DATABASE_URL is set (a disposable
+// Postgres: the CI service container, or locally `docker run postgres:17`),
+// then creates an empty schema and returns a connection URL whose search_path
+// is that schema. The schema is dropped when the test ends.
+func SchemaURL(t *testing.T) string {
+	t.Helper()
+	base := os.Getenv("TEST_DATABASE_URL")
+	if base == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	admin, err := pgxpool.New(ctx, base)
+	if err != nil {
+		t.Fatal("cannot connect to TEST_DATABASE_URL")
+	}
+	name := fmt.Sprintf("t_%d_%d", time.Now().UnixNano(), seq.Add(1))
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+name); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	t.Cleanup(func() {
+		admin.Exec(context.Background(), "DROP SCHEMA "+name+" CASCADE")
+		admin.Close()
+	})
+	u, err := url.Parse(base)
+	if err != nil {
+		t.Fatal("TEST_DATABASE_URL must be a postgres:// URL")
+	}
+	q := u.Query()
+	q.Set("search_path", name)
+	u.RawQuery = q.Encode()
+	return u.String()
+}

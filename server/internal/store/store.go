@@ -1,0 +1,124 @@
+// Package store defines the accounts storage contract and its Postgres
+// implementation. Every method takes the current time explicitly so callers
+// (and tests) control the clock.
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// User is an account.
+type User struct {
+	ID        string
+	Email     string // normalized: trimmed, lower-cased
+	CreatedAt time.Time
+}
+
+// Session is an authenticated device session.
+type Session struct {
+	ID     string
+	UserID string
+}
+
+// Tokens are the SHA-256 hashes (never the tokens) of a freshly issued pair.
+type Tokens struct {
+	AccessHash     []byte
+	AccessExpires  time.Time
+	RefreshHash    []byte
+	RefreshExpires time.Time
+}
+
+// NewLoginCode is a code to store; Hash is SHA-256(Salt || code).
+type NewLoginCode struct {
+	Email   string
+	Salt    []byte
+	Hash    []byte
+	Now     time.Time
+	Expires time.Time
+}
+
+// RateLimit allows at most Max items per sliding Window.
+type RateLimit struct {
+	Max    int
+	Window time.Duration
+}
+
+// SignInParams describes a code exchange. Check receives the stored salt and
+// hash of the active code and reports whether the submitted code matches.
+type SignInParams struct {
+	Email       string
+	Check       func(salt, hash []byte) bool
+	MaxAttempts int
+	DeviceName  string
+	Tokens      Tokens
+	Now         time.Time
+}
+
+// LoginCodeRetention is how long login code rows are kept after creation. It
+// must exceed the per-email rate limit window, which counts those rows.
+const LoginCodeRetention = 24 * time.Hour
+
+// RefreshGrace is how long after a rotation a replay of the token that was
+// rotated in that last rotation is only refused (a lost response or a parallel
+// refresh) instead of revoking the session.
+const RefreshGrace = 30 * time.Second
+
+// Errors returned by Store methods; compare with errors.Is.
+var (
+	ErrInvalidCode     = errors.New("store: invalid code")
+	ErrCodeExpired     = errors.New("store: code expired")
+	ErrTooManyAttempts = errors.New("store: too many attempts")
+	ErrInvalidToken    = errors.New("store: invalid token")
+	ErrNotFound        = errors.New("store: not found")
+)
+
+// RateLimitedError is returned by CreateLoginCode when the per-email budget is
+// spent; RetryAfter is the time until a slot frees up.
+type RateLimitedError struct{ RetryAfter time.Duration }
+
+func (e *RateLimitedError) Error() string {
+	return fmt.Sprintf("store: rate limited, retry in %s", e.RetryAfter)
+}
+
+// Store persists accounts, login codes and sessions.
+type Store interface {
+	// ReserveLoginCode stores a new code as INACTIVE: it cannot be used until
+	// ActivateLoginCode. In one transaction it voids every earlier code for the
+	// email (active or not) and counts toward lim, failing with
+	// *RateLimitedError when the email already has lim.Max codes created within
+	// lim.Window (voided, burned and never-activated codes count).
+	ReserveLoginCode(ctx context.Context, c NewLoginCode, lim RateLimit) (id int64, err error)
+	// ActivateLoginCode makes a reserved code usable, once the mail provider
+	// accepted it. It does nothing if the code was voided or superseded by a
+	// newer reservation. A reservation that is never activated (failed or
+	// uncertain send) stays unusable without any further write.
+	ActivateLoginCode(ctx context.Context, id int64) error
+	// VoidLoginCode makes a code unusable (best-effort cleanup after a failed
+	// send; safety does not depend on it).
+	VoidLoginCode(ctx context.Context, id int64) error
+	// PurgeLoginCodes deletes every code created before olderThan and returns
+	// how many it deleted.
+	PurgeLoginCodes(ctx context.Context, olderThan time.Time) (int64, error)
+	// SignIn checks the active code for the email, and on success consumes it,
+	// creates the user if needed and opens a session. Errors: ErrInvalidCode
+	// (no active code, or wrong code; a wrong code counts an attempt),
+	// ErrCodeExpired, ErrTooManyAttempts (the code has been burned).
+	SignIn(ctx context.Context, p SignInParams) (User, error)
+	// Refresh rotates a session's tokens. A refresh token that was already
+	// rotated revokes the whole session. Unknown, expired or reused tokens:
+	// ErrInvalidToken.
+	Refresh(ctx context.Context, oldRefreshHash []byte, next Tokens, now time.Time) (User, error)
+	// Authenticate resolves an access token hash; ErrInvalidToken when unknown,
+	// expired or revoked.
+	Authenticate(ctx context.Context, accessHash []byte, now time.Time) (Session, error)
+	// Logout revokes a session.
+	Logout(ctx context.Context, sessionID string) error
+	// GetUser returns an account; ErrNotFound when it does not exist.
+	GetUser(ctx context.Context, id string) (User, error)
+	// DeleteUser deletes the user, sessions and login codes for the user's
+	// email in one transaction.
+	DeleteUser(ctx context.Context, id string) error
+}

@@ -13,7 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"blackholecast/server/internal/mailer"
 	"blackholecast/server/internal/podcastindex"
+	"blackholecast/server/internal/store"
 )
 
 const (
@@ -43,6 +45,12 @@ type config struct {
 	rateWindow time.Duration
 	appToken   string
 	trustCFIP  bool
+
+	store        store.Store
+	mailer       mailer.Mailer
+	codePerEmail int
+	codePerIP    int
+	codeRateWin  time.Duration
 }
 
 // Option customizes NewHandler.

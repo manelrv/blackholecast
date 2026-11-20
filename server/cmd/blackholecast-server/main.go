@@ -14,8 +14,16 @@ import (
 	"time"
 
 	"blackholecast/server/internal/httpapi"
+	"blackholecast/server/internal/mailer"
 	"blackholecast/server/internal/podcastindex"
+	"blackholecast/server/internal/store"
 )
+
+// defaultMailFrom is the sender when MAIL_FROM is not set.
+const defaultMailFrom = "BlackholeCast <login@blackholecast.com>"
+
+// newMailer builds the mail provider client; tests replace it.
+var newMailer = func(apiKey, from string) mailer.Mailer { return mailer.NewResend(apiKey, from) }
 
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
@@ -38,9 +46,27 @@ func run(addr string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	var extra []httpapi.Option
+	st, closeStore, err := openStore(ctx, os.Getenv)
+	if err != nil {
+		return err
+	}
+	defer closeStore()
+	if st != nil {
+		extra = append(extra, httpapi.WithStore(st))
+		// Retention does not depend on traffic: purge at start-up (in
+		// store.Open) and then every purgeInterval until shutdown.
+		purged := make(chan struct{})
+		go func() {
+			defer close(purged)
+			purgeLoginCodes(ctx, st, purgeInterval, time.Now)
+		}()
+		defer func() { stop(); <-purged }()
+	}
+
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           newHandler(os.Getenv),
+		Handler:           newHandler(os.Getenv, extra...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -106,16 +132,72 @@ func runHealthcheck(addr string, client *http.Client) int {
 	return 1
 }
 
+// purgeInterval is how often login code rows older than
+// store.LoginCodeRetention are deleted (also once at start-up, in store.Open).
+const purgeInterval = time.Hour
+
+type loginCodePurger interface {
+	PurgeLoginCodes(ctx context.Context, olderThan time.Time) (int64, error)
+}
+
+// purgeLoginCodes deletes login codes older than store.LoginCodeRetention
+// every interval until ctx ends. A failure is logged as a fixed line (driver
+// errors can embed values) and retried at the next tick.
+func purgeLoginCodes(ctx context.Context, p loginCodePurger, interval time.Duration, now func() time.Time) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if _, err := p.PurgeLoginCodes(ctx, now().Add(-store.LoginCodeRetention)); err != nil && ctx.Err() == nil {
+				slog.Warn("login code purge failed")
+			}
+		}
+	}
+}
+
+// openStore connects to Postgres and applies migrations when DATABASE_URL is
+// set. Without it accounts are disabled: it returns a nil store and the
+// account routes answer 503 accounts_unavailable. The URL is never logged and
+// errors never contain it. The returned func closes the store.
+func openStore(ctx context.Context, getenv func(string) string) (store.Store, func(), error) {
+	url := getenv("DATABASE_URL")
+	if url == "" {
+		slog.Warn("accounts disabled: DATABASE_URL is not set")
+		return nil, func() {}, nil
+	}
+	p, err := store.Open(ctx, url)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	slog.Info("accounts enabled")
+	return p, p.Close, nil
+}
+
 // newHandler builds the API handler. Search is enabled only when both
 // PODCASTINDEX_API_KEY and PODCASTINDEX_API_SECRET are set; otherwise the
-// endpoint answers 503 and the rest of the server works. The values are never
-// logged.
-func newHandler(getenv func(string) string) http.Handler {
+// endpoint answers 503 and the rest of the server works. Login code emails
+// need RESEND_API_KEY (sender MAIL_FROM); without it code requests answer 503
+// mail_unavailable. Accounts need a store passed in extra (see openStore). The
+// values are never logged.
+func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handler {
 	opts := []httpapi.Option{httpapi.WithTrustCFConnectingIP(getenv("BLACKHOLECAST_TRUST_CF_CONNECTING_IP") == "true")}
+	if key := getenv("RESEND_API_KEY"); key != "" {
+		from := getenv("MAIL_FROM")
+		if from == "" {
+			from = defaultMailFrom
+		}
+		opts = append(opts, httpapi.WithMailer(newMailer(key, from)))
+	} else {
+		slog.Warn("email disabled: RESEND_API_KEY is not set, login code requests answer 503")
+	}
+	opts = append(opts, extra...)
 	if token := getenv("BLACKHOLECAST_APP_TOKEN"); token != "" {
 		opts = append(opts, httpapi.WithAppToken(token))
 	} else {
-		slog.Warn("app token disabled: BLACKHOLECAST_APP_TOKEN is not set, every /v1 request is allowed")
+		slog.Warn("app token disabled: BLACKHOLECAST_APP_TOKEN is not set, every /v1 request is allowed, including the account routes (development only)")
 	}
 	apiKey := getenv("PODCASTINDEX_API_KEY")
 	apiSecret := getenv("PODCASTINDEX_API_SECRET")

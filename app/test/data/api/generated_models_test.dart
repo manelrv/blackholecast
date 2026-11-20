@@ -73,4 +73,43 @@ void main() {
   test('the generated Health model still decodes /health', () {
     expect(Health.fromJson({'status': 'ok'}).status, HealthStatus.ok);
   });
+
+  test('decodes the token response and the account', () {
+    final tokens = TokenResponse.fromJson({
+      'access_token': 'a',
+      'access_expires_at': '2026-11-20T11:00:00Z',
+      'refresh_token': 'r',
+      'user': {
+        'id': 'u1',
+        'email': 'ana@example.com',
+        'created_at': '2026-11-20T10:00:00Z',
+      },
+      'future_field': 1,
+    });
+
+    expect(tokens.accessToken, 'a');
+    expect(tokens.refreshToken, 'r');
+    expect(tokens.accessExpiresAt, DateTime.utc(2026, 11, 20, 11));
+    expect(tokens.user.email, 'ana@example.com');
+    expect(tokens.user.createdAt, DateTime.utc(2026, 11, 20, 10));
+  });
+
+  test('encodes the auth requests with the contract field names', () {
+    expect(
+      const CodeRequest(email: 'ana@example.com', locale: 'ca').toJson(),
+      containsPair('locale', 'ca'),
+    );
+    expect(
+      const TokenRequest(
+        email: 'ana@example.com',
+        code: '123456',
+        deviceName: 'Phone',
+      ).toJson(),
+      containsPair('device_name', 'Phone'),
+    );
+    expect(
+      const RefreshRequest(refreshToken: 'r').toJson(),
+      containsPair('refresh_token', 'r'),
+    );
+  });
 }
