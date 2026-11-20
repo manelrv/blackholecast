@@ -153,6 +153,9 @@ class AccountApi {
         return const AccountException(AccountFailureKind.mailUnavailable);
       case (503, 'accounts_unavailable'):
         return const AccountException(AccountFailureKind.accountsUnavailable);
+      case (503, 'mail_failed'):
+      // 502: servers before mail failures moved to 503 (Cloudflare replaces
+      // 502 bodies, so the code would never reach the app behind it).
       case (502, 'mail_failed'):
         return const AccountException(AccountFailureKind.mailFailed);
       case (401, 'invalid_refresh_token'):

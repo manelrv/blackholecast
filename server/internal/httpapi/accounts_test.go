@@ -319,7 +319,7 @@ func TestCodeRequestMailFailureLeavesNoUsableCode(t *testing.T) {
 	e := newEnv(t)
 	e.requestCode("a@example.com") // an earlier, valid code
 	e.mail.err = &mailer.Error{Kind: "status", Status: 500}
-	e.wantError(e.requestCode("a@example.com"), 502, "mail_failed")
+	e.wantError(e.requestCode("a@example.com"), 503, "mail_failed")
 	attempted := e.mail.lastCode(t)
 	rec := e.call("POST", "/v1/auth/token", map[string]string{"email": "a@example.com", "code": attempted}, nil)
 	e.wantError(rec, 400, "invalid_code")

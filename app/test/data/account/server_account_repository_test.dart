@@ -92,7 +92,11 @@ void main() {
         errorResponse(503, 'accounts_unavailable'),
         AccountFailureKind.accountsUnavailable,
       ),
-      '502 mail_failed': (
+      '503 mail_failed': (
+        errorResponse(503, 'mail_failed'),
+        AccountFailureKind.mailFailed,
+      ),
+      '502 mail_failed (servers before the 503 change)': (
         errorResponse(502, 'mail_failed'),
         AccountFailureKind.mailFailed,
       ),

@@ -117,7 +117,7 @@ func TestCodeRequestFailsClosedIfMailAndStoreFail(t *testing.T) {
 	})
 	e.h = httpapi.NewHandler(httpapi.WithStore(e.st), httpapi.WithMailer(m), httpapi.WithClock(e.clock.now))
 	const email = "delivery@example.com"
-	e.wantError(e.requestCode(email), 502, "mail_failed")
+	e.wantError(e.requestCode(email), 503, "mail_failed")
 	if sent == "" {
 		t.Fatal("no code reached the fake mailer")
 	}

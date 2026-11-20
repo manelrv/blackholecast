@@ -296,7 +296,9 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 		a.cfg.logger.Warn("mail send failed", attrs...)
 		// Hygiene only: the reservation is unusable without this write.
 		_ = a.cfg.store.VoidLoginCode(ctx, id)
-		writeError(w, http.StatusBadGateway, "mail_failed", "could not send the email")
+		// 503, not 502: behind Cloudflare a 502 body is replaced by its own
+		// error page, so the app would never see the code.
+		writeError(w, http.StatusServiceUnavailable, "mail_failed", "could not send the email")
 		return
 	}
 	if err := a.cfg.store.ActivateLoginCode(ctx, id); err != nil {
