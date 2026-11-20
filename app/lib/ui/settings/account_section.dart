@@ -99,6 +99,7 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
             ],
           ),
         ),
+        AccountUnreadable() => ListTile(title: Text(l10n.accountUnreadable)),
         SignedIn(:final email) => Column(
           children: [
             ListTile(title: Text(l10n.accountSignedInAs(email))),

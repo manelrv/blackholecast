@@ -318,23 +318,20 @@ void main() {
       );
     });
 
-    test(
-      'an unreadable keychain reads as signed out and keeps the tokens',
-      () async {
-        final h = Harness(
-          MockClient((_) async => http.Response('', 500)),
-          session: storedSession(),
-        );
-        h.store.failReads = true;
-        expect(await h.repository.watch().first, const SignedOut());
-        expect(h.store.clears, 0);
-        h.store.failReads = false;
-        expect(
-          await h.repository.watch().first,
-          const SignedIn(email: 'ana@example.com'),
-        );
-      },
-    );
+    test('an unreadable keychain reads as unreadable (not signed out) and keeps the tokens', () async {
+      final h = Harness(
+        MockClient((_) async => http.Response('', 500)),
+        session: storedSession(),
+      );
+      h.store.failReads = true;
+      expect(await h.repository.watch().first, const AccountUnreadable());
+      expect(h.store.clears, 0);
+      h.store.failReads = false;
+      expect(
+        await h.repository.watch().first,
+        const SignedIn(email: 'ana@example.com'),
+      );
+    });
   });
 
   group('signOut', () {
@@ -442,7 +439,7 @@ void main() {
           }),
           session: storedSession(),
         );
-        await h.repository.deleteAccount();
+        expect(await h.repository.deleteAccount(), DeleteAccountResult.deleted);
         expect(seen.method, 'DELETE');
         expect(seen.url.path, '/v1/account');
         expect(seen.headers['Authorization'], 'Bearer access-1');
@@ -484,9 +481,13 @@ void main() {
         () => errorResponse(503, 'accounts_unavailable'),
         AccountFailureKind.accountsUnavailable,
       ),
-      '401': (
+      // The refresh that follows a bearer 401 is refused as a plain 401 too,
+      // which is not the refresh token being refused.
+      '401': (() => bearer401(), AccountFailureKind.unknown),
+      '401 app token': (() => appToken401(), AccountFailureKind.invalidRequest),
+      '401 other': (
         () => errorResponse(401, 'unauthorized'),
-        AccountFailureKind.unknown,
+        AccountFailureKind.invalidRequest,
       ),
       '429': (
         () => errorResponse(429, 'rate_limited'),

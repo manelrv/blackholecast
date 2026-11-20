@@ -15,6 +15,11 @@ import 'account_api.dart';
 /// or other failure keeps the tokens and the state, so a spell offline never
 /// signs anyone out.
 ///
+/// A session is bound to the API it was issued by (`AccountApi.origin`): one
+/// stored for another origin, or by a build that did not record it, reads as
+/// signed out and its tokens are never sent anywhere (they stay in the
+/// keychain until a sign-in replaces them or the user signs out).
+///
 /// Every change of the stored session runs in one queue, and each sign-in,
 /// sign-out and refusal starts a new *generation*. A refresh remembers the
 /// generation it started in: when it completes after the session changed (a
@@ -45,11 +50,17 @@ class AuthSession {
   bool _loaded = false;
   bool _readFailed = false;
   int _generation = 0;
+
+  /// Changes with every sign-in (so every account switch), sign-out and
+  /// refused refresh. Work started for one session checks it is unchanged
+  /// before it writes (the sync engine, inside every write transaction).
+  int get generation => _generation;
   Future<String>? _refreshing;
   Future<void> _queue = Future.value();
 
   AccountState get _state => switch (_session) {
     final session? => SignedIn(email: session.email),
+    null when _readFailed => const AccountUnreadable(),
     null => const SignedOut(),
   };
 
@@ -76,10 +87,12 @@ class AuthSession {
       _readFailed = true;
       return;
     }
-    _session = stored;
+    // Tokens issued by another API are not this device's session.
+    _session = stored != null && stored.origin == _api.origin ? stored : null;
     _loaded = true;
-    if (_readFailed && stored != null) _changes.add(_state);
+    final recovered = _readFailed;
     _readFailed = false;
+    if (recovered) _changes.add(_state);
   });
 
   /// The current state, then every change.
@@ -104,7 +117,15 @@ class AuthSession {
   /// With [signOutOnRefusal] false a refused refresh token still throws
   /// `notSignedIn` but deletes nothing: for callers (account deletion) that
   /// must not give up the tokens before the server confirmed.
-  Future<String> accessToken({bool signOutOnRefusal = true}) async {
+  ///
+  /// With [expectedGeneration] it throws `notSignedIn` unless the session is
+  /// still that one (see [generation]); [forceRefresh] refreshes even when the
+  /// token looks fresh (the server refused it).
+  Future<String> accessToken({
+    bool signOutOnRefusal = true,
+    int? expectedGeneration,
+    bool forceRefresh = false,
+  }) async {
     await _ensureLoaded();
     if (_pending != null) {
       await _locked(_persistPending);
@@ -112,11 +133,23 @@ class AuthSession {
         throw const AccountException(AccountFailureKind.unknown);
       }
     }
-    final session = _session;
-    if (session == null) {
+    // The caller works for one session: another one (a sign-in meanwhile) is
+    // not theirs to use or to refresh.
+    if (expectedGeneration != null && expectedGeneration != _generation) {
       throw const AccountException(AccountFailureKind.notSignedIn);
     }
-    if (session.accessExpiresAt.isAfter(_now().add(refreshMargin))) {
+    final session = _session;
+    if (session == null) {
+      // A keychain that could not be read is not "signed out": the caller may
+      // try again later, and nothing signs the device out.
+      throw AccountException(
+        _readFailed
+            ? AccountFailureKind.unknown
+            : AccountFailureKind.notSignedIn,
+      );
+    }
+    if (!forceRefresh &&
+        session.accessExpiresAt.isAfter(_now().add(refreshMargin))) {
       return session.accessToken;
     }
     final generation = _generation;
@@ -179,22 +212,67 @@ class AuthSession {
     _loaded = true;
   }
 
-  /// Stores the tokens of a successful sign-in and emits [SignedIn]. Throws
-  /// `unknown`, changing nothing, when the keychain refuses.
-  Future<void> signedIn(TokenResponse response) => _locked(() async {
-    final session = _toStored(response);
-    try {
-      await _store.write(session);
-    } catch (_) {
-      throw const AccountException(AccountFailureKind.unknown);
+  /// A valid access token and the user it belongs to (what a sync run
+  /// needs). Throws like [accessToken].
+  Future<({String accessToken, String userId, int generation})>
+  credentials() async {
+    final token = await accessToken();
+    final session = _session;
+    if (session == null) {
+      throw const AccountException(AccountFailureKind.notSignedIn);
     }
-    _generation++;
-    _refreshing = null;
-    _pending = null;
-    _loaded = true;
-    _session = session;
-    _changes.add(_state);
-  });
+    return (
+      accessToken: token,
+      userId: session.userId,
+      generation: _generation,
+    );
+  }
+
+  /// Runs [body] (a short database commit of a sync run) while no sign-in,
+  /// sign-out or refusal can happen: it takes the same lock as they do. It
+  /// runs only if [generation] is still the session's, else throws
+  /// `notSignedIn` without running it. Never hold it across the network.
+  Future<T> commit<T>(int generation, Future<T> Function() body) =>
+      _locked(() async {
+        if (generation != _generation) {
+          throw const AccountException(AccountFailureKind.notSignedIn);
+        }
+        return body();
+      });
+
+  /// Stores the tokens of a successful sign-in and emits [SignedIn]; returns
+  /// true. When [cancelled] says so (checked right before the write) nothing
+  /// is stored and it returns false. Throws `unknown`, changing nothing, when
+  /// the keychain refuses.
+  Future<bool> signedIn(TokenResponse response, {bool Function()? cancelled}) =>
+      _locked(() async {
+        if (cancelled?.call() ?? false) return false;
+        final session = _toStored(response);
+        try {
+          await _store.write(session);
+        } catch (_) {
+          throw const AccountException(AccountFailureKind.unknown);
+        }
+        // Cancelled while the keychain was busy: delete exactly this session
+        // (not one another sign-in stored meanwhile) and publish nothing.
+        if (cancelled?.call() ?? false) {
+          try {
+            final stored = await _store.read();
+            if (stored?.refreshToken == session.refreshToken) {
+              await _store.clear();
+            }
+          } catch (_) {}
+          return false;
+        }
+        _generation++;
+        _refreshing = null;
+        _pending = null;
+        _loaded = true;
+        _readFailed = false;
+        _session = session;
+        _changes.add(_state);
+        return true;
+      });
 
   /// The access token as it is, expired or not; null when there is none. For
   /// the best-effort logout, which must not refresh.
@@ -216,6 +294,16 @@ class AuthSession {
     if (generation == _generation) await _clear();
   }
 
+  /// Signs out, but only the session of [generation]: false, changing
+  /// nothing, when the user signed out or in meanwhile. Takes the session
+  /// lock like every other change. Throws `unknown`, staying signed in, when
+  /// the keychain cannot delete the tokens.
+  Future<bool> endSession(int generation) => _locked(() async {
+    if (generation != _generation) return false;
+    await _clear();
+    return true;
+  });
+
   Future<void> _clear() async {
     try {
       await _store.clear();
@@ -232,11 +320,12 @@ class AuthSession {
     if (wasSignedIn) _changes.add(const SignedOut());
   }
 
-  static StoredSession _toStored(TokenResponse response) => StoredSession(
+  StoredSession _toStored(TokenResponse response) => StoredSession(
     accessToken: response.accessToken,
     accessExpiresAt: response.accessExpiresAt,
     refreshToken: response.refreshToken,
     userId: response.user.id,
     email: response.user.email,
+    origin: _api.origin,
   );
 }

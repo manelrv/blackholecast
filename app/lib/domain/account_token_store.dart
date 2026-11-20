@@ -6,6 +6,7 @@ class StoredSession {
     required this.refreshToken,
     required this.userId,
     required this.email,
+    this.origin = '',
   });
 
   final String accessToken;
@@ -13,6 +14,20 @@ class StoredSession {
   final String refreshToken;
   final String userId;
   final String email;
+
+  /// The API this session was issued by (`AccountApi.origin`). The tokens are
+  /// only ever sent there; empty for a session stored by a build that did not
+  /// record it, which is never trusted.
+  final String origin;
+
+  StoredSession withOrigin(String origin) => StoredSession(
+    accessToken: accessToken,
+    accessExpiresAt: accessExpiresAt,
+    refreshToken: refreshToken,
+    userId: userId,
+    email: email,
+    origin: origin,
+  );
 }
 
 /// Where the session lives between launches (the platform keychain).

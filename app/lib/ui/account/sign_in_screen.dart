@@ -122,6 +122,10 @@ class CodeScreen extends ConsumerStatefulWidget {
 
 class _CodeScreenState extends ConsumerState<CodeScreen> {
   final _code = TextEditingController();
+
+  /// Cancelled when this screen goes away (Back, "Use a different email"):
+  /// a sign-in still in flight then saves nothing.
+  final _cancellation = SignInCancellation();
   String? _error;
   bool _busy = false;
   bool _resent = false;
@@ -133,6 +137,7 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
 
   @override
   void dispose() {
+    _cancellation.cancel();
     _timer?.cancel();
     _code.dispose();
     super.dispose();
@@ -174,11 +179,12 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
     });
     String? error;
     try {
-      await repository.signIn(widget.email, code);
+      await repository.signIn(widget.email, code, cancellation: _cancellation);
     } on AccountException catch (e) {
       error = accountErrorMessage(l10n, e);
     }
-    if (!mounted) return;
+    // Called off meanwhile (the pop started): nothing to show or navigate.
+    if (!mounted || _cancellation.isCancelled) return;
     if (error == null) {
       Navigator.of(context).pop(true);
       return;
@@ -226,55 +232,65 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
         : _wait >= 120
         ? l10n.accountResendCountdownMinutes((_wait / 60).ceil())
         : l10n.accountResendCountdown(_wait);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.accountSignIn)),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.accountCodeSentTo(widget.email)),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _code,
-              enabled: !_busy,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.oneTimeCode],
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ],
-              onSubmitted: (_) => _signIn(),
-              decoration: InputDecoration(
-                labelText: l10n.accountCodeLabel,
-                errorText: _error,
-                errorMaxLines: 3,
+    // The sign-in is called off the moment the pop starts (Back, the
+    // different-email link), not when the screen is later disposed: an answer
+    // that arrives during the pop animation must not store a session.
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _cancellation.cancel();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.accountSignIn)),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l10n.accountCodeSentTo(widget.email)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _code,
+                enabled: !_busy,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                onSubmitted: (_) => _signIn(),
+                decoration: InputDecoration(
+                  labelText: l10n.accountCodeLabel,
+                  errorText: _error,
+                  errorMaxLines: 3,
+                ),
               ),
-            ),
-            if (_resent)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(l10n.accountCodeResent),
+              if (_resent)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(l10n.accountCodeResent),
+                ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _busy ? null : _signIn,
+                child: Text(l10n.accountSignIn),
               ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy ? null : _signIn,
-              child: Text(l10n.accountSignIn),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _busy || _wait > 0 ? null : _resend,
-              child: Text(resendLabel, textAlign: TextAlign.center),
-            ),
-            TextButton(
-              onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-              child: Text(
-                l10n.accountUseDifferentEmail,
-                textAlign: TextAlign.center,
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _busy || _wait > 0 ? null : _resend,
+                child: Text(resendLabel, textAlign: TextAlign.center),
               ),
-            ),
-          ],
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).pop(false),
+                child: Text(
+                  l10n.accountUseDifferentEmail,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

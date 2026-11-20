@@ -27,6 +27,18 @@ class SignedIn extends AccountState {
   int get hashCode => Object.hash(SignedIn, email);
 }
 
+/// The keychain could not be read, so it is not known whether this device is
+/// signed in. Nothing was deleted; reading again (a later call) may succeed.
+class AccountUnreadable extends AccountState {
+  const AccountUnreadable();
+
+  @override
+  bool operator ==(Object other) => other is AccountUnreadable;
+
+  @override
+  int get hashCode => (AccountUnreadable).hashCode;
+}
+
 /// Why an account operation failed. The UI maps each kind to a localized
 /// message.
 enum AccountFailureKind {
@@ -64,6 +76,9 @@ enum AccountFailureKind {
   /// No connection, a timeout or a connection error.
   network,
 
+  /// The operation was cancelled by the caller (the user left the screen).
+  cancelled,
+
   /// Anything else (unexpected status, unreadable answer, keychain error).
   unknown,
 }
@@ -81,6 +96,31 @@ class AccountException implements Exception {
   String toString() => 'AccountException(${kind.name})';
 }
 
+/// Lets a screen call off a sign-in that is in flight: when it is cancelled
+/// before the answer is stored, nothing is saved.
+class SignInCancellation {
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() => _cancelled = true;
+}
+
+/// How [AccountRepository.deleteAccount] ended (it throws when it cannot say).
+enum DeleteAccountResult {
+  /// The server confirmed (`204`); this device is signed out.
+  deleted,
+
+  /// The session was found dead (the server refuses its access token and its
+  /// refresh token): this device is signed out, and whether the deletion went
+  /// through cannot be known (if it did, the account no longer exists).
+  sessionEnded,
+
+  /// The user signed out and in again while the call was open: the new
+  /// session was left alone, nothing more to tell.
+  superseded,
+}
+
 /// The optional account (S16–S20). Every failure is an [AccountException].
 abstract interface class AccountRepository {
   /// The current state, then every change.
@@ -90,13 +130,24 @@ abstract interface class AccountRepository {
   Future<void> requestCode(String email, String locale);
 
   /// Signs in with the code from the email; creates the account on first use.
-  Future<void> signIn(String email, String code);
+  /// With a [cancellation] that is cancelled before the answer is stored, no
+  /// session is saved (the one the server issued is revoked, best effort) and
+  /// this fails with [AccountFailureKind.cancelled].
+  Future<void> signIn(
+    String email,
+    String code, {
+    SignInCancellation? cancellation,
+  });
 
   /// Signs out of this device: the local library is untouched.
   Future<void> signOut();
 
-  /// Deletes the account and all its server data (S20), then signs out. The
-  /// local library is untouched. Fails, staying signed in, when the server
-  /// does not confirm.
-  Future<void> deleteAccount();
+  /// Deletes the account and all its server data (S20). The local library is
+  /// untouched. `204` signs out ([DeleteAccountResult.deleted]); a failure
+  /// that leaves the outcome unknown (no connection, a 5xx) throws and keeps
+  /// the session, to try again; a session found dead signs out
+  /// ([DeleteAccountResult.sessionEnded]). Whatever ends the session clears
+  /// only the session that started the call: one the user signed in with
+  /// meanwhile is never touched.
+  Future<DeleteAccountResult> deleteAccount();
 }

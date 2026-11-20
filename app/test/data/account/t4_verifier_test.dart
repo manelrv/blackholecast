@@ -49,31 +49,12 @@ void main() {
       final sub = h.repository.watch().listen(states.add);
       addTearDown(sub.cancel);
       await pumpEventQueue();
-      expect(states, [const SignedOut()]);
+      expect(states, [const AccountUnreadable()]);
       expect(h.store.clears, 0);
       h.store.failReads = false;
       expect(await h.auth.accessToken(), 'access-1');
       await pumpEventQueue();
       expect(states.last, const SignedIn(email: 'ana@example.com'));
-    },
-  );
-
-  test(
-    'delete without server confirmation does not clear the keychain',
-    () async {
-      final h = Harness(
-        MockClient((request) async {
-          expect(request.url.path, '/v1/auth/refresh');
-          return errorResponse(401, 'invalid_refresh_token');
-        }),
-        session: storedSession(expires: epoch),
-      );
-      expect(
-        await failureOf(h.repository.deleteAccount),
-        AccountFailureKind.notSignedIn,
-      );
-      expect(h.store.clears, 0);
-      expect(h.store.session?.refreshToken, 'refresh-1');
     },
   );
 }

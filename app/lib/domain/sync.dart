@@ -1,0 +1,108 @@
+/// Account sync (S18, S19): what the rest of the app knows about it.
+///
+/// Pure Dart: the engine lives in `data/sync/`, the triggers in
+/// `state/sync_controller.dart`.
+library;
+
+/// Why a sync run failed. Never carries a payload, URL, token or email.
+enum SyncFailureKind {
+  /// This device has no session (or lost it meanwhile).
+  notSignedIn,
+
+  /// The server refused the access token (`401`).
+  unauthorized,
+
+  /// The server did not know the cursor; the engine starts over once.
+  invalidCursor,
+
+  /// The server refused the request as malformed (a bug of the app).
+  invalidRequest,
+
+  /// The server has no database configured: it does not offer accounts.
+  unavailable,
+
+  /// No connection, a timeout or a connection error.
+  network,
+
+  /// A 5xx answer or a rate limit: try again later.
+  server,
+
+  /// Anything else (unreadable answer, local database error).
+  unknown,
+}
+
+/// A failed sync run.
+class SyncException implements Exception {
+  const SyncException(this.kind);
+
+  final SyncFailureKind kind;
+
+  /// Whether the same run can work later without the user doing anything.
+  bool get retryable =>
+      kind == SyncFailureKind.network ||
+      kind == SyncFailureKind.server ||
+      kind == SyncFailureKind.unknown;
+
+  @override
+  String toString() => 'SyncException(${kind.name})';
+}
+
+/// Where sync stands, for the Account section.
+class SyncStatus {
+  const SyncStatus({
+    this.syncing = false,
+    this.lastSyncedAt,
+    this.failure,
+    this.queuePartial = false,
+  });
+
+  /// A run is in progress.
+  final bool syncing;
+
+  /// The last successful run (device clock), null before the first.
+  final DateTime? lastSyncedAt;
+
+  /// Why the last run failed; null after a success.
+  final SyncFailureKind? failure;
+
+  /// The last run worked but part of the queue cannot sync (entries that
+  /// cannot be sent, or beyond the limits): it stays on this device.
+  final bool queuePartial;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SyncStatus &&
+      other.syncing == syncing &&
+      other.lastSyncedAt == lastSyncedAt &&
+      other.failure == failure &&
+      other.queuePartial == queuePartial;
+
+  @override
+  int get hashCode => Object.hash(syncing, lastSyncedAt, failure, queuePartial);
+
+  @override
+  String toString() =>
+      'SyncStatus(syncing: $syncing, last: $lastSyncedAt, failure: $failure)';
+}
+
+/// One sync run at a time against the server (`data/sync/SyncEngine`).
+abstract interface class SyncRunner {
+  /// Pushes the outbox, pulls and applies every remote change. Throws
+  /// [SyncException]. Concurrent calls share one run.
+  Future<void> run();
+
+  /// Forgets the sync state of the signed-out account (cursor, account id,
+  /// outbox, last sync time) and keeps all local data.
+  Future<void> reset();
+
+  /// Emits when a local change was queued for sync (also once for changes
+  /// queued before the first listener).
+  Stream<void> get pendingChanges;
+
+  /// When the last run succeeded (device clock); null before the first.
+  Future<DateTime?> lastSyncedAt();
+
+  /// Whether some queue entries cannot sync (they stay on this device): ones
+  /// the server would refuse, or beyond the queue limits.
+  Future<bool> queueNotFullySynced();
+}

@@ -31,8 +31,19 @@ class FakeAccountRepository implements AccountRepository {
     _controller.add(state);
   }
 
+  /// How many times [watch] was called (a retry re-reads the account).
+  int watches = 0;
+
+  /// The state the next [watch] starts from, once; null keeps the current.
+  AccountState? stateOnNextWatch;
+
   @override
   Stream<AccountState> watch() async* {
+    watches++;
+    if (stateOnNextWatch case final next?) {
+      _state = next;
+      stateOnNextWatch = null;
+    }
     yield _state;
     yield* _controller.stream;
   }
@@ -45,10 +56,17 @@ class FakeAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<void> signIn(String email, String code) async {
+  Future<void> signIn(
+    String email,
+    String code, {
+    SignInCancellation? cancellation,
+  }) async {
     signIns.add((email, code));
     await gate;
     if (signInError case final error?) throw error;
+    if (cancellation?.isCancelled ?? false) {
+      throw const AccountException(AccountFailureKind.cancelled);
+    }
     emit(SignedIn(email: email));
   }
 
@@ -60,11 +78,17 @@ class FakeAccountRepository implements AccountRepository {
     emit(const SignedOut());
   }
 
+  /// What [deleteAccount] reports when it works.
+  DeleteAccountResult deleteResult = DeleteAccountResult.deleted;
+
   @override
-  Future<void> deleteAccount() async {
+  Future<DeleteAccountResult> deleteAccount() async {
     deletes++;
     await gate;
     if (deleteError case final error?) throw error;
-    emit(const SignedOut());
+    if (deleteResult != DeleteAccountResult.superseded) {
+      emit(const SignedOut());
+    }
+    return deleteResult;
   }
 }

@@ -5,7 +5,9 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../../domain/account_repository.dart';
+import '../../domain/sync.dart';
 import '../api/generated/exports.dart';
+import '../sync/sync_transport.dart';
 
 /// The account and auth routes of our server (`/v1/auth/*`, `/v1/account`)
 /// with the generated models. Every failure is an [AccountException]; nothing
@@ -14,13 +16,14 @@ import '../api/generated/exports.dart';
 ///
 /// Requests carry the app token and never follow redirects, so a redirect
 /// cannot forward the token or a bearer token to another host.
-class AccountApi {
+class AccountApi implements SyncTransport {
   AccountApi({
     required this.baseUrl,
     required this._client,
     required this._userAgent,
     this.appToken = '',
     this.timeout = const Duration(seconds: 10),
+    this.syncTimeout = const Duration(seconds: 30),
     this.allowCleartext = false,
   });
 
@@ -29,6 +32,9 @@ class AccountApi {
   /// Sent as `X-App-Token` only when non-empty; never logged.
   final String appToken;
   final Duration timeout;
+
+  /// The deadline of a sync request: it may carry up to 1 MiB.
+  final Duration syncTimeout;
 
   /// Debug builds only (the caller decides): allows an `http` base URL, for a
   /// development server on the local network.
@@ -42,6 +48,22 @@ class AccountApi {
     if (url == null || url.host.isEmpty) return false;
     return url.scheme == 'https' || (allowCleartext && url.scheme == 'http');
   }
+
+  /// Identifies this API for the session it issues: scheme, host, port and
+  /// path of [baseUrl] (lower-case host, default port made explicit). Tokens
+  /// are only used with the API that issued them.
+  String get origin {
+    final scheme = baseUrl.scheme.toLowerCase();
+    final port = baseUrl.hasPort
+        ? baseUrl.port
+        : (scheme == 'https' ? 443 : (scheme == 'http' ? 80 : 0));
+    final path = baseUrl.path.replaceAll(RegExp(r'/+$'), '');
+    return '$scheme://${baseUrl.host.toLowerCase()}:$port$path';
+  }
+
+  /// The message of `401 unauthorized` for a bearer route that refused the
+  /// access token (`server/internal/httpapi/accounts.go`).
+  static const bearerRefusedMessage = 'missing or invalid access token';
 
   /// Used when a 429 has no usable `Retry-After`.
   static const defaultRetryAfter = Duration(seconds: 60);
@@ -58,11 +80,13 @@ class AccountApi {
   Future<TokenResponse> refresh(RefreshRequest body) =>
       _tokens('/v1/auth/refresh', body.toJson());
 
-  Future<void> logout(String accessToken) async {
+  /// [timeout] replaces the default deadline of this call.
+  Future<void> logout(String accessToken, {Duration? timeout}) async {
     final response = await _send(
       'POST',
       '/v1/auth/logout',
       bearer: accessToken,
+      timeout: timeout,
     );
     if (response.statusCode == 204) return;
     throw _failure(response);
@@ -71,13 +95,57 @@ class AccountApi {
   Future<void> deleteAccount(String accessToken) async {
     final response = await _send('DELETE', '/v1/account', bearer: accessToken);
     if (response.statusCode == 204) return;
-    throw _failure(response);
+    throw _failure(response, forBearer: true);
+  }
+
+  /// `POST /v1/sync`. Failures are [SyncException]s of a fixed kind; nothing
+  /// of the request or the answer is put in them.
+  @override
+  Future<SyncResponse> sync(String accessToken, SyncRequest request) async {
+    final http.Response response;
+    try {
+      response = await _send(
+        'POST',
+        '/v1/sync',
+        json: request.toJson(),
+        bearer: accessToken,
+        timeout: syncTimeout,
+      );
+    } on AccountException catch (e) {
+      throw SyncException(switch (e.kind) {
+        AccountFailureKind.network => SyncFailureKind.network,
+        AccountFailureKind.accountsUnavailable => SyncFailureKind.unavailable,
+        _ => SyncFailureKind.unknown,
+      });
+    }
+    if (response.statusCode == 200) {
+      try {
+        final json = jsonDecode(utf8.decode(response.bodyBytes));
+        return SyncResponse.fromJson(json as Map<String, Object?>);
+      } catch (_) {
+        throw const SyncException(SyncFailureKind.unknown);
+      }
+    }
+    final code = _errorCode(response);
+    throw SyncException(switch ((response.statusCode, code)) {
+      (400, 'invalid_cursor') => SyncFailureKind.invalidCursor,
+      (400, _) => SyncFailureKind.invalidRequest,
+      (401, _) => SyncFailureKind.unauthorized,
+      (503, 'accounts_unavailable') => SyncFailureKind.unavailable,
+      (429, _) => SyncFailureKind.server,
+      (>= 500, _) => SyncFailureKind.server,
+      _ => SyncFailureKind.unknown,
+    });
   }
 
   Future<TokenResponse> _tokens(String path, Map<String, Object?> body) async {
     final response = await _send('POST', path, json: body);
     if (response.statusCode != 200) {
-      throw _failure(response, forToken: path == '/v1/auth/token');
+      throw _failure(
+        response,
+        forToken: path == '/v1/auth/token',
+        forRefresh: path == '/v1/auth/refresh',
+      );
     }
     try {
       final json = jsonDecode(utf8.decode(response.bodyBytes));
@@ -92,6 +160,7 @@ class AccountApi {
     String path, {
     Map<String, Object?>? json,
     String? bearer,
+    Duration? timeout,
   }) async {
     if (!isUsableBase(baseUrl, allowCleartext: allowCleartext)) {
       throw const AccountException(AccountFailureKind.accountsUnavailable);
@@ -114,7 +183,7 @@ class AccountApi {
       return await Future(() async {
         final streamed = await _client.send(request);
         return http.Response.fromStream(streamed);
-      }).timeout(timeout);
+      }).timeout(timeout ?? this.timeout);
     } on TimeoutException {
       throw const AccountException(AccountFailureKind.network);
     } on http.ClientException {
@@ -130,6 +199,8 @@ class AccountApi {
     http.Response response, {
     bool forCode = false,
     bool forToken = false,
+    bool forBearer = false,
+    bool forRefresh = false,
   }) {
     final code = _errorCode(response);
     switch ((response.statusCode, code)) {
@@ -158,8 +229,18 @@ class AccountApi {
       // 502 bodies, so the code would never reach the app behind it).
       case (502, 'mail_failed'):
         return const AccountException(AccountFailureKind.mailFailed);
-      case (401, 'invalid_refresh_token'):
+      // The refresh call only: the same envelope on another route says
+      // nothing about the session.
+      case (401, 'invalid_refresh_token') when forRefresh:
         return const AccountException(AccountFailureKind.notSignedIn);
+      // A bearer route that refuses the access token: the session is gone.
+      // Only the server's exact message for a missing or invalid access
+      // token: other 401s (the app-token guard has the same code and its own
+      // message) say nothing about the session, or an account being gone.
+      case (401, 'unauthorized') when forBearer:
+        return _errorMessage(response) == bearerRefusedMessage
+            ? const AccountException(AccountFailureKind.notSignedIn)
+            : const AccountException(AccountFailureKind.invalidRequest);
       default:
         return const AccountException(AccountFailureKind.unknown);
     }
@@ -171,6 +252,15 @@ class AccountApi {
       return ErrorResponse.fromJson(json as Map<String, Object?>).error.code;
     } catch (_) {
       return null;
+    }
+  }
+
+  static String _errorMessage(http.Response response) {
+    try {
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+      return ErrorResponse.fromJson(json as Map<String, Object?>).error.message;
+    } catch (_) {
+      return '';
     }
   }
 
