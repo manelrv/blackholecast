@@ -200,16 +200,6 @@ paths:
                 error:
                   code: rate_limited
                   message: too many requests
-        "502":
-          description: The mail provider failed; no usable code exists (code `mail_failed`). Retry later.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-              example:
-                error:
-                  code: mail_failed
-                  message: could not send the email
         "500":
           description: Unexpected server or database failure (code `internal_error`). The body never carries details.
           content:
@@ -222,8 +212,10 @@ paths:
                   message: internal error
         "503":
           description: >
-            No database (code `accounts_unavailable`) or no mail provider
-            configured (code `mail_unavailable`).
+            No database (code `accounts_unavailable`), no mail provider
+            configured (code `mail_unavailable`), or the mail provider failed
+            and no usable code exists (code `mail_failed`; retry later). Mail
+            failures use 503, not 502, because Cloudflare replaces 502 bodies.
           content:
             application/json:
               schema:

@@ -1,9 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../app/app_info.dart';
+import '../data/account/account_api.dart';
+import '../data/account/auth_session.dart';
+import '../data/account/device_name.dart';
+import '../data/account/secure_account_token_store.dart';
+import '../data/account/server_account_repository.dart';
 import '../data/background/local_notifications_notifier.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/feed/feed_fetcher.dart';
@@ -25,6 +31,8 @@ import '../data/network/connectivity_network_status.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../domain/account_repository.dart';
+import '../domain/account_token_store.dart';
 import '../domain/auto_downloader.dart';
 import '../domain/background_refresh.dart';
 import '../domain/credential_store.dart';
@@ -75,6 +83,68 @@ final searchRepositoryProvider = Provider<SearchRepository>((ref) {
     fallback: ItunesSearchRepository(client: client, userAgent: userAgent),
   );
 });
+
+/// Whether this build has a server to hold accounts: `BLACKHOLECAST_API_URL`
+/// set to an `https` URL (search keeps working with `http`). Without one the Account section only says so.
+final accountsAvailableProvider = Provider<bool>(
+  (ref) => AccountApi.isUsableBase(
+    Uri.tryParse(searchApiUrl.trim()),
+    allowCleartext: _allowCleartextAccounts,
+  ),
+);
+
+/// Only a debug build, and only when asked for with a dart-define.
+const _allowCleartextAccounts = kDebugMode && accountsAllowCleartextRequested;
+
+/// The account tokens in the platform keychain. Tests override it.
+final accountTokenStoreProvider = Provider<AccountTokenStore>(
+  (ref) => const SecureAccountTokenStore(),
+);
+
+/// The account routes of our server; null in a build without a server.
+final accountApiProvider = Provider<AccountApi?>((ref) {
+  if (!ref.watch(accountsAvailableProvider)) return null;
+  return AccountApi(
+    baseUrl: Uri.parse(searchApiUrl.trim()),
+    client: ref.watch(httpClientProvider),
+    userAgent: userAgent,
+    appToken: searchAppToken,
+    allowCleartext: _allowCleartextAccounts,
+  );
+});
+
+/// The tokens of this device: `accessToken()` is what callers that act for
+/// the signed-in user (the sync client) use. Null in a build without a server.
+final authSessionProvider = Provider<AuthSession?>((ref) {
+  final api = ref.watch(accountApiProvider);
+  if (api == null) return null;
+  return AuthSession(api: api, store: ref.watch(accountTokenStoreProvider));
+});
+
+/// The optional account (S16–S20).
+final accountRepositoryProvider = Provider<AccountRepository>((ref) {
+  final api = ref.watch(accountApiProvider);
+  final session = ref.watch(authSessionProvider);
+  if (api == null || session == null) {
+    return const UnavailableAccountRepository();
+  }
+  return ServerAccountRepository(
+    api: api,
+    session: session,
+    deviceName: defaultDeviceName(),
+  );
+});
+
+/// Whether this device is signed in; signed out until the keychain is read.
+final accountStateProvider = StreamProvider<AccountState>(
+  (ref) => ref.watch(accountRepositoryProvider).watch(),
+);
+
+/// The wall clock of the account screens (the resend countdown runs to a
+/// deadline on it). Tests override it.
+final accountClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
 
 /// The device database, closed with the container.
 final databaseProvider = Provider<AppDatabase>((ref) {

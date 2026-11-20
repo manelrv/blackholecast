@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -184,8 +185,11 @@ func openStore(ctx context.Context, getenv func(string) string) (store.Store, fu
 // values are never logged.
 func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handler {
 	opts := []httpapi.Option{httpapi.WithTrustCFConnectingIP(getenv("BLACKHOLECAST_TRUST_CF_CONNECTING_IP") == "true")}
-	if key := getenv("RESEND_API_KEY"); key != "" {
-		from := getenv("MAIL_FROM")
+	if key := strings.TrimSpace(getenv("RESEND_API_KEY")); key != "" {
+		if !strings.HasPrefix(key, "re_") {
+			slog.Warn("RESEND_API_KEY does not start with re_; check for quotes or extra characters around the pasted value")
+		}
+		from := strings.TrimSpace(getenv("MAIL_FROM"))
 		if from == "" {
 			from = defaultMailFrom
 		}

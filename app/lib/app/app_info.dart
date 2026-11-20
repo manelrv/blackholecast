@@ -15,3 +15,10 @@ const searchApiUrl = String.fromEnvironment('BLACKHOLECAST_API_URL');
 /// when non-empty. It ships inside the app, so it is not a private secret; it
 /// is never logged.
 const searchAppToken = String.fromEnvironment('BLACKHOLECAST_APP_TOKEN');
+
+/// `--dart-define=BLACKHOLECAST_ALLOW_CLEARTEXT_ACCOUNTS=true` lets *debug*
+/// builds use accounts with an `http` API URL (a development server on the
+/// local network). Ignored in profile and release builds.
+const accountsAllowCleartextRequested = bool.fromEnvironment(
+  'BLACKHOLECAST_ALLOW_CLEARTEXT_ACCOUNTS',
+);

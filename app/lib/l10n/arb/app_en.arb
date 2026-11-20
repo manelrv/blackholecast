@@ -885,5 +885,184 @@
         "type": "int"
       }
     }
+  },
+  "settingsAccount": "Account",
+  "@settingsAccount": {
+    "description": "Title of the Account section at the top of Settings."
+  },
+  "accountSignInPrompt": "Sign in to sync between devices",
+  "@accountSignInPrompt": {
+    "description": "Shown in Settings while signed out, above the Sign in button."
+  },
+  "accountSignIn": "Sign in",
+  "@accountSignIn": {
+    "description": "Button that starts signing in (Settings), title of the sign-in screens and button that submits the code."
+  },
+  "accountSignedInAs": "Signed in as {email}",
+  "@accountSignedInAs": {
+    "description": "Settings, signed in. {email} is the account email.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSignOut": "Sign out",
+  "@accountSignOut": {
+    "description": "Button in Settings that signs out of this device; the library stays."
+  },
+  "accountDelete": "Delete account",
+  "@accountDelete": {
+    "description": "Button in Settings that deletes the account and its server data."
+  },
+  "accountUnavailable": "Accounts are not available in this build of the app.",
+  "@accountUnavailable": {
+    "description": "Settings, in a build that has no server to hold accounts."
+  },
+  "accountEmailLabel": "Email",
+  "@accountEmailLabel": {
+    "description": "Label of the email field."
+  },
+  "accountEmailExplain": "We will email you a 6-digit code. No password needed.",
+  "@accountEmailExplain": {
+    "description": "Explains the sign-in on the email screen."
+  },
+  "accountEmailInvalid": "Enter a valid email address.",
+  "@accountEmailInvalid": {
+    "description": "Validation message under the email field."
+  },
+  "accountSendCode": "Send code",
+  "@accountSendCode": {
+    "description": "Button that emails the sign-in code."
+  },
+  "accountCodeSentTo": "We sent a 6-digit code to {email}.",
+  "@accountCodeSentTo": {
+    "description": "Code screen. {email} is the address the code went to.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "accountCodeLabel": "Code",
+  "@accountCodeLabel": {
+    "description": "Label of the 6-digit code field."
+  },
+  "accountCodeInvalid": "Enter the 6-digit code.",
+  "@accountCodeInvalid": {
+    "description": "Validation message under the code field."
+  },
+  "accountResendCode": "Resend code",
+  "@accountResendCode": {
+    "description": "Button that emails a new code."
+  },
+  "accountResendCountdown": "{seconds, plural, =1{Resend code in 1 second} other{Resend code in {seconds} seconds}}",
+  "@accountResendCountdown": {
+    "description": "Disabled resend button while rate limited, counting down seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "accountResendCountdownMinutes": "{minutes, plural, =1{Resend code in 1 minute} other{Resend code in {minutes} minutes}}",
+  "@accountResendCountdownMinutes": {
+    "description": "Disabled resend button while rate limited, for waits of two minutes or more.",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "accountWaitSeconds": "{seconds, plural, =1{1 second} other{{seconds} seconds}}",
+  "@accountWaitSeconds": {
+    "description": "A wait in seconds, used inside 'Try again in {wait}'.",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "accountWaitMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@accountWaitMinutes": {
+    "description": "A wait in minutes, used inside 'Try again in {wait}'.",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "accountCodeResent": "A new code is on its way.",
+  "@accountCodeResent": {
+    "description": "Confirmation after Resend code."
+  },
+  "accountUseDifferentEmail": "Use a different email",
+  "@accountUseDifferentEmail": {
+    "description": "Button on the code screen that goes back to the email screen."
+  },
+  "accountErrorInvalidEmail": "That email address does not look right.",
+  "@accountErrorInvalidEmail": {
+    "description": "Sign-in error."
+  },
+  "accountErrorInvalidCode": "That code is not right.",
+  "@accountErrorInvalidCode": {
+    "description": "Sign-in error."
+  },
+  "accountErrorCodeExpired": "That code has expired. Request a new one.",
+  "@accountErrorCodeExpired": {
+    "description": "Sign-in error."
+  },
+  "accountErrorTooManyAttempts": "Too many wrong attempts. Request a new code.",
+  "@accountErrorTooManyAttempts": {
+    "description": "Sign-in error: the code was burned."
+  },
+  "accountErrorRateLimited": "Too many requests. Try again later.",
+  "@accountErrorRateLimited": {
+    "description": "Account error when the wait is unknown."
+  },
+  "accountErrorRateLimitedIn": "Too many requests. Try again in {wait}.",
+  "@accountErrorRateLimitedIn": {
+    "description": "Account error. {wait} is a duration such as '30 seconds'.",
+    "placeholders": {
+      "wait": {
+        "type": "String"
+      }
+    }
+  },
+  "accountErrorMailUnavailable": "This server cannot send sign-in emails right now.",
+  "@accountErrorMailUnavailable": {
+    "description": "Sign-in error: no mail provider on the server."
+  },
+  "accountErrorAccountsUnavailable": "This server does not offer accounts.",
+  "@accountErrorAccountsUnavailable": {
+    "description": "Account error: no database on the server."
+  },
+  "accountErrorMailFailed": "We could not send the email. Try again in a moment.",
+  "@accountErrorMailFailed": {
+    "description": "Sign-in error: the mail provider failed."
+  },
+  "accountErrorNetwork": "Could not reach the server. Check your connection and try again.",
+  "@accountErrorNetwork": {
+    "description": "Account error: offline or timeout."
+  },
+  "accountErrorUnknown": "Something went wrong. Try again.",
+  "@accountErrorUnknown": {
+    "description": "Account error without a specific cause."
+  },
+  "accountDeleteTitle": "Delete your account?",
+  "@accountDeleteTitle": {
+    "description": "Title of the delete-account confirmation."
+  },
+  "accountDeleteBody": "This permanently deletes your account and everything synced to the server. The podcasts and progress on this phone stay as they are. This cannot be undone.",
+  "@accountDeleteBody": {
+    "description": "Body of the delete-account confirmation."
+  },
+  "accountDeleteConfirm": "Delete account",
+  "@accountDeleteConfirm": {
+    "description": "Destructive button of the delete-account confirmation."
   }
 }

@@ -15,6 +15,8 @@ Layers follow `docs/architecture.md`. Dependencies point inwards:
 | `data/downloads/` | Episode downloads (S11): drift-backed `DownloadManager`, the `background_downloader` wrapper, file naming; `DriftAutoDownloader` (auto-downloads and the keep limit, S10-S12); storage limits later |
 | `data/database/` | drift database (tables, generated `*.g.dart` and the migration `*.steps.dart` committed), podcast, episode-state, playback-settings and queue repositories; the source of truth on the device |
 | `data/background/` | Background refresh (S8, S9): `workmanager` scheduler and isolate entry point, `flutter_local_notifications` notifier |
+| `data/account/` | Optional account (S16-S20): `AccountApi` (auth and account routes), `AuthSession` (tokens, refresh, sign-in state), `SecureAccountTokenStore` (keychain), `ServerAccountRepository` |
+| `data/credentials/` | Keychain: feed logins (`SecureCredentialStore`) and the shared `keychainStorage` options |
 | `data/sync/` | Sync client: push local changes, pull remote changes |
 | `l10n/` | ARB files (`arb/`, en/es/ca) and generated localizations |
 

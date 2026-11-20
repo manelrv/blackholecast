@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -29,6 +30,10 @@ type Mailer interface {
 type Error struct {
 	Kind   string
 	Status int
+	// Name is Resend's error code from the response body (e.g.
+	// "validation_error"), kept only when it is a plain lower-case code;
+	// empty otherwise. Free text from the body is never kept.
+	Name string
 }
 
 func (e *Error) Error() string {
@@ -101,12 +106,26 @@ func (r *Resend) Send(ctx context.Context, m Message) error {
 		return &Error{Kind: "network"}
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 	switch {
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		return &Error{Kind: "redirect", Status: resp.StatusCode}
 	case resp.StatusCode < 200 || resp.StatusCode >= 300:
-		return &Error{Kind: "status", Status: resp.StatusCode}
+		return &Error{Kind: "status", Status: resp.StatusCode, Name: errorName(raw)}
 	}
 	return nil
+}
+
+var errorNamePattern = regexp.MustCompile(`^[a-z_]{1,64}$`)
+
+// errorName returns the "name" field of a Resend error body when it is a
+// plain lower-case code, else "".
+func errorName(body []byte) string {
+	var e struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(body, &e) != nil || !errorNamePattern.MatchString(e.Name) {
+		return ""
+	}
+	return e.Name
 }
