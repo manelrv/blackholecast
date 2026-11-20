@@ -287,10 +287,105 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 	sub("reuse revokes only that session", func(t *testing.T, s store.Store) {
 		_, one := open(t, s, "a@example.com", "one")
 		_, two := open(t, s, "a@example.com", "two")
-		s.Refresh(ctx, one.RefreshHash, tokens("n", t0), t0)
-		s.Refresh(ctx, one.RefreshHash, tokens("evil", t0), t0)
+		n1 := tokens("n", t0)
+		s.Refresh(ctx, one.RefreshHash, n1, t0)
+		s.Refresh(ctx, n1.RefreshHash, tokens("n2", t0), t0)
+		s.Refresh(ctx, one.RefreshHash, tokens("evil", t0), t0) // two rotations old: theft
 		if _, err := s.Authenticate(ctx, two.AccessHash, t0); err != nil {
 			t.Errorf("other device logged out: %v", err)
+		}
+	})
+	sub("replaying the last rotated token within the grace window is refused without revoking", func(t *testing.T, s store.Store) {
+		_, tk := open(t, s, "a@example.com", "one")
+		n1 := tokens("two", t0)
+		if _, err := s.Refresh(ctx, tk.RefreshHash, n1, t0); err != nil {
+			t.Fatal(err)
+		}
+		at := t0.Add(store.RefreshGrace - time.Second)
+		if _, err := s.Refresh(ctx, tk.RefreshHash, tokens("lost-response", at), at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Fatalf("replay in the grace window: %v, want ErrInvalidToken", err)
+		}
+		if _, err := s.Authenticate(ctx, n1.AccessHash, at); err != nil {
+			t.Errorf("the session was revoked by a retry: %v", err)
+		}
+		if _, err := s.Refresh(ctx, n1.RefreshHash, tokens("three", at), at); err != nil {
+			t.Errorf("the current refresh token stopped working: %v", err)
+		}
+	})
+	sub("replaying the last rotated token after the grace window revokes", func(t *testing.T, s store.Store) {
+		_, tk := open(t, s, "a@example.com", "one")
+		n1 := tokens("two", t0)
+		s.Refresh(ctx, tk.RefreshHash, n1, t0)
+		at := t0.Add(store.RefreshGrace + time.Second)
+		if _, err := s.Refresh(ctx, tk.RefreshHash, tokens("late", at), at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Fatalf("late replay: %v", err)
+		}
+		if _, err := s.Authenticate(ctx, n1.AccessHash, at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Errorf("the session survived a late replay: %v", err)
+		}
+	})
+	sub("an older rotated token revokes even inside the grace window", func(t *testing.T, s store.Store) {
+		_, tk := open(t, s, "a@example.com", "one")
+		n1, n2 := tokens("two", t0), tokens("three", t0.Add(time.Second))
+		s.Refresh(ctx, tk.RefreshHash, n1, t0)
+		s.Refresh(ctx, n1.RefreshHash, n2, t0.Add(time.Second))
+		at := t0.Add(2 * time.Second)
+		if _, err := s.Refresh(ctx, tk.RefreshHash, tokens("evil", at), at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Fatalf("older reuse: %v", err)
+		}
+		if _, err := s.Authenticate(ctx, n2.AccessHash, at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Errorf("the session survived an older reuse: %v", err)
+		}
+	})
+	sub("the grace window protects only the latest rotation", func(t *testing.T, s store.Store) {
+		_, tk := open(t, s, "a@example.com", "one")
+		n1, n2 := tokens("two", t0), tokens("three", t0.Add(time.Hour))
+		s.Refresh(ctx, tk.RefreshHash, n1, t0)
+		s.Refresh(ctx, n1.RefreshHash, n2, t0.Add(time.Hour))
+		// The first token's own rotation is long past the window.
+		at := t0.Add(time.Hour + time.Second)
+		if _, err := s.Refresh(ctx, tk.RefreshHash, tokens("evil", at), at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Fatalf("old reuse: %v", err)
+		}
+		if _, err := s.Refresh(ctx, n2.RefreshHash, tokens("x", at), at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Errorf("the session survived: %v", err)
+		}
+	})
+	sub("an expired used refresh token never revokes a live session", func(t *testing.T, s store.Store) {
+		_, tk := open(t, s, "a@example.com", "one") // refresh expires t0+90d
+		day := 24 * time.Hour
+		s.Refresh(ctx, tk.RefreshHash, tokens("two", t0.Add(60*day)), t0.Add(60*day))
+		n2 := tokens("three", t0.Add(80*day))
+		if _, err := s.Refresh(ctx, tokens("two", t0.Add(60*day)).RefreshHash, n2, t0.Add(80*day)); err != nil {
+			t.Fatal(err)
+		}
+		at := t0.Add(95 * day) // the first token is used and expired now
+		if _, err := s.Refresh(ctx, tk.RefreshHash, tokens("evil", at), at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Fatalf("expired used token: %v, want ErrInvalidToken", err)
+		}
+		if _, err := s.Refresh(ctx, n2.RefreshHash, tokens("four", at), at); err != nil {
+			t.Errorf("the live session was revoked by an expired token: %v", err)
+		}
+	})
+	sub("rotation after an earlier token expired behaves the same everywhere", func(t *testing.T, s store.Store) {
+		_, tk := open(t, s, "a@example.com", "one") // first token expires t0+90d
+		day := 24 * time.Hour
+		n1, n2, n3 := tokens("two", t0.Add(30*day)), tokens("three", t0.Add(60*day)), tokens("four", t0.Add(91*day))
+		for _, step := range []struct {
+			old []byte
+			n   store.Tokens
+			at  time.Time
+		}{{tk.RefreshHash, n1, t0.Add(30 * day)}, {n1.RefreshHash, n2, t0.Add(60 * day)}, {n2.RefreshHash, n3, t0.Add(91 * day)}} {
+			if _, err := s.Refresh(ctx, step.old, step.n, step.at); err != nil {
+				t.Fatalf("rotation at %s: %v", step.at, err)
+			}
+		}
+		at := t0.Add(92 * day)
+		if _, err := s.Refresh(ctx, tk.RefreshHash, tokens("x", at), at); !errors.Is(err, store.ErrInvalidToken) {
+			t.Errorf("the expired first token: %v, want ErrInvalidToken", err)
+		}
+		if _, err := s.Refresh(ctx, n3.RefreshHash, tokens("y", at), at); err != nil {
+			t.Errorf("the session after the expired token was replayed: %v", err)
 		}
 	})
 	sub("refresh with unknown or expired token", func(t *testing.T, s store.Store) {

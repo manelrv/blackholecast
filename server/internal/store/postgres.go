@@ -1,10 +1,16 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -25,7 +31,7 @@ func Open(ctx context.Context, url string) (*Postgres, error) {
 		return nil, errors.New("store: DATABASE_URL is not a valid connection URL")
 	}
 	// Default pool size, unless the URL sets pool_max_conns itself.
-	if !strings.Contains(url, "pool_max_conns=") {
+	if !hasExplicitPoolMaxConns(url) {
 		cfg.MaxConns = 10
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -51,7 +57,9 @@ func Open(ctx context.Context, url string) (*Postgres, error) {
 // Close releases the connections.
 func (p *Postgres) Close() { p.pool.Close() }
 
-// reason reduces a driver error to a fixed category plus the SQLSTATE, so no
+// reason reduces a driver error to a fixed category (the SQLSTATE for a
+// database error; timeout, canceled, dns lookup failed, connection refused,
+// tls failure or a generic one otherwise), so no
 // host, user, value or SQL text is ever surfaced.
 func reason(err error) string {
 	var pg *pgconn.PgError
@@ -62,6 +70,24 @@ func reason(err error) string {
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
+	}
+	var (
+		dns     *net.DNSError
+		unknown x509.UnknownAuthorityError
+		host    x509.HostnameError
+		invalid x509.CertificateInvalidError
+		record  tls.RecordHeaderError
+		verify  *tls.CertificateVerificationError
+		alert   tls.AlertError
+	)
+	switch {
+	case errors.As(err, &dns):
+		return "dns lookup failed"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused"
+	case errors.As(err, &unknown), errors.As(err, &host), errors.As(err, &invalid),
+		errors.As(err, &record), errors.As(err, &verify), errors.As(err, &alert):
+		return "tls failure"
 	}
 	return "connection or protocol error"
 }
@@ -82,7 +108,10 @@ func fail(op string, err error) error {
 // inTx runs fn in a transaction. fn returns whether to commit and the result
 // error, so a rejected attempt (wrong code) can still persist its counter.
 func (p *Postgres) inTx(ctx context.Context, op string, fn func(tx pgx.Tx) (commit bool, err error)) error {
-	tx, err := p.pool.Begin(ctx)
+	// READ COMMITTED explicitly: the per-email lock-then-count (and the row
+	// re-reads under locks) rely on each statement seeing what committed while
+	// it waited, whatever default_transaction_isolation the database has.
+	tx, err := p.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fail(op, err)
 	}
@@ -231,7 +260,9 @@ func (p *Postgres) Refresh(ctx context.Context, old []byte, next Tokens, now tim
 		if err != nil {
 			return false, fail("refresh", err)
 		}
-		err = tx.QueryRow(ctx, "SELECT id FROM sessions WHERE id = $1 FOR UPDATE", sid).Scan(&sid)
+		var prev []byte
+		var rotatedAt *time.Time
+		err = tx.QueryRow(ctx, "SELECT prev_refresh_hash, rotated_at FROM sessions WHERE id = $1 FOR UPDATE", sid).Scan(&prev, &rotatedAt)
 		if errors.Is(err, pgx.ErrNoRows) { // revoked meanwhile
 			return false, ErrInvalidToken
 		}
@@ -247,13 +278,21 @@ func (p *Postgres) Refresh(ctx context.Context, old []byte, next Tokens, now tim
 			return false, ErrInvalidToken
 		case err != nil:
 			return false, fail("refresh", err)
-		case used: // theft: revoke the whole session (and commit that)
+		case !expires.After(now):
+			// Checked before reuse: an expired token, used or not, is just
+			// refused; it never revokes a live session.
+			return false, ErrInvalidToken
+		case used:
+			if rotatedAt != nil && bytes.Equal(prev, old) && now.Sub(*rotatedAt) < RefreshGrace {
+				// The token of the last rotation, replayed right after it: a
+				// retry (lost response, parallel refresh), refused but not theft.
+				return false, ErrInvalidToken
+			}
+			// Theft: revoke the whole session (and commit that).
 			if _, err := tx.Exec(ctx, "DELETE FROM sessions WHERE id = $1", sid); err != nil {
 				return false, fail("refresh", err)
 			}
 			return true, ErrInvalidToken
-		case !expires.After(now):
-			return false, ErrInvalidToken
 		}
 		if _, err := tx.Exec(ctx, "UPDATE refresh_tokens SET used_at = $2 WHERE hash = $1", old, now); err != nil {
 			return false, fail("refresh", err)
@@ -266,10 +305,11 @@ func (p *Postgres) Refresh(ctx context.Context, old []byte, next Tokens, now tim
 			return false, fail("refresh", err)
 		}
 		if err := tx.QueryRow(ctx,
-			`WITH s AS (UPDATE sessions SET access_hash = $2, access_expires_at = $3, last_used_at = $4
+			`WITH s AS (UPDATE sessions SET access_hash = $2, access_expires_at = $3, last_used_at = $4,
+			                            prev_refresh_hash = $5, rotated_at = $4
 			            WHERE id = $1 RETURNING user_id)
 			 SELECT u.id, u.email, u.created_at FROM users u JOIN s ON s.user_id = u.id`,
-			sid, next.AccessHash, next.AccessExpires, now).Scan(&u.ID, &u.Email, &u.CreatedAt); err != nil {
+			sid, next.AccessHash, next.AccessExpires, now, old).Scan(&u.ID, &u.Email, &u.CreatedAt); err != nil {
 			return false, fail("refresh", err)
 		}
 		u.CreatedAt = u.CreatedAt.UTC()
@@ -325,17 +365,30 @@ func (p *Postgres) GetUser(ctx context.Context, id string) (User, error) {
 
 func (p *Postgres) DeleteUser(ctx context.Context, id string) error {
 	return p.inTx(ctx, "delete user", func(tx pgx.Tx) (bool, error) {
+		// Lock order: per-email advisory lock (as SignIn and ReserveLoginCode
+		// take it) -> user -> sessions -> refresh tokens. The email is read
+		// unlocked to know which lock to take, then the user is re-read under
+		// FOR UPDATE: it may have been deleted while we waited.
 		var email string
-		err := tx.QueryRow(ctx, "SELECT email FROM users WHERE id = $1 FOR UPDATE", id).Scan(&email)
+		err := tx.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&email)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, ErrNotFound
 		}
 		if err != nil {
 			return false, fail("delete user", err)
 		}
-		// user -> sessions -> refresh tokens (cascade), the same order as
-		// Refresh. The synced tables will go by ON DELETE CASCADE too; login
-		// codes are keyed by email.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", email); err != nil {
+			return false, fail("delete user", err)
+		}
+		err = tx.QueryRow(ctx, "SELECT email FROM users WHERE id = $1 FOR UPDATE", id).Scan(&email)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, ErrNotFound
+		}
+		if err != nil {
+			return false, fail("delete user", err)
+		}
+		// Sessions first, their refresh tokens go by cascade; the synced tables
+		// will go by ON DELETE CASCADE too. Login codes are keyed by email.
 		if _, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1", id); err != nil {
 			return false, fail("delete user", err)
 		}
@@ -347,4 +400,59 @@ func (p *Postgres) DeleteUser(ctx context.Context, id string) error {
 		}
 		return true, nil
 	})
+}
+
+// hasExplicitPoolMaxConns reports whether the connection string itself sets
+// pool_max_conns, judged from its parsed form: for a URL, the decoded query
+// keys (so an encoded key counts and text inside the password or another value
+// does not); for a keyword/value string, the parsed keys.
+func hasExplicitPoolMaxConns(connString string) bool {
+	if strings.HasPrefix(connString, "postgres://") || strings.HasPrefix(connString, "postgresql://") {
+		u, err := url.Parse(connString)
+		if err != nil {
+			return false
+		}
+		_, ok := u.Query()["pool_max_conns"]
+		return ok
+	}
+	return dsnKeys(connString)["pool_max_conns"]
+}
+
+const dsnSpace = " \t\n\r\v\f"
+
+// dsnKeys returns the keys of a libpq keyword/value connection string
+// (`key=value key = 'quoted value with \' escapes'`).
+func dsnKeys(s string) map[string]bool {
+	keys := map[string]bool{}
+	for {
+		s = strings.TrimLeft(s, dsnSpace)
+		eq := strings.IndexByte(s, '=')
+		if s == "" || eq < 0 {
+			return keys
+		}
+		keys[strings.TrimSpace(s[:eq])] = true
+		s = strings.TrimLeft(s[eq+1:], dsnSpace)
+		if strings.HasPrefix(s, "'") {
+			j := 1
+			for j < len(s) && s[j] != '\'' {
+				if s[j] == '\\' && j+1 < len(s) {
+					j++
+				}
+				j++
+			}
+			if j >= len(s) {
+				return keys
+			}
+			s = s[j+1:]
+			continue
+		}
+		j := 0
+		for j < len(s) && !strings.ContainsRune(dsnSpace, rune(s[j])) {
+			if s[j] == '\\' && j+1 < len(s) {
+				j++
+			}
+			j++
+		}
+		s = s[j:]
+	}
 }

@@ -25,6 +25,9 @@ type session struct {
 	id, userID, device string
 	access             []byte
 	accessExpires      time.Time
+	prevRefresh        string
+	rotatedAt          time.Time
+	rotated            bool
 }
 
 type refresh struct {
@@ -200,16 +203,25 @@ func (f *Fake) Refresh(_ context.Context, old []byte, next store.Tokens, now tim
 	if !ok {
 		return store.User{}, store.ErrInvalidToken
 	}
+	s := f.sessions[r.sessionID]
+	if !r.expires.After(now) {
+		return store.User{}, store.ErrInvalidToken // never revokes, used or not
+	}
 	if r.used {
+		if s.rotated && s.prevRefresh == string(old) && now.Sub(s.rotatedAt) < store.RefreshGrace {
+			return store.User{}, store.ErrInvalidToken // a retry, not theft
+		}
 		f.revoke(r.sessionID)
 		return store.User{}, store.ErrInvalidToken
 	}
-	if !r.expires.After(now) {
-		return store.User{}, store.ErrInvalidToken
-	}
 	r.used = true
-	s := f.sessions[r.sessionID]
+	for h, x := range f.refresh { // like Postgres: drop this session's expired tokens
+		if x.sessionID == s.id && !x.expires.After(now) {
+			delete(f.refresh, h)
+		}
+	}
 	s.access, s.accessExpires = next.AccessHash, next.AccessExpires
+	s.prevRefresh, s.rotatedAt, s.rotated = string(old), now, true
 	f.refresh[string(next.RefreshHash)] = &refresh{sessionID: s.id, expires: next.RefreshExpires}
 	return f.users[s.userID], nil
 }

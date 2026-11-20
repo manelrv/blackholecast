@@ -61,6 +61,11 @@ type SignInParams struct {
 // must exceed the per-email rate limit window, which counts those rows.
 const LoginCodeRetention = 24 * time.Hour
 
+// RefreshGrace is how long after a rotation a replay of the token that was
+// rotated in that last rotation is only refused (a lost response or a parallel
+// refresh) instead of revoking the session.
+const RefreshGrace = 30 * time.Second
+
 // Errors returned by Store methods; compare with errors.Is.
 var (
 	ErrInvalidCode     = errors.New("store: invalid code")
