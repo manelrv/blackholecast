@@ -65,6 +65,7 @@ func registerAccountRoutes(mux *http.ServeMux, cfg config) {
 	mux.HandleFunc("POST /v1/auth/logout", a.available(a.authed(a.logout)))
 	mux.HandleFunc("GET /v1/account", a.available(a.authed(a.getAccount)))
 	mux.HandleFunc("DELETE /v1/account", a.available(a.authed(a.deleteAccount)))
+	mux.HandleFunc("POST /v1/sync", a.available(a.authed(a.sync)))
 }
 
 // available answers 503 accounts_unavailable when no database is configured.
@@ -132,7 +133,12 @@ func badRequest(w http.ResponseWriter, msg string) {
 
 // decodeBody reads one small JSON object; anything else is a 400.
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody))
+	return decodeBodyLimit(w, r, v, maxAuthBody)
+}
+
+// decodeBodyLimit is decodeBody with a body size limit in bytes.
+func decodeBodyLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if err := dec.Decode(v); err != nil {
 		badRequest(w, "body must be a JSON object")
 		return false
@@ -369,10 +375,12 @@ func (a *accounts) exchangeCode(w http.ResponseWriter, r *http.Request) {
 
 // ---- POST /v1/auth/refresh ----
 
+type refreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
 func (a *accounts) refresh(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		RefreshToken string `json:"refresh_token"`
-	}
+	var req refreshRequest
 	if !decodeBody(w, r, &req) {
 		return
 	}

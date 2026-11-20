@@ -1,0 +1,48 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'sync_changes_result.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+SyncChangesResult _$SyncChangesResultFromJson(Map<String, dynamic> json) {
+  $checkKeys(
+    json,
+    requiredKeys: const [
+      'subscriptions',
+      'episode_states',
+      'queue',
+      'settings',
+    ],
+    disallowNullValues: const ['subscriptions', 'episode_states', 'settings'],
+  );
+  return SyncChangesResult(
+    subscriptions: (json['subscriptions'] as List<dynamic>)
+        .map((e) => SyncSubscription.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    episodeStates: (json['episode_states'] as List<dynamic>)
+        .map((e) => SyncEpisodeState.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    queue: json['queue'] == null
+        ? null
+        : SyncQueue.fromJson(json['queue'] as Map<String, dynamic>),
+    settings: (json['settings'] as List<dynamic>)
+        .map((e) => SyncSetting.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    additionalProperties:
+        SyncChangesResult._extras(json, 'additionalProperties') == null
+        ? const {}
+        : SyncChangesResult._readExtras(
+            SyncChangesResult._extras(json, 'additionalProperties'),
+          ),
+  );
+}
+
+Map<String, dynamic> _$SyncChangesResultToJson(SyncChangesResult instance) =>
+    <String, dynamic>{
+      'subscriptions': instance.subscriptions.map((e) => e.toJson()).toList(),
+      'episode_states': instance.episodeStates.map((e) => e.toJson()).toList(),
+      'queue': instance.queue?.toJson(),
+      'settings': instance.settings.map((e) => e.toJson()).toList(),
+    };

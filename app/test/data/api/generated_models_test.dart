@@ -112,4 +112,78 @@ void main() {
       containsPair('refresh_token', 'r'),
     );
   });
+  test('decodes a sync response with every kind of item', () {
+    final response = SyncResponse.fromJson(fixture('sync_response.json'));
+
+    expect(response.cursor, '44');
+    expect(response.serverTime, 1763640101234);
+    expect(response.more, isTrue);
+    final sub = response.changes.subscriptions.single;
+    expect(sub.feedUrl, 'https://feeds.example.com/batman-university');
+    expect(sub.removed, isTrue);
+    expect(sub.addedAt, 1763640000000);
+    expect(sub.deviceId, '0a1b2c3d');
+    final episode = response.changes.episodeStates.single;
+    expect(episode.guid, 'ep-19');
+    expect(episode.positionMs, 61000);
+    expect(episode.played, isTrue);
+    expect(episode.playedAt, 1763640050000);
+    expect(response.changes.queue!.items, isEmpty);
+    expect(response.changes.settings.map((s) => s.value), ['episode', true]);
+    expect(response.changes.settings.map((s) => s.key), [
+      'headset_buttons',
+      'autoplay_queue',
+    ]);
+  });
+
+  test(
+    'decodes an empty sync response with a null queue and null played_at',
+    () {
+      final response = SyncResponse.fromJson({
+        'cursor': '0',
+        'server_time': 1,
+        'more': false,
+        'changes': {
+          'subscriptions': <Object?>[],
+          'episode_states': <Object?>[],
+          'queue': null,
+          'settings': <Object?>[],
+        },
+      });
+      expect(response.changes.queue, isNull);
+      expect(response.changes.settings, isEmpty);
+
+      final unplayed = SyncEpisodeState.fromJson({
+        'feed_url': 'https://f.example/rss',
+        'guid': 'g',
+        'position_ms': 0,
+        'played': false,
+        'played_at': null,
+        'updated_at': 1,
+        'device_id': 'd',
+      });
+      expect(unplayed.playedAt, isNull);
+    },
+  );
+
+  test('round-trips the sync request fixture', () {
+    final json = fixture('sync_request.json');
+    expect(SyncRequest.fromJson(json).toJson(), json);
+  });
+
+  test('a sync request without a cursor omits it', () {
+    expect(const SyncRequest().toJson(), isNot(contains('cursor')));
+  });
+
+  test('sync responses ignore unknown fields and unknown setting keys', () {
+    final json = fixture('sync_response.json');
+    json['next_hint'] = 1;
+    final settings = ((json['changes']! as Map)['settings']! as List)
+        .cast<Map<String, Object?>>();
+    settings[0]['key'] = 'a_key_from_a_newer_server';
+
+    final response = SyncResponse.fromJson(json);
+
+    expect(response.changes.settings[0].key, 'a_key_from_a_newer_server');
+  });
 }

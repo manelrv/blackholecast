@@ -1,0 +1,116 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+// SyncClockSkew is how far ahead of the server clock an incoming updated_at
+// may be; anything later is clamped to the server clock (see ClampUpdatedAt).
+const SyncClockSkew = 2 * time.Minute
+
+// SyncPageSize is the most items one sync response carries.
+const SyncPageSize = 500
+
+// ErrInvalidCursor is returned by Sync for a cursor greater than the user's
+// last sequence number. Nothing is applied.
+var ErrInvalidCursor = errors.New("store: invalid cursor")
+
+// SyncStamp is the pair the merge compares: (UpdatedAt, DeviceID), compared
+// lexicographically, the device id bytewise. UpdatedAt is UTC milliseconds.
+type SyncStamp struct {
+	UpdatedAt int64
+	DeviceID  string
+}
+
+// After reports whether s is strictly greater than o. Equal stamps are not
+// greater: an item with the stored stamp changes nothing.
+func (s SyncStamp) After(o SyncStamp) bool {
+	return s.UpdatedAt > o.UpdatedAt || (s.UpdatedAt == o.UpdatedAt && s.DeviceID > o.DeviceID)
+}
+
+// ClampUpdatedAt limits an incoming updated_at (milliseconds) to the server
+// clock plus SyncClockSkew: a later value becomes the server clock itself.
+func ClampUpdatedAt(updatedAt int64, now time.Time) int64 {
+	if updatedAt > now.Add(SyncClockSkew).UnixMilli() {
+		return now.UnixMilli()
+	}
+	return updatedAt
+}
+
+// SyncSubscription is a subscription, or its tombstone when Removed.
+type SyncSubscription struct {
+	FeedURL string
+	Title   string
+	AddedAt int64
+	Removed bool
+	SyncStamp
+}
+
+// SyncEpisodeState is the position and played state of one episode.
+type SyncEpisodeState struct {
+	FeedURL    string
+	GUID       string
+	PositionMS int64
+	Played     bool
+	PlayedAt   *int64
+	SyncStamp
+}
+
+// SyncQueueEntry is one queue slot.
+type SyncQueueEntry struct {
+	FeedURL string
+	GUID    string
+}
+
+// SyncQueue is the user's whole queue, merged as one item.
+type SyncQueue struct {
+	Items []SyncQueueEntry
+	SyncStamp
+}
+
+// SyncSetting is one playback setting. Value is canonical JSON (a number, a
+// boolean or a string), already validated by the caller.
+type SyncSetting struct {
+	Key   string
+	Value json.RawMessage
+	SyncStamp
+}
+
+// SyncChanges are the items a request carries.
+type SyncChanges struct {
+	Subscriptions []SyncSubscription
+	EpisodeStates []SyncEpisodeState
+	Queue         *SyncQueue
+	Settings      []SyncSetting
+}
+
+// SyncParams describes one sync. Cursor is the last sequence number the
+// client has seen (0: none). Limit is the page size (SyncPageSize in the API).
+type SyncParams struct {
+	UserID  string
+	Cursor  int64
+	Changes SyncChanges
+	Now     time.Time
+	Limit   int
+}
+
+// SyncChange is one item changed after the cursor; exactly one of the item
+// pointers is set.
+type SyncChange struct {
+	Seq          int64
+	Subscription *SyncSubscription
+	EpisodeState *SyncEpisodeState
+	Queue        *SyncQueue
+	Setting      *SyncSetting
+}
+
+// SyncResult is a page of changes ordered by Seq across kinds. Cursor is the
+// highest Seq in it (the request cursor when the page is empty); More means
+// items remain after it.
+type SyncResult struct {
+	Cursor  int64
+	More    bool
+	Changes []SyncChange
+}

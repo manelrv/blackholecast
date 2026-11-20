@@ -1,0 +1,542 @@
+package storetest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	gosync "sync"
+	"testing"
+	"time"
+
+	"blackholecast/server/internal/store"
+)
+
+const noUser = "00000000-0000-0000-0000-000000000001" // well-formed, never created
+
+func stamp(ms int64, dev string) store.SyncStamp {
+	return store.SyncStamp{UpdatedAt: ms, DeviceID: dev}
+}
+
+// syncKinds drive the same last-writer-wins checks through every item kind.
+// put builds a request holding one item with payload n and the given stamp;
+// get reads n back from a change (ok false when the change is another kind).
+var syncKinds = []struct {
+	name string
+	put  func(n int64, st store.SyncStamp) store.SyncChanges
+	get  func(c store.SyncChange) (int64, bool)
+}{
+	{"subscription",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{Subscriptions: []store.SyncSubscription{{FeedURL: "https://f.example/rss", Title: strconv.FormatInt(n, 10), AddedAt: 1, SyncStamp: st}}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.Subscription == nil {
+				return 0, false
+			}
+			n, _ := strconv.ParseInt(c.Subscription.Title, 10, 64)
+			return n, true
+		}},
+	{"episode state",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{{FeedURL: "https://f.example/rss", GUID: "g1", PositionMS: n, SyncStamp: st}}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.EpisodeState == nil {
+				return 0, false
+			}
+			return c.EpisodeState.PositionMS, true
+		}},
+	{"queue",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{Queue: &store.SyncQueue{Items: []store.SyncQueueEntry{{FeedURL: "https://f.example/rss", GUID: strconv.FormatInt(n, 10)}}, SyncStamp: st}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.Queue == nil || len(c.Queue.Items) != 1 {
+				return 0, false
+			}
+			n, _ := strconv.ParseInt(c.Queue.Items[0].GUID, 10, 64)
+			return n, true
+		}},
+	{"setting",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{Settings: []store.SyncSetting{{Key: "skip_back_seconds", Value: []byte(strconv.FormatInt(n, 10)), SyncStamp: st}}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.Setting == nil {
+				return 0, false
+			}
+			n, _ := strconv.ParseInt(string(c.Setting.Value), 10, 64)
+			return n, true
+		}},
+}
+
+// changeID identifies an item across kinds, for assertions.
+func changeID(c store.SyncChange) string {
+	switch {
+	case c.Subscription != nil:
+		return "sub:" + c.Subscription.FeedURL
+	case c.EpisodeState != nil:
+		return "ep:" + c.EpisodeState.FeedURL + "|" + c.EpisodeState.GUID
+	case c.Queue != nil:
+		return "queue"
+	case c.Setting != nil:
+		return "setting:" + c.Setting.Key
+	}
+	return "?"
+}
+
+func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
+	ctx := context.Background()
+	sub := func(name string, fn func(t *testing.T, s store.Store)) {
+		t.Run("sync/"+name, func(t *testing.T) { fn(t, newStore(t)) })
+	}
+	user := func(t *testing.T, s store.Store, email string) store.User {
+		t.Helper()
+		if _, err := reserveActive(ctx, s, newCode(email, "111111", t0), lim); err != nil {
+			t.Fatal(err)
+		}
+		u, err := s.SignIn(ctx, store.SignInParams{Email: email, Check: matches("111111"), MaxAttempts: 5, DeviceName: "d", Tokens: tokens(email, t0), Now: t0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	sync := func(t *testing.T, s store.Store, u store.User, cursor int64, ch store.SyncChanges, limit int) store.SyncResult {
+		t.Helper()
+		r, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Cursor: cursor, Changes: ch, Now: t0, Limit: limit})
+		if err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+		return r
+	}
+	pull := func(t *testing.T, s store.Store, u store.User) []store.SyncChange {
+		t.Helper()
+		return sync(t, s, u, 0, store.SyncChanges{}, 1000).Changes
+	}
+	base := t0.UnixMilli()
+
+	sub("an empty account has nothing, cursor 0", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		r := sync(t, s, u, 0, store.SyncChanges{}, 500)
+		if r.Cursor != 0 || r.More || len(r.Changes) != 0 {
+			t.Errorf("result = %+v", r)
+		}
+	})
+
+	sub("stores every kind, numbers them in request order and returns them", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		played := base - 5
+		r := sync(t, s, u, 0, store.SyncChanges{
+			Subscriptions: []store.SyncSubscription{
+				{FeedURL: "https://a.example/rss", Title: "A", AddedAt: 10, SyncStamp: stamp(base, "d1")},
+				{FeedURL: "https://b.example/rss", Title: "B", AddedAt: 11, Removed: true, SyncStamp: stamp(base, "d1")},
+			},
+			EpisodeStates: []store.SyncEpisodeState{
+				{FeedURL: "https://a.example/rss", GUID: "e1", PositionMS: 1234, Played: true, PlayedAt: &played, SyncStamp: stamp(base, "d1")},
+				{FeedURL: "https://a.example/rss", GUID: "e2", PositionMS: 0, SyncStamp: stamp(base, "d1")},
+			},
+			Queue: &store.SyncQueue{Items: []store.SyncQueueEntry{{FeedURL: "https://a.example/rss", GUID: "e2"}, {FeedURL: "https://a.example/rss", GUID: "e1"}}, SyncStamp: stamp(base, "d1")},
+			Settings: []store.SyncSetting{
+				{Key: "playback_speed", Value: []byte("1.25"), SyncStamp: stamp(base, "d1")},
+				{Key: "autoplay_queue", Value: []byte("true"), SyncStamp: stamp(base, "d1")},
+			},
+		}, 500)
+		if len(r.Changes) != 7 || r.Cursor != 7 || r.More {
+			t.Fatalf("cursor %d more %v, %d changes", r.Cursor, r.More, len(r.Changes))
+		}
+		want := []string{"sub:https://a.example/rss", "sub:https://b.example/rss", "ep:https://a.example/rss|e1", "ep:https://a.example/rss|e2", "queue", "setting:playback_speed", "setting:autoplay_queue"}
+		for i, c := range r.Changes {
+			if c.Seq != int64(i+1) || changeID(c) != want[i] {
+				t.Errorf("change %d = seq %d %s, want seq %d %s", i, c.Seq, changeID(c), i+1, want[i])
+			}
+		}
+		b := r.Changes[1].Subscription
+		if b.Title != "B" || b.AddedAt != 11 || !b.Removed || b.UpdatedAt != base || b.DeviceID != "d1" {
+			t.Errorf("subscription = %+v", b)
+		}
+		e1, e2 := r.Changes[2].EpisodeState, r.Changes[3].EpisodeState
+		if e1.PositionMS != 1234 || !e1.Played || e1.PlayedAt == nil || *e1.PlayedAt != played {
+			t.Errorf("episode 1 = %+v", e1)
+		}
+		if e2.Played || e2.PlayedAt != nil {
+			t.Errorf("episode 2 = %+v, want unplayed with no played_at", e2)
+		}
+		q := r.Changes[4].Queue
+		if len(q.Items) != 2 || q.Items[0].GUID != "e2" || q.Items[1].GUID != "e1" {
+			t.Errorf("queue order = %+v", q.Items)
+		}
+		if string(r.Changes[5].Setting.Value) != "1.25" || string(r.Changes[6].Setting.Value) != "true" {
+			t.Errorf("settings = %s %s", r.Changes[5].Setting.Value, r.Changes[6].Setting.Value)
+		}
+		// An empty queue is a real value (everything was removed).
+		r = sync(t, s, u, 7, store.SyncChanges{Queue: &store.SyncQueue{Items: nil, SyncStamp: stamp(base+1, "d1")}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].Queue == nil || len(r.Changes[0].Queue.Items) != 0 || r.Changes[0].Seq != 8 {
+			t.Errorf("empty queue = %+v", r.Changes)
+		}
+	})
+
+	for _, k := range syncKinds {
+		sub("last writer wins for a "+k.name, func(t *testing.T, s store.Store) {
+			u := user(t, s, "a@example.com")
+			stored := func() (int64, int64) { // payload and seq of the item
+				ch := pull(t, s, u)
+				if len(ch) != 1 {
+					t.Fatalf("%d changes, want 1", len(ch))
+				}
+				n, ok := k.get(ch[0])
+				if !ok {
+					t.Fatalf("wrong kind: %s", changeID(ch[0]))
+				}
+				return n, ch[0].Seq
+			}
+			steps := []struct {
+				why   string
+				n     int64
+				st    store.SyncStamp
+				wins  bool
+				wantN int64
+			}{
+				{"first write", 1, stamp(base, "b"), true, 1},
+				{"newer updated_at wins", 2, stamp(base+1, "a"), true, 2},
+				{"older updated_at loses", 3, stamp(base, "z"), false, 2},
+				{"equal stamp changes nothing", 4, stamp(base+1, "a"), false, 2},
+				{"same time, smaller device id loses", 5, stamp(base+1, "A"), false, 2},
+				{"same time, greater device id wins", 6, stamp(base+1, "b"), true, 6},
+				{"device ids compare bytewise, not by locale", 7, stamp(base+1, "é"), true, 7},
+				{"upper-case is below lower-case", 8, stamp(base+2, "a"), true, 8},
+				{"…so upper-case loses at the same time", 9, stamp(base+2, "B"), false, 8},
+			}
+			last := int64(0)
+			for _, st := range steps {
+				r := sync(t, s, u, last, k.put(st.n, st.st), 500)
+				n, seq := stored()
+				if n != st.wantN {
+					t.Fatalf("%s: stored payload %d, want %d", st.why, n, st.wantN)
+				}
+				if st.wins {
+					if seq != last+1 || len(r.Changes) != 1 || r.Cursor != seq {
+						t.Fatalf("%s: seq %d (cursor %d, %d changes), want one change with seq %d", st.why, seq, r.Cursor, len(r.Changes), last+1)
+					}
+					last = seq
+				} else if seq != last || len(r.Changes) != 0 || r.Cursor != last {
+					// A lost merge allocates no sequence number and changes nothing.
+					t.Fatalf("%s: seq %d, cursor %d, %d changes; want seq %d, none", st.why, seq, r.Cursor, len(r.Changes), last)
+				}
+			}
+		})
+	}
+
+	sub("a request that lost the merge still gets the winner, from cursor 0", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		sync(t, s, u, 0, syncKinds[0].put(2, stamp(base+10, "phone")), 500)
+		r := sync(t, s, u, 0, syncKinds[0].put(1, stamp(base, "tablet")), 500)
+		if len(r.Changes) != 1 || r.Changes[0].Subscription.Title != "2" || r.Changes[0].Subscription.DeviceID != "phone" {
+			t.Errorf("changes = %+v", r.Changes)
+		}
+	})
+
+	sub("the caller's own accepted items come back after its cursor", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		sync(t, s, u, 0, syncKinds[0].put(1, stamp(base, "d")), 500)
+		r := sync(t, s, u, 1, syncKinds[1].put(2, stamp(base, "d")), 500)
+		if len(r.Changes) != 1 || r.Changes[0].EpisodeState == nil || r.Changes[0].Seq != 2 {
+			t.Errorf("changes = %+v", r.Changes)
+		}
+	})
+
+	sub("updated_at is clamped to the server clock plus two minutes", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		limit := t0.Add(2 * time.Minute).UnixMilli()
+		r := sync(t, s, u, 0, store.SyncChanges{Subscriptions: []store.SyncSubscription{
+			{FeedURL: "https://at-limit.example/rss", Title: "x", SyncStamp: stamp(limit, "d")},
+			{FeedURL: "https://past-limit.example/rss", Title: "x", SyncStamp: stamp(limit+1, "d")},
+			{FeedURL: "https://far.example/rss", Title: "x", SyncStamp: stamp(base+24*3600*1000, "d")},
+		}}, 500)
+		got := map[string]int64{}
+		for _, c := range r.Changes {
+			got[c.Subscription.FeedURL] = c.Subscription.UpdatedAt
+		}
+		if got["https://at-limit.example/rss"] != limit {
+			t.Errorf("at the limit: %d, want unchanged %d", got["https://at-limit.example/rss"], limit)
+		}
+		if got["https://past-limit.example/rss"] != base || got["https://far.example/rss"] != base {
+			t.Errorf("past the limit: %v, want the server clock %d", got, base)
+		}
+		// The clamped value is what later writes are compared with: another
+		// device a little ahead of the server clock (inside the skew) wins.
+		r = sync(t, s, u, r.Cursor, store.SyncChanges{Subscriptions: []store.SyncSubscription{
+			{FeedURL: "https://far.example/rss", Title: "later", SyncStamp: stamp(base+1000, "d")},
+		}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].Subscription.Title != "later" {
+			t.Errorf("after clamp: %+v", r.Changes)
+		}
+	})
+
+	sub("pages follow the sequence across kinds", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		put := func(i int, kind int) {
+			ch := store.SyncChanges{}
+			switch kind {
+			case 0:
+				ch.Subscriptions = []store.SyncSubscription{{FeedURL: fmt.Sprintf("https://f%d.example/rss", i), Title: "t", SyncStamp: stamp(base, "d")}}
+			case 1:
+				ch.EpisodeStates = []store.SyncEpisodeState{{FeedURL: "https://f.example/rss", GUID: fmt.Sprintf("g%d", i), SyncStamp: stamp(base, "d")}}
+			case 2:
+				ch.Queue = &store.SyncQueue{Items: []store.SyncQueueEntry{{FeedURL: "https://f.example/rss", GUID: fmt.Sprint(i)}}, SyncStamp: stamp(base+int64(i), "d")}
+			case 3:
+				ch.Settings = []store.SyncSetting{{Key: "skip_back_seconds", Value: []byte(strconv.Itoa(i)), SyncStamp: stamp(base+int64(i), "d")}}
+			}
+			sync(t, s, u, 0, ch, 500)
+		}
+		// seq 1..8, kinds interleaved; the queue (seq 3) and the setting
+		// (seq 4) are then overwritten by seq 9 and 10 and must show up last.
+		for i, kind := range []int{0, 1, 2, 3, 1, 0, 3, 1} {
+			put(i, kind)
+		}
+		put(100, 2) // seq 9 replaces the queue; the setting at seq 7 replaced seq 4 already
+		put(101, 3)
+		var seqs []int64
+		cursor := int64(0)
+		for page := 0; page < 10; page++ {
+			r := sync(t, s, u, cursor, store.SyncChanges{}, 3)
+			for _, c := range r.Changes {
+				seqs = append(seqs, c.Seq)
+			}
+			if len(r.Changes) > 3 {
+				t.Fatalf("page of %d with limit 3", len(r.Changes))
+			}
+			if len(r.Changes) > 0 && r.Cursor != r.Changes[len(r.Changes)-1].Seq {
+				t.Fatalf("cursor %d, last seq %d", r.Cursor, r.Changes[len(r.Changes)-1].Seq)
+			}
+			cursor = r.Cursor
+			if !r.More {
+				break
+			}
+			if len(r.Changes) != 3 {
+				t.Fatalf("more with a short page of %d", len(r.Changes))
+			}
+		}
+		// Stored writes: 1 sub(0), 2 ep(1), 3 queue, 4 setting, 5 ep(4), 6 sub(5),
+		// 7 setting (replaces 4), 8 ep(7), 9 queue (replaces 3), 10 setting
+		// (replaces 7). Live items by seq: 1, 2, 5, 6, 8, 9, 10.
+		want := []int64{1, 2, 5, 6, 8, 9, 10}
+		if fmt.Sprint(seqs) != fmt.Sprint(want) {
+			t.Errorf("seqs over the pages = %v, want %v", seqs, want)
+		}
+		if cursor != 10 {
+			t.Errorf("final cursor = %d, want 10", cursor)
+		}
+		r := sync(t, s, u, 10, store.SyncChanges{}, 3)
+		if r.Cursor != 10 || r.More || len(r.Changes) != 0 {
+			t.Errorf("after the end: %+v", r)
+		}
+	})
+
+	sub("a page of exactly the limit has no more", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		sync(t, s, u, 0, store.SyncChanges{Subscriptions: []store.SyncSubscription{
+			{FeedURL: "https://a.example/rss", SyncStamp: stamp(base, "d")}, {FeedURL: "https://b.example/rss", SyncStamp: stamp(base, "d")},
+		}}, 500)
+		r := sync(t, s, u, 0, store.SyncChanges{}, 2)
+		if len(r.Changes) != 2 || r.More || r.Cursor != 2 {
+			t.Errorf("result = cursor %d more %v, %d changes", r.Cursor, r.More, len(r.Changes))
+		}
+	})
+
+	sub("a cursor beyond the last sequence is refused and nothing is applied", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		in := syncKinds[0].put(1, stamp(base, "d"))
+		_, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Cursor: 1, Changes: in, Now: t0, Limit: 500})
+		if !errors.Is(err, store.ErrInvalidCursor) {
+			t.Fatalf("fresh account, cursor 1: %v, want ErrInvalidCursor", err)
+		}
+		if got := pull(t, s, u); len(got) != 0 {
+			t.Fatalf("refused request stored %d items", len(got))
+		}
+		sync(t, s, u, 0, in, 500)
+		_, err = s.Sync(ctx, store.SyncParams{UserID: u.ID, Cursor: 2, Changes: syncKinds[1].put(2, stamp(base, "d")), Now: t0, Limit: 500})
+		if !errors.Is(err, store.ErrInvalidCursor) {
+			t.Fatalf("cursor 2 of 1: %v, want ErrInvalidCursor", err)
+		}
+		if got := pull(t, s, u); len(got) != 1 {
+			t.Fatalf("refused request changed the account: %d items", len(got))
+		}
+		// The next accepted change still gets seq 2: a refusal burns no number.
+		if r := sync(t, s, u, 1, syncKinds[1].put(2, stamp(base, "d")), 500); r.Cursor != 2 {
+			t.Errorf("cursor after the refusal = %d, want 2", r.Cursor)
+		}
+		if r := sync(t, s, u, 2, store.SyncChanges{}, 500); r.Cursor != 2 || len(r.Changes) != 0 {
+			t.Errorf("cursor equal to the last sequence: %+v", r)
+		}
+	})
+
+	sub("accounts do not see each other's items", func(t *testing.T, s store.Store) {
+		a, b := user(t, s, "a@example.com"), user(t, s, "b@example.com")
+		sync(t, s, a, 0, syncKinds[0].put(1, stamp(base, "d")), 500)
+		if got := pull(t, s, b); len(got) != 0 {
+			t.Errorf("b sees %d items of a", len(got))
+		}
+		r := sync(t, s, b, 0, syncKinds[0].put(9, stamp(base-1000, "d")), 500)
+		if r.Cursor != 1 || len(r.Changes) != 1 || r.Changes[0].Subscription.Title != "9" {
+			t.Errorf("b's own first item: %+v", r)
+		}
+		if got := pull(t, s, a); len(got) != 1 || got[0].Subscription.Title != "1" {
+			t.Errorf("a's item changed: %+v", got)
+		}
+	})
+
+	sub("an unknown account is not found", func(t *testing.T, s store.Store) {
+		for _, id := range []string{noUser, "not-a-uuid"} {
+			_, err := s.Sync(ctx, store.SyncParams{UserID: id, Changes: syncKinds[0].put(1, stamp(base, "d")), Now: t0, Limit: 500})
+			if !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("user %q: %v, want ErrNotFound", id, err)
+			}
+		}
+	})
+
+	sub("deleting the account deletes its synced items", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		other := user(t, s, "b@example.com")
+		for _, k := range syncKinds {
+			sync(t, s, u, 0, k.put(1, stamp(base, "d")), 500)
+		}
+		sync(t, s, other, 0, syncKinds[0].put(1, stamp(base, "d")), 500)
+		if err := s.DeleteUser(ctx, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Now: t0, Limit: 500}); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("sync after deletion: %v, want ErrNotFound", err)
+		}
+		if got := pull(t, s, other); len(got) != 1 {
+			t.Errorf("another account lost items: %d", len(got))
+		}
+		again := user(t, s, "a@example.com") // the same address starts empty
+		if again.ID == u.ID {
+			t.Fatal("same user id after deletion")
+		}
+		if r := sync(t, s, again, 0, store.SyncChanges{}, 500); r.Cursor != 0 || len(r.Changes) != 0 {
+			t.Errorf("re-created account is not empty: %+v", r)
+		}
+	})
+
+	sub("concurrent syncs of one user serialize with unique increasing sequence numbers", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		const workers, each = 8, 10
+		var wg gosync.WaitGroup
+		errs := make(chan error, workers)
+		results := make([]store.SyncResult, workers)
+		for w := 0; w < workers; w++ {
+			wg.Go(func() {
+				var ch store.SyncChanges
+				for i := 0; i < each; i++ {
+					ch.EpisodeStates = append(ch.EpisodeStates, store.SyncEpisodeState{
+						FeedURL: "https://f.example/rss", GUID: fmt.Sprintf("w%d-%d", w, i), PositionMS: int64(i), SyncStamp: stamp(base, fmt.Sprintf("dev%d", w))})
+				}
+				// Contended item: every worker writes the same subscription.
+				ch.Subscriptions = []store.SyncSubscription{{FeedURL: "https://shared.example/rss", Title: strconv.Itoa(w), SyncStamp: stamp(base+int64(w), "d")}}
+				r, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Changes: ch, Now: t0, Limit: 1000})
+				if err != nil {
+					errs <- err
+					return
+				}
+				results[w] = r
+			})
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatalf("concurrent Sync: %v", err)
+		}
+		// Each request ran alone: its own accepted items are numbered in
+		// request order without a gap inside the request.
+		for w, r := range results {
+			own := 0
+			for _, c := range r.Changes {
+				if c.EpisodeState != nil && c.EpisodeState.DeviceID == fmt.Sprintf("dev%d", w) {
+					own++
+				}
+			}
+			if own != each {
+				t.Errorf("worker %d got %d of its own %d items back", w, own, each)
+			}
+		}
+		final := pull(t, s, u)
+		if len(final) != workers*each+1 {
+			t.Fatalf("%d items, want %d", len(final), workers*each+1)
+		}
+		seen := map[int64]bool{}
+		var seqs []int64
+		for _, c := range final {
+			if seen[c.Seq] {
+				t.Fatalf("seq %d appears twice", c.Seq)
+			}
+			seen[c.Seq] = true
+			seqs = append(seqs, c.Seq)
+		}
+		if !sort.SliceIsSorted(seqs, func(i, j int) bool { return seqs[i] < seqs[j] }) {
+			t.Errorf("not ordered by seq: %v", seqs)
+		}
+		// The 80 episodes were each stored once, the shared item once per
+		// accepted write (at least once, at most once per worker), so the
+		// highest number is between 81 and 88, and nothing above it exists.
+		last := seqs[len(seqs)-1]
+		if last < int64(workers*each+1) || last > int64(workers*each+workers) {
+			t.Errorf("last seq = %d, want %d..%d", last, workers*each+1, workers*each+workers)
+		}
+		for _, c := range final {
+			if c.Subscription != nil && c.Subscription.Title != strconv.Itoa(workers-1) {
+				t.Errorf("shared item = %q, want the newest stamp (worker %d)", c.Subscription.Title, workers-1)
+			}
+		}
+		if r := sync(t, s, u, last, store.SyncChanges{}, 1000); r.Cursor != last || len(r.Changes) != 0 {
+			t.Errorf("after all syncs: %+v, want cursor %d and nothing", r, last)
+		}
+	})
+
+	sub("syncs racing account deletion fail with nothing but not found", func(t *testing.T, s store.Store) {
+		const rounds = 6
+		for round := 0; round < rounds; round++ {
+			u := user(t, s, fmt.Sprintf("race%d@example.com", round))
+			// Items already stored, so the cascade has rows to delete while the
+			// syncs hold the same ones.
+			sync(t, s, u, 0, store.SyncChanges{
+				Subscriptions: []store.SyncSubscription{{FeedURL: "https://f.example/rss", Title: "t", SyncStamp: stamp(base, "d")}},
+				EpisodeStates: []store.SyncEpisodeState{{FeedURL: "https://f.example/rss", GUID: "g", SyncStamp: stamp(base, "d")}},
+			}, 500)
+			var wg gosync.WaitGroup
+			errs := make(chan error, 32)
+			for w := 0; w < 4; w++ {
+				wg.Go(func() {
+					for i := 0; i < 5; i++ {
+						ch := store.SyncChanges{
+							Subscriptions: []store.SyncSubscription{{FeedURL: fmt.Sprintf("https://f%d-%d.example/rss", w, i), Title: "t", SyncStamp: stamp(base, "d")}},
+							EpisodeStates: []store.SyncEpisodeState{{FeedURL: "https://f.example/rss", GUID: fmt.Sprintf("g%d-%d", w, i), SyncStamp: stamp(base, "d")}},
+						}
+						_, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Changes: ch, Now: t0, Limit: 500})
+						if err != nil && !errors.Is(err, store.ErrNotFound) {
+							errs <- err
+						}
+					}
+				})
+			}
+			wg.Go(func() {
+				if err := s.DeleteUser(ctx, u.ID); err != nil {
+					errs <- err
+				}
+			})
+			wg.Wait()
+			close(errs)
+			for err := range errs {
+				t.Fatalf("round %d: %v", round, err)
+			}
+			if _, err := s.GetUser(ctx, u.ID); !errors.Is(err, store.ErrNotFound) {
+				t.Fatalf("round %d: user survived: %v", round, err)
+			}
+			if _, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Now: t0, Limit: 500}); !errors.Is(err, store.ErrNotFound) {
+				t.Fatalf("round %d: sync after deletion: %v", round, err)
+			}
+		}
+	})
+}

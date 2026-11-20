@@ -34,7 +34,7 @@ func openSchema(t *testing.T) *Postgres {
 	return p
 }
 
-var wantVersions = []string{"0001_accounts", "0002_login_code_reservation", "0003_refresh_grace"}
+var wantVersions = []string{"0001_accounts", "0002_login_code_reservation", "0003_refresh_grace", "0004_sync"}
 
 func versions(t *testing.T, p *Postgres) map[string]time.Time {
 	t.Helper()

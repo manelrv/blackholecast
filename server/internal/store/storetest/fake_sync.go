@@ -1,0 +1,113 @@
+package storetest
+
+import (
+	"context"
+	"sort"
+
+	"blackholecast/server/internal/store"
+)
+
+// syncData is one user's synced state, like the sync_* tables.
+type syncData struct {
+	last   int64
+	subs   map[string]seqd[store.SyncSubscription]
+	eps    map[[2]string]seqd[store.SyncEpisodeState]
+	queue  *seqd[store.SyncQueue]
+	setngs map[string]seqd[store.SyncSetting]
+}
+
+type seqd[T any] struct {
+	seq  int64
+	item T
+}
+
+func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failure(); err != nil {
+		return store.SyncResult{}, err
+	}
+	if _, ok := f.users[p.UserID]; !ok {
+		return store.SyncResult{}, store.ErrNotFound
+	}
+	if p.Limit <= 0 {
+		p.Limit = store.SyncPageSize
+	}
+	if f.sync == nil {
+		f.sync = map[string]*syncData{}
+	}
+	d := f.sync[p.UserID]
+	if d == nil {
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}}
+	}
+	if p.Cursor < 0 || p.Cursor > d.last {
+		return store.SyncResult{}, store.ErrInvalidCursor
+	}
+	f.sync[p.UserID] = d
+
+	for _, s := range p.Changes.Subscriptions {
+		s.UpdatedAt = store.ClampUpdatedAt(s.UpdatedAt, p.Now)
+		if old, ok := d.subs[s.FeedURL]; !ok || s.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.subs[s.FeedURL] = seqd[store.SyncSubscription]{d.last, s}
+		}
+	}
+	for _, e := range p.Changes.EpisodeStates {
+		e.UpdatedAt = store.ClampUpdatedAt(e.UpdatedAt, p.Now)
+		k := [2]string{e.FeedURL, e.GUID}
+		if old, ok := d.eps[k]; !ok || e.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.eps[k] = seqd[store.SyncEpisodeState]{d.last, e}
+		}
+	}
+	if q := p.Changes.Queue; q != nil {
+		cp := *q
+		cp.Items = append([]store.SyncQueueEntry{}, q.Items...)
+		cp.UpdatedAt = store.ClampUpdatedAt(cp.UpdatedAt, p.Now)
+		if d.queue == nil || cp.SyncStamp.After(d.queue.item.SyncStamp) {
+			d.last++
+			d.queue = &seqd[store.SyncQueue]{d.last, cp}
+		}
+	}
+	for _, s := range p.Changes.Settings {
+		s.UpdatedAt = store.ClampUpdatedAt(s.UpdatedAt, p.Now)
+		if old, ok := d.setngs[s.Key]; !ok || s.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.setngs[s.Key] = seqd[store.SyncSetting]{d.last, s}
+		}
+	}
+
+	var all []store.SyncChange
+	for _, v := range d.subs {
+		if v.seq > p.Cursor {
+			s := v.item
+			all = append(all, store.SyncChange{Seq: v.seq, Subscription: &s})
+		}
+	}
+	for _, v := range d.eps {
+		if v.seq > p.Cursor {
+			e := v.item
+			all = append(all, store.SyncChange{Seq: v.seq, EpisodeState: &e})
+		}
+	}
+	if d.queue != nil && d.queue.seq > p.Cursor {
+		q := d.queue.item
+		q.Items = append([]store.SyncQueueEntry{}, q.Items...)
+		all = append(all, store.SyncChange{Seq: d.queue.seq, Queue: &q})
+	}
+	for _, v := range d.setngs {
+		if v.seq > p.Cursor {
+			s := v.item
+			all = append(all, store.SyncChange{Seq: v.seq, Setting: &s})
+		}
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })
+	res := store.SyncResult{Cursor: p.Cursor, Changes: all}
+	if len(all) > p.Limit {
+		res.Changes, res.More = all[:p.Limit], true
+	}
+	if n := len(res.Changes); n > 0 {
+		res.Cursor = res.Changes[n-1].Seq
+	}
+	return res, nil
+}

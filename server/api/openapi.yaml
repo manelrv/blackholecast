@@ -554,7 +554,7 @@ paths:
       operationId: deleteAccount
       summary: Delete the account and all server data
       description: >
-        Deletes the user, every session, pending codes and (later) every synced
+        Deletes the user, every session, pending codes and every synced
         item in one transaction. No grace period. All tokens stop working.
       tags: [account]
       security:
@@ -569,6 +569,209 @@ paths:
             (message "missing or invalid app token"), or the access token is
             missing, invalid, expired or revoked (message "missing or invalid
             access token").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid access token
+        "429":
+          description: >
+            Too many requests (code `rate_limited`): too many requests with a
+            missing or wrong `X-App-Token` from this client IP. `Retry-After`
+            gives seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: rate_limited
+                  message: too many requests
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: "The server has no database configured (code `accounts_unavailable`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: accounts_unavailable
+                  message: accounts are not configured on this server
+  /v1/sync:
+    post:
+      operationId: sync
+      summary: Merge changes and fetch the changes after a cursor
+      description: >
+        One round trip of the sync protocol (S18, S19). The server applies the
+        request's items in one transaction and answers with every item changed
+        after the request's cursor.
+
+
+        Merge: an incoming item is stored only if its `(updated_at, device_id)`
+        is greater than the stored pair (compared lexicographically, the device
+        id bytewise); an equal pair changes nothing. An `updated_at` later than
+        the server clock plus 2 minutes is stored as the server clock. Every
+        stored change gets the next number of the user's sequence; the cursor
+        is such a number.
+
+
+        Response: up to 500 items with a sequence number above the request
+        cursor, ordered by sequence number across the four kinds. That includes
+        the caller's own accepted items and the winners over the caller's lost
+        items, so the device converges, but only those whose sequence number is
+        above the request cursor: a winner older than the cursor was already
+        delivered earlier, and the caller's own accepted items can sit on later
+        pages. A response page is therefore not a per-item acknowledgement:
+        clients page (calling again with `cursor`) until `more` is false before
+        treating their items as merged. `cursor` is the highest number in the
+        page (the request cursor, or "0", when the page is empty); `more: true`
+        means call again with it.
+
+
+        All times are UTC milliseconds since the epoch. Nothing is applied when
+        the request is refused. Feed URLs, GUIDs, titles and payloads are never
+        logged.
+
+
+        Limits (`400 invalid_request` beyond them): body at most 1 MiB; at most
+        1000 items in total (every subscription, episode state and setting
+        counts one, the queue counts one); `feed_url` is an http or https URL
+        of at most 2048 bytes; `guid` 1 to 1024 bytes, and `feed_url` plus
+        `guid` of an episode state at most 2500 bytes together; `title` at most
+        512 characters; `device_id` 1 to 64 characters; `position_ms` at least
+        0; `updated_at`, `added_at` and `played_at` at least 0; a queue of at
+        most 500 entries (feed URL and GUID with the same limits); no NUL
+        character in any text; no credentials in a feed URL (userinfo such as
+        `https://user:password@host/` is refused, as usernames and passwords
+        never sync; a token in the path or query is kept as is). Setting keys and values: `playback_speed`
+        (number from 0.5 to 3.0), `skip_back_seconds` (5, 10, 15, 30, 45 or
+        60), `skip_forward_seconds` (10, 15, 30, 45, 60 or 90),
+        `autoplay_queue` (boolean), `headset_buttons` (`skip` or `episode`);
+        any other key is refused. Setting numbers are checked by their exact
+        decimal value (at most 32 characters of text): `15.0000000000000001`
+        is not 15 and `0.49999999999999999` is below 0.5.
+
+
+        JSON shape: object keys match exactly, case-sensitively, at every
+        level; a key the server does not know (including a case variant such as
+        `TITLE`) is ignored and never mapped onto a known field. An omitted
+        field means "none". Only `cursor` and `queue` may be an explicit
+        `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
+        `episode_states` or `settings`, is `400 invalid_request`.
+      tags: [sync]
+      security:
+        - AppToken: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncRequest"
+            example:
+              cursor: "41"
+              changes:
+                subscriptions:
+                  - feed_url: https://feeds.example.com/batman-university
+                    title: Batman University
+                    added_at: 1763640000000
+                    removed: false
+                    updated_at: 1763640000000
+                    device_id: 0a1b2c3d
+                episode_states:
+                  - feed_url: https://feeds.example.com/batman-university
+                    guid: ep-19
+                    position_ms: 61000
+                    played: true
+                    played_at: 1763640090000
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
+                queue:
+                  items:
+                    - feed_url: https://feeds.example.com/batman-university
+                      guid: ep-19
+                  updated_at: 1763640100000
+                  device_id: 0a1b2c3d
+                settings:
+                  - key: playback_speed
+                    value: 1.25
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
+      responses:
+        "200":
+          description: The page of changes after the request cursor.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncResponse"
+              example:
+                cursor: "44"
+                server_time: 1763640101234
+                more: false
+                changes:
+                  subscriptions:
+                    - feed_url: https://feeds.example.com/batman-university
+                      title: Batman University
+                      added_at: 1763640000000
+                      removed: false
+                      updated_at: 1763640000000
+                      device_id: 0a1b2c3d
+                  episode_states: []
+                  queue: null
+                  settings: []
+        "400":
+          description: >
+            `invalid_request`: malformed body or a value beyond the limits
+            above (nothing applied). `invalid_cursor`: the cursor is not a
+            decimal sequence number as returned by this endpoint (digits only,
+            no leading zeros, no sign) or is greater than the user's last
+            sequence number (nothing applied); the client starts over with a
+            null cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalid_request:
+                  value:
+                    error:
+                      code: invalid_request
+                      message: "changes.settings[0].value is not valid for playback_speed"
+                invalid_cursor:
+                  value:
+                    error:
+                      code: invalid_cursor
+                      message: cursor is not valid, sync again from the start
+        "401":
+          description: >
+            Unauthorized (code `unauthorized`): `X-App-Token` is missing or wrong
+            (message "missing or invalid app token"), or the access token is
+            missing, invalid, expired or revoked, or its account was deleted
+            (message "missing or invalid access token").
           content:
             application/json:
               schema:
@@ -733,6 +936,192 @@ components:
         created_at:
           type: string
           format: date-time
+    SyncRequest:
+      type: object
+      additionalProperties: true
+      properties:
+        cursor:
+          type: [string, "null"]
+          description: >
+            The `cursor` of the last response, or null to receive everything
+            (first sync of a device, or after `invalid_cursor`).
+        changes:
+          $ref: "#/components/schemas/SyncChanges"
+          description: May be omitted (no changes); never null.
+    SyncResponse:
+      type: object
+      additionalProperties: true
+      required: [cursor, server_time, more, changes]
+      properties:
+        cursor:
+          type: string
+          description: Opaque to clients (a decimal sequence number). Send it back as is.
+        server_time:
+          type: integer
+          format: int64
+          description: Server clock, UTC milliseconds. Clients keep an offset to stamp local writes.
+        more:
+          type: boolean
+          description: True when more changes remain after `cursor`; call again at once.
+        changes:
+          $ref: "#/components/schemas/SyncChangesResult"
+    SyncChanges:
+      type: object
+      additionalProperties: true
+      description: The items of a request. Every list may be omitted (empty, never null) and `queue` is null or omitted when the device has no queue change.
+      properties:
+        subscriptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncSubscription"
+        episode_states:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncEpisodeState"
+        queue:
+          oneOf:
+            - $ref: "#/components/schemas/SyncQueue"
+            - type: "null"
+        settings:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncSetting"
+    SyncChangesResult:
+      type: object
+      additionalProperties: true
+      description: The items of a response. All four keys are always present.
+      required: [subscriptions, episode_states, queue, settings]
+      properties:
+        subscriptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncSubscription"
+        episode_states:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncEpisodeState"
+        queue:
+          oneOf:
+            - $ref: "#/components/schemas/SyncQueue"
+            - type: "null"
+        settings:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncSetting"
+    SyncSubscription:
+      type: object
+      additionalProperties: true
+      required: [feed_url, title, added_at, removed, updated_at, device_id]
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Normalized feed URL (http or https), private tokens in the path or
+            query included as they are. A URL with credentials (userinfo) is refused.
+        title:
+          type: string
+          maxLength: 512
+        added_at:
+          type: integer
+          format: int64
+          minimum: 0
+        removed:
+          type: boolean
+          description: Tombstone; the item is kept so the removal reaches other devices.
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncEpisodeState:
+      type: object
+      additionalProperties: true
+      required: [feed_url, guid, position_ms, played, updated_at, device_id]
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+        guid:
+          type: string
+          minLength: 1
+          description: At most 1024 bytes; with `feed_url` at most 2500 bytes.
+        position_ms:
+          type: integer
+          format: int64
+          minimum: 0
+        played:
+          type: boolean
+        played_at:
+          type: [integer, "null"]
+          format: int64
+          minimum: 0
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncQueue:
+      type: object
+      additionalProperties: true
+      required: [items, updated_at, device_id]
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/SyncQueueEntry"
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncQueueEntry:
+      type: object
+      additionalProperties: true
+      required: [feed_url, guid]
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+        guid:
+          type: string
+          minLength: 1
+    SyncSetting:
+      type: object
+      additionalProperties: true
+      required: [key, value, updated_at, device_id]
+      properties:
+        key:
+          type: string
+          description: >
+            One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`,
+            `autoplay_queue`, `headset_buttons` (requests with any other key are
+            refused). A plain string so that a client built before a new key
+            existed still decodes the response; it ignores keys it does not know.
+        value:
+          description: >
+            Typed by key: `playback_speed` a number from 0.5 to 3.0;
+            `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60);
+            `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90);
+            `autoplay_queue` a boolean; `headset_buttons` the string `skip` or `episode`.
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
     ErrorResponse:
       type: object
       additionalProperties: true
