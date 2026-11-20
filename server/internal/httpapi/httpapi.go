@@ -17,6 +17,10 @@ func NewHandler(opts ...Option) http.Handler {
 		cacheSize:  defaultCacheSize,
 		rateLimit:  defaultRateLimit,
 		rateWindow: defaultRateWindow,
+
+		codePerEmail: defaultCodePerEmail,
+		codePerIP:    defaultCodePerIP,
+		codeRateWin:  defaultCodeRateWindow,
 	}
 	for _, o := range opts {
 		o(&cfg)
@@ -24,6 +28,7 @@ func NewHandler(opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth)
 	mux.HandleFunc("GET /v1/search/podcasts", newSearchHandler(cfg).serve)
+	registerAccountRoutes(mux, cfg)
 	return requireToken(cfg, mux)
 }
 

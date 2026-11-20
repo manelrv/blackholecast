@@ -135,6 +135,486 @@ paths:
                 error:
                   code: search_unavailable
                   message: search is not configured on this server
+  /v1/auth/code:
+    post:
+      operationId: requestLoginCode
+      summary: Email a one-time sign-in code
+      description: >
+        Sends a 6-digit code, valid for 10 minutes, to the email address. A new
+        request invalidates every earlier code for that address. Always answers
+        202 for a well-formed address, whether or not an account exists (no
+        account enumeration). Limits: 5 codes per hour per address, and a budget
+        per client IP. The email is written in `locale` (`en`, `es` or `ca`;
+        anything else, or absent, is `en`). Emails and codes are never logged.
+      tags: [auth]
+      security:
+        - AppToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeRequest"
+            example:
+              email: ana@example.com
+              locale: es
+      responses:
+        "202":
+          description: The code was sent (or will be, if the address is valid). No body.
+        "400":
+          description: Malformed JSON or email address (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_request
+                  message: email is not a valid address
+        "401":
+          description: "`X-App-Token` is missing or wrong (code `unauthorized`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid app token
+        "429":
+          description: >
+            Too many requests (code `rate_limited`): 5 codes per hour for this
+            address, 20 requests per hour from this client IP, or too many
+            requests with a missing or wrong `X-App-Token`. `Retry-After` gives
+            seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: rate_limited
+                  message: too many requests
+        "502":
+          description: The mail provider failed; no usable code exists (code `mail_failed`). Retry later.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: mail_failed
+                  message: could not send the email
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: >
+            No database (code `accounts_unavailable`) or no mail provider
+            configured (code `mail_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: mail_unavailable
+                  message: email is not configured on this server
+  /v1/auth/token:
+    post:
+      operationId: exchangeLoginCode
+      summary: Exchange a code for tokens
+      description: >
+        Verifies the code from the email and opens a session for one device.
+        Creates the account on the first successful code. The email is
+        trimmed and lower-cased. The access token lasts 1 hour; the refresh
+        token 90 days and is rotated on every refresh. Five wrong attempts burn
+        the code (request a new one).
+      tags: [auth]
+      security:
+        - AppToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+            example:
+              email: ana@example.com
+              code: "123456"
+              device_name: Ana phone
+      responses:
+        "200":
+          description: Session opened.
+          headers:
+            Cache-Control:
+              description: Always `no-store`; the body holds credentials or personal data.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          description: >
+            Malformed body (code `invalid_request`), wrong code
+            (`invalid_code`) or expired code (`code_expired`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_code
+                  message: the code is not valid
+        "401":
+          description: "`X-App-Token` is missing or wrong (code `unauthorized`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid app token
+        "429":
+          description: >
+            The code was burned by 5 wrong attempts (code `too_many_attempts`;
+            request a new one), or too many requests with a missing or wrong
+            `X-App-Token` (code `rate_limited`, with `Retry-After`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: too_many_attempts
+                  message: too many wrong attempts, request a new code
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: "The server has no database configured (code `accounts_unavailable`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: accounts_unavailable
+                  message: accounts are not configured on this server
+  /v1/auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Rotate the refresh token
+      description: >
+        Returns a new access and refresh token; the old refresh token stops
+        working. Presenting an already rotated refresh token revokes the whole
+        session (theft detection).
+      tags: [auth]
+      security:
+        - AppToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: New token pair.
+          headers:
+            Cache-Control:
+              description: Always `no-store`; the body holds credentials or personal data.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          description: Malformed body (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_request
+                  message: refresh_token is required
+        "401":
+          description: >
+            Either the refresh token is unknown, expired, already used or revoked
+            (code `invalid_refresh_token`; sign in again), or `X-App-Token` is
+            missing or wrong (code `unauthorized`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_refresh_token
+                  message: invalid refresh token
+        "429":
+          description: >
+            Too many requests (code `rate_limited`): too many requests with a
+            missing or wrong `X-App-Token` from this client IP. `Retry-After`
+            gives seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: rate_limited
+                  message: too many requests
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: "The server has no database configured (code `accounts_unavailable`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: accounts_unavailable
+                  message: accounts are not configured on this server
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the current session
+      tags: [auth]
+      security:
+        - AppToken: []
+          BearerAuth: []
+      responses:
+        "204":
+          description: Session revoked.
+        "401":
+          description: >
+            Unauthorized (code `unauthorized`): `X-App-Token` is missing or wrong
+            (message "missing or invalid app token"), or the access token is
+            missing, invalid, expired or revoked (message "missing or invalid
+            access token").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid access token
+        "429":
+          description: >
+            Too many requests (code `rate_limited`): too many requests with a
+            missing or wrong `X-App-Token` from this client IP. `Retry-After`
+            gives seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: rate_limited
+                  message: too many requests
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: "The server has no database configured (code `accounts_unavailable`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: accounts_unavailable
+                  message: accounts are not configured on this server
+  /v1/account:
+    get:
+      operationId: getAccount
+      summary: The signed-in account
+      tags: [account]
+      security:
+        - AppToken: []
+          BearerAuth: []
+      responses:
+        "200":
+          description: The account.
+          headers:
+            Cache-Control:
+              description: Always `no-store`; the body holds credentials or personal data.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "401":
+          description: >
+            Unauthorized (code `unauthorized`): `X-App-Token` is missing or wrong
+            (message "missing or invalid app token"), or the access token is
+            missing, invalid, expired or revoked (message "missing or invalid
+            access token").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid access token
+        "429":
+          description: >
+            Too many requests (code `rate_limited`): too many requests with a
+            missing or wrong `X-App-Token` from this client IP. `Retry-After`
+            gives seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: rate_limited
+                  message: too many requests
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: "The server has no database configured (code `accounts_unavailable`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: accounts_unavailable
+                  message: accounts are not configured on this server
+    delete:
+      operationId: deleteAccount
+      summary: Delete the account and all server data
+      description: >
+        Deletes the user, every session, pending codes and (later) every synced
+        item in one transaction. No grace period. All tokens stop working.
+      tags: [account]
+      security:
+        - AppToken: []
+          BearerAuth: []
+      responses:
+        "204":
+          description: Everything deleted.
+        "401":
+          description: >
+            Unauthorized (code `unauthorized`): `X-App-Token` is missing or wrong
+            (message "missing or invalid app token"), or the access token is
+            missing, invalid, expired or revoked (message "missing or invalid
+            access token").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid access token
+        "429":
+          description: >
+            Too many requests (code `rate_limited`): too many requests with a
+            missing or wrong `X-App-Token` from this client IP. `Retry-After`
+            gives seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: rate_limited
+                  message: too many requests
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: "The server has no database configured (code `accounts_unavailable`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: accounts_unavailable
+                  message: accounts are not configured on this server
 components:
   securitySchemes:
     AppToken:
@@ -145,6 +625,12 @@ components:
         Shared app token, sent by the app on every `/v1/*` request. It ships
         inside the app, so it is not a private secret: it only stops casual
         reuse of the endpoint.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: >
+        Opaque access token from `/v1/auth/token` or `/v1/auth/refresh`, sent
+        as `Authorization: Bearer <token>` together with `X-App-Token`.
   schemas:
     Health:
       type: object
@@ -185,6 +671,68 @@ components:
           type: [integer, "null"]
         language:
           type: [string, "null"]
+    CodeRequest:
+      type: object
+      additionalProperties: true
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        locale:
+          type: string
+          description: Language of the email, `en` (default), `es` or `ca`.
+    TokenRequest:
+      type: object
+      additionalProperties: true
+      required: [email, code]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        code:
+          type: string
+          description: The 6 digits from the email.
+        device_name:
+          type: string
+          maxLength: 64
+          description: Shown in the list of sessions. Optional.
+    RefreshRequest:
+      type: object
+      additionalProperties: true
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    TokenResponse:
+      type: object
+      additionalProperties: true
+      required: [access_token, access_expires_at, refresh_token, user]
+      properties:
+        access_token:
+          type: string
+        access_expires_at:
+          type: string
+          format: date-time
+        refresh_token:
+          type: string
+        user:
+          $ref: "#/components/schemas/Account"
+          description: >
+            The account, including `created_at` (additive to the minimal
+            `{id, email}` of the original design).
+    Account:
+      type: object
+      additionalProperties: true
+      required: [id, email, created_at]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        created_at:
+          type: string
+          format: date-time
     ErrorResponse:
       type: object
       additionalProperties: true
