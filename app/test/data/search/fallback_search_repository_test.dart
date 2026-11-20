@@ -123,6 +123,8 @@ void main() {
 
   final fallbackCases = <String, Handler>{
     '500': (_) async => http.Response('', 500),
+    '401 unauthorized': (_) async =>
+        http.Response('{"error":{"code":"unauthorized","message":"x"}}', 401),
     '503 search_unavailable': (_) async => http.Response(
       '{"error":{"code":"search_unavailable","message":"x"}}',
       503,

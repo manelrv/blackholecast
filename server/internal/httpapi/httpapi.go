@@ -24,7 +24,7 @@ func NewHandler(opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth)
 	mux.HandleFunc("GET /v1/search/podcasts", newSearchHandler(cfg).serve)
-	return mux
+	return requireToken(cfg, mux)
 }
 
 type healthResponse struct {

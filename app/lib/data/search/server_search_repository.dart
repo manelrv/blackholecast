@@ -12,10 +12,14 @@ class ServerSearchRepository implements SearchRepository {
     required this._client,
     required this._userAgent,
     this.timeout = const Duration(seconds: 8),
+    this.appToken = '',
   });
 
   final Uri baseUrl;
   final Duration timeout;
+
+  /// Sent as `X-App-Token` only when non-empty; never logged.
+  final String appToken;
   final http.Client _client;
   final String _userAgent;
 
@@ -31,6 +35,8 @@ class ServerSearchRepository implements SearchRepository {
       url,
       userAgent: _userAgent,
       timeout: timeout,
+      followRedirects: false,
+      extraHeaders: {if (appToken.isNotEmpty) 'X-App-Token': appToken},
     );
     final SearchResponse response;
     try {

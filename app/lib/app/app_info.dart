@@ -9,3 +9,9 @@ const userAgent = 'BlackholeCast/$appVersion';
 /// `--dart-define=BLACKHOLECAST_API_URL=http://<host>:8080`. Empty means no
 /// server: search goes straight to iTunes.
 const searchApiUrl = String.fromEnvironment('BLACKHOLECAST_API_URL');
+
+/// App token for our server, set with
+/// `--dart-define=BLACKHOLECAST_APP_TOKEN=<token>` and sent as `X-App-Token`
+/// when non-empty. It ships inside the app, so it is not a private secret; it
+/// is never logged.
+const searchAppToken = String.fromEnvironment('BLACKHOLECAST_APP_TOKEN');

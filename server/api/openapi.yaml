@@ -9,6 +9,8 @@ info:
 servers:
   - url: http://localhost:8080
     description: Local development
+  - url: https://api-dev.blackholecast.com
+    description: Development server (requires the app token)
 paths:
   /health:
     get:
@@ -34,8 +36,11 @@ paths:
         credentials never ship in the app. Entries without an http(s) feed URL
         are dropped and results are de-duplicated by feed URL. Answers are
         cached in memory for 5 minutes per normalized query and limit, and
-        requests are rate limited per client IP. Queries are never logged.
+        requests are rate limited per client IP (the `CF-Connecting-IP` header
+        when the server is configured to trust it). Queries are never logged.
       tags: [search]
+      security:
+        - AppToken: []
       parameters:
         - name: q
           in: query
@@ -82,6 +87,19 @@ paths:
                 error:
                   code: invalid_request
                   message: q must be between 1 and 200 characters
+        "401":
+          description: >
+            `X-App-Token` is missing or wrong (code `unauthorized`). Only when
+            the server has `BLACKHOLECAST_APP_TOKEN` set; `/health` never
+            requires it. Failed attempts are rate limited too (429).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid app token
         "429":
           description: Too many requests from this client IP (code `rate_limited`). `Retry-After` gives seconds.
           headers:
@@ -118,6 +136,15 @@ paths:
                   code: search_unavailable
                   message: search is not configured on this server
 components:
+  securitySchemes:
+    AppToken:
+      type: apiKey
+      in: header
+      name: X-App-Token
+      description: >
+        Shared app token, sent by the app on every `/v1/*` request. It ships
+        inside the app, so it is not a private secret: it only stops casual
+        reuse of the endpoint.
   schemas:
     Health:
       type: object

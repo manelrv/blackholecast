@@ -41,6 +41,8 @@ type config struct {
 	cacheSize  int
 	rateLimit  int
 	rateWindow time.Duration
+	appToken   string
+	trustCFIP  bool
 }
 
 // Option customizes NewHandler.
@@ -107,7 +109,7 @@ func newSearchHandler(cfg config) *searchHandler {
 }
 
 func (h *searchHandler) serve(w http.ResponseWriter, r *http.Request) {
-	if ok, retry := h.limit.allow(clientIP(r)); !ok {
+	if ok, retry := h.limit.allow(clientIP(r, h.cfg.trustCFIP)); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retry/time.Second)+1))
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
 		return
@@ -174,11 +176,20 @@ func cacheKey(q string, limit int) string {
 
 // clientIP returns the rate-limit key: IPv4 (and IPv4-mapped IPv6) per
 // address, other IPv6 per /64 prefix, since one subscriber typically controls
-// a whole /64.
-func clientIP(r *http.Request) string {
+// a whole /64. With trustCF, a CF-Connecting-IP header that parses as an IP
+// replaces the TCP peer; an absent or invalid header falls back to the peer.
+func clientIP(r *http.Request, trustCF bool) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
+	}
+	if trustCF {
+		// Exactly one value, a bare IP (no zone); anything else uses the peer.
+		if vals := r.Header.Values("CF-Connecting-IP"); len(vals) == 1 {
+			if a, err := netip.ParseAddr(strings.TrimSpace(vals[0])); err == nil && a.Zone() == "" {
+				host = a.String()
+			}
+		}
 	}
 	addr, err := netip.ParseAddr(host)
 	if err != nil {
