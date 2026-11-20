@@ -6,6 +6,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../opml/opml_flows.dart';
 import '../player/speed_sheet.dart';
+import 'account_section.dart';
 
 /// Opens [SettingsScreen] scrolled to its Downloads section (the mobile data
 /// switch).
@@ -16,7 +17,7 @@ Future<void> openSettingsAtDownloads(BuildContext context) =>
       ),
     );
 
-/// App settings: playback defaults (speed and skip intervals), the queue's
+/// App settings: the optional account, playback defaults (speed and skip intervals), the queue's
 /// autoplay, what the headset buttons do, the download options, the
 /// new-episode notification and the OPML import and export.
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -149,8 +150,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const AccountSection(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
               child: Text(
                 l10n.settingsPlayback,
                 style: Theme.of(context).textTheme.titleSmall

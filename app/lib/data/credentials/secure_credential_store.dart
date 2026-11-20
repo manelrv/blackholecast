@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../domain/credential_store.dart';
 import '../../domain/feed_credentials.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import 'keychain_storage.dart';
 
 /// Feed credentials in the platform keychain (iOS Keychain, Android
 /// Keystore-backed storage) through `flutter_secure_storage`.
@@ -14,15 +15,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 /// `{"u": username, "p": password}`. On iOS the entry is readable after the
 /// first unlock, because background refresh runs while the phone is locked.
 class SecureCredentialStore implements CredentialStore {
-  const SecureCredentialStore([
-    this._storage = const FlutterSecureStorage(
-      // Android: a value that cannot be decrypted (e.g. after a restore) must
-      // throw, not be wiped and read as "no login" (the plugin's default
-      // resets the storage): see [CredentialStoreUnavailable].
-      aOptions: AndroidOptions(resetOnError: false),
-      iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
-    ),
-  ]);
+  const SecureCredentialStore([this._storage = keychainStorage]);
 
   final FlutterSecureStorage _storage;
 
