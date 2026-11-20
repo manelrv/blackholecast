@@ -140,8 +140,12 @@ void main() {
     test('are stored under their own keys', () async {
       await repository.setAutoplayQueue(false);
       await repository.setHeadsetButtons(HeadsetButtonsMode.episode);
+      // A synced setting also needs this installation's id and the sync
+      // counters for its stamp.
       final stored = {
-        for (final r in await db.select(db.settings).get()) r.key: r.value,
+        for (final r in await db.select(db.settings).get())
+          if (r.key != AppDatabase.deviceIdKey && !r.key.startsWith('sync_'))
+            r.key: r.value,
       };
       expect(stored, {'autoplay_queue': 'false', 'headset_buttons': 'episode'});
     });
@@ -189,8 +193,12 @@ void main() {
     test('persist under their own key and keep the other settings', () async {
       await repository.setSpeed(1.5);
       await repository.setAllowMobileData(true);
+      // A synced setting also needs this installation's id and the sync
+      // counters for its stamp.
       final stored = {
-        for (final r in await db.select(db.settings).get()) r.key: r.value,
+        for (final r in await db.select(db.settings).get())
+          if (r.key != AppDatabase.deviceIdKey && !r.key.startsWith('sync_'))
+            r.key: r.value,
       };
       expect(stored, {'playback_speed': '1.5', 'allow_mobile_data': 'true'});
       expect(
@@ -222,8 +230,12 @@ void main() {
     test('persist under their own key and keep the other settings', () async {
       await repository.setAllowMobileData(true);
       await repository.setNotifyNewEpisodes(true);
+      // A synced setting also needs this installation's id and the sync
+      // counters for its stamp.
       final stored = {
-        for (final r in await db.select(db.settings).get()) r.key: r.value,
+        for (final r in await db.select(db.settings).get())
+          if (r.key != AppDatabase.deviceIdKey && !r.key.startsWith('sync_'))
+            r.key: r.value,
       };
       expect(stored, {
         'allow_mobile_data': 'true',
@@ -252,8 +264,12 @@ void main() {
     test('persists under its own key and keeps the other settings', () async {
       await repository.setAllowMobileData(true);
       await repository.setDeleteAfterListening(false);
+      // A synced setting also needs this installation's id and the sync
+      // counters for its stamp.
       final stored = {
-        for (final r in await db.select(db.settings).get()) r.key: r.value,
+        for (final r in await db.select(db.settings).get())
+          if (r.key != AppDatabase.deviceIdKey && !r.key.startsWith('sync_'))
+            r.key: r.value,
       };
       expect(stored, {
         'allow_mobile_data': 'true',

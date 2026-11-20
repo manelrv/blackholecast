@@ -10,6 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Repository whose subscribe calls wait until the test releases them.
 class ScriptedRepository implements PodcastRepository {
+  @override
+  Future<void> cleanUpRemoteUnsubscribe(Uri feedUrl, int revision) async {}
+
   ScriptedRepository({this.gated = false});
 
   final bool gated;

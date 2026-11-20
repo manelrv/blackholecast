@@ -210,3 +210,48 @@ class AutoDownloadDecisions extends Table {
   @override
   Set<Column> get primaryKey => {feedUrl, guid};
 }
+
+/// Local changes not yet acknowledged by the sync server (S18, v6). One row
+/// per changed item: [kind] is a `SyncKind`, [itemKey] identifies the item
+/// (feed URL, `feedUrl\nguid`, empty for the queue, the setting key). The
+/// row is written in the same transaction as the change; the payload is built
+/// from the current rows of the item, so one row per item is enough.
+/// [enqueuedAt] is a generation from a counter in `settings` that only grows
+/// (`AppDatabase.allocateOutboxGenerations`), so a row written while a sync
+/// runs never equals one it saw, even after a clean-up.
+/// Device-local, never synced.
+@DataClassName('SyncOutboxRow')
+class SyncOutbox extends Table {
+  TextColumn get kind => text()();
+  TextColumn get itemKey => text()();
+  IntColumn get enqueuedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {kind, itemKey};
+}
+
+/// Queue entries that never left this device (v6): the ones the server would
+/// refuse and the overflow tail, kept while a remote queue replaces the rest.
+/// A key leaves when an acknowledged push carried it, when the entry is
+/// removed locally, or when a tombstone prunes it. Device-local.
+@DataClassName('SyncQueueRetainedRow')
+class SyncQueueRetained extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, guid};
+}
+
+/// Last-writer-wins stamp of each synced playback setting (v6): `settings`
+/// holds only the value. A setting without a stamp was written before v6 or
+/// never set by the user. Device-local, never synced as such.
+@DataClassName('SettingStampRow')
+class SettingStamps extends Table {
+  TextColumn get key => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}

@@ -34,6 +34,12 @@ abstract interface class PodcastRepository {
   /// counted, never thrown: the others still refresh.
   Future<RefreshSummary> refreshAll();
 
+  /// After a remote unsubscribe was applied (sync): deletes the podcast's
+  /// downloads and its saved login, under the podcast's own lock, only if it
+  /// is still the tombstone that was written as [revision] (not when it was
+  /// subscribed again meanwhile).
+  Future<void> cleanUpRemoteUnsubscribe(Uri feedUrl, int revision);
+
   /// The problem of the last refresh of [feedUrl]: emits on listen and after
   /// every change; null when the last refresh succeeded (or never failed).
   Stream<RefreshProblem?> watchRefreshProblem(Uri feedUrl);

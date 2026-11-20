@@ -11,6 +11,7 @@ import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
 import 'app_database.dart';
 import 'row_mapping.dart';
+import 'sync_keys.dart';
 
 /// Subscriptions on the device database.
 ///
@@ -521,6 +522,11 @@ class DriftPodcastRepository implements PodcastRepository {
   /// subscribed any more, or not the [expected] revision any more (see
   /// [_isCurrent]), is not written at all, which makes this return null).
   ///
+  /// A subscribe stamps `added_at` and `updated_at` with `allocateStamp` (the
+  /// device clock corrected by the learned server offset, which is what orders
+  /// the change against other devices) and records the subscription in the
+  /// sync outbox; a refresh never does, whatever it changes.
+  ///
   /// Episodes are rewritten in feed order; a known GUID keeps its
   /// `first_seen_at`, an unknown one gets [now]. Returns the unknown ones.
   Future<List<Episode>?> _store(
@@ -537,6 +543,7 @@ class DriftPodcastRepository implements PodcastRepository {
         _db.podcasts,
       )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
       if (deviceId != null) {
+        final stamp = await _db.allocateStamp(_clock());
         await _db
             .into(_db.podcasts)
             .insertOnConflictUpdate(
@@ -549,9 +556,9 @@ class DriftPodcastRepository implements PodcastRepository {
                 imageUrl: Value(podcast.imageUrl?.toString()),
                 language: Value(podcast.language),
                 type: podcast.type.name,
-                addedAt: existing?.addedAt ?? now,
+                addedAt: existing?.addedAt ?? stamp,
                 removed: const Value(false),
-                updatedAt: now,
+                updatedAt: stamp,
                 deviceId: deviceId,
                 etag: Value(updated.validators.etag),
                 lastModified: Value(updated.validators.lastModified),
@@ -564,6 +571,7 @@ class DriftPodcastRepository implements PodcastRepository {
               ),
             );
         written?.revision = (existing?.revision ?? 0) + 1;
+        await _db.enqueueSync(SyncKind.subscription, key);
       } else {
         if (!_isCurrent(existing, expected!)) return null;
         written?.revision = existing!.revision + 1;
@@ -742,9 +750,25 @@ class DriftPodcastRepository implements PodcastRepository {
   }
 
   @override
+  Future<void> cleanUpRemoteUnsubscribe(Uri feedUrl, int revision) {
+    final key = normalizeFeedUrl(feedUrl).toString();
+    // Under the feed lock: a subscribe of this feed waits for it, so the
+    // check and the deletes can never interleave with a resubscribe.
+    return _locked(key, () async {
+      final row = await (_db.select(
+        _db.podcasts,
+      )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
+      if (row == null || !row.removed || row.revision != revision) return;
+      try {
+        await _downloads?.deletePodcast(feedUrl);
+      } catch (_) {}
+      await _deleteCredentials(key);
+    });
+  }
+
+  @override
   Future<void> unsubscribe(Uri feedUrl) async {
     final key = normalizeFeedUrl(feedUrl).toString();
-    final now = _clock().toUtc();
     final deviceId = await _db.deviceId();
     // One locked step: a resubscribe waits until the downloads and the login
     // of this subscription are gone, so it can never lose its own.
@@ -753,7 +777,9 @@ class DriftPodcastRepository implements PodcastRepository {
         final existing = await (_db.select(
           _db.podcasts,
         )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
+        DateTime? tombstoned;
         if (existing != null && !existing.removed) {
+          final now = tombstoned = await _db.allocateStamp(_clock());
           await (_db.update(
             _db.podcasts,
           )..where((p) => p.feedUrl.equals(key))).write(
@@ -765,6 +791,7 @@ class DriftPodcastRepository implements PodcastRepository {
               revision: Value(existing.revision + 1),
             ),
           );
+          await _db.enqueueSync(SyncKind.subscription, key);
         }
         // S8: its episodes leave the Up Next queue, in the same transaction.
         final dropped = await (_db.delete(
@@ -772,7 +799,7 @@ class DriftPodcastRepository implements PodcastRepository {
         )..where((q) => q.feedUrl.equals(key))).go();
         if (dropped == 0) return;
         await _db.renumberQueue();
-        await _db.stampQueue(now, deviceId);
+        await _db.stampQueue(_clock(), deviceId, at: tombstoned);
       });
       // S11: its downloads go too. Files cannot join the transaction; a
       // failure here never undoes the unsubscribe, and start-up removes the

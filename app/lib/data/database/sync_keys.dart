@@ -1,0 +1,71 @@
+/// The kinds of item in `sync_outbox` (one per synced item type).
+abstract final class SyncKind {
+  /// Key: the normalized feed URL.
+  static const subscription = 'subscription';
+
+  /// Key: [episodeStateKey].
+  static const episodeState = 'episode_state';
+
+  /// Key: empty (the whole queue is one item).
+  static const queue = 'queue';
+
+  /// Key: the setting key, one of [SyncedSettings.keys].
+  static const setting = 'setting';
+}
+
+/// `sync_outbox.item_key` of an episode state: feed URL, a line feed, GUID.
+/// Neither part can hold a line feed in practice, and the pair stays
+/// unambiguous because a normalized URL never contains one.
+String episodeStateKey(String feedUrl, String guid) => '$feedUrl\n$guid';
+
+/// Splits an [episodeStateKey]; null when it is not one.
+(String feedUrl, String guid)? parseEpisodeStateKey(String key) {
+  final i = key.indexOf('\n');
+  if (i <= 0 || i == key.length - 1) return null;
+  return (key.substring(0, i), key.substring(i + 1));
+}
+
+/// Sync bookkeeping kept in the `settings` key/value table (device-local).
+abstract final class SyncKeys {
+  /// The opaque cursor of the last applied page; absent means "everything".
+  static const cursor = 'sync_cursor';
+
+  /// Median of the last [clockSamples] offsets (server minus local time, ms).
+  static const clockOffsetMs = 'sync_clock_offset_ms';
+
+  /// The last offsets, comma separated, newest last.
+  static const clockSamples = 'sync_clock_samples';
+
+  /// The user id the cursor belongs to.
+  static const accountId = 'sync_account_id';
+
+  /// The last `enqueued_at` handed out. Only ever grows (never derived from
+  /// the rows left in the outbox, never reset), so a generation is never
+  /// reused after a clean-up.
+  static const outboxSeq = 'sync_outbox_seq';
+
+  /// The last stamp (ms) this installation gave a synced change; the next one
+  /// is at least one millisecond later.
+  static const lastStamp = 'sync_last_stamp_ms';
+
+  /// Local wall-clock time of the last successful sync, ms since the epoch.
+  static const lastSyncedAt = 'sync_last_synced_at';
+}
+
+/// The playback settings that sync (D14): everything else in `settings`
+/// stays on the device.
+abstract final class SyncedSettings {
+  static const speed = 'playback_speed';
+  static const skipBack = 'skip_back_seconds';
+  static const skipForward = 'skip_forward_seconds';
+  static const autoplayQueue = 'autoplay_queue';
+  static const headsetButtons = 'headset_buttons';
+
+  static const keys = {
+    speed,
+    skipBack,
+    skipForward,
+    autoplayQueue,
+    headsetButtons,
+  };
+}
