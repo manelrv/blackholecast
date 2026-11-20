@@ -209,3 +209,19 @@ func TestOpenErrorsNeverLeakTheURL(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenKeepsExplicitPoolMaxConns(t *testing.T) {
+	u := newSchema(t)
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	p, err := Open(context.Background(), u+sep+"pool_max_conns=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if got := p.pool.Config().MaxConns; got != 1 {
+		t.Errorf("MaxConns = %d, want the URL's 1", got)
+	}
+}

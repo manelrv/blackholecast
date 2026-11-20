@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,10 @@ func Open(ctx context.Context, url string) (*Postgres, error) {
 	if err != nil {
 		return nil, errors.New("store: DATABASE_URL is not a valid connection URL")
 	}
-	cfg.MaxConns = 10
+	// Default pool size, unless the URL sets pool_max_conns itself.
+	if !strings.Contains(url, "pool_max_conns=") {
+		cfg.MaxConns = 10
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, errors.New("store: cannot create the connection pool")
