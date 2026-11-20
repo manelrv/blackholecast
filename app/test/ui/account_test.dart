@@ -483,23 +483,79 @@ void main() {
       expect(find.text(l10n.accountSignInPrompt), findsOneWidget);
     });
 
-    testWidgets('a failed deletion shows the error and keeps the account', (
-      tester,
-    ) async {
-      final account = FakeAccountRepository(signedIn)
-        ..deleteError = const AccountException(AccountFailureKind.network);
-      await openSettings(tester, account);
+    testWidgets(
+      'a failed deletion says it could not be confirmed and keeps the account',
+      (tester) async {
+        final account = FakeAccountRepository(signedIn)
+          ..deleteError = const AccountException(AccountFailureKind.network);
+        await openSettings(tester, account);
+        await tester.tap(find.text(l10n.accountDelete));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, l10n.accountDeleteConfirm),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.accountDeleteUnconfirmed), findsOneWidget);
+        expect(
+          find.text(l10n.accountSignedInAs('ana@example.com')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    Future<void> confirmDelete(WidgetTester tester) async {
       await tester.tap(find.text(l10n.accountDelete));
       await tester.pumpAndSettle();
       await tester.tap(
         find.widgetWithText(FilledButton, l10n.accountDeleteConfirm),
       );
       await tester.pumpAndSettle();
-      expect(find.text(l10n.accountErrorNetwork), findsOneWidget);
+    }
+
+    testWidgets('a confirmed deletion says so and signs out', (tester) async {
+      final account = FakeAccountRepository(signedIn);
+      await openSettings(tester, account);
+      await confirmDelete(tester);
+      expect(find.text(l10n.accountDeleted), findsOneWidget);
+      expect(find.text(l10n.accountSignInPrompt), findsOneWidget);
+    });
+
+    testWidgets(
+      'a dead session signs out and says the deletion may have gone through',
+      (tester) async {
+        final account = FakeAccountRepository(signedIn)
+          ..deleteResult = DeleteAccountResult.sessionEnded;
+        await openSettings(tester, account);
+        await confirmDelete(tester);
+        expect(find.text(l10n.accountSessionEnded), findsOneWidget);
+        expect(find.text(l10n.accountSignInPrompt), findsOneWidget);
+      },
+    );
+
+    testWidgets('a replacement session says nothing and stays', (tester) async {
+      final account = FakeAccountRepository(signedIn)
+        ..deleteResult = DeleteAccountResult.superseded;
+      await openSettings(tester, account);
+      await confirmDelete(tester);
+      expect(find.text(l10n.accountDeleted), findsNothing);
+      expect(find.text(l10n.accountSessionEnded), findsNothing);
       expect(
         find.text(l10n.accountSignedInAs('ana@example.com')),
         findsOneWidget,
       );
+    });
+
+    test('the delete messages exist in every language', () {
+      for (final locale in ['en', 'es', 'ca']) {
+        final t = lookupAppLocalizations(Locale(locale));
+        expect(t.accountDeleted, isNotEmpty);
+        expect(t.accountDeleteUnconfirmed, isNotEmpty);
+        expect(t.accountSessionEnded, isNotEmpty);
+        if (locale != 'en') {
+          expect(t.accountDeleted, isNot(l10n.accountDeleted));
+          expect(t.accountSessionEnded, isNot(l10n.accountSessionEnded));
+        }
+      }
     });
   });
 

@@ -9,6 +9,7 @@ import '../ui/library/library_screen.dart';
 import 'download_automation.dart';
 import 'lifecycle_flush.dart';
 import 'refresh_on_resume.dart';
+import 'sync_automation.dart';
 
 /// Root widget: theme, localization and the first screen.
 class BlackholeCastApp extends StatelessWidget {
@@ -37,8 +38,10 @@ class BlackholeCastApp extends StatelessWidget {
         colorSchemeSeed: Colors.deepPurple,
         brightness: Brightness.dark,
       ),
-      builder: (context, child) => RefreshOnResume(
-        child: DownloadAutomation(child: LifecycleFlush(child: child!)),
+      builder: (context, child) => SyncAutomation(
+        child: RefreshOnResume(
+          child: DownloadAutomation(child: LifecycleFlush(child: child!)),
+        ),
       ),
       home: const LibraryScreen(),
     );

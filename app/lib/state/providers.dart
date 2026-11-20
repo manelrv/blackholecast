@@ -17,6 +17,7 @@ import '../data/opml/platform_opml_files.dart';
 import '../data/search/fallback_search_repository.dart';
 import '../data/search/itunes_search_repository.dart';
 import '../data/search/server_search_repository.dart';
+import '../data/sync/sync_engine.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
@@ -53,7 +54,9 @@ import '../domain/queue_advancer.dart';
 import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
 import '../domain/sleep_timer.dart';
+import '../domain/sync.dart';
 import 'feed_refresh_controller.dart';
+import 'sync_controller.dart';
 
 final httpClientProvider = Provider<http.Client>((ref) {
   final client = http.Client();
@@ -146,6 +149,51 @@ final accountClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
 
+/// The sync engine of a signed-in account (S18); null in a build without a
+/// server. New subscriptions from other devices are fetched with the podcast
+/// repository, and a remote unsubscribe also deletes that podcast's downloads
+/// and saved login, like a local one.
+final syncEngineProvider = Provider<SyncRunner?>((ref) {
+  final api = ref.watch(accountApiProvider);
+  final session = ref.watch(authSessionProvider);
+  if (api == null || session == null) return null;
+  final podcasts = ref.watch(podcastRepositoryProvider);
+  return SyncEngine(
+    db: ref.watch(databaseProvider),
+    transport: api,
+    credentials: session.credentials,
+    commit: session.commit,
+    refreshFeed: (feedUrl) async {
+      await podcasts.refresh(feedUrl);
+    },
+    onRemoteUnsubscribed: podcasts.cleanUpRemoteUnsubscribe,
+  );
+});
+
+/// When sync runs and where it stands (see [SyncController]). Created with
+/// the first reader, which starts it.
+final syncControllerProvider = Provider<SyncController>((ref) {
+  final controller = SyncController(
+    runner: ref.watch(syncEngineProvider) ?? const DisabledSyncRunner(),
+    account: ref.watch(accountRepositoryProvider).watch(),
+    isForeground: () => ref.read(appForegroundProvider).value,
+  );
+  ref.onDispose(controller.dispose);
+  controller.start();
+  return controller;
+});
+
+/// The status of the sync, for the Account section.
+final syncStatusProvider = StreamProvider<SyncStatus>((ref) {
+  final controller = ref.watch(syncControllerProvider);
+  // The current status first, then every change, with no gap in between.
+  return Stream<SyncStatus>.multi((out) {
+    out.add(controller.status);
+    final sub = controller.statuses.listen(out.add);
+    out.onCancel = sub.cancel;
+  });
+});
+
 /// The device database, closed with the container.
 final databaseProvider = Provider<AppDatabase>((ref) {
   final database = openDeviceDatabase();
@@ -179,7 +227,11 @@ final podcastRepositoryProvider = Provider<PodcastRepository>(
 final feedRefreshControllerProvider = Provider<FeedRefreshController>(
   (ref) => FeedRefreshController(
     ref.watch(podcastRepositoryProvider),
-    onRefreshed: () => ref.read(autoDownloaderProvider).run(),
+    onRefreshed: () async {
+      // A foreground refresh is a sync trigger (S18); it never waits for it.
+      ref.read(syncControllerProvider).requestSync();
+      await ref.read(autoDownloaderProvider).run();
+    },
   ),
 );
 
