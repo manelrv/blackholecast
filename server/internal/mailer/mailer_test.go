@@ -162,3 +162,24 @@ func TestResendHonoursTheContext(t *testing.T) {
 		t.Error("Send ignored the context")
 	}
 }
+
+// Resend's error name (a fixed lower-case code) is kept for the logs; free
+// text from the body never is.
+func TestResendErrorNameIsKept(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"statusCode":400,"name":"validation_error","message":"API key is invalid"}`: "validation_error",
+		`{"name":"Not A Code ana@example.com"}`:                                       "",
+		`not json`:                                                                    "",
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(400)
+			w.Write([]byte(body))
+		}))
+		err := NewResend(testKey, testFrom, WithBaseURL(srv.URL)).Send(context.Background(), Message{To: "ana@example.com", Subject: "x"})
+		srv.Close()
+		var me *Error
+		if !errors.As(err, &me) || me.Name != want {
+			t.Errorf("body %s: err = %#v, want name %q", body, err, want)
+		}
+	}
+}

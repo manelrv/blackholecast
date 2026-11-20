@@ -123,6 +123,8 @@ func TestMailerConfigFromEnv(t *testing.T) {
 	}{
 		"default sender": {map[string]string{"RESEND_API_KEY": key}, "BlackholeCast <login@blackholecast.com>"},
 		"MAIL_FROM":      {map[string]string{"RESEND_API_KEY": key, "MAIL_FROM": "Me <me@example.org>"}, "Me <me@example.org>"},
+		// Values pasted with surrounding spaces or a newline still work.
+		"trimmed": {map[string]string{"RESEND_API_KEY": "  " + key + "\n", "MAIL_FROM": " Me <me@example.org>\n"}, "Me <me@example.org>"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, gotKey, gotFrom := stubMailer(t)
@@ -274,5 +276,20 @@ func TestEmptyAppTokenAlsoOpensAccountRoutes(t *testing.T) {
 	}
 	if strings.Contains(send(h, "GET", "/v1/account", "", nil).Body.String(), "app token") {
 		t.Error("the app token guard is active although BLACKHOLECAST_APP_TOKEN is empty")
+	}
+}
+
+// A key that does not look like a Resend key is reported at start-up without
+// its value (a wrong paste otherwise only shows up as failed sends).
+func TestStartupWarnsAboutAnUnusualMailKey(t *testing.T) {
+	logs := captureLogs(t)
+	newHandler(func(k string) string {
+		return map[string]string{"RESEND_API_KEY": `"re_quoted_value"`}[k]
+	}, httpapi.WithStore(storetest.NewFake()))
+	if !strings.Contains(logs.String(), "does not start with re_") {
+		t.Errorf("no warning: %q", logs)
+	}
+	if strings.Contains(logs.String(), "re_quoted_value") {
+		t.Error("the warning leaks the key")
 	}
 }

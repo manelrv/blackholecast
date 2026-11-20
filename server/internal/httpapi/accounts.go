@@ -292,6 +292,9 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 		var me *mailer.Error
 		if errors.As(err, &me) {
 			attrs = append(attrs, "kind", me.Kind, "status", me.Status)
+			if me.Name != "" {
+				attrs = append(attrs, "provider_error", me.Name)
+			}
 		}
 		a.cfg.logger.Warn("mail send failed", attrs...)
 		// Hygiene only: the reservation is unusable without this write.
