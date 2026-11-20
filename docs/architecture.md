@@ -15,7 +15,7 @@
                                   ┌─────────────▼─────────────┐
                                   │ Sync server (self-hostable)│
                                   │ auth (email code) · state  │
-                                  │ Postgres or SQLite          │
+                                  │ Postgres                    │
                                   └────────────────────────────┘
 External public APIs called by the client: Podcast Index, iTunes Search, podcast feeds.
 ```
@@ -126,7 +126,7 @@ Subscriptions only; episode states travel through the gpodder layer later (D6).
 | `auto_download_decisions` | feed URL + guid | what the auto-downloader decided about an episode (S11, v5, device-local): a row means accepted (a download was requested, whatever happened to it later) or skipped for good; `decided_at`; no foreign key, not tied to the episode rows |
 
 - Times are stored as UTC ISO-8601 text (`store_date_time_values_as_text` in `app/build.yaml`).
-- Tombstones: unsubscribing sets `removed` and `updated_at` and keeps the podcast row, its episodes and every episode state; subscribing again clears the tombstone, keeps `added_at` and replaces the episode list. `watchSubscriptions` hides tombstoned rows. Rows are never deleted for sync purposes (see Sync model).
+- Tombstones: unsubscribing sets `removed` and `updated_at` and keeps the podcast row, its episodes and every episode state; subscribing again clears the tombstone, keeps `added_at` and replaces the episode list. `watchSubscriptions` hides tombstoned rows. Rows are never deleted for sync purposes (see Account and sync).
 - `subscribe` fetches first, then upserts the podcast and replaces its episodes in one transaction, so a fetch error changes nothing. `refresh` uses the same store path (see Feed refresh).
 - `device_id`: 128 random bits (`Random.secure`, 32 hex digits) created on first open and kept in `settings`; every local write of `podcasts` and `episode_states` stores it with `updated_at` (client clock, UTC).
 - Listening state goes through `EpisodeStateRepository` in `domain/` (`get`, `savePosition`, `markPlayed`); `markPlayed` resets the position to 0 and sets `played_at`.
@@ -136,7 +136,7 @@ Subscriptions only; episode states travel through the gpodder layer later (D6).
 - Generated code (`*.g.dart`) is committed. After editing `tables.dart`, run `dart run build_runner build --delete-conflicting-outputs` from `app/`.
 - Schema export and migrations policy: `app/drift_schemas/` holds one JSON file per released schema version. Any change to the tables bumps `schemaVersion`, adds an `onUpgrade` step and a new export (`dart run drift_dev make-migrations`), and migration tests run old schema to new before release. Released schema files are never edited.
 - Migrations in use (v1 to v2, the queue; v2 to v3, the downloads; v3 to v4, the refresh state; v4 to v5, the auto-downloads). `AppDatabase.migration` is drift's step-by-step `stepByStep(from1To2: ...)` from the generated `app_database.steps.dart` (committed under `lib/`; `make-migrations` writes it, `build_runner` does not). Workflow for a schema change: edit `tables.dart`, bump `schemaVersion`, run `dart run build_runner build --delete-conflicting-outputs` and `dart run drift_dev make-migrations` (adds `drift_schemas/default/drift_schema_vN.json`, the `steps` file and the schema helpers in `test/drift/default/generated/`), fill in the new `fromNToN+1` step, extend `test/drift/default/migration_test.dart`. `from1To2` only creates `queue_items` and `queue_meta`; `from2To3` only creates `downloads`; `from3To4` only adds the eight columns (every existing row keeps its values and gets NULL, `revision` 0, `uses_credentials` false; v4 was still unreleased when `revision` and `uses_credentials` joined it, so its export was regenerated); `from4To5` creates `podcast_download_settings` and `auto_download_decisions` and adds `downloads.auto` (every existing download keeps its values and is a manual one, `auto` false); the other tables are untouched. v4 was released (installed on devices) before auto-downloads, so its export `drift_schema_v4.json` and generated helpers are never edited; the table changes are v5. Exception, pre-release repair: development builds of v4 without `uses_credentials` were installed on test devices, and the v3-to-v4 step never runs again for them, so `beforeOpen` (only when the database is at v4 or later, so it still runs for v5) adds the column when `PRAGMA table_info(podcasts)` lacks it and sets it to true for every existing row (those builds read the keychain on every refresh; a refresh with no stored login sends none), keeping any login they saved. From the first public release on, a table change always gets a new schema version instead. The tests open a database built at v1 (and at v2, with queue rows too) with rows in every table, migrate it through `AppDatabase`, and check each row and value, an empty queue or downloads table, and that a fresh install has exactly the v5 schema (a database built at v4 is also migrated with a row in every table).
-- Queue (S9, D9): the `QueueRepository` interface in `domain/` (`watch`, `playNext`, `addLast`, `move`, `remove`, `clear`, `takeFirst`) is implemented by `DriftQueueRepository`. `watch` joins `queue_items` with `episodes` and `podcasts` (inner joins) and emits `QueueEntry` (podcast fields without its episodes, plus the episode) in position order. Every write runs in one transaction that also renumbers positions 0..n-1 and stamps `queue_meta` (`updated_at` UTC, `device_id`); a call that changes nothing (clear of an empty queue, remove of an episode that is not queued, move to the same index, queuing an episode that is not stored) does not stamp. Adding an episode that is queued moves it. `move(old, new)` takes indexes of the list before and after the move and throws `RangeError`, changing nothing, outside the queue. Rows whose episode left the feed are hidden; the next write deletes them in its own transaction and, like any change, renumbers and stamps. `DriftPodcastRepository.unsubscribe` removes that podcast's queue rows and stamps, in the same transaction as the tombstone; the queue syncs as a whole list (see Sync model).
+- Queue (S9, D9): the `QueueRepository` interface in `domain/` (`watch`, `playNext`, `addLast`, `move`, `remove`, `clear`, `takeFirst`) is implemented by `DriftQueueRepository`. `watch` joins `queue_items` with `episodes` and `podcasts` (inner joins) and emits `QueueEntry` (podcast fields without its episodes, plus the episode) in position order. Every write runs in one transaction that also renumbers positions 0..n-1 and stamps `queue_meta` (`updated_at` UTC, `device_id`); a call that changes nothing (clear of an empty queue, remove of an episode that is not queued, move to the same index, queuing an episode that is not stored) does not stamp. Adding an episode that is queued moves it. `move(old, new)` takes indexes of the list before and after the move and throws `RangeError`, changing nothing, outside the queue. Rows whose episode left the feed are hidden; the next write deletes them in its own transaction and, like any change, renumbers and stamps. `DriftPodcastRepository.unsubscribe` removes that podcast's queue rows and stamps, in the same transaction as the tombstone; the queue syncs as a whole list (see Account and sync).
 
 ### Downloads (S11)
 
@@ -181,37 +181,68 @@ Known limitations of downloads (S11, first slice):
 - Waiting-for-Wi-Fi is a hint from the connection type, not proof: a metered Wi-Fi (hotspot) reads as Wi-Fi, so a Wi-Fi-only download can wait there while the app shows "Queued"; a captive-portal or dead Wi-Fi reads as Wi-Fi; a VPN-only or unknown connection shows the normal state; on iOS `connectivity_plus` can briefly report none right after reconnecting and its stream may not update on the simulator. The wait is also not shown when other things hold a download (a full holding queue stays "Queued"). After an app restart the Wi-Fi-only flag of a still-live task is unknown, so only "Waiting for network" can show for it, and a running one that was Wi-Fi only can show "Downloading using mobile data" if the phone is on mobile data.
 - Not verified on a device: relaunch of the app by the OS to deliver background completions, a Wi-Fi to mobile handoff mid-transfer, iOS plain-HTTP enclosures (ATS), whether the engine's final update always carries the HTTP status and `Content-Range`, whether `allTaskIds` lists tasks waiting in the holding queue, and Android's copy fallback when the move across file systems is not atomic.
 
-## Sync model
+## Account and sync (S16–S20)
 
-### Entities synced
-
-| Entity | Key | Fields |
-|--------|-----|--------|
-| Subscription | normalized feed URL | title, added_at, removed flag, per-podcast settings |
-| Episode state | feed URL + episode GUID | position_seconds, played, played_at |
-| Queue | user | ordered list of episode keys |
-
-### Protocol
-
-1. Every local change is stored with `updated_at` (client clock, corrected by server time offset) and a `device_id`.
-2. `POST /sync` sends changes since the last sync token and receives remote changes since that token.
-3. Merge rule (S19): per item, the most recent `updated_at` wins. Deletions are tombstones, not row removal.
-4. The queue syncs as a whole list (last writer wins) in the MVP.
+Status: designed 2026-11-20 (D14), not built yet. The account is optional (S16): without one nothing changes and no user data leaves the device (feeds are fetched from their hosts; search goes to our server or iTunes). The device database stays the source of truth; the server stores each user's state and merges changes.
 
 Decided (D6): our protocol is our own, but its data model follows the **gpodder.net sync API** (used by AntennaPod, gPodder desktop, Kasts and the Nextcloud gPodder Sync app): subscription changes with timestamps, and episode actions (play with position, download, delete, new). gpodder does not cover the queue, per-podcast settings or lists, and uses username/password auth, so it is not our primary protocol. Later options:
 
 - A gpodder-compatible adapter on our server, so existing gpodder clients can sync with it.
 - A "Sync with Nextcloud / gpodder" option in our client, as an alternative to our server.
 
+### What syncs
+
+| Item | Key | Fields | Merge (S19) |
+|------|-----|--------|-------------|
+| Subscription | normalized feed URL (tokenized private URLs included as they are, D14) | title, added_at, removed (tombstone) | whole item, last writer wins |
+| Episode state | feed URL + GUID | position_ms, played, played_at | whole item: position and played travel together, so a stale position never undoes a newer "played" |
+| Queue | the user | ordered list of (feed URL, GUID) | whole list, last writer wins (MVP) |
+| Setting | key: `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`, `autoplay_queue`, `headset_buttons` (D14) | value | per key |
+| Per-podcast settings (S10) | feed URL | when S10 is built | per item |
+
+Never synced: downloads and download settings/decisions, feed refresh state, feed usernames and passwords (keychain), `allow_mobile_data`, `notify_new_episodes`, `delete_after_listening`, the device id itself. The sync serializer uses an explicit field list per item, because device-local columns share rows with synced ones (e.g. `podcasts`).
+
+### Clocks
+
+Every synced item carries `updated_at` (UTC, milliseconds) and `device_id`; the merge compares `(updated_at, device_id)`, so ties resolve the same way everywhere. Client clocks drift, so every server response includes `server_time`; the client keeps an offset (server time minus local time, smoothed) and stamps local writes with the corrected time. The server clamps an incoming `updated_at` later than its own clock plus 2 minutes to its own clock, so a device with a clock far in the future cannot win forever.
+
+### Protocol
+
+- `POST /v1/sync` (bearer access token plus `X-App-Token`). Request: `{cursor, changes: {subscriptions, episode_states, queue, settings}}`. Response: `{cursor, server_time, more, changes}` with the same shape.
+- The server applies each incoming item only if it is newer than the stored one, and gives every stored change a per-user, monotonically increasing sequence number; the cursor is the last sequence number the client has seen. A response carries the items changed after the request's cursor (also changes from the same device that lost a merge, so the device converges), at most N per page; `more: true` asks the client to call again.
+- The first sync of a device that already has data merges both ways with the same rule; nothing is replaced wholesale.
+- Client outbox: every synced local write records the item in a `sync_outbox` in the same transaction; a successful response clears what it acknowledged. Applying remote changes writes the rows without adding them to the outbox.
+- Triggers: start and resume, about 5 seconds after a synced local change, after a foreground refresh, and in the background refresh worker. Sync never blocks the UI; failures retry with backoff.
+
 ### Authentication (S17)
 
-1. User enters an email → server sends a 6-digit code (valid 10 minutes, rate-limited).
-2. Client exchanges code for a long-lived refresh token + short-lived access token.
-3. Tokens stored in the platform keychain / keystore.
+- `POST /v1/auth/code {email}` always answers 202 (no account enumeration). It sends a 6-digit code valid for 10 minutes, stored as an HMAC with a server secret, at most 5 attempts per code, rate limited per email and per client IP. Mail goes through Resend (D14) from an address on `blackholecast.com`; env `RESEND_API_KEY`, `MAIL_FROM`.
+- `POST /v1/auth/token {email, code, device_name}` returns an opaque access token (about 1 hour) and an opaque refresh token (about 90 days, rotated on every use) and creates the account on the first successful code.
+- `POST /v1/auth/refresh {refresh_token}` returns a new pair; presenting an already rotated refresh token revokes that session (theft detection). `POST /v1/auth/logout` revokes the session.
+- The server stores only SHA-256 hashes of tokens. The app keeps them in the keychain (`flutter_secure_storage`, after first unlock, so background sync works while locked). `X-App-Token` stays required on every `/v1` route; it is not authentication.
+
+### Account deletion (S20)
+
+`DELETE /v1/account` (bearer) deletes the user, all sessions and every synced item at once, in one transaction (no grace period). The app signs out and keeps its local data.
+
+### Server storage
+
+Postgres from the start (D14), through `pgx` (pure Go, so the image stays static), with versioned SQL migrations embedded in the binary and applied at start-up; env `DATABASE_URL`. In Coolify it is a Postgres database resource in the BlackholeCast project, reachable only on the internal network. Tables: `users` (email unique, lower-cased), `login_codes`, `sessions` (token hashes, expiry, device name, last use), one table per synced item kind (user, key, payload, `updated_at`, `device_id`, sequence number) and a per-user sequence counter. Self-hosters run Postgres too; a SQLite option can come later.
+
+### Privacy
+
+The server stores the account email, the synced items above (feed URLs include private feed tokens, D14), and session metadata (device name, last use). Client IPs are used only in memory for rate limiting. The privacy policy must say this before any public release.
+
+### Delivery plan
+
+1. Server: Postgres storage and migrations, email-code auth (code, token, refresh, logout), Resend mailer (fake in tests), account deletion.
+2. Server: `POST /v1/sync`.
+3. App: account screens (sign in with an email code, sign out, delete account) and token storage.
+4. App: sync client (outbox, apply remote changes, clock offset, triggers).
 
 ## Server (D6, decided: Go)
 
-Requirements: easy to self-host (one binary or one container), small footprint, Postgres for the hosted service and SQLite for self-hosters, transactional email.
+Requirements: easy to self-host (one binary or one container), small footprint, Postgres (D14: also for self-hosters for now; a SQLite option may come later), transactional email.
 
 | Option | Pros | Cons |
 |--------|------|------|
@@ -221,7 +252,7 @@ Requirements: easy to self-host (one binary or one container), small footprint, 
 
 Decided: **Go**, for the self-hosting story (one static binary, small memory footprint, SQLite embedded or Postgres). The API contract is defined in OpenAPI and the Dart client models are generated from it, so models are not written twice by hand.
 
-Worth a spike before building auth and admin by hand: **PocketBase** (a Go single binary with email OTP auth, database, REST API and admin UI, extensible in Go). Keep it only if its data model does not constrain the sync protocol.
+PocketBase (a Go single binary with email OTP auth, database and admin UI) was considered; auth and sync are built directly in our Go server instead (2026-11-20, see Account and sync), so the sync data model and the OpenAPI contract stay ours.
 
 ### Podcast search
 
@@ -299,4 +330,3 @@ Server layout: `cmd/blackholecast-server` (entry point), `internal/httpapi` (HTT
 - Podcast Index API key: signups with free email providers (Gmail, Outlook…) are not accepted, so the key waits for a project-domain address (e.g. on blackholecast.com). Until then the server answers 503 and the app searches iTunes.
 - Podcast Index's [terms](https://podcastindex.org/) forbid re-exposing their API as a public service. The app token, rate limit and cache only reduce casual reuse; they do not by themselves establish compliance with those terms, and a token shipped in the binary is easy to extract. Whether the dev proxy may be exposed at all stays open until permission is confirmed with Podcast Index; revisit before any public release (e.g. platform app attestation, or the own search index below).
 - Own search index (D10 future option): import Podcast Index's public data dumps into the server and search locally, removing the runtime dependency on their API and on iTunes. Cost: storage (several GB) and periodic refresh.
-- PocketBase spike: adopt as the server base or build auth/admin directly in Go.
