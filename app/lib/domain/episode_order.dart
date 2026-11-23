@@ -41,3 +41,25 @@ int _compareNullsLast<T extends Comparable<Object>>(
   if (b == null) return -1;
   return descending ? b.compareTo(a) : a.compareTo(b);
 }
+
+/// Returns [episodes] (in feed order) from the oldest to the newest by
+/// `publishedAt`, for continuing with a podcast (D9).
+///
+/// Undated episodes come first. Ties, and all undated episodes among them,
+/// follow the reverse of feed position, because feeds list the newest first.
+/// The input is not modified.
+List<Episode> publicationOrder(Iterable<Episode> episodes) {
+  final indexed = episodes.indexed.toList();
+  indexed.sort((a, b) {
+    final da = a.$2.publishedAt;
+    final db = b.$2.publishedAt;
+    final byDate = switch ((da, db)) {
+      (null, null) => 0,
+      (null, _) => -1,
+      (_, null) => 1,
+      (final x?, final y?) => x.compareTo(y),
+    };
+    return byDate != 0 ? byDate : b.$1.compareTo(a.$1);
+  });
+  return [for (final (_, episode) in indexed) episode];
+}

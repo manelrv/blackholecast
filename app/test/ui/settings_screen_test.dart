@@ -172,6 +172,53 @@ void main() {
       );
     });
 
+    testWidgets('continue with the podcast is a switch, on by default', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      final tile = find.widgetWithText(
+        SwitchListTile,
+        l10n.settingsContinueWithPodcast,
+      );
+      expect(tile, findsOneWidget);
+      expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+      expect(find.text(l10n.settingsContinueWithPodcastHint), findsOneWidget);
+    });
+
+    testWidgets('toggling continue with the podcast stores the choice', (
+      tester,
+    ) async {
+      final settings = await openSettings(tester);
+      final tile = find.widgetWithText(
+        SwitchListTile,
+        l10n.settingsContinueWithPodcast,
+      );
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(settings.continueWithPodcastCalls, [false]);
+      expect(settings.current.continueWithPodcast, isFalse);
+      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      expect(settings.current.autoplayQueue, isTrue);
+    });
+
+    testWidgets('shows a stored continue with the podcast off', (tester) async {
+      await openSettings(
+        tester,
+        initial: const PlaybackSettings(continueWithPodcast: false),
+      );
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.widgetWithText(
+                SwitchListTile,
+                l10n.settingsContinueWithPodcast,
+              ),
+            )
+            .value,
+        isFalse,
+      );
+    });
+
     testWidgets('headset buttons show Skip seconds by default', (tester) async {
       await openSettings(tester);
       expect(
@@ -185,6 +232,8 @@ void main() {
       tester,
     ) async {
       final settings = await openSettings(tester);
+      await tester.ensureVisible(find.text(l10n.settingsHeadsetButtons));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.settingsHeadsetButtons));
       await tester.pumpAndSettle();
       expect(find.text(l10n.headsetButtonsSkip), findsNWidgets(2));
@@ -199,6 +248,8 @@ void main() {
 
     testWidgets('dismissing the headset dialog stores nothing', (tester) async {
       final settings = await openSettings(tester);
+      await tester.ensureVisible(find.text(l10n.settingsHeadsetButtons));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.settingsHeadsetButtons));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(5, 5));
@@ -212,6 +263,11 @@ void main() {
         await openSettings(tester, locale: locale);
         expect(find.text(t.settingsAutoplayQueue), findsOneWidget);
         expect(find.text(t.settingsHeadsetButtons), findsOneWidget);
+        expect(find.text(t.settingsContinueWithPodcast), findsOneWidget);
+        expect(
+          t.settingsContinueWithPodcast,
+          isNot(l10n.settingsContinueWithPodcast),
+        );
         expect(find.text(t.headsetButtonsSkip), findsOneWidget);
         expect(t.settingsAutoplayQueue, isNot(l10n.settingsAutoplayQueue));
       });
@@ -249,9 +305,9 @@ void main() {
     ) async {
       await openSettings(tester);
       await reveal(tester, tile(l10n.settingsAllowMobileData));
-      // Autoplay, mobile data, delete after listening and the new-episode
-      // notification.
-      expect(find.byType(SwitchListTile), findsNWidgets(4));
+      // Autoplay, continue with the podcast, mobile data, delete after
+      // listening and the new-episode notification.
+      expect(find.byType(SwitchListTile), findsNWidgets(5));
       expect(
         tester
             .widget<SwitchListTile>(tile(l10n.settingsDeleteAfterListening))

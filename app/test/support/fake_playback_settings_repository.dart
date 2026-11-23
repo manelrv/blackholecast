@@ -15,6 +15,7 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
   final skipBackCalls = <int>[];
   final skipForwardCalls = <int>[];
   final autoplayCalls = <bool>[];
+  final continueWithPodcastCalls = <bool>[];
   final headsetButtonsCalls = <HeadsetButtonsMode>[];
   final allowMobileDataCalls = <bool>[];
   final notifyCalls = <bool>[];
@@ -76,6 +77,12 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
       throw ArgumentError.value(seconds);
     }
     _set(_settings.copyWith(skipForward: seconds));
+  }
+
+  @override
+  Future<void> setContinueWithPodcast(bool value) async {
+    continueWithPodcastCalls.add(value);
+    _set(_settings.copyWith(continueWithPodcast: value));
   }
 
   @override

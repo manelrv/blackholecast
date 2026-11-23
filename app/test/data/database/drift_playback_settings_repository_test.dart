@@ -150,6 +150,37 @@ void main() {
       expect(stored, {'autoplay_queue': 'false', 'headset_buttons': 'episode'});
     });
 
+    test('continue with the podcast: default on, persists, own key', () async {
+      expect((await repository.watch().first).continueWithPodcast, isTrue);
+      expect(await db.select(db.settings).get(), isEmpty);
+      await repository.setContinueWithPodcast(false);
+      expect(
+        await repository.watch().first,
+        const PlaybackSettings(continueWithPodcast: false),
+      );
+      expect(
+        (await DriftPlaybackSettingsRepository(
+          db,
+        ).watch().first).continueWithPodcast,
+        isFalse,
+      );
+      final stored = {
+        for (final r in await db.select(db.settings).get())
+          if (r.key != AppDatabase.deviceIdKey && !r.key.startsWith('sync_'))
+            r.key: r.value,
+      };
+      expect(stored, {'continue_with_podcast': 'false'});
+      await repository.setContinueWithPodcast(true);
+      expect(await repository.watch().first, const PlaybackSettings());
+    });
+
+    test('an invalid stored continue with the podcast reads as on', () async {
+      await seed('continue_with_podcast', 'maybe');
+      expect((await repository.watch().first).continueWithPodcast, isTrue);
+      await seed('continue_with_podcast', 'false');
+      expect((await repository.watch().first).continueWithPodcast, isFalse);
+    });
+
     test('invalid stored values read as the defaults', () async {
       await seed('autoplay_queue', 'maybe');
       await seed('headset_buttons', 'both');
