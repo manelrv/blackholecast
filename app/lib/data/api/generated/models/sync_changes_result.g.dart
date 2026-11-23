@@ -15,7 +15,12 @@ SyncChangesResult _$SyncChangesResultFromJson(Map<String, dynamic> json) {
       'queue',
       'settings',
     ],
-    disallowNullValues: const ['subscriptions', 'episode_states', 'settings'],
+    disallowNullValues: const [
+      'subscriptions',
+      'episode_states',
+      'settings',
+      'podcast_settings',
+    ],
   );
   return SyncChangesResult(
     subscriptions: (json['subscriptions'] as List<dynamic>)
@@ -29,6 +34,9 @@ SyncChangesResult _$SyncChangesResultFromJson(Map<String, dynamic> json) {
         : SyncQueue.fromJson(json['queue'] as Map<String, dynamic>),
     settings: (json['settings'] as List<dynamic>)
         .map((e) => SyncSetting.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    podcastSettings: (json['podcast_settings'] as List<dynamic>?)
+        ?.map((e) => SyncPodcastSettings.fromJson(e as Map<String, dynamic>))
         .toList(),
     additionalProperties:
         SyncChangesResult._extras(json, 'additionalProperties') == null
@@ -45,4 +53,7 @@ Map<String, dynamic> _$SyncChangesResultToJson(SyncChangesResult instance) =>
       'episode_states': instance.episodeStates.map((e) => e.toJson()).toList(),
       'queue': instance.queue?.toJson(),
       'settings': instance.settings.map((e) => e.toJson()).toList(),
+      'podcast_settings': ?instance.podcastSettings
+          ?.map((e) => e.toJson())
+          .toList(),
     };

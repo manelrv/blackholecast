@@ -14,6 +14,7 @@ type syncData struct {
 	eps    map[[2]string]seqd[store.SyncEpisodeState]
 	queue  *seqd[store.SyncQueue]
 	setngs map[string]seqd[store.SyncSetting]
+	pods   map[string]seqd[store.SyncPodcastSettings]
 }
 
 type seqd[T any] struct {
@@ -38,7 +39,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -76,6 +77,14 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			d.setngs[s.Key] = seqd[store.SyncSetting]{d.last, s}
 		}
 	}
+	for _, c := range p.Changes.PodcastSettings {
+		c.UpdatedAt = store.ClampUpdatedAt(c.UpdatedAt, p.Now)
+		c.SpeedTenths = copyInt(c.SpeedTenths)
+		if old, ok := d.pods[c.FeedURL]; !ok || c.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.pods[c.FeedURL] = seqd[store.SyncPodcastSettings]{d.last, c}
+		}
+	}
 
 	var all []store.SyncChange
 	for _, v := range d.subs {
@@ -101,6 +110,13 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			all = append(all, store.SyncChange{Seq: v.seq, Setting: &s})
 		}
 	}
+	for _, v := range d.pods {
+		if v.seq > p.Cursor {
+			c := v.item
+			c.SpeedTenths = copyInt(c.SpeedTenths)
+			all = append(all, store.SyncChange{Seq: v.seq, PodcastSettings: &c})
+		}
+	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })
 	res := store.SyncResult{Cursor: p.Cursor, Changes: all}
 	if len(all) > p.Limit {
@@ -110,4 +126,12 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		res.Cursor = res.Changes[n-1].Seq
 	}
 	return res, nil
+}
+
+func copyInt(p *int) *int {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }

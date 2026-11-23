@@ -25,6 +25,10 @@ type jsonField struct {
 	nullable bool
 }
 
+// nullKeeper marks a destination that wants to see an explicit JSON null
+// (and tells it apart from an omitted key) instead of having it skipped.
+type nullKeeper interface{ keepsNull() }
+
 // decodeObject decodes data, which must be a JSON object (null is not one),
 // into the known fields.
 func decodeObject(data []byte, fields ...jsonField) error {
@@ -40,7 +44,7 @@ func decodeObject(data []byte, fields ...jsonField) error {
 		if !ok {
 			continue
 		}
-		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		if _, keep := f.into.(nullKeeper); !keep && bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 			if !f.nullable {
 				return errNullField
 			}
@@ -80,7 +84,8 @@ func (c *syncChanges) UnmarshalJSON(b []byte) error {
 		jsonField{"subscriptions", &c.Subscriptions, false},
 		jsonField{"episode_states", &c.EpisodeStates, false},
 		jsonField{"queue", &c.Queue, true},
-		jsonField{"settings", &c.Settings, false})
+		jsonField{"settings", &c.Settings, false},
+		jsonField{"podcast_settings", &c.PodcastSettings, false})
 }
 
 func (s *syncSubscriptionIn) UnmarshalJSON(b []byte) error {
@@ -109,4 +114,11 @@ func (s *syncSettingIn) UnmarshalJSON(b []byte) error {
 	return decodeObject(b,
 		jsonField{"key", &s.Name, true}, jsonField{"value", &s.Value, true},
 		jsonField{"updated_at", &s.UpdatedAt, true}, jsonField{"device_id", &s.DeviceID, true})
+}
+
+func (p *syncPodcastSettingsIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"feed_url", &p.FeedURL, true}, jsonField{"speed", &p.Speed, true},
+		jsonField{"skip_intro_seconds", &p.SkipIntroSeconds, true}, jsonField{"skip_outro_seconds", &p.SkipOutroSeconds, true},
+		jsonField{"updated_at", &p.UpdatedAt, true}, jsonField{"device_id", &p.DeviceID, true})
 }

@@ -626,7 +626,7 @@ paths:
 
 
         Response: up to 500 items with a sequence number above the request
-        cursor, ordered by sequence number across the four kinds. That includes
+        cursor, ordered by sequence number across the five kinds. That includes
         the caller's own accepted items and the winners over the caller's lost
         items, so the device converges, but only those whose sequence number is
         above the request cursor: a winner older than the cursor was already
@@ -644,8 +644,8 @@ paths:
 
 
         Limits (`400 invalid_request` beyond them): body at most 1 MiB; at most
-        1000 items in total (every subscription, episode state and setting
-        counts one, the queue counts one); `feed_url` is an http or https URL
+        1000 items in total (every subscription, episode state, setting and
+        podcast settings item counts one, the queue counts one); `feed_url` is an http or https URL
         of at most 2048 bytes; `guid` 1 to 1024 bytes, and `feed_url` plus
         `guid` of an episode state at most 2500 bytes together; `title` at most
         512 characters; `device_id` 1 to 64 characters; `position_ms` at least
@@ -662,12 +662,22 @@ paths:
         is not 15 and `0.49999999999999999` is below 0.5.
 
 
+        Podcast settings (`podcast_settings`, S10), one item per feed URL, merged
+        as a whole item like the other kinds: `feed_url` as above, `speed`
+        required, `null` (use the global speed) or an exact decimal from 0.5 to
+        3.0 in steps of 0.1, `skip_intro_seconds` and `skip_outro_seconds`
+        required integers from 0 to 180 that are multiples of 5 (0 = off),
+        `updated_at` and `device_id` as above. The same exact-decimal check
+        applies (`1.2000000000000001` is not 1.2, `180.0000000000000001` is not
+        180). Items survive unsubscribing, like episode states.
+
+
         JSON shape: object keys match exactly, case-sensitively, at every
         level; a key the server does not know (including a case variant such as
         `TITLE`) is ignored and never mapped onto a known field. An omitted
         field means "none". Only `cursor` and `queue` may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states` or `settings`, is `400 invalid_request`.
+        `episode_states`, `settings` or `podcast_settings`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -707,6 +717,13 @@ paths:
                     value: 1.25
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
+                podcast_settings:
+                  - feed_url: https://feeds.example.com/batman-university
+                    speed: 1.2
+                    skip_intro_seconds: 30
+                    skip_outro_seconds: 15
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
       responses:
         "200":
           description: The page of changes after the request cursor.
@@ -735,6 +752,13 @@ paths:
                   episode_states: []
                   queue: null
                   settings: []
+                  podcast_settings:
+                    - feed_url: https://feeds.example.com/batman-university
+                      speed: null
+                      skip_intro_seconds: 0
+                      skip_outro_seconds: 0
+                      updated_at: 1763640000000
+                      device_id: 0a1b2c3d
         "400":
           description: >
             `invalid_request`: malformed body or a value beyond the limits
@@ -978,10 +1002,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncSetting"
+        podcast_settings:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncPodcastSettings"
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All four keys are always present.
+      description: The items of a response. All five keys are always sent; `podcast_settings` is not in `required` so that a client reading an answer from before this kind existed treats the missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -1000,6 +1028,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncSetting"
+        podcast_settings:
+          type: array
+          description: Omitted means none (the server always sends it).
+          items:
+            $ref: "#/components/schemas/SyncPodcastSettings"
     SyncSubscription:
       type: object
       additionalProperties: true
@@ -1106,6 +1139,45 @@ components:
             `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60);
             `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90);
             `autoplay_queue` a boolean; `headset_buttons` the string `skip` or `episode`.
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncPodcastSettings:
+      type: object
+      additionalProperties: true
+      required: [feed_url, speed, skip_intro_seconds, skip_outro_seconds, updated_at, device_id]
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Normalized feed URL (http or https) of the podcast, the key of the
+            item. A URL with credentials (userinfo) is refused.
+        speed:
+          type: [number, "null"]
+          minimum: 0.5
+          maximum: 3.0
+          description: >
+            Playback speed of this podcast, 0.5 to 3.0 in steps of 0.1;
+            `null` means the podcast uses the global speed. The key is required
+            (an explicit `null` is how the item says "global").
+        skip_intro_seconds:
+          type: integer
+          minimum: 0
+          maximum: 180
+          multipleOf: 5
+          description: Seconds skipped when an episode starts from the beginning; 0 is off.
+        skip_outro_seconds:
+          type: integer
+          minimum: 0
+          maximum: 180
+          multipleOf: 5
+          description: Seconds before the end after which the episode counts as finished; 0 is off.
         updated_at:
           type: integer
           format: int64
