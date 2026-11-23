@@ -22,7 +22,7 @@ class SyncResponse {
     /// True when more changes remain after `cursor`; call again at once.
     required this.more,
 
-    /// The items of a response. All four keys are always present.
+    /// The items of a response. All five keys are always sent; `podcast_settings` is not in `required` so that a client reading an answer from before this kind existed treats the missing key as none.
     required this.changes,
     this.additionalProperties = const {},
   });
@@ -48,7 +48,7 @@ class SyncResponse {
   @JsonKey(required: true, disallowNullValue: true)
   final bool more;
 
-  /// The items of a response. All four keys are always present.
+  /// The items of a response. All five keys are always sent; `podcast_settings` is not in `required` so that a client reading an answer from before this kind existed treats the missing key as none.
   @JsonKey(required: true, disallowNullValue: true)
   final SyncChangesResult changes;
 

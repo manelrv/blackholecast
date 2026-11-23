@@ -70,6 +70,16 @@ var syncKinds = []struct {
 			n, _ := strconv.ParseInt(string(c.Setting.Value), 10, 64)
 			return n, true
 		}},
+	{"podcast settings",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{{FeedURL: "https://f.example/rss", SkipIntroSeconds: int(n) * 5, SyncStamp: st}}} // seconds are multiples of 5
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.PodcastSettings == nil {
+				return 0, false
+			}
+			return int64(c.PodcastSettings.SkipIntroSeconds / 5), true
+		}},
 }
 
 // changeID identifies an item across kinds, for assertions.
@@ -83,6 +93,8 @@ func changeID(c store.SyncChange) string {
 		return "queue"
 	case c.Setting != nil:
 		return "setting:" + c.Setting.Key
+	case c.PodcastSettings != nil:
+		return "podcast:" + c.PodcastSettings.FeedURL
 	}
 	return "?"
 }
@@ -128,6 +140,7 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 	sub("stores every kind, numbers them in request order and returns them", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		played := base - 5
+		speed := 12
 		r := sync(t, s, u, 0, store.SyncChanges{
 			Subscriptions: []store.SyncSubscription{
 				{FeedURL: "https://a.example/rss", Title: "A", AddedAt: 10, SyncStamp: stamp(base, "d1")},
@@ -142,11 +155,15 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 				{Key: "playback_speed", Value: []byte("1.25"), SyncStamp: stamp(base, "d1")},
 				{Key: "autoplay_queue", Value: []byte("true"), SyncStamp: stamp(base, "d1")},
 			},
+			PodcastSettings: []store.SyncPodcastSettings{
+				{FeedURL: "https://a.example/rss", SpeedTenths: &speed, SkipIntroSeconds: 30, SkipOutroSeconds: 15, SyncStamp: stamp(base, "d1")},
+				{FeedURL: "https://b.example/rss", SyncStamp: stamp(base, "d1")},
+			},
 		}, 500)
-		if len(r.Changes) != 7 || r.Cursor != 7 || r.More {
+		if len(r.Changes) != 9 || r.Cursor != 9 || r.More {
 			t.Fatalf("cursor %d more %v, %d changes", r.Cursor, r.More, len(r.Changes))
 		}
-		want := []string{"sub:https://a.example/rss", "sub:https://b.example/rss", "ep:https://a.example/rss|e1", "ep:https://a.example/rss|e2", "queue", "setting:playback_speed", "setting:autoplay_queue"}
+		want := []string{"sub:https://a.example/rss", "sub:https://b.example/rss", "ep:https://a.example/rss|e1", "ep:https://a.example/rss|e2", "queue", "setting:playback_speed", "setting:autoplay_queue", "podcast:https://a.example/rss", "podcast:https://b.example/rss"}
 		for i, c := range r.Changes {
 			if c.Seq != int64(i+1) || changeID(c) != want[i] {
 				t.Errorf("change %d = seq %d %s, want seq %d %s", i, c.Seq, changeID(c), i+1, want[i])
@@ -170,9 +187,16 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		if string(r.Changes[5].Setting.Value) != "1.25" || string(r.Changes[6].Setting.Value) != "true" {
 			t.Errorf("settings = %s %s", r.Changes[5].Setting.Value, r.Changes[6].Setting.Value)
 		}
+		pa, pb := r.Changes[7].PodcastSettings, r.Changes[8].PodcastSettings
+		if pa.SpeedTenths == nil || *pa.SpeedTenths != 12 || pa.SkipIntroSeconds != 30 || pa.SkipOutroSeconds != 15 || pa.UpdatedAt != base || pa.DeviceID != "d1" {
+			t.Errorf("podcast settings a = %+v", pa)
+		}
+		if pb.SpeedTenths != nil || pb.SkipIntroSeconds != 0 || pb.SkipOutroSeconds != 0 {
+			t.Errorf("podcast settings b = %+v, want no speed and zero skips", pb)
+		}
 		// An empty queue is a real value (everything was removed).
-		r = sync(t, s, u, 7, store.SyncChanges{Queue: &store.SyncQueue{Items: nil, SyncStamp: stamp(base+1, "d1")}}, 500)
-		if len(r.Changes) != 1 || r.Changes[0].Queue == nil || len(r.Changes[0].Queue.Items) != 0 || r.Changes[0].Seq != 8 {
+		r = sync(t, s, u, 9, store.SyncChanges{Queue: &store.SyncQueue{Items: nil, SyncStamp: stamp(base+1, "d1")}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].Queue == nil || len(r.Changes[0].Queue.Items) != 0 || r.Changes[0].Seq != 10 {
 			t.Errorf("empty queue = %+v", r.Changes)
 		}
 	})
@@ -331,6 +355,36 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		r := sync(t, s, u, 10, store.SyncChanges{}, 3)
 		if r.Cursor != 10 || r.More || len(r.Changes) != 0 {
 			t.Errorf("after the end: %+v", r)
+		}
+	})
+
+	sub("pages include podcast settings in sequence order", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		podcast := func(i int) store.SyncChanges {
+			return store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{{FeedURL: fmt.Sprintf("https://p%d.example/rss", i), SkipIntroSeconds: 5, SyncStamp: stamp(base, "d")}}}
+		}
+		sync(t, s, u, 0, syncKinds[0].put(1, stamp(base, "d")), 500) // 1
+		sync(t, s, u, 0, podcast(1), 500)                            // 2
+		sync(t, s, u, 0, syncKinds[1].put(1, stamp(base, "d")), 500) // 3
+		sync(t, s, u, 0, podcast(2), 500)                            // 4
+		sync(t, s, u, 0, podcast(1), 500)                            // equal stamp: nothing
+		sync(t, s, u, 0, podcast(3), 500)                            // 5
+		sync(t, s, u, 0, syncKinds[3].put(5, stamp(base, "d")), 500) // 6
+		var got []string
+		cursor := int64(0)
+		for page := 0; page < 10; page++ {
+			r := sync(t, s, u, cursor, store.SyncChanges{}, 2)
+			for _, c := range r.Changes {
+				got = append(got, fmt.Sprintf("%d:%s", c.Seq, changeID(c)))
+			}
+			cursor = r.Cursor
+			if !r.More {
+				break
+			}
+		}
+		want := "[1:sub:https://f.example/rss 2:podcast:https://p1.example/rss 3:ep:https://f.example/rss|g1 4:podcast:https://p2.example/rss 5:podcast:https://p3.example/rss 6:setting:skip_back_seconds]"
+		if fmt.Sprint(got) != want || cursor != 6 {
+			t.Errorf("pages = %v cursor %d, want %s cursor 6", got, cursor, want)
 		}
 	})
 

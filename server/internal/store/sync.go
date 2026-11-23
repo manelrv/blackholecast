@@ -78,12 +78,25 @@ type SyncSetting struct {
 	SyncStamp
 }
 
+// SyncPodcastSettings is the playback settings of one podcast, keyed by feed
+// URL (S10). SpeedTenths is the podcast's speed in tenths (5..30, so 12 is
+// 1.2x), nil when the podcast uses the global speed. Skip values are seconds.
+type SyncPodcastSettings struct {
+	FeedURL          string
+	SpeedTenths      *int
+	SkipIntroSeconds int
+	SkipOutroSeconds int
+	SyncStamp
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
 	EpisodeStates []SyncEpisodeState
 	Queue         *SyncQueue
 	Settings      []SyncSetting
+
+	PodcastSettings []SyncPodcastSettings
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -104,6 +117,8 @@ type SyncChange struct {
 	EpisodeState *SyncEpisodeState
 	Queue        *SyncQueue
 	Setting      *SyncSetting
+
+	PodcastSettings *SyncPodcastSettings
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the

@@ -9,7 +9,12 @@ part of 'sync_changes.dart';
 SyncChanges _$SyncChangesFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    disallowNullValues: const ['subscriptions', 'episode_states', 'settings'],
+    disallowNullValues: const [
+      'subscriptions',
+      'episode_states',
+      'settings',
+      'podcast_settings',
+    ],
   );
   return SyncChanges(
     subscriptions: (json['subscriptions'] as List<dynamic>?)
@@ -23,6 +28,9 @@ SyncChanges _$SyncChangesFromJson(Map<String, dynamic> json) {
         : SyncQueue.fromJson(json['queue'] as Map<String, dynamic>),
     settings: (json['settings'] as List<dynamic>?)
         ?.map((e) => SyncSetting.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    podcastSettings: (json['podcast_settings'] as List<dynamic>?)
+        ?.map((e) => SyncPodcastSettings.fromJson(e as Map<String, dynamic>))
         .toList(),
     additionalProperties:
         SyncChanges._extras(json, 'additionalProperties') == null
@@ -40,4 +48,7 @@ Map<String, dynamic> _$SyncChangesToJson(
   'episode_states': ?instance.episodeStates?.map((e) => e.toJson()).toList(),
   'queue': ?instance.queue?.toJson(),
   'settings': ?instance.settings?.map((e) => e.toJson()).toList(),
+  'podcast_settings': ?instance.podcastSettings
+      ?.map((e) => e.toJson())
+      .toList(),
 };

@@ -134,6 +134,53 @@ void main() {
       'headset_buttons',
       'autoplay_queue',
     ]);
+    final podcasts = response.changes.podcastSettings!;
+    expect(podcasts, hasLength(2));
+    expect(podcasts[0].feedUrl, 'https://feeds.example.com/batman-university');
+    expect(podcasts[0].speed, 1.2);
+    expect(podcasts[0].skipIntroSeconds, 30);
+    expect(podcasts[0].skipOutroSeconds, 15);
+    expect(podcasts[0].updatedAt, 1763640100000);
+    expect(podcasts[0].deviceId, '0a1b2c3d');
+    expect(podcasts[1].speed, isNull);
+    expect(podcasts[1].skipIntroSeconds, 0);
+    expect(podcasts[1].skipOutroSeconds, 180);
+  });
+
+  test('podcast settings keep an explicit null speed and an integer speed', () {
+    final item = SyncPodcastSettings.fromJson({
+      'feed_url': 'https://f.example/rss',
+      'speed': null,
+      'skip_intro_seconds': 5,
+      'skip_outro_seconds': 0,
+      'updated_at': 1,
+      'device_id': 'd',
+    });
+    expect(item.speed, isNull);
+    expect(item.toJson(), containsPair('speed', null));
+    expect(item.toJson(), containsPair('skip_intro_seconds', 5));
+    expect(
+      SyncPodcastSettings.fromJson({...item.toJson(), 'speed': 3}).speed,
+      3,
+    );
+  });
+
+  test('rejects podcast settings without a speed key or a skip', () {
+    final json = <String, Object?>{
+      'feed_url': 'https://f.example/rss',
+      'speed': 1.5,
+      'skip_intro_seconds': 5,
+      'skip_outro_seconds': 5,
+      'updated_at': 1,
+      'device_id': 'd',
+    };
+    for (final key in ['speed', 'skip_intro_seconds', 'skip_outro_seconds']) {
+      expect(
+        () => SyncPodcastSettings.fromJson({...json}..remove(key)),
+        throwsA(anything),
+        reason: key,
+      );
+    }
   });
 
   test(
@@ -148,10 +195,22 @@ void main() {
           'episode_states': <Object?>[],
           'queue': null,
           'settings': <Object?>[],
+          'podcast_settings': <Object?>[],
         },
       });
       expect(response.changes.queue, isNull);
       expect(response.changes.settings, isEmpty);
+      expect(response.changes.podcastSettings, isEmpty);
+      expect(
+        SyncChangesResult.fromJson({
+          'subscriptions': <Object?>[],
+          'episode_states': <Object?>[],
+          'queue': null,
+          'settings': <Object?>[],
+        }).podcastSettings,
+        isNull,
+        reason: 'a missing podcast_settings key means none',
+      );
 
       final unplayed = SyncEpisodeState.fromJson({
         'feed_url': 'https://f.example/rss',

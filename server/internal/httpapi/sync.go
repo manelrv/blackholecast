@@ -19,7 +19,7 @@ import (
 // any of them is a 400 invalid_request and nothing is applied.
 const (
 	maxSyncBody        = 1 << 20
-	maxSyncItems       = 1000 // subscriptions + episode states + settings + (queue ? 1 : 0)
+	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + (queue ? 1 : 0)
 	maxFeedURLBytes    = 2048
 	maxGUIDBytes       = 1024
 	maxEpisodeKeyBytes = 2500 // feed URL + GUID: the primary key must fit a btree row
@@ -40,6 +40,8 @@ type syncChanges struct {
 	EpisodeStates []syncEpisodeStateIn `json:"episode_states"`
 	Queue         *syncQueueIn         `json:"queue"`
 	Settings      []syncSettingIn      `json:"settings"`
+
+	PodcastSettings []syncPodcastSettingsIn `json:"podcast_settings"`
 }
 
 type syncSubscriptionIn struct {
@@ -79,6 +81,32 @@ type syncSettingIn struct {
 	DeviceID  *string         `json:"device_id"`
 }
 
+// syncPodcastSettingsIn keeps the numbers as raw JSON: they are checked by
+// their exact decimal value (see settingNumber). Speed must be present, as a
+// number or an explicit null (the podcast uses the global speed).
+type syncPodcastSettingsIn struct {
+	FeedURL          *string         `json:"feed_url"`
+	Speed            optionalNumber  `json:"speed"`
+	SkipIntroSeconds json.RawMessage `json:"skip_intro_seconds"`
+	SkipOutroSeconds json.RawMessage `json:"skip_outro_seconds"`
+	UpdatedAt        *int64          `json:"updated_at"`
+	DeviceID         *string         `json:"device_id"`
+}
+
+// optionalNumber is a JSON value that may be an explicit null: Present tells
+// the key was there, Raw is its text ("null" for null).
+type optionalNumber struct {
+	Present bool
+	Raw     json.RawMessage
+}
+
+func (*optionalNumber) keepsNull() {}
+
+func (o *optionalNumber) UnmarshalJSON(b []byte) error {
+	o.Present, o.Raw = true, append(json.RawMessage(nil), b...)
+	return nil
+}
+
 // ---- response ----
 
 type syncResponse struct {
@@ -93,6 +121,8 @@ type syncChangesJSON struct {
 	EpisodeStates []syncEpisodeStateOut `json:"episode_states"`
 	Queue         *syncQueueOut         `json:"queue"`
 	Settings      []syncSettingOut      `json:"settings"`
+
+	PodcastSettings []syncPodcastSettingsOut `json:"podcast_settings"`
 }
 
 type syncSubscriptionOut struct {
@@ -130,6 +160,15 @@ type syncSettingOut struct {
 	Value     json.RawMessage `json:"value"`
 	UpdatedAt int64           `json:"updated_at"`
 	DeviceID  string          `json:"device_id"`
+}
+
+type syncPodcastSettingsOut struct {
+	FeedURL          string   `json:"feed_url"`
+	Speed            *float64 `json:"speed"`
+	SkipIntroSeconds int      `json:"skip_intro_seconds"`
+	SkipOutroSeconds int      `json:"skip_outro_seconds"`
+	UpdatedAt        int64    `json:"updated_at"`
+	DeviceID         string   `json:"device_id"`
 }
 
 // ---- handler ----
@@ -195,6 +234,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
+			PodcastSettings: []syncPodcastSettingsOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -216,6 +256,14 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 		case c.Setting != nil:
 			x := c.Setting
 			out.Changes.Settings = append(out.Changes.Settings, syncSettingOut{Name: x.Key, Value: x.Value, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.PodcastSettings != nil:
+			x := c.PodcastSettings
+			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
+			if x.SpeedTenths != nil {
+				v := float64(*x.SpeedTenths) / 10
+				o.Speed = &v
+			}
+			out.Changes.PodcastSettings = append(out.Changes.PodcastSettings, o)
 		}
 	}
 	return out
@@ -229,7 +277,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings)
 	if c.Queue != nil {
 		total++
 	}
@@ -325,7 +373,66 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		out.Settings = append(out.Settings, store.SyncSetting{
 			Key: *s.Name, Value: value, SyncStamp: store.SyncStamp{UpdatedAt: *s.UpdatedAt, DeviceID: *s.DeviceID}})
 	}
+	for i, p := range c.PodcastSettings {
+		at := fmt.Sprintf("changes.podcast_settings[%d]", i)
+		if p.FeedURL == nil || !p.Speed.Present || p.SkipIntroSeconds == nil || p.SkipOutroSeconds == nil || p.UpdatedAt == nil || p.DeviceID == nil {
+			return out, at + " needs feed_url, speed, skip_intro_seconds, skip_outro_seconds, updated_at and device_id"
+		}
+		if !validFeedURL(*p.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		tenths, ok := podcastSpeedTenths(p.Speed.Raw)
+		if !ok {
+			return out, at + ".speed must be null or a number from 0.5 to 3.0 in steps of 0.1"
+		}
+		intro, ok := skipSeconds(p.SkipIntroSeconds)
+		if !ok {
+			return out, at + ".skip_intro_seconds must be a multiple of 5 from 0 to 180"
+		}
+		outro, ok := skipSeconds(p.SkipOutroSeconds)
+		if !ok {
+			return out, at + ".skip_outro_seconds must be a multiple of 5 from 0 to 180"
+		}
+		if *p.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*p.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.PodcastSettings = append(out.PodcastSettings, store.SyncPodcastSettings{
+			FeedURL: *p.FeedURL, SpeedTenths: tenths, SkipIntroSeconds: intro, SkipOutroSeconds: outro,
+			SyncStamp: store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
+	}
 	return out, ""
+}
+
+// podcastSpeedTenths checks a podcast speed: null (nil result, ok) or an
+// exact decimal from 0.5 to 3.0 in steps of 0.1; the result is in tenths.
+func podcastSpeedTenths(raw json.RawMessage) (*int, bool) {
+	if strings.TrimSpace(string(raw)) == "null" {
+		return nil, true
+	}
+	r, ok := settingNumber(raw)
+	if !ok {
+		return nil, false
+	}
+	t := new(big.Rat).Mul(r, big.NewRat(10, 1))
+	if !t.IsInt() || t.Num().Cmp(big.NewInt(5)) < 0 || t.Num().Cmp(big.NewInt(30)) > 0 {
+		return nil, false
+	}
+	v := int(t.Num().Int64())
+	return &v, true
+}
+
+// skipSeconds checks an intro or outro length: an exact integer multiple of 5
+// from 0 to 180.
+func skipSeconds(raw json.RawMessage) (int, bool) {
+	r, ok := settingNumber(raw)
+	if !ok || !r.IsInt() || r.Num().Sign() < 0 || r.Num().Cmp(big.NewInt(180)) > 0 {
+		return 0, false
+	}
+	v := int(r.Num().Int64())
+	return v, v%5 == 0
 }
 
 func validFeedURL(s string) bool {

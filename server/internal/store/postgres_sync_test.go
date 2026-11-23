@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"math/rand"
 	"strings"
@@ -13,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -41,6 +42,8 @@ func fullSync(p *Postgres, user string) SyncParams {
 		EpisodeStates: []SyncEpisodeState{{FeedURL: "https://f.example/rss", GUID: "g", SyncStamp: st}},
 		Queue:         &SyncQueue{Items: []SyncQueueEntry{{FeedURL: "https://f.example/rss", GUID: "g"}}, SyncStamp: st},
 		Settings:      []SyncSetting{{Key: "playback_speed", Value: []byte("1.5"), SyncStamp: st}},
+
+		PodcastSettings: []SyncPodcastSettings{{FeedURL: "https://f.example/rss", SkipIntroSeconds: 5, SkipOutroSeconds: 10, SyncStamp: st}},
 	}}
 }
 
@@ -149,5 +152,69 @@ func TestMigration0004KeepsExistingAccounts(t *testing.T) {
 	}
 	if _, err := p.Sync(ctx, fullSync(p, id)); err != nil {
 		t.Fatalf("Sync for an account that predates 0004: %v", err)
+	}
+}
+
+// sync_podcast_settings has the shape migration 0005 documents: key
+// (user_id, feed_url), a nullable speed, bytewise device ids, an index for the
+// sequence reads.
+func TestPodcastSettingsTableShape(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	var pk, idx string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_podcast_settings'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, feed_url)" {
+		t.Errorf("primary key = %q, %v", pk, err)
+	}
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_indexdef(indexrelid) FROM pg_index
+		WHERE indrelid = 'sync_podcast_settings'::regclass AND NOT indisprimary`).Scan(&idx); err != nil || !strings.HasSuffix(idx, "(user_id, seq)") {
+		t.Errorf("index = %q, %v", idx, err)
+	}
+	var fk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_podcast_settings'::regclass AND contype = 'f'`).Scan(&fk); err != nil || !strings.Contains(fk, "ON DELETE CASCADE") {
+		t.Errorf("foreign key = %q, %v", fk, err)
+	}
+	rows, err := p.pool.Query(ctx, `SELECT column_name, is_nullable, coalesce(collation_name, '') FROM information_schema.columns
+		WHERE table_name = 'sync_podcast_settings' AND table_schema = current_schema() ORDER BY ordinal_position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var name, null, coll string
+		if err := rows.Scan(&name, &null, &coll); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name+"/"+null+"/"+coll)
+	}
+	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/]"
+	if fmt.Sprint(got) != want {
+		t.Errorf("columns = %v, want %s", got, want)
+	}
+}
+
+// Speeds are stored exactly (tenths), never as a binary float.
+func TestPodcastSettingsSpeedIsExact(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	var in []SyncPodcastSettings
+	for i := 5; i <= 30; i++ {
+		tenths := i
+		in = append(in, SyncPodcastSettings{FeedURL: fmt.Sprintf("https://f%d.example/rss", i), SpeedTenths: &tenths, SyncStamp: SyncStamp{UpdatedAt: 1, DeviceID: "d"}})
+	}
+	in = append(in, SyncPodcastSettings{FeedURL: "https://none.example/rss", SyncStamp: SyncStamp{UpdatedAt: 1, DeviceID: "d"}})
+	r, err := p.Sync(context.Background(), SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: 100, Changes: SyncChanges{PodcastSettings: in}})
+	if err != nil || len(r.Changes) != len(in) {
+		t.Fatalf("Sync = %d changes, %v", len(r.Changes), err)
+	}
+	for i, c := range r.Changes[:26] {
+		if c.PodcastSettings == nil || c.PodcastSettings.SpeedTenths == nil || *c.PodcastSettings.SpeedTenths != i+5 {
+			t.Fatalf("change %d = %+v", i, c.PodcastSettings)
+		}
+	}
+	if last := r.Changes[26].PodcastSettings; last == nil || last.SpeedTenths != nil {
+		t.Errorf("no speed came back as %+v", last)
 	}
 }

@@ -1,0 +1,61 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'sync_podcast_settings.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+SyncPodcastSettings _$SyncPodcastSettingsFromJson(Map<String, dynamic> json) {
+  $checkKeys(
+    json,
+    requiredKeys: const [
+      'feed_url',
+      'speed',
+      'skip_intro_seconds',
+      'skip_outro_seconds',
+      'updated_at',
+      'device_id',
+    ],
+    disallowNullValues: const [
+      'feed_url',
+      'skip_intro_seconds',
+      'skip_outro_seconds',
+      'updated_at',
+      'device_id',
+    ],
+  );
+  return SyncPodcastSettings(
+    feedUrl: json['feed_url'] as String,
+    speed: json['speed'] as num?,
+    skipIntroSeconds: SyncPodcastSettings._read_skipIntroSeconds(
+      json['skip_intro_seconds'],
+    ),
+    skipOutroSeconds: SyncPodcastSettings._read_skipOutroSeconds(
+      json['skip_outro_seconds'],
+    ),
+    updatedAt: SyncPodcastSettings._read_updatedAt(json['updated_at']),
+    deviceId: json['device_id'] as String,
+    additionalProperties:
+        SyncPodcastSettings._extras(json, 'additionalProperties') == null
+        ? const {}
+        : SyncPodcastSettings._readExtras(
+            SyncPodcastSettings._extras(json, 'additionalProperties'),
+          ),
+  );
+}
+
+Map<String, dynamic> _$SyncPodcastSettingsToJson(
+  SyncPodcastSettings instance,
+) => <String, dynamic>{
+  'feed_url': instance.feedUrl,
+  'speed': instance.speed,
+  'skip_intro_seconds': ?SyncPodcastSettings._write_skipIntroSeconds(
+    instance.skipIntroSeconds,
+  ),
+  'skip_outro_seconds': ?SyncPodcastSettings._write_skipOutroSeconds(
+    instance.skipOutroSeconds,
+  ),
+  'updated_at': ?SyncPodcastSettings._write_updatedAt(instance.updatedAt),
+  'device_id': instance.deviceId,
+};
