@@ -121,6 +121,9 @@ class LibraryScreen extends ConsumerWidget {
                           Text(l10n.episodeCount(podcast.episodes.length)),
                         ],
                       ),
+                      trailing: _LoginUnreadableMarker(
+                        feedUrl: podcast.feedUrl,
+                      ),
                       onTap: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(
                           builder: (_) => PodcastScreen(podcast: podcast),
@@ -130,6 +133,32 @@ class LibraryScreen extends ConsumerWidget {
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// A small warning on a library row whose feed was skipped because its saved
+/// login cannot be read (the podcast screen explains and offers to sign in).
+class _LoginUnreadableMarker extends ConsumerWidget {
+  const _LoginUnreadableMarker({required this.feedUrl});
+
+  final Uri feedUrl;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final problem = ref.watch(refreshProblemProvider(feedUrl)).value;
+    if (problem != RefreshProblem.loginUnreadable) {
+      return const SizedBox.shrink();
+    }
+    final l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.libraryLoginUnreadable,
+      child: Icon(
+        Icons.lock_outline,
+        size: 20,
+        semanticLabel: l10n.libraryLoginUnreadable,
+        color: Theme.of(context).colorScheme.error,
+      ),
     );
   }
 }

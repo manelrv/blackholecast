@@ -925,6 +925,14 @@
   "@refreshUnauthorizedNotice": {
     "description": "Notice on the podcast screen: the server refused the stored login of a private feed."
   },
+  "refreshLoginUnreadableNotice": "Can't read the saved login for this feed. Sign in again.",
+  "@refreshLoginUnreadableNotice": {
+    "description": "Notice on the podcast screen: the saved login of a private feed could not be read from the device keychain, so the feed was not refreshed."
+  },
+  "libraryLoginUnreadable": "Can't read the saved login. Sign in again to refresh this feed.",
+  "@libraryLoginUnreadable": {
+    "description": "Tooltip and accessibility label of the small marker in the library list on a feed that was not refreshed because its saved login cannot be read."
+  },
   "refreshSignIn": "Sign in",
   "@refreshSignIn": {
     "description": "Button that opens the sign-in dialog of a private feed, and the dialog's confirm button."

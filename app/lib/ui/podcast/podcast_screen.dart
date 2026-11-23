@@ -171,7 +171,7 @@ class PodcastScreen extends ConsumerWidget {
 }
 
 /// Why the last refresh failed. For a private feed that refuses the stored
-/// login it offers to sign in again.
+/// login, or whose saved login cannot be read, it offers to sign in again.
 class _RefreshProblemNotice extends ConsumerWidget {
   const _RefreshProblemNotice({required this.problem, required this.feedUrl});
 
@@ -181,19 +181,20 @@ class _RefreshProblemNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final unauthorized = problem == RefreshProblem.unauthorized;
+    final signInOffered =
+        problem == RefreshProblem.unauthorized ||
+        problem == RefreshProblem.loginUnreadable;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            unauthorized
-                ? l10n.refreshUnauthorizedNotice
-                : l10n.refreshFailedNotice,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-          if (unauthorized)
+          Text(switch (problem) {
+            RefreshProblem.unauthorized => l10n.refreshUnauthorizedNotice,
+            RefreshProblem.loginUnreadable => l10n.refreshLoginUnreadableNotice,
+            RefreshProblem.failed => l10n.refreshFailedNotice,
+          }, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (signInOffered)
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(

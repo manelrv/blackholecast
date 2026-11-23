@@ -96,6 +96,19 @@ void main() {
     },
   );
 
+  test('an all-failed run that reached the network counts', () async {
+    repository.refreshAllResult = const RefreshSummary(
+      newEpisodes: [],
+      failed: 1,
+      attempted: 1,
+      reachedNetwork: true,
+    );
+    await controller.refreshAll(onlyIfStale: true);
+    now = now.add(const Duration(minutes: 1));
+    await controller.refreshAll(onlyIfStale: true);
+    expect(repository.refreshAllCalls, 1);
+  });
+
   test('a partly failed refresh counts', () async {
     repository.refreshAllResult = const RefreshSummary(
       newEpisodes: [],

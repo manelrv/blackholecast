@@ -151,6 +151,24 @@ void main() {
       expect(find.text(l10n.refreshSignIn), findsNothing);
     });
 
+    testWidgets('loginUnreadable shows its notice with the Sign in action', (
+      tester,
+    ) async {
+      final repo = FakePodcastRepository([alpha]);
+      repo.setProblem(alpha.feedUrl, RefreshProblem.loginUnreadable);
+      await pumpApp(tester, repo);
+      await openPodcast(tester, 'Alpha');
+
+      expect(
+        find.text("Can't read the saved login for this feed. Sign in again."),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.refreshUnauthorizedNotice), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, l10n.refreshSignIn));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
     testWidgets('unauthorized shows the notice; sign-in success closes', (
       tester,
     ) async {

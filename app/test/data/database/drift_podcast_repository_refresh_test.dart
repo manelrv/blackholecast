@@ -1014,10 +1014,9 @@ void main() {
   group('R4-004 unreadable keychain', () {
     const login = FeedCredentials(username: 'u', password: 'p');
 
-    test('refreshAll skips silently: no request, no record', () async {
+    test('refreshAll sends no request and records loginUnreadable', () async {
       handler = (_) => xml('Alpha', ['g1']);
       await repository.subscribe(feed, credentials: login);
-      final before = await podcastRow();
       credentials.failReads = true;
       requests.clear();
 
@@ -1026,10 +1025,39 @@ void main() {
       expect(summary.failed, 0);
       expect(summary.attempted, 0);
       expect(requests, isEmpty);
-      final after = await podcastRow();
-      expect(after.refreshError, isNull);
-      expect(after.revision, before.revision);
+      expect((await podcastRow()).refreshError, 'loginUnreadable');
+      expect(
+        await repository.watchRefreshProblem(feed).first,
+        RefreshProblem.loginUnreadable,
+      );
+    });
+
+    test('the loginUnreadable problem clears when the keychain reads '
+        'again and the refresh succeeds', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed, credentials: login);
+      credentials.failReads = true;
+      await repository.refreshAll();
+      credentials.failReads = false;
+
+      await repository.refreshAll();
+
       expect(await repository.watchRefreshProblem(feed).first, isNull);
+    });
+
+    test('refreshAll keeps an unauthorized problem as it was', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed, credentials: login);
+      credentials.failReads = true;
+      await repository.refresh(feed).onError((_, _) => const []);
+      expect((await podcastRow()).refreshError, 'unauthorized');
+
+      await repository.refreshAll();
+
+      expect(
+        await repository.watchRefreshProblem(feed).first,
+        RefreshProblem.unauthorized,
+      );
     });
 
     test('refreshAll counts it as neither refreshed nor failed', () async {
@@ -1614,6 +1642,101 @@ void main() {
 
       expect(summary.failed, 0);
       expect(peak, 4);
+    });
+  });
+
+  group('B2 refreshAll reports whether it reached the network', () {
+    test('a feed that answers with an error status reached it', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      handler = (_) => http.Response('', 500);
+
+      final summary = await repository.refreshAll();
+
+      expect(summary.allFailed, isTrue);
+      expect(summary.reachedNetwork, isTrue);
+    });
+
+    test('an offline run did not', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      handler = (_) => throw http.ClientException('offline');
+
+      final summary = await repository.refreshAll();
+
+      expect(summary.allFailed, isTrue);
+      expect(summary.reachedNetwork, isFalse);
+    });
+
+    test('a successful feed reached it', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+
+      expect((await repository.refreshAll()).reachedNetwork, isTrue);
+    });
+
+    test('nothing attempted reached nothing', () async {
+      expect((await repository.refreshAll()).reachedNetwork, isFalse);
+    });
+  });
+
+  group('B3 explicit sign-in and an unreadable keychain entry', () {
+    const login = FeedCredentials(username: 'u', password: 'p');
+
+    test('a failed write deletes the entry and retries once', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      credentials.writesFailUntilDelete = true;
+      credentials.writes.clear();
+
+      await repository.refresh(feed, credentials: login);
+
+      expect(credentials.peek(feed)!.username, 'u');
+      expect(credentials.writes, hasLength(2));
+      expect(credentials.deletes.last, feed);
+      expect((await podcastRow()).usesCredentials, isTrue);
+    });
+
+    test('a retry that fails too still fails the sign-in', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      credentials.failWrites = true;
+      credentials.writes.clear();
+
+      await expectLater(
+        repository.refresh(feed, credentials: login),
+        throwsA(isA<FeedFetchException>()),
+      );
+
+      expect(credentials.writes, hasLength(2));
+      expect(credentials.peek(feed), isNull);
+    });
+
+    test('a delete that fails too fails the sign-in without a retry', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      credentials.failWrites = true;
+      credentials.failDeletes = true;
+      credentials.writes.clear();
+
+      await expectLater(
+        repository.refresh(feed, credentials: login),
+        throwsA(isA<FeedFetchException>()),
+      );
+
+      expect(credentials.writes, hasLength(1));
+    });
+
+    test('a write that works is not retried and deletes nothing', () async {
+      handler = (_) => xml('Alpha', ['g1']);
+      await repository.subscribe(feed);
+      credentials.writes.clear();
+      credentials.deletes.clear();
+
+      await repository.refresh(feed, credentials: login);
+
+      expect(credentials.writes, hasLength(1));
+      expect(credentials.deletes, isEmpty);
     });
   });
 }

@@ -30,9 +30,9 @@ class FeedRefreshController {
 
   /// Refreshes every subscription. While a refresh runs, returns that same
   /// future instead of starting another. With [onlyIfStale], does nothing
-  /// (and returns an empty summary) when a refresh that was not an all-failed
-  /// run started in this process less than [staleAfter] ago; the user's own pull-to-refresh is never
-  /// skipped.
+  /// (and returns an empty summary) when a refresh that reached the network (not
+  /// an all-failed run with no server answering) started in this process less
+  /// than [staleAfter] ago; the user's own pull-to-refresh is never skipped.
   Future<RefreshSummary> refreshAll({bool onlyIfStale = false}) {
     final running = _running;
     if (running != null) return running;
@@ -43,11 +43,15 @@ class FeedRefreshController {
     final started = _clock();
     final future = _repository.refreshAll();
     _running = future;
-    // The staleness stamp counts only a refresh that reached some feed: when
-    // every attempted feed failed (offline), the next resume tries again.
+    // The staleness stamp counts a refresh that reached the network: when
+    // every attempted feed failed without any server answering (offline), the
+    // next resume tries again; a dead feed that does answer with an error
+    // does not make every resume refresh everything.
     unawaited(
       future.then<void>((summary) {
-        if (!summary.allFailed) _lastStarted = started;
+        if (!summary.allFailed || summary.reachedNetwork) {
+          _lastStarted = started;
+        }
       }, onError: (Object _) {}),
     );
     unawaited(
