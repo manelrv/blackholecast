@@ -1,0 +1,100 @@
+/// Puts episodes into the listening history as they are listened to (S2, S3).
+library;
+
+import 'dart:async';
+
+import 'episode_player.dart';
+import 'listening_history.dart';
+import 'podcast_repository.dart' show normalizeFeedUrl;
+
+/// Watches an [EpisodePlayer] and records the loaded episode in the
+/// [HistoryRepository] once it has played [threshold] (30 s by default) of
+/// actual playback in one load.
+///
+/// Only playback counts: the media time that passes while the player is
+/// playing and neither loading nor rebuffering, in steps between two states of
+/// the same load. A seek (`PlaybackState.seekCount`) never counts, nor does the
+/// jump it makes; a load that starts from a saved position counts from there
+/// (the start position is reported while loading, so it is free). Media time,
+/// not wall time: at 2x, 30 s of wall clock is 60 s of the episode.
+///
+/// A load is recorded once. Loading the same episode again (a new
+/// `PlaybackState.loadId`) starts counting from zero and moves the entry to
+/// now when it gets there. The snapshot comes from the podcast and episode of
+/// the load. A store that fails is ignored: playback and the next listen are
+/// unaffected. Episodes shorter than the threshold are never recorded.
+///
+/// It never reads or writes the listening position, played state or
+/// downloads.
+class ListeningHistoryRecorder {
+  ListeningHistoryRecorder(
+    this._player,
+    this._history, {
+    this.threshold = historyListenThreshold,
+  }) {
+    _previous = _player.state;
+    _sub = _player.states.listen(_onState);
+  }
+
+  final EpisodePlayer _player;
+  final HistoryRepository _history;
+  final Duration threshold;
+  late final StreamSubscription<PlaybackState> _sub;
+  late PlaybackState _previous;
+  var _disposed = false;
+
+  var _listened = Duration.zero;
+  var _recorded = false;
+
+  /// Keeps writes in order; failures are dropped.
+  Future<void> _writes = Future.value();
+
+  static bool _sameLoad(PlaybackState a, PlaybackState b) =>
+      a.episode != null &&
+      b.episode != null &&
+      a.loadId == b.loadId &&
+      a.episode!.guid == b.episode!.guid &&
+      a.podcast?.feedUrl != null &&
+      b.podcast?.feedUrl != null &&
+      normalizeFeedUrl(a.podcast!.feedUrl) ==
+          normalizeFeedUrl(b.podcast!.feedUrl);
+
+  void _onState(PlaybackState s) {
+    if (_disposed) return;
+    final previous = _previous;
+    _previous = s;
+    if (!_sameLoad(previous, s)) {
+      _listened = Duration.zero;
+      _recorded = false;
+      return;
+    }
+    if (_recorded) return;
+    final playedThrough =
+        previous.playing &&
+        !previous.loading &&
+        s.playing &&
+        !s.loading &&
+        s.error == null &&
+        s.seekCount == previous.seekCount;
+    if (!playedThrough) return;
+    final advance = s.position - previous.position;
+    if (advance <= Duration.zero) return;
+    _listened += advance;
+    if (_listened < threshold) return;
+    _recorded = true;
+    final podcast = s.podcast!;
+    final episode = s.episode!;
+    final duration = s.duration;
+    _writes = _writes
+        .then((_) => _history.record(podcast, episode, duration: duration))
+        .catchError((Object _) {});
+  }
+
+  /// Completes when the writes queued so far are done.
+  Future<void> flush() => _writes;
+
+  Future<void> dispose() async {
+    _disposed = true;
+    await _sub.cancel();
+  }
+}

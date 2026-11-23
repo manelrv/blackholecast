@@ -14,6 +14,9 @@ abstract final class SyncKind {
 
   /// Key: the normalized feed URL.
   static const podcastSettings = 'podcast_settings';
+
+  /// Key: [episodeStateKey] (feed URL and GUID of the episode).
+  static const history = 'history';
 }
 
 /// `sync_outbox.item_key` of an episode state: feed URL, a line feed, GUID.
@@ -53,6 +56,13 @@ abstract final class SyncKeys {
 
   /// Local wall-clock time of the last successful sync, ms since the epoch.
   static const lastSyncedAt = 'sync_last_synced_at';
+
+  /// Present once this build completed a run that started from a null cursor
+  /// (L10): an older build advanced the account cursor past history items it
+  /// could not store, so the first run of a build with history pulls
+  /// everything again. Merging is idempotent. Never reset: it describes this
+  /// installation's build, not an account.
+  static const historyPulled = 'sync_history_full_pull_done';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

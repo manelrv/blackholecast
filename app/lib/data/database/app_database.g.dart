@@ -6058,6 +6058,740 @@ class PodcastPlaybackSettingsCompanion
   }
 }
 
+class $ListeningHistoryTable extends ListeningHistory
+    with TableInfo<$ListeningHistoryTable, ListeningHistoryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ListeningHistoryTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _guidMeta = const VerificationMeta('guid');
+  @override
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _listenedAtMeta = const VerificationMeta(
+    'listenedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> listenedAt = GeneratedColumn<DateTime>(
+    'listened_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _episodeTitleMeta = const VerificationMeta(
+    'episodeTitle',
+  );
+  @override
+  late final GeneratedColumn<String> episodeTitle = GeneratedColumn<String>(
+    'episode_title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _podcastTitleMeta = const VerificationMeta(
+    'podcastTitle',
+  );
+  @override
+  late final GeneratedColumn<String> podcastTitle = GeneratedColumn<String>(
+    'podcast_title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _imageUrlMeta = const VerificationMeta(
+    'imageUrl',
+  );
+  @override
+  late final GeneratedColumn<String> imageUrl = GeneratedColumn<String>(
+    'image_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _enclosureUrlMeta = const VerificationMeta(
+    'enclosureUrl',
+  );
+  @override
+  late final GeneratedColumn<String> enclosureUrl = GeneratedColumn<String>(
+    'enclosure_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _publishedAtMeta = const VerificationMeta(
+    'publishedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> publishedAt = GeneratedColumn<DateTime>(
+    'published_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _removedMeta = const VerificationMeta(
+    'removed',
+  );
+  @override
+  late final GeneratedColumn<bool> removed = GeneratedColumn<bool>(
+    'removed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("removed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    guid,
+    listenedAt,
+    episodeTitle,
+    podcastTitle,
+    imageUrl,
+    enclosureUrl,
+    durationMs,
+    publishedAt,
+    removed,
+    updatedAt,
+    deviceId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'listening_history';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ListeningHistoryRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('guid')) {
+      context.handle(
+        _guidMeta,
+        guid.isAcceptableOrUnknown(data['guid']!, _guidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_guidMeta);
+    }
+    if (data.containsKey('listened_at')) {
+      context.handle(
+        _listenedAtMeta,
+        listenedAt.isAcceptableOrUnknown(data['listened_at']!, _listenedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_listenedAtMeta);
+    }
+    if (data.containsKey('episode_title')) {
+      context.handle(
+        _episodeTitleMeta,
+        episodeTitle.isAcceptableOrUnknown(
+          data['episode_title']!,
+          _episodeTitleMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_episodeTitleMeta);
+    }
+    if (data.containsKey('podcast_title')) {
+      context.handle(
+        _podcastTitleMeta,
+        podcastTitle.isAcceptableOrUnknown(
+          data['podcast_title']!,
+          _podcastTitleMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_podcastTitleMeta);
+    }
+    if (data.containsKey('image_url')) {
+      context.handle(
+        _imageUrlMeta,
+        imageUrl.isAcceptableOrUnknown(data['image_url']!, _imageUrlMeta),
+      );
+    }
+    if (data.containsKey('enclosure_url')) {
+      context.handle(
+        _enclosureUrlMeta,
+        enclosureUrl.isAcceptableOrUnknown(
+          data['enclosure_url']!,
+          _enclosureUrlMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_enclosureUrlMeta);
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('published_at')) {
+      context.handle(
+        _publishedAtMeta,
+        publishedAt.isAcceptableOrUnknown(
+          data['published_at']!,
+          _publishedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('removed')) {
+      context.handle(
+        _removedMeta,
+        removed.isAcceptableOrUnknown(data['removed']!, _removedMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, guid};
+  @override
+  ListeningHistoryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ListeningHistoryRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      listenedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}listened_at'],
+      )!,
+      episodeTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}episode_title'],
+      )!,
+      podcastTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}podcast_title'],
+      )!,
+      imageUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_url'],
+      )!,
+      enclosureUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}enclosure_url'],
+      )!,
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      )!,
+      publishedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}published_at'],
+      ),
+      removed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}removed'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+    );
+  }
+
+  @override
+  $ListeningHistoryTable createAlias(String alias) {
+    return $ListeningHistoryTable(attachedDatabase, alias);
+  }
+}
+
+class ListeningHistoryRow extends DataClass
+    implements Insertable<ListeningHistoryRow> {
+  final String feedUrl;
+  final String guid;
+  final DateTime listenedAt;
+  final String episodeTitle;
+  final String podcastTitle;
+
+  /// The episode image, else the podcast cover; empty when there is none.
+  final String imageUrl;
+  final String enclosureUrl;
+
+  /// Episode length in milliseconds; 0 when unknown.
+  final int durationMs;
+  final DateTime? publishedAt;
+  final bool removed;
+  final DateTime updatedAt;
+  final String deviceId;
+  const ListeningHistoryRow({
+    required this.feedUrl,
+    required this.guid,
+    required this.listenedAt,
+    required this.episodeTitle,
+    required this.podcastTitle,
+    required this.imageUrl,
+    required this.enclosureUrl,
+    required this.durationMs,
+    this.publishedAt,
+    required this.removed,
+    required this.updatedAt,
+    required this.deviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['listened_at'] = Variable<DateTime>(listenedAt);
+    map['episode_title'] = Variable<String>(episodeTitle);
+    map['podcast_title'] = Variable<String>(podcastTitle);
+    map['image_url'] = Variable<String>(imageUrl);
+    map['enclosure_url'] = Variable<String>(enclosureUrl);
+    map['duration_ms'] = Variable<int>(durationMs);
+    if (!nullToAbsent || publishedAt != null) {
+      map['published_at'] = Variable<DateTime>(publishedAt);
+    }
+    map['removed'] = Variable<bool>(removed);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['device_id'] = Variable<String>(deviceId);
+    return map;
+  }
+
+  ListeningHistoryCompanion toCompanion(bool nullToAbsent) {
+    return ListeningHistoryCompanion(
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      listenedAt: Value(listenedAt),
+      episodeTitle: Value(episodeTitle),
+      podcastTitle: Value(podcastTitle),
+      imageUrl: Value(imageUrl),
+      enclosureUrl: Value(enclosureUrl),
+      durationMs: Value(durationMs),
+      publishedAt: publishedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(publishedAt),
+      removed: Value(removed),
+      updatedAt: Value(updatedAt),
+      deviceId: Value(deviceId),
+    );
+  }
+
+  factory ListeningHistoryRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ListeningHistoryRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      guid: serializer.fromJson<String>(json['guid']),
+      listenedAt: serializer.fromJson<DateTime>(json['listenedAt']),
+      episodeTitle: serializer.fromJson<String>(json['episodeTitle']),
+      podcastTitle: serializer.fromJson<String>(json['podcastTitle']),
+      imageUrl: serializer.fromJson<String>(json['imageUrl']),
+      enclosureUrl: serializer.fromJson<String>(json['enclosureUrl']),
+      durationMs: serializer.fromJson<int>(json['durationMs']),
+      publishedAt: serializer.fromJson<DateTime?>(json['publishedAt']),
+      removed: serializer.fromJson<bool>(json['removed']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'listenedAt': serializer.toJson<DateTime>(listenedAt),
+      'episodeTitle': serializer.toJson<String>(episodeTitle),
+      'podcastTitle': serializer.toJson<String>(podcastTitle),
+      'imageUrl': serializer.toJson<String>(imageUrl),
+      'enclosureUrl': serializer.toJson<String>(enclosureUrl),
+      'durationMs': serializer.toJson<int>(durationMs),
+      'publishedAt': serializer.toJson<DateTime?>(publishedAt),
+      'removed': serializer.toJson<bool>(removed),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deviceId': serializer.toJson<String>(deviceId),
+    };
+  }
+
+  ListeningHistoryRow copyWith({
+    String? feedUrl,
+    String? guid,
+    DateTime? listenedAt,
+    String? episodeTitle,
+    String? podcastTitle,
+    String? imageUrl,
+    String? enclosureUrl,
+    int? durationMs,
+    Value<DateTime?> publishedAt = const Value.absent(),
+    bool? removed,
+    DateTime? updatedAt,
+    String? deviceId,
+  }) => ListeningHistoryRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    listenedAt: listenedAt ?? this.listenedAt,
+    episodeTitle: episodeTitle ?? this.episodeTitle,
+    podcastTitle: podcastTitle ?? this.podcastTitle,
+    imageUrl: imageUrl ?? this.imageUrl,
+    enclosureUrl: enclosureUrl ?? this.enclosureUrl,
+    durationMs: durationMs ?? this.durationMs,
+    publishedAt: publishedAt.present ? publishedAt.value : this.publishedAt,
+    removed: removed ?? this.removed,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId ?? this.deviceId,
+  );
+  ListeningHistoryRow copyWithCompanion(ListeningHistoryCompanion data) {
+    return ListeningHistoryRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      listenedAt: data.listenedAt.present
+          ? data.listenedAt.value
+          : this.listenedAt,
+      episodeTitle: data.episodeTitle.present
+          ? data.episodeTitle.value
+          : this.episodeTitle,
+      podcastTitle: data.podcastTitle.present
+          ? data.podcastTitle.value
+          : this.podcastTitle,
+      imageUrl: data.imageUrl.present ? data.imageUrl.value : this.imageUrl,
+      enclosureUrl: data.enclosureUrl.present
+          ? data.enclosureUrl.value
+          : this.enclosureUrl,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      publishedAt: data.publishedAt.present
+          ? data.publishedAt.value
+          : this.publishedAt,
+      removed: data.removed.present ? data.removed.value : this.removed,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ListeningHistoryRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('listenedAt: $listenedAt, ')
+          ..write('episodeTitle: $episodeTitle, ')
+          ..write('podcastTitle: $podcastTitle, ')
+          ..write('imageUrl: $imageUrl, ')
+          ..write('enclosureUrl: $enclosureUrl, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('publishedAt: $publishedAt, ')
+          ..write('removed: $removed, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    feedUrl,
+    guid,
+    listenedAt,
+    episodeTitle,
+    podcastTitle,
+    imageUrl,
+    enclosureUrl,
+    durationMs,
+    publishedAt,
+    removed,
+    updatedAt,
+    deviceId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ListeningHistoryRow &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.listenedAt == this.listenedAt &&
+          other.episodeTitle == this.episodeTitle &&
+          other.podcastTitle == this.podcastTitle &&
+          other.imageUrl == this.imageUrl &&
+          other.enclosureUrl == this.enclosureUrl &&
+          other.durationMs == this.durationMs &&
+          other.publishedAt == this.publishedAt &&
+          other.removed == this.removed &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
+}
+
+class ListeningHistoryCompanion extends UpdateCompanion<ListeningHistoryRow> {
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<DateTime> listenedAt;
+  final Value<String> episodeTitle;
+  final Value<String> podcastTitle;
+  final Value<String> imageUrl;
+  final Value<String> enclosureUrl;
+  final Value<int> durationMs;
+  final Value<DateTime?> publishedAt;
+  final Value<bool> removed;
+  final Value<DateTime> updatedAt;
+  final Value<String> deviceId;
+  final Value<int> rowid;
+  const ListeningHistoryCompanion({
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.listenedAt = const Value.absent(),
+    this.episodeTitle = const Value.absent(),
+    this.podcastTitle = const Value.absent(),
+    this.imageUrl = const Value.absent(),
+    this.enclosureUrl = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.publishedAt = const Value.absent(),
+    this.removed = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ListeningHistoryCompanion.insert({
+    required String feedUrl,
+    required String guid,
+    required DateTime listenedAt,
+    required String episodeTitle,
+    required String podcastTitle,
+    this.imageUrl = const Value.absent(),
+    required String enclosureUrl,
+    this.durationMs = const Value.absent(),
+    this.publishedAt = const Value.absent(),
+    this.removed = const Value.absent(),
+    required DateTime updatedAt,
+    required String deviceId,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       listenedAt = Value(listenedAt),
+       episodeTitle = Value(episodeTitle),
+       podcastTitle = Value(podcastTitle),
+       enclosureUrl = Value(enclosureUrl),
+       updatedAt = Value(updatedAt),
+       deviceId = Value(deviceId);
+  static Insertable<ListeningHistoryRow> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<DateTime>? listenedAt,
+    Expression<String>? episodeTitle,
+    Expression<String>? podcastTitle,
+    Expression<String>? imageUrl,
+    Expression<String>? enclosureUrl,
+    Expression<int>? durationMs,
+    Expression<DateTime>? publishedAt,
+    Expression<bool>? removed,
+    Expression<DateTime>? updatedAt,
+    Expression<String>? deviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (listenedAt != null) 'listened_at': listenedAt,
+      if (episodeTitle != null) 'episode_title': episodeTitle,
+      if (podcastTitle != null) 'podcast_title': podcastTitle,
+      if (imageUrl != null) 'image_url': imageUrl,
+      if (enclosureUrl != null) 'enclosure_url': enclosureUrl,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (publishedAt != null) 'published_at': publishedAt,
+      if (removed != null) 'removed': removed,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ListeningHistoryCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<DateTime>? listenedAt,
+    Value<String>? episodeTitle,
+    Value<String>? podcastTitle,
+    Value<String>? imageUrl,
+    Value<String>? enclosureUrl,
+    Value<int>? durationMs,
+    Value<DateTime?>? publishedAt,
+    Value<bool>? removed,
+    Value<DateTime>? updatedAt,
+    Value<String>? deviceId,
+    Value<int>? rowid,
+  }) {
+    return ListeningHistoryCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      listenedAt: listenedAt ?? this.listenedAt,
+      episodeTitle: episodeTitle ?? this.episodeTitle,
+      podcastTitle: podcastTitle ?? this.podcastTitle,
+      imageUrl: imageUrl ?? this.imageUrl,
+      enclosureUrl: enclosureUrl ?? this.enclosureUrl,
+      durationMs: durationMs ?? this.durationMs,
+      publishedAt: publishedAt ?? this.publishedAt,
+      removed: removed ?? this.removed,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (listenedAt.present) {
+      map['listened_at'] = Variable<DateTime>(listenedAt.value);
+    }
+    if (episodeTitle.present) {
+      map['episode_title'] = Variable<String>(episodeTitle.value);
+    }
+    if (podcastTitle.present) {
+      map['podcast_title'] = Variable<String>(podcastTitle.value);
+    }
+    if (imageUrl.present) {
+      map['image_url'] = Variable<String>(imageUrl.value);
+    }
+    if (enclosureUrl.present) {
+      map['enclosure_url'] = Variable<String>(enclosureUrl.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (publishedAt.present) {
+      map['published_at'] = Variable<DateTime>(publishedAt.value);
+    }
+    if (removed.present) {
+      map['removed'] = Variable<bool>(removed.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ListeningHistoryCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('listenedAt: $listenedAt, ')
+          ..write('episodeTitle: $episodeTitle, ')
+          ..write('podcastTitle: $podcastTitle, ')
+          ..write('imageUrl: $imageUrl, ')
+          ..write('enclosureUrl: $enclosureUrl, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('publishedAt: $publishedAt, ')
+          ..write('removed: $removed, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6078,6 +6812,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $SyncQueueRetainedTable(this);
   late final $PodcastPlaybackSettingsTable podcastPlaybackSettings =
       $PodcastPlaybackSettingsTable(this);
+  late final $ListeningHistoryTable listeningHistory = $ListeningHistoryTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6096,6 +6833,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     settingStamps,
     syncQueueRetained,
     podcastPlaybackSettings,
+    listeningHistory,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -9365,6 +10103,372 @@ typedef $$PodcastPlaybackSettingsTableProcessedTableManager =
       PodcastPlaybackSettingsRow,
       PrefetchHooks Function()
     >;
+typedef $$ListeningHistoryTableCreateCompanionBuilder =
+    ListeningHistoryCompanion Function({
+      required String feedUrl,
+      required String guid,
+      required DateTime listenedAt,
+      required String episodeTitle,
+      required String podcastTitle,
+      Value<String> imageUrl,
+      required String enclosureUrl,
+      Value<int> durationMs,
+      Value<DateTime?> publishedAt,
+      Value<bool> removed,
+      required DateTime updatedAt,
+      required String deviceId,
+      Value<int> rowid,
+    });
+typedef $$ListeningHistoryTableUpdateCompanionBuilder =
+    ListeningHistoryCompanion Function({
+      Value<String> feedUrl,
+      Value<String> guid,
+      Value<DateTime> listenedAt,
+      Value<String> episodeTitle,
+      Value<String> podcastTitle,
+      Value<String> imageUrl,
+      Value<String> enclosureUrl,
+      Value<int> durationMs,
+      Value<DateTime?> publishedAt,
+      Value<bool> removed,
+      Value<DateTime> updatedAt,
+      Value<String> deviceId,
+      Value<int> rowid,
+    });
+
+class $$ListeningHistoryTableFilterComposer
+    extends Composer<_$AppDatabase, $ListeningHistoryTable> {
+  $$ListeningHistoryTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get listenedAt => $composableBuilder(
+    column: $table.listenedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get episodeTitle => $composableBuilder(
+    column: $table.episodeTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get podcastTitle => $composableBuilder(
+    column: $table.podcastTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get enclosureUrl => $composableBuilder(
+    column: $table.enclosureUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get publishedAt => $composableBuilder(
+    column: $table.publishedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get removed => $composableBuilder(
+    column: $table.removed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ListeningHistoryTableOrderingComposer
+    extends Composer<_$AppDatabase, $ListeningHistoryTable> {
+  $$ListeningHistoryTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get listenedAt => $composableBuilder(
+    column: $table.listenedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get episodeTitle => $composableBuilder(
+    column: $table.episodeTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get podcastTitle => $composableBuilder(
+    column: $table.podcastTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get enclosureUrl => $composableBuilder(
+    column: $table.enclosureUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get publishedAt => $composableBuilder(
+    column: $table.publishedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get removed => $composableBuilder(
+    column: $table.removed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ListeningHistoryTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ListeningHistoryTable> {
+  $$ListeningHistoryTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get guid =>
+      $composableBuilder(column: $table.guid, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get listenedAt => $composableBuilder(
+    column: $table.listenedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get episodeTitle => $composableBuilder(
+    column: $table.episodeTitle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get podcastTitle => $composableBuilder(
+    column: $table.podcastTitle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get imageUrl =>
+      $composableBuilder(column: $table.imageUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get enclosureUrl => $composableBuilder(
+    column: $table.enclosureUrl,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get publishedAt => $composableBuilder(
+    column: $table.publishedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get removed =>
+      $composableBuilder(column: $table.removed, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+}
+
+class $$ListeningHistoryTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ListeningHistoryTable,
+          ListeningHistoryRow,
+          $$ListeningHistoryTableFilterComposer,
+          $$ListeningHistoryTableOrderingComposer,
+          $$ListeningHistoryTableAnnotationComposer,
+          $$ListeningHistoryTableCreateCompanionBuilder,
+          $$ListeningHistoryTableUpdateCompanionBuilder,
+          (
+            ListeningHistoryRow,
+            BaseReferences<
+              _$AppDatabase,
+              $ListeningHistoryTable,
+              ListeningHistoryRow
+            >,
+          ),
+          ListeningHistoryRow,
+          PrefetchHooks Function()
+        > {
+  $$ListeningHistoryTableTableManager(
+    _$AppDatabase db,
+    $ListeningHistoryTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ListeningHistoryTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ListeningHistoryTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ListeningHistoryTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> guid = const Value.absent(),
+                Value<DateTime> listenedAt = const Value.absent(),
+                Value<String> episodeTitle = const Value.absent(),
+                Value<String> podcastTitle = const Value.absent(),
+                Value<String> imageUrl = const Value.absent(),
+                Value<String> enclosureUrl = const Value.absent(),
+                Value<int> durationMs = const Value.absent(),
+                Value<DateTime?> publishedAt = const Value.absent(),
+                Value<bool> removed = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ListeningHistoryCompanion(
+                feedUrl: feedUrl,
+                guid: guid,
+                listenedAt: listenedAt,
+                episodeTitle: episodeTitle,
+                podcastTitle: podcastTitle,
+                imageUrl: imageUrl,
+                enclosureUrl: enclosureUrl,
+                durationMs: durationMs,
+                publishedAt: publishedAt,
+                removed: removed,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                required String guid,
+                required DateTime listenedAt,
+                required String episodeTitle,
+                required String podcastTitle,
+                Value<String> imageUrl = const Value.absent(),
+                required String enclosureUrl,
+                Value<int> durationMs = const Value.absent(),
+                Value<DateTime?> publishedAt = const Value.absent(),
+                Value<bool> removed = const Value.absent(),
+                required DateTime updatedAt,
+                required String deviceId,
+                Value<int> rowid = const Value.absent(),
+              }) => ListeningHistoryCompanion.insert(
+                feedUrl: feedUrl,
+                guid: guid,
+                listenedAt: listenedAt,
+                episodeTitle: episodeTitle,
+                podcastTitle: podcastTitle,
+                imageUrl: imageUrl,
+                enclosureUrl: enclosureUrl,
+                durationMs: durationMs,
+                publishedAt: publishedAt,
+                removed: removed,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ListeningHistoryTable, ListeningHistoryRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ListeningHistoryTable,
+                    ListeningHistoryRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ListeningHistoryTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ListeningHistoryTable,
+      ListeningHistoryRow,
+      $$ListeningHistoryTableFilterComposer,
+      $$ListeningHistoryTableOrderingComposer,
+      $$ListeningHistoryTableAnnotationComposer,
+      $$ListeningHistoryTableCreateCompanionBuilder,
+      $$ListeningHistoryTableUpdateCompanionBuilder,
+      (
+        ListeningHistoryRow,
+        BaseReferences<
+          _$AppDatabase,
+          $ListeningHistoryTable,
+          ListeningHistoryRow
+        >,
+      ),
+      ListeningHistoryRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -9401,4 +10505,6 @@ class $AppDatabaseManager {
         _db,
         _db.podcastPlaybackSettings,
       );
+  $$ListeningHistoryTableTableManager get listeningHistory =>
+      $$ListeningHistoryTableTableManager(_db, _db.listeningHistory);
 }
