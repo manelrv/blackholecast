@@ -11,10 +11,10 @@ part 'sync_setting.g.dart';
 )
 class SyncSetting {
   const SyncSetting({
-    /// One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`, `autoplay_queue`, `headset_buttons` (requests with any other key are refused). A plain string so that a client built before a new key existed still decodes the response; it ignores keys it does not know.
+    /// One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`, `autoplay_queue`, `continue_with_podcast`, `headset_buttons` (requests with any other key are refused). A plain string so that a client built before a new key existed still decodes the response; it ignores keys it does not know.
     required this.key,
 
-    /// Typed by key: `playback_speed` a number from 0.5 to 3.0; `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60); `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90); `autoplay_queue` a boolean; `headset_buttons` the string `skip` or `episode`.
+    /// Typed by key: `playback_speed` a number from 0.5 to 3.0; `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60); `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90); `autoplay_queue` a boolean; `continue_with_podcast` a boolean; `headset_buttons` the string `skip` or `episode`.
     required this.value,
     required this.updatedAt,
     required this.deviceId,
@@ -24,11 +24,11 @@ class SyncSetting {
   factory SyncSetting.fromJson(Map<String, Object?> json) =>
       _$SyncSettingFromJson(json);
 
-  /// One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`, `autoplay_queue`, `headset_buttons` (requests with any other key are refused). A plain string so that a client built before a new key existed still decodes the response; it ignores keys it does not know.
+  /// One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`, `autoplay_queue`, `continue_with_podcast`, `headset_buttons` (requests with any other key are refused). A plain string so that a client built before a new key existed still decodes the response; it ignores keys it does not know.
   @JsonKey(required: true, disallowNullValue: true)
   final String key;
 
-  /// Typed by key: `playback_speed` a number from 0.5 to 3.0; `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60); `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90); `autoplay_queue` a boolean; `headset_buttons` the string `skip` or `episode`.
+  /// Typed by key: `playback_speed` a number from 0.5 to 3.0; `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60); `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90); `autoplay_queue` a boolean; `continue_with_podcast` a boolean; `headset_buttons` the string `skip` or `episode`.
   @JsonKey(required: true)
   final Object? value;
 
