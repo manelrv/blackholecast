@@ -30,8 +30,14 @@ Future<FakePodcastDownloadSettingsRepository> openDownloadSettings(
   await tester.pumpAndSettle();
   await tester.tap(find.byTooltip(l(locale).moreOptions));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(l(locale).podcastMenuDownloadSettings));
+  await tester.tap(find.text(l(locale).podcastMenuSettings));
   await tester.pumpAndSettle();
+  // The Downloads section follows Playback: bring it into view.
+  await tester.scrollUntilVisible(
+    find.text(l(locale).podcastAutoDownloadWifiNote),
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
   return repo;
 }
 
@@ -130,7 +136,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(en.moreOptions));
       await tester.pumpAndSettle();
-      expect(find.text(en.podcastMenuDownloadSettings), findsOneWidget);
+      expect(find.text(en.podcastMenuSettings), findsOneWidget);
       await tester.tap(find.text(en.unsubscribe));
       await tester.pumpAndSettle();
       expect(repository.unsubscribeCalls, hasLength(1));

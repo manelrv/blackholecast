@@ -5625,6 +5625,439 @@ class SyncQueueRetainedCompanion extends UpdateCompanion<SyncQueueRetainedRow> {
   }
 }
 
+class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
+    with TableInfo<$PodcastPlaybackSettingsTable, PodcastPlaybackSettingsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastPlaybackSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _speedMeta = const VerificationMeta('speed');
+  @override
+  late final GeneratedColumn<double> speed = GeneratedColumn<double>(
+    'speed',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _skipIntroSecondsMeta = const VerificationMeta(
+    'skipIntroSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> skipIntroSeconds = GeneratedColumn<int>(
+    'skip_intro_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _skipOutroSecondsMeta = const VerificationMeta(
+    'skipOutroSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> skipOutroSeconds = GeneratedColumn<int>(
+    'skip_outro_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    speed,
+    skipIntroSeconds,
+    skipOutroSeconds,
+    updatedAt,
+    deviceId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_playback_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodcastPlaybackSettingsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('speed')) {
+      context.handle(
+        _speedMeta,
+        speed.isAcceptableOrUnknown(data['speed']!, _speedMeta),
+      );
+    }
+    if (data.containsKey('skip_intro_seconds')) {
+      context.handle(
+        _skipIntroSecondsMeta,
+        skipIntroSeconds.isAcceptableOrUnknown(
+          data['skip_intro_seconds']!,
+          _skipIntroSecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('skip_outro_seconds')) {
+      context.handle(
+        _skipOutroSecondsMeta,
+        skipOutroSeconds.isAcceptableOrUnknown(
+          data['skip_outro_seconds']!,
+          _skipOutroSecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl};
+  @override
+  PodcastPlaybackSettingsRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastPlaybackSettingsRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      speed: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}speed'],
+      ),
+      skipIntroSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}skip_intro_seconds'],
+      )!,
+      skipOutroSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}skip_outro_seconds'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastPlaybackSettingsTable createAlias(String alias) {
+    return $PodcastPlaybackSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class PodcastPlaybackSettingsRow extends DataClass
+    implements Insertable<PodcastPlaybackSettingsRow> {
+  final String feedUrl;
+  final double? speed;
+  final int skipIntroSeconds;
+  final int skipOutroSeconds;
+  final DateTime updatedAt;
+  final String deviceId;
+  const PodcastPlaybackSettingsRow({
+    required this.feedUrl,
+    this.speed,
+    required this.skipIntroSeconds,
+    required this.skipOutroSeconds,
+    required this.updatedAt,
+    required this.deviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    if (!nullToAbsent || speed != null) {
+      map['speed'] = Variable<double>(speed);
+    }
+    map['skip_intro_seconds'] = Variable<int>(skipIntroSeconds);
+    map['skip_outro_seconds'] = Variable<int>(skipOutroSeconds);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['device_id'] = Variable<String>(deviceId);
+    return map;
+  }
+
+  PodcastPlaybackSettingsCompanion toCompanion(bool nullToAbsent) {
+    return PodcastPlaybackSettingsCompanion(
+      feedUrl: Value(feedUrl),
+      speed: speed == null && nullToAbsent
+          ? const Value.absent()
+          : Value(speed),
+      skipIntroSeconds: Value(skipIntroSeconds),
+      skipOutroSeconds: Value(skipOutroSeconds),
+      updatedAt: Value(updatedAt),
+      deviceId: Value(deviceId),
+    );
+  }
+
+  factory PodcastPlaybackSettingsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastPlaybackSettingsRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      speed: serializer.fromJson<double?>(json['speed']),
+      skipIntroSeconds: serializer.fromJson<int>(json['skipIntroSeconds']),
+      skipOutroSeconds: serializer.fromJson<int>(json['skipOutroSeconds']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'speed': serializer.toJson<double?>(speed),
+      'skipIntroSeconds': serializer.toJson<int>(skipIntroSeconds),
+      'skipOutroSeconds': serializer.toJson<int>(skipOutroSeconds),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deviceId': serializer.toJson<String>(deviceId),
+    };
+  }
+
+  PodcastPlaybackSettingsRow copyWith({
+    String? feedUrl,
+    Value<double?> speed = const Value.absent(),
+    int? skipIntroSeconds,
+    int? skipOutroSeconds,
+    DateTime? updatedAt,
+    String? deviceId,
+  }) => PodcastPlaybackSettingsRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    speed: speed.present ? speed.value : this.speed,
+    skipIntroSeconds: skipIntroSeconds ?? this.skipIntroSeconds,
+    skipOutroSeconds: skipOutroSeconds ?? this.skipOutroSeconds,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId ?? this.deviceId,
+  );
+  PodcastPlaybackSettingsRow copyWithCompanion(
+    PodcastPlaybackSettingsCompanion data,
+  ) {
+    return PodcastPlaybackSettingsRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      speed: data.speed.present ? data.speed.value : this.speed,
+      skipIntroSeconds: data.skipIntroSeconds.present
+          ? data.skipIntroSeconds.value
+          : this.skipIntroSeconds,
+      skipOutroSeconds: data.skipOutroSeconds.present
+          ? data.skipOutroSeconds.value
+          : this.skipOutroSeconds,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastPlaybackSettingsRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('speed: $speed, ')
+          ..write('skipIntroSeconds: $skipIntroSeconds, ')
+          ..write('skipOutroSeconds: $skipOutroSeconds, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    feedUrl,
+    speed,
+    skipIntroSeconds,
+    skipOutroSeconds,
+    updatedAt,
+    deviceId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastPlaybackSettingsRow &&
+          other.feedUrl == this.feedUrl &&
+          other.speed == this.speed &&
+          other.skipIntroSeconds == this.skipIntroSeconds &&
+          other.skipOutroSeconds == this.skipOutroSeconds &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
+}
+
+class PodcastPlaybackSettingsCompanion
+    extends UpdateCompanion<PodcastPlaybackSettingsRow> {
+  final Value<String> feedUrl;
+  final Value<double?> speed;
+  final Value<int> skipIntroSeconds;
+  final Value<int> skipOutroSeconds;
+  final Value<DateTime> updatedAt;
+  final Value<String> deviceId;
+  final Value<int> rowid;
+  const PodcastPlaybackSettingsCompanion({
+    this.feedUrl = const Value.absent(),
+    this.speed = const Value.absent(),
+    this.skipIntroSeconds = const Value.absent(),
+    this.skipOutroSeconds = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastPlaybackSettingsCompanion.insert({
+    required String feedUrl,
+    this.speed = const Value.absent(),
+    this.skipIntroSeconds = const Value.absent(),
+    this.skipOutroSeconds = const Value.absent(),
+    required DateTime updatedAt,
+    required String deviceId,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       updatedAt = Value(updatedAt),
+       deviceId = Value(deviceId);
+  static Insertable<PodcastPlaybackSettingsRow> custom({
+    Expression<String>? feedUrl,
+    Expression<double>? speed,
+    Expression<int>? skipIntroSeconds,
+    Expression<int>? skipOutroSeconds,
+    Expression<DateTime>? updatedAt,
+    Expression<String>? deviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (speed != null) 'speed': speed,
+      if (skipIntroSeconds != null) 'skip_intro_seconds': skipIntroSeconds,
+      if (skipOutroSeconds != null) 'skip_outro_seconds': skipOutroSeconds,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastPlaybackSettingsCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<double?>? speed,
+    Value<int>? skipIntroSeconds,
+    Value<int>? skipOutroSeconds,
+    Value<DateTime>? updatedAt,
+    Value<String>? deviceId,
+    Value<int>? rowid,
+  }) {
+    return PodcastPlaybackSettingsCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      speed: speed ?? this.speed,
+      skipIntroSeconds: skipIntroSeconds ?? this.skipIntroSeconds,
+      skipOutroSeconds: skipOutroSeconds ?? this.skipOutroSeconds,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (speed.present) {
+      map['speed'] = Variable<double>(speed.value);
+    }
+    if (skipIntroSeconds.present) {
+      map['skip_intro_seconds'] = Variable<int>(skipIntroSeconds.value);
+    }
+    if (skipOutroSeconds.present) {
+      map['skip_outro_seconds'] = Variable<int>(skipOutroSeconds.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastPlaybackSettingsCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('speed: $speed, ')
+          ..write('skipIntroSeconds: $skipIntroSeconds, ')
+          ..write('skipOutroSeconds: $skipOutroSeconds, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -5643,6 +6076,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SettingStampsTable settingStamps = $SettingStampsTable(this);
   late final $SyncQueueRetainedTable syncQueueRetained =
       $SyncQueueRetainedTable(this);
+  late final $PodcastPlaybackSettingsTable podcastPlaybackSettings =
+      $PodcastPlaybackSettingsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5660,6 +6095,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncOutbox,
     settingStamps,
     syncQueueRetained,
+    podcastPlaybackSettings,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -8675,6 +9111,260 @@ typedef $$SyncQueueRetainedTableProcessedTableManager =
       SyncQueueRetainedRow,
       PrefetchHooks Function()
     >;
+typedef $$PodcastPlaybackSettingsTableCreateCompanionBuilder =
+    PodcastPlaybackSettingsCompanion Function({
+      required String feedUrl,
+      Value<double?> speed,
+      Value<int> skipIntroSeconds,
+      Value<int> skipOutroSeconds,
+      required DateTime updatedAt,
+      required String deviceId,
+      Value<int> rowid,
+    });
+typedef $$PodcastPlaybackSettingsTableUpdateCompanionBuilder =
+    PodcastPlaybackSettingsCompanion Function({
+      Value<String> feedUrl,
+      Value<double?> speed,
+      Value<int> skipIntroSeconds,
+      Value<int> skipOutroSeconds,
+      Value<DateTime> updatedAt,
+      Value<String> deviceId,
+      Value<int> rowid,
+    });
+
+class $$PodcastPlaybackSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastPlaybackSettingsTable> {
+  $$PodcastPlaybackSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get speed => $composableBuilder(
+    column: $table.speed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get skipIntroSeconds => $composableBuilder(
+    column: $table.skipIntroSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get skipOutroSeconds => $composableBuilder(
+    column: $table.skipOutroSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastPlaybackSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastPlaybackSettingsTable> {
+  $$PodcastPlaybackSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get speed => $composableBuilder(
+    column: $table.speed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get skipIntroSeconds => $composableBuilder(
+    column: $table.skipIntroSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get skipOutroSeconds => $composableBuilder(
+    column: $table.skipOutroSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastPlaybackSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastPlaybackSettingsTable> {
+  $$PodcastPlaybackSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<double> get speed =>
+      $composableBuilder(column: $table.speed, builder: (column) => column);
+
+  GeneratedColumn<int> get skipIntroSeconds => $composableBuilder(
+    column: $table.skipIntroSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get skipOutroSeconds => $composableBuilder(
+    column: $table.skipOutroSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+}
+
+class $$PodcastPlaybackSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastPlaybackSettingsTable,
+          PodcastPlaybackSettingsRow,
+          $$PodcastPlaybackSettingsTableFilterComposer,
+          $$PodcastPlaybackSettingsTableOrderingComposer,
+          $$PodcastPlaybackSettingsTableAnnotationComposer,
+          $$PodcastPlaybackSettingsTableCreateCompanionBuilder,
+          $$PodcastPlaybackSettingsTableUpdateCompanionBuilder,
+          (
+            PodcastPlaybackSettingsRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastPlaybackSettingsTable,
+              PodcastPlaybackSettingsRow
+            >,
+          ),
+          PodcastPlaybackSettingsRow,
+          PrefetchHooks Function()
+        > {
+  $$PodcastPlaybackSettingsTableTableManager(
+    _$AppDatabase db,
+    $PodcastPlaybackSettingsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastPlaybackSettingsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PodcastPlaybackSettingsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PodcastPlaybackSettingsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<double?> speed = const Value.absent(),
+                Value<int> skipIntroSeconds = const Value.absent(),
+                Value<int> skipOutroSeconds = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastPlaybackSettingsCompanion(
+                feedUrl: feedUrl,
+                speed: speed,
+                skipIntroSeconds: skipIntroSeconds,
+                skipOutroSeconds: skipOutroSeconds,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                Value<double?> speed = const Value.absent(),
+                Value<int> skipIntroSeconds = const Value.absent(),
+                Value<int> skipOutroSeconds = const Value.absent(),
+                required DateTime updatedAt,
+                required String deviceId,
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastPlaybackSettingsCompanion.insert(
+                feedUrl: feedUrl,
+                speed: speed,
+                skipIntroSeconds: skipIntroSeconds,
+                skipOutroSeconds: skipOutroSeconds,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PodcastPlaybackSettingsTable,
+                    PodcastPlaybackSettingsRow
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastPlaybackSettingsTable,
+                    PodcastPlaybackSettingsRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastPlaybackSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastPlaybackSettingsTable,
+      PodcastPlaybackSettingsRow,
+      $$PodcastPlaybackSettingsTableFilterComposer,
+      $$PodcastPlaybackSettingsTableOrderingComposer,
+      $$PodcastPlaybackSettingsTableAnnotationComposer,
+      $$PodcastPlaybackSettingsTableCreateCompanionBuilder,
+      $$PodcastPlaybackSettingsTableUpdateCompanionBuilder,
+      (
+        PodcastPlaybackSettingsRow,
+        BaseReferences<
+          _$AppDatabase,
+          $PodcastPlaybackSettingsTable,
+          PodcastPlaybackSettingsRow
+        >,
+      ),
+      PodcastPlaybackSettingsRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -8706,4 +9396,9 @@ class $AppDatabaseManager {
       $$SettingStampsTableTableManager(_db, _db.settingStamps);
   $$SyncQueueRetainedTableTableManager get syncQueueRetained =>
       $$SyncQueueRetainedTableTableManager(_db, _db.syncQueueRetained);
+  $$PodcastPlaybackSettingsTableTableManager get podcastPlaybackSettings =>
+      $$PodcastPlaybackSettingsTableTableManager(
+        _db,
+        _db.podcastPlaybackSettings,
+      );
 }

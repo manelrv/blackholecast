@@ -7,7 +7,7 @@ import 'package:blackholecast/domain/sync.dart';
 /// An in-memory `POST /v1/sync` with the contract of the real server
 /// (`server/api/openapi.yaml`): per-user items stored only when their
 /// `(updated_at, device_id)` is greater than the stored pair, a sequence
-/// number per stored change, cursor paging across the four kinds (the caller's
+/// number per stored change, cursor paging across the five kinds (the caller's
 /// own items included), `server_time`, the 2-minute clamp, `invalid_cursor`
 /// and the request limits. Requests and answers go through JSON, like on the
 /// wire.
@@ -57,6 +57,10 @@ class FakeSyncServer implements SyncTransport {
 
   Map<String, Object?>? setting(String userId, String key) =>
       _user(userId).settings[key]?.json;
+
+  /// Per-podcast settings as stored, null when the server has none.
+  Map<String, Object?>? podcastSettings(String userId, String feedUrl) =>
+      _user(userId).podcastSettings[feedUrl]?.json;
 
   /// Stores [item] as another device would have pushed it.
   void seedSubscription(
@@ -135,6 +139,34 @@ class FakeSyncServer implements SyncTransport {
     ],
   });
 
+  void seedPodcastSettings(
+    String userId, {
+    required String feedUrl,
+    double? speed,
+    int skipIntroSeconds = 0,
+    int skipOutroSeconds = 0,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'podcast_settings': [
+      {
+        'feed_url': feedUrl,
+        'speed': speed,
+        'skip_intro_seconds': skipIntroSeconds,
+        'skip_outro_seconds': skipOutroSeconds,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// Stores [item] as it is, even a malformed one (a server from outside our
+  /// contract): the answer carries it as such.
+  void seedRawPodcastSettings(String userId, Map<String, Object?> item) =>
+      _store(userId, {
+        'podcast_settings': [item],
+      });
+
   @override
   Future<SyncResponse> sync(String accessToken, SyncRequest request) async {
     if (!accessToken.startsWith('token-')) {
@@ -151,7 +183,12 @@ class FakeSyncServer implements SyncTransport {
     final user = _user(userId);
     final changes = (body['changes'] as Map<String, Object?>?) ?? const {};
     var count = 0;
-    for (final k in ['subscriptions', 'episode_states', 'settings']) {
+    for (final k in [
+      'subscriptions',
+      'episode_states',
+      'settings',
+      'podcast_settings',
+    ]) {
       count += ((changes[k] as List?) ?? const []).length;
     }
     if (changes['queue'] != null) count++;
@@ -177,6 +214,8 @@ class FakeSyncServer implements SyncTransport {
       if (user.queue case final q? when q.seq > from) (q.seq, 'queue', q.json),
       for (final e in user.settings.values)
         if (e.seq > from) (e.seq, 'settings', e.json),
+      for (final e in user.podcastSettings.values)
+        if (e.seq > from) (e.seq, 'podcast_settings', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final page = items.take(pageSize).toList();
     final out = <String, Object?>{
@@ -184,6 +223,7 @@ class FakeSyncServer implements SyncTransport {
       'episode_states': <Object?>[],
       'queue': null,
       'settings': <Object?>[],
+      'podcast_settings': <Object?>[],
     };
     for (final (_, kind, json) in page) {
       if (kind == 'queue') {
@@ -198,7 +238,7 @@ class FakeSyncServer implements SyncTransport {
       'more': items.length > page.length,
       'changes': out,
     };
-    return SyncResponse.fromJson(
+    return decodeSyncResponse(
       jsonDecode(jsonEncode(response)) as Map<String, Object?>,
     );
   }
@@ -252,6 +292,12 @@ class FakeSyncServer implements SyncTransport {
       final stored = put(item, user.settings[key]);
       if (stored != null) user.settings[key] = stored;
     }
+    for (final raw in (changes['podcast_settings'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final key = item['feed_url']! as String;
+      final stored = put(item, user.podcastSettings[key]);
+      if (stored != null) user.podcastSettings[key] = stored;
+    }
   }
 }
 
@@ -267,5 +313,6 @@ class _User {
   final subscriptions = <String, _Item>{};
   final states = <String, _Item>{};
   final settings = <String, _Item>{};
+  final podcastSettings = <String, _Item>{};
   _Item? queue;
 }

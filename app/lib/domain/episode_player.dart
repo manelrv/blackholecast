@@ -98,9 +98,11 @@ abstract interface class EpisodePlayer {
 
   Future<void> seek(Duration position);
 
-  /// Sets the playback speed, clamped to 0.5–3.0 and rounded to 0.1 steps
-  /// (pitch is preserved). It applies to the loaded episode now and to every
-  /// episode played afterwards.
+  /// Sets the global playback speed, clamped to 0.5–3.0 and rounded to 0.1
+  /// steps (pitch is preserved). It applies to the loaded episode now and to
+  /// every episode played afterwards, except while the loaded podcast has a
+  /// speed of its own (S10): that one wins until it is cleared or another
+  /// episode loads, and the global speed is kept for later.
   Future<void> setSpeed(double speed);
 
   Future<void> dispose();

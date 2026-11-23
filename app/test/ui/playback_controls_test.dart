@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
+import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -10,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_episode_player.dart';
 import '../support/fake_playback_settings_repository.dart';
+import '../support/fake_podcast_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
 
@@ -34,24 +38,33 @@ PlaybackState playing({
 );
 
 class Rig {
-  Rig(this.player, this.settings);
+  Rig(this.player, this.settings, this.podcastSettings);
   final FakeEpisodePlayer player;
   final FakePlaybackSettingsRepository settings;
+  final FakePodcastPlaybackSettingsRepository podcastSettings;
 }
 
 /// The player screen over fakes; the sleep timer runs on the test clock.
 Future<Rig> openPlayer(
   WidgetTester tester, {
   PlaybackSettings initial = const PlaybackSettings(),
+  PodcastPlaybackSettings? podcastInitial,
+  FakePodcastPlaybackSettingsRepository? podcastRepository,
   String locale = 'en',
 }) async {
   final player = FakeEpisodePlayer();
   final settings = FakePlaybackSettingsRepository(initial);
+  final podcastSettings =
+      podcastRepository ?? FakePodcastPlaybackSettingsRepository();
+  if (podcastInitial != null) {
+    podcastSettings.seed(podcast.feedUrl, podcastInitial);
+  }
   await pumpApp(
     tester,
     FakePodcastRepository([podcast]),
     player: player,
     settings: settings,
+    podcastPlayback: podcastSettings,
     locale: locale,
     overrides: [
       sleepTimerProvider.overrideWith((ref) {
@@ -65,11 +78,11 @@ Future<Rig> openPlayer(
       }),
     ],
   );
-  player.emit(playing(speed: initial.speed));
+  player.emit(playing(speed: podcastInitial?.speed ?? initial.speed));
   await tester.pumpAndSettle();
   await tester.tap(find.byType(MiniPlayer));
   await tester.pumpAndSettle();
-  return Rig(player, settings);
+  return Rig(player, settings, podcastSettings);
 }
 
 /// Unmounts the app so the sleep timer's timers are cancelled.
@@ -215,6 +228,229 @@ void main() {
       );
     });
 
+    testWidgets('without a podcast speed the sheet edits the global one and '
+        'has no "Use default speed"', (tester) async {
+      final rig = await openPlayer(tester);
+      await tester.tap(find.byTooltip(l10n.playerSpeed));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.playerSpeedUseDefault), findsNothing);
+      expect(find.text(l10n.playerSpeedPodcast), findsNothing);
+      await tester.tap(find.widgetWithText(ChoiceChip, '2.0×'));
+      await tester.pumpAndSettle();
+      expect(rig.settings.speedCalls, [2.0]);
+      expect(rig.podcastSettings.speedCalls, isEmpty);
+    });
+
+    group('when the playing podcast has its own speed', () {
+      const own = PodcastPlaybackSettings(speed: 1.8);
+
+      testWidgets('shows it, says so, and selects its preset', (tester) async {
+        await openPlayer(
+          tester,
+          initial: const PlaybackSettings(speed: 1.2),
+          podcastInitial: own,
+        );
+        await tester.tap(find.byTooltip(l10n.playerSpeed));
+        await tester.pumpAndSettle();
+        final sheet = find.byType(BottomSheet);
+        expect(
+          find.descendant(of: sheet, matching: find.text('1.8×')),
+          findsWidgets,
+        );
+        expect(find.text(l10n.playerSpeedPodcast), findsOneWidget);
+        expect(find.text(l10n.playerSpeedUseDefault), findsOneWidget);
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '1.2×'))
+              .selected,
+          isFalse,
+          reason: 'the global preset is not the one in use',
+        );
+      });
+
+      testWidgets('a preset changes the podcast speed, not the global one', (
+        tester,
+      ) async {
+        final rig = await openPlayer(tester, podcastInitial: own);
+        await tester.tap(find.byTooltip(l10n.playerSpeed));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, '1.5×'));
+        await tester.pumpAndSettle();
+        expect(rig.podcastSettings.speedCalls, [(podcast.feedUrl, 1.5)]);
+        expect(rig.settings.speedCalls, isEmpty);
+        expect(rig.settings.current.speed, 1.0);
+      });
+
+      testWidgets('the slider changes the podcast speed', (tester) async {
+        final rig = await openPlayer(tester, podcastInitial: own);
+        await tester.tap(find.byTooltip(l10n.playerSpeed));
+        await tester.pumpAndSettle();
+        final finder = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Slider),
+        );
+        await tester.drag(finder, const Offset(2000, 0));
+        await tester.pumpAndSettle();
+        expect(rig.podcastSettings.speedCalls, [(podcast.feedUrl, 3.0)]);
+        expect(rig.settings.speedCalls, isEmpty);
+      });
+
+      testWidgets('"Use default speed" clears the podcast speed', (
+        tester,
+      ) async {
+        final rig = await openPlayer(
+          tester,
+          initial: const PlaybackSettings(speed: 1.2),
+          podcastInitial: own,
+        );
+        await tester.tap(find.byTooltip(l10n.playerSpeed));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.playerSpeedUseDefault));
+        await tester.pumpAndSettle();
+        expect(rig.podcastSettings.speedCalls, [(podcast.feedUrl, null)]);
+        expect(rig.podcastSettings.of(podcast.feedUrl).speed, isNull);
+        expect(rig.settings.speedCalls, isEmpty);
+        // The sheet now edits the global speed.
+        expect(find.text(l10n.playerSpeedUseDefault), findsNothing);
+        expect(find.text('1.2×'), findsWidgets);
+      });
+
+      testWidgets('another podcast playing edits the global speed', (
+        tester,
+      ) async {
+        final rig = await openPlayer(tester, podcastInitial: own);
+        final other = podcastOf('Other', episodes: [episodeOf('Ep')]);
+        rig.player.emit(
+          PlaybackState(
+            podcast: other,
+            episode: other.episodes.single,
+            playing: true,
+            duration: const Duration(minutes: 5),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(l10n.playerSpeed));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.playerSpeedUseDefault), findsNothing);
+        await tester.tap(find.widgetWithText(ChoiceChip, '1.5×'));
+        await tester.pumpAndSettle();
+        expect(rig.settings.speedCalls, [1.5]);
+        expect(rig.podcastSettings.speedCalls, isEmpty);
+      });
+    });
+
+    group('while the podcast setting is still loading', () {
+      testWidgets('the write controls are disabled and write nothing', (
+        tester,
+      ) async {
+        final repo = _GatedPodcastSettings();
+        final rig = await openPlayer(tester, podcastRepository: repo);
+        await tester.tap(find.byTooltip(l10n.playerSpeed));
+        await tester.pump();
+        await tester.pump();
+        final slider = tester.widget<Slider>(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(Slider),
+          ),
+        );
+        expect(slider.onChanged, isNull);
+        expect(slider.onChangeEnd, isNull);
+        for (final preset in ['0.8×', '1.0×', '1.2×', '1.5×', '2.0×']) {
+          expect(
+            tester
+                .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, preset))
+                .onSelected,
+            isNull,
+            reason: preset,
+          );
+        }
+        await tester.tap(
+          find.widgetWithText(ChoiceChip, '2.0×'),
+          warnIfMissed: false,
+        );
+        await tester.pump();
+        expect(rig.settings.speedCalls, isEmpty);
+        expect(repo.speedCalls, isEmpty);
+
+        repo.release();
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, '2.0×'));
+        await tester.pumpAndSettle();
+        expect(rig.settings.speedCalls, [2.0], reason: 'loaded, no override');
+      });
+    });
+
+    testWidgets('a slider edit stays bound to the scope it started with', (
+      tester,
+    ) async {
+      final rig = await openPlayer(
+        tester,
+        podcastInitial: const PodcastPlaybackSettings(speed: 1.8),
+      );
+      await tester.tap(find.byTooltip(l10n.playerSpeed));
+      await tester.pumpAndSettle();
+      final finder = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(Slider),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(finder));
+      await gesture.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(30, 0));
+      await tester.pump();
+      // The override is cleared (e.g. by a sync) in the middle of the drag.
+      rig.podcastSettings.seed(
+        podcast.feedUrl,
+        const PodcastPlaybackSettings(),
+      );
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(rig.settings.speedCalls, isEmpty, reason: 'not the global one');
+      expect(rig.podcastSettings.speedCalls, hasLength(1));
+      expect(rig.podcastSettings.speedCalls.single.$1, podcast.feedUrl);
+    });
+
+    testWidgets('a drag commits when the next podcast scope is loading', (
+      tester,
+    ) async {
+      final repo = _OtherGatedPodcastSettings();
+      final rig = await openPlayer(
+        tester,
+        podcastRepository: repo,
+        podcastInitial: const PodcastPlaybackSettings(speed: 1.8),
+      );
+      await tester.tap(find.byTooltip(l10n.playerSpeed));
+      await tester.pumpAndSettle();
+      final slider = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(Slider),
+      );
+      final drag = await tester.startGesture(tester.getCenter(slider));
+      await drag.moveBy(const Offset(60, 0));
+      await tester.pump();
+      await drag.moveBy(const Offset(30, 0));
+      await tester.pump();
+
+      final other = podcastOf('Other', episodes: [episodeOf('Next')]);
+      rig.player.emit(
+        PlaybackState(
+          podcast: other,
+          episode: other.episodes.single,
+          playing: true,
+        ),
+      );
+      await tester.pump();
+      await drag.up();
+      await tester.pump();
+      repo.release();
+      await tester.pumpAndSettle();
+
+      expect(repo.speedCalls.map((call) => call.$1), [podcast.feedUrl]);
+      expect(rig.settings.speedCalls, isEmpty);
+    });
+
     testWidgets('the slider spans 0.5x to 3.0x in 0.1 steps', (tester) async {
       final rig = await openPlayer(tester);
       await tester.tap(find.byTooltip(l10n.playerSpeed));
@@ -343,4 +579,26 @@ void main() {
       expect(l.sleepTimerRemaining('1:00'), contains('1:00'));
     }
   });
+}
+
+/// Its settings stream emits only after [release]: the podcast setting is
+/// still loading until then.
+class _GatedPodcastSettings extends FakePodcastPlaybackSettingsRepository {
+  final _gate = Completer<void>();
+
+  void release() => _gate.complete();
+
+  @override
+  Stream<PodcastPlaybackSettings> watch(Uri feedUrl) async* {
+    await _gate.future;
+    yield* super.watch(feedUrl);
+  }
+}
+
+class _OtherGatedPodcastSettings extends _GatedPodcastSettings {
+  @override
+  Stream<PodcastPlaybackSettings> watch(Uri feedUrl) =>
+      feedUrl == podcast.feedUrl
+      ? Stream.value(const PodcastPlaybackSettings(speed: 1.8))
+      : super.watch(feedUrl);
 }

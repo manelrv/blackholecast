@@ -67,7 +67,7 @@ void main() {
     Duration? initTimeout,
   }) => bootstrapAudio(
     database: db,
-    createPlayer: (_, localFiles) {
+    createPlayer: (_, localFiles, _) {
       created++;
       playerFiles = localFiles;
       return player;

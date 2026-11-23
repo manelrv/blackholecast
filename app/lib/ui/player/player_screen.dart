@@ -88,6 +88,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       ),
                     ),
                   Slider(
+                    // A different widget per interactivity: a slider that goes
+                    // from usable to disabled (unknown duration) while a modal
+                    // sheet is open must not update its semantics in place.
+                    key: ValueKey(totalMs > 0),
                     semanticFormatterCallback: (_) => l10n.playerSeek,
                     value: shownMs,
                     max: totalMs > 0 ? totalMs : 1,

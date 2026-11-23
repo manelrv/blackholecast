@@ -762,13 +762,63 @@
   "@settingsDeleteAfterListeningHint": {
     "description": "Subtitle of the delete-after-listening switch."
   },
-  "podcastMenuDownloadSettings": "Download settings",
-  "@podcastMenuDownloadSettings": {
-    "description": "Podcast screen menu item that opens the podcast's download settings."
+  "podcastMenuSettings": "Podcast settings",
+  "@podcastMenuSettings": {
+    "description": "Podcast screen menu item that opens the podcast's settings (playback and downloads)."
   },
-  "podcastDownloadSettingsTitle": "Download settings",
-  "@podcastDownloadSettingsTitle": {
-    "description": "Title of the per-podcast download settings screen."
+  "podcastSettingsTitle": "Podcast settings",
+  "@podcastSettingsTitle": {
+    "description": "Title of the per-podcast settings screen."
+  },
+  "podcastSettingsPlayback": "Playback",
+  "@podcastSettingsPlayback": {
+    "description": "Section header of the per-podcast settings screen: speed, skip intro and skip outro."
+  },
+  "podcastSettingsDownloads": "Downloads",
+  "@podcastSettingsDownloads": {
+    "description": "Section header of the per-podcast settings screen: automatic downloads."
+  },
+  "podcastCustomSpeed": "Custom speed",
+  "@podcastCustomSpeed": {
+    "description": "Switch: play this podcast at a speed of its own instead of the default speed."
+  },
+  "podcastCustomSpeedHint": "Plays this podcast at its own speed instead of the default one.",
+  "@podcastCustomSpeedHint": {
+    "description": "Subtitle of the custom speed switch."
+  },
+  "podcastSpeed": "Speed",
+  "@podcastSpeed": {
+    "description": "Label of the speed selector of a podcast; the value is shown next to it."
+  },
+  "podcastSkipIntro": "Skip intro",
+  "@podcastSkipIntro": {
+    "description": "Per-podcast setting: seconds skipped at the start of an episode."
+  },
+  "podcastSkipOutro": "Skip outro",
+  "@podcastSkipOutro": {
+    "description": "Per-podcast setting: when this many seconds are left, the episode counts as finished."
+  },
+  "podcastSkipSeconds": "{seconds, plural, =0{Off} =1{1 second} other{{seconds} seconds}}",
+  "@podcastSkipSeconds": {
+    "description": "Value of the skip intro and skip outro settings: Off for 0, else a number of seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "podcastSkipNote": "The intro is skipped only when an episode starts from the beginning, not when it resumes. When the outro begins, the episode counts as finished, as if it had ended. Both only apply when the episode is longer than the intro and outro together.",
+  "@podcastSkipNote": {
+    "description": "Note under the skip intro and skip outro settings."
+  },
+  "playerSpeedPodcast": "This podcast's speed",
+  "@playerSpeedPodcast": {
+    "description": "Subtitle of the speed sheet when the speed being edited belongs to the playing podcast and not to the default."
+  },
+  "playerSpeedUseDefault": "Use default speed",
+  "@playerSpeedUseDefault": {
+    "description": "Button of the speed sheet that removes the podcast's own speed so it plays at the default speed again."
   },
   "podcastAutoDownload": "Download new episodes automatically",
   "@podcastAutoDownload": {

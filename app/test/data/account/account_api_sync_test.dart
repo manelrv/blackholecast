@@ -46,6 +46,33 @@ void main() {
     throw StateError('expected SyncException');
   }
 
+  test('a podcast_settings entry that does not parse is dropped, its '
+      'siblings and the other kinds are kept', () async {
+    Map<String, Object?> item(Object? intro, String feed) => {
+      'feed_url': feed,
+      'speed': null,
+      'skip_intro_seconds': intro,
+      'skip_outro_seconds': 0,
+      'updated_at': 5,
+      'device_id': 'd',
+    };
+    final body = okBody();
+    (body['changes']! as Map<String, Object?>)['podcast_settings'] = [
+      item(5, 'https://a.example.com/1'),
+      item(12.5, 'https://a.example.com/2'),
+      item('5', 'https://a.example.com/3'),
+      'nope',
+      item(10, 'https://a.example.com/4'),
+    ];
+    final client = api((_) async => jsonResponse(200, body));
+    final response = await client.sync('tok', const SyncRequest());
+    expect(
+      [for (final p in response.changes.podcastSettings!) p.feedUrl],
+      ['https://a.example.com/1', 'https://a.example.com/4'],
+    );
+    expect(response.cursor, '7');
+  });
+
   test('sends the request with the bearer token and the app token', () async {
     late http.Request seen;
     final client = api((request) async {

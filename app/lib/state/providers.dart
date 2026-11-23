@@ -22,6 +22,7 @@ import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
+import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
@@ -47,6 +48,7 @@ import '../domain/feed_refresh.dart';
 import '../domain/network_status.dart';
 import '../domain/opml_files.dart';
 import '../domain/playback_settings.dart';
+import '../domain/podcast_playback_settings.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
@@ -375,6 +377,7 @@ final Provider<EpisodePlayer> episodePlayerProvider = Provider<EpisodePlayer>((
   final player = JustAudioEpisodePlayer(
     states: ref.watch(episodeStateRepositoryProvider),
     localFiles: ref.watch(downloadManagerProvider),
+    podcastSettings: ref.watch(podcastPlaybackSettingsRepositoryProvider),
   );
   ref.onDispose(player.dispose);
   return player;
@@ -414,6 +417,21 @@ final playbackSettingsSyncProvider = Provider<void>((ref) {
       .listen((speed) => unawaited(player.setSpeed(speed)));
   ref.onDispose(sub.cancel);
 });
+
+/// Per-podcast playback settings (S10, synced): speed, skip intro and skip
+/// outro. The player reads them for the podcast it plays.
+final podcastPlaybackSettingsRepositoryProvider =
+    Provider<PodcastPlaybackSettingsRepository>(
+      (ref) =>
+          DriftPodcastPlaybackSettingsRepository(ref.watch(databaseProvider)),
+    );
+
+/// The playback settings of one podcast; the defaults until loaded.
+final podcastPlaybackSettingsProvider =
+    StreamProvider.family<PodcastPlaybackSettings, Uri>(
+      (ref, feedUrl) =>
+          ref.watch(podcastPlaybackSettingsRepositoryProvider).watch(feedUrl),
+    );
 
 /// The sleep timer, disposed with the container. Its fire flushes the
 /// listening position through the progress tracker.

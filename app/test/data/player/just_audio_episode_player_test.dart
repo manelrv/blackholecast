@@ -100,17 +100,30 @@ class ControlledAudio implements AudioPlayer {
     if (e != null) throw e;
   }
 
+  final seekCalls = <Duration?>[];
+
   @override
   Future<void> seek(Duration? position, {int? index}) async {
+    seekCalls.add(position);
     final e = seekError;
     if (e != null) throw e;
   }
+
+  /// While set, every [setSpeed] waits for its gate in [speedGates] (a
+  /// deferred acknowledgement from the platform).
+  bool holdSpeeds = false;
+  final speedGates = <Completer<void>>[];
 
   @override
   Future<void> setSpeed(double speed) async {
     final e = speedError;
     if (e != null) throw e;
     speeds.add(speed);
+    if (holdSpeeds) {
+      final gate = Completer<void>();
+      speedGates.add(gate);
+      await gate.future;
+    }
   }
 
   @override

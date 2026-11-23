@@ -11,6 +11,7 @@ import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
+import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_queue_repository.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
@@ -24,6 +25,7 @@ import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/playback_settings.dart';
+import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
 import '../domain/sleep_timer.dart';
 import '../state/providers.dart';
@@ -50,10 +52,12 @@ const _serviceConfig = AudioServiceConfig(
 EpisodePlayer _createPlayer(
   EpisodeStateRepository states,
   LocalEpisodeFiles localFiles,
+  PodcastPlaybackSettingsRepository podcastSettings,
 ) => JustAudioEpisodePlayer(
   audio: AudioPlayer(handleInterruptions: false),
   states: states,
   localFiles: localFiles,
+  podcastSettings: podcastSettings,
 );
 
 Future<EpisodeAudioHandler> _initService(
@@ -113,6 +117,7 @@ Future<List<Override>> bootstrapAudio({
   EpisodePlayer Function(
     EpisodeStateRepository states,
     LocalEpisodeFiles localFiles,
+    PodcastPlaybackSettingsRepository podcastSettings,
   )?
   createPlayer,
   Future<EpisodeAudioHandler> Function(EpisodeAudioHandler Function() builder)?
@@ -131,7 +136,11 @@ Future<List<Override>> bootstrapAudio({
     userAgent: userAgent,
   );
   final states = DriftEpisodeStateRepository(db);
-  final player = (createPlayer ?? _createPlayer)(states, downloads);
+  final player = (createPlayer ?? _createPlayer)(
+    states,
+    downloads,
+    DriftPodcastPlaybackSettingsRepository(db),
+  );
   final tracker = ListeningProgressTracker(player, states);
   final queue = DriftQueueRepository(db);
   final sleepTimer = SleepTimer(player, flush: tracker.flush);

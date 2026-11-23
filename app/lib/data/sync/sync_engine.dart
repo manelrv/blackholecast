@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../domain/account_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
+import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart';
 import '../../domain/sync.dart';
 import '../api/generated/exports.dart';
@@ -180,6 +181,11 @@ class SyncEngine implements SyncRunner {
     )..where((s) => s.deviceId.equals(own))).get()) {
       see(s.updatedAt);
     }
+    for (final s in await (_db.select(
+      _db.podcastPlaybackSettings,
+    )..where((s) => s.deviceId.equals(own))).get()) {
+      if (_podcastSettingsValid(s)) see(s.updatedAt);
+    }
     if (newest < last) await _db.setLastStamp(newest);
   }
 
@@ -291,6 +297,8 @@ class SyncEngine implements SyncRunner {
         _db.settings,
       )..where((r) => r.key.isIn(SyncedSettings.keys))).get())
         (SyncKind.setting, s.key),
+      for (final s in await _db.select(_db.podcastPlaybackSettings).get())
+        (SyncKind.podcastSettings, s.feedUrl),
     ];
     if (items.isEmpty) return;
     final first = await _db.allocateOutboxGenerations(items.length);
@@ -386,6 +394,7 @@ class SyncEngine implements SyncRunner {
         SyncKind.episodeState => await _episodeStateOf(row.itemKey),
         SyncKind.queue => await _queueOf(),
         SyncKind.setting => await _settingOf(row.itemKey, deviceId),
+        SyncKind.podcastSettings => await _podcastSettingsOf(row.itemKey),
         _ => null,
       };
       if (item == null) {
@@ -406,6 +415,7 @@ class SyncEngine implements SyncRunner {
       SyncKind.episodeState,
       SyncKind.queue,
       SyncKind.setting,
+      SyncKind.podcastSettings,
     ];
     final sorted = [
       for (final kind in order) ...built.where((b) => b.kind == kind),
@@ -549,6 +559,36 @@ class SyncEngine implements SyncRunner {
     );
   }
 
+  Future<Object?> _podcastSettingsOf(String feedUrl) async {
+    if (!_validFeedUrl(feedUrl)) return null;
+    final row = await (_db.select(
+      _db.podcastPlaybackSettings,
+    )..where((s) => s.feedUrl.equals(feedUrl))).getSingleOrNull();
+    if (row == null || !_podcastSettingsValid(row)) return null;
+    return SyncPodcastSettings(
+      feedUrl: row.feedUrl,
+      speed: row.speed,
+      skipIntroSeconds: row.skipIntroSeconds,
+      skipOutroSeconds: row.skipOutroSeconds,
+      updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
+      deviceId: row.deviceId,
+    );
+  }
+
+  /// Whether the stored values are ones the server accepts.
+  static bool _podcastSettingsValid(PodcastPlaybackSettingsRow row) =>
+      _podcastSpeed(row.speed) &&
+      isSkipSeconds(row.skipIntroSeconds) &&
+      isSkipSeconds(row.skipOutroSeconds);
+
+  /// Whether [speed] is null (the global speed) or 0.5 to 3.0 in 0.1 steps.
+  static bool _podcastSpeed(num? speed) {
+    if (speed == null) return true;
+    final v = speed.toDouble();
+    if (!v.isFinite || v < minSpeed || v > maxSpeed) return false;
+    return (normalizeSpeed(v) - v).abs() < 1e-9;
+  }
+
   /// The JSON value of a stored setting, null when it is not valid.
   static Object? _typedSetting(String name, String raw) {
     switch (name) {
@@ -689,6 +729,11 @@ class SyncEngine implements SyncRunner {
       for (final s in changes.settings) {
         await _applySetting(s, adopt);
       }
+      // A server from before this kind sends no key: none.
+      for (final s
+          in changes.podcastSettings ?? const <SyncPodcastSettings>[]) {
+        await _applyPodcastSettings(s, adopt);
+      }
       await _put(SyncKeys.cursor, response.cursor);
       return effects;
     });
@@ -739,12 +784,22 @@ class SyncEngine implements SyncRunner {
   static DateTime _time(int ms) =>
       DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 
+  /// The normalized form of a feed URL that came from the server, null when
+  /// it is not an http(s) URL with a host or carries credentials (userinfo):
+  /// that is checked on the raw URL, because normalizing strips it and the
+  /// item would then overwrite the row of the credential-free URL.
   static String? _normalizedFeed(String url) {
+    // A literal '@' in the authority (between "//" and the next "/", "?" or
+    // "#") is userinfo, even an empty one; in the path or query it is data.
+    final authority = RegExp(r'^[^:/?#]+://([^/?#]*)')
+        .firstMatch(url)
+        ?.group(1);
+    if (authority != null && authority.contains('@')) return null;
     final uri = Uri.tryParse(url);
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
       return null;
     }
-    if (uri.host.isEmpty) return null;
+    if (uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
     return normalizeFeedUrl(uri).toString();
   }
 
@@ -990,6 +1045,46 @@ class SyncEngine implements SyncRunner {
         );
   }
 
+  Future<void> _applyPodcastSettings(
+    SyncPodcastSettings s,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final feedUrl = _normalizedFeed(s.feedUrl);
+    if (feedUrl == null ||
+        !_podcastSpeed(s.speed) ||
+        !isSkipSeconds(s.skipIntroSeconds) ||
+        !isSkipSeconds(s.skipOutroSeconds)) {
+      return;
+    }
+    final local = await (_db.select(
+      _db.podcastPlaybackSettings,
+    )..where((r) => r.feedUrl.equals(feedUrl))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.podcastSettings, feedUrl, s.deviceId),
+      s.updatedAt,
+      s.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    final speed = s.speed;
+    await _db
+        .into(_db.podcastPlaybackSettings)
+        .insertOnConflictUpdate(
+          PodcastPlaybackSettingsCompanion.insert(
+            feedUrl: feedUrl,
+            speed: Value(
+              speed == null ? null : normalizeSpeed(speed.toDouble()),
+            ),
+            skipIntroSeconds: Value(s.skipIntroSeconds),
+            skipOutroSeconds: Value(s.skipOutroSeconds),
+            updatedAt: _time(s.updatedAt),
+            deviceId: s.deviceId,
+          ),
+        );
+  }
+
   // --- background fetches -------------------------------------------------------
 
   void _startFetches() {
@@ -1043,6 +1138,7 @@ class _Built extends _Sent {
       final SyncEpisodeState s => s.toJson(),
       final SyncQueue q => q.toJson(),
       final SyncSetting s => s.toJson(),
+      final SyncPodcastSettings s => s.toJson(),
       _ => const <String, Object?>{},
     };
     return utf8.encode(jsonEncode(json)).length;
@@ -1057,6 +1153,7 @@ class _Chunk {
   /// The entries of [queue], to forget as retained once it is acknowledged.
   Set<(String, String)> queueKeys = const {};
   final settings = <SyncSetting>[];
+  final podcastSettings = <SyncPodcastSettings>[];
   final rows = <_Sent>[];
 
   /// What was sent: kind and key to the generation of the row.
@@ -1075,6 +1172,8 @@ class _Chunk {
         queueKeys = {for (final e in q.items) (e.feedUrl, e.guid)};
       case final SyncSetting s:
         settings.add(s);
+      case final SyncPodcastSettings s:
+        podcastSettings.add(s);
     }
     rows.add(built);
     generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
@@ -1090,6 +1189,7 @@ class _Chunk {
           episodeStates: episodeStates,
           queue: queue,
           settings: settings,
+          podcastSettings: podcastSettings,
         );
 }
 
