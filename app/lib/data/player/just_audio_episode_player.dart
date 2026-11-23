@@ -253,8 +253,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           );
           loaded = true;
         } catch (_) {
-          // The file cannot be opened: stream the episode instead.
+          // The file cannot be opened: stream the episode instead. What the
+          // failed attempt reported (its duration) is discarded: only the
+          // stream's own confirmation counts from here.
           if (generation != _generation) return;
+          _confirmedDuration = null;
           _update((s) => s.copyWith(clearError: true));
         }
         if (generation != _generation) return;

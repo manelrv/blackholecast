@@ -94,10 +94,12 @@ class _SpeedSheetState extends ConsumerState<SpeedSheet> {
               onChangeStart: loading
                   ? null
                   : (_) => _dragScope = (feed: podcastFeed),
-              onChanged: loading
+              // New gestures wait for the scope to load; one in progress keeps
+              // its end handler for the scope it started with.
+              onChanged: loading && _dragScope == null
                   ? null
                   : (v) => setState(() => _dragging = normalizeSpeed(v)),
-              onChangeEnd: loading
+              onChangeEnd: loading && _dragScope == null
                   ? null
                   : (v) {
                       final scope = _dragScope ?? (feed: podcastFeed);

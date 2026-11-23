@@ -20,6 +20,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../../support/fake_download_manager.dart';
 import '../../support/fake_episode_state_repository.dart';
+import '../../support/fake_local_episode_files.dart';
 import '../../support/fake_playback_settings_repository.dart';
 import '../../support/fake_podcast_playback_settings_repository.dart';
 import '../../support/fake_queue_repository.dart';
@@ -304,6 +305,48 @@ void main() {
         expect(player.state.completed, isFalse, reason: 'real length is 90 s');
       },
     );
+  });
+
+  group('L5 source attempts', () {
+    test('a failed local source duration cannot complete the stream', () async {
+      final files = FakeLocalEpisodeFiles({
+        (alpha.feedUrl, one.guid): '/local/one.mp3',
+      });
+      final local = JustAudioEpisodePlayer(
+        audio: audio,
+        states: states,
+        localFiles: files,
+        podcastSettings: settings,
+      );
+      addTearDown(local.dispose);
+      final tracker = ListeningProgressTracker(local, states);
+      addTearDown(tracker.dispose);
+      settings.seed(
+        alpha.feedUrl,
+        const PodcastPlaybackSettings(skipOutroSeconds: 60),
+      );
+      states.seed(
+        alpha.feedUrl,
+        one.guid,
+        const EpisodeState(position: Duration(minutes: 9, seconds: 30)),
+      );
+
+      final load = local.play(alpha, one);
+      await pumpEventQueue();
+      audio.durationCtl.add(tenMinutes);
+      await pumpEventQueue();
+      audio.setFilePathCompleters.single.completeError(
+        PlayerException(1, 'corrupt', 0),
+      );
+      await pumpEventQueue();
+      audio.durationCtl.add(null);
+      audio.setUrlCompleters.single.complete(null);
+      await load;
+      await pumpEventQueue();
+
+      expect(states.markPlayedCalls, isEmpty);
+      expect(audio.playCalls, 1);
+    });
   });
 
   group('L4 restart after an outro completion', () {

@@ -789,6 +789,12 @@ class SyncEngine implements SyncRunner {
   /// that is checked on the raw URL, because normalizing strips it and the
   /// item would then overwrite the row of the credential-free URL.
   static String? _normalizedFeed(String url) {
+    // A literal '@' in the authority (between "//" and the next "/", "?" or
+    // "#") is userinfo, even an empty one; in the path or query it is data.
+    final authority = RegExp(r'^[^:/?#]+://([^/?#]*)')
+        .firstMatch(url)
+        ?.group(1);
+    if (authority != null && authority.contains('@')) return null;
     final uri = Uri.tryParse(url);
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
       return null;

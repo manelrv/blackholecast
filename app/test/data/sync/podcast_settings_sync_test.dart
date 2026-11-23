@@ -337,6 +337,31 @@ void main() {
       expect((await row(a, remoteFeed))?.skipOutroSeconds, 10);
     });
 
+    test('empty userinfo cannot overwrite the normalized row', () async {
+      await a.podcastSettings.setSkipIntro(feed, 15);
+      await a.sync();
+      final before = await row(a);
+      a.now = a.now.add(const Duration(minutes: 1));
+
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: 'https://@a.example.com/feed',
+        skipIntroSeconds: 60,
+        updatedAt: ms(a.now),
+      );
+      const literalAt = 'https://a.example.com/feed?token=a@b';
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: literalAt,
+        skipIntroSeconds: 30,
+        updatedAt: ms(a.now),
+      );
+      await a.sync();
+
+      expect((await row(a, literalAt))?.skipIntroSeconds, 30);
+      expect(await row(a), before);
+    });
+
     test('items of other kinds are untouched', () async {
       await a.podcastSettings.setSpeed(feed, 1.5);
       await a.sync();

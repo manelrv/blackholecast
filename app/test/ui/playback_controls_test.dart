@@ -412,6 +412,45 @@ void main() {
       expect(rig.podcastSettings.speedCalls.single.$1, podcast.feedUrl);
     });
 
+    testWidgets('a drag commits when the next podcast scope is loading', (
+      tester,
+    ) async {
+      final repo = _OtherGatedPodcastSettings();
+      final rig = await openPlayer(
+        tester,
+        podcastRepository: repo,
+        podcastInitial: const PodcastPlaybackSettings(speed: 1.8),
+      );
+      await tester.tap(find.byTooltip(l10n.playerSpeed));
+      await tester.pumpAndSettle();
+      final slider = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(Slider),
+      );
+      final drag = await tester.startGesture(tester.getCenter(slider));
+      await drag.moveBy(const Offset(60, 0));
+      await tester.pump();
+      await drag.moveBy(const Offset(30, 0));
+      await tester.pump();
+
+      final other = podcastOf('Other', episodes: [episodeOf('Next')]);
+      rig.player.emit(
+        PlaybackState(
+          podcast: other,
+          episode: other.episodes.single,
+          playing: true,
+        ),
+      );
+      await tester.pump();
+      await drag.up();
+      await tester.pump();
+      repo.release();
+      await tester.pumpAndSettle();
+
+      expect(repo.speedCalls.map((call) => call.$1), [podcast.feedUrl]);
+      expect(rig.settings.speedCalls, isEmpty);
+    });
+
     testWidgets('the slider spans 0.5x to 3.0x in 0.1 steps', (tester) async {
       final rig = await openPlayer(tester);
       await tester.tap(find.byTooltip(l10n.playerSpeed));
@@ -554,4 +593,12 @@ class _GatedPodcastSettings extends FakePodcastPlaybackSettingsRepository {
     await _gate.future;
     yield* super.watch(feedUrl);
   }
+}
+
+class _OtherGatedPodcastSettings extends _GatedPodcastSettings {
+  @override
+  Stream<PodcastPlaybackSettings> watch(Uri feedUrl) =>
+      feedUrl == podcast.feedUrl
+      ? Stream.value(const PodcastPlaybackSettings(speed: 1.8))
+      : super.watch(feedUrl);
 }
