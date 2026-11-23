@@ -12,6 +12,7 @@ export 'models/search_response.dart';
 export 'models/sync_changes.dart';
 export 'models/sync_changes_result.dart';
 export 'models/sync_episode_state.dart';
+export 'models/sync_history.dart';
 export 'models/sync_podcast_settings.dart';
 export 'models/sync_queue.dart';
 export 'models/sync_queue_entry.dart';

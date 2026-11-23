@@ -3,6 +3,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'sync_episode_state.dart';
+import 'sync_history.dart';
 import 'sync_podcast_settings.dart';
 import 'sync_queue.dart';
 import 'sync_setting.dart';
@@ -10,7 +11,7 @@ import 'sync_subscription.dart';
 
 part 'sync_changes_result.g.dart';
 
-/// The items of a response. All five keys are always sent; `podcast_settings` is not in `required` so that a client reading an answer from before this kind existed treats the missing key as none.
+/// The items of a response. All six keys are always sent; `podcast_settings` and `history` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -25,6 +26,9 @@ class SyncChangesResult {
 
     /// Omitted means none (the server always sends it).
     this.podcastSettings,
+
+    /// Omitted means none (the server always sends it).
+    this.history,
     this.additionalProperties = const {},
   });
 
@@ -51,12 +55,17 @@ class SyncChangesResult {
   )
   final List<SyncPodcastSettings>? podcastSettings;
 
+  /// Omitted means none (the server always sends it).
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final List<SyncHistory>? history;
+
   static const _knownKeys = <String>{
     "subscriptions",
     "episode_states",
     "queue",
     "settings",
     "podcast_settings",
+    "history",
   };
 
   @JsonKey(

@@ -96,6 +96,16 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		for _, h := range in.Changes.History {
+			h.UpdatedAt = ClampUpdatedAt(h.UpdatedAt, in.Now)
+			h.ListenedAt = ClampListenedAt(h.ListenedAt, in.Now)
+			if err := next(upsertHistory, func(seq int64) []any {
+				return []any{in.UserID, h.FeedURL, h.GUID, h.ListenedAt, h.EpisodeTitle, h.PodcastTitle, h.ImageURL, h.EnclosureURL,
+					h.DurationMS, h.PublishedAt, h.Removed, h.UpdatedAt, h.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)
 		}
@@ -149,6 +159,15 @@ VALUES ($1, $2, $3::smallint / 10.0, $4, $5, $6, $7, $8)
 ON CONFLICT (user_id, feed_url) DO UPDATE SET speed = EXCLUDED.speed, skip_intro_seconds = EXCLUDED.skip_intro_seconds,
   skip_outro_seconds = EXCLUDED.skip_outro_seconds, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertHistory = `
+INSERT INTO sync_history AS t (user_id, feed_url, guid, listened_at, episode_title, podcast_title, image_url, enclosure_url,
+  duration_ms, published_at, removed, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+ON CONFLICT (user_id, feed_url, guid) DO UPDATE SET listened_at = EXCLUDED.listened_at, episode_title = EXCLUDED.episode_title,
+  podcast_title = EXCLUDED.podcast_title, image_url = EXCLUDED.image_url, enclosure_url = EXCLUDED.enclosure_url,
+  duration_ms = EXCLUDED.duration_ms, published_at = EXCLUDED.published_at, removed = EXCLUDED.removed,
+  updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertSetting = `
 INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
 VALUES ($1, $2, $3::jsonb, $4, $5, $6)
@@ -171,7 +190,7 @@ func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
 }
 
 // readSyncChanges returns up to limit items with seq > cursor, ordered by seq
-// across the five kinds: each kind's first limit items by seq, merged.
+// across the six kinds: each kind's first limit items by seq, merged.
 func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
 	var out []SyncChange
 
@@ -277,6 +296,28 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 			p.SpeedTenths = &v
 		}
 		c.PodcastSettings = &p
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, listened_at, episode_title, podcast_title, image_url, enclosure_url,
+		duration_ms, published_at, removed, updated_at, device_id
+		FROM sync_history WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var h SyncHistory
+		if err := rows.Scan(&c.Seq, &h.FeedURL, &h.GUID, &h.ListenedAt, &h.EpisodeTitle, &h.PodcastTitle, &h.ImageURL, &h.EnclosureURL,
+			&h.DurationMS, &h.PublishedAt, &h.Removed, &h.UpdatedAt, &h.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.History = &h
 		out = append(out, c)
 	}
 	rows.Close()

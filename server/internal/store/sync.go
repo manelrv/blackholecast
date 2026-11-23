@@ -89,6 +89,35 @@ type SyncPodcastSettings struct {
 	SyncStamp
 }
 
+// ClampListenedAt limits an incoming history listened_at (milliseconds) to
+// the server clock plus SyncClockSkew, the same bound as ClampUpdatedAt: a
+// later value becomes that bound itself.
+func ClampListenedAt(listenedAt int64, now time.Time) int64 {
+	if limit := now.Add(SyncClockSkew).UnixMilli(); listenedAt > limit {
+		return limit
+	}
+	return listenedAt
+}
+
+// SyncHistory is one listening-history entry (S3), keyed by feed URL and
+// GUID, or its tombstone when Removed. The title, image and enclosure fields
+// are a snapshot, so the entry means something after the feed drops the
+// episode or on a device that never stored it. ImageURL may be empty.
+// ListenedAt, PublishedAt are UTC milliseconds; DurationMS is milliseconds.
+type SyncHistory struct {
+	FeedURL      string
+	GUID         string
+	ListenedAt   int64
+	EpisodeTitle string
+	PodcastTitle string
+	ImageURL     string
+	EnclosureURL string
+	DurationMS   int64
+	PublishedAt  *int64
+	Removed      bool
+	SyncStamp
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -97,6 +126,7 @@ type SyncChanges struct {
 	Settings      []SyncSetting
 
 	PodcastSettings []SyncPodcastSettings
+	History         []SyncHistory
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -119,6 +149,7 @@ type SyncChange struct {
 	Setting      *SyncSetting
 
 	PodcastSettings *SyncPodcastSettings
+	History         *SyncHistory
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the

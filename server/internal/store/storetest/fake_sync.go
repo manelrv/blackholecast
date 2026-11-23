@@ -15,6 +15,7 @@ type syncData struct {
 	queue  *seqd[store.SyncQueue]
 	setngs map[string]seqd[store.SyncSetting]
 	pods   map[string]seqd[store.SyncPodcastSettings]
+	hist   map[[2]string]seqd[store.SyncHistory]
 }
 
 type seqd[T any] struct {
@@ -39,7 +40,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -85,6 +86,16 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			d.pods[c.FeedURL] = seqd[store.SyncPodcastSettings]{d.last, c}
 		}
 	}
+	for _, h := range p.Changes.History {
+		h.UpdatedAt = store.ClampUpdatedAt(h.UpdatedAt, p.Now)
+		h.ListenedAt = store.ClampListenedAt(h.ListenedAt, p.Now)
+		h.PublishedAt = copyInt64(h.PublishedAt)
+		k := [2]string{h.FeedURL, h.GUID}
+		if old, ok := d.hist[k]; !ok || h.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.hist[k] = seqd[store.SyncHistory]{d.last, h}
+		}
+	}
 
 	var all []store.SyncChange
 	for _, v := range d.subs {
@@ -117,6 +128,13 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			all = append(all, store.SyncChange{Seq: v.seq, PodcastSettings: &c})
 		}
 	}
+	for _, v := range d.hist {
+		if v.seq > p.Cursor {
+			h := v.item
+			h.PublishedAt = copyInt64(h.PublishedAt)
+			all = append(all, store.SyncChange{Seq: v.seq, History: &h})
+		}
+	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })
 	res := store.SyncResult{Cursor: p.Cursor, Changes: all}
 	if len(all) > p.Limit {
@@ -129,6 +147,14 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 }
 
 func copyInt(p *int) *int {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
+func copyInt64(p *int64) *int64 {
 	if p == nil {
 		return nil
 	}

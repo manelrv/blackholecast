@@ -147,6 +147,54 @@ void main() {
     expect(podcasts[1].skipOutroSeconds, 180);
   });
 
+  test(
+    'decodes history entries with a snapshot, a null date and a tombstone',
+    () {
+      final history = SyncResponse.fromJson(fixture('sync_response.json'))
+          .changes
+          .history!;
+      expect(history, hasLength(2));
+      expect(history[0].feedUrl, 'https://feeds.example.com/batman-university');
+      expect(history[0].guid, 'ep-19');
+      expect(history[0].listenedAt, 1763640090000);
+      expect(history[0].episodeTitle, 'Episode 19: The Cave');
+      expect(history[0].podcastTitle, 'Batman University');
+      expect(
+        history[0].imageUrl,
+        'https://feeds.example.com/batman-university.jpg',
+      );
+      expect(
+        history[0].enclosureUrl,
+        'https://cdn.example.com/batman-university/ep-19.mp3',
+      );
+      expect(history[0].durationMs, 3600000);
+      expect(history[0].publishedAt, 1763000000000);
+      expect(history[0].removed, isFalse);
+      expect(history[1].publishedAt, isNull);
+      expect(history[1].removed, isTrue);
+      expect(history[1].imageUrl, isEmpty);
+      final json = history[0].toJson();
+      expect(json['listened_at'], 1763640090000);
+      expect(json['duration_ms'], 3600000);
+      expect(json['enclosure_url'], history[0].enclosureUrl);
+      expect(SyncHistory.fromJson(json).toJson(), json);
+      expect(
+        SyncChanges.fromJson(
+          (fixture('sync_request.json')['changes']! as Map)
+              .cast<String, Object?>(),
+        ).history,
+        hasLength(1),
+      );
+      for (final key in ['feed_url', 'guid', 'listened_at', 'enclosure_url']) {
+        expect(
+          () => SyncHistory.fromJson({...json}..remove(key)),
+          throwsA(anything),
+          reason: key,
+        );
+      }
+    },
+  );
+
   test('podcast settings keep an explicit null speed and an integer speed', () {
     final item = SyncPodcastSettings.fromJson({
       'feed_url': 'https://f.example/rss',
@@ -210,6 +258,16 @@ void main() {
         }).podcastSettings,
         isNull,
         reason: 'a missing podcast_settings key means none',
+      );
+      expect(
+        SyncChangesResult.fromJson({
+          'subscriptions': <Object?>[],
+          'episode_states': <Object?>[],
+          'queue': null,
+          'settings': <Object?>[],
+        }).history,
+        isNull,
+        reason: 'a missing history key means none',
       );
 
       final unplayed = SyncEpisodeState.fromJson({

@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -44,6 +44,7 @@ func fullSync(p *Postgres, user string) SyncParams {
 		Settings:      []SyncSetting{{Key: "playback_speed", Value: []byte("1.5"), SyncStamp: st}},
 
 		PodcastSettings: []SyncPodcastSettings{{FeedURL: "https://f.example/rss", SkipIntroSeconds: 5, SkipOutroSeconds: 10, SyncStamp: st}},
+		History:         []SyncHistory{{FeedURL: "https://f.example/rss", GUID: "g", ListenedAt: 9, EnclosureURL: "https://c.example/e.mp3", SyncStamp: st}},
 	}}
 }
 
@@ -216,5 +217,70 @@ func TestPodcastSettingsSpeedIsExact(t *testing.T) {
 	}
 	if last := r.Changes[26].PodcastSettings; last == nil || last.SpeedTenths != nil {
 		t.Errorf("no speed came back as %+v", last)
+	}
+}
+
+// sync_history has the shape migration 0006 documents.
+func TestHistoryTableShape(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	var pk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_history'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, feed_url, guid)" {
+		t.Errorf("primary key = %q, %v", pk, err)
+	}
+	var fk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_history'::regclass AND contype = 'f'`).Scan(&fk); err != nil || !strings.Contains(fk, "ON DELETE CASCADE") {
+		t.Errorf("foreign key = %q, %v", fk, err)
+	}
+	rows, err := p.pool.Query(ctx, `SELECT pg_get_indexdef(indexrelid) FROM pg_index
+		WHERE indrelid = 'sync_history'::regclass AND NOT indisprimary ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idx []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		idx = append(idx, d)
+	}
+	rows.Close()
+	if len(idx) != 2 || !strings.HasSuffix(idx[0], "(user_id, listened_at)") || !strings.HasSuffix(idx[1], "(user_id, seq)") {
+		t.Errorf("indexes = %v", idx)
+	}
+	crow, err := p.pool.Query(ctx, `SELECT column_name, is_nullable, coalesce(collation_name, '') FROM information_schema.columns
+		WHERE table_name = 'sync_history' AND table_schema = current_schema() ORDER BY ordinal_position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer crow.Close()
+	var got []string
+	for crow.Next() {
+		var name, null, coll string
+		if err := crow.Scan(&name, &null, &coll); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name+"/"+null+"/"+coll)
+	}
+	want := "[user_id/NO/ feed_url/NO/ guid/NO/ listened_at/NO/ episode_title/NO/ podcast_title/NO/ image_url/NO/ enclosure_url/NO/ duration_ms/NO/ published_at/YES/ removed/NO/ updated_at/NO/ device_id/NO/C seq/NO/]"
+	if fmt.Sprint(got) != want {
+		t.Errorf("columns = %v, want %s", got, want)
+	}
+}
+
+// The largest key the API allows (feed URL 2048 + GUID 1024 bytes is capped at
+// 2500 together) fits the history primary key too.
+func TestHistoryStoresTheLargestKeyTheAPIAllows(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	feed := "https://f.example/" + strings.Repeat("a", 2048-len("https://f.example/"))
+	guid := strings.Repeat("g", 2500-2048)
+	in := SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: 10, Changes: SyncChanges{History: []SyncHistory{
+		{FeedURL: feed, GUID: guid, ListenedAt: 1, EnclosureURL: "https://c.example/e.mp3", SyncStamp: SyncStamp{UpdatedAt: 1, DeviceID: "d"}}}}}
+	if r, err := p.Sync(context.Background(), in); err != nil || len(r.Changes) != 1 {
+		t.Fatalf("Sync = %+v, %v", r, err)
 	}
 }

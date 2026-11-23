@@ -80,6 +80,23 @@ var syncKinds = []struct {
 			}
 			return int64(c.PodcastSettings.SkipIntroSeconds / 5), true
 		}},
+	{"history",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{History: []store.SyncHistory{histEntry("https://f.example/rss", "g1", n, st)}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.History == nil {
+				return 0, false
+			}
+			return c.History.ListenedAt, true
+		}},
+}
+
+// histEntry is a history item whose listened_at is n.
+func histEntry(feed, guid string, n int64, st store.SyncStamp) store.SyncHistory {
+	pub := int64(7)
+	return store.SyncHistory{FeedURL: feed, GUID: guid, ListenedAt: n, EpisodeTitle: "Episode", PodcastTitle: "Show",
+		ImageURL: "https://i.example/a.jpg", EnclosureURL: "https://c.example/e.mp3", DurationMS: 3600000, PublishedAt: &pub, SyncStamp: st}
 }
 
 // changeID identifies an item across kinds, for assertions.
@@ -95,6 +112,8 @@ func changeID(c store.SyncChange) string {
 		return "setting:" + c.Setting.Key
 	case c.PodcastSettings != nil:
 		return "podcast:" + c.PodcastSettings.FeedURL
+	case c.History != nil:
+		return "history:" + c.History.FeedURL + "|" + c.History.GUID
 	}
 	return "?"
 }
@@ -591,6 +610,65 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 			if _, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Now: t0, Limit: 500}); !errors.Is(err, store.ErrNotFound) {
 				t.Fatalf("round %d: sync after deletion: %v", round, err)
 			}
+		}
+	})
+
+	sub("history round trips its snapshot, an absent published_at and a tombstone", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		withPub := histEntry("https://f.example/rss", "a", 100, stamp(base, "d"))
+		noPub := histEntry("https://f.example/rss", "b", 200, stamp(base, "d"))
+		noPub.PublishedAt, noPub.ImageURL = nil, ""
+		tomb := histEntry("https://f.example/rss", "c", 300, stamp(base, "d"))
+		tomb.Removed = true
+		r := sync(t, s, u, 0, store.SyncChanges{History: []store.SyncHistory{withPub, noPub, tomb}}, 500)
+		if len(r.Changes) != 3 || r.Cursor != 3 {
+			t.Fatalf("changes = %d, cursor %d", len(r.Changes), r.Cursor)
+		}
+		for i, want := range []store.SyncHistory{withPub, noPub, tomb} {
+			got := r.Changes[i].History
+			if got == nil || got.FeedURL != want.FeedURL || got.GUID != want.GUID || got.ListenedAt != want.ListenedAt ||
+				got.EpisodeTitle != want.EpisodeTitle || got.PodcastTitle != want.PodcastTitle || got.ImageURL != want.ImageURL ||
+				got.EnclosureURL != want.EnclosureURL || got.DurationMS != want.DurationMS || got.Removed != want.Removed ||
+				got.SyncStamp != want.SyncStamp || (got.PublishedAt == nil) != (want.PublishedAt == nil) ||
+				(got.PublishedAt != nil && *got.PublishedAt != *want.PublishedAt) {
+				t.Errorf("item %d = %+v, want %+v", i, got, want)
+			}
+		}
+		if again := sync(t, s, u, 0, store.SyncChanges{}, 500); len(again.Changes) != 3 {
+			t.Errorf("pull = %d items", len(again.Changes))
+		}
+	})
+
+	sub("a far-future history listened_at is stored as the server clock plus two minutes and a retry changes nothing", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		f := "https://f.example/rss"
+		bound := t0.Add(store.SyncClockSkew).UnixMilli()
+		entry := histEntry(f, "far", 9_000_000_000_000_000, stamp(base, "d"))
+		sync(t, s, u, 0, store.SyncChanges{History: []store.SyncHistory{entry, histEntry(f, "edge", bound, stamp(base, "d")), histEntry(f, "ok", 100, stamp(base, "d"))}}, 500)
+		listened := func() map[string]int64 {
+			m := map[string]int64{}
+			for _, c := range pull(t, s, u) {
+				if c.History != nil {
+					m[c.History.GUID] = c.History.ListenedAt
+				}
+			}
+			return m
+		}
+		if got := listened(); got["far"] != bound || got["edge"] != bound || got["ok"] != 100 {
+			t.Fatalf("listened_at = %v, want far and edge %d, ok 100", got, bound)
+		}
+		before := pull(t, s, u)
+		last := before[len(before)-1].Seq
+		// An identical retry later (equal stamp) changes nothing, whatever the clock.
+		_, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Now: t0.Add(time.Hour), Limit: 500, Cursor: last, Changes: store.SyncChanges{History: []store.SyncHistory{entry}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := sync(t, s, u, last, store.SyncChanges{}, 500); r.Cursor != last || len(r.Changes) != 0 {
+			t.Fatalf("a retry changed the row: %+v", r)
+		}
+		if got := listened(); got["far"] != bound {
+			t.Fatalf("listened_at after the retry = %v, want %d", got, bound)
 		}
 	})
 }
