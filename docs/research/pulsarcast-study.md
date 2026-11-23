@@ -25,6 +25,44 @@ Sources: public website and privacy policy (pulsarcast.com), App Store and Googl
 - Radio catalogue: radio-browser.info plus a few streams from an Apache-2.0 licensed public list.
 - Privacy manifest declares no tracking.
 
+## Feature-gap pass (2026-11-23, REA)
+
+Source: the same installed macOS bundle, opened read-only with REA (`open_bundle_resources`, `inspect_plist` on Info.plist, `inspect_asset_catalog` for asset names only, no image bytes), plus `plutil` to read the keys of the English string tables (REA refused them because their XML header disagrees with their UTF-16 bytes), and the App Intents metadata file. About 640 string keys were grouped by topic to infer features. No code was decompiled or disassembled, and no UI text, image or icon is reproduced here.
+
+Status is relative to our MVP (S1–S21, D9) and the listening history in progress.
+
+| Area | What PulsarCast appears to offer (our words) | BlackholeCast |
+|------|----------------------------------------------|---------------|
+| History and stats | An activity view with listening time and most-listened podcasts over a chosen period (week, month, year, last N days); history filters that reach older episodes | History in progress; stats missing |
+| Lists and filters | User lists with a colour, grouped into folders; filters by played state, archived state, in-progress, duration range, words to include or exclude, recent only, a cap on shown episodes; sort by podcast oldest first | Missing (planned v1.3) |
+| List automation | A list can auto-download its matching episodes with a keep limit, notify about matching new episodes, and fill Up Next with its matches; a "play all" button | Missing |
+| Episode selection | Multi-select episodes to add to a list, move to the top or bottom of the queue, or save as a list | Missing |
+| Up Next | Save the queue as a separate list; remaining listening time shown for the queue | Partial (queue only) |
+| Episode actions | Configurable swipe actions on episode rows; archive or forget an episode | Missing |
+| Home | A "continue listening" card with an unfinished episode; reopen the last podcast | Missing |
+| Playback | Smart speed (silence trimming) global or per podcast; voice boost; tappable timestamps in show notes that seek; show notes beside the player on wide screens | Missing |
+| Podcast badges | Count of new unplayed episodes on each podcast | Check (library shows state, not a badge setting) |
+| Discovery | Resolving a Spotify show link to its public RSS feed, explaining exclusives | Missing |
+| Sharing | Share a podcast or episode as a web link | Missing |
+| Appearance | Alternative app icons with matching accent colours | Missing |
+| System integration | Siri/Shortcuts actions (play an episode, play a list, play/pause), a Now Playing widget, CarPlay, Watch | Missing (v1.1) |
+| Resilience | Library and feed data recovered from a previous copy after a save failure | Not designed |
+| Non-podcast content | Internet radio with favourite stations and radio lists, YouTube channels, a news/RSS reader with newspaper front pages, EPUB/PDF books, read-later lists | Out of scope (later) |
+| Paid AI | Summaries, questions about an episode or the whole library, ad and segment skip detection, extracted links, articles to audio, uploads, email digests, bookmarks | Paid-tier candidates |
+
+### Gaps worth prioritizing for a podcast-first app
+
+1. Listening stats on top of the history (time listened, top podcasts per period).
+2. Smart lists: saved filters over all episodes, then list auto-download and notifications.
+3. Multi-select of episodes (queue moves, add to list).
+4. Archive an episode (hide it without marking it played).
+5. Continue-listening card on the library screen.
+6. Tappable timestamps in show notes.
+7. Smart speed and voice boost (audio processing, needs a platform audio pipeline).
+8. Share links for podcasts and episodes (needs a public web page per episode).
+9. Swipe actions on episode rows.
+10. Siri/Shortcuts and widgets (already planned for v1.1).
+
 ## Takeaways for BlackholeCast
 
 1. The core is built on open standards; there is no technical moat in the player itself.
