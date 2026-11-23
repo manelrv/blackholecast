@@ -14,6 +14,7 @@ import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
+import 'package:blackholecast/state/chapter_downloads.dart';
 import 'package:blackholecast/state/providers.dart';
 
 import 'dart:io';
@@ -26,7 +27,9 @@ import 'package:flutter_test/flutter_test.dart';
 import '../data/database/drift_queue_repository_test.dart' show subscribeAll;
 import '../support/fake_background_refresh_scheduler.dart';
 import '../support/fake_auto_downloader.dart';
+import '../support/fake_download_manager.dart';
 import '../support/fake_downloader.dart';
+import '../support/fake_episode_chapters.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
@@ -387,6 +390,15 @@ void main() {
             FakePlaybackSettingsRepository(),
           ),
           autoDownloaderProvider.overrideWithValue(FakeAutoDownloader()),
+          // The real downloads stream (a live drift query) never settles in
+          // fake async; the chapter saver is tested on its own.
+          chapterDownloadsProvider.overrideWithValue(
+            ChapterDownloads(
+              downloads: FakeDownloadManager(),
+              podcasts: FakePodcastRepository(),
+              chapters: FakeEpisodeChapters(),
+            ),
+          ),
         ],
         child: const BlackholeCastApp(),
       ),

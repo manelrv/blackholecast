@@ -410,6 +410,31 @@
   "@playerRestartEpisode": {
     "description": "Tooltip of the player button that goes back to the start of the current episode."
   },
+  "playerChapters": "Chapters",
+  "@playerChapters": {
+    "description": "Tooltip of the player control that shows the chapter list, and title of that list."
+  },
+  "playerPreviousChapter": "Previous chapter",
+  "@playerPreviousChapter": {
+    "description": "Tooltip of the player button that goes to the start of the current chapter, or to the previous one when the current one has just started."
+  },
+  "playerNextChapter": "Next chapter",
+  "@playerNextChapter": {
+    "description": "Tooltip of the player button that goes to the start of the next chapter."
+  },
+  "chapterNumber": "Chapter {number}",
+  "@chapterNumber": {
+    "description": "Name of a chapter that has no title; number counts from 1.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "chapterNowPlaying": "Now playing",
+  "@chapterNowPlaying": {
+    "description": "Accessibility label of the mark on the chapter that is playing in the chapter list."
+  },
   "settingsAutoplayQueue": "Play next in queue automatically",
   "@settingsAutoplayQueue": {
     "description": "Settings switch: start the next queued episode when one ends."

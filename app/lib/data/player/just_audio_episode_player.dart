@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
 
+import '../../domain/chapter.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
@@ -25,12 +26,17 @@ import 'playback_mapping.dart';
 /// outro seconds reports the episode completed, as a natural end does (the
 /// progress tracker, the queue, the sleep timer and delete-after-listening
 /// all follow that state).
+///
+/// With [chapters] (S8), the chapters of the loaded episode are looked up
+/// while it loads and join [PlaybackState.chapters] when found; playback
+/// never waits for them and a failed lookup only means no chapters.
 class JustAudioEpisodePlayer implements EpisodePlayer {
   JustAudioEpisodePlayer({
     AudioPlayer? audio,
     this._states,
     this._localFiles,
     this._podcastSettings,
+    this._chapters,
   }) : _audio = audio ?? AudioPlayer() {
     _subs = [
       _audio.playerStateStream.listen(
@@ -66,6 +72,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   final EpisodeStateRepository? _states;
   final LocalEpisodeFiles? _localFiles;
   final PodcastPlaybackSettingsRepository? _podcastSettings;
+  final EpisodeChapters? _chapters;
   late final List<StreamSubscription<Object?>> _subs;
   final _changes = StreamController<PlaybackState>.broadcast();
   PlaybackState _state = PlaybackState.idle;
@@ -242,6 +249,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       final initial = start > Duration.zero ? start : null;
       final local = await _localPath(podcast, episode);
       if (generation != _generation) return;
+      unawaited(_loadChapters(generation, podcast, episode));
       _sourceLoading = true;
       var loaded = false;
       Duration? loadedDuration;
@@ -286,6 +294,24 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     } catch (e, st) {
       if (generation != _generation) return;
       _fail(e, st);
+    }
+  }
+
+  /// Looks up the chapters of [episode] and adds them to the state, unless
+  /// another episode was loaded meanwhile. Nothing here fails playback.
+  Future<void> _loadChapters(
+    int generation,
+    Podcast podcast,
+    Episode episode,
+  ) async {
+    final finder = _chapters;
+    if (finder == null) return;
+    try {
+      final found = await finder.load(podcast.feedUrl, episode);
+      if (generation != _generation || found.isEmpty) return;
+      _update((s) => s.copyWith(chapters: found));
+    } catch (_) {
+      // Chapters are optional.
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../domain/download.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/download_pins.dart';
+import '../../domain/episode_companions.dart';
 import '../../domain/podcast_download_settings.dart'
     show defaultKeepLimit, keepLimitOptions;
 import '../../domain/downloader.dart';
@@ -39,6 +40,14 @@ import 'download_naming.dart';
 /// before anything native or on disk is touched: removing a download deletes
 /// the row first, then cancels the transfer and unlinks the file. Files are
 /// only unlinked by names that pass [isManagedFileName] and belong to the row.
+///
+/// Companion files (chapters, later transcripts: [EpisodeCompanionStore]) are
+/// kept in `<downloads>/companions/`, named from the episode alone
+/// ([companionFileName]). They are written only for a row that is
+/// `downloaded`, through the same queue as every change, so they can never
+/// change what counts as downloaded; they are unlinked wherever the audio file
+/// is (every path that removes a row), and start-up deletes the ones no
+/// downloaded row owns.
 class DriftDownloadManager implements DownloadManager {
   DriftDownloadManager(
     this._db,
@@ -128,6 +137,58 @@ class DriftDownloadManager implements DownloadManager {
       if (isManagedFileName(name) &&
           taskIdOfFileName(name) == taskId &&
           !claimed.contains(name)) {
+        await _deleteFile(entity);
+      }
+    }
+  }
+
+  /// Whether [path] (the companions directory) is not a link and not a file:
+  /// either a real directory or not there yet. A link is never followed, so a
+  /// planted one cannot make the manager read, write or delete elsewhere.
+  static bool _notLinked(String path) {
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
+    return type == FileSystemEntityType.directory ||
+        type == FileSystemEntityType.notFound;
+  }
+
+  /// Unlinks every companion file (and unfinished temporary write) of the
+  /// episode of [row]. The names come from the row's feed URL and GUID alone.
+  Future<void> _unlinkCompanions(DownloadRow row) async {
+    final feed = Uri.tryParse(row.feedUrl);
+    if (feed == null) return;
+    final dir = '${await _dir()}/$companionDirectoryName';
+    if (!_notLinked(dir)) return;
+    for (final kind in CompanionKind.values) {
+      final name = companionFileName(feed, row.guid, kind);
+      await _deleteFile(File('$dir/$name'));
+      await _deleteFile(File('$dir/$name.tmp'));
+    }
+  }
+
+  /// Deletes the app-owned companion files (and unfinished temporary writes of
+  /// them, see [isCompanionFileName]) in the companions directory that no
+  /// downloaded row owns. Anything else in there (other names, folders,
+  /// links) is not ours and is never touched, and links are never followed.
+  Future<void> _sweepCompanions() async {
+    final directory = Directory('${await _dir()}/$companionDirectoryName');
+    // Only a real directory is swept (not a link to one, nor a file).
+    if (FileSystemEntity.typeSync(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      return;
+    }
+    final keep = <String>{};
+    for (final row in await _db.select(_db.downloads).get()) {
+      final feed = Uri.tryParse(row.feedUrl);
+      if (feed == null || _status(row) != DownloadStatus.downloaded) continue;
+      for (final kind in CompanionKind.values) {
+        keep.add(companionFileName(feed, row.guid, kind));
+      }
+    }
+    await for (final entity in directory.list(followLinks: false)) {
+      // A link is a Link here (not a File), so it is skipped.
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.last;
+      if (isCompanionFileName(name) && !keep.contains(name)) {
         await _deleteFile(entity);
       }
     }
@@ -229,6 +290,7 @@ class DriftDownloadManager implements DownloadManager {
       if (!_owns(row)) {
         // Not a name this download owns: nothing to unlink, nothing to trust.
         await _deleteRow(row);
+        await _unlinkCompanions(row);
       } else if (wanted[row.feedUrl] != true) {
         // An unsubscribe that was interrupted before cleaning up: the podcast
         // is tombstoned or has no podcast row. A completed download of a
@@ -242,6 +304,7 @@ class DriftDownloadManager implements DownloadManager {
         case DownloadStatus.downloaded:
           if (!await File('$dir/${row.localPath}').exists()) {
             await _deleteRow(row);
+            await _unlinkCompanions(row);
           }
         case DownloadStatus.failed:
           break;
@@ -286,6 +349,7 @@ class DriftDownloadManager implements DownloadManager {
         await _deleteFile(entity);
       }
     }
+    await _sweepCompanions();
   }
 
   /// Marks an unfinished download as interrupted: failed, its attempt file (if
@@ -524,7 +588,61 @@ class DriftDownloadManager implements DownloadManager {
     final file = await _fileOf(row);
     if (file != null && await file.exists()) return file.path;
     await _deleteRow(row);
+    await _unlinkCompanions(row);
     return null;
+  });
+
+  // --- companion files ---
+
+  @override
+  Future<Uint8List?> readCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+  ) => _run(() async {
+    final row = await _row(feedUrl, guid);
+    if (row == null || _status(row) != DownloadStatus.downloaded) return null;
+    if (!_owns(row)) return null;
+    final name = companionFileName(feedUrl, guid, kind);
+    final file = File('${await _dir()}/$companionDirectoryName/$name');
+    try {
+      if (!_notLinked(file.parent.path) ||
+          !await file.exists() ||
+          await file.length() > kind.maxBytes) {
+        return null;
+      }
+      return await file.readAsBytes();
+    } on FileSystemException {
+      return null;
+    }
+  });
+
+  @override
+  Future<bool> saveCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+    List<int> bytes,
+  ) => _run(() async {
+    if (bytes.isEmpty || bytes.length > kind.maxBytes) return false;
+    // Only a download that already passed every completion check has a
+    // companion; the queue orders this after any delete that came first.
+    final row = await _row(feedUrl, guid);
+    if (row == null || _status(row) != DownloadStatus.downloaded) return false;
+    if (!_owns(row)) return false;
+    final directory = Directory('${await _dir()}/$companionDirectoryName');
+    final name = companionFileName(feedUrl, guid, kind);
+    final temp = File('${directory.path}/$name.tmp');
+    if (!_notLinked(directory.path)) return false;
+    try {
+      await directory.create(recursive: true);
+      await temp.writeAsBytes(bytes, flush: true);
+      await temp.rename('${directory.path}/$name');
+      return true;
+    } on FileSystemException {
+      await _deleteFile(temp);
+      return false;
+    }
   });
 
   // --- commands ---
@@ -849,6 +967,7 @@ class DriftDownloadManager implements DownloadManager {
       } catch (_) {}
     }
     await _unlinkOf(row);
+    await _unlinkCompanions(row);
   }
 
   @override

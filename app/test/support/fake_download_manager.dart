@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/download_pins.dart';
+import 'package:blackholecast/domain/episode_companions.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
@@ -75,6 +77,36 @@ class FakeDownloadManager implements DownloadManager {
   /// The network policy [enqueue] and [retry] give new attempts (Wi-Fi only is
   /// the app's default).
   var requestWifiOnly = true;
+
+  /// Saved companion files, by (feed, guid, kind).
+  final companions = <(Uri, String, CompanionKind), Uint8List>{};
+
+  void _dropCompanions(bool Function(Uri feed, String guid) test) =>
+      companions.removeWhere((k, _) => test(k.$1, k.$2));
+
+  @override
+  Future<Uint8List?> readCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+  ) async => companions[(normalizeFeedUrl(feedUrl), guid, kind)];
+
+  @override
+  Future<bool> saveCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+    List<int> bytes,
+  ) async {
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    if (_items[key]?.status != DownloadStatus.downloaded ||
+        bytes.isEmpty ||
+        bytes.length > kind.maxBytes) {
+      return false;
+    }
+    companions[(key.$1, key.$2, kind)] = Uint8List.fromList(bytes);
+    return true;
+  }
 
   /// Sets a download without recording a call.
   void seed(EpisodeDownload download) {
@@ -211,6 +243,7 @@ class FakeDownloadManager implements DownloadManager {
       return;
     }
     _items.remove(key);
+    _dropCompanions((f, g) => (f, g) == key);
     _changes.add(null);
   }
 
@@ -269,7 +302,9 @@ class FakeDownloadManager implements DownloadManager {
   @override
   Future<void> delete(Uri feedUrl, String guid) async {
     deleteCalls.add((feedUrl, guid));
-    if (_items.remove((normalizeFeedUrl(feedUrl), guid)) != null) {
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    _dropCompanions((f, g) => (f, g) == key);
+    if (_items.remove(key) != null) {
       _changes.add(null);
     }
   }
@@ -280,6 +315,7 @@ class FakeDownloadManager implements DownloadManager {
     await deletePodcastGate;
     final key = normalizeFeedUrl(feedUrl);
     _items.removeWhere((k, _) => k.$1 == key);
+    _dropCompanions((f, _) => f == key);
     _changes.add(null);
   }
 
@@ -287,6 +323,7 @@ class FakeDownloadManager implements DownloadManager {
   Future<void> deleteAll() async {
     deleteAllCalls++;
     _items.clear();
+    companions.clear();
     _changes.add(null);
   }
 

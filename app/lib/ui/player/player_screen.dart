@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/chapter.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/sleep_timer.dart';
@@ -11,6 +12,7 @@ import '../../state/providers.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../queue/queue_screen.dart';
 import '../widgets/cover_image.dart';
+import 'chapters_sheet.dart';
 import 'mini_player.dart' show PlayPauseButton;
 import 'sleep_timer_sheet.dart';
 import 'speed_sheet.dart';
@@ -65,9 +67,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                 children: [
                   Expanded(
                     child: Center(
-                      child: CoverImage(
-                        url: episode.imageUrl ?? state.podcast?.imageUrl,
-                        size: 240,
+                      // Scales down when a chapter row leaves less room.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: CoverImage(
+                          url: episode.imageUrl ?? state.podcast?.imageUrl,
+                          size: 240,
+                        ),
                       ),
                     ),
                   ),
@@ -78,6 +84,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   ),
                   if (state.podcast != null)
                     Text(state.podcast!.title, textAlign: TextAlign.center),
+                  if (state.chapters.isNotEmpty)
+                    _ChapterBar(state: state, player: player),
                   if (state.error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
@@ -186,6 +194,63 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// Chapter navigation (S8): previous chapter, the current chapter's name
+/// (opens the chapter list) and next chapter.
+class _ChapterBar extends StatelessWidget {
+  const _ChapterBar({required this.state, required this.player});
+
+  final PlaybackState state;
+  final EpisodePlayer player;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final chapters = state.chapters;
+    final index = state.chapterIndex;
+    final next = nextChapterTarget(chapters, state.position);
+    return Row(
+      children: [
+        IconButton(
+          tooltip: l10n.playerPreviousChapter,
+          icon: const Icon(Icons.keyboard_double_arrow_left),
+          onPressed: () =>
+              player.seek(previousChapterTarget(chapters, state.position)),
+        ),
+        Expanded(
+          child: Tooltip(
+            message: l10n.playerChapters,
+            child: TextButton(
+              onPressed: () => showChaptersSheet(context),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.list, size: 18),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      index < 0
+                          ? l10n.playerChapters
+                          : chapterLabel(l10n, chapters[index], index),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: l10n.playerNextChapter,
+          icon: const Icon(Icons.keyboard_double_arrow_right),
+          onPressed: next == null ? null : () => player.seek(next),
+        ),
+      ],
     );
   }
 }
