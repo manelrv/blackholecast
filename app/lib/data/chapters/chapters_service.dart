@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,6 +8,7 @@ import '../../domain/download_manager.dart' show LocalEpisodeFiles;
 import '../../domain/episode_companions.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import 'companion_auth.dart';
 import 'companion_http.dart';
 import 'id3_chapters_parser.dart';
 import 'json_chapters_parser.dart';
@@ -173,27 +173,8 @@ class ChaptersService implements EpisodeChapters {
     return response?.bytes;
   }
 
-  /// The feed's login for [url], only when [url] is on the feed's origin.
-  Future<CompanionAuth?> _authFor(Uri feedUrl, Uri url) async {
-    final store = _credentials;
-    if (store == null) return null;
-    final sameOrigin =
-        url.scheme.toLowerCase() == feedUrl.scheme.toLowerCase() &&
-        url.host.toLowerCase() == feedUrl.host.toLowerCase() &&
-        url.port == feedUrl.port;
-    if (!sameOrigin) return null;
-    try {
-      final login = await store.read(feedUrl);
-      if (login == null) return null;
-      final token = base64.encode(
-        utf8.encode('${login.username}:${login.password}'),
-      );
-      return CompanionAuth(origin: feedUrl, header: 'Basic $token');
-    } catch (_) {
-      // The keychain cannot be read: ask without a login.
-      return null;
-    }
-  }
+  Future<CompanionAuth?> _authFor(Uri feedUrl, Uri url) =>
+      companionAuthFor(_credentials, feedUrl, url);
 
   Future<List<Chapter>> _fromAudio(Uri feedUrl, Episode episode) async {
     final local = await _localPath(feedUrl, episode.guid);

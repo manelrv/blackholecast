@@ -5,12 +5,16 @@ import '../domain/download.dart';
 import '../domain/download_manager.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_repository.dart';
+import '../domain/transcript.dart';
 
-/// Saves the chapters file of an episode next to its download (S8, offline).
+/// Saves the chapters file (S8) and the transcript (S14) of an episode next
+/// to its download, for offline use.
 ///
 /// Watches the downloads: every download that is `downloaded` (once per
 /// attempt) whose episode has `podcast:chapters` is handed to
-/// [EpisodeChapters.saveForDownload]. That covers downloads that finished
+/// [EpisodeChapters.saveForDownload], and one that lists `podcast:transcript`
+/// files to [EpisodeTranscripts.saveForDownload] (each on its own: a failure
+/// of one never stops the other). That covers downloads that finished
 /// while the app was open and, at start, the ones that finished while it was
 /// closed or whose file could not be fetched then (they are tried again once
 /// per app run). It never touches the download itself: a failure only means
@@ -20,11 +24,13 @@ class ChapterDownloads {
     required this._downloads,
     required this._podcasts,
     required this._chapters,
+    this._transcripts,
   });
 
   final DownloadManager _downloads;
   final PodcastRepository _podcasts;
   final EpisodeChapters _chapters;
+  final EpisodeTranscripts? _transcripts;
 
   StreamSubscription<List<EpisodeDownload>>? _sub;
   final _handled = <String>{};
@@ -73,13 +79,21 @@ class ChapterDownloads {
       final episode = podcast?.episodes
           .where((e) => e.guid == d.guid)
           .firstOrNull;
-      if (podcast == null || episode == null || episode.chapters == null) {
-        continue;
+      if (podcast == null || episode == null) continue;
+      if (episode.chapters != null) {
+        try {
+          await _chapters.saveForDownload(podcast.feedUrl, episode);
+        } catch (_) {
+          // Chapters are optional.
+        }
       }
-      try {
-        await _chapters.saveForDownload(podcast.feedUrl, episode);
-      } catch (_) {
-        // Chapters are optional.
+      final transcripts = _transcripts;
+      if (transcripts != null && episode.transcripts.isNotEmpty) {
+        try {
+          await transcripts.saveForDownload(podcast.feedUrl, episode);
+        } catch (_) {
+          // Transcripts are optional.
+        }
       }
     }
   }

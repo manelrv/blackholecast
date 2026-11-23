@@ -435,6 +435,38 @@
   "@chapterNowPlaying": {
     "description": "Accessibility label of the mark on the chapter that is playing in the chapter list."
   },
+  "playerTranscript": "Transcript",
+  "@playerTranscript": {
+    "description": "Tooltip of the player button that opens the transcript of the episode, and title of the transcript view."
+  },
+  "transcriptLoading": "Loading transcript…",
+  "@transcriptLoading": {
+    "description": "Shown in the transcript view while the transcript is being fetched."
+  },
+  "transcriptError": "Couldn't load the transcript.",
+  "@transcriptError": {
+    "description": "Shown in the transcript view when the file could not be fetched (no connection, too large, unreadable)."
+  },
+  "transcriptRetry": "Try again",
+  "@transcriptRetry": {
+    "description": "Button in the transcript view that loads the transcript again after an error."
+  },
+  "transcriptEmpty": "This transcript has no text.",
+  "@transcriptEmpty": {
+    "description": "Shown in the transcript view when the file was read but holds no text."
+  },
+  "transcriptFollow": "Follow",
+  "@transcriptFollow": {
+    "description": "Button in the synced transcript view that resumes following the playback after the user scrolled by hand."
+  },
+  "transcriptSwitch": "Choose transcript",
+  "@transcriptSwitch": {
+    "description": "Tooltip of the menu in the transcript view that switches between the transcripts the feed provides."
+  },
+  "transcriptFormatText": "Plain text",
+  "@transcriptFormatText": {
+    "description": "Name of the plain text transcript format in the transcript menu."
+  },
   "settingsAutoplayQueue": "Play next in queue automatically",
   "@settingsAutoplayQueue": {
     "description": "Settings switch: start the next queued episode when one ends."
