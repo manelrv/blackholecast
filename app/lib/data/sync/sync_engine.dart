@@ -186,6 +186,11 @@ class SyncEngine implements SyncRunner {
     )..where((s) => s.deviceId.equals(own))).get()) {
       if (_podcastSettingsValid(s)) see(s.updatedAt);
     }
+    for (final h in await (_db.select(
+      _db.listeningHistory,
+    )..where((h) => h.deviceId.equals(own))).get()) {
+      if (_historyOf(h) != null) see(h.updatedAt);
+    }
     if (newest < last) await _db.setLastStamp(newest);
   }
 
@@ -300,6 +305,8 @@ class SyncEngine implements SyncRunner {
         (SyncKind.setting, s.key),
       for (final s in await _db.select(_db.podcastPlaybackSettings).get())
         (SyncKind.podcastSettings, s.feedUrl),
+      for (final h in await _db.select(_db.listeningHistory).get())
+        (SyncKind.history, episodeStateKey(h.feedUrl, h.guid)),
     ];
     if (items.isEmpty) return;
     final first = await _db.allocateOutboxGenerations(items.length);
@@ -318,7 +325,13 @@ class SyncEngine implements SyncRunner {
   // --- one pass ---------------------------------------------------------------
 
   Future<void> _pass(String accessToken) async {
-    var cursor = await _get(SyncKeys.cursor);
+    // The first run of a build with history pulls everything once: an older
+    // build may have moved the account cursor past history items it could
+    // not store (L10). Merging is idempotent. The flag is stored with the
+    // first applied page (see _applyPage): from then on the stored cursor
+    // continues that full pull, even after a failure between pages.
+    final fullPull = await _get(SyncKeys.historyPulled) == null;
+    String? cursor = fullPull ? null : await _get(SyncKeys.cursor);
     for (final chunk in await _plan()) {
       cursor = await _exchange(accessToken, chunk, cursor);
       await _clearSent(chunk.rows);
@@ -396,6 +409,7 @@ class SyncEngine implements SyncRunner {
         SyncKind.queue => await _queueOf(),
         SyncKind.setting => await _settingOf(row.itemKey, deviceId),
         SyncKind.podcastSettings => await _podcastSettingsOf(row.itemKey),
+        SyncKind.history => await _historyItemOf(row.itemKey),
         _ => null,
       };
       if (item == null) {
@@ -417,6 +431,7 @@ class SyncEngine implements SyncRunner {
       SyncKind.queue,
       SyncKind.setting,
       SyncKind.podcastSettings,
+      SyncKind.history,
     ];
     final sorted = [
       for (final kind in order) ...built.where((b) => b.kind == kind),
@@ -571,6 +586,43 @@ class SyncEngine implements SyncRunner {
       speed: row.speed,
       skipIntroSeconds: row.skipIntroSeconds,
       skipOutroSeconds: row.skipOutroSeconds,
+      updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
+      deviceId: row.deviceId,
+    );
+  }
+
+  Future<Object?> _historyItemOf(String itemKey) async {
+    final parts = parseEpisodeStateKey(itemKey);
+    if (parts == null) return null;
+    final (feedUrl, guid) = parts;
+    final row =
+        await (_db.select(_db.listeningHistory)
+              ..where((h) => h.feedUrl.equals(feedUrl) & h.guid.equals(guid)))
+            .getSingleOrNull();
+    return row == null ? null : _historyOf(row);
+  }
+
+  /// The item of a history row, null when the server would refuse it.
+  static SyncHistory? _historyOf(ListeningHistoryRow row) {
+    if (!_validFeedUrl(row.feedUrl) ||
+        !_validGuid(row.feedUrl, row.guid) ||
+        !_validFeedUrl(row.enclosureUrl) ||
+        (row.imageUrl.isNotEmpty && !_validFeedUrl(row.imageUrl))) {
+      return null;
+    }
+    return SyncHistory(
+      feedUrl: row.feedUrl,
+      guid: row.guid,
+      listenedAt: max(0, row.listenedAt.toUtc().millisecondsSinceEpoch),
+      episodeTitle: _title(row.episodeTitle),
+      podcastTitle: _title(row.podcastTitle),
+      imageUrl: row.imageUrl,
+      enclosureUrl: row.enclosureUrl,
+      durationMs: max(0, row.durationMs),
+      publishedAt: row.publishedAt == null
+          ? null
+          : max(0, row.publishedAt!.toUtc().millisecondsSinceEpoch),
+      removed: row.removed,
       updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
       deviceId: row.deviceId,
     );
@@ -737,7 +789,11 @@ class SyncEngine implements SyncRunner {
           in changes.podcastSettings ?? const <SyncPodcastSettings>[]) {
         await _applyPodcastSettings(s, adopt);
       }
+      for (final h in changes.history ?? const <SyncHistory>[]) {
+        await _applyHistory(h, adopt);
+      }
       await _put(SyncKeys.cursor, response.cursor);
+      await _put(SyncKeys.historyPulled, '1');
       return effects;
     });
     _toFetch.addAll(effects.fetch);
@@ -1088,6 +1144,52 @@ class SyncEngine implements SyncRunner {
         );
   }
 
+  Future<void> _applyHistory(
+    SyncHistory h,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final feedUrl = _normalizedFeed(h.feedUrl);
+    final enclosure = Uri.tryParse(h.enclosureUrl);
+    if (feedUrl == null ||
+        !_validGuid(feedUrl, h.guid) ||
+        enclosure == null ||
+        !enclosure.hasScheme) {
+      return;
+    }
+    final local =
+        await (_db.select(_db.listeningHistory)
+              ..where((r) => r.feedUrl.equals(feedUrl) & r.guid.equals(h.guid)))
+            .getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.history, episodeStateKey(feedUrl, h.guid), h.deviceId),
+      h.updatedAt,
+      h.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    final publishedAt = h.publishedAt;
+    await _db
+        .into(_db.listeningHistory)
+        .insertOnConflictUpdate(
+          ListeningHistoryCompanion.insert(
+            feedUrl: feedUrl,
+            guid: h.guid,
+            listenedAt: _time(h.listenedAt),
+            episodeTitle: h.episodeTitle,
+            podcastTitle: h.podcastTitle,
+            imageUrl: Value(h.imageUrl),
+            enclosureUrl: h.enclosureUrl,
+            durationMs: Value(max(0, h.durationMs)),
+            publishedAt: Value(publishedAt == null ? null : _time(publishedAt)),
+            removed: Value(h.removed),
+            updatedAt: _time(h.updatedAt),
+            deviceId: h.deviceId,
+          ),
+        );
+  }
+
   // --- background fetches -------------------------------------------------------
 
   void _startFetches() {
@@ -1142,6 +1244,7 @@ class _Built extends _Sent {
       final SyncQueue q => q.toJson(),
       final SyncSetting s => s.toJson(),
       final SyncPodcastSettings s => s.toJson(),
+      final SyncHistory h => h.toJson(),
       _ => const <String, Object?>{},
     };
     return utf8.encode(jsonEncode(json)).length;
@@ -1157,6 +1260,7 @@ class _Chunk {
   Set<(String, String)> queueKeys = const {};
   final settings = <SyncSetting>[];
   final podcastSettings = <SyncPodcastSettings>[];
+  final history = <SyncHistory>[];
   final rows = <_Sent>[];
 
   /// What was sent: kind and key to the generation of the row.
@@ -1177,6 +1281,8 @@ class _Chunk {
         settings.add(s);
       case final SyncPodcastSettings s:
         podcastSettings.add(s);
+      case final SyncHistory h:
+        history.add(h);
     }
     rows.add(built);
     generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
@@ -1193,6 +1299,7 @@ class _Chunk {
           queue: queue,
           settings: settings,
           podcastSettings: podcastSettings,
+          history: history,
         );
 }
 
