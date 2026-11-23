@@ -249,5 +249,18 @@
   "accountSyncPartial": "Una parte de tu cola no se puede sincronizar y se queda en este teléfono.",
   "accountDeleted": "Cuenta eliminada",
   "accountDeleteUnconfirmed": "No se pudo confirmar la eliminación. Inténtalo de nuevo.",
-  "accountSessionEnded": "Has cerrado sesión. Si la eliminación se completó, tu cuenta ya no existe."
+  "accountSessionEnded": "Has cerrado sesión. Si la eliminación se completó, tu cuenta ya no existe.",
+  "historyTitle": "Historial",
+  "historyEmpty": "Aún no hay nada en tu historial",
+  "historyEmptyHint": "Aquí aparecen los episodios que reproduzcas al menos 30 segundos.",
+  "historySearchHint": "Buscar en el historial",
+  "historyAllPodcasts": "Todos los podcasts",
+  "historyFilterPodcast": "Filtrar por podcast",
+  "historyNoMatches": "Ningún episodio coincide",
+  "historyToday": "Hoy",
+  "historyYesterday": "Ayer",
+  "historyClear": "Borrar historial",
+  "historyClearTitle": "¿Borrar el historial?",
+  "historyClearBody": "{count, plural, =1{Se quitará 1 episodio de tu historial en todos tus dispositivos. El progreso de escucha y las descargas se conservan.} other{Se quitarán {count} episodios de tu historial en todos tus dispositivos. El progreso de escucha y las descargas se conservan.}}",
+  "historyRemove": "Quitar del historial"
 }

@@ -1271,5 +1271,62 @@
   "accountSessionEnded": "You're signed out. If the deletion went through, your account no longer exists.",
   "@accountSessionEnded": {
     "description": "Shown when deleting the account found the session dead: the device is signed out, and the deletion may or may not have gone through."
+  },
+  "historyTitle": "History",
+  "@historyTitle": {
+    "description": "Title of the listening history screen and tooltip of its button in the library."
+  },
+  "historyEmpty": "Nothing in your history yet",
+  "@historyEmpty": {
+    "description": "Empty state of the history screen."
+  },
+  "historyEmptyHint": "Episodes you play for at least 30 seconds show up here.",
+  "@historyEmptyHint": {
+    "description": "Hint under the empty state of the history screen."
+  },
+  "historySearchHint": "Search history",
+  "@historySearchHint": {
+    "description": "Hint of the search field of the history screen."
+  },
+  "historyAllPodcasts": "All podcasts",
+  "@historyAllPodcasts": {
+    "description": "Podcast filter option that shows every podcast in the history."
+  },
+  "historyFilterPodcast": "Filter by podcast",
+  "@historyFilterPodcast": {
+    "description": "Tooltip of the podcast filter of the history screen."
+  },
+  "historyNoMatches": "No episodes match",
+  "@historyNoMatches": {
+    "description": "Shown when the search or filter leaves no history entries."
+  },
+  "historyToday": "Today",
+  "@historyToday": {
+    "description": "Day header in the history for entries listened to today."
+  },
+  "historyYesterday": "Yesterday",
+  "@historyYesterday": {
+    "description": "Day header in the history for entries listened to yesterday."
+  },
+  "historyClear": "Clear history",
+  "@historyClear": {
+    "description": "Menu action and confirm button that clear the listening history."
+  },
+  "historyClearTitle": "Clear history?",
+  "@historyClearTitle": {
+    "description": "Title of the clear-history confirmation dialog."
+  },
+  "historyClearBody": "{count, plural, =1{1 episode will be removed from your history on all your devices. Listening progress and downloads are kept.} other{{count} episodes will be removed from your history on all your devices. Listening progress and downloads are kept.}}",
+  "@historyClearBody": {
+    "description": "Body of the clear-history dialog; count is the number of entries.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "historyRemove": "Remove from history",
+  "@historyRemove": {
+    "description": "Row menu action that removes one entry from the history."
   }
 }
