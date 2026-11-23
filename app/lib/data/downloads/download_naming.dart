@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
+import '../../domain/episode_companions.dart';
 import '../../domain/podcast_repository.dart';
 
 /// Stable hash of an episode: the first 128 bits of the SHA-256 of the
@@ -79,3 +80,23 @@ String _extension(Uri enclosure, String? mimeType) {
     _ => 'mp3',
   };
 }
+
+/// Name of the directory (inside the downloads directory) that holds the
+/// companion files (chapters...) of downloaded episodes. Audio files never
+/// live there and the audio clean-up never looks inside.
+const companionDirectoryName = 'companions';
+
+/// File name of the companion of kind [kind] of an episode:
+/// `<key hash>.<kind suffix>` (see [downloadKeyHash]). Derived from the
+/// episode alone, so whoever removes the download can name its companions
+/// without trusting anything stored.
+String companionFileName(Uri feedUrl, String guid, CompanionKind kind) =>
+    '${downloadKeyHash(feedUrl, guid)}.${kind.fileSuffix}';
+
+final _companionName = RegExp(
+  '^[0-9a-f]{32}\\.(${CompanionKind.values.map((k) => RegExp.escape(k.fileSuffix)).join('|')})(\\.tmp)?\$',
+);
+
+/// Whether [name] is a companion file name of this app (or the temporary
+/// name of one being written): a bare name, no directory part.
+bool isCompanionFileName(String name) => _companionName.hasMatch(name);

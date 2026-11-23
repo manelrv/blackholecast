@@ -11,6 +11,8 @@ import '../data/account/device_name.dart';
 import '../data/account/secure_account_token_store.dart';
 import '../data/account/server_account_repository.dart';
 import '../data/background/local_notifications_notifier.dart';
+import '../data/chapters/chapters_service.dart';
+import '../data/chapters/companion_http.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/opml/platform_opml_files.dart';
@@ -37,6 +39,7 @@ import '../domain/account_repository.dart';
 import '../domain/account_token_store.dart';
 import '../domain/auto_downloader.dart';
 import '../domain/background_refresh.dart';
+import '../domain/chapter.dart';
 import '../domain/credential_store.dart';
 import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
@@ -57,6 +60,7 @@ import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
 import '../domain/sleep_timer.dart';
 import '../domain/sync.dart';
+import 'chapter_downloads.dart';
 import 'feed_refresh_controller.dart';
 import 'sync_controller.dart';
 
@@ -268,6 +272,35 @@ final downloadManagerProvider = Provider<DownloadManager>((ref) {
   return manager;
 });
 
+/// Finds the chapters of an episode (S8): its `podcast:chapters` file, else
+/// the ID3 chapters of the audio, with what was saved with a download first.
+/// `bootstrapAudio` overrides it with the instance the player uses; tests
+/// override it with a fake so nothing touches the network.
+final episodeChaptersProvider = Provider<EpisodeChapters>((ref) {
+  final downloads = ref.watch(downloadManagerProvider);
+  return ChaptersService(
+    http: CompanionHttp(
+      client: ref.watch(httpClientProvider),
+      userAgent: userAgent,
+    ),
+    store: downloads,
+    localFiles: downloads,
+    credentials: ref.watch(credentialStoreProvider),
+  );
+});
+
+/// Saves the chapters file next to every finished download (S8). Read by
+/// `DownloadAutomation`, so it runs for as long as the app is open.
+final chapterDownloadsProvider = Provider<ChapterDownloads>((ref) {
+  final watcher = ChapterDownloads(
+    downloads: ref.watch(downloadManagerProvider),
+    podcasts: ref.watch(podcastRepositoryProvider),
+    chapters: ref.watch(episodeChaptersProvider),
+  )..start();
+  ref.onDispose(watcher.dispose);
+  return watcher;
+});
+
 /// Per-podcast download settings (S10): auto-download and the keep limit.
 final podcastDownloadSettingsRepositoryProvider =
     Provider<PodcastDownloadSettingsRepository>(
@@ -378,6 +411,7 @@ final Provider<EpisodePlayer> episodePlayerProvider = Provider<EpisodePlayer>((
     states: ref.watch(episodeStateRepositoryProvider),
     localFiles: ref.watch(downloadManagerProvider),
     podcastSettings: ref.watch(podcastPlaybackSettingsRepositoryProvider),
+    chapters: ref.watch(episodeChaptersProvider),
   );
   ref.onDispose(player.dispose);
   return player;

@@ -1,6 +1,7 @@
 import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/domain/auto_downloader.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
+import 'package:blackholecast/domain/chapter.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
@@ -18,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_auto_downloader.dart';
 import 'fake_download_manager.dart';
+import 'fake_episode_chapters.dart';
 import 'fake_episode_player.dart';
 import 'fake_episode_state_repository.dart';
 import 'fake_playback_settings_repository.dart';
@@ -39,6 +41,7 @@ Future<void> pumpApp(
   PlaybackSettingsRepository? settings,
   QueueRepository? queue,
   DownloadManager? downloads,
+  EpisodeChapters? chapters,
   NetworkStatus? network,
   NewEpisodeNotifier? notifier,
   AutoDownloader? autoDownloader,
@@ -63,6 +66,9 @@ Future<void> pumpApp(
         ),
         downloadManagerProvider.overrideWithValue(
           downloads ?? FakeDownloadManager(),
+        ),
+        episodeChaptersProvider.overrideWithValue(
+          chapters ?? FakeEpisodeChapters(),
         ),
         networkStatusProvider.overrideWithValue(network ?? FakeNetworkStatus()),
         newEpisodeNotifierProvider.overrideWithValue(

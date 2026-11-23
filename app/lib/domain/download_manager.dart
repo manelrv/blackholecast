@@ -1,4 +1,5 @@
 import 'download.dart';
+import 'episode_companions.dart';
 import 'podcast.dart';
 
 /// Why an automatic service wants a download deleted. Each is a rule the
@@ -49,7 +50,8 @@ abstract interface class LocalEpisodeFiles {
 /// Keys are the feed URL (normalized, see `normalizeFeedUrl`) and the GUID.
 /// Nothing here throws for an episode that is not known: the call does
 /// nothing.
-abstract interface class DownloadManager implements LocalEpisodeFiles {
+abstract interface class DownloadManager
+    implements LocalEpisodeFiles, EpisodeCompanionStore {
   /// Starts the engine and reconciles the records with the downloader and
   /// with the files on disk: a downloaded record whose file is gone becomes
   /// "not downloaded", a file or transfer without a record is deleted, and an

@@ -10,7 +10,8 @@ import '../state/providers.dart';
 /// download automatically (S11) after the first frame and whenever the app
 /// comes back to the foreground. That covers what the background refresh
 /// stored while the app was closed; foreground refreshes start it themselves
-/// (`FeedRefreshController`). The background worker never downloads.
+/// (`FeedRefreshController`). The background worker never downloads. Also
+/// saves the chapters file of every finished download (S8).
 class DownloadAutomation extends ConsumerStatefulWidget {
   const DownloadAutomation({super.key, required this.child});
 
@@ -27,6 +28,7 @@ class _DownloadAutomationState extends ConsumerState<DownloadAutomation> {
   void initState() {
     super.initState();
     ref.read(deleteAfterListeningProvider);
+    ref.read(chapterDownloadsProvider);
     final foreground = ref.read(appForegroundProvider);
     final current = WidgetsBinding.instance.lifecycleState;
     foreground.value = _isForeground(current);

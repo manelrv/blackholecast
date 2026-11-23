@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
+import 'package:blackholecast/domain/chapter.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -61,6 +62,56 @@ void main() {
   group('mediaItemFor', () {
     test('nothing loaded has no media item', () {
       expect(mediaItemFor(PlaybackState.idle), isNull);
+    });
+
+    group('with chapters (S8)', () {
+      final chapters = [
+        const Chapter(start: Duration.zero, title: 'Intro'),
+        const Chapter(start: Duration(minutes: 1), title: 'Interview'),
+        const Chapter(start: Duration(minutes: 5), title: ''),
+      ];
+
+      PlaybackState at(Duration position, [List<Chapter>? list]) =>
+          stateWith(position: position).copyWith(chapters: list ?? chapters);
+
+      test('the title is the current chapter and the episode', () {
+        final item = mediaItemFor(at(const Duration(minutes: 2)))!;
+        expect(item.title, 'Interview \u2014 Episode title');
+        expect(item.album, 'Podcast title');
+        expect(item.artist, 'Podcast author');
+        expect(item.id, 'https://cdn.test/e.mp3');
+      });
+
+      test('the first chapter counts from the start', () {
+        expect(
+          mediaItemFor(at(Duration.zero))!.title,
+          'Intro \u2014 Episode title',
+        );
+      });
+
+      test(
+        'a chapter without a title, or no chapter yet, shows the episode',
+        () {
+          expect(
+            mediaItemFor(at(const Duration(minutes: 6)))!.title,
+            'Episode title',
+          );
+          final late = [
+            const Chapter(start: Duration(minutes: 3), title: 'Late'),
+          ];
+          expect(
+            mediaItemFor(at(const Duration(minutes: 1), late))!.title,
+            'Episode title',
+          );
+        },
+      );
+
+      test('without chapters nothing changes', () {
+        expect(
+          mediaItemFor(stateWith(position: s(100)))!.title,
+          'Episode title',
+        );
+      });
     });
 
     test('maps id, title, album, artist, art and duration', () {
@@ -214,6 +265,70 @@ void main() {
         expect(handler.playbackState.value.updatePosition, s(12));
       },
     );
+
+    group('chapters on the lock screen (S8)', () {
+      final chapters = [
+        const Chapter(start: Duration.zero, title: 'Intro'),
+        const Chapter(start: Duration(minutes: 1), title: 'Interview'),
+      ];
+
+      test(
+        'the title follows the chapter, republished only when it changes',
+        () async {
+          final items = <audio.MediaItem?>[];
+          final sub = handler.mediaItem.listen(items.add);
+          await player.play(podcast, episode);
+          player.emit(player.state.copyWith(chapters: chapters));
+          await pumpEventQueue();
+          expect(handler.mediaItem.value!.title, 'Intro \u2014 Episode title');
+          final before = items.length;
+
+          // Position moves inside the same chapter: no new media item.
+          for (final seconds in [1, 5, 20, 40, 59]) {
+            player.emit(player.state.copyWith(position: s(seconds)));
+          }
+          await pumpEventQueue();
+          expect(items.length, before);
+
+          player.emit(player.state.copyWith(position: s(61)));
+          await pumpEventQueue();
+          expect(
+            handler.mediaItem.value!.title,
+            'Interview \u2014 Episode title',
+          );
+          expect(items.length, before + 1);
+
+          player.emit(player.state.copyWith(position: s(300)));
+          await pumpEventQueue();
+          expect(items.length, before + 1);
+          await sub.cancel();
+        },
+      );
+
+      test('a duration that becomes known is published', () async {
+        await player.play(podcast, episodeWith());
+        await pumpEventQueue();
+        expect(handler.mediaItem.value!.duration, isNull);
+        player.emit(
+          player.state.copyWith(duration: const Duration(minutes: 9)),
+        );
+        await pumpEventQueue();
+        expect(handler.mediaItem.value!.duration, const Duration(minutes: 9));
+      });
+
+      test('seeking back into an earlier chapter republishes it', () async {
+        await player.play(podcast, episode);
+        player.emit(player.state.copyWith(chapters: chapters, position: s(90)));
+        await pumpEventQueue();
+        expect(
+          handler.mediaItem.value!.title,
+          'Interview \u2014 Episode title',
+        );
+        player.emit(player.state.copyWith(position: s(2)));
+        await pumpEventQueue();
+        expect(handler.mediaItem.value!.title, 'Intro \u2014 Episode title');
+      });
+    });
 
     test('adopts a player that is already playing', () async {
       await player.play(podcast, episode);

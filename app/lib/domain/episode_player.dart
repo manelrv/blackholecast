@@ -3,6 +3,7 @@
 /// Pure Dart: implementations (just_audio, fakes) live outside `domain/`.
 library;
 
+import 'chapter.dart';
 import 'podcast.dart';
 
 /// What the player is doing right now. Immutable; [idle] means nothing is
@@ -20,6 +21,7 @@ class PlaybackState {
     this.seekCount = 0,
     this.loadId = 0,
     this.speed = 1.0,
+    this.chapters = const [],
   });
 
   /// Nothing loaded.
@@ -53,6 +55,14 @@ class PlaybackState {
   /// Playback speed, `0.5..3.0`; 1.0 is normal.
   final double speed;
 
+  /// The chapters of the loaded episode, ordered by start; empty while they
+  /// are being found, and when the episode has none (S8).
+  final List<Chapter> chapters;
+
+  /// The chapter playing at [position]; null without chapters or before the
+  /// first one.
+  Chapter? get chapter => chapterAt(chapters, position);
+
   PlaybackState copyWith({
     Podcast? podcast,
     Episode? episode,
@@ -65,6 +75,7 @@ class PlaybackState {
     int? seekCount,
     int? loadId,
     double? speed,
+    List<Chapter>? chapters,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -78,6 +89,7 @@ class PlaybackState {
     seekCount: seekCount ?? this.seekCount,
     loadId: loadId ?? this.loadId,
     speed: speed ?? this.speed,
+    chapters: chapters ?? this.chapters,
   );
 }
 

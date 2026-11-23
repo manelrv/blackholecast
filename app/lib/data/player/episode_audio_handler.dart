@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' as audio;
 
+import '../../domain/chapter.dart' show chapterAt;
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/queue_advancer.dart';
@@ -23,14 +24,20 @@ final nextEpisodeControl = audio.MediaControl.custom(
 /// The system media item for [state]; null while nothing is loaded.
 ///
 /// The id is the enclosure URL, the album the podcast title and the artist the
-/// podcast author. The art is the episode image, else the podcast cover.
+/// podcast author. The art is the episode image, else the podcast cover. The
+/// title is the episode's; while a chapter with a title plays (S8) it is
+/// "Chapter \u2014 Episode". The chapter's own image is not used: the art would
+/// flicker on every chapter.
 audio.MediaItem? mediaItemFor(PlaybackState state) {
   final episode = state.episode;
   if (episode == null) return null;
   final podcast = state.podcast;
+  final chapter = chapterAt(state.chapters, state.position);
   return audio.MediaItem(
     id: episode.enclosure.url.toString(),
-    title: episode.title,
+    title: chapter == null || chapter.title.isEmpty
+        ? episode.title
+        : '${chapter.title} \u2014 ${episode.title}',
     album: podcast?.title,
     artist: podcast?.author,
     artUri: episode.imageUrl ?? podcast?.imageUrl,
@@ -130,11 +137,23 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   void _publish(PlaybackState state) {
     final item = mediaItemFor(state);
-    if (item != mediaItem.value) mediaItem.add(item);
+    // Position moves on every tick but is not part of the item: only a
+    // change of what the system shows (a new chapter title, a duration that
+    // became known) is published. `MediaItem ==` compares the id alone.
+    if (!_sameItem(item, mediaItem.value)) mediaItem.add(item);
     playbackState.add(
       playbackStateFor(state, nextControl: _nextTrackControl && _queued),
     );
   }
+
+  static bool _sameItem(audio.MediaItem? a, audio.MediaItem? b) =>
+      a == b &&
+      (a == null ||
+          (a.title == b!.title &&
+              a.album == b.album &&
+              a.artist == b.artist &&
+              a.artUri == b.artUri &&
+              a.duration == b.duration));
 
   /// Stops mirroring the player.
   Future<void> dispose() async {

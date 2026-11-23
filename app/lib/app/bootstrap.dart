@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:just_audio/just_audio.dart';
 
 import '../data/background/workmanager_refresh_scheduler.dart';
+import '../data/chapters/chapters_service.dart';
+import '../data/chapters/companion_http.dart';
+import '../data/credentials/secure_credential_store.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
@@ -20,6 +24,7 @@ import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../domain/background_refresh.dart';
+import '../domain/chapter.dart' show EpisodeChapters;
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
@@ -53,11 +58,13 @@ EpisodePlayer _createPlayer(
   EpisodeStateRepository states,
   LocalEpisodeFiles localFiles,
   PodcastPlaybackSettingsRepository podcastSettings,
+  EpisodeChapters chapters,
 ) => JustAudioEpisodePlayer(
   audio: AudioPlayer(handleInterruptions: false),
   states: states,
   localFiles: localFiles,
   podcastSettings: podcastSettings,
+  chapters: chapters,
 );
 
 Future<EpisodeAudioHandler> _initService(
@@ -135,12 +142,18 @@ Future<List<Override>> bootstrapAudio({
     settings,
     userAgent: userAgent,
   );
-  final states = DriftEpisodeStateRepository(db);
-  final player = (createPlayer ?? _createPlayer)(
-    states,
-    downloads,
-    DriftPodcastPlaybackSettingsRepository(db),
+  // Shared by the player and the widgets (one in-memory cache).
+  final chapters = ChaptersService(
+    http: CompanionHttp(client: http.Client(), userAgent: userAgent),
+    store: downloads,
+    localFiles: downloads,
+    credentials: const SecureCredentialStore(),
   );
+  final states = DriftEpisodeStateRepository(db);
+  final podcastSettings = DriftPodcastPlaybackSettingsRepository(db);
+  final player = createPlayer != null
+      ? createPlayer(states, downloads, podcastSettings)
+      : _createPlayer(states, downloads, podcastSettings, chapters);
   final tracker = ListeningProgressTracker(player, states);
   final queue = DriftQueueRepository(db);
   final sleepTimer = SleepTimer(player, flush: tracker.flush);
@@ -194,6 +207,7 @@ Future<List<Override>> bootstrapAudio({
   return [
     databaseProvider.overrideWithValue(db),
     downloadManagerProvider.overrideWithValue(downloads),
+    episodeChaptersProvider.overrideWithValue(chapters),
     episodeStateRepositoryProvider.overrideWithValue(states),
     episodePlayerProvider.overrideWithValue(player),
     listeningProgressProvider.overrideWithValue(tracker),
