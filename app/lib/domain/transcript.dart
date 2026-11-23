@@ -165,4 +165,10 @@ abstract interface class EpisodeTranscripts {
   /// download, so it works offline. Does nothing when the episode has none,
   /// one is already saved, or the episode is not downloaded.
   Future<void> saveForDownload(Uri feedUrl, Episode episode);
+
+  /// Which of the feed's files of [episode] is saved with its download: the
+  /// one the saved file says it is, when the episode still lists it; null when
+  /// nothing readable is saved. Lets the view open the offline copy when the
+  /// preferred file cannot be had.
+  Future<TranscriptRef?> savedTranscript(Uri feedUrl, Episode episode);
 }

@@ -309,6 +309,12 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
     store: ref.watch(downloadManagerProvider),
     credentials: ref.watch(credentialStoreProvider),
     deviceLanguage: () => ref.read(deviceLanguageProvider),
+    isDownloaded: (feedUrl, guid) async {
+      final download = await ref
+          .read(downloadManagerProvider)
+          .get(feedUrl, guid);
+      return download?.status == DownloadStatus.downloaded;
+    },
   );
 });
 

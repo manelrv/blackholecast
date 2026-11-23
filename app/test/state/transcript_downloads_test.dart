@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/state/chapter_downloads.dart';
@@ -113,6 +115,43 @@ void main() {
       await settle();
       expect(chapters.saveCalls.map((c) => c.$2.guid), ['both']);
       expect(transcripts.saveCalls.map((c) => c.$2.guid), ['both', 't']);
+    },
+  );
+
+  test(
+    'a slow transcript save never delays the chapters of the next ones',
+    () async {
+      final gate = Completer<void>();
+      transcripts.saveGate = gate.future;
+      downloads.seed(_download('t', DownloadStatus.downloaded));
+      await pumpEventQueue();
+      expect(transcripts.saveCalls.map((c) => c.$2.guid), ['t']);
+      // The transcript save of "t" is stuck; the next download's chapters are
+      // saved all the same.
+      downloads.seed(_download('both', DownloadStatus.downloaded));
+      await pumpEventQueue();
+      expect(chapters.saveCalls.map((c) => c.$2.guid), ['both']);
+      expect(transcripts.saveCalls.map((c) => c.$2.guid), ['t']);
+      gate.complete();
+      await settle();
+      expect(transcripts.saveCalls.map((c) => c.$2.guid), ['t', 'both']);
+    },
+  );
+
+  test(
+    'idle waits for the transcripts too, and dispose finishes them',
+    () async {
+      final gate = Completer<void>();
+      transcripts.saveGate = gate.future;
+      downloads.seed(_download('t', DownloadStatus.downloaded));
+      await pumpEventQueue();
+      var idle = false;
+      unawaited(watcher.idle.then((_) => idle = true));
+      await pumpEventQueue();
+      expect(idle, isFalse);
+      gate.complete();
+      await settle();
+      expect(idle, isTrue);
     },
   );
 }

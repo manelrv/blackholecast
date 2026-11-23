@@ -534,4 +534,102 @@ void main() {
       },
     );
   });
+
+  group('when the default transcript cannot be loaded', () {
+    final plain = Transcript(
+      synced: false,
+      segments: [TranscriptSegment(start: Duration.zero, text: 'Saved text')],
+    );
+
+    testWidgets('a saved transcript of another file is opened instead', (
+      tester,
+    ) async {
+      final fake = FakeEpisodeTranscripts()
+        ..set(html.url, plain)
+        ..saved['Pilot'] = html;
+      await openPlayer(tester, [vtt, html], transcripts: fake);
+      await openTranscript(tester);
+      expect(fake.loadCalls.map((c) => c.$3.url), [vtt.url, html.url]);
+      expect(find.text('Saved text'), findsOneWidget);
+      expect(find.text(l10n.transcriptError), findsNothing);
+    });
+
+    testWidgets('without a saved one the error stays', (tester) async {
+      final fake = FakeEpisodeTranscripts();
+      await openPlayer(tester, [vtt, html], transcripts: fake);
+      await openTranscript(tester);
+      expect(find.text(l10n.transcriptError), findsOneWidget);
+      expect(fake.loadCalls, hasLength(1));
+    });
+
+    testWidgets('when the saved one is the failing one there is no loop', (
+      tester,
+    ) async {
+      final fake = FakeEpisodeTranscripts()..saved['Pilot'] = vtt;
+      await openPlayer(tester, [vtt, html], transcripts: fake);
+      await openTranscript(tester);
+      expect(find.text(l10n.transcriptError), findsOneWidget);
+      expect(fake.loadCalls, hasLength(1));
+    });
+
+    testWidgets('a file the user picked that fails does not jump elsewhere', (
+      tester,
+    ) async {
+      final fake = FakeEpisodeTranscripts()
+        ..set(vtt.url, synced(2))
+        ..saved['Pilot'] = vtt;
+      await openPlayer(tester, [vtt, html], transcripts: fake);
+      await openTranscript(tester);
+      await tester.tap(find.byTooltip(l10n.transcriptSwitch));
+      await tester.pumpAndSettle();
+      await tester.tap(menuItem('HTML'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.transcriptError), findsOneWidget);
+      expect(fake.loadCalls.map((c) => c.$3.url), [vtt.url, html.url]);
+    });
+  });
+
+  group('a newer scroll target replaces an older one', () {
+    Transcript long(int count) => Transcript(
+      synced: true,
+      segments: [
+        for (var i = 0; i < count; i++)
+          TranscriptSegment(
+            start: s(i * 5),
+            text: 'segment $i ${'word ' * ((i * 7) % 40)}',
+          ),
+      ],
+    );
+
+    testWidgets('the list ends on the last target', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fake = FakeEpisodeTranscripts()..set(vtt.url, long(500));
+      final o = await openPlayer(tester, [vtt], transcripts: fake);
+      await openTranscript(tester);
+      for (var round = 0; round < 6; round++) {
+        o.player.emit(o.at(s(450 * 5 + 1)));
+        await tester.pump();
+        await tester.pump();
+        o.player.emit(o.at(s((10 + round) * 5 + 1)));
+        await tester.pump();
+        await tester.pump();
+        o.player.emit(o.at(s(300 * 5 + 1)));
+        await tester.pump();
+        o.player.emit(o.at(s((20 + round) * 5 + 1)));
+        await tester.pumpAndSettle();
+        final target = 20 + round;
+        final list = tester.getRect(find.byType(ListView).last);
+        final row = find.textContaining('segment $target ');
+        expect(row, findsWidgets, reason: 'round $round');
+        final rect = tester.getRect(row.first);
+        expect(
+          rect.top >= list.top - 1 && rect.bottom <= list.bottom + 1,
+          isTrue,
+          reason: 'round $round',
+        );
+      }
+    });
+  });
 }

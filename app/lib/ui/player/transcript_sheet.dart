@@ -76,7 +76,7 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
           );
     if (_refs.isNotEmpty) {
       _selected = _refs.first;
-      unawaited(_load(_refs.first));
+      unawaited(_load(_refs.first, fallbackToSaved: true));
     }
   }
 
@@ -103,7 +103,13 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     if (route.isCurrent) navigator.pop();
   }
 
-  Future<void> _load(TranscriptRef selected) async {
+  /// Loads [selected]. With [fallbackToSaved] (the file the view opened with,
+  /// not one the user picked), a failure opens the transcript saved with the
+  /// download instead, when that is another file.
+  Future<void> _load(
+    TranscriptRef selected, {
+    bool fallbackToSaved = false,
+  }) async {
     final podcast = _podcast;
     final episode = _episode;
     if (podcast == null || episode == null) return;
@@ -122,6 +128,21 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
       result = null;
     }
     if (!mounted || token != _token) return;
+    if (result == null && fallbackToSaved) {
+      TranscriptRef? saved;
+      try {
+        saved = await ref
+            .read(episodeTranscriptsProvider)
+            .savedTranscript(podcast.feedUrl, episode);
+      } catch (_) {
+        saved = null;
+      }
+      if (!mounted || token != _token) return;
+      if (saved != null && saved != selected) {
+        unawaited(_load(saved));
+        return;
+      }
+    }
     setState(() {
       _transcript = result;
       _phase = result == null ? _Phase.error : _Phase.ready;
@@ -317,6 +338,10 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
   var _following = true;
   var _shownIndex = -2;
 
+  /// Identifies the latest scroll request: a chain started for an older target
+  /// stops at its next step.
+  var _scrollGeneration = 0;
+
   @override
   void dispose() {
     _controller.dispose();
@@ -324,6 +349,7 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
   }
 
   void _pause() {
+    _scrollGeneration++;
     if (_following) setState(() => _following = false);
   }
 
@@ -337,8 +363,16 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
   /// should be (from the average height of the rows that are built), look
   /// again after the frame, and repeat until the row is built; then scroll
   /// exactly to it. Gives up after [_maxScrollAttempts] frames.
-  void _scheduleScroll(int index, {required bool animate, int attempt = 0}) {
+  void _scheduleScroll(
+    int index, {
+    required bool animate,
+    int attempt = 0,
+    int? generation,
+  }) {
+    // A new request (no generation yet) replaces any chain still looking.
+    final mine = generation ?? ++_scrollGeneration;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mine != _scrollGeneration) return;
       if (!mounted || !_following || !_controller.hasClients) return;
       final context = _keys[index]?.currentContext;
       if (context != null && context.mounted) {
@@ -379,7 +413,12 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
         target.clamp(position.minScrollExtent, position.maxScrollExtent),
       );
       WidgetsBinding.instance.ensureVisualUpdate();
-      _scheduleScroll(index, animate: false, attempt: attempt + 1);
+      _scheduleScroll(
+        index,
+        animate: false,
+        attempt: attempt + 1,
+        generation: mine,
+      );
     });
   }
 

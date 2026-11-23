@@ -6,6 +6,7 @@ import 'package:blackholecast/data/chapters/companion_http.dart';
 import 'package:blackholecast/data/transcripts/transcripts_service.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/episode_companions.dart';
+import 'package:blackholecast/data/transcripts/transcript_parsers.dart';
 import 'package:blackholecast/domain/feed_credentials.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
@@ -68,17 +69,36 @@ void main() {
   late FakeDownloadManager downloads;
   late FakeCredentialStore credentials;
 
+  final built = <TranscriptsService>[];
+
   TranscriptsService build(
     _Server server, {
     String language = 'en',
     int cacheSize = 8,
-  }) => TranscriptsService(
-    http: CompanionHttp(client: server.client, userAgent: 'BlackholeCast/t'),
-    store: downloads,
-    credentials: credentials,
-    deviceLanguage: () => language,
-    cacheSize: cacheSize,
-  );
+    EpisodeCompanionStore? store,
+    Future<bool> Function(Uri feedUrl, String guid)? isDownloaded,
+    Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)?
+    parse,
+  }) {
+    final service = TranscriptsService(
+      http: CompanionHttp(client: server.client, userAgent: 'BlackholeCast/t'),
+      store: store ?? downloads,
+      credentials: credentials,
+      deviceLanguage: () => language,
+      cacheSize: cacheSize,
+      isDownloaded: isDownloaded,
+      parse: parse,
+    );
+    built.add(service);
+    return service;
+  }
+
+  /// Waits for the background saves of every service built so far.
+  Future<void> settle() async {
+    for (final service in built) {
+      await service.idle;
+    }
+  }
 
   void markDownloaded(String guid) => downloads.seed(
     EpisodeDownload(
@@ -98,6 +118,7 @@ void main() {
       )];
 
   setUp(() {
+    built.clear();
     downloads = FakeDownloadManager();
     credentials = FakeCredentialStore();
   });
@@ -453,6 +474,7 @@ void main() {
       final episode = _episode();
       await build(_Server.standard())
           .load(_feed, episode, episode.transcripts[0]);
+      await settle();
       expect(saved('g1'), isNotNull);
     });
 
@@ -473,6 +495,7 @@ void main() {
           .load(_feed, episode, episode.transcripts[0]);
       expect(result!.segments.single.text, 'fresh');
       expect(server.requests, hasLength(1));
+      await settle();
       final offline = _Server((_) => throw http.ClientException('offline'));
       expect(
         (await build(
@@ -535,6 +558,7 @@ void main() {
         (await online.load(_feed, episode, ref))?.segments.single.text,
         'repaired',
       );
+      await settle();
       expect(
         (await offline.load(_feed, episode, ref))?.segments.single.text,
         'repaired',
@@ -593,4 +617,212 @@ void main() {
       },
     );
   });
+
+  /// A store that records what is saved and delegates to the fake manager.
+  group('review 4', () {
+    test(
+      'a saved transcript is parsed once, however often it is opened',
+      () async {
+        markDownloaded('g1');
+        final episode = _episode();
+        await build(_Server.standard()).saveForDownload(_feed, episode);
+        var parses = 0;
+        final service = build(
+          _Server((_) => throw http.ClientException('offline')),
+          parse: (bytes, format) async {
+            parses++;
+            return parseTranscript(bytes, format);
+          },
+        );
+        for (var i = 0; i < 3; i++) {
+          final result = await service.load(
+            _feed,
+            episode,
+            episode.transcripts[0],
+          );
+          expect(result!.segments.single.text, 'Hello');
+        }
+        expect(parses, 1);
+      },
+    );
+
+    test(
+      'after a fetch that was saved, reopening does not parse again',
+      () async {
+        markDownloaded('g1');
+        final episode = _episode();
+        var parses = 0;
+        final service = build(
+          _Server.standard(),
+          parse: (bytes, format) async {
+            parses++;
+            return parseTranscript(bytes, format);
+          },
+        );
+        await service.load(_feed, episode, episode.transcripts[0]);
+        await settle();
+        expect(saved('g1'), isNotNull);
+        await service.load(_feed, episode, episode.transcripts[0]);
+        expect(parses, 1);
+      },
+    );
+
+    test(
+      'every parse goes through the parse function (off the UI isolate)',
+      () async {
+        var parses = 0;
+        final service = build(
+          _Server.standard(),
+          parse: (bytes, format) async {
+            parses++;
+            return parseTranscript(bytes, format);
+          },
+        );
+        final episode = _episode();
+        await service.load(_feed, episode, episode.transcripts[0]);
+        expect(parses, 1);
+      },
+    );
+
+    test(
+      'a large transcript parses through the default isolate parser',
+      () async {
+        final lines = StringBuffer('WEBVTT\n\n');
+        for (var i = 0; i < 4000; i++) {
+          lines.write(
+            '00:00:${(i % 60).toString().padLeft(2, '0')}.000 --> '
+            '00:00:59.000\ncue number $i\n\n',
+          );
+        }
+        final server = _Server(
+          (_) => _Server.reply(200, utf8.encode('$lines')),
+        );
+        final episode = _episode();
+        final result = await build(server)
+            .load(_feed, episode, episode.transcripts[0]);
+        expect(result!.segments, hasLength(4000));
+      },
+    );
+
+    test('the start-up check is structural: no parse, no request', () async {
+      markDownloaded('g1');
+      downloads.companions[(
+        normalizeFeedUrl(_feed),
+        'g1',
+        CompanionKind.transcript,
+      )] = Uint8List.fromList(
+        utf8.encode('{"v":1,"url":"$_vtt","mime":"text/vtt"}\nWEBVTT\n'),
+      );
+      var parses = 0;
+      final server = _Server.standard();
+      await build(
+        server,
+        parse: (bytes, format) async {
+          parses++;
+          return parseTranscript(bytes, format);
+        },
+      ).saveForDownload(_feed, _episode());
+      expect(parses, 0);
+      expect(server.requests, isEmpty);
+    });
+
+    test(
+      'a streamed episode is never saved, and nothing waits for a save',
+      () async {
+        // Not downloaded: the manager is not asked to save anything.
+        final store = _RecordingStore(downloads);
+        final server = _Server.standard();
+        final episode = _episode();
+        final result = await build(
+          server,
+          store: store,
+          isDownloaded: (_, _) async => false,
+        ).load(_feed, episode, episode.transcripts[0]);
+        await settle();
+        expect(result!.segments.single.text, 'Hello');
+        expect(store.saves, 0);
+
+        // The answer never waits for the "is it downloaded" question.
+        final never = Completer<bool>();
+        final other = _Server.standard();
+        final answered =
+            await build(
+                  other,
+                  store: store,
+                  isDownloaded: (_, _) => never.future,
+                )
+                .load(_feed, _episode(guid: 'g2'), _episode().transcripts[0])
+                .timeout(const Duration(seconds: 5));
+        expect(answered!.segments, hasLength(1));
+        expect(store.saves, 0);
+        never.complete(false);
+        await settle();
+        expect(store.saves, 0);
+      },
+    );
+
+    test('a downloaded episode saves in the background', () async {
+      markDownloaded('g1');
+      final store = _RecordingStore(downloads);
+      final episode = _episode();
+      await build(
+        _Server.standard(),
+        store: store,
+        isDownloaded: (_, _) async => true,
+      ).load(_feed, episode, episode.transcripts[0]);
+      await settle();
+      expect(store.saves, 1);
+      expect(saved('g1'), isNotNull);
+    });
+
+    test('savedTranscript tells which of the feed\'s files is saved', () async {
+      markDownloaded('g1');
+      final episode = _episode();
+      final service = build(_Server.standard());
+      expect(await service.savedTranscript(_feed, episode), isNull);
+      await service.saveForDownload(_feed, episode);
+      expect((await service.savedTranscript(_feed, episode))?.url, _vtt);
+      // A saved file the feed no longer lists is not offered.
+      final changed = _episode(
+        transcripts: [_ref(_srt, 'application/x-subrip')],
+      );
+      expect(await service.savedTranscript(_feed, changed), isNull);
+      // Damaged: none.
+      downloads.companions[(
+        normalizeFeedUrl(_feed),
+        'g1',
+        CompanionKind.transcript,
+      )] = Uint8List.fromList([
+        1,
+        2,
+        3,
+      ]);
+      expect(await service.savedTranscript(_feed, episode), isNull);
+    });
+  });
+}
+
+class _RecordingStore implements EpisodeCompanionStore {
+  _RecordingStore(this._inner);
+
+  final EpisodeCompanionStore _inner;
+  var saves = 0;
+
+  @override
+  Future<Uint8List?> readCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+  ) => _inner.readCompanion(feedUrl, guid, kind);
+
+  @override
+  Future<bool> saveCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+    List<int> bytes,
+  ) {
+    saves++;
+    return _inner.saveCompanion(feedUrl, guid, kind, bytes);
+  }
 }

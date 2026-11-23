@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -36,7 +37,10 @@ class TranscriptsService implements EpisodeTranscripts {
     required this._deviceLanguage,
     this._credentials,
     this._cacheSize = 8,
-  });
+    this._isDownloaded,
+    Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)?
+    parse,
+  }) : _parse = parse ?? _parseOffIsolate;
 
   final CompanionHttp _http;
   final EpisodeCompanionStore _store;
@@ -44,9 +48,25 @@ class TranscriptsService implements EpisodeTranscripts {
   final CredentialStore? _credentials;
   final int _cacheSize;
 
+  /// Whether the episode is downloaded (only then a transcript is saved with
+  /// it); null: not known, the store decides.
+  final Future<bool> Function(Uri feedUrl, String guid)? _isDownloaded;
+
+  /// Parses a file; by default off the UI isolate.
+  final Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)
+  _parse;
+
   /// Insertion order is recency order (oldest first).
-  final _cache = <String, Transcript>{};
+  final _cache = <String, _Entry>{};
   final _loading = <String, Future<Transcript?>>{};
+  final _pending = <Future<void>>{};
+
+  /// Completes when every background save is done.
+  Future<void> get idle async {
+    while (_pending.isNotEmpty) {
+      await Future.wait(_pending.toList());
+    }
+  }
 
   /// Cache and in-flight key: the file and the way it is read (the feed can
   /// list one URL twice with different types, and a static parse of it is not
@@ -68,25 +88,51 @@ class TranscriptsService implements EpisodeTranscripts {
       final format = transcriptFormatOf(ref);
       if (format == null) return null;
       final saved = await _readSaved(feedUrl, episode.guid);
-      if (saved != null && saved.url == ref.url && saved.format == format) {
-        final transcript = parseTranscript(saved.body, format);
-        if (transcript.segments.isNotEmpty) return transcript;
-      }
       final key = _key(feedUrl, episode.guid, ref.url, format);
-      final cached = _cache.remove(key);
+      var replaceSaved = saved == null;
+      if (saved != null && saved.url == ref.url && saved.format == format) {
+        // The saved file beats the cache, but what was parsed from these very
+        // bytes is as good as parsing them again.
+        final fingerprint = _fingerprint(saved.body);
+        final cached = _cache[key];
+        if (cached != null && cached.fingerprint == fingerprint) {
+          _remember(key, cached.transcript, fingerprint);
+          return cached.transcript;
+        }
+        final transcript = await _parse(saved.body, format);
+        if (transcript.segments.isNotEmpty) {
+          _remember(key, transcript, fingerprint);
+          return transcript;
+        }
+        replaceSaved = true;
+      }
+      final cached = _cache[key];
       if (cached != null) {
-        _cache[key] = cached;
-        return cached;
+        _remember(key, cached.transcript, cached.fingerprint);
+        return cached.transcript;
       }
       return await (_loading[key] ??=
-          _fetch(feedUrl, episode, ref, format, key, saved: saved).whenComplete(
-            () {
-              // A block: returning the removed future would make it wait on itself.
-              _loading.remove(key);
-            },
-          ));
+          _fetch(
+            feedUrl,
+            episode,
+            ref,
+            format,
+            key,
+            replaceSaved: replaceSaved,
+          ).whenComplete(() {
+            // A block: returning the removed future would make it wait on itself.
+            _loading.remove(key);
+          }));
     } catch (_) {
       return null;
+    }
+  }
+
+  void _remember(String key, Transcript transcript, int? fingerprint) {
+    _cache.remove(key);
+    _cache[key] = _Entry(transcript, fingerprint);
+    while (_cache.length > _cacheSize) {
+      _cache.remove(_cache.keys.first);
     }
   }
 
@@ -96,26 +142,53 @@ class TranscriptsService implements EpisodeTranscripts {
     TranscriptRef ref,
     TranscriptFormat format,
     String key, {
-    required _Saved? saved,
+    required bool replaceSaved,
   }) async {
     final bytes = await _download(feedUrl, ref);
     if (bytes == null) return null;
-    final transcript = parseTranscript(bytes, format);
+    final transcript = await _parse(bytes, format);
     if (transcript.segments.isEmpty) return transcript;
-    _cache[key] = transcript;
-    while (_cache.length > _cacheSize) {
-      _cache.remove(_cache.keys.first);
-    }
-    // Saved unless the download already has a transcript that can be read
-    // (a damaged or empty one is replaced).
-    if (saved == null || !_readable(saved)) {
-      await _save(feedUrl, episode.guid, ref, bytes);
-    }
+    _remember(key, transcript, null);
+    // Saved in the background, and only for a downloaded episode: the answer
+    // never waits for it (a streamed episode costs no copy and no round trip).
+    if (replaceSaved) _saveInBackground(feedUrl, episode.guid, ref, bytes, key);
     return transcript;
   }
 
-  static bool _readable(_Saved saved) =>
-      parseTranscript(saved.body, saved.format).segments.isNotEmpty;
+  void _saveInBackground(
+    Uri feedUrl,
+    String guid,
+    TranscriptRef ref,
+    Uint8List bytes,
+    String key,
+  ) {
+    late final Future<void> task;
+    task = _backgroundSave(feedUrl, guid, ref, bytes, key).whenComplete(() {
+      _pending.remove(task);
+    });
+    _pending.add(task);
+  }
+
+  Future<void> _backgroundSave(
+    Uri feedUrl,
+    String guid,
+    TranscriptRef ref,
+    Uint8List bytes,
+    String key,
+  ) async {
+    try {
+      final check = _isDownloaded;
+      if (check != null && !await check(feedUrl, guid)) return;
+      if (!await _save(feedUrl, guid, ref, bytes)) return;
+      // What is cached now is what is saved: reopening need not parse again.
+      final entry = _cache[key];
+      if (entry != null && entry.fingerprint == null) {
+        _cache[key] = _Entry(entry.transcript, _fingerprint(bytes));
+      }
+    } catch (_) {
+      // Optional.
+    }
+  }
 
   @override
   Future<void> saveForDownload(Uri feedUrl, Episode episode) async {
@@ -125,14 +198,14 @@ class TranscriptsService implements EpisodeTranscripts {
         deviceLanguage: _deviceLanguage(),
       );
       if (ranked.isEmpty) return;
-      final saved = await _readSaved(feedUrl, episode.guid);
-      if (saved != null && _readable(saved)) return;
+      // A structural check (valid header, body within the cap): a body that
+      // turns out to have no text is repaired when it is opened.
+      if (await _readSaved(feedUrl, episode.guid) != null) return;
       for (final ref in ranked) {
         final bytes = await _download(feedUrl, ref);
         if (bytes == null) continue;
-        if (parseTranscript(bytes, transcriptFormatOf(ref)!).segments.isEmpty) {
-          continue;
-        }
+        final transcript = await _parse(bytes, transcriptFormatOf(ref)!);
+        if (transcript.segments.isEmpty) continue;
         // Saved or refused (not downloaded): either way, done.
         await _save(feedUrl, episode.guid, ref, bytes);
         return;
@@ -140,6 +213,22 @@ class TranscriptsService implements EpisodeTranscripts {
     } catch (_) {
       // Optional: the transcript just is not available offline.
     }
+  }
+
+  @override
+  Future<TranscriptRef?> savedTranscript(Uri feedUrl, Episode episode) async {
+    try {
+      final saved = await _readSaved(feedUrl, episode.guid);
+      if (saved == null) return null;
+      for (final ref in episode.transcripts) {
+        if (ref.url == saved.url && transcriptFormatOf(ref) == saved.format) {
+          return ref;
+        }
+      }
+    } catch (_) {
+      // None.
+    }
+    return null;
   }
 
   Future<Uint8List?> _download(Uri feedUrl, TranscriptRef ref) async {
@@ -221,6 +310,50 @@ class TranscriptsService implements EpisodeTranscripts {
     } catch (_) {
       return null;
     }
+  }
+}
+
+/// A parsed transcript in the cache; [fingerprint] says which saved bytes it
+/// was parsed from (null: it came from the network and is not saved yet).
+class _Entry {
+  const _Entry(this.transcript, this.fingerprint);
+
+  final Transcript transcript;
+  final int? fingerprint;
+}
+
+/// A cheap identity of saved bytes: length, the first and last 512 bytes and
+/// 512 bytes spread over the rest. A saved file only changes by being saved
+/// again, so this is enough to tell "the same file".
+int _fingerprint(Uint8List body) {
+  var hash = body.length;
+  final step = math.max(1, body.length ~/ 512);
+  for (var i = 0; i < body.length; i += step) {
+    hash = Object.hash(hash, body[i]);
+  }
+  for (var i = 0; i < math.min(512, body.length); i++) {
+    hash = Object.hash(hash, body[i], body[body.length - 1 - i]);
+  }
+  return hash;
+}
+
+/// Below this size a file is parsed in place (starting an isolate costs more).
+const _inlineParseBytes = 32 * 1024;
+
+/// Parses off the UI isolate: transcripts are up to 5 MiB. The bytes travel
+/// as transferable data (one copy). If the isolate cannot run, parses here.
+Future<Transcript> _parseOffIsolate(
+  Uint8List bytes,
+  TranscriptFormat format,
+) async {
+  if (bytes.length < _inlineParseBytes) return parseTranscript(bytes, format);
+  try {
+    final data = TransferableTypedData.fromList([bytes]);
+    return await Isolate.run(
+      () => parseTranscript(data.materialize().asUint8List(), format),
+    );
+  } catch (_) {
+    return parseTranscript(bytes, format);
   }
 }
 

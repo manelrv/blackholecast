@@ -13,8 +13,8 @@ import '../domain/transcript.dart';
 /// Watches the downloads: every download that is `downloaded` (once per
 /// attempt) whose episode has `podcast:chapters` is handed to
 /// [EpisodeChapters.saveForDownload], and one that lists `podcast:transcript`
-/// files to [EpisodeTranscripts.saveForDownload] (each on its own: a failure
-/// of one never stops the other). That covers downloads that finished
+/// files to [EpisodeTranscripts.saveForDownload] (each on its own queue: a failure or a
+/// slow fetch of one never stops or delays the other). That covers downloads that finished
 /// while the app was open and, at start, the ones that finished while it was
 /// closed or whose file could not be fetched then (they are tried again once
 /// per app run). It never touches the download itself: a failure only means
@@ -34,15 +34,20 @@ class ChapterDownloads {
 
   StreamSubscription<List<EpisodeDownload>>? _sub;
   final _handled = <String>{};
-  Future<void> _tail = Future.value();
+  Future<void> _chaptersTail = Future.value();
+  Future<void> _transcriptsTail = Future.value();
   var _disposed = false;
 
   /// Completes when every queued save is done.
   Future<void> get idle async {
     while (true) {
-      final tail = _tail;
-      await tail;
-      if (identical(tail, _tail)) return;
+      final chapters = _chaptersTail;
+      final transcripts = _transcriptsTail;
+      await Future.wait([chapters, transcripts]);
+      if (identical(chapters, _chaptersTail) &&
+          identical(transcripts, _transcriptsTail)) {
+        return;
+      }
     }
   }
 
@@ -58,11 +63,23 @@ class ChapterDownloads {
             d,
       ];
       if (fresh.isEmpty) return;
-      _tail = _tail.then((_) => _save(fresh)).catchError((Object _) {});
+      // Two queues: a slow transcript (up to 5 MiB, 15 s) never holds back the
+      // chapters of the downloads behind it.
+      _chaptersTail = _chaptersTail
+          .then((_) => _save(fresh, transcripts: false))
+          .catchError((Object _) {});
+      if (_transcripts != null) {
+        _transcriptsTail = _transcriptsTail
+            .then((_) => _save(fresh, transcripts: true))
+            .catchError((Object _) {});
+      }
     }, onError: (Object _) {});
   }
 
-  Future<void> _save(List<EpisodeDownload> downloads) async {
+  Future<void> _save(
+    List<EpisodeDownload> downloads, {
+    required bool transcripts,
+  }) async {
     if (_disposed) return;
     final List<Podcast> subscriptions;
     try {
@@ -80,20 +97,16 @@ class ChapterDownloads {
           .where((e) => e.guid == d.guid)
           .firstOrNull;
       if (podcast == null || episode == null) continue;
-      if (episode.chapters != null) {
-        try {
+      try {
+        if (transcripts) {
+          if (episode.transcripts.isNotEmpty) {
+            await _transcripts!.saveForDownload(podcast.feedUrl, episode);
+          }
+        } else if (episode.chapters != null) {
           await _chapters.saveForDownload(podcast.feedUrl, episode);
-        } catch (_) {
-          // Chapters are optional.
         }
-      }
-      final transcripts = _transcripts;
-      if (transcripts != null && episode.transcripts.isNotEmpty) {
-        try {
-          await transcripts.saveForDownload(podcast.feedUrl, episode);
-        } catch (_) {
-          // Transcripts are optional.
-        }
+      } catch (_) {
+        // Both are optional.
       }
     }
   }

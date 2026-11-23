@@ -12,6 +12,12 @@ class FakeEpisodeTranscripts implements EpisodeTranscripts {
   /// Waited for by [load] after recording the call.
   Future<void>? loadGate;
 
+  /// Waited for by [saveForDownload] after recording the call.
+  Future<void>? saveGate;
+
+  /// The file [savedTranscript] answers, per episode GUID.
+  final saved = <String, TranscriptRef>{};
+
   /// Thrown by [saveForDownload] when set (after recording the call).
   Object? saveError;
 
@@ -32,7 +38,12 @@ class FakeEpisodeTranscripts implements EpisodeTranscripts {
   @override
   Future<void> saveForDownload(Uri feedUrl, Episode episode) async {
     saveCalls.add((normalizeFeedUrl(feedUrl), episode));
+    await saveGate;
     final error = saveError;
     if (error != null) throw error;
   }
+
+  @override
+  Future<TranscriptRef?> savedTranscript(Uri feedUrl, Episode episode) async =>
+      saved[episode.guid];
 }
