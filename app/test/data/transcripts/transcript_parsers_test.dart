@@ -384,9 +384,12 @@ Tom &amp; Jerry
         final input = make();
         final watch = Stopwatch()..start();
         run(input);
+        // Linear work takes well under 2 s locally; the quadratic parser
+        // this guards against took over 30 s per case. The bound leaves room
+        // for slow CI runners while still catching that regression.
         expect(
           watch.elapsed,
-          lessThan(const Duration(seconds: 2)),
+          lessThan(const Duration(seconds: 15)),
           reason: name,
         );
       });
