@@ -6,10 +6,12 @@ library;
 
 import 'dart:async';
 
+import 'episode_order.dart';
 import 'episode_player.dart';
+import 'episode_state_repository.dart';
 import 'playback_settings.dart';
 import 'podcast.dart';
-import 'podcast_repository.dart' show normalizeFeedUrl;
+import 'podcast_repository.dart';
 import 'queue_repository.dart';
 import 'sleep_timer.dart';
 
@@ -28,14 +30,24 @@ import 'sleep_timer.dart';
 ///   pauses; nothing advances), or
 /// - the player moved to another load in the meantime.
 ///
-/// An empty queue stops playback as it is. An episode that is replaced by
-/// another one is never put into the queue.
+/// [podcasts] and [states] are resolved only when an empty queue needs them,
+/// so the app does not open its stores for a feature that may not run.
+///
+/// With the queue empty and "When the queue runs out, continue with the
+/// podcast" on (D9), the next episode of the same subscribed podcast plays
+/// instead: see [_nextOfPodcast]. It applies only inside the rules above (so
+/// never with autoplay off or after an end-of-episode sleep timer), the queue
+/// always goes first, and it stops after the newest episode. Otherwise an
+/// empty queue stops playback as it is. An episode that is replaced by another
+/// one is never put into the queue.
 class QueueAdvancer {
   QueueAdvancer({
     required this._player,
     required this._queue,
     required this._settings,
     required this._sleepTimer,
+    required this._podcasts,
+    required this._states,
   }) {
     _playerSub = _player.states.listen(_onPlayer);
     _queueSub = _queue.watch().listen(
@@ -48,6 +60,8 @@ class QueueAdvancer {
   final QueueRepository _queue;
   final PlaybackSettingsRepository _settings;
   final SleepTimer _sleepTimer;
+  final PodcastRepository Function() _podcasts;
+  final EpisodeStateRepository Function() _states;
   late final StreamSubscription<PlaybackState> _playerSub;
   late final StreamSubscription<List<QueueEntry>> _queueSub;
   final _hasNextChanges = StreamController<bool>.broadcast();
@@ -87,10 +101,53 @@ class QueueAdvancer {
           _sleepTimer.state is SleepTimerEndOfEpisode ||
           _sleepTimer.firedAtEndOfEpisode(loadId);
       if (stopsHere || _player.state.loadId != loadId) return;
-      await playNext();
+      if (await playNext()) return;
+      // Empty queue (or a stale dequeue, which the load check below catches).
+      if (!settings.continueWithPodcast ||
+          _disposed ||
+          _player.state.loadId != loadId) {
+        return;
+      }
+      final finished = _player.state;
+      final podcast = finished.podcast;
+      final episode = finished.episode;
+      if (podcast == null || episode == null) return;
+      final next = await _nextOfPodcast(podcast, episode);
+      if (next == null || _disposed || _player.state.loadId != loadId) return;
+      await _player.play(next.$1, next.$2);
     } catch (_) {
       // Playback has ended anyway; a failing queue just means no advance.
     }
+  }
+
+  /// The episode after [finished] in publication order (oldest to newest by
+  /// `publishedAt`) that is not played, from the stored podcast; null when
+  /// there is none, when the podcast is not subscribed (or no longer lists
+  /// [finished]) or when the stored data cannot be read.
+  ///
+  /// Undated episodes sort before the dated ones, and episodes with the same
+  /// date or none follow the reverse of their feed position (feeds list the
+  /// newest first), so the order is total and stable. An episode with a saved
+  /// position but not played (in progress) counts as unplayed.
+  Future<(Podcast, Episode)?> _nextOfPodcast(
+    Podcast podcast,
+    Episode finished,
+  ) async {
+    final key = normalizeFeedUrl(podcast.feedUrl);
+    final subscriptions = await _podcasts().watchSubscriptions().first;
+    Podcast? stored;
+    for (final p in subscriptions) {
+      if (normalizeFeedUrl(p.feedUrl) == key) stored = p;
+    }
+    if (stored == null) return null;
+    final ordered = publicationOrder(stored.episodes);
+    final at = ordered.indexWhere((e) => e.guid == finished.guid);
+    if (at < 0) return null;
+    final states = await _states().watchPodcast(stored.feedUrl).first;
+    for (final e in ordered.skip(at + 1)) {
+      if (!(states[e.guid]?.played ?? false)) return (stored, e);
+    }
+    return null;
   }
 
   Future<PlaybackSettings> _currentSettings() async {

@@ -527,6 +527,9 @@ final queueAdvancerProvider = Provider<QueueAdvancer>((ref) {
     queue: ref.watch(queueRepositoryProvider),
     settings: ref.watch(playbackSettingsRepositoryProvider),
     sleepTimer: ref.watch(sleepTimerProvider),
+    // Resolved when an empty queue continues with the podcast (D9).
+    podcasts: () => ref.read(podcastRepositoryProvider),
+    states: () => ref.read(episodeStateRepositoryProvider),
   );
   ref.onDispose(advancer.dispose);
   return advancer;

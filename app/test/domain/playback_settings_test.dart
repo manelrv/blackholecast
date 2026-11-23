@@ -48,6 +48,20 @@ void main() {
     expect(s.headsetButtons, HeadsetButtonsMode.skip);
   });
 
+  test('continue with the podcast defaults to on and copyWith changes it', () {
+    const s = PlaybackSettings();
+    expect(s.continueWithPodcast, isTrue);
+    final changed = s.copyWith(continueWithPodcast: false);
+    expect(changed.continueWithPodcast, isFalse);
+    expect(changed.autoplayQueue, isTrue);
+    expect(changed, isNot(s));
+    expect(changed, const PlaybackSettings(continueWithPodcast: false));
+    expect(
+      changed.hashCode,
+      const PlaybackSettings(continueWithPodcast: false).hashCode,
+    );
+  });
+
   test('copyWith changes the queue settings and compares by value', () {
     final changed = const PlaybackSettings().copyWith(
       autoplayQueue: false,

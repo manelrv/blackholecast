@@ -221,12 +221,14 @@ void main() {
       await settings.setSkipForward(60);
       await settings.setAutoplayQueue(false);
       await settings.setHeadsetButtons(HeadsetButtonsMode.episode);
+      await settings.setContinueWithPodcast(false);
       expect(await outbox(), {
         for (final k in [
           'playback_speed',
           'skip_back_seconds',
           'skip_forward_seconds',
           'autoplay_queue',
+          'continue_with_podcast',
           'headset_buttons',
         ])
           (SyncKind.setting, k),
@@ -236,10 +238,10 @@ void main() {
         for (final s in await db.select(db.settingStamps).get())
           s.key: (s.updatedAt.toUtc(), s.deviceId),
       };
-      expect(stamps.keys, hasLength(5));
+      expect(stamps.keys, hasLength(6));
       expect(stamps['playback_speed'], (now, device));
       // One clock reading: stamps never repeat, so each is a millisecond later.
-      expect({for (final e in stamps.values) e.$1}, hasLength(5));
+      expect({for (final e in stamps.values) e.$1}, hasLength(6));
       expect(stamps.values.map((e) => e.$1), everyElement(near(now)));
       expect(stamps.values.map((e) => e.$2), everyElement(device));
     });

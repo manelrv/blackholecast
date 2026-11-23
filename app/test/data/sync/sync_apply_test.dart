@@ -498,6 +498,12 @@ void main() {
       );
       server.seedSetting(
         'u1',
+        key: 'continue_with_podcast',
+        value: false,
+        updatedAt: t0 + 10,
+      );
+      server.seedSetting(
+        'u1',
         key: 'headset_buttons',
         value: 'episode',
         updatedAt: t0 + 10,
@@ -510,6 +516,7 @@ void main() {
           skipBack: 30,
           skipForward: 90,
           autoplayQueue: false,
+          continueWithPodcast: false,
           headsetButtons: HeadsetButtonsMode.episode,
         ),
       );
@@ -600,6 +607,12 @@ void main() {
       server.seedSetting(
         'u1',
         key: 'autoplay_queue',
+        value: 'yes',
+        updatedAt: t0 + 1,
+      );
+      server.seedSetting(
+        'u1',
+        key: 'continue_with_podcast',
         value: 'yes',
         updatedAt: t0 + 1,
       );

@@ -9,6 +9,8 @@ import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_episode_player.dart';
+import '../../support/fake_episode_state_repository.dart';
+import '../../support/fake_podcast_repository.dart';
 import '../../support/fake_playback_settings_repository.dart';
 import '../../support/fake_queue_repository.dart';
 
@@ -528,6 +530,8 @@ void main() {
         queue: queue,
         settings: settings,
         sleepTimer: sleep,
+        podcasts: FakePodcastRepository.new,
+        states: FakeEpisodeStateRepository.new,
       );
       handler = EpisodeAudioHandler(
         player,

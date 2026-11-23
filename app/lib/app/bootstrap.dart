@@ -15,10 +15,12 @@ import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
+import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_queue_repository.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
+import '../data/feed/feed_fetcher.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
@@ -156,12 +158,20 @@ Future<List<Override>> bootstrapAudio({
       : _createPlayer(states, downloads, podcastSettings, chapters);
   final tracker = ListeningProgressTracker(player, states);
   final queue = DriftQueueRepository(db);
+  final podcasts = DriftPodcastRepository(
+    db,
+    FeedFetcher(client: http.Client(), userAgent: userAgent),
+  );
   final sleepTimer = SleepTimer(player, flush: tracker.flush);
   final advancer = QueueAdvancer(
     player: player,
     queue: queue,
     settings: settings,
     sleepTimer: sleepTimer,
+    // Read only (continue with the podcast): it never fetches or writes, so it
+    // needs no downloads or credentials, and it shares the database.
+    podcasts: () => podcasts,
+    states: () => states,
   );
 
   EpisodeAudioHandler? handler;

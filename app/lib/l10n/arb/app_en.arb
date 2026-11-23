@@ -471,6 +471,14 @@
   "@settingsAutoplayQueue": {
     "description": "Settings switch: start the next queued episode when one ends."
   },
+  "settingsContinueWithPodcast": "When the queue runs out, continue with the podcast",
+  "@settingsContinueWithPodcast": {
+    "description": "Title of the switch that plays the next unplayed episode of the podcast when the queue is empty."
+  },
+  "settingsContinueWithPodcastHint": "Plays the next unplayed episode, oldest to newest. Needs automatic queue playback.",
+  "@settingsContinueWithPodcastHint": {
+    "description": "Subtitle of the continue-with-podcast switch."
+  },
   "settingsAutoplayQueueHint": "When an episode ends, the next one in the queue starts.",
   "@settingsAutoplayQueueHint": {
     "description": "Subtitle of the autoplay-queue switch."

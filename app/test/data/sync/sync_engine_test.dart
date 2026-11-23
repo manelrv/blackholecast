@@ -53,6 +53,7 @@ void main() {
       await device.settings.setSpeed(1.5);
       await device.settings.setSkipBack(10);
       await device.settings.setAutoplayQueue(false);
+      await device.settings.setContinueWithPodcast(false);
       await device.settings.setHeadsetButtons(HeadsetButtonsMode.episode);
       // Only the title of the row counts: a refresh renamed it, unqueued.
       await device.db.customStatement(
@@ -113,6 +114,7 @@ void main() {
           'playback_speed': 1.5,
           'skip_back_seconds': 10,
           'autoplay_queue': false,
+          'continue_with_podcast': false,
           'headset_buttons': 'episode',
         },
       );

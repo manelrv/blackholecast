@@ -192,6 +192,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               value: settings.autoplayQueue,
               onChanged: repository.setAutoplayQueue,
             ),
+            SwitchListTile(
+              title: Text(l10n.settingsContinueWithPodcast),
+              subtitle: Text(l10n.settingsContinueWithPodcastHint),
+              value: settings.continueWithPodcast,
+              onChanged: repository.setContinueWithPodcast,
+            ),
             ListTile(
               title: Text(l10n.settingsHeadsetButtons),
               subtitle: Text(_headsetLabel(l10n, settings.headsetButtons)),

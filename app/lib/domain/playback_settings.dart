@@ -32,6 +32,9 @@ enum HeadsetButtonsMode {
 }
 
 const defaultAutoplayQueue = true;
+
+/// With the queue empty, the next unplayed episode of the podcast plays (D9).
+const defaultContinueWithPodcast = true;
 const defaultHeadsetButtons = HeadsetButtonsMode.skip;
 
 /// Downloads use Wi-Fi only unless the user allows mobile data (S5).
@@ -60,6 +63,7 @@ class PlaybackSettings {
     this.skipBack = defaultSkipBack,
     this.skipForward = defaultSkipForward,
     this.autoplayQueue = defaultAutoplayQueue,
+    this.continueWithPodcast = defaultContinueWithPodcast,
     this.headsetButtons = defaultHeadsetButtons,
     this.allowMobileData = defaultAllowMobileData,
     this.notifyNewEpisodes = defaultNotifyNewEpisodes,
@@ -77,6 +81,10 @@ class PlaybackSettings {
 
   /// Whether the next queued episode starts when the current one ends.
   final bool autoplayQueue;
+
+  /// Whether, with autoplay on and the queue empty, the next unplayed episode
+  /// of the finished episode's podcast starts when it ends (D9).
+  final bool continueWithPodcast;
 
   /// What the headset next/previous buttons do.
   final HeadsetButtonsMode headsetButtons;
@@ -98,6 +106,7 @@ class PlaybackSettings {
     int? skipBack,
     int? skipForward,
     bool? autoplayQueue,
+    bool? continueWithPodcast,
     HeadsetButtonsMode? headsetButtons,
     bool? allowMobileData,
     bool? notifyNewEpisodes,
@@ -107,6 +116,7 @@ class PlaybackSettings {
     skipBack: skipBack ?? this.skipBack,
     skipForward: skipForward ?? this.skipForward,
     autoplayQueue: autoplayQueue ?? this.autoplayQueue,
+    continueWithPodcast: continueWithPodcast ?? this.continueWithPodcast,
     headsetButtons: headsetButtons ?? this.headsetButtons,
     allowMobileData: allowMobileData ?? this.allowMobileData,
     notifyNewEpisodes: notifyNewEpisodes ?? this.notifyNewEpisodes,
@@ -120,6 +130,7 @@ class PlaybackSettings {
       other.skipBack == skipBack &&
       other.skipForward == skipForward &&
       other.autoplayQueue == autoplayQueue &&
+      other.continueWithPodcast == continueWithPodcast &&
       other.headsetButtons == headsetButtons &&
       other.allowMobileData == allowMobileData &&
       other.notifyNewEpisodes == notifyNewEpisodes &&
@@ -131,6 +142,7 @@ class PlaybackSettings {
     skipBack,
     skipForward,
     autoplayQueue,
+    continueWithPodcast,
     headsetButtons,
     allowMobileData,
     notifyNewEpisodes,
@@ -141,6 +153,7 @@ class PlaybackSettings {
   String toString() =>
       'PlaybackSettings(speed: $speed, skipBack: $skipBack, '
       'skipForward: $skipForward, autoplayQueue: $autoplayQueue, '
+      'continueWithPodcast: $continueWithPodcast, '
       'headsetButtons: ${headsetButtons.name}, '
       'allowMobileData: $allowMobileData, '
       'notifyNewEpisodes: $notifyNewEpisodes, '
@@ -163,6 +176,9 @@ abstract interface class PlaybackSettingsRepository {
 
   /// Stores whether the queue plays on automatically.
   Future<void> setAutoplayQueue(bool autoplay);
+
+  /// Stores whether an empty queue continues with the podcast (D9).
+  Future<void> setContinueWithPodcast(bool value);
 
   /// Stores what the headset next/previous buttons do.
   Future<void> setHeadsetButtons(HeadsetButtonsMode mode);

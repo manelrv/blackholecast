@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_episode_player.dart';
+import '../support/fake_episode_state_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
+import '../support/fake_podcast_repository.dart';
 import '../support/fake_queue_repository.dart';
 import '../support/pump_app.dart';
 
@@ -25,6 +28,8 @@ void main() {
   late FakePlaybackSettingsRepository settings;
   late SleepTimer sleep;
   late QueueAdvancer advancer;
+  late FakePodcastRepository podcasts;
+  late FakeEpisodeStateRepository states;
 
   /// Builds the sleep timer and the advancer; the timer hears player events
   /// first, which is the order that needs the timer's own memory of its fire.
@@ -35,6 +40,8 @@ void main() {
       queue: queue,
       settings: settings,
       sleepTimer: sleep,
+      podcasts: () => podcasts,
+      states: () => states,
     );
   }
 
@@ -49,6 +56,8 @@ void main() {
     player = FakeEpisodePlayer();
     queue = FakeQueueRepository([(alpha, q1), (bravo, q2), (alpha, q3)]);
     settings = FakePlaybackSettingsRepository();
+    podcasts = FakePodcastRepository();
+    states = FakeEpisodeStateRepository();
     build();
   });
   tearDown(() async {
@@ -417,5 +426,207 @@ void main() {
     final PlaybackState state = player.state;
     expect(state.podcast!.title, 'Bravo');
     expect(state.episode, isA<Episode>());
+  });
+
+  group('continue with the podcast (D9)', () {
+    DateTime day(int d) => DateTime.utc(2026, 1, d);
+
+    /// Feed order is newest first, as feeds are written.
+    Podcast show(List<Episode> feedOrder) =>
+        podcastOf('Show', episodes: feedOrder);
+
+    Future<Podcast> subscribed(List<Episode> feedOrder) async {
+      final p = show(feedOrder);
+      podcasts = FakePodcastRepository([p]);
+      queue = FakeQueueRepository();
+      await rebuild();
+      return p;
+    }
+
+    Future<void> finish(Podcast p, Episode e) async {
+      await player.play(p, e);
+      await pumpEventQueue();
+      await complete();
+    }
+
+    Episode dated(String guid, int d) => episodeOf(guid, publishedAt: day(d));
+
+    test('plays the next newer episode when the queue is empty', () async {
+      final p = await subscribed([
+        dated('e3', 3),
+        dated('e2', 2),
+        dated('e1', 1),
+      ]);
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1', 'e2']);
+      expect(player.state.playing, isTrue);
+      expect(player.playCalls.last.$1.title, 'Show');
+      expect(queue.writes, isEmpty);
+    });
+
+    test('orders by publishedAt, not by feed position', () async {
+      final p = await subscribed([dated('b', 5), dated('a', 9), dated('c', 1)]);
+      await finish(p, dated('c', 1));
+      await complete();
+      await complete();
+      expect(played(), ['c', 'b', 'a']);
+    });
+
+    test('keeps going to the newest, then stops', () async {
+      final p = await subscribed([
+        dated('e3', 3),
+        dated('e2', 2),
+        dated('e1', 1),
+      ]);
+      await finish(p, dated('e1', 1));
+      await complete();
+      await complete();
+      await complete();
+      expect(played(), ['e1', 'e2', 'e3']);
+      expect(player.state.playing, isFalse);
+    });
+
+    test('skips played episodes', () async {
+      final p = await subscribed([
+        dated('e4', 4),
+        dated('e3', 3),
+        dated('e2', 2),
+        dated('e1', 1),
+      ]);
+      states.seed(p.feedUrl, 'e2', EpisodeState(played: true));
+      states.seed(p.feedUrl, 'e3', EpisodeState(played: true));
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1', 'e4']);
+    });
+
+    test('stops when every later episode is played', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      states.seed(p.feedUrl, 'e2', EpisodeState(played: true));
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1']);
+    });
+
+    test('an in-progress episode counts as unplayed', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      states.seed(
+        p.feedUrl,
+        'e2',
+        EpisodeState(position: Duration(minutes: 5)),
+      );
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1', 'e2']);
+    });
+
+    test('older unplayed episodes are not visited', () async {
+      final p = await subscribed([
+        dated('e3', 3),
+        dated('e2', 2),
+        dated('e1', 1),
+      ]);
+      await finish(p, dated('e2', 2));
+      expect(played(), ['e2', 'e3']);
+    });
+
+    test('the newest episode finishing stops', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      await finish(p, dated('e2', 2));
+      expect(played(), ['e2']);
+      expect(player.state.playing, isFalse);
+    });
+
+    test('undated episodes come first, in reverse feed order', () async {
+      final p = await subscribed([
+        episodeOf('u1'),
+        dated('d1', 1),
+        episodeOf('u2'),
+        episodeOf('u3'),
+      ]);
+      await finish(p, episodeOf('u3'));
+      await complete();
+      await complete();
+      await complete();
+      expect(played(), ['u3', 'u2', 'u1', 'd1']);
+    });
+
+    test('equal dates follow feed position, last of the feed first', () async {
+      final p = await subscribed([dated('x', 1), dated('y', 1), dated('z', 1)]);
+      await finish(p, dated('z', 1));
+      await complete();
+      expect(played(), ['z', 'y', 'x']);
+    });
+
+    test('the queue goes first, and continuing resumes afterwards', () async {
+      final p = show([dated('e2', 2), dated('e1', 1)]);
+      podcasts = FakePodcastRepository([p]);
+      queue = FakeQueueRepository([(alpha, q1)]);
+      await rebuild();
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1', 'Q1']);
+      expect(queued(), isEmpty);
+      await complete();
+      expect(played(), ['e1', 'Q1']);
+    });
+
+    test('the setting off: nothing continues', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      await settings.setContinueWithPodcast(false);
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1']);
+    });
+
+    test('the setting is read at each completion', () async {
+      final p = await subscribed([
+        dated('e3', 3),
+        dated('e2', 2),
+        dated('e1', 1),
+      ]);
+      await settings.setContinueWithPodcast(false);
+      await finish(p, dated('e1', 1));
+      await settings.setContinueWithPodcast(true);
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1', 'e1', 'e2']);
+    });
+
+    test('autoplay off: nothing continues, even with the setting on', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      await settings.setAutoplayQueue(false);
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1']);
+    });
+
+    test('the end-of-episode sleep timer stops it', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      await player.play(p, dated('e1', 1));
+      await pumpEventQueue();
+      sleep.startAtEndOfEpisode();
+      await complete();
+      expect(played(), ['e1']);
+    });
+
+    test('an unsubscribed podcast does not continue', () async {
+      final p = show([dated('e2', 2), dated('e1', 1)]);
+      await subscribed([dated('e2', 2), dated('e1', 1)]);
+      await podcasts.unsubscribe(p.feedUrl);
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1']);
+    });
+
+    test('a finished episode no longer in the feed stops', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      await finish(p, dated('gone', 0));
+      expect(played(), ['gone']);
+    });
+
+    test('another episode loading meanwhile is not replaced', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      await player.play(p, dated('e1', 1));
+      await pumpEventQueue();
+      final loadId = player.state.loadId;
+      player.emit(player.state.copyWith(playing: false, completed: true));
+      await player.play(alpha, other);
+      await pumpEventQueue();
+      expect(player.state.loadId, isNot(loadId));
+      expect(played(), ['e1', 'Other']);
+    });
   });
 }

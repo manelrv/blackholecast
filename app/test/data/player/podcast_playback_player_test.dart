@@ -23,6 +23,7 @@ import '../../support/fake_episode_state_repository.dart';
 import '../../support/fake_local_episode_files.dart';
 import '../../support/fake_playback_settings_repository.dart';
 import '../../support/fake_podcast_playback_settings_repository.dart';
+import '../../support/fake_podcast_repository.dart';
 import '../../support/fake_queue_repository.dart';
 import 'just_audio_episode_player_test.dart' show ControlledAudio;
 
@@ -789,6 +790,8 @@ void main() {
         queue: queue,
         settings: FakePlaybackSettingsRepository(),
         sleepTimer: timer,
+        podcasts: FakePodcastRepository.new,
+        states: () => states,
       );
       downloads = FakeDownloadManager();
       deleter = DeleteAfterListening(states: states, downloads: downloads);

@@ -93,6 +93,8 @@
   "transcriptSwitch": "Tria la transcripció",
   "transcriptFormatText": "Text pla",
   "settingsAutoplayQueue": "Reprodueix automàticament el següent de la cua",
+  "settingsContinueWithPodcast": "Quan s'acabi la cua, continua amb el podcast",
+  "settingsContinueWithPodcastHint": "Reprodueix el següent episodi sense escoltar, del més antic al més recent. Requereix la reproducció automàtica de la cua.",
   "settingsAutoplayQueueHint": "Quan acaba un episodi, comença el següent de la cua.",
   "settingsHeadsetButtons": "Botons següent/anterior d'auriculars i cotxe",
   "headsetButtonsSkip": "Saltar segons",

@@ -603,6 +603,7 @@ class SyncEngine implements SyncRunner {
         final v = int.tryParse(raw);
         return v != null && skipForwardOptions.contains(v) ? v : null;
       case SyncedSettings.autoplayQueue:
+      case SyncedSettings.continueWithPodcast:
         return switch (raw) {
           'true' => true,
           'false' => false,
@@ -630,6 +631,7 @@ class SyncEngine implements SyncRunner {
       case SyncedSettings.skipForward:
         return _option(value, skipForwardOptions);
       case SyncedSettings.autoplayQueue:
+      case SyncedSettings.continueWithPodcast:
         return value is bool ? '$value' : null;
       case SyncedSettings.headsetButtons:
         return value is String &&

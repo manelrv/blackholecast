@@ -16,6 +16,7 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   static const skipBackKey = 'skip_back_seconds';
   static const skipForwardKey = 'skip_forward_seconds';
   static const autoplayQueueKey = 'autoplay_queue';
+  static const continueWithPodcastKey = 'continue_with_podcast';
   static const headsetButtonsKey = 'headset_buttons';
   static const allowMobileDataKey = 'allow_mobile_data';
   static const notifyNewEpisodesKey = 'notify_new_episodes';
@@ -25,6 +26,7 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     skipBackKey,
     skipForwardKey,
     autoplayQueueKey,
+    continueWithPodcastKey,
     headsetButtonsKey,
     allowMobileDataKey,
     notifyNewEpisodesKey,
@@ -50,6 +52,10 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
         defaultSkipForward,
       ),
       autoplayQueue: _bool(values[autoplayQueueKey], defaultAutoplayQueue),
+      continueWithPodcast: _bool(
+        values[continueWithPodcastKey],
+        defaultContinueWithPodcast,
+      ),
       headsetButtons:
           HeadsetButtonsMode.values.asNameMap()[values[headsetButtonsKey]] ??
           defaultHeadsetButtons,
@@ -146,6 +152,10 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   @override
   Future<void> setAutoplayQueue(bool autoplay) =>
       _put(autoplayQueueKey, '$autoplay');
+
+  @override
+  Future<void> setContinueWithPodcast(bool value) =>
+      _put(continueWithPodcastKey, '$value');
 
   @override
   Future<void> setHeadsetButtons(HeadsetButtonsMode mode) =>

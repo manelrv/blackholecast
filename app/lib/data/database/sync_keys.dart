@@ -62,6 +62,7 @@ abstract final class SyncedSettings {
   static const skipBack = 'skip_back_seconds';
   static const skipForward = 'skip_forward_seconds';
   static const autoplayQueue = 'autoplay_queue';
+  static const continueWithPodcast = 'continue_with_podcast';
   static const headsetButtons = 'headset_buttons';
 
   static const keys = {
@@ -69,6 +70,7 @@ abstract final class SyncedSettings {
     skipBack,
     skipForward,
     autoplayQueue,
+    continueWithPodcast,
     headsetButtons,
   };
 }
