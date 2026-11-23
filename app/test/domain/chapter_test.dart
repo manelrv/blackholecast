@@ -117,4 +117,19 @@ void main() {
       isNot(Chapter(start: s(2), title: 'A')),
     );
   });
+
+  test('Previous ignores the display look-ahead inside the 3 s window', () {
+    const chapters = [
+      Chapter(start: Duration(seconds: 60), title: 'Main'),
+      Chapter(start: Duration(seconds: 10), title: 'Opening'),
+      Chapter(start: Duration(seconds: 59), title: 'Bridge'),
+    ];
+    Duration ms(int v) => Duration(milliseconds: v);
+    expect(previousChapterTarget(chapters, ms(59749)), ms(10000));
+    expect(previousChapterTarget(chapters, ms(59750)), ms(10000));
+    expect(previousChapterTarget(chapters, ms(59999)), ms(10000));
+    expect(previousChapterTarget(chapters, ms(60000)), ms(59000));
+    expect(previousChapterTarget(chapters, ms(62999)), ms(59000));
+    expect(previousChapterTarget(chapters, ms(63000)), ms(60000));
+  });
 }

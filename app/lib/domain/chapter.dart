@@ -81,9 +81,14 @@ Chapter? chapterAt(List<Chapter> chapters, Duration position) {
 /// (measured on the real position), else the start of the current one. The
 /// first chapter (or no chapter yet) goes to the beginning of the episode.
 Duration previousChapterTarget(List<Chapter> chapters, Duration position) {
-  final index = chapterIndexAt(chapters, position);
-  if (index < 0) return Duration.zero;
-  final start = chapters[index].start;
+  // The chapter the real position is in (no display look-ahead).
+  Duration? start;
+  for (final chapter in chapters) {
+    if (chapter.start <= position && (start == null || chapter.start > start)) {
+      start = chapter.start;
+    }
+  }
+  if (start == null) return Duration.zero;
   if (position - start >= chapterRestartWindow) return start;
   Duration? before;
   for (final chapter in chapters) {
