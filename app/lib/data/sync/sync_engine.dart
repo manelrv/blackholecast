@@ -206,6 +206,7 @@ class SyncEngine implements SyncRunner {
     } on AccountException catch (e) {
       throw SyncException(switch (e.kind) {
         AccountFailureKind.notSignedIn => SyncFailureKind.notSignedIn,
+        AccountFailureKind.sessionChanged => SyncFailureKind.sessionChanged,
         AccountFailureKind.network => SyncFailureKind.network,
         AccountFailureKind.accountsUnavailable => SyncFailureKind.unavailable,
         _ => SyncFailureKind.unknown,

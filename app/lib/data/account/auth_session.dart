@@ -87,6 +87,11 @@ class AuthSession {
       _readFailed = true;
       return;
     }
+    // A session whose sign-in was cancelled but could not be deleted then is
+    // not a session: delete it now, and read as signed out whatever happens.
+    if (stored != null && await _isDiscarded(stored)) {
+      stored = null;
+    }
     // Tokens issued by another API are not this device's session.
     _session = stored != null && stored.origin == _api.origin ? stored : null;
     _loaded = true;
@@ -94,6 +99,24 @@ class AuthSession {
     _readFailed = false;
     if (recovered) _changes.add(_state);
   });
+
+  /// Whether [stored] is the cancelled session the store recorded. Tries to
+  /// delete it (and the record) again; a failure only leaves both for the next
+  /// start.
+  Future<bool> _isDiscarded(StoredSession stored) async {
+    String? discarded;
+    try {
+      discarded = await _store.readDiscarded();
+    } catch (_) {
+      return false;
+    }
+    if (discarded == null || discarded != stored.refreshToken) return false;
+    try {
+      await _store.clear();
+      await _store.writeDiscarded(null);
+    } catch (_) {}
+    return true;
+  }
 
   /// The current state, then every change.
   Stream<AccountState> watch() => Stream.multi((controller) {
@@ -221,10 +244,25 @@ class AuthSession {
     // session: capture the generation first and refuse a token that
     // resolves after a sign-in, sign-out or refusal changed it.
     final generation = _generation;
-    final token = await accessToken(expectedGeneration: generation);
+    final String token;
+    try {
+      token = await accessToken(expectedGeneration: generation);
+    } on AccountException catch (e) {
+      // A different session now (a sign-in replaced it) is a race the caller
+      // can retry; no session at all is a sign-out.
+      if (e.kind == AccountFailureKind.notSignedIn &&
+          _generation != generation &&
+          _session != null) {
+        throw const AccountException(AccountFailureKind.sessionChanged);
+      }
+      rethrow;
+    }
     final session = _session;
-    if (session == null || _generation != generation) {
+    if (session == null) {
       throw const AccountException(AccountFailureKind.notSignedIn);
+    }
+    if (_generation != generation) {
+      throw const AccountException(AccountFailureKind.sessionChanged);
     }
     return (accessToken: token, userId: session.userId, generation: generation);
   }
@@ -249,20 +287,20 @@ class AuthSession {
       _locked(() async {
         if (cancelled?.call() ?? false) return false;
         final session = _toStored(response);
+        // What this sign-in replaces, to put back when it is cancelled.
+        StoredSession? previous;
+        try {
+          previous = await _store.read();
+        } catch (_) {}
         try {
           await _store.write(session);
         } catch (_) {
           throw const AccountException(AccountFailureKind.unknown);
         }
-        // Cancelled while the keychain was busy: delete exactly this session
+        // Cancelled while the keychain was busy: undo exactly this session
         // (not one another sign-in stored meanwhile) and publish nothing.
         if (cancelled?.call() ?? false) {
-          try {
-            final stored = await _store.read();
-            if (stored?.refreshToken == session.refreshToken) {
-              await _store.clear();
-            }
-          } catch (_) {}
+          await _undo(session, previous);
           return false;
         }
         _generation++;
@@ -274,6 +312,28 @@ class AuthSession {
         _changes.add(_state);
         return true;
       });
+
+  /// Puts the keychain back as it was before a cancelled sign-in: the session
+  /// it replaced, or nothing. When that fails the cancelled session is
+  /// recorded as discarded, so the next start never reads it as signed in.
+  Future<void> _undo(StoredSession session, StoredSession? previous) async {
+    var undone = false;
+    try {
+      final stored = await _store.read();
+      if (stored?.refreshToken == session.refreshToken) {
+        if (previous != null) {
+          await _store.write(previous);
+        } else {
+          await _store.clear();
+        }
+      }
+      undone = true;
+    } catch (_) {}
+    if (undone) return;
+    try {
+      await _store.writeDiscarded(session.refreshToken);
+    } catch (_) {}
+  }
 
   /// The access token as it is, expired or not; null when there is none. For
   /// the best-effort logout, which must not refresh.

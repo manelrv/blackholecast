@@ -28,6 +28,7 @@ String accountErrorMessage(AppLocalizations l10n, AccountException error) =>
       AccountFailureKind.mailFailed => l10n.accountErrorMailFailed,
       AccountFailureKind.network => l10n.accountErrorNetwork,
       AccountFailureKind.notSignedIn ||
+      AccountFailureKind.sessionChanged ||
       AccountFailureKind.cancelled ||
       AccountFailureKind.invalidRequest ||
       AccountFailureKind.unknown => l10n.accountErrorUnknown,

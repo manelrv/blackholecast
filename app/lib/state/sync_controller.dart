@@ -19,6 +19,11 @@ import '../domain/sync.dart';
 /// nothing); the next trigger after the background syncs. Signing out cancels everything and resets the sync state once the
 /// run in flight ends; an unreadable keychain changes nothing.
 ///
+/// A rate limit (`429`) waits at least its `Retry-After` (never less than the
+/// backoff step): until then no automatic run starts, "Sync now" does nothing
+/// and [SyncStatus.retryAt] says when. A run that failed because the session
+/// changed while it got its credentials is tried once more at once.
+///
 /// Sync never blocks the UI: nothing here throws.
 class SyncController {
   SyncController({
@@ -32,7 +37,8 @@ class SyncController {
       Duration(minutes: 2),
       Duration(minutes: 10),
     ],
-  });
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   final Duration debounce;
   final Duration maxWait;
@@ -41,6 +47,10 @@ class SyncController {
   final SyncRunner _runner;
   final Stream<AccountState> _account;
   final bool Function() _isForeground;
+  final DateTime Function() _now;
+
+  /// While the server asked for a pause: no run starts before this.
+  DateTime? _waitUntil;
 
   final _statuses = StreamController<SyncStatus>.broadcast();
   SyncStatus _status = const SyncStatus();
@@ -81,7 +91,7 @@ class SyncController {
   /// any). Completes when it is done; never throws, the outcome is in
   /// [status].
   Future<void> syncNow() async {
-    if (!_signedIn) return;
+    if (!_signedIn || _waiting) return;
     _retryTimer?.cancel();
     await _sync(again: true);
   }
@@ -110,6 +120,11 @@ class SyncController {
     _retryTimer = null;
   }
 
+  bool get _waiting {
+    final until = _waitUntil;
+    return until != null && _now().isBefore(until);
+  }
+
   void _onAccount(AccountState state) {
     switch (state) {
       case SignedIn():
@@ -121,6 +136,7 @@ class SyncController {
         _signedIn = false;
         _again = false;
         _step = 0;
+        _waitUntil = null;
         _cancelTimers();
         _set(const SyncStatus());
         unawaited(_resetWhenIdle());
@@ -180,6 +196,7 @@ class SyncController {
       if (again) _again = true;
       return running;
     }
+    if (_waiting) return Future.value();
     if (!_isForeground()) return Future.value();
     _retryTimer?.cancel();
     return _running = _loop();
@@ -202,18 +219,26 @@ class SyncController {
     }
   }
 
-  Future<bool> _once() async {
-    _set(SyncStatus(syncing: true, lastSyncedAt: _status.lastSyncedAt));
-    SyncFailureKind? failure;
-    var retryable = false;
+  Future<SyncException?> _attempt() async {
     try {
       await _runner.run();
+      return null;
     } on SyncException catch (e) {
-      failure = e.kind;
-      retryable = e.retryable;
+      return e;
     } catch (_) {
-      failure = SyncFailureKind.unknown;
-      retryable = true;
+      return const SyncException(SyncFailureKind.unknown);
+    }
+  }
+
+  Future<bool> _once() async {
+    _set(SyncStatus(syncing: true, lastSyncedAt: _status.lastSyncedAt));
+    var failure = await _attempt();
+    // The session changed while the run got its credentials: not a sign-out,
+    // so once more at once (a real sign-out is seen below).
+    if (failure?.kind == SyncFailureKind.sessionChanged &&
+        _signedIn &&
+        !_disposed) {
+      failure = await _attempt();
     }
     if (!_signedIn || _disposed) return false;
     if (failure == null) {
@@ -222,6 +247,7 @@ class SyncController {
         last = await _runner.lastSyncedAt();
       } catch (_) {}
       _step = 0;
+      _waitUntil = null;
       var partial = false;
       try {
         partial = await _runner.queueNotFullySynced();
@@ -234,16 +260,36 @@ class SyncController {
       );
       return true;
     }
-    _set(SyncStatus(lastSyncedAt: _status.lastSyncedAt, failure: failure));
-    if (retryable) _scheduleRetry();
+    _waitUntil = null;
+    final delay = failure.retryable ? _retryDelay(failure) : null;
+    if (delay != null && failure.retryAfter != null) {
+      _waitUntil = _now().add(delay);
+    }
+    _set(
+      SyncStatus(
+        lastSyncedAt: _status.lastSyncedAt,
+        failure: failure.kind,
+        retryAt: _waitUntil,
+      ),
+    );
+    if (delay != null) _scheduleRetry(delay);
     return false;
   }
 
-  void _scheduleRetry() {
-    final delay = backoff[_step < backoff.length ? _step : backoff.length - 1];
+  /// The next backoff step, but at least what the server asked for.
+  Duration _retryDelay(SyncException failure) {
+    final step = backoff[_step < backoff.length ? _step : backoff.length - 1];
     _step++;
+    final asked = failure.retryAfter;
+    return asked != null && asked > step ? asked : step;
+  }
+
+  void _scheduleRetry(Duration delay) {
     _retryTimer?.cancel();
-    _retryTimer = Timer(delay, () => unawaited(_sync()));
+    _retryTimer = Timer(delay, () {
+      _waitUntil = null;
+      unawaited(_sync());
+    });
   }
 }
 

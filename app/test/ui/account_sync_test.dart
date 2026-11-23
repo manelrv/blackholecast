@@ -94,6 +94,39 @@ void main() {
       expect(find.text(t.accountSyncFailed), findsNothing);
     });
 
+    testWidgets('a rate limit shows the wait, then the plain failure', (
+      tester,
+    ) async {
+      sync = FakeSyncController(
+        SyncStatus(
+          failure: SyncFailureKind.rateLimited,
+          retryAt: now.add(const Duration(minutes: 5)),
+        ),
+      );
+      await openSettings(tester, FakeAccountRepository(signedIn));
+      final t = l10nOf('en');
+      expect(
+        find.text(t.accountSyncRateLimitedIn(t.accountWaitMinutes(5))),
+        findsOneWidget,
+      );
+      expect(find.text(t.accountSyncFailed), findsNothing);
+    });
+
+    testWidgets('the rate limit text exists in es and ca', (tester) async {
+      sync = FakeSyncController(
+        SyncStatus(
+          failure: SyncFailureKind.rateLimited,
+          retryAt: now.add(const Duration(seconds: 90)),
+        ),
+      );
+      await openSettings(tester, FakeAccountRepository(signedIn), locale: 'ca');
+      final t = l10nOf('ca');
+      expect(
+        find.text(t.accountSyncRateLimitedIn(t.accountWaitSeconds(90))),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a queue that cannot fully sync says so', (tester) async {
       sync = FakeSyncController(
         SyncStatus(lastSyncedAt: now, queuePartial: true),
@@ -294,6 +327,10 @@ void main() {
           const SyncStatus(syncing: true),
           const SyncStatus(failure: SyncFailureKind.network),
           const SyncStatus(failure: SyncFailureKind.unauthorized),
+          SyncStatus(
+            failure: SyncFailureKind.rateLimited,
+            retryAt: now.add(const Duration(minutes: 30)),
+          ),
           SyncStatus(lastSyncedAt: now, queuePartial: true),
           SyncStatus(lastSyncedAt: now.subtract(const Duration(minutes: 59))),
           SyncStatus(lastSyncedAt: now.subtract(const Duration(hours: 23))),

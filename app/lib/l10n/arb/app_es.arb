@@ -237,6 +237,7 @@
   "accountSyncedDaysAgo": "{days, plural, =1{Sincronizado hace 1 día} other{Sincronizado hace {days} días}}",
   "accountSyncNever": "Aún sin sincronizar",
   "accountSyncFailed": "No se pudo sincronizar, se reintentará",
+  "accountSyncRateLimitedIn": "El servidor nos pidió esperar. Se sincronizará de nuevo en {wait}.",
   "accountSyncNow": "Sincronizar ahora",
   "accountUnreadable": "No se pudo leer tu cuenta en este dispositivo.",
   "accountUnreadableRetry": "Reintentar",

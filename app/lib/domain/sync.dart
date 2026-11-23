@@ -24,8 +24,16 @@ enum SyncFailureKind {
   /// No connection, a timeout or a connection error.
   network,
 
-  /// A 5xx answer or a rate limit: try again later.
+  /// A 5xx answer, or a `401` for the app token (a server or build
+  /// configuration problem, never the user's session): try again later.
   server,
+
+  /// `429`: the server asks for a pause ([SyncException.retryAfter]).
+  rateLimited,
+
+  /// The session changed (a sign-in, sign-out or refusal) while the run was
+  /// getting its credentials: not a sign-out; the run is tried once more.
+  sessionChanged,
 
   /// Anything else (unreadable answer, local database error).
   unknown,
@@ -33,14 +41,19 @@ enum SyncFailureKind {
 
 /// A failed sync run.
 class SyncException implements Exception {
-  const SyncException(this.kind);
+  const SyncException(this.kind, {this.retryAfter});
 
   final SyncFailureKind kind;
+
+  /// For [SyncFailureKind.rateLimited]: how long the server asked to wait.
+  final Duration? retryAfter;
 
   /// Whether the same run can work later without the user doing anything.
   bool get retryable =>
       kind == SyncFailureKind.network ||
       kind == SyncFailureKind.server ||
+      kind == SyncFailureKind.rateLimited ||
+      kind == SyncFailureKind.sessionChanged ||
       kind == SyncFailureKind.unknown;
 
   @override
@@ -54,6 +67,7 @@ class SyncStatus {
     this.lastSyncedAt,
     this.failure,
     this.queuePartial = false,
+    this.retryAt,
   });
 
   /// A run is in progress.
@@ -69,16 +83,22 @@ class SyncStatus {
   /// cannot be sent, or beyond the limits): it stays on this device.
   final bool queuePartial;
 
+  /// While the server asked for a pause (a rate limit): the device-clock time
+  /// before which no automatic run starts and "Sync now" does nothing.
+  final DateTime? retryAt;
+
   @override
   bool operator ==(Object other) =>
       other is SyncStatus &&
       other.syncing == syncing &&
       other.lastSyncedAt == lastSyncedAt &&
       other.failure == failure &&
-      other.queuePartial == queuePartial;
+      other.queuePartial == queuePartial &&
+      other.retryAt == retryAt;
 
   @override
-  int get hashCode => Object.hash(syncing, lastSyncedAt, failure, queuePartial);
+  int get hashCode =>
+      Object.hash(syncing, lastSyncedAt, failure, queuePartial, retryAt);
 
   @override
   String toString() =>

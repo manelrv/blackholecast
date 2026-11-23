@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,77 @@ func TestAppTokenRejectionIsLogged(t *testing.T) {
 		if strings.Contains(out, leak) {
 			t.Errorf("log leaks %q: %q", leak, out)
 		}
+	}
+}
+
+// The rejection line says why, with a fixed value: no header at all, or a
+// header that does not match (a wrong value, or more than one).
+func TestAppTokenRejectionReason(t *testing.T) {
+	cases := map[string]struct {
+		header []string
+		want   string
+	}{
+		"no header":       {nil, "reason=missing"},
+		"wrong value":     {[]string{"wrong-value"}, "reason=mismatch"},
+		"repeated header": {[]string{testToken, testToken}, "reason=mismatch"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			h := httpapi.NewHandler(httpapi.WithSearcher(&fakeSearcher{}), httpapi.WithAppToken(testToken), httpapi.WithLogger(logger))
+			req := httptest.NewRequest(http.MethodGet, "/v1/search/podcasts?q=x", nil)
+			for _, v := range c.header {
+				req.Header.Add("X-App-Token", v)
+			}
+			h.ServeHTTP(httptest.NewRecorder(), req)
+			out := buf.String()
+			if !strings.Contains(out, "app token rejected") || !strings.Contains(out, c.want) {
+				t.Errorf("log = %q, want a rejection line with %s", out, c.want)
+			}
+			if strings.Contains(out, "wrong-value") || strings.Contains(out, testToken) {
+				t.Errorf("log leaks a token: %q", out)
+			}
+		})
+	}
+}
+
+// Rejection lines are capped across all clients: at most 10 per minute, then
+// one summary line for the rest of that minute (the 401s are still answered).
+func TestAppTokenRejectionLogIsCapped(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	now := time.Unix(1_000_000, 0)
+	h := httpapi.NewHandler(httpapi.WithSearcher(&fakeSearcher{}), httpapi.WithAppToken(testToken),
+		httpapi.WithLogger(logger), httpapi.WithRateLimit(1000, time.Minute),
+		httpapi.WithClock(func() time.Time { return now }))
+	count := func() (rejected, summaries int) {
+		for _, line := range strings.Split(buf.String(), "\n") {
+			switch {
+			case strings.Contains(line, "app token rejected"):
+				rejected++
+			case strings.Contains(line, "app token rejections suppressed"):
+				summaries++
+			}
+		}
+		return
+	}
+	for i := 0; i < 40; i++ {
+		// Different clients: the cap is global, not per client.
+		remote := "192.0.2." + strconv.Itoa(i+1) + ":1"
+		if c := doWith(h, "/v1/search/podcasts?q=x", remote, nil).Code; c != 401 {
+			t.Fatalf("request %d = %d, want 401", i, c)
+		}
+	}
+	if r, s := count(); r != 10 || s != 1 {
+		t.Fatalf("first minute: %d rejection lines and %d summaries, want 10 and 1\n%s", r, s, buf.String())
+	}
+	now = now.Add(61 * time.Second)
+	for i := 0; i < 15; i++ {
+		doWith(h, "/v1/search/podcasts?q=x", "198.51.100."+strconv.Itoa(i+1)+":1", nil)
+	}
+	if r, s := count(); r != 20 || s != 2 {
+		t.Fatalf("second minute: %d rejection lines and %d summaries in total, want 20 and 2", r, s)
 	}
 }
 

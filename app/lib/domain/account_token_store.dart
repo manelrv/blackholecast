@@ -39,4 +39,12 @@ abstract interface class AccountTokenStore {
   Future<void> write(StoredSession session);
 
   Future<void> clear();
+
+  /// The refresh token of a session whose sign-in was cancelled and that
+  /// could not be deleted from the keychain; null when there is none. A stored
+  /// session with this refresh token is never trusted (see `AuthSession`).
+  Future<String?> readDiscarded();
+
+  /// Records (or, with null, forgets) the discarded refresh token.
+  Future<void> writeDiscarded(String? refreshToken);
 }

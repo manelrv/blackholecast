@@ -518,4 +518,149 @@ void main() {
       });
     });
   });
+
+  group('rate limit and a session that changed (review follow-ups A1, A3)', () {
+    test('waits at least the Retry-After, not the backoff', () {
+      run((async) {
+        runner.failures.add(
+          const SyncException(
+            SyncFailureKind.rateLimited,
+            retryAfter: Duration(minutes: 5),
+          ),
+        );
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(runner.runs, 1);
+        async.elapse(const Duration(minutes: 4, seconds: 59));
+        expect(runner.runs, 1);
+        async.elapse(const Duration(seconds: 2));
+        expect(runner.runs, 2);
+        expect(controller.status.failure, isNull);
+        expect(controller.status.retryAt, isNull);
+      });
+    });
+
+    test('a shorter Retry-After keeps the backoff step', () {
+      run((async) {
+        runner.failures.add(
+          const SyncException(
+            SyncFailureKind.rateLimited,
+            retryAfter: Duration(seconds: 5),
+          ),
+        );
+        account.add(signedIn);
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 29));
+        expect(runner.runs, 1);
+        async.elapse(const Duration(seconds: 2));
+        expect(runner.runs, 2);
+      });
+    });
+
+    test('the status shows the wait', () {
+      run((async) {
+        final start = DateTime.now();
+        runner.failures.add(
+          const SyncException(
+            SyncFailureKind.rateLimited,
+            retryAfter: Duration(minutes: 5),
+          ),
+        );
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(controller.status.failure, SyncFailureKind.rateLimited);
+        final wait = controller.status.retryAt!.difference(start);
+        expect(wait, greaterThanOrEqualTo(const Duration(minutes: 5)));
+        expect(wait, lessThan(const Duration(minutes: 5, seconds: 1)));
+      });
+    });
+
+    test('Sync now during the wait runs nothing and keeps showing it', () {
+      run((async) {
+        runner.failures.add(
+          const SyncException(
+            SyncFailureKind.rateLimited,
+            retryAfter: Duration(minutes: 5),
+          ),
+        );
+        account.add(signedIn);
+        async.flushMicrotasks();
+        final shown = controller.status;
+        unawaited(controller.syncNow());
+        async.flushMicrotasks();
+        expect(runner.runs, 1);
+        expect(controller.status, shown);
+        // The retry timer survived: the run after the wait still happens.
+        async.elapse(const Duration(minutes: 5, seconds: 1));
+        expect(runner.runs, 2);
+      });
+    });
+
+    test('no automatic trigger runs during the wait', () {
+      run((async) {
+        runner.failures.add(
+          const SyncException(
+            SyncFailureKind.rateLimited,
+            retryAfter: Duration(minutes: 5),
+          ),
+        );
+        account.add(signedIn);
+        async.flushMicrotasks();
+        controller.requestSync();
+        runner.pending.add(null);
+        async.elapse(const Duration(minutes: 1));
+        expect(runner.runs, 1);
+        async.elapse(const Duration(minutes: 4, seconds: 1));
+        expect(runner.runs, 2);
+      });
+    });
+
+    test('signing out and in again does not inherit the wait', () {
+      run((async) {
+        runner.failures.add(
+          const SyncException(
+            SyncFailureKind.rateLimited,
+            retryAfter: Duration(minutes: 5),
+          ),
+        );
+        account.add(signedIn);
+        async.flushMicrotasks();
+        account.add(const SignedOut());
+        async.flushMicrotasks();
+        expect(controller.status, const SyncStatus());
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(runner.runs, 2);
+      });
+    });
+
+    test('a session that changed is retried once at once', () {
+      run((async) {
+        runner.failures.add(
+          const SyncException(SyncFailureKind.sessionChanged),
+        );
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(runner.runs, 2);
+        expect(controller.status.failure, isNull);
+        expect(controller.status.lastSyncedAt, runner.synced);
+      });
+    });
+
+    test('a second session change is reported and retried later', () {
+      run((async) {
+        runner.failures.addAll(const [
+          SyncException(SyncFailureKind.sessionChanged),
+          SyncException(SyncFailureKind.sessionChanged),
+        ]);
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(runner.runs, 2);
+        expect(controller.status.failure, SyncFailureKind.sessionChanged);
+        async.elapse(const Duration(seconds: 31));
+        expect(runner.runs, 3);
+        expect(controller.status.failure, isNull);
+      });
+    });
+  });
 }

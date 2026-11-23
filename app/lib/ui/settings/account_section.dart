@@ -66,6 +66,13 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
   /// day. A time ahead of the clock reads as just now.
   String _syncText(AppLocalizations l10n, SyncStatus status) {
     if (status.syncing) return l10n.accountSyncing;
+    final until = status.retryAt;
+    if (status.failure != null && until != null) {
+      final wait = until.difference(ref.read(accountClockProvider)());
+      if (wait > Duration.zero) {
+        return l10n.accountSyncRateLimitedIn(accountWaitText(l10n, wait));
+      }
+    }
     if (status.failure case final failure?) {
       // "Will retry" only when the controller will.
       return SyncException(failure).retryable
