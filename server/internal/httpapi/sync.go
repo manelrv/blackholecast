@@ -522,7 +522,7 @@ func canonicalSetting(name string, raw json.RawMessage) (json.RawMessage, bool) 
 			return nil, false
 		}
 		out = n
-	case "autoplay_queue":
+	case "autoplay_queue", "continue_with_podcast":
 		var b bool
 		if json.Unmarshal(raw, &b) != nil || strings.TrimSpace(string(raw)) == "null" {
 			return nil, false

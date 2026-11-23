@@ -235,6 +235,17 @@ func TestSyncRoundTripsEveryKind(t *testing.T) {
 	}
 }
 
+func TestSyncContinueWithPodcastRoundTripsAsABoolean(t *testing.T) {
+	e := newEnv(t)
+	tok := e.signIn("a@example.com", "phone").AccessToken
+	e.syncOK(tok, req(nil, map[string]any{"settings": []syncItem{setting("continue_with_podcast", false, nowMS, "phone")}}))
+	other := e.signIn("a@example.com", "tablet").AccessToken
+	r := e.syncOK(other, req(nil, nil))
+	if len(r.Changes.Settings) != 1 || r.Changes.Settings[0]["key"] != "continue_with_podcast" || r.Changes.Settings[0]["value"] != false {
+		t.Errorf("settings = %v", r.Changes.Settings)
+	}
+}
+
 func TestSyncNumbersAreCanonical(t *testing.T) {
 	e := newEnv(t)
 	tok := e.signIn("a@example.com", "d").AccessToken
@@ -503,6 +514,9 @@ func TestSyncRejectsInvalidRequestsAndAppliesNothing(t *testing.T) {
 		"autoplay string":              req(nil, st("autoplay_queue", "true")),
 		"autoplay number":              req(nil, st("autoplay_queue", 1)),
 		"autoplay null":                req(nil, st("autoplay_queue", nil)),
+		"continue_with_podcast string": req(nil, st("continue_with_podcast", "true")),
+		"continue_with_podcast number": req(nil, st("continue_with_podcast", 1)),
+		"continue_with_podcast null":   req(nil, st("continue_with_podcast", nil)),
 		"headset other":                req(nil, st("headset_buttons", "volume")),
 		"headset upper-case":           req(nil, st("headset_buttons", "Skip")),
 		"headset number":               req(nil, st("headset_buttons", 1)),
@@ -561,7 +575,7 @@ func TestSyncAcceptsTheLimits(t *testing.T) {
 	for _, v := range []struct {
 		k string
 		v any
-	}{{"playback_speed", 3.0}, {"playback_speed", 0.5}, {"skip_back_seconds", 5}, {"skip_back_seconds", 60}, {"skip_forward_seconds", 10}, {"skip_forward_seconds", 90}, {"autoplay_queue", false}, {"headset_buttons", "skip"}} {
+	}{{"playback_speed", 3.0}, {"playback_speed", 0.5}, {"skip_back_seconds", 5}, {"skip_back_seconds", 60}, {"skip_forward_seconds", 10}, {"skip_forward_seconds", 90}, {"autoplay_queue", false}, {"continue_with_podcast", true}, {"continue_with_podcast", false}, {"headset_buttons", "skip"}} {
 		if rec := e.syncCall(tok, req(nil, map[string]any{"settings": []syncItem{setting(v.k, v.v, 1, "d")}})); rec.Code != 200 {
 			t.Errorf("%s=%v = %d %s", v.k, v.v, rec.Code, rec.Body)
 		}

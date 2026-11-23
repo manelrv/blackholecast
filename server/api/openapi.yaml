@@ -656,8 +656,8 @@ paths:
         never sync; a token in the path or query is kept as is). Setting keys and values: `playback_speed`
         (number from 0.5 to 3.0), `skip_back_seconds` (5, 10, 15, 30, 45 or
         60), `skip_forward_seconds` (10, 15, 30, 45, 60 or 90),
-        `autoplay_queue` (boolean), `headset_buttons` (`skip` or `episode`);
-        any other key is refused. Setting numbers are checked by their exact
+        `autoplay_queue` (boolean), `continue_with_podcast` (boolean),
+        `headset_buttons` (`skip` or `episode`); any other key is refused. Setting numbers are checked by their exact
         decimal value (at most 32 characters of text): `15.0000000000000001`
         is not 15 and `0.49999999999999999` is below 0.5.
 
@@ -1130,15 +1130,16 @@ components:
           type: string
           description: >
             One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`,
-            `autoplay_queue`, `headset_buttons` (requests with any other key are
-            refused). A plain string so that a client built before a new key
+            `autoplay_queue`, `continue_with_podcast`, `headset_buttons` (requests
+            with any other key are refused). A plain string so that a client built before a new key
             existed still decodes the response; it ignores keys it does not know.
         value:
           description: >
             Typed by key: `playback_speed` a number from 0.5 to 3.0;
             `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60);
             `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90);
-            `autoplay_queue` a boolean; `headset_buttons` the string `skip` or `episode`.
+            `autoplay_queue` a boolean; `continue_with_podcast` a boolean;
+            `headset_buttons` the string `skip` or `episode`.
         updated_at:
           type: integer
           format: int64
