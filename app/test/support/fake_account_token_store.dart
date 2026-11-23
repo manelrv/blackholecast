@@ -15,6 +15,10 @@ class FakeAccountTokenStore implements AccountTokenStore {
   Future<void> Function()? onWrite;
   int clears = 0;
 
+  /// The discarded refresh token, and whether writing it fails.
+  String? discarded;
+  bool failDiscarded = false;
+
   @override
   Future<StoredSession?> read() async {
     if (failReads) throw StateError('keychain locked');
@@ -34,5 +38,14 @@ class FakeAccountTokenStore implements AccountTokenStore {
     if (failClears) throw StateError('keychain locked');
     clears++;
     session = null;
+  }
+
+  @override
+  Future<String?> readDiscarded() async => discarded;
+
+  @override
+  Future<void> writeDiscarded(String? refreshToken) async {
+    if (failDiscarded) throw StateError('keychain locked');
+    discarded = refreshToken;
   }
 }

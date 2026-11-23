@@ -76,6 +76,10 @@ enum AccountFailureKind {
   /// No connection, a timeout or a connection error.
   network,
 
+  /// A sign-in, sign-out or refusal replaced the session while the call was
+  /// getting its credentials: not a sign-out, the caller may try once more.
+  sessionChanged,
+
   /// The operation was cancelled by the caller (the user left the screen).
   cancelled,
 

@@ -15,6 +15,7 @@ class SecureAccountTokenStore implements AccountTokenStore {
   const SecureAccountTokenStore([this._storage = keychainStorage]);
 
   static const _key = 'account:session';
+  static const _discardedKey = 'account:discarded';
 
   final FlutterSecureStorage _storage;
 
@@ -74,4 +75,12 @@ class SecureAccountTokenStore implements AccountTokenStore {
 
   @override
   Future<void> clear() => _storage.delete(key: _key);
+
+  @override
+  Future<String?> readDiscarded() => _storage.read(key: _discardedKey);
+
+  @override
+  Future<void> writeDiscarded(String? refreshToken) => refreshToken == null
+      ? _storage.delete(key: _discardedKey)
+      : _storage.write(key: _discardedKey, value: refreshToken);
 }

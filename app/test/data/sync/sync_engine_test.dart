@@ -477,6 +477,26 @@ void main() {
       expect(await outboxSize(), 1);
     });
 
+    test('a session that changed meanwhile is not a sign-out', () async {
+      final engine = SyncEngine(
+        db: device.db,
+        transport: server,
+        credentials: () =>
+            throw const AccountException(AccountFailureKind.sessionChanged),
+        commit: <T>(generation, body) => body(),
+        clock: () => device.now,
+      );
+      await expectLater(
+        engine.run(),
+        throwsA(
+          isA<SyncException>()
+              .having((e) => e.kind, 'kind', SyncFailureKind.sessionChanged)
+              .having((e) => e.retryable, 'retryable', isTrue),
+        ),
+      );
+      expect(server.requests, isEmpty);
+    });
+
     test(
       'a failing refresh of the token is a network failure, not sign-out',
       () async {

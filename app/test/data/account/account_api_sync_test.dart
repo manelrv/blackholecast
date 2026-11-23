@@ -146,7 +146,10 @@ void main() {
       () => errorResponse(503, 'accounts_unavailable'),
       SyncFailureKind.unavailable,
     ),
-    '429': (() => errorResponse(429, 'rate_limited'), SyncFailureKind.server),
+    '429': (
+      () => errorResponse(429, 'rate_limited'),
+      SyncFailureKind.rateLimited,
+    ),
     '500': (() => errorResponse(500, 'internal_error'), SyncFailureKind.server),
     '502 from a proxy': (
       () => http.Response('bad gateway', 502),

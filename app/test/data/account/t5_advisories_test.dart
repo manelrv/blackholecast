@@ -124,7 +124,8 @@ void main() {
     );
 
     test(
-      'when the keychain cannot delete, nothing is sent and it stays signed in',
+      'when the keychain cannot delete, it stays signed in (the server logout '
+      'is still attempted, A5)',
       () async {
         var requests = 0;
         final h = Harness(
@@ -139,7 +140,7 @@ void main() {
           await failureOf(h.repository.signOut),
           AccountFailureKind.unknown,
         );
-        expect(requests, 0);
+        expect(requests, 1);
         expect(h.store.session, isNotNull);
       },
     );

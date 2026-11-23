@@ -86,12 +86,20 @@ class ServerAccountRepository implements AccountRepository {
     // deadline (it simply expires there when this fails). Also when no token
     // could be read (a locked keychain) the local tokens go.
     final token = await _session.currentAccessToken();
-    await _session.signOutLocally();
+    // A keychain that cannot delete the tokens is reported, but only after
+    // the server revoked the session: the user asked to sign out.
+    AccountException? local;
+    try {
+      await _session.signOutLocally();
+    } on AccountException catch (e) {
+      local = e;
+    }
     if (token != null) {
       await _api
           .logout(token, timeout: logoutTimeout)
           .then((_) {}, onError: (Object _) {});
     }
+    if (local != null) throw local;
   }
 
   @override

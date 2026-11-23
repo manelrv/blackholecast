@@ -65,6 +65,15 @@ class AccountApi implements SyncTransport {
   /// access token (`server/internal/httpapi/accounts.go`).
   static const bearerRefusedMessage = 'missing or invalid access token';
 
+  /// The message of `401 unauthorized` from the app-token guard: a server or
+  /// build configuration problem, not the user's session
+  /// (`server/internal/httpapi/auth.go`).
+  static const appTokenRefusedMessage = 'missing or invalid app token';
+
+  /// The longest pause a sync `Retry-After` can ask for: a larger (or
+  /// hostile) value waits this long.
+  static const maxSyncRetryAfter = Duration(hours: 1);
+
   /// Used when a 429 has no usable `Retry-After`.
   static const defaultRetryAfter = Duration(seconds: 60);
 
@@ -127,12 +136,23 @@ class AccountApi implements SyncTransport {
       }
     }
     final code = _errorCode(response);
+    if (response.statusCode == 429) {
+      throw SyncException(
+        SyncFailureKind.rateLimited,
+        retryAfter: _syncRetryAfter(response),
+      );
+    }
     throw SyncException(switch ((response.statusCode, code)) {
       (400, 'invalid_cursor') => SyncFailureKind.invalidCursor,
       (400, _) => SyncFailureKind.invalidRequest,
+      // The app-token guard answers with the same code as the bearer guard:
+      // only its exact message says the session is fine and the server or
+      // this build is misconfigured. Nothing refreshes or signs out for it.
+      (401, 'unauthorized')
+          when _errorMessage(response) == appTokenRefusedMessage =>
+        SyncFailureKind.server,
       (401, _) => SyncFailureKind.unauthorized,
       (503, 'accounts_unavailable') => SyncFailureKind.unavailable,
-      (429, _) => SyncFailureKind.server,
       (>= 500, _) => SyncFailureKind.server,
       _ => SyncFailureKind.unknown,
     });
@@ -262,6 +282,15 @@ class AccountApi implements SyncTransport {
     } catch (_) {
       return '';
     }
+  }
+
+  /// [_retryAfter] capped at [maxSyncRetryAfter]; a number too large for an
+  /// integer is capped too.
+  static Duration _syncRetryAfter(http.Response response) {
+    final raw = response.headers['retry-after']?.trim() ?? '';
+    if (RegExp(r'^[0-9]{10,}$').hasMatch(raw)) return maxSyncRetryAfter;
+    final asked = _retryAfter(response);
+    return asked > maxSyncRetryAfter ? maxSyncRetryAfter : asked;
   }
 
   static Duration _retryAfter(http.Response response) {

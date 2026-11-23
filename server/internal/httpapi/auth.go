@@ -7,6 +7,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -25,6 +26,41 @@ func WithAppToken(token string) Option { return func(c *config) { c.appToken = t
 // the header and pick its own rate-limit key.
 func WithTrustCFConnectingIP(trust bool) Option { return func(c *config) { c.trustCFIP = trust } }
 
+// Rejection log cap: at most rejectLogLimit lines per rejectLogWindow across
+// all clients, then one summary line for the rest of that window.
+const (
+	rejectLogLimit  = 10
+	rejectLogWindow = time.Minute
+)
+
+// rejectLog decides whether an app-token rejection may be logged.
+type rejectLog struct {
+	mu         sync.Mutex
+	now        func() time.Time
+	start      time.Time
+	lines      int
+	summarized bool
+}
+
+// next reports whether to log the rejection (log) or the one summary line of
+// the window (summary); when both are false the line is dropped.
+func (l *rejectLog) next() (log, summary bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if t := l.now(); l.start.IsZero() || t.Sub(l.start) >= rejectLogWindow {
+		l.start, l.lines, l.summarized = t, 0, false
+	}
+	if l.lines < rejectLogLimit {
+		l.lines++
+		return true, false
+	}
+	if !l.summarized {
+		l.summarized = true
+		return false, true
+	}
+	return false, false
+}
+
 // requireToken guards /v1/* with the app token.
 //
 // Order: the token check runs before the search rate limit. Requests with a
@@ -38,6 +74,7 @@ func requireToken(cfg config, next http.Handler) http.Handler {
 	}
 	want := sha256.Sum256([]byte(cfg.appToken))
 	failures := newRateLimiter(cfg.rateLimit, cfg.rateWindow, cfg.now)
+	rejections := &rejectLog{now: cfg.now}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !underV1(r.URL.Path) {
 			next.ServeHTTP(w, r)
@@ -47,6 +84,10 @@ func requireToken(cfg config, next http.Handler) http.Handler {
 		// the supplied token's length. Exactly one header value is accepted.
 		var supplied string
 		values := r.Header.Values(appTokenHeader)
+		reason := "mismatch"
+		if len(values) == 0 {
+			reason = "missing"
+		}
 		if len(values) == 1 {
 			supplied = values[0]
 		}
@@ -60,9 +101,15 @@ func requireToken(cfg config, next http.Handler) http.Handler {
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
 			return
 		}
-		// Fixed message, no token, query or path: makes an app token that
-		// does not match the builds visible. Bounded by the limiter above.
-		cfg.logger.Warn("app token rejected")
+		// Fixed message and reason, no token, query or path: makes an app
+		// token that does not match the builds visible. Bounded by the
+		// limiter above per client and by rejectLog across clients.
+		if log, summary := rejections.next(); log {
+			cfg.logger.Warn("app token rejected", "reason", reason)
+		} else if summary {
+			cfg.logger.Warn("app token rejections suppressed",
+				"limit", rejectLogLimit, "window_seconds", int(rejectLogWindow/time.Second))
+		}
 		writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid app token")
 	})
 }

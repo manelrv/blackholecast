@@ -1215,6 +1215,15 @@
   "@accountSyncFailed": {
     "description": "Account section: the last sync failed; the app retries by itself."
   },
+  "accountSyncRateLimitedIn": "The server asked us to wait. Will sync again in {wait}.",
+  "@accountSyncRateLimitedIn": {
+    "description": "Account section: the sync server rate-limited this device; {wait} is a wait such as '5 minutes'. The app syncs again by itself after it.",
+    "placeholders": {
+      "wait": {
+        "type": "String"
+      }
+    }
+  },
   "accountSyncNow": "Sync now",
   "@accountSyncNow": {
     "description": "Account section action that starts a sync now."

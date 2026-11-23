@@ -237,6 +237,7 @@
   "accountSyncedDaysAgo": "{days, plural, =1{Sincronitzat fa 1 dia} other{Sincronitzat fa {days} dies}}",
   "accountSyncNever": "Encara sense sincronitzar",
   "accountSyncFailed": "No s'ha pogut sincronitzar, es tornarà a provar",
+  "accountSyncRateLimitedIn": "El servidor ens ha demanat que esperem. Es tornarà a sincronitzar d'aquí a {wait}.",
   "accountSyncNow": "Sincronitza ara",
   "accountUnreadable": "No s'ha pogut llegir el teu compte en aquest dispositiu.",
   "accountUnreadableRetry": "Torna-ho a provar",
