@@ -324,4 +324,160 @@ Tom &amp; Jerry
       expect(result.segments.single.text, contains('ok'));
     });
   });
+
+  group('review fixes', () {
+    test('VTT does not treat a later cue identifier as a header', () {
+      const source =
+          'WEBVTT\r\n\r\nWEBVTT-intro\r\n'
+          '00:01.000 --> 00:00:02.000 align:start\r\n'
+          '<v Ada>One &amp; two</v>\r\n';
+      expect(flat(parseWebVtt(source)), [(1000, 2000, 'Ada', 'One & two')]);
+    });
+
+    test('SRT skips a malformed end token and keeps the next block', () {
+      const source =
+          '﻿1\r\n00:00:01,000 --> 00:00:02,000oops\r\nBad\r\n\r\n'
+          '2\r\n00:00:03,000 --> 00:00:04,000\r\nGood\r\n';
+      expect(flat(parseSrt(source)), [(3000, 4000, null, 'Good')]);
+    });
+
+    test('HTML does not end a script inside a quoted attribute', () {
+      const source =
+          '<script data-note="> </script>">hidden()</script>'
+          '<p>visible &amp;lt;</p>';
+      expect(parseHtmlTranscript(source).map((s) => s.text), ['visible &lt;']);
+    });
+
+    test('HTML drops style and title content, keeps text around tags', () {
+      const source =
+          '<title>T</title><style>p > a { x: "</p>" }</style>'
+          '<p class=\'a>b\'>one<script/>two</p><!doctype x><p>three';
+      expect(parseHtmlTranscript(source).map((s) => s.text), [
+        'onetwo',
+        'three',
+      ]);
+    });
+
+    test('an unterminated tag or comment ends the text there', () {
+      expect(parseHtmlTranscript('<p>kept</p><p class="x').map((s) => s.text), [
+        'kept',
+      ]);
+      expect(parseHtmlTranscript('<p>kept</p><!-- open').map((s) => s.text), [
+        'kept',
+      ]);
+    });
+
+    test('a VTT voice tag needs whitespace before the name', () {
+      const source = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<vx Ada>Hi</vx>';
+      expect(flat(parseWebVtt(source)), [(1000, 2000, null, 'Hi')]);
+    });
+  });
+
+  group('pathological input is parsed in linear time', () {
+    const size = 5 * 1024 * 1024;
+    const cue = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n';
+
+    String repeat(String unit) => unit * (size ~/ unit.length);
+
+    void fast(String name, String Function() make, void Function(String) run) {
+      test(name, () {
+        final input = make();
+        final watch = Stopwatch()..start();
+        run(input);
+        expect(
+          watch.elapsed,
+          lessThan(const Duration(seconds: 2)),
+          reason: name,
+        );
+      });
+    }
+
+    for (final unit in ['<', '<v ', '<v.', '<v a', '<v.a b', '<c.', '<00:00']) {
+      fast(
+        'VTT cue text of ${unit.replaceAll('\n', ' ')}',
+        () => cue + repeat(unit),
+        parseWebVtt,
+      );
+    }
+    for (final unit in ['\n', '\n \t', ' \n', '\r\n', '\n\n \n']) {
+      fast(
+        'VTT blocks of ${unit.codeUnits}',
+        () => 'WEBVTT\n\n${repeat(unit)}',
+        parseWebVtt,
+      );
+      fast(
+        'plain text of ${unit.codeUnits}',
+        () => repeat(unit),
+        parsePlainTranscript,
+      );
+      fast('SRT blocks of ${unit.codeUnits}', () => repeat(unit), parseSrt);
+    }
+    fast(
+      'SRT style overrides never closed',
+      () => '1\n00:00:01,000 --> 00:00:02,000\n${repeat('{\\')}',
+      parseSrt,
+    );
+    fast(
+      'SRT many timing-like lines',
+      () => repeat('00:00:01,000 --> 00:00:0\n'),
+      parseSrt,
+    );
+    fast(
+      'VTT many timing-like lines',
+      () => repeat('00:00:01.000 --> 00:00:0\n'),
+      parseWebVtt,
+    );
+    fast('VTT a line of spaces', () => cue + repeat(' '), parseWebVtt);
+    for (final unit in [
+      '<',
+      '<a ',
+      '<a "',
+      "<a '",
+      '<!--',
+      '<!',
+      '</',
+      '</a ',
+      '<script>',
+      '<script ',
+      '<p>',
+      '<br>',
+      '&',
+      '&amp;',
+      '&#',
+    ]) {
+      fast('HTML of $unit', () => repeat(unit), parseHtmlTranscript);
+    }
+    fast(
+      'HTML script never closed',
+      () => '<script>${repeat('</scrip ')}',
+      parseHtmlTranscript,
+    );
+    fast(
+      'plain text, one huge paragraph',
+      () => repeat('word '),
+      parsePlainTranscript,
+    );
+    fast(
+      'plain text, one huge unbroken word',
+      () => repeat('x'),
+      parsePlainTranscript,
+    );
+    fast(
+      'HTML, one huge paragraph',
+      () => '<p>${repeat('word ')}</p>',
+      parseHtmlTranscript,
+    );
+    fast(
+      'JSON, one huge body',
+      () => '{"segments":[{"startTime":0,"body":"${repeat('a. ')}"}]}',
+      parseJsonTranscript,
+    );
+    fast(
+      'JSON, a very long list of word segments',
+      () =>
+          '{"segments":[${repeat('{"startTime":1,"body":"a"},')}{"startTime":2,"body":"b"}]}',
+      parseJsonTranscript,
+    );
+    fast('JSON, deep nesting', () => repeat('['), parseJsonTranscript);
+  });
 }

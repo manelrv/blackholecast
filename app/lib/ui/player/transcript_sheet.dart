@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_player.dart';
 import '../../domain/podcast.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -44,6 +45,14 @@ enum _Phase { loading, error, ready }
 class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
   late final Podcast? _podcast;
   late final Episode? _episode;
+
+  /// Which episode this is: the normalized feed URL and the GUID (a GUID is
+  /// only unique within its feed).
+  late final String? _episodeKey;
+
+  /// The route this sheet is shown in, to dismiss it itself.
+  ModalRoute<void>? _route;
+  var _dismissed = false;
   late final List<TranscriptRef> _refs;
   TranscriptRef? _selected;
   var _phase = _Phase.loading;
@@ -58,6 +67,7 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     final state = ref.read(playbackStateProvider).value ?? PlaybackState.idle;
     _podcast = state.podcast;
     _episode = state.episode;
+    _episodeKey = _keyOf(state.podcast, state.episode);
     _refs = _episode == null
         ? const []
         : rankTranscripts(
@@ -68,6 +78,29 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
       _selected = _refs.first;
       unawaited(_load(_refs.first));
     }
+  }
+
+  static String? _keyOf(Podcast? podcast, Episode? episode) =>
+      podcast == null || episode == null
+      ? null
+      : '${normalizeFeedUrl(podcast.feedUrl)}\u0000${episode.guid}';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route ??= ModalRoute.of(context);
+  }
+
+  /// Closes this sheet, and anything shown above it (the switch menu).
+  void _dismiss() {
+    final route = _route;
+    final navigator = route?.navigator;
+    if (_dismissed || route == null || navigator == null || !route.isActive) {
+      return;
+    }
+    _dismissed = true;
+    navigator.popUntil((r) => identical(r, route));
+    if (route.isCurrent) navigator.pop();
   }
 
   Future<void> _load(TranscriptRef selected) async {
@@ -114,10 +147,8 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     final theme = Theme.of(context);
     // The episode changed (queue): this transcript is no longer the one playing.
     ref.listen(playbackStateProvider, (_, next) {
-      final guid = next.value?.episode?.guid;
-      if (guid != _episode?.guid && Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-      }
+      final value = next.value;
+      if (_keyOf(value?.podcast, value?.episode) != _episodeKey) _dismiss();
     });
     final selected = _selected;
     return SizedBox(
@@ -275,6 +306,9 @@ class _SyncedTranscript extends ConsumerStatefulWidget {
   ConsumerState<_SyncedTranscript> createState() => _SyncedTranscriptState();
 }
 
+/// Most frames spent looking for a row that is not built yet.
+const _maxScrollAttempts = 40;
+
 class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
   final _controller = ScrollController();
 
@@ -298,6 +332,11 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
     _scheduleScroll(index, animate: true);
   }
 
+  /// Brings segment [index] into view. Rows have different heights, so the
+  /// position of a row that is not built yet is not known: jump to where it
+  /// should be (from the average height of the rows that are built), look
+  /// again after the frame, and repeat until the row is built; then scroll
+  /// exactly to it. Gives up after [_maxScrollAttempts] frames.
   void _scheduleScroll(int index, {required bool animate, int attempt = 0}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_following || !_controller.hasClients) return;
@@ -307,7 +346,7 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
           Scrollable.ensureVisible(
             context,
             alignment: 0.35,
-            duration: animate
+            duration: animate && attempt == 0
                 ? const Duration(milliseconds: 250)
                 : Duration.zero,
             curve: Curves.easeInOut,
@@ -315,14 +354,31 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
         );
         return;
       }
-      // Not built yet (far away in a long list): jump near it, then refine.
-      if (attempt >= 6) return;
+      if (attempt >= _maxScrollAttempts) return;
       final position = _controller.position;
-      final count = math.max(1, widget.segments.length - 1);
-      final estimate = position.maxScrollExtent * index / count;
+      var built = 0;
+      var indexSum = 0;
+      var heightSum = 0.0;
+      for (final entry in _keys.entries) {
+        final box = entry.value.currentContext?.findRenderObject();
+        if (box is RenderBox && box.attached && box.hasSize) {
+          built++;
+          indexSum += entry.key;
+          heightSum += box.size.height;
+        }
+      }
+      final double target;
+      if (built == 0) {
+        final count = math.max(1, widget.segments.length - 1);
+        target = position.maxScrollExtent * index / count;
+      } else {
+        target =
+            position.pixels + (index - indexSum / built) * heightSum / built;
+      }
       _controller.jumpTo(
-        estimate.clamp(position.minScrollExtent, position.maxScrollExtent),
+        target.clamp(position.minScrollExtent, position.maxScrollExtent),
       );
+      WidgetsBinding.instance.ensureVisualUpdate();
       _scheduleScroll(index, animate: false, attempt: attempt + 1);
     });
   }

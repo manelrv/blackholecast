@@ -411,4 +411,127 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('the episode changes under the open view', () {
+    for (final sameGuid in [true, false]) {
+      testWidgets('dismisses the transcript (same GUID: $sameGuid)', (
+        tester,
+      ) async {
+        final fake = FakeEpisodeTranscripts()..set(vtt.url, synced(2));
+        final opened = await openPlayer(tester, [vtt, html], transcripts: fake);
+        await openTranscript(tester);
+        if (!sameGuid) {
+          await tester.tap(find.byTooltip(l10n.transcriptSwitch));
+          await tester.pumpAndSettle();
+          expect(menuItem('HTML'), findsOneWidget);
+        }
+        final episode = Episode(
+          guid: sameGuid ? opened.podcast.episodes.single.guid : 'another',
+          title: 'New episode',
+          enclosure: Enclosure(url: Uri.parse('https://other.example/new.mp3')),
+        );
+        final podcast = Podcast(
+          feedUrl: Uri.parse('https://other.example/feed'),
+          title: 'Other',
+          episodes: [episode],
+        );
+        opened.player.emit(PlaybackState(podcast: podcast, episode: episode));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.playerTranscript), findsNothing);
+        expect(menuItem('HTML'), findsNothing);
+        expect(find.text('line 0'), findsNothing);
+      });
+    }
+
+    testWidgets('a position change in the same episode keeps it open', (
+      tester,
+    ) async {
+      final fake = FakeEpisodeTranscripts()..set(vtt.url, synced(3));
+      final o = await openPlayer(tester, [vtt], transcripts: fake);
+      await openTranscript(tester);
+      o.player.emit(o.at(s(6)));
+      await tester.pumpAndSettle();
+      expect(find.text('line 1'), findsOneWidget);
+    });
+  });
+
+  group('long lists with rows of different heights', () {
+    Transcript long(int count) => Transcript(
+      synced: true,
+      segments: [
+        for (var i = 0; i < count; i++)
+          TranscriptSegment(
+            start: s(i * 5),
+            speaker: i % 3 == 0 ? 'Speaker $i' : null,
+            text: 'segment $i ${'word ' * ((i * 7) % 40)}',
+          ),
+      ],
+    );
+
+    /// The row whose text starts with [prefix] is inside the list's box.
+    bool onScreen(WidgetTester tester, String prefix) {
+      final row = find.textContaining(prefix);
+      if (row.evaluate().isEmpty) return false;
+      final list = tester.getRect(find.byType(ListView).last);
+      final rect = tester.getRect(row.first);
+      return rect.top >= list.top - 1 && rect.bottom <= list.bottom + 1;
+    }
+
+    testWidgets('a far seek reaches the current segment, then Follow does', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fake = FakeEpisodeTranscripts()..set(vtt.url, long(500));
+      final o = await openPlayer(tester, [vtt], transcripts: fake);
+      await openTranscript(tester);
+
+      for (final target in [480, 250, 499, 3, 333]) {
+        o.player.emit(o.at(s(target * 5 + 1)));
+        await tester.pumpAndSettle();
+        expect(onScreen(tester, 'segment $target '), isTrue, reason: '$target');
+        expect(
+          tester
+              .widget<ListTile>(
+                find
+                    .ancestor(
+                      of: find.textContaining('segment $target '),
+                      matching: find.byType(ListTile),
+                    )
+                    .first,
+              )
+              .selected,
+          isTrue,
+        );
+      }
+
+      // Scroll away by hand: the follow pauses.
+      await tester.drag(find.byType(ListView).last, const Offset(0, 600));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.transcriptFollow), findsOneWidget);
+      o.player.emit(o.at(s(20 * 5 + 1)));
+      await tester.pumpAndSettle();
+      expect(onScreen(tester, 'segment 20 '), isFalse);
+      await tester.tap(find.text(l10n.transcriptFollow));
+      await tester.pumpAndSettle();
+      expect(onScreen(tester, 'segment 20 '), isTrue);
+      expect(find.text(l10n.transcriptFollow), findsNothing);
+    });
+
+    testWidgets(
+      'opening in the middle of a long episode shows the current one',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final fake = FakeEpisodeTranscripts()..set(vtt.url, long(500));
+        final o = await openPlayer(tester, [vtt], transcripts: fake);
+        o.player.emit(o.at(s(400 * 5 + 2)));
+        await openTranscript(tester);
+        await tester.pumpAndSettle();
+        expect(onScreen(tester, 'segment 400 '), isTrue);
+      },
+    );
+  });
 }

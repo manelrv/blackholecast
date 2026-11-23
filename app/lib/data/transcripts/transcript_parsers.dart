@@ -55,7 +55,8 @@ String _normalizeNewlines(String text) =>
 /// WebVTT: cues with `hh:mm:ss.mmm` or `mm:ss.mmm` times, an optional
 /// identifier line, cue settings after the end time; the first `<v Name>` voice
 /// span gives the speaker, every other tag is dropped; `NOTE`, `STYLE` and
-/// `REGION` blocks and the header are ignored.
+/// `REGION` blocks are ignored, and so is the header, which is only the first
+/// block of the file (a later block that starts with `WEBVTT` is a cue).
 List<TranscriptSegment> parseWebVtt(String text) =>
     _parseCues(text, voices: true);
 
@@ -63,12 +64,7 @@ List<TranscriptSegment> parseWebVtt(String text) =>
 List<TranscriptSegment> parseSrt(String text) =>
     _parseCues(text, voices: false);
 
-final _cueLine = RegExp(r'^\s*([\d:.,]+)\s*-->\s*([\d:.,]+)');
 final _timestamp = RegExp(r'^(?:(\d{1,5}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})$');
-final _skippedBlock = RegExp(r'^(NOTE|STYLE|REGION)(\s|$)');
-final _voice = RegExp(r'<v(?:\.[^\s>]*)*[ \t]+([^>]*)>');
-final _anyTag = RegExp(r'<[^>]*>');
-final _styleOverride = RegExp(r'\{\\[^}]*\}');
 
 Duration? _parseTimestamp(String value) {
   final m = _timestamp.firstMatch(value);
@@ -86,43 +82,199 @@ Duration? _parseTimestamp(String value) {
   );
 }
 
+bool _isSpace(int unit) =>
+    unit == 0x20 || unit == 0x09 || unit == 0x0B || unit == 0x0C;
+
+bool _isTimeChar(int unit) =>
+    (unit >= 0x30 && unit <= 0x39) ||
+    unit == 0x3A ||
+    unit == 0x2E ||
+    unit == 0x2C;
+
+/// The start and end of a timing line, `start --> end` and then nothing or
+/// whitespace (cue settings); null when the line is not one. Each time must be
+/// a whole token: `00:00:02,000oops` is not a time. One forward scan.
+(Duration, Duration)? _parseTiming(String line) {
+  final n = line.length;
+  var i = 0;
+  while (i < n && _isSpace(line.codeUnitAt(i))) {
+    i++;
+  }
+  final startFrom = i;
+  while (i < n && _isTimeChar(line.codeUnitAt(i))) {
+    i++;
+  }
+  final startToken = line.substring(startFrom, i);
+  while (i < n && _isSpace(line.codeUnitAt(i))) {
+    i++;
+  }
+  if (!line.startsWith('-->', i)) return null;
+  i += 3;
+  while (i < n && _isSpace(line.codeUnitAt(i))) {
+    i++;
+  }
+  final endFrom = i;
+  while (i < n && _isTimeChar(line.codeUnitAt(i))) {
+    i++;
+  }
+  if (i < n && !_isSpace(line.codeUnitAt(i))) return null;
+  final start = _parseTimestamp(startToken);
+  final end = _parseTimestamp(line.substring(endFrom, i));
+  return start == null || end == null ? null : (start, end);
+}
+
+/// Blocks of [text] (lines already separated by `\n`): runs of lines with
+/// something other than whitespace, split at blank lines. Forward only: each
+/// block is one substring of the source.
+Iterable<String> _blocks(String text) sync* {
+  final n = text.length;
+  var blockStart = -1;
+  var blockEnd = 0;
+  var lineStart = 0;
+  while (lineStart <= n) {
+    var lineEnd = text.indexOf('\n', lineStart);
+    if (lineEnd < 0) lineEnd = n;
+    var blank = true;
+    for (var i = lineStart; i < lineEnd; i++) {
+      if (!_isSpace(text.codeUnitAt(i))) {
+        blank = false;
+        break;
+      }
+    }
+    if (blank) {
+      if (blockStart >= 0) yield text.substring(blockStart, blockEnd);
+      blockStart = -1;
+    } else {
+      if (blockStart < 0) blockStart = lineStart;
+      blockEnd = lineEnd;
+    }
+    lineStart = lineEnd + 1;
+  }
+  if (blockStart >= 0) yield text.substring(blockStart, blockEnd);
+}
+
+/// Whether [block] is the `WEBVTT` header: it starts with `WEBVTT` and then
+/// ends or has a space, tab or line break.
+bool _isVttHeader(String block) =>
+    block.startsWith('WEBVTT') &&
+    (block.length == 6 ||
+        _isSpace(block.codeUnitAt(6)) ||
+        block.codeUnitAt(6) == 0x0A);
+
+bool _isSkippedBlock(String block) {
+  for (final word in const ['NOTE', 'STYLE', 'REGION']) {
+    if (block.startsWith(word) &&
+        (block.length == word.length ||
+            _isSpace(block.codeUnitAt(word.length)) ||
+            block.codeUnitAt(word.length) == 0x0A)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The text of a cue without markup and the speaker of its first voice span.
+///
+/// One forward pass: a `<` that has a `>` after it starts a tag that is
+/// dropped; with [voices] the first `<v Name>` or `<v.class Name>` gives the
+/// speaker; `{\...}` style overrides are dropped. Once there is no `>` (or no
+/// `}`) left, no later `<` (`{\`) can be closed, so the rest is plain text.
+(String, String?) _cueText(String body, {required bool voices}) {
+  final out = StringBuffer();
+  String? speaker;
+  var i = 0;
+  var closeTag = true;
+  var closeBrace = true;
+  // Next `<` / `{\` at or after [i]; -2: not looked for yet, -1: none left.
+  var lt = -2;
+  var brace = -2;
+  while (i < body.length) {
+    if (closeTag && lt != -1 && lt < i) lt = body.indexOf('<', i);
+    if (closeBrace && brace != -1 && brace < i) {
+      brace = body.indexOf('{\\', i);
+    }
+    final nextTag = closeTag ? lt : -1;
+    final nextBrace = closeBrace ? brace : -1;
+    final next = nextTag < 0
+        ? nextBrace
+        : (nextBrace < 0
+              ? nextTag
+              : (nextTag < nextBrace ? nextTag : nextBrace));
+    if (next < 0) {
+      out.write(body.substring(i));
+      break;
+    }
+    out.write(body.substring(i, next));
+    if (next == nextTag) {
+      final gt = body.indexOf('>', next + 1);
+      if (gt < 0) {
+        // No `>` is left, so no later `<` can start a tag either.
+        closeTag = false;
+        out.write('<');
+        i = next + 1;
+        continue;
+      }
+      if (voices && speaker == null) {
+        speaker = _voiceName(body, next + 1, gt);
+      }
+      i = gt + 1;
+    } else {
+      final close = body.indexOf('}', next + 2);
+      if (close < 0) {
+        closeBrace = false;
+        out.write('{\\');
+        i = next + 2;
+        continue;
+      }
+      i = close + 1;
+    }
+  }
+  return (out.toString(), speaker);
+}
+
+/// The voice name of the tag between [from] and [to] (exclusive), or null:
+/// `v`, then optional `.class` parts, then whitespace and the name.
+String? _voiceName(String body, int from, int to) {
+  if (from >= to || body.codeUnitAt(from) != 0x76) return null;
+  var i = from + 1;
+  while (i < to && body.codeUnitAt(i) == 0x2E) {
+    while (i < to && !_isSpace(body.codeUnitAt(i))) {
+      i++;
+    }
+  }
+  if (i >= to || !_isSpace(body.codeUnitAt(i))) return null;
+  final name = body.substring(i, to).trim();
+  return name.isEmpty ? null : _decodeEntities(name);
+}
+
 List<TranscriptSegment> _parseCues(String text, {required bool voices}) {
   try {
     final out = <TranscriptSegment>[];
-    for (final block in _normalizeNewlines(text).split(RegExp(r'\n\s*\n'))) {
+    var first = true;
+    for (final block in _blocks(_normalizeNewlines(text))) {
+      final isFirst = first;
+      first = false;
       if (out.length >= _maxSegments) break;
+      if (voices && isFirst && _isVttHeader(block)) continue;
+      if (voices && _isSkippedBlock(block)) continue;
       final lines = block.split('\n');
-      while (lines.isNotEmpty && lines.first.trim().isEmpty) {
-        lines.removeAt(0);
-      }
-      if (lines.isEmpty) continue;
-      final first = lines.first.trimLeft();
-      if (voices &&
-          (first.startsWith('WEBVTT') || _skippedBlock.hasMatch(first))) {
-        continue;
-      }
       // The timing line is the first line, or the second after an identifier.
       var at = -1;
+      (Duration, Duration)? timing;
       for (var i = 0; i < lines.length && i < 2; i++) {
-        if (_cueLine.hasMatch(lines[i])) {
+        timing = _parseTiming(lines[i]);
+        if (timing != null) {
           at = i;
           break;
         }
       }
-      if (at < 0) continue;
-      final m = _cueLine.firstMatch(lines[at])!;
-      final start = _parseTimestamp(m[1]!);
-      final end = _parseTimestamp(m[2]!);
-      if (start == null || end == null) continue;
-      var body = lines.skip(at + 1).join('\n');
-      String? speaker;
-      if (voices) {
-        final name = _voice.firstMatch(body)?[1]?.trim();
-        if (name != null && name.isNotEmpty) speaker = _decodeEntities(name);
-      }
-      body = _decodeEntities(
-        body.replaceAll(_anyTag, '').replaceAll(_styleOverride, ''),
-      ).replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (at < 0 || timing == null) continue;
+      final (start, end) = timing;
+      final (raw, speaker) = _cueText(
+        lines.skip(at + 1).join('\n'),
+        voices: voices,
+      );
+      final body = _decodeEntities(raw).replaceAll(RegExp(r'\s+'), ' ').trim();
       if (body.isEmpty) continue;
       out.add(
         TranscriptSegment(
@@ -198,9 +350,42 @@ Duration? _seconds(Object? value) {
   return Duration(microseconds: (v * 1000000).round());
 }
 
-final _sentenceEnd = RegExp('[.!?…。！？]["\'”’)\\]]*\$');
-final _endsWithSpace = RegExp(r'\s$');
-final _startsWithSpace = RegExp(r'^\s');
+bool _isWhitespaceUnit(int unit) =>
+    unit == 0x20 ||
+    (unit >= 0x09 && unit <= 0x0D) ||
+    unit == 0xA0 ||
+    unit == 0x2028 ||
+    unit == 0x2029 ||
+    unit == 0xFEFF;
+
+/// Whether [text] ends a sentence: its last character that is not whitespace
+/// or a closing quote or bracket is `. ! ? …` (or the CJK equivalents).
+/// Looks at the end only.
+bool _endsSentence(String text) {
+  var i = text.length - 1;
+  while (i >= 0) {
+    final unit = text.codeUnitAt(i);
+    if (_isWhitespaceUnit(unit) ||
+        unit == 0x22 ||
+        unit == 0x27 ||
+        unit == 0x29 ||
+        unit == 0x5D ||
+        unit == 0x201D ||
+        unit == 0x2019) {
+      i--;
+      continue;
+    }
+    return unit == 0x2E ||
+        unit == 0x21 ||
+        unit == 0x3F ||
+        unit == 0x2026 ||
+        unit == 0x3002 ||
+        unit == 0xFF01 ||
+        unit == 0xFF1F;
+  }
+  return false;
+}
+
 final _noSpaceBefore = RegExp(r'^[,.;:!?)\]}%…»”’]');
 
 int _words(String text) =>
@@ -236,14 +421,14 @@ List<TranscriptSegment> _mergeWords(List<TranscriptSegment> segments) {
         current != null &&
         s.speaker == speaker &&
         s.start - (end ?? start!) <= _mergeGap &&
-        !_sentenceEnd.hasMatch(current.trimRight()) &&
+        !_endsSentence(current) &&
         current.length < _mergeMaxChars &&
         lastWords <= 4 &&
         words <= 4;
     if (canJoin) {
       final glue =
-          _endsWithSpace.hasMatch(current) ||
-              _startsWithSpace.hasMatch(s.text) ||
+          _isWhitespaceUnit(current.codeUnitAt(current.length - 1)) ||
+              _isWhitespaceUnit(s.text.codeUnitAt(0)) ||
               _noSpaceBefore.hasMatch(s.text)
           ? ''
           : ' ';
@@ -264,41 +449,178 @@ List<TranscriptSegment> _mergeWords(List<TranscriptSegment> segments) {
 
 // --- Static text ---
 
+const _paragraphMark = '\u0001';
+const _lineMark = '\u0002';
+
+const _blockTags = {
+  'p',
+  'div',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'li',
+  'ul',
+  'ol',
+  'table',
+  'tr',
+  'blockquote',
+  'section',
+  'article',
+  'header',
+  'footer',
+  'pre',
+  'hr',
+  'dd',
+  'dt',
+  'dl',
+  'figure',
+  'figcaption',
+  'main',
+  'nav',
+  'aside',
+};
+
+/// Elements whose content is not text for the reader and is dropped whole.
+const _droppedTags = {'script', 'style', 'title', 'template', 'noscript'};
+
+bool _isAsciiLetter(int unit) =>
+    (unit >= 0x41 && unit <= 0x5A) || (unit >= 0x61 && unit <= 0x7A);
+
+/// The index of the first [name] closing tag (`</name` and then whitespace,
+/// `/` or `>`, ASCII case ignored) at or after [from]; -1 when there is none.
+int _indexOfClosing(String s, String name, int from) {
+  var i = from;
+  while (true) {
+    i = s.indexOf('</', i);
+    if (i < 0) return -1;
+    final end = i + 2 + name.length;
+    if (end <= s.length) {
+      var match = true;
+      for (var k = 0; k < name.length; k++) {
+        var unit = s.codeUnitAt(i + 2 + k);
+        if (unit >= 0x41 && unit <= 0x5A) unit += 0x20;
+        if (unit != name.codeUnitAt(k)) {
+          match = false;
+          break;
+        }
+      }
+      if (match &&
+          (end == s.length ||
+              s.codeUnitAt(end) == 0x3E ||
+              s.codeUnitAt(end) == 0x2F ||
+              _isWhitespaceUnit(s.codeUnitAt(end)))) {
+        return i;
+      }
+    }
+    i += 2;
+  }
+}
+
+/// The text of [html] with block ends and `<br>` marked, in one forward pass
+/// over a small tokenizer: comments, `<!...>` and tags are dropped (a tag ends
+/// at the first `>` outside quotes), and the content of [_droppedTags] up to
+/// their closing tag. A tag, comment or dropped element that never ends ends
+/// the text there. Character references are not decoded here.
+String _htmlText(String s) {
+  final out = StringBuffer();
+  final n = s.length;
+  var i = 0;
+  while (i < n) {
+    final lt = s.indexOf('<', i);
+    if (lt < 0) {
+      out.write(s.substring(i));
+      break;
+    }
+    out.write(s.substring(i, lt));
+    if (lt + 1 >= n) {
+      out.write('<');
+      break;
+    }
+    final c = s.codeUnitAt(lt + 1);
+    if (s.startsWith('<!--', lt)) {
+      final end = s.indexOf('-->', lt + 4);
+      if (end < 0) break;
+      out.write(' ');
+      i = end + 3;
+    } else if (c == 0x21 || c == 0x3F) {
+      final end = s.indexOf('>', lt + 2);
+      if (end < 0) break;
+      i = end + 1;
+    } else if (_isAsciiLetter(c) ||
+        (c == 0x2F && lt + 2 < n && _isAsciiLetter(s.codeUnitAt(lt + 2)))) {
+      final closing = c == 0x2F;
+      var j = lt + (closing ? 2 : 1);
+      final nameStart = j;
+      while (j < n) {
+        final unit = s.codeUnitAt(j);
+        if (_isAsciiLetter(unit) ||
+            (unit >= 0x30 && unit <= 0x39) ||
+            unit == 0x2D ||
+            unit == 0x3A) {
+          j++;
+        } else {
+          break;
+        }
+      }
+      final name = s.substring(nameStart, j).toLowerCase();
+      // To the `>` that ends the tag, skipping quoted attribute values.
+      var end = -1;
+      while (j < n) {
+        final unit = s.codeUnitAt(j);
+        if (unit == 0x22 || unit == 0x27) {
+          final q = s.indexOf(String.fromCharCode(unit), j + 1);
+          if (q < 0) {
+            j = n;
+            break;
+          }
+          j = q + 1;
+        } else if (unit == 0x3E) {
+          end = j;
+          break;
+        } else {
+          j++;
+        }
+      }
+      if (end < 0) break;
+      i = end + 1;
+      if (closing) {
+        if (_blockTags.contains(name)) out.write(_paragraphMark);
+        continue;
+      }
+      final selfClosing = s.codeUnitAt(end - 1) == 0x2F;
+      if (_droppedTags.contains(name) && !selfClosing) {
+        final close = _indexOfClosing(s, name, i);
+        if (close < 0) break;
+        final gt = s.indexOf('>', close + 2);
+        if (gt < 0) break;
+        i = gt + 1;
+      } else if (name == 'br') {
+        out.write(_lineMark);
+      } else if (_blockTags.contains(name)) {
+        out.write(_paragraphMark);
+      }
+    } else {
+      out.write('<');
+      i = lt + 1;
+    }
+  }
+  return out.toString();
+}
+
 /// HTML as static text: scripts, styles, comments and tags removed, entities
-/// decoded, block elements and `<br>` become line breaks. One segment per
+/// decoded once, block elements and `<br>` become line breaks. One segment per
 /// paragraph. The HTML itself is never rendered.
 List<TranscriptSegment> parseHtmlTranscript(String html) {
   try {
-    var t = _stripBom(html)
-        .replaceAll(RegExp(r'<!--.*?(-->|$)', dotAll: true), ' ')
-        .replaceAll(
-          RegExp(
-            r'<(script|style|head|template|noscript)\b[^>]*>.*?</\1\s*>',
-            caseSensitive: false,
-            dotAll: true,
-          ),
-          ' ',
-        )
-        .replaceAll(
-          RegExp(r'<(script|style)\b.*$', caseSensitive: false, dotAll: true),
-          ' ',
-        )
-        .replaceAll(RegExp(r'<br\b[^>]*>', caseSensitive: false), '\u0002')
-        .replaceAll(
-          RegExp(
-            r'</?(p|div|h[1-6]|li|ul|ol|table|tr|blockquote|section|article|'
-            r'header|footer|pre|hr|dd|dt|dl|figure|figcaption|main|nav|aside)'
-            r'\b[^>]*>',
-            caseSensitive: false,
-          ),
-          '\u0001',
-        )
-        .replaceAll(RegExp(r'<![^>]*>|</?[a-zA-Z][^>]*>'), '');
-    t = _decodeEntities(t).replaceAll(RegExp(r'\s+'), ' ');
+    final text = _decodeEntities(_htmlText(_stripBom(html)))
+        .replaceAll(RegExp(r'\s+'), ' ');
     final out = <TranscriptSegment>[];
-    for (final paragraph in t.split('\u0001')) {
+    for (final paragraph in text.split(_paragraphMark)) {
       final lines = [
-        for (final line in paragraph.split('\u0002'))
+        for (final line in paragraph.split(_lineMark))
           if (line.trim().isNotEmpty) line.trim(),
       ];
       _addParagraphs(out, lines.join('\n'));
@@ -315,9 +637,7 @@ List<TranscriptSegment> parseHtmlTranscript(String html) {
 List<TranscriptSegment> parsePlainTranscript(String text) {
   try {
     final out = <TranscriptSegment>[];
-    for (final paragraph in _normalizeNewlines(
-      text,
-    ).split(RegExp(r'\n\s*\n'))) {
+    for (final paragraph in _blocks(_normalizeNewlines(text))) {
       final lines = [
         for (final line in paragraph.split('\n'))
           if (line.trim().isNotEmpty) line.trim(),
@@ -331,21 +651,33 @@ List<TranscriptSegment> parsePlainTranscript(String text) {
   }
 }
 
+/// Adds [paragraph] as segments of at most [_maxParagraphChars], cut at the
+/// last line break or space in the second half of the window. Advances an
+/// offset; the source is never copied again.
 void _addParagraphs(List<TranscriptSegment> out, String paragraph) {
-  var rest = paragraph;
-  while (rest.isNotEmpty) {
-    var cut = rest.length;
-    if (rest.length > _maxParagraphChars) {
-      cut = _maxParagraphChars;
-      final window = rest.substring(0, _maxParagraphChars);
-      final at = window.lastIndexOf(RegExp(r'[\n ]'));
-      if (at > _maxParagraphChars ~/ 2) cut = at;
+  final n = paragraph.length;
+  var pos = 0;
+  while (pos < n && out.length < _maxSegments) {
+    while (pos < n && _isWhitespaceUnit(paragraph.codeUnitAt(pos))) {
+      pos++;
     }
-    final piece = rest.substring(0, cut).trim();
+    if (pos >= n) break;
+    var cut = n;
+    if (n - pos > _maxParagraphChars) {
+      cut = pos + _maxParagraphChars;
+      for (var k = cut; k > pos + _maxParagraphChars ~/ 2; k--) {
+        final unit = paragraph.codeUnitAt(k - 1);
+        if (unit == 0x0A || unit == 0x20) {
+          cut = k;
+          break;
+        }
+      }
+    }
+    final piece = paragraph.substring(pos, cut).trim();
     if (piece.isNotEmpty) {
       out.add(TranscriptSegment(start: Duration.zero, text: piece));
     }
-    rest = rest.substring(cut).trimLeft();
+    pos = cut;
   }
 }
 

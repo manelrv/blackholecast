@@ -491,4 +491,106 @@ void main() {
       expect(downloads.companions, isEmpty);
     });
   });
+
+  group('review fixes', () {
+    test(
+      'an oversized saved body is rejected without changing saved bytes',
+      () async {
+        markDownloaded('g1');
+        final key = (normalizeFeedUrl(_feed), 'g1', CompanionKind.transcript);
+        final header = utf8.encode('{"v":1,"url":"$_vtt","mime":"text/vtt"}\n');
+        final cue = utf8.encode('${vttBody('oversized')}\n');
+        final file = Uint8List(header.length + transcriptMaxBytes + 1)
+          ..setAll(0, header)
+          ..setAll(header.length, cue);
+        downloads.companions[key] = file;
+        final before = Uint8List.fromList(file);
+        final server = _Server((_) => _Server.reply(503, const []));
+        final episode = _episode();
+
+        expect(
+          await build(server).load(_feed, episode, episode.transcripts[0]),
+          isNull,
+        );
+        expect(server.requests, hasLength(1));
+        expect(saved('g1'), orderedEquals(before));
+      },
+    );
+
+    test('a valid envelope with an unreadable body is repaired', () async {
+      markDownloaded('g1');
+      downloads.companions[(
+        normalizeFeedUrl(_feed),
+        'g1',
+        CompanionKind.transcript,
+      )] = Uint8List.fromList(
+        utf8.encode('{"v":1,"url":"$_vtt","mime":"text/vtt"}\nWEBVTT\n'),
+      );
+      final episode = _episode();
+      final ref = episode.transcripts[0];
+      final online = build(_Server.standard(vtt: 'repaired'));
+      final offline = build(_Server((_) => _Server.reply(503, const [])));
+
+      expect(
+        (await online.load(_feed, episode, ref))?.segments.single.text,
+        'repaired',
+      );
+      expect(
+        (await offline.load(_feed, episode, ref))?.segments.single.text,
+        'repaired',
+      );
+    });
+
+    test('a header that is not ours is damaged, not trusted', () async {
+      markDownloaded('g1');
+      final key = (normalizeFeedUrl(_feed), 'g1', CompanionKind.transcript);
+      final episode = _episode();
+      for (final header in [
+        '{"v":2,"url":"$_vtt","mime":"text/vtt"}',
+        '{"v":1,"url":"file:///etc/passwd","mime":"text/vtt"}',
+        '{"v":1,"url":"$_vtt"}',
+        '[1,2]',
+        'x' * 5000,
+      ]) {
+        downloads.companions[key] = Uint8List.fromList(
+          utf8.encode('$header\n${vttBody('stale')}'),
+        );
+        final server = _Server.standard(vtt: 'fresh');
+        final result = await build(server)
+            .load(_feed, episode, episode.transcripts[0]);
+        expect(result!.segments.single.text, 'fresh', reason: header);
+        expect(server.requests, hasLength(1), reason: header);
+      }
+    });
+
+    test(
+      'a different format at the same URL does not reuse a static parse',
+      () async {
+        final plain = _ref(_vtt, 'text/plain');
+        final timed = _ref(_vtt, 'text/vtt');
+        final episode = _episode(transcripts: [plain, timed]);
+        final service = build(_Server.standard(vtt: 'Timed'));
+        expect((await service.load(_feed, episode, plain))?.synced, isFalse);
+        final result = await service.load(_feed, episode, timed);
+        expect(result?.synced, isTrue);
+        expect(result?.segments.single.text, 'Timed');
+      },
+    );
+
+    test(
+      'a saved file of another format at the same URL does not stand in',
+      () async {
+        markDownloaded('g1');
+        final plain = _ref(_vtt, 'text/plain');
+        final timed = _ref(_vtt, 'text/vtt');
+        final episode = _episode(transcripts: [plain, timed]);
+        await build(_Server.standard(vtt: 'Saved'))
+            .saveForDownload(_feed, _episode(transcripts: [timed]));
+        final server = _Server.standard(vtt: 'Other');
+        final result = await build(server).load(_feed, episode, plain);
+        expect(result?.synced, isFalse);
+        expect(server.requests, hasLength(1));
+      },
+    );
+  });
 }

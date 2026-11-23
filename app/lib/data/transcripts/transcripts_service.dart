@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../domain/credential_store.dart';
@@ -47,8 +48,15 @@ class TranscriptsService implements EpisodeTranscripts {
   final _cache = <String, Transcript>{};
   final _loading = <String, Future<Transcript?>>{};
 
-  static String _key(Uri feedUrl, String guid, Uri url) =>
-      '${normalizeFeedUrl(feedUrl)}\u0000$guid\u0000$url';
+  /// Cache and in-flight key: the file and the way it is read (the feed can
+  /// list one URL twice with different types, and a static parse of it is not
+  /// a timed one).
+  static String _key(
+    Uri feedUrl,
+    String guid,
+    Uri url,
+    TranscriptFormat format,
+  ) => '${normalizeFeedUrl(feedUrl)}\u0000$guid\u0000$url\u0000${format.name}';
 
   @override
   Future<Transcript?> load(
@@ -60,28 +68,23 @@ class TranscriptsService implements EpisodeTranscripts {
       final format = transcriptFormatOf(ref);
       if (format == null) return null;
       final saved = await _readSaved(feedUrl, episode.guid);
-      if (saved != null && saved.url == ref.url) {
+      if (saved != null && saved.url == ref.url && saved.format == format) {
         final transcript = parseTranscript(saved.body, format);
         if (transcript.segments.isNotEmpty) return transcript;
       }
-      final key = _key(feedUrl, episode.guid, ref.url);
+      final key = _key(feedUrl, episode.guid, ref.url, format);
       final cached = _cache.remove(key);
       if (cached != null) {
         _cache[key] = cached;
         return cached;
       }
       return await (_loading[key] ??=
-          _fetch(
-            feedUrl,
-            episode,
-            ref,
-            format,
-            key,
-            hasSaved: saved != null,
-          ).whenComplete(() {
-            // A block: returning the removed future would make it wait on itself.
-            _loading.remove(key);
-          }));
+          _fetch(feedUrl, episode, ref, format, key, saved: saved).whenComplete(
+            () {
+              // A block: returning the removed future would make it wait on itself.
+              _loading.remove(key);
+            },
+          ));
     } catch (_) {
       return null;
     }
@@ -93,7 +96,7 @@ class TranscriptsService implements EpisodeTranscripts {
     TranscriptRef ref,
     TranscriptFormat format,
     String key, {
-    required bool hasSaved,
+    required _Saved? saved,
   }) async {
     final bytes = await _download(feedUrl, ref);
     if (bytes == null) return null;
@@ -103,9 +106,16 @@ class TranscriptsService implements EpisodeTranscripts {
     while (_cache.length > _cacheSize) {
       _cache.remove(_cache.keys.first);
     }
-    if (!hasSaved) await _save(feedUrl, episode.guid, ref, bytes);
+    // Saved unless the download already has a transcript that can be read
+    // (a damaged or empty one is replaced).
+    if (saved == null || !_readable(saved)) {
+      await _save(feedUrl, episode.guid, ref, bytes);
+    }
     return transcript;
   }
+
+  static bool _readable(_Saved saved) =>
+      parseTranscript(saved.body, saved.format).segments.isNotEmpty;
 
   @override
   Future<void> saveForDownload(Uri feedUrl, Episode episode) async {
@@ -116,13 +126,7 @@ class TranscriptsService implements EpisodeTranscripts {
       );
       if (ranked.isEmpty) return;
       final saved = await _readSaved(feedUrl, episode.guid);
-      if (saved != null) {
-        final format = transcriptFormatOf(saved.ref);
-        if (format != null &&
-            parseTranscript(saved.body, format).segments.isNotEmpty) {
-          return;
-        }
-      }
+      if (saved != null && _readable(saved)) return;
       for (final ref in ranked) {
         final bytes = await _download(feedUrl, ref);
         if (bytes == null) continue;
@@ -174,8 +178,11 @@ class TranscriptsService implements EpisodeTranscripts {
     }
   }
 
-  /// The transcript saved with the download, or null when there is none or it
-  /// is damaged.
+  /// The transcript saved with the download, or null when there is none or
+  /// it is damaged: the header line must be complete (within
+  /// [transcriptHeaderBytes]), valid JSON with `v` 1, an http(s) `url` and a
+  /// `mime` that makes a readable format, and the body must be non-empty and
+  /// at most [transcriptMaxBytes], whatever the store allows.
   Future<_Saved?> _readSaved(Uri feedUrl, String guid) async {
     try {
       final file = await _store.readCompanion(
@@ -184,18 +191,33 @@ class TranscriptsService implements EpisodeTranscripts {
         CompanionKind.transcript,
       );
       if (file == null) return null;
-      final end = file.indexOf(0x0A);
-      if (end < 1 || end >= transcriptHeaderBytes) return null;
+      var end = -1;
+      final limit = math.min(file.length, transcriptHeaderBytes);
+      for (var i = 0; i < limit; i++) {
+        if (file[i] == 0x0A) {
+          end = i;
+          break;
+        }
+      }
+      if (end < 1) return null;
       final header = jsonDecode(utf8.decode(file.sublist(0, end)));
       if (header is! Map || header['v'] != 1) return null;
       final url = header['url'];
       final mime = header['mime'];
       if (url is! String || mime is! String) return null;
-      final uri = Uri.parse(url);
-      return _Saved(
-        TranscriptRef(url: uri, mimeType: mime),
-        Uint8List.sublistView(file, end + 1),
-      );
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          !(uri.scheme == 'http' || uri.scheme == 'https') ||
+          uri.host.isEmpty) {
+        return null;
+      }
+      final ref = TranscriptRef(url: uri, mimeType: mime);
+      final format = transcriptFormatOf(ref);
+      final bodyLength = file.length - end - 1;
+      if (format == null || bodyLength < 1 || bodyLength > transcriptMaxBytes) {
+        return null;
+      }
+      return _Saved(ref, format, Uint8List.sublistView(file, end + 1));
     } catch (_) {
       return null;
     }
@@ -203,9 +225,10 @@ class TranscriptsService implements EpisodeTranscripts {
 }
 
 class _Saved {
-  const _Saved(this.ref, this.body);
+  const _Saved(this.ref, this.format, this.body);
 
   final TranscriptRef ref;
+  final TranscriptFormat format;
   final Uint8List body;
 
   Uri get url => ref.url;
