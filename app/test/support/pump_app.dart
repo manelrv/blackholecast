@@ -11,6 +11,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_download_settings.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
+import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -21,6 +22,7 @@ import 'fake_auto_downloader.dart';
 import 'fake_download_manager.dart';
 import 'fake_episode_chapters.dart';
 import 'fake_episode_player.dart';
+import 'fake_episode_transcripts.dart';
 import 'fake_episode_state_repository.dart';
 import 'fake_playback_settings_repository.dart';
 import 'fake_network_status.dart';
@@ -42,6 +44,7 @@ Future<void> pumpApp(
   QueueRepository? queue,
   DownloadManager? downloads,
   EpisodeChapters? chapters,
+  EpisodeTranscripts? transcripts,
   NetworkStatus? network,
   NewEpisodeNotifier? notifier,
   AutoDownloader? autoDownloader,
@@ -69,6 +72,9 @@ Future<void> pumpApp(
         ),
         episodeChaptersProvider.overrideWithValue(
           chapters ?? FakeEpisodeChapters(),
+        ),
+        episodeTranscriptsProvider.overrideWithValue(
+          transcripts ?? FakeEpisodeTranscripts(),
         ),
         networkStatusProvider.overrideWithValue(network ?? FakeNetworkStatus()),
         newEpisodeNotifierProvider.overrideWithValue(

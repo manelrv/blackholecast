@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ import '../data/search/fallback_search_repository.dart';
 import '../data/search/itunes_search_repository.dart';
 import '../data/search/server_search_repository.dart';
 import '../data/sync/sync_engine.dart';
+import '../data/transcripts/transcripts_service.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
@@ -60,6 +62,7 @@ import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
 import '../domain/sleep_timer.dart';
 import '../domain/sync.dart';
+import '../domain/transcript.dart';
 import 'chapter_downloads.dart';
 import 'feed_refresh_controller.dart';
 import 'sync_controller.dart';
@@ -289,13 +292,41 @@ final episodeChaptersProvider = Provider<EpisodeChapters>((ref) {
   );
 });
 
-/// Saves the chapters file next to every finished download (S8). Read by
+/// The device language as a BCP 47 tag (`es-ES`), for choosing among the
+/// transcripts of a feed (S14). Tests override it.
+final deviceLanguageProvider = Provider<String>(
+  (ref) => PlatformDispatcher.instance.locale.toLanguageTag(),
+);
+
+/// Finds the transcripts of an episode (S14): what was saved with the
+/// download, else the file over HTTP. Tests override it with a fake.
+final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
+  return TranscriptsService(
+    http: CompanionHttp(
+      client: ref.watch(httpClientProvider),
+      userAgent: userAgent,
+    ),
+    store: ref.watch(downloadManagerProvider),
+    credentials: ref.watch(credentialStoreProvider),
+    deviceLanguage: () => ref.read(deviceLanguageProvider),
+    isDownloaded: (feedUrl, guid) async {
+      final download = await ref
+          .read(downloadManagerProvider)
+          .get(feedUrl, guid);
+      return download?.status == DownloadStatus.downloaded;
+    },
+  );
+});
+
+/// Saves the chapters file next to every finished download (S8), and the
+/// transcript (S14). Read by
 /// `DownloadAutomation`, so it runs for as long as the app is open.
 final chapterDownloadsProvider = Provider<ChapterDownloads>((ref) {
   final watcher = ChapterDownloads(
     downloads: ref.watch(downloadManagerProvider),
     podcasts: ref.watch(podcastRepositoryProvider),
     chapters: ref.watch(episodeChaptersProvider),
+    transcripts: ref.watch(episodeTranscriptsProvider),
   )..start();
   ref.onDispose(watcher.dispose);
   return watcher;

@@ -1,14 +1,23 @@
 /// Companion files of an episode: small files the feed points to (chapters
-/// now, transcripts later) that are saved next to a download so they work
+/// and transcripts) that are saved next to a download so they work
 /// offline.
 library;
 
 import 'dart:typed_data';
 
+import 'transcript.dart' show transcriptMaxBytes;
+
+/// Room for the header line of a saved transcript.
+const transcriptHeaderBytes = 4096;
+
 /// What a companion file holds. The kind decides its name and size cap.
 enum CompanionKind {
   /// The `podcast:chapters` JSON file (S8).
-  chapters('chapters.json', 1024 * 1024);
+  chapters('chapters.json', 1024 * 1024),
+
+  /// The chosen transcript (S14): a one-line header that says which file it
+  /// is, then the file as received (up to 5 MiB).
+  transcript('transcript.bin', transcriptMaxBytes + transcriptHeaderBytes);
 
   const CompanionKind(this.fileSuffix, this.maxBytes);
 

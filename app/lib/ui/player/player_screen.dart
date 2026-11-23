@@ -16,6 +16,7 @@ import 'chapters_sheet.dart';
 import 'mini_player.dart' show PlayPauseButton;
 import 'sleep_timer_sheet.dart';
 import 'speed_sheet.dart';
+import 'transcript_sheet.dart';
 
 /// Full player: cover, titles, seek bar and transport controls.
 class PlayerScreen extends ConsumerStatefulWidget {
@@ -183,6 +184,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         ),
                         onPressed: () => showSleepTimerSheet(context),
                       ),
+                      if (hasReadableTranscript(episode))
+                        IconButton(
+                          tooltip: l10n.playerTranscript,
+                          icon: const Icon(Icons.subtitles_outlined),
+                          onPressed: () => showTranscriptSheet(context),
+                        ),
                     ],
                   ),
                   if (sleep is! SleepTimerOff)
