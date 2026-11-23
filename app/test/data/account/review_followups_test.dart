@@ -218,8 +218,9 @@ void main() {
           },
         );
         expect(await cancelledSignIn(h, c), AccountFailureKind.cancelled);
-        expect(store.session!.refreshToken, 'new');
-        expect(store.discarded, 'new');
+        // The restore failed, so the cancelled session is deleted instead.
+        expect(store.session, isNull);
+        expect(store.discarded, isNull);
         store.failWrites = false;
         final next = Harness(
           MockClient((_) async => http.Response('', 204)),
@@ -230,6 +231,37 @@ void main() {
           await failureOf(next.auth.credentials),
           AccountFailureKind.notSignedIn,
         );
+      },
+    );
+
+    test(
+      'restore and delete both failing record the cancelled session',
+      () async {
+        final store = FakeAccountTokenStore(
+          storedSession(refresh: 'old').withOrigin('https://10.0.0.2:8080'),
+        );
+        final c = SignInCancellation();
+        final h = signingIn(
+          store,
+          c,
+          [],
+          onWrite: (n) {
+            if (n == 2) {
+              store.failWrites = true;
+              store.failClears = true;
+            }
+          },
+        );
+        expect(await cancelledSignIn(h, c), AccountFailureKind.cancelled);
+        expect(store.session!.refreshToken, 'new');
+        expect(store.discarded, 'new');
+        store.failWrites = false;
+        store.failClears = false;
+        final next = Harness(
+          MockClient((_) async => http.Response('', 204)),
+          store: store,
+        );
+        expect(await next.repository.watch().first, const SignedOut());
       },
     );
 

@@ -313,23 +313,26 @@ class AuthSession {
         return true;
       });
 
-  /// Puts the keychain back as it was before a cancelled sign-in: the session
-  /// it replaced, or nothing. When that fails the cancelled session is
-  /// recorded as discarded, so the next start never reads it as signed in.
+  /// Puts the keychain back as it was before a cancelled sign-in: first the
+  /// session it replaced; if that cannot be written, the cancelled session is
+  /// deleted; only when that fails too is it recorded as discarded, so the
+  /// next start never reads it as signed in. A session another sign-in stored
+  /// meanwhile is never touched.
   Future<void> _undo(StoredSession session, StoredSession? previous) async {
-    var undone = false;
+    Future<bool> stillOurs() async =>
+        (await _store.read())?.refreshToken == session.refreshToken;
+    if (previous != null) {
+      try {
+        if (!await stillOurs()) return;
+        await _store.write(previous);
+        return;
+      } catch (_) {}
+    }
     try {
-      final stored = await _store.read();
-      if (stored?.refreshToken == session.refreshToken) {
-        if (previous != null) {
-          await _store.write(previous);
-        } else {
-          await _store.clear();
-        }
-      }
-      undone = true;
+      if (!await stillOurs()) return;
+      await _store.clear();
+      return;
     } catch (_) {}
-    if (undone) return;
     try {
       await _store.writeDiscarded(session.refreshToken);
     } catch (_) {}
