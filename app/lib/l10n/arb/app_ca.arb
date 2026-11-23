@@ -184,6 +184,8 @@
   "refreshFailedFeeds": "{count, plural, =1{No s'ha pogut actualitzar 1 podcast} other{No s'han pogut actualitzar {count} podcasts}}",
   "refreshFailedNotice": "L'última actualització d'aquest podcast ha fallat. Llisca cap avall per tornar-ho a provar.",
   "refreshUnauthorizedNotice": "Aquest feed privat necessita de nou el teu usuari i contrasenya.",
+  "refreshLoginUnreadableNotice": "No es poden llegir les dades d'accés desades d'aquest feed. Torna a iniciar la sessió.",
+  "libraryLoginUnreadable": "No es poden llegir les dades d'accés desades. Torna a iniciar la sessió per actualitzar aquest feed.",
   "refreshSignIn": "Inicia la sessió",
   "refreshSignInTitle": "Inicia la sessió de nou",
   "podcastRemoved": "Aquest podcast ja no és a la teva biblioteca.",

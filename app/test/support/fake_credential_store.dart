@@ -10,6 +10,13 @@ class FakeCredentialStore implements CredentialStore {
   bool failDeletes = false;
   bool failReads = false;
 
+  /// Number of upcoming [write] calls that throw; [failWrites] fails all.
+  int failNextWrites = 0;
+
+  /// A write that fails leaves an unreadable entry that only a [delete] clears
+  /// (an undecryptable value on Android): while true, writes throw until then.
+  bool writesFailUntilDelete = false;
+
   /// When set, [write] / [delete] wait for it before changing anything.
   Future<void>? writeGate;
   Future<void>? deleteGate;
@@ -37,7 +44,10 @@ class FakeCredentialStore implements CredentialStore {
     writes.add(normalizeFeedUrl(feedUrl));
     await writeGate;
     await onWrite?.call();
-    if (failWrites) throw StateError('keychain locked');
+    if (failWrites || writesFailUntilDelete || failNextWrites > 0) {
+      if (failNextWrites > 0) failNextWrites--;
+      throw StateError('keychain locked');
+    }
     _byKey[normalizeFeedUrl(feedUrl)] = credentials;
   }
 
@@ -46,6 +56,7 @@ class FakeCredentialStore implements CredentialStore {
     deletes.add(normalizeFeedUrl(feedUrl));
     await deleteGate;
     if (failDeletes) throw StateError('keychain locked');
+    writesFailUntilDelete = false;
     _byKey.remove(normalizeFeedUrl(feedUrl));
   }
 }

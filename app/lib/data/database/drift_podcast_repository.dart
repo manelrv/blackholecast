@@ -47,6 +47,11 @@ class DriftPodcastRepository implements PodcastRepository {
   /// Feeds fetched at once by [refreshAll].
   static const _maxConcurrentRefreshes = 4;
 
+  /// Stored in `refresh_error` (no schema change) when an automatic refresh
+  /// skipped a feed because its saved login cannot be read; not a
+  /// [FeedFetchErrorKind], since no fetch happened.
+  static const _loginUnreadableMarker = 'loginUnreadable';
+
   @override
   Stream<List<Podcast>> watchSubscriptions() {
     // Re-read on a change of `podcasts` or of `episodes`: an episode row that
@@ -160,6 +165,7 @@ class DriftPodcastRepository implements PodcastRepository {
     // same lock as the subscribe / unsubscribe that change them, then the
     // lock is released for the network.
     var unreadable = false;
+    int? unreadableRevision;
     final start = await _locked(key, () async {
       // The revision before the keychain read: another isolate can replace
       // the subscription while the read is pending, and a stale failure must
@@ -169,6 +175,7 @@ class DriftPodcastRepository implements PodcastRepository {
         return await _snapshot(key, null);
       } on CredentialStoreUnavailable {
         unreadable = true;
+        unreadableRevision = before;
         if (userInitiated && before != null) {
           await _restoreUnauthorized(key, before);
         }
@@ -182,6 +189,7 @@ class DriftPodcastRepository implements PodcastRepository {
           'the saved login could not be read; sign in again',
         );
       }
+      await _recordLoginUnreadable(key, unreadableRevision);
       return skipped;
     }
     if (start == null) return skipped;
@@ -344,6 +352,7 @@ class DriftPodcastRepository implements PodcastRepository {
     final fresh = List<List<NewEpisode>>.filled(rows.length, const []);
     var failed = 0;
     var attempted = 0;
+    var reached = false;
     var next = 0;
     Future<void> worker() async {
       while (next < rows.length) {
@@ -359,6 +368,7 @@ class DriftPodcastRepository implements PodcastRepository {
             attempted++;
             counted = true;
           }
+          if (outcome.attempted) reached = true;
           final episodes = outcome.episodes;
           if (episodes.isEmpty) continue;
           var title = rows[i].title;
@@ -369,9 +379,16 @@ class DriftPodcastRepository implements PodcastRepository {
             for (final e in episodes)
               NewEpisode(feedUrl: url, podcastTitle: title, episode: e),
           ];
-        } catch (_) {
+        } catch (error) {
           if (!counted) attempted++;
           failed++;
+          // Any answer from a server (an error status, a refused login) means
+          // the device was online; only network and timeout failures do not.
+          if (error is FeedFetchException &&
+              error.kind != FeedFetchErrorKind.network &&
+              error.kind != FeedFetchErrorKind.timeout) {
+            reached = true;
+          }
         }
       }
     }
@@ -384,6 +401,7 @@ class DriftPodcastRepository implements PodcastRepository {
       newEpisodes: [...fresh.expand((l) => l)],
       failed: failed,
       attempted: attempted,
+      reachedNetwork: reached,
     );
   }
 
@@ -396,9 +414,11 @@ class DriftPodcastRepository implements PodcastRepository {
       if (row == null || row.removed) return null;
       final kind = row.refreshError;
       if (kind == null) return null;
-      return kind == FeedFetchErrorKind.unauthorized.name
-          ? RefreshProblem.unauthorized
-          : RefreshProblem.failed;
+      if (kind == FeedFetchErrorKind.unauthorized.name) {
+        return RefreshProblem.unauthorized;
+      }
+      if (kind == _loginUnreadableMarker) return RefreshProblem.loginUnreadable;
+      return RefreshProblem.failed;
     }).distinct();
   }
 
@@ -717,24 +737,68 @@ class DriftPodcastRepository implements PodcastRepository {
   /// revision, only while the row is still at [expectedRevision] (a stale
   /// failure never touches a replacement subscription). Call it under the
   /// feed lock.
-  Future<void> _restoreUnauthorized(String key, int expectedRevision) async {
+  Future<void> _restoreUnauthorized(String key, int expectedRevision) =>
+      _markProblem(
+        key,
+        expectedRevision,
+        FeedFetchErrorKind.unauthorized.name,
+        keepUnauthorized: false,
+      );
+
+  /// Best effort: an automatic refresh skipped [key] because its saved login
+  /// cannot be read (no request was sent). Records `loginUnreadable` so the
+  /// podcast screen and the library say so, without replacing an
+  /// `unauthorized` that already offers the same way out. Skipped when the
+  /// row changed since [revision] (read before the keychain call).
+  Future<void> _recordLoginUnreadable(String key, int? revision) async {
+    if (revision == null) return;
+    await _locked(
+      key,
+      () => _markProblem(
+        key,
+        revision,
+        _loginUnreadableMarker,
+        keepUnauthorized: true,
+      ),
+    );
+  }
+
+  Future<void> _markProblem(
+    String key,
+    int expectedRevision,
+    String problem, {
+    required bool keepUnauthorized,
+  }) async {
     try {
       await _db.customUpdate(
         'UPDATE podcasts SET refresh_error = ?, revision = revision + 1 '
-        'WHERE feed_url = ? AND removed = 0 AND revision = ?',
+        'WHERE feed_url = ? AND removed = 0 AND revision = ?'
+        '${keepUnauthorized ? ' AND (refresh_error IS NULL OR refresh_error <> ?)' : ''}',
         variables: [
-          Variable.withString(FeedFetchErrorKind.unauthorized.name),
+          Variable.withString(problem),
           Variable.withString(key),
           Variable.withInt(expectedRevision),
+          if (keepUnauthorized)
+            Variable.withString(FeedFetchErrorKind.unauthorized.name),
         ],
         updates: {_db.podcasts},
       );
     } catch (_) {}
   }
 
+  /// A failed write may mean the entry itself is unreadable (a value that
+  /// cannot be decrypted, as on Android after a restore): the entry is
+  /// deleted and the write is tried once more. If the delete or the retry
+  /// fails, the sign-in fails.
   Future<void> _saveLoginOrThrow(String key, FeedCredentials login) async {
+    final uri = Uri.parse(key);
     try {
-      await _credentialStore!.write(Uri.parse(key), login);
+      try {
+        await _credentialStore!.write(uri, login);
+      } catch (_) {
+        await _credentialStore!.delete(uri);
+        await _credentialStore.write(uri, login);
+      }
     } catch (_) {
       throw const FeedFetchException(
         FeedFetchErrorKind.network,

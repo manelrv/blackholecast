@@ -184,6 +184,8 @@
   "refreshFailedFeeds": "{count, plural, =1{No se pudo actualizar 1 podcast} other{No se pudieron actualizar {count} podcasts}}",
   "refreshFailedNotice": "La última actualización de este podcast falló. Desliza hacia abajo para reintentarlo.",
   "refreshUnauthorizedNotice": "Este feed privado necesita de nuevo tu usuario y contraseña.",
+  "refreshLoginUnreadableNotice": "No se pueden leer los datos de acceso guardados de este feed. Vuelve a iniciar sesión.",
+  "libraryLoginUnreadable": "No se pueden leer los datos de acceso guardados. Vuelve a iniciar sesión para actualizar este feed.",
   "refreshSignIn": "Iniciar sesión",
   "refreshSignInTitle": "Inicia sesión de nuevo",
   "podcastRemoved": "Este podcast ya no está en tu biblioteca.",

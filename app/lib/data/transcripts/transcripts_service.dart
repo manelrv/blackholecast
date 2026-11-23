@@ -28,7 +28,11 @@ import 'transcript_parsers.dart';
 /// language first, then WebVTT > JSON > SubRip > HTML > text) of a downloaded
 /// episode. A saved file starts with one header line (JSON: `v`, `url`,
 /// `mime`) that says which of the feed's files it is, then the file as
-/// received. Nothing here throws. A failure is not remembered, so a later
+/// received. Whether a save keeps or replaces what is saved is decided inside
+/// a per-episode critical section, with the saved file read again there, so
+/// concurrent saves never overwrite each other's choice. [saveForDownload]
+/// keeps a saved file only while the feed still lists it; otherwise the
+/// current preferred transcript replaces it. Nothing here throws. A failure is not remembered, so a later
 /// load tries again; a file with no text is neither cached nor saved.
 class TranscriptsService implements EpisodeTranscripts {
   TranscriptsService({
@@ -61,6 +65,9 @@ class TranscriptsService implements EpisodeTranscripts {
   final _loading = <String, Future<Transcript?>>{};
   final _pending = <Future<void>>{};
 
+  /// The tail of the save queue of each episode (see [_serialized]).
+  final _saveQueues = <String, Future<void>>{};
+
   /// Completes when every background save is done.
   Future<void> get idle async {
     while (_pending.isNotEmpty) {
@@ -90,6 +97,7 @@ class TranscriptsService implements EpisodeTranscripts {
       final saved = await _readSaved(feedUrl, episode.guid);
       final key = _key(feedUrl, episode.guid, ref.url, format);
       var replaceSaved = saved == null;
+      int? unreadableFingerprint;
       if (saved != null && saved.url == ref.url && saved.format == format) {
         // The saved file beats the cache, but what was parsed from these very
         // bytes is as good as parsing them again.
@@ -105,6 +113,7 @@ class TranscriptsService implements EpisodeTranscripts {
           return transcript;
         }
         replaceSaved = true;
+        unreadableFingerprint = fingerprint;
       }
       final cached = _cache[key];
       if (cached != null) {
@@ -119,6 +128,7 @@ class TranscriptsService implements EpisodeTranscripts {
             format,
             key,
             replaceSaved: replaceSaved,
+            unreadableFingerprint: unreadableFingerprint,
           ).whenComplete(() {
             // A block: returning the removed future would make it wait on itself.
             _loading.remove(key);
@@ -143,6 +153,7 @@ class TranscriptsService implements EpisodeTranscripts {
     TranscriptFormat format,
     String key, {
     required bool replaceSaved,
+    int? unreadableFingerprint,
   }) async {
     final bytes = await _download(feedUrl, ref);
     if (bytes == null) return null;
@@ -151,7 +162,16 @@ class TranscriptsService implements EpisodeTranscripts {
     _remember(key, transcript, null);
     // Saved in the background, and only for a downloaded episode: the answer
     // never waits for it (a streamed episode costs no copy and no round trip).
-    if (replaceSaved) _saveInBackground(feedUrl, episode.guid, ref, bytes, key);
+    if (replaceSaved) {
+      _saveInBackground(
+        feedUrl,
+        episode.guid,
+        ref,
+        bytes,
+        key,
+        unreadableFingerprint,
+      );
+    }
     return transcript;
   }
 
@@ -161,11 +181,20 @@ class TranscriptsService implements EpisodeTranscripts {
     TranscriptRef ref,
     Uint8List bytes,
     String key,
+    int? unreadableFingerprint,
   ) {
     late final Future<void> task;
-    task = _backgroundSave(feedUrl, guid, ref, bytes, key).whenComplete(() {
-      _pending.remove(task);
-    });
+    task =
+        _backgroundSave(
+          feedUrl,
+          guid,
+          ref,
+          bytes,
+          key,
+          unreadableFingerprint,
+        ).whenComplete(() {
+          _pending.remove(task);
+        });
     _pending.add(task);
   }
 
@@ -175,11 +204,25 @@ class TranscriptsService implements EpisodeTranscripts {
     TranscriptRef ref,
     Uint8List bytes,
     String key,
+    int? unreadableFingerprint,
   ) async {
     try {
       final check = _isDownloaded;
       if (check != null && !await check(feedUrl, guid)) return;
-      if (!await _save(feedUrl, guid, ref, bytes)) return;
+      // Decided with the write: only an empty slot, or the very file that was
+      // found to have no text, is replaced; anything else was saved since.
+      final written = await _save(
+        feedUrl,
+        guid,
+        ref,
+        bytes,
+        replaces: (current) =>
+            current == null ||
+            (unreadableFingerprint != null &&
+                current.url == ref.url &&
+                _fingerprint(current.body) == unreadableFingerprint),
+      );
+      if (!written) return;
       // What is cached now is what is saved: reopening need not parse again.
       final entry = _cache[key];
       if (entry != null && entry.fingerprint == null) {
@@ -199,15 +242,28 @@ class TranscriptsService implements EpisodeTranscripts {
       );
       if (ranked.isEmpty) return;
       // A structural check (valid header, body within the cap): a body that
-      // turns out to have no text is repaired when it is opened.
-      if (await _readSaved(feedUrl, episode.guid) != null) return;
+      // turns out to have no text is repaired when it is opened. A saved file
+      // the feed no longer lists does not count: the preferred one replaces it.
+      bool kept(_Saved? current) =>
+          current != null &&
+          ranked.any(
+            (r) =>
+                r.url == current.url && transcriptFormatOf(r) == current.format,
+          );
+      if (kept(await _readSaved(feedUrl, episode.guid))) return;
       for (final ref in ranked) {
         final bytes = await _download(feedUrl, ref);
         if (bytes == null) continue;
         final transcript = await _parse(bytes, transcriptFormatOf(ref)!);
         if (transcript.segments.isEmpty) continue;
         // Saved or refused (not downloaded): either way, done.
-        await _save(feedUrl, episode.guid, ref, bytes);
+        await _save(
+          feedUrl,
+          episode.guid,
+          ref,
+          bytes,
+          replaces: (current) => !kept(current),
+        );
         return;
       }
     } catch (_) {
@@ -241,7 +297,40 @@ class TranscriptsService implements EpisodeTranscripts {
     return response?.bytes;
   }
 
+  /// Runs [body] after every earlier call for the same episode finished.
+  /// Callers never throw into the queue (it only orders).
+  Future<T> _serialized<T>(
+    Uri feedUrl,
+    String guid,
+    Future<T> Function() body,
+  ) {
+    final key = '${normalizeFeedUrl(feedUrl)}\u0000$guid';
+    final previous = _saveQueues[key] ?? Future<void>.value();
+    final run = previous.then((_) => body());
+    final tail = run.then<void>((_) {}, onError: (Object _) {});
+    _saveQueues[key] = tail;
+    tail.whenComplete(() {
+      if (identical(_saveQueues[key], tail)) _saveQueues.remove(key);
+    });
+    return run;
+  }
+
+  /// Saves [body] as the episode's transcript when [replaces] says so about
+  /// what is saved at that moment: the saved file is read again inside the
+  /// episode's critical section, so the decision and the write cannot be
+  /// separated by another save. False when it was kept as it was or not saved.
   Future<bool> _save(
+    Uri feedUrl,
+    String guid,
+    TranscriptRef ref,
+    Uint8List body, {
+    required bool Function(_Saved? current) replaces,
+  }) => _serialized(feedUrl, guid, () async {
+    if (!replaces(await _readSaved(feedUrl, guid))) return false;
+    return _write(feedUrl, guid, ref, body);
+  });
+
+  Future<bool> _write(
     Uri feedUrl,
     String guid,
     TranscriptRef ref,

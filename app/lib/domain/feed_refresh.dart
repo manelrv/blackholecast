@@ -6,6 +6,10 @@ enum RefreshProblem {
   /// sign in again.
   unauthorized,
 
+  /// The feed has a saved login that the keychain cannot read, so no request
+  /// was sent. Signing in again overwrites the unreadable entry.
+  loginUnreadable,
+
   /// Any other failure; trying again later may work.
   failed,
 }
@@ -30,6 +34,7 @@ class RefreshSummary {
     required this.newEpisodes,
     required this.failed,
     this.attempted = 0,
+    this.reachedNetwork = false,
   });
 
   final List<NewEpisode> newEpisodes;
@@ -41,6 +46,12 @@ class RefreshSummary {
   /// feeds skipped (unreadable keychain, sign-in running, not subscribed any
   /// more) are not counted. 0 when unknown.
   final int attempted;
+
+  /// At least one request got an answer from a server: a feed refreshed, or
+  /// failed for a reason other than `network` / `timeout` (an error status,
+  /// a refused login, an unreadable body). False for a fully offline run and
+  /// when unknown.
+  final bool reachedNetwork;
 
   /// Every feed that was attempted failed (typically: offline).
   bool get allFailed => failed > 0 && failed == attempted;

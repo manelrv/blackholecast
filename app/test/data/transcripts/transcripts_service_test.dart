@@ -384,6 +384,7 @@ void main() {
         ))!.segments.single.text,
         'streamed',
       );
+      await settle(); // its background save is refused: not downloaded yet
       // The episode gets downloaded and its transcript saved (newer content).
       markDownloaded('g1');
       final fresh = _Server.standard(vtt: 'saved');
@@ -512,6 +513,93 @@ void main() {
       await build(_Server((_) => throw StateError('boom')))
           .saveForDownload(_feed, episode);
       expect(downloads.companions, isEmpty);
+    });
+  });
+
+  group('B4 preserve or replace is decided with the write', () {
+    test('a saved file the feed no longer lists is replaced by the '
+        'preferred one on the next save', () async {
+      markDownloaded('g1');
+      final old = _episode();
+      await build(_Server.standard()).saveForDownload(_feed, old);
+      expect(
+        (await build(_Server.standard()).savedTranscript(_feed, old))?.url,
+        _vtt,
+      );
+
+      final changed = _episode(
+        transcripts: [_ref(_srt, 'application/x-subrip')],
+      );
+      final server = _Server.standard();
+      final service = build(server);
+      await service.saveForDownload(_feed, changed);
+
+      expect(server.requests.single.url, _srt);
+      expect((await service.savedTranscript(_feed, changed))?.url, _srt);
+      final offline = _Server((_) => throw http.ClientException('offline'));
+      expect(
+        (await build(
+          offline,
+        ).load(_feed, changed, changed.transcripts[0]))!.segments.single.text,
+        'From SRT',
+      );
+    });
+
+    test(
+      'a saved file the feed still lists is kept, preferred or not',
+      () async {
+        markDownloaded('g1');
+        final episode = _episode();
+        await build(_Server.standard())
+            .load(_feed, episode, episode.transcripts[1]);
+        await settle();
+        final server = _Server.standard();
+
+        await build(server).saveForDownload(_feed, episode);
+
+        expect(server.requests, isEmpty);
+        expect(
+          (await build(server).savedTranscript(_feed, episode))?.url,
+          _srt,
+        );
+      },
+    );
+
+    test('a background save that was decided before another save wrote does '
+        'not overwrite it', () async {
+      markDownloaded('g1');
+      final episode = _episode();
+      final gate = Completer<bool>();
+      final service = build(
+        _Server.standard(),
+        isDownloaded: (_, _) => gate.future,
+      );
+      // Streamed srt: nothing saved yet, so its background save is queued
+      // behind the downloaded check.
+      await service.load(_feed, episode, episode.transcripts[1]);
+      // The download's own save writes the preferred transcript meanwhile.
+      await service.saveForDownload(_feed, episode);
+      expect((await service.savedTranscript(_feed, episode))?.url, _vtt);
+
+      gate.complete(true);
+      await settle();
+
+      expect((await service.savedTranscript(_feed, episode))?.url, _vtt);
+    });
+
+    test('three concurrent saves of one episode write once', () async {
+      markDownloaded('g1');
+      final episode = _episode();
+      final store = _OverlapStore(downloads);
+      final service = build(_Server.standard(), store: store);
+
+      await Future.wait([
+        service.saveForDownload(_feed, episode),
+        service.saveForDownload(_feed, episode),
+        service.saveForDownload(_feed, episode),
+      ]);
+
+      expect(store.saves, 1);
     });
   });
 
@@ -823,6 +911,33 @@ class _RecordingStore implements EpisodeCompanionStore {
     List<int> bytes,
   ) {
     saves++;
+    return _inner.saveCompanion(feedUrl, guid, kind, bytes);
+  }
+}
+
+/// Counts saves; each takes a tick, so unserialized saves overlap.
+class _OverlapStore implements EpisodeCompanionStore {
+  _OverlapStore(this._inner);
+
+  final EpisodeCompanionStore _inner;
+  var saves = 0;
+
+  @override
+  Future<Uint8List?> readCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+  ) => _inner.readCompanion(feedUrl, guid, kind);
+
+  @override
+  Future<bool> saveCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+    List<int> bytes,
+  ) async {
+    saves++;
+    await Future<void>.delayed(Duration.zero);
     return _inner.saveCompanion(feedUrl, guid, kind, bytes);
   }
 }

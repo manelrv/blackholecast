@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +40,29 @@ void main() {
       expect(find.text(l10n.homeEmptyLibrary), findsOneWidget);
       expect(find.text(l10n.homeEmptyLibraryHint), findsOneWidget);
       expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('marks a feed whose saved login cannot be read', (
+      tester,
+    ) async {
+      final repo = FakePodcastRepository([
+        podcastOf('Alpha'),
+        podcastOf('Beta'),
+      ]);
+      repo.setProblem(
+        podcastOf('Alpha').feedUrl,
+        RefreshProblem.loginUnreadable,
+      );
+      await pumpApp(tester, repo);
+
+      expect(find.byTooltip(l10n.libraryLoginUnreadable), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(podcastOf('Alpha').feedUrl)),
+          matching: find.byTooltip(l10n.libraryLoginUnreadable),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('lists subscriptions with author and episode count, by title', (
