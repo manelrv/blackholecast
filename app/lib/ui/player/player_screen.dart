@@ -210,15 +210,24 @@ class _ChapterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final chapters = state.chapters;
-    final index = chapterIndexAt(chapters, state.position);
-    final next = nextChapterTarget(chapters, state.position);
+    final index = state.chapterIndex;
+    final next = nextChapterTarget(
+      chapters,
+      state.position,
+      seekedTo: state.seekTarget,
+    );
     return Row(
       children: [
         IconButton(
           tooltip: l10n.playerPreviousChapter,
           icon: const Icon(Icons.keyboard_double_arrow_left),
-          onPressed: () =>
-              player.seek(previousChapterTarget(chapters, state.position)),
+          onPressed: () => player.seek(
+            previousChapterTarget(
+              chapters,
+              state.position,
+              seekedTo: state.seekTarget,
+            ),
+          ),
         ),
         Expanded(
           child: Tooltip(

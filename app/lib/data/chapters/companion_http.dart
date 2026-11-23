@@ -43,6 +43,9 @@ class CompanionResponse {
 /// - At most `maxBytes` are read (a larger declared length or stream gives
 ///   nothing); the whole request is limited to [timeout].
 ///
+/// The deadline aborts a request that is still waiting for headers (every
+/// hop carries the abort trigger), and cancels a body that is being read.
+///
 /// Nothing here throws: every failure is a null result, as these files are
 /// optional.
 class CompanionHttp {
@@ -73,6 +76,9 @@ class CompanionHttp {
         _timeout,
         onTimeout: () {
           state.cancelled = true;
+          // Aborts a request still waiting for its headers (any hop) and
+          // stops reading a body that is being received.
+          if (!state.abort.isCompleted) state.abort.complete();
           unawaited(state.body?.cancel());
           return null;
         },
@@ -94,9 +100,10 @@ class CompanionHttp {
     var credentials = auth;
     for (var hop = 0; ; hop++) {
       if (!_isHttp(url)) return null;
-      final request = http.Request('GET', url)
-        ..followRedirects = false
-        ..headers['User-Agent'] = _userAgent;
+      final request =
+          http.AbortableRequest('GET', url, abortTrigger: state.abort.future)
+            ..followRedirects = false
+            ..headers['User-Agent'] = _userAgent;
       if (range != null) request.headers['Range'] = range;
       if (credentials != null && credentials.covers(url)) {
         request.headers['Authorization'] = credentials.header;
@@ -184,6 +191,9 @@ class CompanionHttp {
 
 class _State {
   var cancelled = false;
+
+  /// Completed by the deadline; every request of the chain listens to it.
+  final abort = Completer<void>();
   StreamSubscription<List<int>>? body;
 }
 

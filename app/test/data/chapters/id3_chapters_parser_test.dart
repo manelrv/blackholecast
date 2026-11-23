@@ -131,6 +131,53 @@ void main() {
     });
   });
 
+  test('a v2.4 footer flag requires the whole footer', () {
+    final tag = id3Tag(
+      [chapFrame('intro', 0, 3000, title: 'Intro', major: 4)],
+      major: 4,
+      flags: 0x10,
+    );
+    final footer = [0x33, 0x44, 0x49, ...tag.sublist(3, 10)];
+    expect(parseId3Chapters([...tag, ...footer]).single.title, 'Intro');
+    expect(parseId3Chapters([...tag, ...footer.take(9)]), isEmpty);
+    expect(parseId3Chapters([...tag, ...List.filled(10, 0)]), isEmpty);
+    // A footer that does not repeat the header is not a footer.
+    final wrongSize = [...footer]..[9] ^= 1;
+    expect(parseId3Chapters([...tag, ...wrongSize]), isEmpty);
+    final wrongVersion = [...footer]..[3] = 3;
+    expect(parseId3Chapters([...tag, ...wrongVersion]), isEmpty);
+  });
+
+  test('ordered CTOC controls chapter presentation order', () {
+    final bytes = id3Tag([
+      chapFrame('a', 0, 3000, title: 'A'),
+      chapFrame('b', 3000, 6000, title: 'B'),
+      ctocFrame('toc', ['b', 'a']),
+    ]);
+    expect(parseId3Chapters(bytes).map((c) => c.title), ['B', 'A']);
+  });
+
+  test('an unordered CTOC is listed by start', () {
+    final bytes = id3Tag([
+      chapFrame('a', 0, 3000, title: 'A'),
+      chapFrame('b', 3000, 6000, title: 'B'),
+      ctocFrame('toc', ['b', 'a'], ordered: false),
+    ]);
+    expect(parseId3Chapters(bytes).map((c) => c.title), ['A', 'B']);
+  });
+
+  test('UTF-16BE BOM decodes after a v2.4 extended header', () {
+    final title = id3Frame('TIT2', [1, 0xfe, 0xff, 0, 0xe9], major: 4);
+    final chapter = chapFrame('a', 0, 1000, extra: [title], major: 4);
+    final input = id3Tag(
+      [],
+      major: 4,
+      flags: 0x40,
+      body: [0, 0, 0, 6, 1, 0, ...chapter],
+    );
+    expect(parseId3Chapters(input).single.title, 'é');
+  });
+
   group('ID3v2.4', () {
     test('reads chapters with syncsafe frame sizes', () {
       final tag = id3Tag([

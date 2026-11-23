@@ -316,35 +316,65 @@ void main() {
     );
   });
 
+  test('keep-limit deletion removes only the selected companion', () async {
+    final attempts = <String, String>{};
+    for (final guid in ['old', 'a', 'b', 'c']) {
+      attempts[guid] = await download(_feedA, guid, auto: true);
+      expect(await save(_feedA, guid, guid), isTrue);
+      now = now.add(const Duration(hours: 1));
+    }
+    await manager.deleteAutomatically(
+      _feedA,
+      'old',
+      attemptId: attempts['old']!,
+      reason: DeletionReason.keepLimit,
+    );
+    expect(await manager.get(_feedA, 'old'), isNull);
+    expect(companionFile(_feedA, 'old').existsSync(), isFalse);
+    for (final guid in ['a', 'b', 'c']) {
+      expect(await read(_feedA, guid), guid.codeUnits);
+    }
+    expect(await manager.watchTotalBytes().first, 3000);
+  });
+
   group('start-up cleanup', () {
-    test('removes companions no downloaded row owns, keeps the rest', () async {
-      await download(_feedA, 'g1');
-      await save(_feedA, 'g1', 'x');
-      // An orphan (the row was removed while the app was away), a temp file
-      // of a write that never finished, and a stranger.
-      final orphan = companionFile(_feedA, 'orphan')..writeAsBytesSync([1]);
-      final temp = File('${orphan.path}.tmp')..writeAsBytesSync([1]);
-      final stranger = File('${companions().path}/notes.txt')
-        ..writeAsBytesSync([1]);
-      final audio = File('${dir.path}/${downloader.requests.single.fileName}');
+    test(
+      'removes our companions no downloaded row owns, keeps the rest',
+      () async {
+        await download(_feedA, 'g1');
+        await save(_feedA, 'g1', 'x');
+        // An orphan (the row was removed while the app was away), a temp file
+        // of a write that never finished, and a stranger.
+        final orphan = companionFile(_feedA, 'orphan')..writeAsBytesSync([1]);
+        final temp = File('${orphan.path}.tmp')..writeAsBytesSync([1]);
+        final stranger = File('${companions().path}/notes.txt')
+          ..writeAsBytesSync([1]);
+        final audio = File(
+          '${dir.path}/${downloader.requests.single.fileName}',
+        );
 
-      final fresh = DriftDownloadManager(
-        db,
-        downloader,
-        FakePlaybackSettingsRepository(),
-        userAgent: 'BlackholeCast/test',
-      );
-      await fresh.start();
-      await fresh.idle;
+        final fresh = DriftDownloadManager(
+          db,
+          downloader,
+          FakePlaybackSettingsRepository(),
+          userAgent: 'BlackholeCast/test',
+        );
+        await fresh.start();
+        await fresh.idle;
 
-      expect(orphan.existsSync(), isFalse);
-      expect(temp.existsSync(), isFalse);
-      expect(stranger.existsSync(), isFalse);
-      expect(companionFile(_feedA, 'g1').existsSync(), isTrue);
-      expect(audio.existsSync(), isTrue);
-      expect(await fresh.get(_feedA, 'g1'), isNotNull);
-      await fresh.dispose();
-    });
+        expect(orphan.existsSync(), isFalse);
+        expect(temp.existsSync(), isFalse);
+        expect(
+          stranger.existsSync(),
+          isTrue,
+          reason: 'files that are not ours are never touched',
+        );
+        expect(companionFile(_feedA, 'g1').existsSync(), isTrue);
+        expect(audio.existsSync(), isTrue);
+        expect(await fresh.get(_feedA, 'g1'), isNotNull);
+        await fresh.dispose();
+      },
+    );
 
     test('a companion of a failed download does not survive', () async {
       await download(_feedA, 'g1');

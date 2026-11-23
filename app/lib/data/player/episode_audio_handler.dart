@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' as audio;
 
-import '../../domain/chapter.dart' show chapterAt;
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/queue_advancer.dart';
@@ -32,7 +31,7 @@ audio.MediaItem? mediaItemFor(PlaybackState state) {
   final episode = state.episode;
   if (episode == null) return null;
   final podcast = state.podcast;
-  final chapter = chapterAt(state.chapters, state.position);
+  final chapter = state.chapter;
   return audio.MediaItem(
     id: episode.enclosure.url.toString(),
     title: chapter == null || chapter.title.isEmpty

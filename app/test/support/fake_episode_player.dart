@@ -80,7 +80,13 @@ class FakeEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> seek(Duration position) async {
     seekCalls.add(position);
-    emit(_state.copyWith(position: position, seekCount: _state.seekCount + 1));
+    emit(
+      _state.copyWith(
+        position: position,
+        seekCount: _state.seekCount + 1,
+        seekTarget: position,
+      ),
+    );
   }
 
   @override

@@ -32,10 +32,14 @@ int? id3TagLength(List<int> bytes) {
 
 /// The chapters in the ID3v2 tag at the start of [bytes], ordered by start.
 ///
-/// The whole tag must be in [bytes]; a tag that is cut short gives no
-/// chapters. With a top-level `CTOC` frame only the chapters it lists
-/// (directly or through nested `CTOC` frames) are returned; without one,
-/// every `CHAP`. A tag whose structure does not hold together gives no
+/// The whole tag must be in [bytes], footer included when the header says
+/// there is one (and the footer must repeat the header: `3DI`, version, flags
+/// and size); a tag that is cut short gives no chapters. With a top-level
+/// `CTOC` frame only the chapters it lists (directly or through nested `CTOC`
+/// frames) are returned, in the order of the table when it is flagged
+/// ordered, else by start; without one, every `CHAP` by start. Chapters in a
+/// table order are not necessarily chronological: use `chapterAt` and the
+/// other helpers of `domain/chapter.dart`, which do not assume an order. A tag whose structure does not hold together gives no
 /// chapters.
 List<Chapter> parseId3Chapters(List<int> bytes) {
   try {
@@ -52,7 +56,8 @@ List<Chapter> _parse(List<int> bytes) {
   final flags = bytes[5];
   final footer = major == 4 && flags & 0x10 != 0;
   final end = total - (footer ? _headerLength : 0);
-  if (end > bytes.length) return const [];
+  if (total > bytes.length) return const [];
+  if (footer && !_validFooter(bytes, end)) return const [];
 
   var body = Uint8List.fromList(bytes.sublist(_headerLength, end));
   // v2.3 unsynchronises the whole tag; v2.4 does it frame by frame.
@@ -95,6 +100,7 @@ List<Chapter> _parse(List<int> bytes) {
 
   final root = tables.where((t) => t.topLevel).firstOrNull;
   var selected = <Chapter>[];
+  var ordered = false;
   if (root != null) {
     final byId = {for (final t in tables) t.id: t};
     final visited = <String>{root.id};
@@ -112,9 +118,23 @@ List<Chapter> _parse(List<int> bytes) {
     }
 
     walk(root);
+    ordered = root.ordered && selected.isNotEmpty;
   }
   if (selected.isEmpty) selected = [for (final id in order) chapters[id]!];
-  return normalizeChapters(selected);
+  return normalizeChapters(selected, byStart: !ordered);
+}
+
+/// Whether the 10 bytes at [at] are the footer of the tag whose header starts
+/// [bytes]: `3DI`, then the header's version, revision, flags and size.
+bool _validFooter(List<int> bytes, int at) {
+  if (at + _headerLength > bytes.length) return false;
+  if (bytes[at] != 0x33 || bytes[at + 1] != 0x44 || bytes[at + 2] != 0x49) {
+    return false;
+  }
+  for (var i = 3; i < _headerLength; i++) {
+    if (bytes[at + i] != bytes[i]) return false;
+  }
+  return true;
 }
 
 class _Frame {
@@ -125,10 +145,11 @@ class _Frame {
 }
 
 class _Toc {
-  const _Toc(this.id, this.topLevel, this.children);
+  const _Toc(this.id, this.topLevel, this.ordered, this.children);
 
   final String id;
   final bool topLevel;
+  final bool ordered;
   final List<String> children;
 }
 
@@ -241,7 +262,7 @@ _Toc? _ctoc(Uint8List data) {
     children.add(child.$1);
     pos = child.$2;
   }
-  return _Toc(id.$1, flags & 0x02 != 0, children);
+  return _Toc(id.$1, flags & 0x02 != 0, flags & 0x01 != 0, children);
 }
 
 /// The null-terminated ISO-8859-1 element id at [from] and the position after

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:blackholecast/data/chapters/companion_http.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -203,6 +204,92 @@ void main() {
     expect(other.requests, hasLength(1));
     final data = _Fake((_) => _Reply.redirect(302, 'javascript:alert(1)'));
     expect(await data.http_().get(_url, maxBytes: 100), isNull);
+  });
+
+  test(
+    'port-only redirect strips login permanently; exact cap succeeds',
+    () async {
+      const cap = 1024 * 1024;
+      final chunk = Uint8List(cap ~/ 2);
+      final fake = _Fake(
+        (r) => switch (r.url.path) {
+          '/chapters.json' => _Reply.redirect(
+            302,
+            'https://feed.example.com:8443/off',
+          ),
+          '/off' => _Reply.redirect(302, 'https://feed.example.com/back'),
+          _ => _Reply(200, stream: Stream.fromIterable([chunk, chunk])),
+        },
+      );
+      expect(
+        (await fake.http_().get(_url, maxBytes: cap, auth: _auth))!.bytes,
+        hasLength(cap),
+      );
+      expect(fake.requests.map((r) => r.headers['Authorization']), [
+        _auth.header,
+        null,
+        null,
+      ]);
+    },
+  );
+
+  test('unknown-length 1 MiB plus one byte cancels the stream', () async {
+    const cap = 1024 * 1024;
+    final stop = Completer<void>();
+    final stream = StreamController<List<int>>(onCancel: stop.complete);
+    final fake = _Fake((_) => _Reply(200, stream: stream.stream));
+    final read = fake.http_().get(_url, maxBytes: cap);
+    stream.add(Uint8List(cap));
+    stream.add([1]);
+    expect(await read, isNull);
+    await stop.future.timeout(const Duration(seconds: 1));
+    await stream.close();
+  });
+
+  test('deadline aborts a request that has not returned headers', () async {
+    final headers = Completer<_Reply>();
+    final fake = _Fake((_) => headers.future);
+    try {
+      expect(
+        await fake
+            .http_(timeout: const Duration(milliseconds: 50))
+            .get(_url, maxBytes: 1),
+        isNull,
+      );
+      final request = fake.requests.single;
+      expect(request, isA<http.Abortable>());
+      await (request as http.Abortable).abortTrigger!.timeout(
+        const Duration(seconds: 1),
+      );
+    } finally {
+      headers.complete(_Reply(200));
+    }
+  });
+
+  test('the deadline covers every redirect hop', () async {
+    final slow = Completer<_Reply>();
+    final fake = _Fake(
+      (r) => r.url.path == '/chapters.json'
+          ? _Reply.redirect(302, '/next')
+          : slow.future,
+    );
+    try {
+      expect(
+        await fake
+            .http_(timeout: const Duration(milliseconds: 80))
+            .get(_url, maxBytes: 1),
+        isNull,
+      );
+      expect(fake.requests, hasLength(2));
+      for (final request in fake.requests) {
+        expect(request, isA<http.Abortable>());
+        await (request as http.Abortable).abortTrigger!.timeout(
+          const Duration(seconds: 1),
+        );
+      }
+    } finally {
+      slow.complete(_Reply(200));
+    }
   });
 
   group('credentials', () {

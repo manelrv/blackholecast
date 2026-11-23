@@ -129,4 +129,25 @@ void main() {
     expect(player.state.chapters, one);
     expect(player.state.chapter?.title, 'Main');
   });
+
+  test(
+    'right after a seek to a chapter start, an early report keeps it',
+    () async {
+      finder.set(feed, 'e1', one);
+      unawaited(player.play(podcast, episode('e1')));
+      await pumpEventQueue();
+      await player.seek(const Duration(minutes: 1));
+      audio.positionCtl.add(const Duration(seconds: 59, milliseconds: 800));
+      await pumpEventQueue();
+      expect(player.state.chapter?.title, 'Main');
+      // Without a seek to it, the same position is still the earlier chapter.
+      expect(
+        PlaybackState(
+          chapters: one,
+          position: const Duration(seconds: 59, milliseconds: 800),
+        ).chapter?.title,
+        'Intro',
+      );
+    },
+  );
 }

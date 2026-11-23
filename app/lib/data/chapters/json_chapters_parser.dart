@@ -54,19 +54,24 @@ List<Chapter> parseJsonChapters(List<int> bytes) {
   }
 }
 
-/// [chapters] ordered by start, without a second chapter at the same start
-/// (the first one wins) and with at most [maxChapters].
-List<Chapter> normalizeChapters(List<Chapter> chapters) {
-  final sorted = [...chapters];
-  // List.sort is not stable: the original index breaks ties.
-  final index = {for (var i = 0; i < chapters.length; i++) chapters[i]: i};
-  sorted.sort((a, b) {
-    final byStart = a.start.compareTo(b.start);
-    return byStart != 0 ? byStart : (index[a] ?? 0).compareTo(index[b] ?? 0);
-  });
+/// [chapters] without a second chapter at the same start (the first one wins)
+/// and with at most [maxChapters]. Ordered by start, unless [byStart] is false:
+/// then the given order (an ordered ID3 `CTOC`) is kept.
+List<Chapter> normalizeChapters(List<Chapter> chapters, {bool byStart = true}) {
+  var sorted = chapters;
+  if (byStart) {
+    // List.sort is not stable: the original index breaks ties.
+    final indexed = [for (var i = 0; i < chapters.length; i++) (i, chapters[i])]
+      ..sort((a, b) {
+        final byTime = a.$2.start.compareTo(b.$2.start);
+        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+      });
+    sorted = [for (final (_, chapter) in indexed) chapter];
+  }
+  final starts = <Duration>{};
   final result = <Chapter>[];
   for (final chapter in sorted) {
-    if (result.isNotEmpty && result.last.start == chapter.start) continue;
+    if (!starts.add(chapter.start)) continue;
     result.add(chapter);
     if (result.length == maxChapters) break;
   }

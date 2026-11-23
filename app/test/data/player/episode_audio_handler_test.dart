@@ -330,6 +330,20 @@ void main() {
       });
     });
 
+    test(
+      'publishes newly learned duration for an unchanged media id',
+      () async {
+        await player.play(podcast, episodeWith());
+        await pumpEventQueue();
+        expect(handler.mediaItem.value!.duration, isNull);
+        player.emit(
+          player.state.copyWith(duration: const Duration(minutes: 9)),
+        );
+        await pumpEventQueue();
+        expect(handler.mediaItem.value!.duration, const Duration(minutes: 9));
+      },
+    );
+
     test('adopts a player that is already playing', () async {
       await player.play(podcast, episode);
       final late = EpisodeAudioHandler(player, flush: () async {});

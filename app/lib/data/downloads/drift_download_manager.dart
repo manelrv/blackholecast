@@ -155,8 +155,10 @@ class DriftDownloadManager implements DownloadManager {
     }
   }
 
-  /// Deletes what is in the companions directory and belongs to no downloaded
-  /// row (leftovers of removed downloads, unfinished writes, strangers).
+  /// Deletes the app-owned companion files (and unfinished temporary writes of
+  /// them, see [isCompanionFileName]) in the companions directory that no
+  /// downloaded row owns. Anything else in there (other names, folders,
+  /// links) is not ours and is never touched, and links are never followed.
   Future<void> _sweepCompanions() async {
     final directory = Directory('${await _dir()}/$companionDirectoryName');
     if (!await directory.exists()) return;
@@ -168,9 +170,11 @@ class DriftDownloadManager implements DownloadManager {
         keep.add(companionFileName(feed, row.guid, kind));
       }
     }
-    await for (final entity in directory.list()) {
+    await for (final entity in directory.list(followLinks: false)) {
+      // A link is a Link here (not a File), so it is skipped.
       if (entity is! File) continue;
-      if (!keep.contains(entity.uri.pathSegments.last)) {
+      final name = entity.uri.pathSegments.last;
+      if (isCompanionFileName(name) && !keep.contains(name)) {
         await _deleteFile(entity);
       }
     }

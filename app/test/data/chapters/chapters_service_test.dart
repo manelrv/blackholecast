@@ -454,6 +454,67 @@ void main() {
     });
   });
 
+  test('downloaded JSON supersedes a cached streaming ID3 fallback', () async {
+    final episode = _episode(chapters: _json);
+    var jsonUp = false;
+    final audio = _id3Tag();
+    final server = _Server((request) {
+      if (request.url == _json) {
+        return jsonUp
+            ? _Server.reply(200, utf8.encode(_jsonBody))
+            : _Server.reply(503, []);
+      }
+      return _Server.reply(
+        206,
+        audio,
+        headers: {'content-range': 'bytes 0-${audio.length - 1}/1000'},
+      );
+    });
+    final service = build(server);
+    expect((await service.load(_feed, episode)).first.title, 'ID3 one');
+    downloads.seed(downloaded(episode.guid));
+    jsonUp = true;
+    await service.saveForDownload(_feed, episode);
+    expect(
+      await downloads.readCompanion(
+        _feed,
+        episode.guid,
+        CompanionKind.chapters,
+      ),
+      isNotNull,
+    );
+    jsonUp = false;
+    final before = server.requests.length;
+    expect((await service.load(_feed, episode)).first.title, 'Intro');
+    expect(server.requests, hasLength(before));
+  });
+
+  test('a companion saved by someone else beats a cached fallback', () async {
+    final episode = _episode(chapters: _json);
+    final audio = _id3Tag();
+    final server = _Server(
+      (request) => request.url == _json
+          ? _Server.reply(503, [])
+          : _Server.reply(
+              206,
+              audio,
+              headers: {'content-range': 'bytes 0-${audio.length - 1}/1000'},
+            ),
+    );
+    final service = build(server);
+    expect((await service.load(_feed, episode)).first.title, 'ID3 one');
+    downloads.seed(downloaded(episode.guid));
+    await downloads.saveCompanion(
+      _feed,
+      episode.guid,
+      CompanionKind.chapters,
+      utf8.encode(_jsonBody),
+    );
+    final before = server.requests.length;
+    expect((await service.load(_feed, episode)).first.title, 'Intro');
+    expect(server.requests, hasLength(before));
+  });
+
   group('cache', () {
     test('chapters are kept in memory for the next load', () async {
       final server = _Server.standard();

@@ -29,7 +29,10 @@ import 'json_chapters_parser.dart';
 ///
 /// A source that fails or has no chapters passes to the next; nothing here
 /// throws. Chapters found are kept in memory for the most recent episodes;
-/// "none" is not remembered, so a later load tries again.
+/// "none" is not remembered, so a later load tries again. What came from the
+/// audio (source 3) is only a fallback: a saved companion file always beats
+/// it, so it is looked for before a cached fallback is returned, and saving a
+/// companion drops the cache entry.
 class ChaptersService implements EpisodeChapters {
   ChaptersService({
     required this._http,
@@ -53,7 +56,7 @@ class ChaptersService implements EpisodeChapters {
   final int _cacheSize;
 
   /// Insertion order is recency order (oldest first).
-  final _cache = <String, List<Chapter>>{};
+  final _cache = <String, _Cached>{};
   final _loading = <String, Future<List<Chapter>>>{};
 
   static String _key(Uri feedUrl, String guid) =>
@@ -63,19 +66,19 @@ class ChaptersService implements EpisodeChapters {
   Future<List<Chapter>> load(Uri feedUrl, Episode episode) {
     final key = _key(feedUrl, episode.guid);
     final cached = _cache.remove(key);
-    if (cached != null) {
+    if (cached != null && !cached.fallback) {
       _cache[key] = cached;
-      return Future.value(cached);
+      return Future.value(cached.chapters);
     }
-    return _loading[key] ??= _find(feedUrl, episode)
-        .then((chapters) {
-          if (chapters.isNotEmpty) {
-            _cache[key] = chapters;
+    return _loading[key] ??= _lookup(feedUrl, episode, cached)
+        .then((found) {
+          if (found.chapters.isNotEmpty) {
+            _cache[key] = found;
             while (_cache.length > _cacheSize) {
               _cache.remove(_cache.keys.first);
             }
           }
-          return chapters;
+          return found.chapters;
         })
         .whenComplete(() {
           // A block: returning the removed future would make it wait on itself.
@@ -96,28 +99,47 @@ class ChaptersService implements EpisodeChapters {
       if (saved != null && parseJsonChapters(saved).isNotEmpty) return;
       final bytes = await _fetchJson(feedUrl, ref.url);
       if (bytes == null || parseJsonChapters(bytes).isEmpty) return;
-      await _store.saveCompanion(
+      final done = await _store.saveCompanion(
         feedUrl,
         episode.guid,
         CompanionKind.chapters,
         bytes,
       );
+      // What is cached may be an ID3 fallback: the saved file wins now.
+      if (done) _cache.remove(_key(feedUrl, episode.guid));
     } catch (_) {
       // Optional: the chapters just are not available offline.
     }
   }
 
-  Future<List<Chapter>> _find(Uri feedUrl, Episode episode) async {
+  /// The chapters saved with the download of [episode]; empty when none.
+  Future<List<Chapter>> _saved(Uri feedUrl, String guid) async {
+    final saved = await _store.readCompanion(
+      feedUrl,
+      guid,
+      CompanionKind.chapters,
+    );
+    return saved == null ? const [] : parseJsonChapters(saved);
+  }
+
+  /// Like [_find], for a load that has an earlier fallback ([cached]): the
+  /// saved file is looked for first and, when there is none, the fallback
+  /// stands (no network).
+  Future<_Cached> _lookup(Uri feedUrl, Episode episode, _Cached? cached) async {
+    if (cached == null) return _find(feedUrl, episode);
     try {
-      final saved = await _store.readCompanion(
-        feedUrl,
-        episode.guid,
-        CompanionKind.chapters,
-      );
-      if (saved != null) {
-        final chapters = parseJsonChapters(saved);
-        if (chapters.isNotEmpty) return chapters;
-      }
+      final saved = await _saved(feedUrl, episode.guid);
+      if (saved.isNotEmpty) return _Cached(saved, fallback: false);
+    } catch (_) {
+      // Keep the fallback.
+    }
+    return cached;
+  }
+
+  Future<_Cached> _find(Uri feedUrl, Episode episode) async {
+    try {
+      final saved = await _saved(feedUrl, episode.guid);
+      if (saved.isNotEmpty) return _Cached(saved, fallback: false);
       final ref = episode.chapters;
       if (ref != null) {
         final bytes = await _fetchJson(feedUrl, ref.url);
@@ -132,12 +154,12 @@ class ChaptersService implements EpisodeChapters {
             CompanionKind.chapters,
             bytes!,
           );
-          return chapters;
+          return _Cached(chapters, fallback: false);
         }
       }
-      return await _fromAudio(feedUrl, episode);
+      return _Cached(await _fromAudio(feedUrl, episode), fallback: true);
     } catch (_) {
-      return const [];
+      return _Cached(const [], fallback: true);
     }
   }
 
@@ -218,4 +240,13 @@ class ChaptersService implements EpisodeChapters {
     // parseId3Chapters gives nothing when the tag does not fit.
     return parseId3Chapters(response.bytes);
   }
+}
+
+/// Chapters in the memory cache; [fallback] ones came from the audio's ID3 tag
+/// and give way to a saved companion file.
+class _Cached {
+  const _Cached(this.chapters, {required this.fallback});
+
+  final List<Chapter> chapters;
+  final bool fallback;
 }

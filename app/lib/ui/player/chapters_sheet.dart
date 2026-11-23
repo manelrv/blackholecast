@@ -34,7 +34,7 @@ class ChaptersSheet extends ConsumerWidget {
     final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
     final player = ref.read(episodePlayerProvider);
     final chapters = state.chapters;
-    final current = chapterIndexAt(chapters, state.position);
+    final current = state.chapterIndex;
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

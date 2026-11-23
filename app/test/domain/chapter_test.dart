@@ -18,9 +18,26 @@ void main() {
       expect(chapterAt(chapters, s(10000))?.title, 'Interview');
     });
 
-    test('tolerates a seek that lands a little before the start', () {
-      expect(chapterAt(chapters, s(59.7))?.title, 'News');
-      expect(chapterAt(chapters, s(59.4))?.title, 'Intro');
+    test('is exact: a position just before a start is the earlier chapter', () {
+      expect(chapterAt(chapters, s(59.7))?.title, 'Intro');
+    });
+
+    test('right after a seek to a start, landing a little early counts', () {
+      expect(chapterAt(chapters, s(59.7), seekedTo: s(60))?.title, 'News');
+      expect(chapterAt(chapters, s(59.4), seekedTo: s(60))?.title, 'Intro');
+      // The tolerance is for that seek only.
+      expect(chapterAt(chapters, s(59.7), seekedTo: s(10))?.title, 'Intro');
+      expect(chapterAt(chapters, s(59.7), seekedTo: s(300))?.title, 'Intro');
+    });
+
+    test('chapters in presentation order are found by time, not by index', () {
+      final shuffled = [chapters[2], chapters[0], chapters[1]];
+      expect(chapterAt(shuffled, s(100))?.title, 'News');
+      expect(chapterIndexAt(shuffled, s(100)), 2);
+      expect(previousChapterTarget(shuffled, s(100)), s(60));
+      expect(previousChapterTarget(shuffled, s(61)), s(0));
+      expect(nextChapterTarget(shuffled, s(100)), s(300));
+      expect(nextChapterTarget(shuffled, s(10)), s(60));
     });
 
     test('is null before the first chapter and without chapters', () {
@@ -59,7 +76,8 @@ void main() {
     test('is the start of the next chapter', () {
       expect(nextChapterTarget(chapters, s(10)), s(60));
       expect(nextChapterTarget(chapters, s(60)), s(300));
-      expect(nextChapterTarget(chapters, s(59.7)), s(300));
+      expect(nextChapterTarget(chapters, s(59.7)), s(60));
+      expect(nextChapterTarget(chapters, s(59.7), seekedTo: s(60)), s(300));
     });
 
     test('is null in the last chapter and without chapters', () {
@@ -71,6 +89,16 @@ void main() {
       final late = [Chapter(start: s(30), title: 'A')];
       expect(nextChapterTarget(late, s(10)), s(30));
     });
+  });
+
+  test('next does not skip an upcoming chapter 250 ms away', () {
+    const upcoming = [
+      Chapter(start: Duration.zero, title: 'A'),
+      Chapter(start: Duration(seconds: 10), title: 'B'),
+      Chapter(start: Duration(seconds: 20), title: 'C'),
+    ];
+    const position = Duration(milliseconds: 9750);
+    expect(nextChapterTarget(upcoming, position), const Duration(seconds: 10));
   });
 
   test('chapters with the same fields are equal', () {
