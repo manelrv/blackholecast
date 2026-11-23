@@ -14,13 +14,13 @@ import '../../domain/podcast_repository.dart'
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/mini_player.dart';
-import 'podcast_download_settings_screen.dart';
+import 'podcast_settings_screen.dart';
 import '../settings/settings_screen.dart';
 import '../widgets/feed_error_message.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
 
-enum _MenuAction { downloadSettings, unsubscribe }
+enum _MenuAction { settings, unsubscribe }
 
 enum _EpisodeAction { playNext, addLast, deleteDownload }
 
@@ -99,11 +99,10 @@ class PodcastScreen extends ConsumerWidget {
             onSelected: (action) async {
               final navigator = Navigator.of(context);
               switch (action) {
-                case _MenuAction.downloadSettings:
+                case _MenuAction.settings:
                   await navigator.push(
                     MaterialPageRoute<void>(
-                      builder: (_) =>
-                          PodcastDownloadSettingsScreen(podcast: podcast),
+                      builder: (_) => PodcastSettingsScreen(podcast: podcast),
                     ),
                   );
                 case _MenuAction.unsubscribe:
@@ -115,8 +114,8 @@ class PodcastScreen extends ConsumerWidget {
             },
             itemBuilder: (_) => [
               PopupMenuItem(
-                value: _MenuAction.downloadSettings,
-                child: Text(l10n.podcastMenuDownloadSettings),
+                value: _MenuAction.settings,
+                child: Text(l10n.podcastMenuSettings),
               ),
               PopupMenuItem(
                 value: _MenuAction.unsubscribe,

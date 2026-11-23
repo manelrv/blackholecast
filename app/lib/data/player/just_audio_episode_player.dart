@@ -7,6 +7,7 @@ import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
+import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import 'playback_mapping.dart';
 
@@ -17,9 +18,20 @@ import 'playback_mapping.dart';
 ///
 /// With [localFiles], a downloaded episode plays from its local file (offline
 /// works); when the file is gone, or cannot be opened, it streams as usual.
+///
+/// With [podcastSettings] (S10), the loaded podcast's own settings apply:
+/// its speed wins over the global one (now and whenever either changes), an
+/// episode that starts from zero seeks past the intro, and reaching the last
+/// outro seconds reports the episode completed, as a natural end does (the
+/// progress tracker, the queue, the sleep timer and delete-after-listening
+/// all follow that state).
 class JustAudioEpisodePlayer implements EpisodePlayer {
-  JustAudioEpisodePlayer({AudioPlayer? audio, this._states, this._localFiles})
-    : _audio = audio ?? AudioPlayer() {
+  JustAudioEpisodePlayer({
+    AudioPlayer? audio,
+    this._states,
+    this._localFiles,
+    this._podcastSettings,
+  }) : _audio = audio ?? AudioPlayer() {
     _subs = [
       _audio.playerStateStream.listen(
         (s) => _audioUpdate(
@@ -35,14 +47,15 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         (p) => _audioUpdate((state) => state.copyWith(position: p)),
         onError: _fail,
       ),
-      _audio.durationStream.listen(
-        (d) => _audioUpdate(
+      _audio.durationStream.listen((d) {
+        // Only the audio's own duration confirms the length of this source.
+        if (_sourceLoading) _confirm(d);
+        _audioUpdate(
           (state) => state.copyWith(
             duration: resolveDuration(state.episode?.duration, d),
           ),
-        ),
-        onError: _fail,
-      ),
+        );
+      }, onError: _fail),
       _audio.playbackEventStream.listen((_) {}, onError: _audioFail),
       // just_audio reports playback failures as data events here.
       _audio.errorStream.listen(_audioFail, onError: _audioFail),
@@ -52,6 +65,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   final AudioPlayer _audio;
   final EpisodeStateRepository? _states;
   final LocalEpisodeFiles? _localFiles;
+  final PodcastPlaybackSettingsRepository? _podcastSettings;
   late final List<StreamSubscription<Object?>> _subs;
   final _changes = StreamController<PlaybackState>.broadcast();
   PlaybackState _state = PlaybackState.idle;
@@ -61,8 +75,31 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// play, until a different one replaces it or the player is disposed.
   (Uri, String)? _pinned;
 
-  /// Speed of the loaded episode and of every later one.
-  var _speed = defaultSpeed;
+  /// The global speed: used by every episode whose podcast has none of its own.
+  var _globalSpeed = defaultSpeed;
+
+  /// The speed the audio player last acknowledged.
+  var _appliedSpeed = defaultSpeed;
+
+  /// Keeps the platform's speed writes one at a time, in order.
+  Future<void> _speedWrites = Future.value();
+
+  /// The duration of the current source as the audio reported it (or the
+  /// load returned); null while unknown or for a live stream. The feed's
+  /// duration is only a stand-in for display and never decides an outro.
+  Duration? _confirmedDuration;
+
+  /// The settings of the loaded episode's podcast; the defaults before they
+  /// are read and when nothing is stored.
+  var _podcast = const PodcastPlaybackSettings();
+  StreamSubscription<PodcastPlaybackSettings>? _podcastSub;
+  Completer<PodcastPlaybackSettings>? _podcastFirst;
+
+  /// The completion latch of a synthetic end: the outro of the loaded episode
+  /// was reached, so the episode counts as completed until another load. A
+  /// load never starts audio once the episode is completed, by this latch or
+  /// by the audio's own end.
+  var _outroReached = false;
 
   /// Identifies the latest [play] call; older loads are ignored.
   var _generation = 0;
@@ -92,7 +129,59 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// [_update] for events of the audio player: only once this episode's own
   /// source is loading.
   void _audioUpdate(PlaybackState Function(PlaybackState) change) {
-    if (_sourceLoading) _update(change);
+    if (!_sourceLoading) return;
+    _update((state) {
+      final next = change(state);
+      // Once the outro was reached the episode stays completed, whatever the
+      // audio reports while it stops.
+      return _outroReached
+          ? next.copyWith(completed: true, playing: false)
+          : next;
+    });
+    _checkOutro();
+  }
+
+  /// The point from which the loaded episode counts as finished, or null when
+  /// the outro does not apply: the podcast has none, the duration is unknown,
+  /// or it leaves no listenable content between the intro and the outro
+  /// (the duration must exceed intro + outro).
+  Duration? get _outroPoint {
+    final outro = _podcast.skipOutro;
+    final duration = _confirmedDuration;
+    if (outro <= Duration.zero ||
+        duration == null ||
+        duration <= _podcast.skipIntro + outro) {
+      return null;
+    }
+    return duration - outro;
+  }
+
+  void _confirm(Duration? duration) {
+    if (duration != null && duration > Duration.zero) {
+      _confirmedDuration = duration;
+    }
+  }
+
+  /// Reports the episode completed when playback is inside the outro (see
+  /// [_outroPoint]). Audio stops, like at the end.
+  ///
+  /// [position] and [ignoreLoading] let a load that has just settled check
+  /// where it is about to start, before the audio reports anything.
+  void _checkOutro({Duration? position, bool ignoreLoading = false}) {
+    final s = _state;
+    final point = _outroPoint;
+    if (_outroReached ||
+        point == null ||
+        s.episode == null ||
+        s.completed ||
+        (s.loading && !ignoreLoading) ||
+        s.error != null ||
+        (position ?? s.position) < point) {
+      return;
+    }
+    _outroReached = true;
+    _set(s.copyWith(completed: true, playing: false));
+    unawaited(_audio.pause().catchError((Object _) {}));
   }
 
   void _audioFail(Object error, [StackTrace? stack]) {
@@ -108,18 +197,32 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   @override
-  Future<void> play(Podcast podcast, Episode episode) async {
+  Future<void> play(Podcast podcast, Episode episode) =>
+      _load(podcast, episode);
+
+  /// Loads and starts [episode]. With [resumeAt] it starts there instead of
+  /// at the saved position, and never skips the intro (a normal load that
+  /// continues where the user is).
+  Future<void> _load(
+    Podcast podcast,
+    Episode episode, {
+    Duration? resumeAt,
+  }) async {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
     final generation = ++_generation;
     _pin(podcast, episode);
     _sourceLoading = false;
+    _outroReached = false;
+    _confirmedDuration = null;
+    _dropPodcastWatch();
+    _podcast = const PodcastPlaybackSettings();
     // The previous episode must not keep playing while the new one is read.
     unawaited(_audio.pause().catchError((Object _) {}));
     _set(
       PlaybackState(
         loadId: generation,
-        speed: _speed,
+        speed: _appliedSpeed,
         podcast: podcast,
         episode: episode,
         playing: true,
@@ -128,7 +231,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       ),
     );
     try {
-      final start = await _startPosition(podcast, episode);
+      final start = resumeAt ?? await _startPosition(podcast, episode);
+      if (generation != _generation) return;
+      final own = await _watchPodcast(podcast, generation);
+      if (generation != _generation) return;
+      _podcast = own;
+      await _reconcileSpeed();
       if (generation != _generation) return;
       if (start > Duration.zero) _update((s) => s.copyWith(position: start));
       final initial = start > Duration.zero ? start : null;
@@ -136,9 +244,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       if (generation != _generation) return;
       _sourceLoading = true;
       var loaded = false;
+      Duration? loadedDuration;
       if (local != null) {
         try {
-          await _audio.setFilePath(local, initialPosition: initial);
+          loadedDuration = await _audio.setFilePath(
+            local,
+            initialPosition: initial,
+          );
           loaded = true;
         } catch (_) {
           // The file cannot be opened: stream the episode instead.
@@ -148,17 +260,100 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         if (generation != _generation) return;
       }
       if (!loaded) {
-        await _audio.setUrl(
+        loadedDuration = await _audio.setUrl(
           episode.enclosure.url.toString(),
           initialPosition: initial,
         );
         if (generation != _generation) return;
       }
+      // Settle where the load is about to start: the source's own duration,
+      // then the outro, before any audio starts. An episode that is already
+      // completed (the outro, or the audio's own end) is never started.
+      _confirm(loadedDuration);
+      _checkOutro(position: start, ignoreLoading: true);
+      if (_outroReached || _state.completed) return;
+      // Only an episode that starts from zero skips its intro: resuming a
+      // saved position never does.
+      if (start == Duration.zero && resumeAt == null) {
+        await _skipIntro(generation, loadedDuration);
+        if (generation != _generation) return;
+      }
+      if (_outroReached || _state.completed) return;
       _startPlayback();
     } catch (e, st) {
       if (generation != _generation) return;
       _fail(e, st);
     }
+  }
+
+  double get _effectiveSpeed => _podcast.speed ?? _globalSpeed;
+
+  /// Reads the settings of [podcast] once and then keeps applying their
+  /// changes while this load is the current one. The defaults when they
+  /// cannot be read.
+  Future<PodcastPlaybackSettings> _watchPodcast(
+    Podcast podcast,
+    int generation,
+  ) {
+    final repository = _podcastSettings;
+    if (repository == null) {
+      return Future.value(const PodcastPlaybackSettings());
+    }
+    final first = Completer<PodcastPlaybackSettings>();
+    _podcastFirst = first;
+    void firstValue(PodcastPlaybackSettings settings) {
+      if (!first.isCompleted) first.complete(settings);
+    }
+
+    try {
+      _podcastSub = repository.watch(podcast.feedUrl).listen((settings) {
+        if (generation != _generation) return;
+        if (!first.isCompleted) {
+          first.complete(settings);
+        } else {
+          _onPodcastSettings(settings);
+        }
+      }, onError: (Object _) => firstValue(const PodcastPlaybackSettings()));
+    } catch (_) {
+      firstValue(const PodcastPlaybackSettings());
+    }
+    return first.future;
+  }
+
+  void _dropPodcastWatch() {
+    final sub = _podcastSub;
+    _podcastSub = null;
+    if (sub != null) unawaited(sub.cancel());
+    final first = _podcastFirst;
+    _podcastFirst = null;
+    if (first != null && !first.isCompleted) {
+      first.complete(const PodcastPlaybackSettings());
+    }
+  }
+
+  /// The loaded podcast's settings changed: apply the speed now, and check
+  /// the outro (a longer one may already cover the position).
+  void _onPodcastSettings(PodcastPlaybackSettings settings) {
+    _podcast = settings;
+    unawaited(_reconcileSpeed());
+    _checkOutro();
+  }
+
+  /// Seeks past the intro of the loaded podcast, when there is one and it
+  /// ends before the outro starts (or the duration is not known). A failing
+  /// seek only means the episode starts from the beginning.
+  Future<void> _skipIntro(int generation, Duration? loadedDuration) async {
+    final intro = _podcast.skipIntro;
+    if (intro <= Duration.zero) return;
+    final duration = loadedDuration ?? _confirmedDuration;
+    if (duration != null && intro >= duration - _podcast.skipOutro) return;
+    try {
+      await _audio.seek(intro);
+    } catch (_) {
+      return;
+    }
+    if (generation != _generation) return;
+    _update((s) => s.copyWith(position: intro));
   }
 
   /// Where to start: the saved position, zero for a played episode or when
@@ -220,8 +415,25 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   Future<void> resume() {
     final podcast = _state.podcast;
     final episode = _state.episode;
-    if (_state.error != null && podcast != null && episode != null) {
-      return play(podcast, episode);
+    if (podcast != null && episode != null) {
+      if (_outroReached) {
+        // The outro counted the episode as finished. Still inside it: play
+        // it again from the start (it counts as played). The user sought
+        // back (or the outro changed): a normal load from where they are,
+        // without the intro.
+        // Either way the restart position is explicit (the saved state may
+        // not have caught up with the completion) and the intro is bypassed.
+        final point = _outroPoint;
+        final position = _state.position;
+        return _load(
+          podcast,
+          episode,
+          resumeAt: point == null || position < point
+              ? position
+              : Duration.zero,
+        );
+      }
+      if (_state.error != null) return play(podcast, episode);
     }
     _startPlayback();
     return Future.value();
@@ -231,22 +443,50 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   Future<void> seek(Duration position) => _guard(() async {
     await _audio.seek(position);
     _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
+    _checkOutro();
   });
 
   @override
   Future<void> setSpeed(double speed) {
-    _speed = normalizeSpeed(speed);
-    final applied = _speed;
-    return _guard(() async {
-      await _audio.setSpeed(applied);
-      _update((s) => s.copyWith(speed: applied));
+    _globalSpeed = normalizeSpeed(speed);
+    // The loaded podcast's own speed wins (the effective speed is what is
+    // reconciled); the global one waits for the next episode of a podcast
+    // without one.
+    return _reconcileSpeed();
+  }
+
+  /// Brings the audio player to the latest requested speed
+  /// ([_effectiveSpeed]), with the platform writes one at a time. An
+  /// acknowledgement that no longer matches the request (the setting changed
+  /// while it was in flight, or another episode loaded) never reaches the
+  /// state: the loop writes the newest request instead. A failing write sets
+  /// the error and stops.
+  Future<void> _reconcileSpeed() {
+    final run = _speedWrites.then((_) async {
+      while (!_disposed) {
+        final wanted = _effectiveSpeed;
+        if (wanted == _appliedSpeed) {
+          _update((s) => s.speed == wanted ? s : s.copyWith(speed: wanted));
+          return;
+        }
+        try {
+          await _audio.setSpeed(wanted);
+        } catch (e, st) {
+          _fail(e, st);
+          return;
+        }
+        _appliedSpeed = wanted;
+      }
     });
+    _speedWrites = run;
+    return run;
   }
 
   @override
   Future<void> dispose() async {
     _disposed = true;
     _generation++; // loads in flight give up
+    _dropPodcastWatch();
     final held = _pinned;
     _pinned = null;
     if (held != null) _localFiles?.unpin(held.$1, held.$2);

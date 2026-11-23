@@ -8,6 +8,7 @@ import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_download_settings.dart';
+import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,7 @@ import 'fake_playback_settings_repository.dart';
 import 'fake_network_status.dart';
 import 'fake_new_episode_notifier.dart';
 import 'fake_podcast_download_settings_repository.dart';
+import 'fake_podcast_playback_settings_repository.dart';
 import 'fake_podcast_repository.dart';
 import 'fake_queue_repository.dart';
 import 'fake_sync_controller.dart';
@@ -41,6 +43,7 @@ Future<void> pumpApp(
   NewEpisodeNotifier? notifier,
   AutoDownloader? autoDownloader,
   PodcastDownloadSettingsRepository? downloadSettings,
+  PodcastPlaybackSettingsRepository? podcastPlayback,
   FakeSyncController? sync,
   List<Override> overrides = const [],
 }) async {
@@ -70,6 +73,9 @@ Future<void> pumpApp(
         ),
         podcastDownloadSettingsRepositoryProvider.overrideWithValue(
           downloadSettings ?? FakePodcastDownloadSettingsRepository(),
+        ),
+        podcastPlaybackSettingsRepositoryProvider.overrideWithValue(
+          podcastPlayback ?? FakePodcastPlaybackSettingsRepository(),
         ),
         syncControllerProvider.overrideWithValue(sync ?? FakeSyncController()),
         ...overrides,
