@@ -9,6 +9,10 @@ class FakeAccountTokenStore implements AccountTokenStore {
   bool failClears = false;
   bool failWrites = false;
   int writes = 0;
+
+  /// Runs at the start of every [write], before anything is stored (e.g. to
+  /// cancel a sign-in while the keychain is busy).
+  Future<void> Function()? onWrite;
   int clears = 0;
 
   @override
@@ -19,6 +23,7 @@ class FakeAccountTokenStore implements AccountTokenStore {
 
   @override
   Future<void> write(StoredSession value) async {
+    await onWrite?.call();
     if (failWrites) throw StateError('keychain locked');
     writes++;
     session = value;

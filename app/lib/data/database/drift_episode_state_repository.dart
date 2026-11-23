@@ -5,9 +5,12 @@ import 'package:drift/drift.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
+import 'sync_keys.dart';
 
 /// [EpisodeStateRepository] on the device database. Every write stamps
-/// `updated_at` (UTC, from [clock]) and the installation's `device_id`.
+/// `updated_at` (UTC, from [clock] plus the learned server clock offset) and
+/// the installation's `device_id`, and records the episode in the sync outbox
+/// in the same transaction.
 class DriftEpisodeStateRepository implements EpisodeStateRepository {
   DriftEpisodeStateRepository(this._db, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
@@ -57,34 +60,38 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
   @override
   Future<void> savePosition(Uri feedUrl, String guid, Duration position) async {
     final ms = position.isNegative ? 0 : position.inMilliseconds;
-    final now = _clock().toUtc();
     final deviceId = await _db.deviceId();
-    await _db
-        .into(_db.episodeStates)
-        .insert(
-          EpisodeStatesCompanion.insert(
-            feedUrl: _key(feedUrl),
-            guid: guid,
-            positionMs: Value(ms),
-            updatedAt: now,
-            deviceId: deviceId,
-          ),
-          onConflict: DoUpdate(
-            (old) => EpisodeStatesCompanion(
+    final key = _key(feedUrl);
+    await _db.transaction(() async {
+      final now = await _db.allocateStamp(_clock());
+      await _db
+          .into(_db.episodeStates)
+          .insert(
+            EpisodeStatesCompanion.insert(
+              feedUrl: key,
+              guid: guid,
               positionMs: Value(ms),
-              updatedAt: Value(now),
-              deviceId: Value(deviceId),
+              updatedAt: now,
+              deviceId: deviceId,
             ),
-          ),
-        );
+            onConflict: DoUpdate(
+              (old) => EpisodeStatesCompanion(
+                positionMs: Value(ms),
+                updatedAt: Value(now),
+                deviceId: Value(deviceId),
+              ),
+            ),
+          );
+      await _db.enqueueSync(SyncKind.episodeState, episodeStateKey(key, guid));
+    });
   }
 
   @override
   Future<void> markPlayed(Uri feedUrl, String guid) async {
-    final now = _clock().toUtc();
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     final transition = await _db.transaction(() async {
+      final now = await _db.allocateStamp(_clock());
       final before =
           await (_db.select(_db.episodeStates)
                 ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
@@ -102,6 +109,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
               deviceId: deviceId,
             ),
           );
+      await _db.enqueueSync(SyncKind.episodeState, episodeStateKey(key, guid));
       return before?.played != true;
     });
     // After the commit, and only for a real change to played.

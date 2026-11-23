@@ -890,7 +890,7 @@
   "@settingsAccount": {
     "description": "Title of the Account section at the top of Settings."
   },
-  "accountSignInPrompt": "Sign in to sync between devices",
+  "accountSignInPrompt": "Sign in to sync your library between devices",
   "@accountSignInPrompt": {
     "description": "Shown in Settings while signed out, above the Sign in button."
   },
@@ -1064,5 +1064,80 @@
   "accountDeleteConfirm": "Delete account",
   "@accountDeleteConfirm": {
     "description": "Destructive button of the delete-account confirmation."
+  },
+  "accountSyncing": "Syncing…",
+  "@accountSyncing": {
+    "description": "Account section while a sync runs."
+  },
+  "accountSyncedJustNow": "Synced just now",
+  "@accountSyncedJustNow": {
+    "description": "Account section: the last sync finished less than a minute ago."
+  },
+  "accountSyncedMinutesAgo": "{minutes, plural, =1{Synced 1 minute ago} other{Synced {minutes} minutes ago}}",
+  "@accountSyncedMinutesAgo": {
+    "description": "Account section: the last sync finished this many minutes ago (1 to 59).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "accountSyncedHoursAgo": "{hours, plural, =1{Synced 1 hour ago} other{Synced {hours} hours ago}}",
+  "@accountSyncedHoursAgo": {
+    "description": "Account section: the last sync finished this many hours ago (1 to 23).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "accountSyncedDaysAgo": "{days, plural, =1{Synced 1 day ago} other{Synced {days} days ago}}",
+  "@accountSyncedDaysAgo": {
+    "description": "Account section: the last sync finished this many days ago.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "accountSyncNever": "Not synced yet",
+  "@accountSyncNever": {
+    "description": "Account section: signed in, no sync has finished yet."
+  },
+  "accountSyncFailed": "Couldn't sync, will retry",
+  "@accountSyncFailed": {
+    "description": "Account section: the last sync failed; the app retries by itself."
+  },
+  "accountSyncNow": "Sync now",
+  "@accountSyncNow": {
+    "description": "Account section action that starts a sync now."
+  },
+  "accountUnreadable": "Couldn't read your account on this device.",
+  "@accountUnreadable": {
+    "description": "Account section when the keychain could not be read."
+  },
+  "accountUnreadableRetry": "Try again",
+  "@accountUnreadableRetry": {
+    "description": "Button that reads the account from the keychain again."
+  },
+  "accountSyncFailedNoRetry": "Couldn't sync",
+  "@accountSyncFailedNoRetry": {
+    "description": "Account section: the last sync failed and the app will not retry by itself (for example the session was refused)."
+  },
+  "accountSyncPartial": "Part of your queue can't be synced and stays on this phone.",
+  "@accountSyncPartial": {
+    "description": "Account section: some queue entries cannot sync (too long, too many) and stay on this device."
+  },
+  "accountDeleted": "Account deleted",
+  "@accountDeleted": {
+    "description": "Shown after the account was deleted (the server confirmed)."
+  },
+  "accountDeleteUnconfirmed": "Couldn't confirm the deletion. Try again.",
+  "@accountDeleteUnconfirmed": {
+    "description": "Shown when deleting the account failed in a way that leaves it unknown whether it was deleted (no connection, a server error); the user can try again."
+  },
+  "accountSessionEnded": "You're signed out. If the deletion went through, your account no longer exists.",
+  "@accountSessionEnded": {
+    "description": "Shown when deleting the account found the session dead: the device is signed out, and the deletion may or may not have gone through."
   }
 }

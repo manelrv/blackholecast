@@ -2,12 +2,15 @@ import 'package:drift/drift.dart';
 
 import '../../domain/playback_settings.dart';
 import 'app_database.dart';
+import 'sync_keys.dart';
 
 /// [PlaybackSettingsRepository] over the `settings` key/value table.
 class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
-  DriftPlaybackSettingsRepository(this._db);
+  DriftPlaybackSettingsRepository(this._db, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
+  final DateTime Function() _clock;
 
   static const speedKey = 'playback_speed';
   static const skipBackKey = 'skip_back_seconds';
@@ -83,11 +86,38 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     return value != null && options.contains(value) ? value : fallback;
   }
 
-  Future<void> _put(String key, String value) => _db
-      .into(_db.settings)
-      .insertOnConflictUpdate(
-        SettingsCompanion(key: Value(key), value: Value(value)),
-      );
+  /// Writes [value]. A synced setting (D14) is also stamped (corrected clock,
+  /// this installation) and recorded in the sync outbox, in the same
+  /// transaction; the device-local ones are only stored.
+  Future<void> _put(String key, String value) async {
+    if (!SyncedSettings.keys.contains(key)) {
+      await _db
+          .into(_db.settings)
+          .insertOnConflictUpdate(
+            SettingsCompanion(key: Value(key), value: Value(value)),
+          );
+      return;
+    }
+    final deviceId = await _db.deviceId();
+    await _db.transaction(() async {
+      final now = await _db.allocateStamp(_clock());
+      await _db
+          .into(_db.settings)
+          .insertOnConflictUpdate(
+            SettingsCompanion(key: Value(key), value: Value(value)),
+          );
+      await _db
+          .into(_db.settingStamps)
+          .insertOnConflictUpdate(
+            SettingStampsCompanion.insert(
+              key: key,
+              updatedAt: now,
+              deviceId: deviceId,
+            ),
+          );
+      await _db.enqueueSync(SyncKind.setting, key);
+    });
+  }
 
   @override
   Future<void> setSpeed(double speed) =>

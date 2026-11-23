@@ -10,12 +10,17 @@ class ServerAccountRepository implements AccountRepository {
     required this._api,
     required this._session,
     required String deviceName,
+    this.logoutTimeout = const Duration(seconds: 3),
   }) : _deviceName = deviceName.length > _maxDeviceName
            ? deviceName.substring(0, _maxDeviceName)
            : deviceName;
 
   /// The server accepts at most 64 characters.
   static const _maxDeviceName = 64;
+
+  /// How long sign-out waits for the server's logout, after the local
+  /// tokens are already gone.
+  final Duration logoutTimeout;
 
   final AccountApi _api;
   final AuthSession _session;
@@ -44,7 +49,11 @@ class ServerAccountRepository implements AccountRepository {
       _api.requestCode(CodeRequest(email: _validEmail(email), locale: locale));
 
   @override
-  Future<void> signIn(String email, String code) async {
+  Future<void> signIn(
+    String email,
+    String code, {
+    SignInCancellation? cancellation,
+  }) async {
     final trimmed = code.trim();
     if (!RegExp(r'^[0-9]{6}$').hasMatch(trimmed)) {
       throw const AccountException(AccountFailureKind.invalidCode);
@@ -56,29 +65,96 @@ class ServerAccountRepository implements AccountRepository {
         deviceName: _deviceName,
       ),
     );
-    await _session.signedIn(response);
+    final stored = await _session.signedIn(
+      response,
+      cancelled: () => cancellation?.isCancelled ?? false,
+    );
+    if (stored) return;
+    // The user left the screen: the server already issued a session, so it is
+    // revoked rather than left to expire (best effort).
+    await _api
+        .logout(response.accessToken, timeout: logoutTimeout)
+        .then((_) {}, onError: (Object _) {});
+    throw const AccountException(AccountFailureKind.cancelled);
   }
 
   @override
   Future<void> signOut() async {
-    // Best effort: the session is revoked on the server when this works, and
-    // simply expires there when it does not. The local tokens go either way,
-    // also when no token could be read (a locked keychain).
+    // Local first: the tokens are deleted and the state is SignedOut before
+    // any request, so a slow or dead server cannot hold the user signed in.
+    // Then the session is revoked on the server, best effort and with a short
+    // deadline (it simply expires there when this fails). Also when no token
+    // could be read (a locked keychain) the local tokens go.
     final token = await _session.currentAccessToken();
-    if (token != null) {
-      await _api.logout(token).then((_) {}, onError: (Object _) {});
-    }
     await _session.signOutLocally();
+    if (token != null) {
+      await _api
+          .logout(token, timeout: logoutTimeout)
+          .then((_) {}, onError: (Object _) {});
+    }
   }
 
   @override
-  Future<void> deleteAccount() async {
-    // A refused refresh token reports notSignedIn but keeps the tokens: they
-    // go only once the server confirmed the deletion.
-    final token = await _session.accessToken(signOutOnRefusal: false);
-    await _api.deleteAccount(token);
-    await _session.signOutLocally();
+  Future<DeleteAccountResult> deleteAccount() async {
+    if (await _session.currentAccessToken() == null) {
+      throw const AccountException(AccountFailureKind.notSignedIn);
+    }
+    // Everything below works for this session only: a session the user signs
+    // in with meanwhile is never used, refreshed or cleared.
+    final generation = _session.generation;
+    final String first;
+    try {
+      first = await _session.accessToken(
+        signOutOnRefusal: false,
+        expectedGeneration: generation,
+      );
+    } on AccountException catch (e) {
+      if (e.kind != AccountFailureKind.notSignedIn) rethrow;
+      // The refresh token is refused: the session is dead.
+      return _sessionDead(generation);
+    }
+    try {
+      await _api.deleteAccount(first);
+      return await _deleted(generation);
+    } on AccountException catch (e) {
+      if (e.kind != AccountFailureKind.notSignedIn) rethrow;
+    }
+    // The server refused the access token. Dead only if the refresh token is
+    // refused too; otherwise the same call once more with the new token.
+    final String second;
+    try {
+      second = await _session.accessToken(
+        signOutOnRefusal: false,
+        expectedGeneration: generation,
+        forceRefresh: true,
+      );
+    } on AccountException catch (e) {
+      if (e.kind != AccountFailureKind.notSignedIn) rethrow;
+      return _sessionDead(generation);
+    }
+    try {
+      await _api.deleteAccount(second);
+    } on AccountException catch (e) {
+      // A fresh token refused as well is not something to act on.
+      if (e.kind == AccountFailureKind.notSignedIn) {
+        throw const AccountException(AccountFailureKind.unknown);
+      }
+      rethrow;
+    }
+    return _deleted(generation);
   }
+
+  /// `204`: the account is gone. This session is signed out; if the user
+  /// signed in again meanwhile, that one stays.
+  Future<DeleteAccountResult> _deleted(int generation) async {
+    await _session.endSession(generation);
+    return DeleteAccountResult.deleted;
+  }
+
+  Future<DeleteAccountResult> _sessionDead(int generation) async =>
+      await _session.endSession(generation)
+      ? DeleteAccountResult.sessionEnded
+      : DeleteAccountResult.superseded;
 }
 
 /// The account of a build without a server (`BLACKHOLECAST_API_URL` empty):
@@ -98,11 +174,15 @@ class UnavailableAccountRepository implements AccountRepository {
       Future.error(_failure);
 
   @override
-  Future<void> signIn(String email, String code) => Future.error(_failure);
+  Future<void> signIn(
+    String email,
+    String code, {
+    SignInCancellation? cancellation,
+  }) => Future.error(_failure);
 
   @override
   Future<void> signOut() async {}
 
   @override
-  Future<void> deleteAccount() => Future.error(_failure);
+  Future<DeleteAccountResult> deleteAccount() => Future.error(_failure);
 }

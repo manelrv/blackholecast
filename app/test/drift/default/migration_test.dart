@@ -41,10 +41,10 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v5 schema', () async {
+  test('a fresh install creates exactly the v6 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 5);
+    await verifier.migrateAndValidate(db, 6);
   });
 
   test('a fresh install has an empty downloads table', () async {
@@ -963,9 +963,105 @@ void main() {
       expect(g2.auto, isTrue);
     });
 
-    test('migrates and validates against the exact v5 schema', () async {
+    test('migrates and validates against the exact v6 schema', () async {
       final (:db, before: _, columns: _) = await openV4();
-      await verifier.migrateAndValidate(db, 5);
+      await verifier.migrateAndValidate(db, 6);
+    });
+  });
+
+  group('v5 to v6 (sync)', () {
+    const feedA = 'https://a.example.com/feed';
+    const tables = [
+      'podcasts',
+      'episodes',
+      'episode_states',
+      'settings',
+      'queue_items',
+      'queue_meta',
+      'downloads',
+      'podcast_download_settings',
+      'auto_download_decisions',
+    ];
+
+    Future<
+      ({
+        AppDatabase db,
+        Map<String, List<Map<String, Object?>>> before,
+        Map<String, List<String>> columns,
+      })
+    >
+    openV5() async {
+      final schema = await verifier.schemaAt(5);
+      final raw = schema.rawDatabase;
+      raw.execute('''
+      INSERT INTO podcasts (feed_url, title, type, added_at, updated_at,
+        device_id, revision, uses_credentials)
+      VALUES ('$feedA','Alpha','episodic','2026-01-02T03:04:05.000Z',
+        '2026-02-03T04:05:06.000Z','dev-1',2,0);
+      INSERT INTO episodes (feed_url, guid, feed_index, title,
+        enclosure_url, type)
+      VALUES ('$feedA','g1',0,'One','https://cdn.example.com/1.mp3','full');
+      INSERT INTO episode_states VALUES
+        ('$feedA','g1',90000,0,NULL,'2026-02-03T04:05:06.000Z','dev-1');
+      INSERT INTO settings VALUES ('device_id','0123456789abcdef0123456789abcdef'),
+        ('playback_speed','1.5');
+      INSERT INTO queue_items VALUES ('$feedA','g1',0,'2026-02-05T00:00:00.000Z');
+      INSERT INTO queue_meta VALUES (1,'2026-02-06T00:00:00.000Z','dev-1');
+      INSERT INTO downloads (feed_url, guid, local_path, state, created_at)
+      VALUES ('$feedA','g1','abc.mp3','downloaded','2026-02-01T00:00:00.000Z');
+      INSERT INTO podcast_download_settings (feed_url, auto_download)
+      VALUES ('$feedA',1);
+      INSERT INTO auto_download_decisions VALUES ('$feedA','g1','2026-02-01T00:00:00.000Z');
+    ''');
+      List<Map<String, Object?>> rawRows(String table) => [
+        for (final r in raw.select('SELECT * FROM $table ORDER BY rowid'))
+          Map<String, Object?>.of(r),
+      ];
+      final columns = {
+        for (final t in tables)
+          t: [
+            for (final r in raw.select('PRAGMA table_info($t)'))
+              r['name']! as String,
+          ],
+      };
+      final before = {for (final t in tables) t: rawRows(t)};
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      return (db: db, before: before, columns: columns);
+    }
+
+    test('keeps every column of every row of every v5 table', () async {
+      final (:db, :before, :columns) = await openV5();
+      expect(await db.select(db.podcasts).get(), hasLength(1));
+      for (final t in tables) {
+        expect(before[t], isNotEmpty, reason: '$t has test data');
+        final after = [
+          for (final r
+              in await db
+                  .customSelect(
+                    'SELECT ${columns[t]!.join(', ')} FROM $t ORDER BY rowid',
+                  )
+                  .get())
+            Map<String, Object?>.of(r.data),
+        ];
+        expect(after, before[t], reason: 'every original column of $t');
+      }
+    });
+
+    test('the new tables start empty and work', () async {
+      final (:db, before: _, columns: _) = await openV5();
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+      expect(await db.select(db.settingStamps).get(), isEmpty);
+      expect(await db.select(db.syncQueueRetained).get(), isEmpty);
+      await db.enqueueSync('queue', '');
+      final row = await db.select(db.syncOutbox).getSingle();
+      expect((row.kind, row.itemKey), ('queue', ''));
+      expect(await db.clockOffsetMs(), 0);
+    });
+
+    test('migrates and validates against the exact v6 schema', () async {
+      final (:db, before: _, columns: _) = await openV5();
+      await verifier.migrateAndValidate(db, 6);
     });
   });
 
@@ -989,10 +1085,10 @@ void main() {
       return AppDatabase(schema.newConnection());
     }
 
-    test('opens as the exact v5 schema and keeps its rows', () async {
+    test('opens as the exact v6 schema and keeps its rows', () async {
       final db = await openPreRelease();
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 5);
+      await verifier.migrateAndValidate(db, 6);
       final row = (await db.select(db.podcasts).get()).single;
       expect(row.title, 'Private');
       expect(row.revision, 3);

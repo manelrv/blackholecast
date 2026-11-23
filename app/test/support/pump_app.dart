@@ -25,6 +25,7 @@ import 'fake_new_episode_notifier.dart';
 import 'fake_podcast_download_settings_repository.dart';
 import 'fake_podcast_repository.dart';
 import 'fake_queue_repository.dart';
+import 'fake_sync_controller.dart';
 
 Future<void> pumpApp(
   WidgetTester tester,
@@ -40,6 +41,7 @@ Future<void> pumpApp(
   NewEpisodeNotifier? notifier,
   AutoDownloader? autoDownloader,
   PodcastDownloadSettingsRepository? downloadSettings,
+  FakeSyncController? sync,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -69,6 +71,7 @@ Future<void> pumpApp(
         podcastDownloadSettingsRepositoryProvider.overrideWithValue(
           downloadSettings ?? FakePodcastDownloadSettingsRepository(),
         ),
+        syncControllerProvider.overrideWithValue(sync ?? FakeSyncController()),
         ...overrides,
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),

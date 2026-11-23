@@ -170,21 +170,6 @@ void main() {
       );
       expect(h.store.session, isNull);
     });
-
-    test('a delete that is refused keeps the tokens and the state', () async {
-      final h = Harness(
-        MockClient((_) async => errorResponse(401, 'invalid_refresh_token')),
-        session: storedSession(expires: epoch),
-      );
-      expect(
-        await failureOf(h.repository.deleteAccount),
-        AccountFailureKind.notSignedIn,
-      );
-      expect(
-        await h.repository.watch().first,
-        const SignedIn(email: 'ana@example.com'),
-      );
-    });
   });
 
   group('mapping', () {

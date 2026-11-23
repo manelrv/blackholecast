@@ -53,6 +53,9 @@ class FakeDownloadManager implements DownloadManager {
   /// Waited for by [enqueue] after recording the call.
   Future<void>? enqueueGate;
 
+  /// When set, [deletePodcast] waits for it before deleting.
+  Future<void>? deletePodcastGate;
+
   /// Decides whether [enqueue] fails: the error to throw, or null to succeed.
   Object? Function(Episode episode)? enqueueFailure;
   final cancelCalls = <(Uri, String)>[];
@@ -274,6 +277,7 @@ class FakeDownloadManager implements DownloadManager {
   @override
   Future<void> deletePodcast(Uri feedUrl) async {
     deletePodcastCalls.add(feedUrl);
+    await deletePodcastGate;
     final key = normalizeFeedUrl(feedUrl);
     _items.removeWhere((k, _) => k.$1 == key);
     _changes.add(null);

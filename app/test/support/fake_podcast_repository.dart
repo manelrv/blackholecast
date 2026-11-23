@@ -42,6 +42,9 @@ class FakePodcastRepository implements PodcastRepository {
   final refreshCalls = <RefreshCall>[];
   int refreshAllCalls = 0;
 
+  /// Thrown by [refreshAll] when set.
+  Object? refreshAllError;
+
   /// Waited for by [refresh] and [refreshAll] after recording the call.
   Future<void>? refreshGate;
 
@@ -139,10 +142,19 @@ class FakePodcastRepository implements PodcastRepository {
     ];
   }
 
+  /// `(feed, revision)` of every remote-unsubscribe cleanup asked for.
+  final remoteCleanups = <(Uri, int)>[];
+
+  @override
+  Future<void> cleanUpRemoteUnsubscribe(Uri feedUrl, int revision) async {
+    remoteCleanups.add((feedUrl, revision));
+  }
+
   @override
   Future<RefreshSummary> refreshAll() async {
     refreshAllCalls++;
     await refreshGate;
+    if (refreshAllError case final error?) throw error;
     return refreshAllResult;
   }
 

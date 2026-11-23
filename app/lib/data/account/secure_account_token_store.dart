@@ -8,7 +8,8 @@ import '../credentials/keychain_storage.dart';
 
 /// The account session in the platform keychain, under the key
 /// `account:session` (feed logins use `feed_credentials:`): one JSON value
-/// with both tokens, the access expiry and the user, so it is written and
+/// with both tokens, the access expiry, the user and the API origin they
+/// belong to, so it is written and
 /// deleted as a unit.
 class SecureAccountTokenStore implements AccountTokenStore {
   const SecureAccountTokenStore([this._storage = keychainStorage]);
@@ -33,6 +34,7 @@ class SecureAccountTokenStore implements AccountTokenStore {
       final refresh = json['r'];
       final userId = json['i'];
       final email = json['e'];
+      final origin = json['o'];
       if (access is! String ||
           expires is! int ||
           refresh is! String ||
@@ -49,6 +51,8 @@ class SecureAccountTokenStore implements AccountTokenStore {
         refreshToken: refresh,
         userId: userId,
         email: email,
+        // Absent in values written before the origin was recorded.
+        origin: origin is String ? origin : '',
       );
     } on FormatException {
       return null; // Not a session we wrote: treated as none.
@@ -64,6 +68,7 @@ class SecureAccountTokenStore implements AccountTokenStore {
       'r': session.refreshToken,
       'i': session.userId,
       'e': session.email,
+      'o': session.origin,
     }),
   );
 
