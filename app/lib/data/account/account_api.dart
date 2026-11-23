@@ -121,7 +121,7 @@ class AccountApi implements SyncTransport {
     if (response.statusCode == 200) {
       try {
         final json = jsonDecode(utf8.decode(response.bodyBytes));
-        return SyncResponse.fromJson(json as Map<String, Object?>);
+        return decodeSyncResponse(json as Map<String, Object?>);
       } catch (_) {
         throw const SyncException(SyncFailureKind.unknown);
       }

@@ -11,6 +11,9 @@ abstract final class SyncKind {
 
   /// Key: the setting key, one of [SyncedSettings.keys].
   static const setting = 'setting';
+
+  /// Key: the normalized feed URL.
+  static const podcastSettings = 'podcast_settings';
 }
 
 /// `sync_outbox.item_key` of an episode state: feed URL, a line feed, GUID.

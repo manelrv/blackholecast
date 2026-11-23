@@ -255,3 +255,24 @@ class SettingStamps extends Table {
   @override
   Set<Column> get primaryKey => {key};
 }
+
+/// Per-podcast playback settings (S10, v7), synced as the `podcast_settings`
+/// kind (S18, whole item last-writer-wins). Keyed by the normalized feed URL
+/// with no foreign key: like episode states, a row survives unsubscribing.
+/// No row means the defaults (the global speed, no intro skip, no outro).
+/// [speed] null means "use the global speed"; [skipIntroSeconds] and
+/// [skipOutroSeconds] are 0 (off) to 180 in steps of 5. [updatedAt] and
+/// [deviceId] are the item's stamp. The device-local download settings live
+/// in their own table.
+@DataClassName('PodcastPlaybackSettingsRow')
+class PodcastPlaybackSettings extends Table {
+  TextColumn get feedUrl => text()();
+  RealColumn get speed => real().nullable()();
+  IntColumn get skipIntroSeconds => integer().withDefault(const Constant(0))();
+  IntColumn get skipOutroSeconds => integer().withDefault(const Constant(0))();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl};
+}
