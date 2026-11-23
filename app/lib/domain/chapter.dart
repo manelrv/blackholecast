@@ -46,37 +46,22 @@ class Chapter {
   String toString() => 'Chapter($start, $title)';
 }
 
-/// Right after a seek to a chapter's start the audio can report a position a
-/// few milliseconds before it (frame granularity). Only for that case, a
-/// position this close before the target of the last seek counts as being at
-/// the target (see `seekedTo`); in every other case positions are exact.
-const chapterTolerance = Duration(milliseconds: 500);
+/// A position this close before a chapter's start already counts as inside
+/// that chapter, for the display of the current chapter only: a seek to a
+/// start can be reported a few milliseconds early (frame granularity). The
+/// rule is stateless; "next" and "previous" use the real position.
+const chapterTolerance = Duration(milliseconds: 250);
 
 /// "Previous chapter" within this time of a chapter's start goes to the
 /// chapter before it; later, it goes back to the start of the current one.
 const chapterRestartWindow = Duration(seconds: 3);
 
-/// [position], moved to [seekedTo] when it is just short of it (see
-/// [chapterTolerance]).
-Duration _effective(Duration position, Duration? seekedTo) =>
-    seekedTo != null &&
-        position < seekedTo &&
-        seekedTo - position <= chapterTolerance
-    ? seekedTo
-    : position;
-
-/// Index in [chapters] of the chapter playing at [position]: the one with the
-/// latest start that is not after it; -1 before the first one. [chapters] may
-/// be in any order (an ID3 table of contents can list them out of time
-/// order); with equal starts the first one wins. [seekedTo] is the target of
-/// the last seek, if known: the only case where a position slightly before a
-/// start still counts as inside the chapter.
-int chapterIndexAt(
-  List<Chapter> chapters,
-  Duration position, {
-  Duration? seekedTo,
-}) {
-  final at = _effective(position, seekedTo);
+/// Index in [chapters] of the current chapter at [position]: the one with the
+/// latest start that is not after `position + chapterTolerance`; -1 before the
+/// first one. [chapters] may be in any order (an ID3 table of contents can
+/// list them out of time order); with equal starts the first one wins.
+int chapterIndexAt(List<Chapter> chapters, Duration position) {
+  final at = position + chapterTolerance;
   var index = -1;
   for (var i = 0; i < chapters.length; i++) {
     if (chapters[i].start > at) continue;
@@ -85,30 +70,21 @@ int chapterIndexAt(
   return index;
 }
 
-/// The chapter playing at [position]; null before the first one.
-Chapter? chapterAt(
-  List<Chapter> chapters,
-  Duration position, {
-  Duration? seekedTo,
-}) {
-  final index = chapterIndexAt(chapters, position, seekedTo: seekedTo);
+/// The current chapter at [position]; null before the first one.
+Chapter? chapterAt(List<Chapter> chapters, Duration position) {
+  final index = chapterIndexAt(chapters, position);
   return index < 0 ? null : chapters[index];
 }
 
 /// Where "previous chapter" goes from [position]: the start of the previous
-/// chapter in time when less than [chapterRestartWindow] into the current one,
-/// else the start of the current one. The first chapter (or no chapter yet)
-/// goes to the beginning of the episode.
-Duration previousChapterTarget(
-  List<Chapter> chapters,
-  Duration position, {
-  Duration? seekedTo,
-}) {
-  final at = _effective(position, seekedTo);
-  final index = chapterIndexAt(chapters, at);
+/// chapter in time when less than [chapterRestartWindow] into the current one
+/// (measured on the real position), else the start of the current one. The
+/// first chapter (or no chapter yet) goes to the beginning of the episode.
+Duration previousChapterTarget(List<Chapter> chapters, Duration position) {
+  final index = chapterIndexAt(chapters, position);
   if (index < 0) return Duration.zero;
   final start = chapters[index].start;
-  if (at - start >= chapterRestartWindow) return start;
+  if (position - start >= chapterRestartWindow) return start;
   Duration? before;
   for (final chapter in chapters) {
     if (chapter.start < start && (before == null || chapter.start > before)) {
@@ -118,17 +94,12 @@ Duration previousChapterTarget(
   return before ?? Duration.zero;
 }
 
-/// Where "next chapter" goes from [position]: the earliest start after the
-/// actual position; null when no chapter starts later.
-Duration? nextChapterTarget(
-  List<Chapter> chapters,
-  Duration position, {
-  Duration? seekedTo,
-}) {
-  final at = _effective(position, seekedTo);
+/// Where "next chapter" goes from [position]: the earliest start strictly
+/// after the real position; null when no chapter starts later.
+Duration? nextChapterTarget(List<Chapter> chapters, Duration position) {
   Duration? next;
   for (final chapter in chapters) {
-    if (chapter.start > at && (next == null || chapter.start < next)) {
+    if (chapter.start > position && (next == null || chapter.start < next)) {
       next = chapter.start;
     }
   }

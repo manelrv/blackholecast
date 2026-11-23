@@ -142,12 +142,22 @@ class DriftDownloadManager implements DownloadManager {
     }
   }
 
+  /// Whether [path] (the companions directory) is not a link and not a file:
+  /// either a real directory or not there yet. A link is never followed, so a
+  /// planted one cannot make the manager read, write or delete elsewhere.
+  static bool _notLinked(String path) {
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
+    return type == FileSystemEntityType.directory ||
+        type == FileSystemEntityType.notFound;
+  }
+
   /// Unlinks every companion file (and unfinished temporary write) of the
   /// episode of [row]. The names come from the row's feed URL and GUID alone.
   Future<void> _unlinkCompanions(DownloadRow row) async {
     final feed = Uri.tryParse(row.feedUrl);
     if (feed == null) return;
     final dir = '${await _dir()}/$companionDirectoryName';
+    if (!_notLinked(dir)) return;
     for (final kind in CompanionKind.values) {
       final name = companionFileName(feed, row.guid, kind);
       await _deleteFile(File('$dir/$name'));
@@ -161,7 +171,11 @@ class DriftDownloadManager implements DownloadManager {
   /// links) is not ours and is never touched, and links are never followed.
   Future<void> _sweepCompanions() async {
     final directory = Directory('${await _dir()}/$companionDirectoryName');
-    if (!await directory.exists()) return;
+    // Only a real directory is swept (not a link to one, nor a file).
+    if (FileSystemEntity.typeSync(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      return;
+    }
     final keep = <String>{};
     for (final row in await _db.select(_db.downloads).get()) {
       final feed = Uri.tryParse(row.feedUrl);
@@ -592,7 +606,9 @@ class DriftDownloadManager implements DownloadManager {
     final name = companionFileName(feedUrl, guid, kind);
     final file = File('${await _dir()}/$companionDirectoryName/$name');
     try {
-      if (!await file.exists() || await file.length() > kind.maxBytes) {
+      if (!_notLinked(file.parent.path) ||
+          !await file.exists() ||
+          await file.length() > kind.maxBytes) {
         return null;
       }
       return await file.readAsBytes();
@@ -617,6 +633,7 @@ class DriftDownloadManager implements DownloadManager {
     final directory = Directory('${await _dir()}/$companionDirectoryName');
     final name = companionFileName(feedUrl, guid, kind);
     final temp = File('${directory.path}/$name.tmp');
+    if (!_notLinked(directory.path)) return false;
     try {
       await directory.create(recursive: true);
       await temp.writeAsBytes(bytes, flush: true);

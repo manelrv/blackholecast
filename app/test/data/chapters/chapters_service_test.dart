@@ -515,6 +515,21 @@ void main() {
     expect(server.requests, hasLength(before));
   });
 
+  test('saving a download invalidates older in-memory JSON', () async {
+    final episode = _episode(chapters: _json);
+    var body = _jsonBody;
+    final server = _Server((_) => _Server.reply(200, utf8.encode(body)));
+    final service = build(server);
+    expect(await service.load(_feed, episode), hasLength(2));
+    body = '{"chapters":[{"startTime":0,"title":"Updated"}]}';
+    downloads.seed(downloaded(episode.guid));
+    await service.saveForDownload(_feed, episode);
+    body = '{"chapters":[]}';
+    final before = server.requests.length;
+    expect((await service.load(_feed, episode)).single.title, 'Updated');
+    expect(server.requests, hasLength(before));
+  });
+
   group('cache', () {
     test('chapters are kept in memory for the next load', () async {
       final server = _Server.standard();

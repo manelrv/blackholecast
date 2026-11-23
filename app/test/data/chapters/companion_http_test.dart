@@ -266,6 +266,38 @@ void main() {
     }
   });
 
+  test('one abort future per chain, never shared with another fetch', () async {
+    final slow = Completer<_Reply>();
+    final fake = _Fake(
+      (r) => r.url.path == '/slow.json'
+          ? slow.future
+          : Future.value(_Reply(200, body: [1])),
+    );
+    final client = fake.http_(timeout: const Duration(milliseconds: 80));
+    try {
+      final first = client.get(
+        Uri.parse('https://feed.example.com/slow.json'),
+        maxBytes: 10,
+      );
+      final second = await client.get(
+        Uri.parse('https://feed.example.com/fast.json'),
+        maxBytes: 10,
+      );
+      expect(second!.bytes, [1]);
+      expect(await first, isNull);
+      final a = fake.requests[0] as http.Abortable;
+      final b = fake.requests[1] as http.Abortable;
+      expect(identical(a.abortTrigger, b.abortTrigger), isFalse);
+      var bAborted = false;
+      unawaited(b.abortTrigger!.then((_) => bAborted = true));
+      await a.abortTrigger!.timeout(const Duration(seconds: 1));
+      await pumpEventQueue();
+      expect(bAborted, isFalse, reason: 'the deadline of one fetch only');
+    } finally {
+      slow.complete(_Reply(200));
+    }
+  });
+
   test('the deadline covers every redirect hop', () async {
     final slow = Completer<_Reply>();
     final fake = _Fake(

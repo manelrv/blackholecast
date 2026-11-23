@@ -166,6 +166,16 @@ void main() {
     expect(parseId3Chapters(bytes).map((c) => c.title), ['A', 'B']);
   });
 
+  test('unordered root selects only listed chapters, sorted by start', () {
+    final bytes = id3Tag([
+      chapFrame('a', 0, 3000, title: 'A'),
+      chapFrame('b', 3000, 6000, title: 'B'),
+      chapFrame('c', 6000, 9000, title: 'C'),
+      ctocFrame('toc', ['b', 'a'], ordered: false),
+    ]);
+    expect(parseId3Chapters(bytes).map((c) => c.title), ['A', 'B']);
+  });
+
   test('UTF-16BE BOM decodes after a v2.4 extended header', () {
     final title = id3Frame('TIT2', [1, 0xfe, 0xff, 0, 0xe9], major: 4);
     final chapter = chapFrame('a', 0, 1000, extra: [title], major: 4);

@@ -471,13 +471,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   @override
   Future<void> seek(Duration position) => _guard(() async {
     await _audio.seek(position);
-    _update(
-      (s) => s.copyWith(
-        position: position,
-        seekCount: s.seekCount + 1,
-        seekTarget: position,
-      ),
-    );
+    _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
     _checkOutro();
   });
 

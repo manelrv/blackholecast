@@ -337,6 +337,21 @@ void main() {
     expect(await manager.watchTotalBytes().first, 3000);
   });
 
+  test('a linked companions directory is never written, read or deleted', () async {
+    await download(_feedA, 'g1');
+    final foreign = await Directory.systemTemp.createTemp('foreign_companions');
+    addTearDown(() => foreign.delete(recursive: true));
+    final planted = File(
+      '${foreign.path}/${companionFileName(_feedA, 'g1', CompanionKind.chapters)}',
+    )..writeAsStringSync('planted');
+    Link(companions().path).createSync(foreign.path);
+    expect(await save(_feedA, 'g1', 'x'), isFalse);
+    expect(await read(_feedA, 'g1'), isNull);
+    await manager.delete(_feedA, 'g1');
+    expect(planted.readAsStringSync(), 'planted');
+    expect(foreign.listSync(), hasLength(1));
+  });
+
   group('start-up cleanup', () {
     test(
       'removes our companions no downloaded row owns, keeps the rest',

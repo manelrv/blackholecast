@@ -131,7 +131,7 @@ void main() {
   });
 
   test(
-    'right after a seek to a chapter start, an early report keeps it',
+    'an early position report right after a chapter seek keeps it',
     () async {
       finder.set(feed, 'e1', one);
       unawaited(player.play(podcast, episode('e1')));
@@ -140,14 +140,29 @@ void main() {
       audio.positionCtl.add(const Duration(seconds: 59, milliseconds: 800));
       await pumpEventQueue();
       expect(player.state.chapter?.title, 'Main');
-      // Without a seek to it, the same position is still the earlier chapter.
-      expect(
-        PlaybackState(
-          chapters: one,
-          position: const Duration(seconds: 59, milliseconds: 800),
-        ).chapter?.title,
-        'Intro',
-      );
+      audio.positionCtl.add(const Duration(seconds: 60, milliseconds: 100));
+      await pumpEventQueue();
+      audio.positionCtl.add(const Duration(seconds: 59, milliseconds: 800));
+      await pumpEventQueue();
+      expect(player.state.chapter?.title, 'Main');
+      audio.positionCtl.add(const Duration(seconds: 59, milliseconds: 600));
+      await pumpEventQueue();
+      expect(player.state.chapter?.title, 'Intro');
+    },
+  );
+
+  test(
+    'a seek does not outlive its episode: nothing carries over a load',
+    () async {
+      finder.set(feed, 'e1', one);
+      unawaited(player.play(podcast, episode('e1')));
+      await pumpEventQueue();
+      await player.seek(const Duration(minutes: 1));
+      unawaited(player.play(podcast, episode('e2')));
+      await pumpEventQueue();
+      expect(player.state.chapters, isEmpty);
+      expect(player.state.chapter, isNull);
+      expect(player.state.position, Duration.zero);
     },
   );
 }

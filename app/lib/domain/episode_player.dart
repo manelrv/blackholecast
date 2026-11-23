@@ -22,7 +22,6 @@ class PlaybackState {
     this.loadId = 0,
     this.speed = 1.0,
     this.chapters = const [],
-    this.seekTarget,
   });
 
   /// Nothing loaded.
@@ -60,15 +59,9 @@ class PlaybackState {
   /// are being found, and when the episode has none (S8).
   final List<Chapter> chapters;
 
-  /// Where the last seek of the loaded episode went; null before any seek.
-  /// Lets the chapter lookup treat a position just short of that target as
-  /// inside the chapter it was aimed at.
-  final Duration? seekTarget;
-
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
   /// before the first one.
-  int get chapterIndex =>
-      chapterIndexAt(chapters, position, seekedTo: seekTarget);
+  int get chapterIndex => chapterIndexAt(chapters, position);
 
   /// The chapter playing at [position]; null without chapters or before the
   /// first one.
@@ -90,7 +83,6 @@ class PlaybackState {
     int? loadId,
     double? speed,
     List<Chapter>? chapters,
-    Duration? seekTarget,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -105,7 +97,6 @@ class PlaybackState {
     loadId: loadId ?? this.loadId,
     speed: speed ?? this.speed,
     chapters: chapters ?? this.chapters,
-    seekTarget: seekTarget ?? this.seekTarget,
   );
 }
 

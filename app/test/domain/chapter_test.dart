@@ -18,16 +18,21 @@ void main() {
       expect(chapterAt(chapters, s(10000))?.title, 'Interview');
     });
 
-    test('is exact: a position just before a start is the earlier chapter', () {
-      expect(chapterAt(chapters, s(59.7))?.title, 'Intro');
-    });
+    test(
+      'a position up to 250 ms before a start already shows that chapter',
+      () {
+        expect(chapterAt(chapters, s(59.8))?.title, 'News');
+        expect(chapterAt(chapters, s(59.75))?.title, 'News');
+        expect(chapterAt(chapters, s(59.7))?.title, 'Intro');
+        expect(chapterAt(chapters, s(59.6))?.title, 'Intro');
+      },
+    );
 
-    test('right after a seek to a start, landing a little early counts', () {
-      expect(chapterAt(chapters, s(59.7), seekedTo: s(60))?.title, 'News');
-      expect(chapterAt(chapters, s(59.4), seekedTo: s(60))?.title, 'Intro');
-      // The tolerance is for that seek only.
-      expect(chapterAt(chapters, s(59.7), seekedTo: s(10))?.title, 'Intro');
-      expect(chapterAt(chapters, s(59.7), seekedTo: s(300))?.title, 'Intro');
+    test('the lookup is stateless: a correction back shows the same', () {
+      expect(chapterAt(chapters, s(59.6))?.title, 'Intro');
+      expect(chapterAt(chapters, s(60.1))?.title, 'News');
+      expect(chapterAt(chapters, s(59.6))?.title, 'Intro');
+      expect(chapterAt(chapters, s(59.8))?.title, 'News');
     });
 
     test('chapters in presentation order are found by time, not by index', () {
@@ -77,7 +82,8 @@ void main() {
       expect(nextChapterTarget(chapters, s(10)), s(60));
       expect(nextChapterTarget(chapters, s(60)), s(300));
       expect(nextChapterTarget(chapters, s(59.7)), s(60));
-      expect(nextChapterTarget(chapters, s(59.7), seekedTo: s(60)), s(300));
+      expect(nextChapterTarget(chapters, s(60)), s(300));
+      expect(nextChapterTarget(chapters, s(60.1)), s(300));
     });
 
     test('is null in the last chapter and without chapters', () {
