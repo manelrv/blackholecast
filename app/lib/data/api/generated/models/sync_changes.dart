@@ -3,6 +3,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'sync_episode_state.dart';
+import 'sync_history.dart';
 import 'sync_podcast_settings.dart';
 import 'sync_queue.dart';
 import 'sync_setting.dart';
@@ -23,6 +24,7 @@ class SyncChanges {
     this.queue,
     this.settings,
     this.podcastSettings,
+    this.history,
     this.additionalProperties = const {},
   });
 
@@ -52,12 +54,16 @@ class SyncChanges {
   )
   final List<SyncPodcastSettings>? podcastSettings;
 
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final List<SyncHistory>? history;
+
   static const _knownKeys = <String>{
     "subscriptions",
     "episode_states",
     "queue",
     "settings",
     "podcast_settings",
+    "history",
   };
 
   @JsonKey(

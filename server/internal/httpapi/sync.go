@@ -19,7 +19,7 @@ import (
 // any of them is a 400 invalid_request and nothing is applied.
 const (
 	maxSyncBody        = 1 << 20
-	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + (queue ? 1 : 0)
+	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + history + (queue ? 1 : 0)
 	maxFeedURLBytes    = 2048
 	maxGUIDBytes       = 1024
 	maxEpisodeKeyBytes = 2500 // feed URL + GUID: the primary key must fit a btree row
@@ -42,6 +42,7 @@ type syncChanges struct {
 	Settings      []syncSettingIn      `json:"settings"`
 
 	PodcastSettings []syncPodcastSettingsIn `json:"podcast_settings"`
+	History         []syncHistoryIn         `json:"history"`
 }
 
 type syncSubscriptionIn struct {
@@ -93,6 +94,22 @@ type syncPodcastSettingsIn struct {
 	DeviceID         *string         `json:"device_id"`
 }
 
+// syncHistoryIn is a listening-history entry (S3). published_at may be null.
+type syncHistoryIn struct {
+	FeedURL      *string `json:"feed_url"`
+	GUID         *string `json:"guid"`
+	ListenedAt   *int64  `json:"listened_at"`
+	EpisodeTitle *string `json:"episode_title"`
+	PodcastTitle *string `json:"podcast_title"`
+	ImageURL     *string `json:"image_url"`
+	EnclosureURL *string `json:"enclosure_url"`
+	DurationMS   *int64  `json:"duration_ms"`
+	PublishedAt  *int64  `json:"published_at"`
+	Removed      *bool   `json:"removed"`
+	UpdatedAt    *int64  `json:"updated_at"`
+	DeviceID     *string `json:"device_id"`
+}
+
 // optionalNumber is a JSON value that may be an explicit null: Present tells
 // the key was there, Raw is its text ("null" for null).
 type optionalNumber struct {
@@ -123,6 +140,7 @@ type syncChangesJSON struct {
 	Settings      []syncSettingOut      `json:"settings"`
 
 	PodcastSettings []syncPodcastSettingsOut `json:"podcast_settings"`
+	History         []syncHistoryOut         `json:"history"`
 }
 
 type syncSubscriptionOut struct {
@@ -169,6 +187,21 @@ type syncPodcastSettingsOut struct {
 	SkipOutroSeconds int      `json:"skip_outro_seconds"`
 	UpdatedAt        int64    `json:"updated_at"`
 	DeviceID         string   `json:"device_id"`
+}
+
+type syncHistoryOut struct {
+	FeedURL      string `json:"feed_url"`
+	GUID         string `json:"guid"`
+	ListenedAt   int64  `json:"listened_at"`
+	EpisodeTitle string `json:"episode_title"`
+	PodcastTitle string `json:"podcast_title"`
+	ImageURL     string `json:"image_url"`
+	EnclosureURL string `json:"enclosure_url"`
+	DurationMS   int64  `json:"duration_ms"`
+	PublishedAt  *int64 `json:"published_at"`
+	Removed      bool   `json:"removed"`
+	UpdatedAt    int64  `json:"updated_at"`
+	DeviceID     string `json:"device_id"`
 }
 
 // ---- handler ----
@@ -234,7 +267,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -264,6 +297,12 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 				o.Speed = &v
 			}
 			out.Changes.PodcastSettings = append(out.Changes.PodcastSettings, o)
+		case c.History != nil:
+			x := c.History
+			out.Changes.History = append(out.Changes.History, syncHistoryOut{
+				FeedURL: x.FeedURL, GUID: x.GUID, ListenedAt: x.ListenedAt, EpisodeTitle: x.EpisodeTitle, PodcastTitle: x.PodcastTitle,
+				ImageURL: x.ImageURL, EnclosureURL: x.EnclosureURL, DurationMS: x.DurationMS, PublishedAt: x.PublishedAt,
+				Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		}
 	}
 	return out
@@ -277,7 +316,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History)
 	if c.Queue != nil {
 		total++
 	}
@@ -403,6 +442,41 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 			FeedURL: *p.FeedURL, SpeedTenths: tenths, SkipIntroSeconds: intro, SkipOutroSeconds: outro,
 			SyncStamp: store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
 	}
+	for i, h := range c.History {
+		at := fmt.Sprintf("changes.history[%d]", i)
+		if h.FeedURL == nil || h.GUID == nil || h.ListenedAt == nil || h.EpisodeTitle == nil || h.PodcastTitle == nil || h.ImageURL == nil ||
+			h.EnclosureURL == nil || h.DurationMS == nil || h.Removed == nil || h.UpdatedAt == nil || h.DeviceID == nil {
+			return out, at + " needs feed_url, guid, listened_at, episode_title, podcast_title, image_url, enclosure_url, duration_ms, removed, updated_at and device_id"
+		}
+		if !validHistoryURL(*h.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if !validGUID(*h.GUID) {
+			return out, at + ".guid must be 1 to 1024 bytes without NUL"
+		}
+		if len(*h.FeedURL)+len(*h.GUID) > maxEpisodeKeyBytes {
+			return out, at + ": feed_url and guid together must be at most 2500 bytes"
+		}
+		if !validHistoryURL(*h.EnclosureURL) {
+			return out, at + ".enclosure_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if *h.ImageURL != "" && !validHistoryURL(*h.ImageURL) {
+			return out, at + ".image_url must be empty or an http or https URL without credentials of at most 2048 bytes"
+		}
+		if !validTitle(*h.EpisodeTitle) || !validTitle(*h.PodcastTitle) {
+			return out, at + ": episode_title and podcast_title must be at most 512 characters without NUL"
+		}
+		if *h.ListenedAt < 0 || *h.DurationMS < 0 || (h.PublishedAt != nil && *h.PublishedAt < 0) || *h.UpdatedAt < 0 {
+			return out, at + " times and duration_ms must not be negative"
+		}
+		if !validDeviceID(*h.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.History = append(out.History, store.SyncHistory{
+			FeedURL: *h.FeedURL, GUID: *h.GUID, ListenedAt: *h.ListenedAt, EpisodeTitle: *h.EpisodeTitle, PodcastTitle: *h.PodcastTitle,
+			ImageURL: *h.ImageURL, EnclosureURL: *h.EnclosureURL, DurationMS: *h.DurationMS, PublishedAt: h.PublishedAt, Removed: *h.Removed,
+			SyncStamp: store.SyncStamp{UpdatedAt: *h.UpdatedAt, DeviceID: *h.DeviceID}})
+	}
 	return out, ""
 }
 
@@ -433,6 +507,19 @@ func skipSeconds(raw json.RawMessage) (int, bool) {
 	}
 	v := int(r.Num().Int64())
 	return v, v%5 == 0
+}
+
+// validHistoryURL is validFeedURL plus the stricter rule of history entries
+// (S3): no Unicode space (U+00A0, U+2003...) and no control character. Other
+// format characters, such as U+200C, stay valid. Existing kinds keep
+// validFeedURL unchanged.
+func validHistoryURL(s string) bool {
+	for _, r := range s {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return validFeedURL(s)
 }
 
 func validFeedURL(s string) bool {

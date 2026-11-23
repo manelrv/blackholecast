@@ -60,6 +60,36 @@
         "updated_at": 1763640100000,
         "device_id": "0a1b2c3d"
       }
+    ],
+    "history": [
+      {
+        "feed_url": "https://feeds.example.com/batman-university",
+        "guid": "ep-19",
+        "listened_at": 1763640090000,
+        "episode_title": "Episode 19: The Cave",
+        "podcast_title": "Batman University",
+        "image_url": "https://feeds.example.com/batman-university.jpg",
+        "enclosure_url": "https://cdn.example.com/batman-university/ep-19.mp3",
+        "duration_ms": 3600000,
+        "published_at": 1763000000000,
+        "removed": false,
+        "updated_at": 1763640100000,
+        "device_id": "0a1b2c3d"
+      },
+      {
+        "feed_url": "https://feeds.example.com/bare",
+        "guid": "ep-1",
+        "listened_at": 1763640000000,
+        "episode_title": "",
+        "podcast_title": "Bare",
+        "image_url": "",
+        "enclosure_url": "https://cdn.example.com/bare/ep-1.mp3",
+        "duration_ms": 0,
+        "published_at": null,
+        "removed": true,
+        "updated_at": 1763640100000,
+        "device_id": "0a1b2c3d"
+      }
     ]
   }
 }

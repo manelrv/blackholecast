@@ -626,7 +626,7 @@ paths:
 
 
         Response: up to 500 items with a sequence number above the request
-        cursor, ordered by sequence number across the five kinds. That includes
+        cursor, ordered by sequence number across the six kinds. That includes
         the caller's own accepted items and the winners over the caller's lost
         items, so the device converges, but only those whose sequence number is
         above the request cursor: a winner older than the cursor was already
@@ -644,8 +644,8 @@ paths:
 
 
         Limits (`400 invalid_request` beyond them): body at most 1 MiB; at most
-        1000 items in total (every subscription, episode state, setting and
-        podcast settings item counts one, the queue counts one); `feed_url` is an http or https URL
+        1000 items in total (every subscription, episode state, setting,
+        podcast settings and history item counts one, the queue counts one); `feed_url` is an http or https URL
         of at most 2048 bytes; `guid` 1 to 1024 bytes, and `feed_url` plus
         `guid` of an episode state at most 2500 bytes together; `title` at most
         512 characters; `device_id` 1 to 64 characters; `position_ms` at least
@@ -672,12 +672,39 @@ paths:
         180). Items survive unsubscribing, like episode states.
 
 
+        History (`history`, S3), one entry per (`feed_url`, `guid`) with the
+        last time it was listened to, merged as a whole item like the other
+        kinds: `feed_url` and `guid` as for episode states (`feed_url` plus
+        `guid` at most 2500 bytes), `listened_at` (UTC milliseconds, at least
+        0), a snapshot (`episode_title` and `podcast_title` at most 512
+        characters each, `image_url` empty or an http or https URL,
+        `enclosure_url` an http or https URL, `duration_ms` at least 0,
+        `published_at` null or at least 0; all required but `published_at`),
+        `removed` (the tombstone of a single removed entry), `updated_at` and
+        `device_id` as above. Every URL has at most 2048 bytes and no
+        credentials, and no Unicode space (such as U+00A0 or U+2003) and no
+        control character in the history URLs (other format characters, such as
+        U+200C, are accepted; the other kinds keep their own URL rule).
+        `listened_at` later than the server clock plus 2 minutes (the bound of
+        `updated_at`) is stored as that bound; an identical retry has the same
+        stamp and changes nothing, unless its `updated_at` was clamped too
+        (a device clock more than 2 minutes ahead), which makes the retry a
+        newer change, as for every kind. The server never deletes history entries
+        except with the account. "Clear history" is done by the client: it
+        sends a tombstone (`removed` true, a newer `updated_at`) for every
+        entry it holds, through its outbox in batches, with plain per-entry
+        last-write-wins. A later listen (a newer stamp) brings an entry
+        back, and entries another device had not synced yet survive the
+        clear.
+
+
         JSON shape: object keys match exactly, case-sensitively, at every
         level; a key the server does not know (including a case variant such as
         `TITLE`) is ignored and never mapped onto a known field. An omitted
-        field means "none". Only `cursor` and `queue` may be an explicit
+        field means "none". Only `cursor`, `queue`, `played_at`,
+        `published_at` and `speed` of podcast settings may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states`, `settings` or `podcast_settings`, is `400 invalid_request`.
+        `episode_states`, `settings`, `podcast_settings` or `history`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -724,6 +751,19 @@ paths:
                     skip_outro_seconds: 15
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
+                history:
+                  - feed_url: https://feeds.example.com/batman-university
+                    guid: ep-19
+                    listened_at: 1763640090000
+                    episode_title: "Episode 19: The Cave"
+                    podcast_title: Batman University
+                    image_url: https://feeds.example.com/batman-university.jpg
+                    enclosure_url: https://cdn.example.com/batman-university/ep-19.mp3
+                    duration_ms: 3600000
+                    published_at: 1763000000000
+                    removed: false
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
       responses:
         "200":
           description: The page of changes after the request cursor.
@@ -759,6 +799,7 @@ paths:
                       skip_outro_seconds: 0
                       updated_at: 1763640000000
                       device_id: 0a1b2c3d
+                  history: []
         "400":
           description: >
             `invalid_request`: malformed body or a value beyond the limits
@@ -1006,10 +1047,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncPodcastSettings"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncHistory"
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All five keys are always sent; `podcast_settings` is not in `required` so that a client reading an answer from before this kind existed treats the missing key as none.
+      description: The items of a response. All six keys are always sent; `podcast_settings` and `history` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -1033,6 +1078,11 @@ components:
           description: Omitted means none (the server always sends it).
           items:
             $ref: "#/components/schemas/SyncPodcastSettings"
+        history:
+          type: array
+          description: Omitted means none (the server always sends it).
+          items:
+            $ref: "#/components/schemas/SyncHistory"
     SyncSubscription:
       type: object
       additionalProperties: true
@@ -1179,6 +1229,65 @@ components:
           maximum: 180
           multipleOf: 5
           description: Seconds before the end after which the episode counts as finished; 0 is off.
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncHistory:
+      type: object
+      additionalProperties: true
+      required: [feed_url, guid, listened_at, episode_title, podcast_title, image_url, enclosure_url, duration_ms, removed, updated_at, device_id]
+      description: >
+        A listening-history entry (S3): the last time an episode was listened
+        to, with a snapshot so the entry stays meaningful after the feed drops
+        the episode or on a device that never stored it.
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Normalized feed URL (http or https), part of the key. A URL with
+            credentials (userinfo) is refused.
+        guid:
+          type: string
+          minLength: 1
+          description: At most 1024 bytes; with `feed_url` at most 2500 bytes. Part of the key.
+        listened_at:
+          type: integer
+          format: int64
+          minimum: 0
+          description: When the episode was last listened to, UTC milliseconds.
+        episode_title:
+          type: string
+          maxLength: 512
+        podcast_title:
+          type: string
+          maxLength: 512
+        image_url:
+          type: string
+          maxLength: 2048
+          description: Empty, or an http or https URL without credentials.
+        enclosure_url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: http or https URL without credentials.
+        duration_ms:
+          type: integer
+          format: int64
+          minimum: 0
+        published_at:
+          type: [integer, "null"]
+          format: int64
+          minimum: 0
+          description: Publication date of the episode, UTC milliseconds; null or omitted when unknown.
+        removed:
+          type: boolean
+          description: Tombstone of an entry the user removed; the item is kept so the removal reaches other devices.
         updated_at:
           type: integer
           format: int64

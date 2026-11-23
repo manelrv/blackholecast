@@ -84,3 +84,20 @@ func TestSyncRacesAccountDeletionOnPostgres(t *testing.T) {
 		t.Errorf("a store operation failed:\n%s", e.logs)
 	}
 }
+
+func TestHistoryOnPostgres(t *testing.T) {
+	e := pgEnv(t)
+	phone := e.signIn("a@example.com", "phone").AccessToken
+	tablet := e.signIn("a@example.com", "tablet").AccessToken
+	e.syncOK(phone, req(nil, map[string]any{"history": []syncItem{
+		hist(feed, "old", 100, nowMS, "phone"), histWith(hist(feed, "new", 900, nowMS, "phone"), "published_at", 5),
+	}}))
+	if r := e.syncOK(tablet, req(nil, nil)); len(r.Changes.History) != 2 || r.Changes.History[1]["published_at"] != float64(5) || r.Changes.History[0]["published_at"] != nil {
+		t.Fatalf("pull: %+v", r.Changes.History)
+	}
+	far := hist(feed, "far", 9000000000000000, nowMS, "phone")
+	r := e.syncOK(tablet, req(nil, changes("history", far)))
+	if len(r.Changes.History) != 3 || r.Changes.History[2]["listened_at"] != float64(nowMS+120000) {
+		t.Fatalf("far-future listened_at: %+v", r.Changes.History)
+	}
+}
