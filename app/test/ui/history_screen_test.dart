@@ -214,4 +214,27 @@ void main() {
       Uri.parse('https://alpha.example.com/a1.mp3'),
     );
   });
+
+  testWidgets('Yesterday is the previous calendar day, also across a DST '
+      'change (run with TZ=America/New_York to exercise it)', (tester) async {
+    final day = DateTime(2026, 3, 9, 12);
+    await pumpApp(
+      tester,
+      FakePodcastRepository(),
+      overrides: [
+        historyRepositoryProvider.overrideWithValue(
+          FakeHistoryRepository([
+            entry('Alpha', 'a1', DateTime(2026, 3, 8, 10)),
+          ]),
+        ),
+      ],
+    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push<void>(
+          MaterialPageRoute(builder: (_) => HistoryScreen(clock: () => day)),
+        );
+    await settle(tester);
+    expect(find.text(l10n.historyYesterday), findsOneWidget);
+  });
 }

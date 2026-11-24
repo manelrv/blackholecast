@@ -96,7 +96,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final now = widget.clock().toLocal();
     final today = DateTime(now.year, now.month, now.day);
     if (day == today) return l10n.historyToday;
-    if (day == today.subtract(const Duration(days: 1))) {
+    // Calendar arithmetic, not 24 hours: a day can be 23 or 25 hours long.
+    if (day == DateTime(now.year, now.month, now.day - 1)) {
       return l10n.historyYesterday;
     }
     return DateFormat.yMMMMd(locale).format(day);
