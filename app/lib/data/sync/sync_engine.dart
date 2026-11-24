@@ -702,7 +702,10 @@ class SyncEngine implements SyncRunner {
   // The limits of the server (`server/internal/httpapi/sync.go`): an item it
   // would refuse fails the whole request, so such items are never sent.
 
-  static final _forbidden = RegExp(r'[\s\u0000-\u001f\u007f]');
+  // Whitespace, C0 and C1 control characters: Go's unicode.IsControl on the
+  // server covers U+0080 to U+009F too (U+0085 included), which Dart's \s
+  // does not.
+  static final _forbidden = RegExp(r'[\s\u0000-\u001f\u007f-\u009f]');
 
   static bool _validFeedUrl(String url) {
     if (url.isEmpty ||

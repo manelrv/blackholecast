@@ -190,6 +190,53 @@ void main() {
     });
   });
 
+  test('a C1 control (U+0085) in a history URL is never sent', () async {
+    await a.history.record(podcast, episode('e1'));
+    await (a.db.update(a.db.listeningHistory)).write(
+      const ListeningHistoryCompanion(
+        enclosureUrl: Value('https://a.example.com/a\u0085b.mp3'),
+      ),
+    );
+    await a.history.record(podcast, episode('e2'));
+
+    await a.sync();
+
+    expect(sentHistory().map((h) => h['guid']), [
+      'e2',
+    ], reason: 'the server refuses the whole request otherwise');
+    expect(await a.outbox(), isEmpty);
+  });
+
+  test('a C1 control in a subscription feed URL is never sent', () async {
+    const bad = 'https://b.example.com/f\u0085eed';
+    await a.db
+        .into(a.db.podcasts)
+        .insert(
+          PodcastsCompanion.insert(
+            feedUrl: bad,
+            title: 'Bad',
+            type: 'episodic',
+            addedAt: DateTime.utc(2026),
+            updatedAt: DateTime.utc(2026),
+            deviceId: await a.db.deviceId(),
+          ),
+        );
+    await a.db.enqueueSync(SyncKind.subscription, bad);
+
+    await a.sync();
+
+    final sentFeeds = [
+      for (final r in server.requests)
+        for (final s
+            in (((r['changes'] as Map?) ?? const {})['subscriptions']
+                    as List?) ??
+                const [])
+          (s as Map)['feed_url'],
+    ];
+    expect(sentFeeds, isNot(contains(bad)));
+    expect(await a.outbox(), isEmpty);
+  });
+
   test('an entry the server would refuse is never sent', () async {
     await a.history.record(podcast, episode('e1'));
     await (a.db.update(a.db.listeningHistory)).write(
