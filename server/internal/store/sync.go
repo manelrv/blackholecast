@@ -55,8 +55,6 @@ type SyncEpisodeState struct {
 	PositionMS int64
 	Played     bool
 	PlayedAt   *int64
-	// Archived hides the episode from lists and counts without marking it played.
-	Archived bool
 	SyncStamp
 }
 
@@ -135,6 +133,16 @@ type SyncListeningStat struct {
 	SyncStamp
 }
 
+// SyncEpisodeArchive is whether the user hid one episode (S3, D20), keyed by
+// feed URL and GUID. It is its own item, merged whole by the stamp, so it never
+// shares a record with the position and played state of the episode.
+type SyncEpisodeArchive struct {
+	FeedURL  string
+	GUID     string
+	Archived bool
+	SyncStamp
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -145,6 +153,7 @@ type SyncChanges struct {
 	PodcastSettings []SyncPodcastSettings
 	History         []SyncHistory
 	ListeningStats  []SyncListeningStat
+	EpisodeArchive  []SyncEpisodeArchive
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -169,6 +178,7 @@ type SyncChange struct {
 	PodcastSettings *SyncPodcastSettings
 	History         *SyncHistory
 	ListeningStat   *SyncListeningStat
+	EpisodeArchive  *SyncEpisodeArchive
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the

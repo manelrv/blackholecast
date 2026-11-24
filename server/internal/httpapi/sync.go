@@ -20,7 +20,7 @@ import (
 // any of them is a 400 invalid_request and nothing is applied.
 const (
 	maxSyncBody        = 1 << 20
-	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + (queue ? 1 : 0)
+	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + (queue ? 1 : 0)
 	maxFeedURLBytes    = 2048
 	maxGUIDBytes       = 1024
 	maxEpisodeKeyBytes = 2500 // feed URL + GUID: the primary key must fit a btree row
@@ -46,6 +46,7 @@ type syncChanges struct {
 	PodcastSettings []syncPodcastSettingsIn `json:"podcast_settings"`
 	History         []syncHistoryIn         `json:"history"`
 	ListeningStats  []syncListeningStatIn   `json:"listening_stats"`
+	EpisodeArchive  []syncEpisodeArchiveIn  `json:"episode_archive"`
 }
 
 type syncSubscriptionIn struct {
@@ -63,7 +64,6 @@ type syncEpisodeStateIn struct {
 	PositionMS *int64  `json:"position_ms"`
 	Played     *bool   `json:"played"`
 	PlayedAt   *int64  `json:"played_at"`
-	Archived   *bool   `json:"archived"` // optional: an older app omits it (false)
 	UpdatedAt  *int64  `json:"updated_at"`
 	DeviceID   *string `json:"device_id"`
 }
@@ -126,6 +126,16 @@ type syncListeningStatIn struct {
 	UpdatedAt    *int64  `json:"updated_at"`
 }
 
+// syncEpisodeArchiveIn is whether one episode is archived (S3, D20), its own
+// item so that it never shares a record with the episode state.
+type syncEpisodeArchiveIn struct {
+	FeedURL   *string `json:"feed_url"`
+	GUID      *string `json:"guid"`
+	Archived  *bool   `json:"archived"`
+	UpdatedAt *int64  `json:"updated_at"`
+	DeviceID  *string `json:"device_id"`
+}
+
 // optionalNumber is a JSON value that may be an explicit null: Present tells
 // the key was there, Raw is its text ("null" for null).
 type optionalNumber struct {
@@ -158,6 +168,7 @@ type syncChangesJSON struct {
 	PodcastSettings []syncPodcastSettingsOut `json:"podcast_settings"`
 	History         []syncHistoryOut         `json:"history"`
 	ListeningStats  []syncListeningStatOut   `json:"listening_stats"`
+	EpisodeArchive  []syncEpisodeArchiveOut  `json:"episode_archive"`
 }
 
 type syncSubscriptionOut struct {
@@ -175,7 +186,6 @@ type syncEpisodeStateOut struct {
 	PositionMS int64  `json:"position_ms"`
 	Played     bool   `json:"played"`
 	PlayedAt   *int64 `json:"played_at"`
-	Archived   bool   `json:"archived"`
 	UpdatedAt  int64  `json:"updated_at"`
 	DeviceID   string `json:"device_id"`
 }
@@ -230,6 +240,14 @@ type syncListeningStatOut struct {
 	SpeedSavedMS int64  `json:"speed_saved_ms"`
 	SkipSavedMS  int64  `json:"skip_saved_ms"`
 	UpdatedAt    int64  `json:"updated_at"`
+}
+
+type syncEpisodeArchiveOut struct {
+	FeedURL   string `json:"feed_url"`
+	GUID      string `json:"guid"`
+	Archived  bool   `json:"archived"`
+	UpdatedAt int64  `json:"updated_at"`
+	DeviceID  string `json:"device_id"`
 }
 
 // ---- handler ----
@@ -295,7 +313,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -307,7 +325,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 		case c.EpisodeState != nil:
 			x := c.EpisodeState
 			out.Changes.EpisodeStates = append(out.Changes.EpisodeStates, syncEpisodeStateOut{
-				FeedURL: x.FeedURL, GUID: x.GUID, PositionMS: x.PositionMS, Played: x.Played, PlayedAt: x.PlayedAt, Archived: x.Archived, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+				FeedURL: x.FeedURL, GUID: x.GUID, PositionMS: x.PositionMS, Played: x.Played, PlayedAt: x.PlayedAt, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.Queue != nil:
 			q := &syncQueueOut{Items: make([]syncQueueEntryOut, len(c.Queue.Items)), UpdatedAt: c.Queue.UpdatedAt, DeviceID: c.Queue.DeviceID}
 			for i, it := range c.Queue.Items {
@@ -336,6 +354,10 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 			out.Changes.ListeningStats = append(out.Changes.ListeningStats, syncListeningStatOut{
 				Day: x.Day, FeedURL: x.FeedURL, DeviceID: x.DeviceID, ListenedMS: x.ListenedMS, SpeedSavedMS: x.SpeedSavedMS,
 				SkipSavedMS: x.SkipSavedMS, UpdatedAt: x.UpdatedAt})
+		case c.EpisodeArchive != nil:
+			x := c.EpisodeArchive
+			out.Changes.EpisodeArchive = append(out.Changes.EpisodeArchive, syncEpisodeArchiveOut{
+				FeedURL: x.FeedURL, GUID: x.GUID, Archived: x.Archived, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		}
 	}
 	return out
@@ -349,7 +371,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive)
 	if c.Queue != nil {
 		total++
 	}
@@ -402,7 +424,6 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		out.EpisodeStates = append(out.EpisodeStates, store.SyncEpisodeState{
 			FeedURL: *e.FeedURL, GUID: *e.GUID, PositionMS: *e.PositionMS, Played: *e.Played, PlayedAt: e.PlayedAt,
-			Archived:  e.Archived != nil && *e.Archived,
 			SyncStamp: store.SyncStamp{UpdatedAt: *e.UpdatedAt, DeviceID: *e.DeviceID}})
 	}
 	if q := c.Queue; q != nil {
@@ -538,6 +559,30 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		out.ListeningStats = append(out.ListeningStats, store.SyncListeningStat{
 			Day: *l.Day, FeedURL: *l.FeedURL, ListenedMS: *l.ListenedMS, SpeedSavedMS: *l.SpeedSavedMS, SkipSavedMS: *l.SkipSavedMS,
 			SyncStamp: store.SyncStamp{UpdatedAt: *l.UpdatedAt, DeviceID: *l.DeviceID}})
+	}
+	for i, a := range c.EpisodeArchive {
+		at := fmt.Sprintf("changes.episode_archive[%d]", i)
+		if a.FeedURL == nil || a.GUID == nil || a.Archived == nil || a.UpdatedAt == nil || a.DeviceID == nil {
+			return out, at + " needs feed_url, guid, archived, updated_at and device_id"
+		}
+		if !validFeedURL(*a.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if !validGUID(*a.GUID) {
+			return out, at + ".guid must be 1 to 1024 bytes without NUL"
+		}
+		if len(*a.FeedURL)+len(*a.GUID) > maxEpisodeKeyBytes {
+			return out, at + ": feed_url and guid together must be at most 2500 bytes"
+		}
+		if *a.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*a.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.EpisodeArchive = append(out.EpisodeArchive, store.SyncEpisodeArchive{
+			FeedURL: *a.FeedURL, GUID: *a.GUID, Archived: *a.Archived,
+			SyncStamp: store.SyncStamp{UpdatedAt: *a.UpdatedAt, DeviceID: *a.DeviceID}})
 	}
 	return out, ""
 }

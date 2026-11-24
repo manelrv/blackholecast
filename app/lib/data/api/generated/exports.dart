@@ -11,6 +11,7 @@ export 'models/refresh_request.dart';
 export 'models/search_response.dart';
 export 'models/sync_changes.dart';
 export 'models/sync_changes_result.dart';
+export 'models/sync_episode_archive.dart';
 export 'models/sync_episode_state.dart';
 export 'models/sync_history.dart';
 export 'models/sync_listening_stat.dart';

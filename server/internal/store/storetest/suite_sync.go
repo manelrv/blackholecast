@@ -120,6 +120,8 @@ func changeID(c store.SyncChange) string {
 		return "podcast:" + c.PodcastSettings.FeedURL
 	case c.History != nil:
 		return "history:" + c.History.FeedURL + "|" + c.History.GUID
+	case c.EpisodeArchive != nil:
+		return "archive:" + c.EpisodeArchive.FeedURL + "|" + c.EpisodeArchive.GUID
 	case c.ListeningStat != nil:
 		return "stat:" + c.ListeningStat.Day + "|" + c.ListeningStat.FeedURL + "|" + c.ListeningStat.DeviceID
 	}
@@ -164,34 +166,76 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
-	sub("episode state archived is stored, returned and merged with the item", func(t *testing.T, s store.Store) {
+	sub("episode archive is its own item, keyed by feed and guid, and never touches the episode state", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		const feed = "https://a.example/rss"
-		get := func() map[string]store.SyncEpisodeState {
-			r := sync(t, s, u, 0, store.SyncChanges{}, 500)
-			out := map[string]store.SyncEpisodeState{}
-			for _, c := range r.Changes {
-				out[c.EpisodeState.GUID] = *c.EpisodeState
-			}
-			return out
-		}
-		sync(t, s, u, 0, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{
-			{FeedURL: feed, GUID: "yes", PositionMS: 5, Archived: true, SyncStamp: stamp(base, "d1")},
+		sync(t, s, u, 0, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{{FeedURL: feed, GUID: "yes", PositionMS: 5, SyncStamp: stamp(base, "d1")}}}, 500)
+		r := sync(t, s, u, 1, store.SyncChanges{EpisodeArchive: []store.SyncEpisodeArchive{
+			{FeedURL: feed, GUID: "yes", Archived: true, SyncStamp: stamp(base+5, "d2")},
 			{FeedURL: feed, GUID: "no", SyncStamp: stamp(base, "d1")},
+			{FeedURL: "https://b.example/rss", GUID: "yes", Archived: true, SyncStamp: stamp(base, "d1")},
 		}}, 500)
-		got := get()
-		if len(got) != 2 || !got["yes"].Archived || got["no"].Archived || got["yes"].PositionMS != 5 {
-			t.Fatalf("stored = %+v", got)
+		if len(r.Changes) != 3 || r.Cursor != 4 {
+			t.Fatalf("cursor %d, %d changes", r.Cursor, len(r.Changes))
 		}
-		// An older item loses: archived stays.
-		sync(t, s, u, 2, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{{FeedURL: feed, GUID: "yes", SyncStamp: stamp(base-1, "d2")}}}, 500)
-		if got = get(); !got["yes"].Archived {
-			t.Errorf("an older item changed archived: %+v", got["yes"])
+		want := []store.SyncEpisodeArchive{
+			{FeedURL: feed, GUID: "yes", Archived: true, SyncStamp: stamp(base+5, "d2")},
+			{FeedURL: feed, GUID: "no", SyncStamp: stamp(base, "d1")},
+			{FeedURL: "https://b.example/rss", GUID: "yes", Archived: true, SyncStamp: stamp(base, "d1")},
 		}
-		// A newer item wins whole, archived included.
-		sync(t, s, u, 2, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{{FeedURL: feed, GUID: "yes", PositionMS: 9, SyncStamp: stamp(base+1, "d2")}}}, 500)
-		if got = get(); got["yes"].Archived || got["yes"].PositionMS != 9 {
-			t.Errorf("a newer item = %+v, want archived false position 9", got["yes"])
+		for i, w := range want {
+			if got := r.Changes[i].EpisodeArchive; got == nil || *got != w || r.Changes[i].Seq != int64(i+2) {
+				t.Errorf("item %d = %+v seq %d, want %+v seq %d", i, got, r.Changes[i].Seq, w, i+2)
+			}
+		}
+		if changeID(r.Changes[0]) != "archive:"+feed+"|yes" {
+			t.Errorf("changeID = %s", changeID(r.Changes[0]))
+		}
+		// The episode state is untouched: same seq, position and stamp.
+		all := pull(t, s, u)
+		if len(all) != 4 || all[0].EpisodeState == nil || all[0].Seq != 1 || all[0].EpisodeState.PositionMS != 5 || all[0].EpisodeState.DeviceID != "d1" {
+			t.Errorf("episode state changed: %+v", all[0])
+		}
+	})
+
+	sub("last writer wins for an episode archive, whole item", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		const feed = "https://a.example/rss"
+		put := func(archived bool, st store.SyncStamp) {
+			sync(t, s, u, 0, store.SyncChanges{EpisodeArchive: []store.SyncEpisodeArchive{{FeedURL: feed, GUID: "g", Archived: archived, SyncStamp: st}}}, 500)
+		}
+		stored := func() (bool, int64, string) {
+			ch := pull(t, s, u)
+			if len(ch) != 1 || ch[0].EpisodeArchive == nil {
+				t.Fatalf("changes = %+v", ch)
+			}
+			return ch[0].EpisodeArchive.Archived, ch[0].Seq, ch[0].EpisodeArchive.DeviceID
+		}
+		put(true, stamp(base, "b"))
+		if a, seq, _ := stored(); !a || seq != 1 {
+			t.Fatalf("first write: %v seq %d", a, seq)
+		}
+		put(false, stamp(base-1, "z")) // older loses, takes no seq
+		put(false, stamp(base, "b"))   // equal changes nothing
+		put(false, stamp(base, "A"))   // same time, smaller device id loses
+		if a, seq, _ := stored(); !a || seq != 1 {
+			t.Fatalf("losers applied: %v seq %d", a, seq)
+		}
+		put(false, stamp(base, "c")) // same time, greater device id wins
+		if a, seq, dev := stored(); a || seq != 2 || dev != "c" {
+			t.Fatalf("greater device id: %v seq %d dev %s", a, seq, dev)
+		}
+		put(true, stamp(base+1, "a")) // newer wins
+		if a, seq, _ := stored(); !a || seq != 3 {
+			t.Fatalf("newer: %v seq %d", a, seq)
+		}
+	})
+
+	sub("episode archive updated_at is clamped to the server clock plus two minutes", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		r := sync(t, s, u, 0, store.SyncChanges{EpisodeArchive: []store.SyncEpisodeArchive{{FeedURL: "https://a.example/rss", GUID: "g", Archived: true, SyncStamp: stamp(base+time.Hour.Milliseconds(), "d")}}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].EpisodeArchive.UpdatedAt != t0.UnixMilli() {
+			t.Fatalf("changes = %+v, want updated_at %d", r.Changes, t0.UnixMilli())
 		}
 	})
 
@@ -515,6 +559,7 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 			sync(t, s, u, 0, k.put(1, stamp(base, "d")), 500)
 		}
 		sync(t, s, u, 0, store.SyncChanges{ListeningStats: []store.SyncListeningStat{statEntry("https://f.example/rss", "2026-11-24", 1, stamp(base, "d"))}}, 500)
+		sync(t, s, u, 0, store.SyncChanges{EpisodeArchive: []store.SyncEpisodeArchive{{FeedURL: "https://f.example/rss", GUID: "g", Archived: true, SyncStamp: stamp(base, "d")}}}, 500)
 		sync(t, s, other, 0, syncKinds[0].put(1, stamp(base, "d")), 500)
 		if err := s.DeleteUser(ctx, u.ID); err != nil {
 			t.Fatal(err)

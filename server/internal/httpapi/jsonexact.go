@@ -87,7 +87,8 @@ func (c *syncChanges) UnmarshalJSON(b []byte) error {
 		jsonField{"settings", &c.Settings, false},
 		jsonField{"podcast_settings", &c.PodcastSettings, false},
 		jsonField{"history", &c.History, false},
-		jsonField{"listening_stats", &c.ListeningStats, false})
+		jsonField{"listening_stats", &c.ListeningStats, false},
+		jsonField{"episode_archive", &c.EpisodeArchive, false})
 }
 
 func (s *syncSubscriptionIn) UnmarshalJSON(b []byte) error {
@@ -100,7 +101,6 @@ func (e *syncEpisodeStateIn) UnmarshalJSON(b []byte) error {
 	return decodeObject(b,
 		jsonField{"feed_url", &e.FeedURL, true}, jsonField{"guid", &e.GUID, true}, jsonField{"position_ms", &e.PositionMS, true},
 		jsonField{"played", &e.Played, true}, jsonField{"played_at", &e.PlayedAt, true},
-		jsonField{"archived", &e.Archived, false},
 		jsonField{"updated_at", &e.UpdatedAt, true}, jsonField{"device_id", &e.DeviceID, true})
 }
 
@@ -140,4 +140,10 @@ func (l *syncListeningStatIn) UnmarshalJSON(b []byte) error {
 		jsonField{"day", &l.Day, true}, jsonField{"feed_url", &l.FeedURL, true}, jsonField{"device_id", &l.DeviceID, true},
 		jsonField{"listened_ms", &l.ListenedMS, true}, jsonField{"speed_saved_ms", &l.SpeedSavedMS, true},
 		jsonField{"skip_saved_ms", &l.SkipSavedMS, true}, jsonField{"updated_at", &l.UpdatedAt, true})
+}
+
+func (a *syncEpisodeArchiveIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"feed_url", &a.FeedURL, true}, jsonField{"guid", &a.GUID, true}, jsonField{"archived", &a.Archived, true},
+		jsonField{"updated_at", &a.UpdatedAt, true}, jsonField{"device_id", &a.DeviceID, true})
 }

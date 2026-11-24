@@ -17,6 +17,7 @@ type syncData struct {
 	pods   map[string]seqd[store.SyncPodcastSettings]
 	hist   map[[2]string]seqd[store.SyncHistory]
 	stats  map[[3]string]seqd[store.SyncListeningStat]
+	arch   map[[2]string]seqd[store.SyncEpisodeArchive]
 }
 
 type seqd[T any] struct {
@@ -41,7 +42,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -107,6 +108,15 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 
+	for _, a := range p.Changes.EpisodeArchive {
+		a.UpdatedAt = store.ClampUpdatedAt(a.UpdatedAt, p.Now)
+		k := [2]string{a.FeedURL, a.GUID}
+		if old, ok := d.arch[k]; !ok || a.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.arch[k] = seqd[store.SyncEpisodeArchive]{d.last, a}
+		}
+	}
+
 	var all []store.SyncChange
 	for _, v := range d.subs {
 		if v.seq > p.Cursor {
@@ -149,6 +159,12 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		if v.seq > p.Cursor {
 			l := v.item
 			all = append(all, store.SyncChange{Seq: v.seq, ListeningStat: &l})
+		}
+	}
+	for _, v := range d.arch {
+		if v.seq > p.Cursor {
+			a := v.item
+			all = append(all, store.SyncChange{Seq: v.seq, EpisodeArchive: &a})
 		}
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })

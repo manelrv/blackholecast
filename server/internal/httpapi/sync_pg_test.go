@@ -120,3 +120,26 @@ func TestListeningStatsOnPostgres(t *testing.T) {
 		t.Fatalf("max counters: %+v", r.Changes.ListeningStats)
 	}
 }
+
+func TestEpisodeArchiveOnPostgres(t *testing.T) {
+	e := pgEnv(t)
+	phone := e.signIn("a@example.com", "phone").AccessToken
+	tablet := e.signIn("a@example.com", "tablet").AccessToken
+	e.syncOK(phone, req(nil, map[string]any{
+		"episode_states":  []syncItem{ep(feed, "g", 50, nowMS, "phone")},
+		"episode_archive": []syncItem{archive(feed, "g", true, nowMS, "phone"), archive(feed, "h", false, nowMS, "phone")},
+	}))
+	r := e.syncOK(tablet, req(nil, nil))
+	if len(r.Changes.EpisodeArchive) != 2 || r.Changes.EpisodeArchive[0]["archived"] != true || r.Changes.EpisodeArchive[1]["archived"] != false || len(r.Changes.EpisodeStates) != 1 {
+		t.Fatalf("pull: %+v", r.Changes)
+	}
+	// A newer unarchive wins; an older archive loses.
+	r = e.syncOK(tablet, req("3", changes("episode_archive", archive(feed, "g", false, nowMS+1, "tablet"))))
+	if len(r.Changes.EpisodeArchive) != 1 || r.Changes.EpisodeArchive[0]["archived"] != false || r.Cursor != "4" {
+		t.Fatalf("unarchive: %+v", r)
+	}
+	r = e.syncOK(phone, req("4", changes("episode_archive", archive(feed, "g", true, nowMS, "phone"))))
+	if r.Cursor != "4" || len(r.Changes.EpisodeArchive) != 0 {
+		t.Fatalf("older archive applied: %+v", r)
+	}
+}
