@@ -59,7 +59,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         title: Text(
           l10n.playerNowPlaying,
           style: theme.textTheme.titleMedium?.copyWith(
-            fontStyle: FontStyle.italic,
+            letterSpacing: 0.4,
             color: colors.muted,
           ),
         ),
@@ -178,8 +178,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   TextStyle? _timeStyle(ThemeData theme, BhcColors colors) =>
       theme.textTheme.bodySmall?.copyWith(
-        fontFamily: BhcType.serif,
-        fontFamilyFallback: BhcType.serifFallback,
+        fontFamily: BhcType.display,
         fontFeatures: const [FontFeature.tabularFigures()],
         color: colors.muted,
       );
@@ -267,10 +266,7 @@ class _TranscriptCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       l10n.playerTranscript,
-                      style: text.titleLarge?.copyWith(
-                        fontSize: 14.5,
-                        fontStyle: FontStyle.italic,
-                      ),
+                      style: text.titleLarge?.copyWith(fontSize: 14.5),
                     ),
                   ),
                   Icon(Icons.chevron_right, size: 18, color: colors.muted),
@@ -320,11 +316,8 @@ class _SecondaryRow extends StatelessWidget {
                   ? const Icon(Icons.speed, size: 18)
                   : Text(
                       l10n.playerSpeedValue(speed),
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontSize: 16,
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
                     ),
             ),
           ),
@@ -399,7 +392,7 @@ class _ChapterBar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontSize: 15, fontStyle: FontStyle.italic),
+                          ?.copyWith(fontSize: 15),
                     ),
                   ),
                 ],
@@ -417,7 +410,8 @@ class _ChapterBar extends StatelessWidget {
   }
 }
 
-/// A skip button: a replay/forward arrow with the seconds on it.
+/// A skip button: a plain replay/forward arrow with the seconds as a small
+/// label under it (the number no longer sits on top of the arrow).
 class _SkipButton extends StatelessWidget {
   const _SkipButton({
     required this.tooltip,
@@ -437,17 +431,19 @@ class _SkipButton extends StatelessWidget {
       iconSize: 36,
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Stack(
-        alignment: Alignment.center,
+      icon: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Transform.flip(
             flipX: forward,
-            child: const Icon(Icons.replay, size: 36),
+            child: const Icon(Icons.replay, size: 32),
           ),
           ExcludeSemantics(
             child: Text(
               '$seconds',
-              style: Theme.of(context).textTheme.labelSmall,
+              key: const ValueKey('skip-seconds'),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(fontSize: 11, height: 1, letterSpacing: 0),
             ),
           ),
         ],

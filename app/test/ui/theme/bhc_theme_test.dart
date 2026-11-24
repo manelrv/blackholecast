@@ -38,7 +38,8 @@ void main() {
         expect(theme.colorScheme.outline, palette.hairline);
       });
 
-      test('serif for display, headline and title large; sans for body', () {
+      test('Space Grotesk for display, headline and title large; sans for '
+          'body', () {
         final t = theme.textTheme;
         for (final s in [
           t.displayLarge,
@@ -46,19 +47,34 @@ void main() {
           t.headlineMedium,
           t.titleLarge,
         ]) {
-          expect(s!.fontFamily, BhcType.serif);
-          expect(s.fontFamilyFallback, contains('Georgia'));
+          expect(s!.fontFamily, 'SpaceGrotesk');
+          expect(s.fontFamily, BhcType.display);
+          expect(s.fontStyle, isNot(FontStyle.italic));
         }
-        expect(t.bodyLarge!.fontFamily, isNot(BhcType.serif));
-        expect(t.labelLarge!.fontFamily, isNot(BhcType.serif));
+        expect(t.bodyLarge!.fontFamily, isNot(BhcType.display));
+        expect(t.labelLarge!.fontFamily, isNot(BhcType.display));
       });
 
-      test('AppBar is flat with the serif title', () {
+      test('section header (title large) is Medium, not italic, tight', () {
+        final s = theme.textTheme.titleLarge!;
+        expect(s.fontWeight, FontWeight.w500);
+        expect(s.fontStyle, isNot(FontStyle.italic));
+        expect(s.letterSpacing, lessThan(0));
+      });
+
+      test('ring track is more visible than a hairline', () {
+        final c = dark ? BhcColors.dark : BhcColors.light;
+        expect(c.ringTrack.a, lessThan(1));
+        expect(c.ringTrack, isNot(palette.hairline));
+        expect(c.ringTrack.a, closeTo(BhcTokens.ringTrackAlpha, 0.01));
+      });
+
+      test('AppBar is flat with the Space Grotesk title', () {
         final bar = theme.appBarTheme;
         expect(bar.elevation, 0);
         expect(bar.scrolledUnderElevation, 0);
         expect(bar.backgroundColor, palette.background);
-        expect(bar.titleTextStyle!.fontFamily, BhcType.serif);
+        expect(bar.titleTextStyle!.fontFamily, BhcType.display);
       });
 
       test('Divider is a 1 px hairline', () {
@@ -110,7 +126,7 @@ void main() {
           )
           .first,
     );
-    expect(title.style.fontFamily, BhcType.serif);
+    expect(title.style.fontFamily, BhcType.display);
     expect(tester.getSize(find.byType(Divider)).height, BhcStroke.hairline);
     expect(
       tester

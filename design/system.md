@@ -38,24 +38,25 @@ Flutter mapping: `primary` = corona; `surface`/`scaffold` = void; `surfaceContai
 
 ## Typography
 
-Source: `04-event-edition.html` `:root` and token sheet. No bundled font files.
+Source: `04-event-edition.html` `:root` and token sheet. Display font bundled (Space Grotesk); body stays on the platform sans.
 
 | Token | Value | Usage |
 | --- | --- | --- |
-| `--serif` | `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif` | Voice: masthead, display, headline, title large. Flutter: `fontFamily` Iowan Old Style, fallback Palatino, Georgia, serif, Noto Serif (Android uses the system serif). |
+| `--display` | `"Space Grotesk", system-ui, sans-serif` | Voice: masthead, display, headline, title large. A modern grotesque, bundled (SIL OFL 1.1). Flutter: `fontFamily` `SpaceGrotesk` (`BhcType.display`), no platform fallbacks. Replaced the earlier serif (user: "demasiado clásica"). |
 | `--sans` | `-apple-system, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif` | UI: body and labels. Flutter: platform default. |
 | `--mono` | `ui-monospace, "SF Mono", Menlo, Consolas, monospace` | Only in the artboard annotations; not used in the app. |
 
 | Style | Spec | Flutter slot |
 | --- | --- | --- |
-| Masthead | serif 42/44, 400, -0.02em | `displayLarge` |
-| Display | serif 31/34, 400, -0.012em | `displayMedium`, `headlineLarge` |
-| Section head | serif 19/23 (italic in the library) | `titleLarge` |
-| List row title | serif 17/20 | `titleLarge` variant (call site) |
-| Tile title / mini player | serif 14 / 15 | call site |
-| Pull quote | serif italic 14.5/20 | call site |
+| Masthead | display 42/44, 700, -0.01em | `displayLarge` |
+| Display | display 31/34, 500, -0.01em | `displayMedium`, `headlineLarge` |
+| Section head | display 19/23, 500, -0.2 px, upright (no italic) | `titleLarge` |
+| List row title | display 17/20, 500 | `titleLarge` variant (call site) |
+| Tile title / mini player | display 14 / 15, 500 | call site |
+| Pull quote / transcript card | display 14.5/20, 500, upright | call site |
 | Body | sans 15/22, 400 | `bodyLarge` |
-| Label | sans 13/18, 600 | `labelLarge` |
+| Label | sans 13/18, 600 |
+| Skip buttons | plain replay arrow with the seconds as a separate 11 px label under it (never on top of the arrow) | player call site | `labelLarge` |
 | Kicker | sans 11/14, 600, +0.18em, caps | `labelSmall` (upper-case at call site) |
 | Chapter number | sans 10, 600 | call site |
 
@@ -90,7 +91,7 @@ Circle only for the player cover and the play button. Flutter: `BhcRadius`.
 | --- | --- | --- |
 | hairline | `1 px` in `--hair` | Between rows and sections. `HairlineRule`. |
 | masthead rule | `1 + 2 gap + 1` in `--text` | Under the masthead. `HairlineRule(masthead: true)`. |
-| ring track | `2 px` in `--hair` | `OrbitRing`. |
+| ring track | `2 px` in `--muted` at 40% (more contrast than `--hair`, so the full circle reads at low progress); the progress arc is never shorter than 2° once progress is above zero | `OrbitRing`. |
 | ring progress | `3 px` round cap in `--corona` | `OrbitRing`. |
 | cover glow | `0 0 64px 6px glow @ .42` | Player cover. Dark only. |
 | play glow | `0 0 34px 3px rgba(255,180,84,.38)` | Play button. |
@@ -122,12 +123,12 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 
 | Component | Rule |
 | --- | --- |
-| `OrbitRing` | Track in hairline, arc in amber from 12 o'clock clockwise, value clamped 0..1. Circle or rounded square (`borderRadius`). Optional 60 s satellite drift (circle), off under reduced motion. |
+| `OrbitRing` | Track in muted at 40%, arc in amber from 12 o'clock clockwise, value clamped 0..1. Circle or rounded square (`borderRadius`). Optional 60 s satellite drift (circle), off under reduced motion. |
 | `HairlineRule` | 1 px hairline; `masthead` variant is two lines in text color. |
 | `RingBadge` | 24 px minimum, amber 1.5 px ring around the count, text in `--text`, `99+` cap, nothing for zero. |
 | `CoverImage` | Rounded square (default radius 8; use `BhcRadius.row` / `tile`), or `circle`. Placeholder icon on missing/failed image. |
-| AppBar | Flat, background color, serif title, no scroll tint. |
-| ListTile / list | Hairlines between rows, 24 px edge, serif titles at call site. |
+| AppBar | Flat, background color, display title, no scroll tint. |
+| ListTile / list | Hairlines between rows, 24 px edge, display titles at call site. |
 | Divider | 1 px `--hair`. |
 | SnackBar | `--raised`, hairline outline, radius 14, floating. |
 | BottomSheet / Dialog | `--surface`, hairline outline, radius 16. |
@@ -138,3 +139,9 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 | IconButton | `--text`, 44 px target. |
 | FilledButton | Amber fill, on-corona text; only for the primary action. |
 | Progress indicators | Amber on hairline track. |
+
+### Font files and license
+
+- Files: `app/assets/fonts/space_grotesk/` has `SpaceGrotesk-Regular.ttf` (400), `-Medium.ttf` (500), `-Bold.ttf` (700) and `OFL.txt`. Source: github.com/floriankarsten/space-grotesk (static TTFs). Upstream has no SemiBold, so `w600` renders as Bold; the display styles use 500 and 700 only.
+- License: SIL Open Font License 1.1. `registerFontLicenses()` (`app/lib/ui/theme/bhc_licenses.dart`, called from `main`) registers the bundled `OFL.txt` with `LicenseRegistry` under the package name "Space Grotesk", so it appears on the app's licenses page.
+- Nothing is fetched from the network at runtime.

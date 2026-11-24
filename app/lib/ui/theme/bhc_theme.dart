@@ -221,19 +221,17 @@ abstract final class BhcTheme {
   }
 
   static TextTheme _textTheme(BhcPalette p) {
-    TextStyle serif(
+    TextStyle display(
       double size,
       double height, {
       double ls = 0,
-      bool it = false,
+      FontWeight w = BhcType.medium,
     }) => TextStyle(
-      fontFamily: BhcType.serif,
-      fontFamilyFallback: BhcType.serifFallback,
+      fontFamily: BhcType.display,
       fontSize: size,
       height: height / size,
       letterSpacing: ls,
-      fontWeight: BhcType.regular,
-      fontStyle: it ? FontStyle.italic : FontStyle.normal,
+      fontWeight: w,
       color: p.text,
     );
     TextStyle sans(double size, double height, FontWeight w, {double ls = 0}) =>
@@ -247,14 +245,14 @@ abstract final class BhcTheme {
 
     return TextTheme(
       // Masthead 42/44, display 31/34.
-      displayLarge: serif(42, 44, ls: -0.84),
-      displayMedium: serif(31, 34, ls: -0.37),
-      displaySmall: serif(26, 30, ls: -0.2),
-      headlineLarge: serif(31, 34, ls: -0.37),
-      headlineMedium: serif(26, 30, ls: -0.2),
-      headlineSmall: serif(22, 26),
+      displayLarge: display(42, 44, ls: -0.42, w: FontWeight.w700),
+      displayMedium: display(31, 34, ls: -0.31),
+      displaySmall: display(26, 30, ls: -0.26),
+      headlineLarge: display(31, 34, ls: -0.31),
+      headlineMedium: display(26, 30, ls: -0.26),
+      headlineSmall: display(22, 26, ls: -0.2),
       // Section head 19/23.
-      titleLarge: serif(19, 23),
+      titleLarge: display(19, 23, ls: -0.2),
       titleMedium: sans(16, 22, FontWeight.w600),
       titleSmall: sans(14, 20, FontWeight.w600),
       bodyLarge: sans(15, 22, FontWeight.w400),

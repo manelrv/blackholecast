@@ -243,11 +243,7 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(BhcSpacing.edge, 16, BhcSpacing.edge, 9),
-    child: Text(
-      title,
-      style: Theme.of(context).textTheme.titleLarge
-          ?.copyWith(fontStyle: FontStyle.italic),
-    ),
+    child: Text(title, style: Theme.of(context).textTheme.titleLarge),
   );
 }
 

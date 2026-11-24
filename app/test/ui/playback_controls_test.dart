@@ -107,6 +107,33 @@ void main() {
       ]);
     });
 
+    testWidgets('show the seconds as a label beside a plain arrow', (
+      tester,
+    ) async {
+      await openPlayer(tester);
+      final labels = tester
+          .widgetList<Text>(find.byKey(const ValueKey('skip-seconds')))
+          .map((t) => t.data)
+          .toList();
+      expect(labels, ['15', '30']);
+      for (final tip in ['Back 15 seconds', 'Forward 30 seconds']) {
+        final button = find.byTooltip(tip);
+        // The label is outside the arrow icon, not stacked on it.
+        final icon = find.descendant(
+          of: button,
+          matching: find.byIcon(Icons.replay),
+        );
+        final label = find.descendant(
+          of: button,
+          matching: find.byKey(const ValueKey('skip-seconds')),
+        );
+        expect(
+          tester.getTopLeft(label).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(icon).dy - 0.5),
+        );
+      }
+    });
+
     testWidgets('use the configured intervals', (tester) async {
       final rig = await openPlayer(
         tester,

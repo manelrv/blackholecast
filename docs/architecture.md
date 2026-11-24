@@ -52,7 +52,7 @@ The look is the "Event edition" (`design/system.md` is the source of truth; artb
 
 - Tokens: `app/lib/ui/theme/bhc_tokens.dart` (palettes, spacing, radius, strokes, motion). `bhc_colors.dart` has the `BhcColors` and `BhcMotion` theme extensions for non-Material tokens (glow, ring, hairline, text levels). `bhc_theme.dart` builds the `ThemeData`; screens read `Theme.of(context)` and the extensions, never hard-coded colors.
 - Dark first: the dark theme is the designed default and light is a variant on warm paper. The app sets `ThemeMode.system` with both themes defined.
-- Type: serif for display, headline and title large; platform sans for body and labels. No bundled font files: serif is `Iowan Old Style` with fallbacks (Palatino, Georgia, then the platform serif, Noto Serif on Android).
+- Type: bundled Space Grotesk (family `SpaceGrotesk`, weights 400/500/700, `app/assets/fonts/space_grotesk/`) for display, headline and title large; platform sans for body and labels. The font is licensed under SIL OFL 1.1: the bundled `OFL.txt` is registered with `LicenseRegistry` at startup (`registerFontLicenses`, package "Space Grotesk") so it shows on the licenses page. Fonts ship in the app bundle; nothing is fetched from the network.
 - Accent rule: amber only for the ring, progress markers and the primary play action. Selection and focus stay in the text color.
 - Shared widgets in `app/lib/ui/widgets/`: `OrbitRing`, `HairlineRule`, `RingBadge`, `CoverImage` (with `circle`). Motion respects `MediaQuery.disableAnimations`.
 

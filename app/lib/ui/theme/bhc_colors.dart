@@ -25,7 +25,7 @@ class BhcColors extends ThemeExtension<BhcColors> {
         glow: p.glow,
         glowOpacity: glowOpacity,
         ring: p.corona,
-        ringTrack: p.hairline,
+        ringTrack: p.muted.withValues(alpha: BhcTokens.ringTrackAlpha),
         hairline: p.hairline,
         text: p.text,
         muted: p.muted,

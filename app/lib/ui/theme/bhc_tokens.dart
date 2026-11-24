@@ -77,6 +77,10 @@ abstract final class BhcTokens {
   /// Soft opacity of the glow behind artwork (dark / light).
   static const double glowOpacityDark = 0.30;
   static const double glowOpacityLight = 0.22;
+
+  /// Opacity of the muted text color used as the ring track, so the full
+  /// circle reads even at low progress.
+  static const double ringTrackAlpha = 0.4;
 }
 
 /// 4 pt spacing scale. Screen edge 24–28, touch targets >= 44.
@@ -127,17 +131,12 @@ abstract final class BhcStroke {
 
 /// Type tokens shared by the text theme.
 abstract final class BhcType {
-  /// Platform serif without bundled fonts: iOS Iowan Old Style, then Georgia;
-  /// Android falls back to the system `serif` (Noto Serif).
-  static const String serif = 'Iowan Old Style';
-  static const List<String> serifFallback = [
-    'Palatino',
-    'Georgia',
-    'serif',
-    'Noto Serif',
-  ];
+  /// Bundled Space Grotesk (SIL OFL 1.1) for masthead, display, headline and
+  /// title large. Weights bundled: 400, 500, 700.
+  static const String display = 'SpaceGrotesk';
 
   static const FontWeight regular = FontWeight.w400;
+  static const FontWeight medium = FontWeight.w500;
   static const FontWeight label = FontWeight.w600;
 }
 

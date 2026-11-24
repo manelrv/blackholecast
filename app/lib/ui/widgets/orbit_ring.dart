@@ -5,6 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 
+/// Smallest drawn progress arc (2°) so any progress above zero is visible.
+const double orbitRingMinSweep = 2 * math.pi / 180;
+
+/// Sweep in radians of the progress arc for [value] (0..1): zero only at
+/// zero, never less than [orbitRingMinSweep] above it.
+double orbitRingSweep(double value) =>
+    value > 0 ? math.max(2 * math.pi * value, orbitRingMinSweep) : 0;
+
 /// The signature ring: a hairline track with an amber progress arc of
 /// [value] (0..1, clamped) starting at 12 o'clock, clockwise.
 ///
@@ -166,7 +174,7 @@ class _OrbitRingPainter extends CustomPainter {
         canvas.drawArc(
           Rect.fromCircle(center: center, radius: r),
           -math.pi / 2,
-          2 * math.pi * value,
+          orbitRingSweep(value),
           false,
           progressPaint,
         );
@@ -190,7 +198,10 @@ class _OrbitRingPainter extends CustomPainter {
       if (value > 0) {
         final metrics = _roundedRectFromTop(ring, r).computeMetrics().first;
         canvas.drawPath(
-          metrics.extractPath(0, metrics.length * value),
+          metrics.extractPath(
+            0,
+            metrics.length * orbitRingSweep(value) / (2 * math.pi),
+          ),
           progressPaint,
         );
       }

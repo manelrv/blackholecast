@@ -37,8 +37,7 @@ class ContinueListeningRow extends ConsumerWidget {
           ),
           child: Text(
             l10n.continueListeningTitle,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontStyle: FontStyle.italic),
+            style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
         // A scrolling Row, not a fixed-height ListView: the row is exactly as
@@ -96,11 +95,11 @@ class _ContinueListeningCardState extends ConsumerState<ContinueListeningCard> {
 
   static TextStyle? _titleStyle(ThemeData theme) =>
       theme.textTheme.titleMedium?.copyWith(
-        fontFamily: BhcType.serif,
-        fontFamilyFallback: BhcType.serifFallback,
+        fontFamily: BhcType.display,
         fontSize: 14,
         height: 1.2,
-        fontWeight: FontWeight.w400,
+        letterSpacing: -0.2,
+        fontWeight: BhcType.medium,
       );
 
   static TextStyle? _smallStyle(BuildContext context) =>

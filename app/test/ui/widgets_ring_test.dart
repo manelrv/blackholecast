@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:blackholecast/ui/theme/bhc_theme.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:blackholecast/ui/widgets/hairline_rule.dart';
@@ -63,6 +65,26 @@ void main() {
       );
       await tester.pump();
       expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    test('a small progress keeps a visible arc (min 2 degrees)', () {
+      expect(orbitRingSweep(0), 0);
+      expect(orbitRingSweep(0.0001), closeTo(2 * math.pi / 180, 1e-9));
+      expect(orbitRingSweep(0.0001), orbitRingMinSweep);
+      // Above the minimum the sweep is exact.
+      expect(orbitRingSweep(0.5), closeTo(math.pi, 1e-9));
+      expect(orbitRingSweep(1), closeTo(2 * math.pi, 1e-9));
+    });
+
+    testWidgets('tiny progress paints without error in both variants', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(const OrbitRing(value: 0.0001, size: 80)));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(
+        _host(const OrbitRing(value: 0.0001, size: 80, borderRadius: 20)),
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('no animation without drift', (tester) async {
