@@ -5,6 +5,7 @@ library;
 import 'download.dart';
 import 'episode_order.dart';
 import 'episode_state_repository.dart';
+import 'plain_text.dart';
 import 'podcast.dart';
 
 /// Characters that may separate a podcast-name prefix from the rest of an
@@ -23,21 +24,22 @@ bool _isSeparator(String char) =>
 /// podcast title, or whose remainder would be empty, is returned unchanged,
 /// as is a title where the podcast name is just the start of a longer word.
 String displayEpisodeTitle(String podcastTitle, String episodeTitle) {
-  final prefix = podcastTitle.trim();
-  final title = episodeTitle.trim();
-  if (prefix.isEmpty || title.length <= prefix.length) return episodeTitle;
+  final prefix = decodeHtmlEntities(podcastTitle).trim();
+  final decoded = decodeHtmlEntities(episodeTitle);
+  final title = decoded.trim();
+  if (prefix.isEmpty || title.length <= prefix.length) return decoded;
   if (title.substring(0, prefix.length).toLowerCase() != prefix.toLowerCase()) {
-    return episodeTitle;
+    return decoded;
   }
   final rest = title.substring(prefix.length);
   // The name must end where the rest starts: a separator or a space follows.
-  if (!_isSeparator(rest[0])) return episodeTitle;
+  if (!_isSeparator(rest[0])) return decoded;
   var start = 0;
   while (start < rest.length && _isSeparator(rest[start])) {
     start++;
   }
   final stripped = rest.substring(start).trim();
-  return stripped.isEmpty ? episodeTitle : stripped;
+  return stripped.isEmpty ? decoded : stripped;
 }
 
 /// The filter tabs of the podcast screen.

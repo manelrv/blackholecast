@@ -2,6 +2,56 @@ import 'package:blackholecast/domain/plain_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('decodeHtmlEntities', () {
+    test('decodes the accented words of a real feed', () {
+      expect(
+        decodeHtmlEntities(
+          'Satan&aacute;s c&oacute;mic m&uacute;sica tambi&eacute;n '
+          'coca&iacute;na est&aacute; re&ntilde;ida &iquest;Lo eres '
+          't&uacute;? dec&iacute;a aqu&eacute;l esp&iacute;ritu',
+        ),
+        'Satanás cómic música también cocaína está reñida ¿Lo eres tú? '
+        'decía aquél espíritu',
+      );
+    });
+
+    test('decodes the Latin-1 range and the typographic set', () {
+      expect(
+        decodeHtmlEntities('&nbsp;&copy;&laquo;&frac12;&Agrave;&yuml;&szlig;'),
+        '\u00A0©«½Àÿß',
+      );
+      expect(
+        decodeHtmlEntities(
+          '&OElig;&oelig;&Scaron;&euro;&trade;&lsquo;&rsquo;&ldquo;&rdquo;'
+          '&bull;&hellip;&ndash;&mdash;&rarr;',
+        ),
+        'ŒœŠ€™‘’“”•…–—→',
+      );
+    });
+
+    test('decodes numeric entities', () {
+      expect(decodeHtmlEntities('&#233; &#xE9; &#x41;'), 'é é A');
+    });
+
+    test('leaves unknown names and bad numbers as written', () {
+      expect(
+        decodeHtmlEntities('&unknown; &#0; &#99999999; &aacute'),
+        '&unknown; &#0; &#99999999; &aacute',
+      );
+    });
+
+    test('decodes once, never recursively', () {
+      expect(decodeHtmlEntities('&amp;aacute;'), '&aacute;');
+    });
+  });
+
+  test('plainTextFromHtml decodes the full named set', () {
+    expect(
+      plainTextFromHtml('<p>Satan&aacute;s &iquest;s&iacute;?</p>'),
+      'Satanás ¿sí?',
+    );
+  });
+
   test('removes tags and keeps the text', () {
     expect(plainTextFromHtml('<p>Hello <b>world</b></p>'), 'Hello world');
   });

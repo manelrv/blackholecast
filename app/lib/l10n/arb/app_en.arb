@@ -1532,7 +1532,7 @@
   "@podcastAboutLess": {
     "description": "Collapses the podcast description."
   },
-  "podcastTabUnplayed": "Unplayed ({count})",
+  "podcastTabUnplayed": "Unplayed {count}",
   "@podcastTabUnplayed": {
     "description": "Podcast screen filter tab: episodes not played yet, with their count.",
     "placeholders": {

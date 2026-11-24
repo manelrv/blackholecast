@@ -1,10 +1,16 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:blackholecast/domain/download.dart';
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
+import 'package:blackholecast/ui/theme/bhc_tokens.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -641,5 +647,126 @@ void main() {
         expect(pair.$1, isNot(pair.$2), reason: code);
       }
     }
+  });
+
+  group('device findings (T4g follow-up)', () {
+    // The test font (Ahem) is far wider than a real one: load Roboto from the
+    // SDK next to the test runner so "fits at 390 pt" measures real text.
+    setUpAll(() async {
+      var dir = File(Platform.resolvedExecutable).parent;
+      while (!Directory('${dir.path}/material_fonts').existsSync()) {
+        if (dir.parent.path == dir.path) fail('Roboto not found in the SDK');
+        dir = dir.parent;
+      }
+      final loader = FontLoader('Roboto');
+      for (final w in ['Regular', 'Medium', 'Bold']) {
+        loader.addFont(
+          File('${dir.path}/material_fonts/Roboto-$w.ttf')
+              .readAsBytes()
+              .then((b) => ByteData.sublistView(b)),
+        );
+      }
+      await loader.load();
+    });
+
+    Future<void> openAt(
+      WidgetTester tester,
+      double width, {
+      String locale = 'en',
+    }) async {
+      tester.view.physicalSize =
+          Size(width, 844) * tester.view.devicePixelRatio;
+      addTearDown(tester.view.resetPhysicalSize);
+      final podcast = podcastOf(
+        'Alpha',
+        episodes: [
+          for (var i = 0; i < 760; i++)
+            episodeOf('e$i', publishedAt: DateTime.utc(2026, 1, 1 + i % 28)),
+        ],
+      );
+      await pumpApp(tester, FakePodcastRepository([podcast]), locale: locale);
+      await tester.tap(libraryPodcast('Alpha'));
+      await tester.pumpAndSettle();
+    }
+
+    ScrollPosition tabScroll(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byKey(const ValueKey('episode-tabs')),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+
+    for (final locale in ['en', 'es', 'ca']) {
+      testWidgets('all four tabs fit at 390 pt ($locale)', (tester) async {
+        await openAt(tester, 390, locale: locale);
+        expect(tabScroll(tester).maxScrollExtent, 0);
+        final menu = tester.getRect(
+          find.byKey(const ValueKey('episode-filter-menu')),
+        );
+        for (final f in EpisodeFilter.values) {
+          final r = tester.getRect(find.byKey(ValueKey('tab-${f.name}')));
+          expect(r.left, greaterThanOrEqualTo(0));
+          expect(r.right, lessThanOrEqualTo(menu.left), reason: f.name);
+        }
+        expect(find.byKey(const ValueKey('tabs-fade')), findsNothing);
+      });
+    }
+
+    testWidgets('at 320 pt the tabs scroll and a fade says there is more', (
+      tester,
+    ) async {
+      await openAt(tester, 320, locale: 'es');
+      expect(tabScroll(tester).maxScrollExtent, greaterThan(0));
+      expect(find.byKey(const ValueKey('tabs-fade')), findsOneWidget);
+      tabScroll(tester).jumpTo(tabScroll(tester).maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tabs-fade')), findsNothing);
+    });
+
+    testWidgets('settings and filter menu use different icons', (tester) async {
+      await openAt(tester, 390);
+      Icon iconOf(String key) => tester.widget<Icon>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(Icon),
+        ),
+      );
+      expect(iconOf('podcast-settings').icon, Icons.settings_outlined);
+      expect(iconOf('episode-filter-menu').icon, Icons.filter_list);
+      expect(find.byTooltip(l10n.podcastMenuSettings), findsOneWidget);
+      expect(find.byTooltip(l10n.podcastFilterMenu), findsOneWidget);
+    });
+
+    testWidgets('search icon sits next to the hint, on the same line', (
+      tester,
+    ) async {
+      await openAt(tester, 390);
+      final field = find.byKey(const ValueKey('episode-search'));
+      final icon = tester.getRect(
+        find.descendant(of: field, matching: find.byIcon(Icons.search)),
+      );
+      final hint = tester.getRect(find.text(l10n.podcastSearchHint));
+      expect(hint.left - icon.right, lessThanOrEqualTo(12));
+      expect(hint.center.dy, closeTo(icon.center.dy, 1));
+      expect(icon.left, lessThanOrEqualTo(BhcSpacing.edge + 16 + 1));
+    });
+
+    testWidgets('the header decodes entities in title and author', (
+      tester,
+    ) async {
+      final podcast = podcastOf(
+        'Caf&eacute; &amp; Co',
+        author: 'Mar&iacute;a &ntilde;',
+      );
+      await pumpApp(tester, FakePodcastRepository([podcast]));
+      await tester.tap(libraryPodcast('Caf&eacute; &amp; Co'));
+      await tester.pumpAndSettle();
+      expect(find.text('Café & Co'), findsWidgets);
+      expect(find.text('María ñ'), findsOneWidget);
+      expect(find.textContaining('&eacute;'), findsNothing);
+      expect(find.textContaining('&amp;'), findsNothing);
+    });
   });
 }

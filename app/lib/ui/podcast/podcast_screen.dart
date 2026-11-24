@@ -341,7 +341,16 @@ class _SearchField extends StatelessWidget {
         decoration: InputDecoration(
           isDense: true,
           hintText: l10n.podcastSearchHint,
-          prefixIcon: const Icon(Icons.search),
+          prefixIcon: const Icon(Icons.search, size: 20),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: 40,
+          ),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: 40,
+          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
           suffixIcon: ListenableBuilder(
             listenable: controller,
             builder: (context, _) => controller.text.isEmpty

@@ -301,7 +301,7 @@
   "podcastAbout": "Quant a",
   "podcastAboutMore": "Més",
   "podcastAboutLess": "Menys",
-  "podcastTabUnplayed": "Sense escoltar ({count})",
+  "podcastTabUnplayed": "Sense escoltar {count}",
   "podcastTabInProgress": "En curs",
   "podcastTabDownloaded": "Descarregats",
   "podcastTabAll": "Tots",

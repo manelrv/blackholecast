@@ -301,7 +301,7 @@
   "podcastAbout": "Acerca de",
   "podcastAboutMore": "Más",
   "podcastAboutLess": "Menos",
-  "podcastTabUnplayed": "Sin escuchar ({count})",
+  "podcastTabUnplayed": "Sin escuchar {count}",
   "podcastTabInProgress": "En curso",
   "podcastTabDownloaded": "Descargados",
   "podcastTabAll": "Todos",

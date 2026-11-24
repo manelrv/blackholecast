@@ -62,26 +62,25 @@ class EpisodeFilterBar extends StatelessWidget {
                           style: Theme.of(context).textTheme.labelLarge,
                         ),
                       )
-                    : SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final f in EpisodeFilter.values)
-                              _Tab(
-                                key: ValueKey('tab-${f.name}'),
-                                label: _label(l10n, f),
-                                selected: f == filter,
-                                onTap: () => onFilter(f),
-                              ),
-                          ],
-                        ),
+                    : _FadingTabs(
+                        key: const ValueKey('episode-tabs'),
+                        children: [
+                          for (final f in EpisodeFilter.values)
+                            _Tab(
+                              key: ValueKey('tab-${f.name}'),
+                              label: _label(l10n, f),
+                              selected: f == filter,
+                              last: f == EpisodeFilter.values.last,
+                              onTap: () => onFilter(f),
+                            ),
+                        ],
                       ),
               ),
               PopupMenuButton<Object>(
                 key: const ValueKey('episode-filter-menu'),
                 tooltip: l10n.podcastFilterMenu,
                 icon: Icon(
-                  Icons.tune,
+                  Icons.filter_list,
                   color: showArchived ? colors.text : colors.muted,
                 ),
                 onSelected: (value) {
@@ -119,16 +118,79 @@ class EpisodeFilterBar extends StatelessWidget {
   }
 }
 
+/// The tabs in a horizontal scroll that only scrolls when they do not fit; a
+/// fade at the end edge shows there is more while some are out of view.
+class _FadingTabs extends StatefulWidget {
+  const _FadingTabs({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<_FadingTabs> createState() => _FadingTabsState();
+}
+
+class _FadingTabsState extends State<_FadingTabs> {
+  bool _more = false;
+
+  bool _update(ScrollMetrics m) {
+    final more = m.extentAfter > 0.5;
+    if (more != _more) setState(() => _more = more);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _update(n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _update(n.metrics),
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: widget.children),
+            ),
+            if (_more)
+              PositionedDirectional(
+                end: 0,
+                top: 0,
+                bottom: 0,
+                width: 32,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('tabs-fade'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: AlignmentDirectional.centerStart,
+                        end: AlignmentDirectional.centerEnd,
+                        colors: [background.withAlpha(0), background],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Tab extends StatelessWidget {
   const _Tab({
     super.key,
     required this.label,
     required this.selected,
+    required this.last,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+
+  /// The last tab has no gap after it, so the row is as short as it can be.
+  final bool last;
   final VoidCallback onTap;
 
   @override
@@ -145,7 +207,7 @@ class _Tab extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
-          margin: const EdgeInsetsDirectional.only(end: BhcSpacing.lg),
+          margin: EdgeInsetsDirectional.only(end: last ? 0 : BhcSpacing.md),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             border: Border(

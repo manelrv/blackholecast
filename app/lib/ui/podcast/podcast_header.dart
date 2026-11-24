@@ -80,7 +80,9 @@ class PodcastHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
     final locale = Localizations.localeOf(context).toString();
-    final author = podcast.author;
+    final author = podcast.author == null
+        ? null
+        : decodeHtmlEntities(podcast.author!);
     return PodcastHeaderGlow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -101,7 +103,7 @@ class PodcastHeader extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                podcast.title,
+                decodeHtmlEntities(podcast.title),
                 textAlign: TextAlign.center,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
@@ -144,7 +146,7 @@ class PodcastHeader extends StatelessWidget {
                   key: const ValueKey('podcast-settings'),
                   tooltip: l10n.podcastMenuSettings,
                   onPressed: onSettings,
-                  icon: const Icon(Icons.tune),
+                  icon: const Icon(Icons.settings_outlined),
                 ),
               ],
             ),

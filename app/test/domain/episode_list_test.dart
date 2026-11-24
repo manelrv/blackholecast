@@ -24,6 +24,20 @@ List<String> _guids(Iterable<Episode> e) => [for (final x in e) x.guid];
 
 void main() {
   group('displayEpisodeTitle', () {
+    test('decodes entities, also before comparing the prefix', () {
+      expect(
+        displayEpisodeTitle('Show', 'Caf&eacute; &amp; t&eacute;'),
+        'Café & té',
+      );
+      expect(
+        displayEpisodeTitle(
+          'El hijo de Satan&aacute;s',
+          'El hijo de Satanás 7 - &iquest;Qu&eacute;?',
+        ),
+        '7 - ¿Qué?',
+      );
+    });
+
     test('strips the podcast name and the separator after it', () {
       expect(
         displayEpisodeTitle(
