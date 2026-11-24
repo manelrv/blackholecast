@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../domain/account_repository.dart';
 import '../../domain/playback_settings.dart';
+import '../../domain/listening_stats.dart' show parseStatsDay;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart';
@@ -191,6 +192,11 @@ class SyncEngine implements SyncRunner {
     )..where((h) => h.deviceId.equals(own))).get()) {
       if (_historyOf(h) != null) see(h.updatedAt);
     }
+    for (final r in await (_db.select(
+      _db.listeningStats,
+    )..where((r) => r.deviceId.equals(own))).get()) {
+      if (_statOf(r) != null) see(r.updatedAt);
+    }
     if (newest < last) await _db.setLastStamp(newest);
   }
 
@@ -307,6 +313,11 @@ class SyncEngine implements SyncRunner {
         (SyncKind.podcastSettings, s.feedUrl),
       for (final h in await _db.select(_db.listeningHistory).get())
         (SyncKind.history, episodeStateKey(h.feedUrl, h.guid)),
+      // Only this device's counters: the others' rows belong to their device.
+      for (final r in await (_db.select(
+        _db.listeningStats,
+      )..where((r) => r.deviceId.equals(_deviceId))).get())
+        (SyncKind.listeningStats, statsKey(r.day, r.feedUrl, r.deviceId)),
     ];
     if (items.isEmpty) return;
     final first = await _db.allocateOutboxGenerations(items.length);
@@ -410,6 +421,7 @@ class SyncEngine implements SyncRunner {
         SyncKind.setting => await _settingOf(row.itemKey, deviceId),
         SyncKind.podcastSettings => await _podcastSettingsOf(row.itemKey),
         SyncKind.history => await _historyItemOf(row.itemKey),
+        SyncKind.listeningStats => await _statsItemOf(row.itemKey, deviceId),
         _ => null,
       };
       if (item == null) {
@@ -432,6 +444,7 @@ class SyncEngine implements SyncRunner {
       SyncKind.setting,
       SyncKind.podcastSettings,
       SyncKind.history,
+      SyncKind.listeningStats,
     ];
     final sorted = [
       for (final kind in order) ...built.where((b) => b.kind == kind),
@@ -628,6 +641,73 @@ class SyncEngine implements SyncRunner {
     );
   }
 
+  Future<Object?> _statsItemOf(String itemKey, String deviceId) async {
+    final parts = parseStatsKey(itemKey);
+    // Only this device's counters are ever sent.
+    if (parts == null || parts.$3 != deviceId) return null;
+    final (day, feedUrl, device) = parts;
+    final row =
+        await (_db.select(_db.listeningStats)..where(
+              (r) =>
+                  r.day.equals(day) &
+                  r.feedUrl.equals(feedUrl) &
+                  r.deviceId.equals(device),
+            ))
+            .getSingleOrNull();
+    return row == null ? null : _statOf(row);
+  }
+
+  /// The item of a counters row, null when the server would refuse it.
+  static SyncListeningStat? _statOf(ListeningStatRow row) {
+    if (!_validStat(
+      row.day,
+      row.feedUrl,
+      row.deviceId,
+      row.listenedMs,
+      row.speedSavedMs,
+      row.skipSavedMs,
+    )) {
+      return null;
+    }
+    return SyncListeningStat(
+      day: row.day,
+      feedUrl: row.feedUrl,
+      deviceId: row.deviceId,
+      listenedMs: row.listenedMs,
+      speedSavedMs: row.speedSavedMs,
+      skipSavedMs: row.skipSavedMs,
+      updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
+    );
+  }
+
+  /// The largest integer every JSON client reads exactly (2^53 - 1).
+  static const _maxStatMs = 9007199254740991;
+
+  /// The server's rules for a counters row: a real calendar day from
+  /// 2000-01-01, a feed URL like history's, a device id of 1 to 64
+  /// characters, counters from 0 to 2^53 - 1.
+  static bool _validStat(
+    String day,
+    String feedUrl,
+    String deviceId,
+    int listenedMs,
+    int speedSavedMs,
+    int skipSavedMs,
+  ) {
+    final date = parseStatsDay(day);
+    return date != null &&
+        date.year >= 2000 &&
+        _validFeedUrl(feedUrl) &&
+        deviceId.isNotEmpty &&
+        deviceId.runes.length <= 64 &&
+        !deviceId.contains('\u0000') &&
+        [
+          listenedMs,
+          speedSavedMs,
+          skipSavedMs,
+        ].every((v) => v >= 0 && v <= _maxStatMs);
+  }
+
   /// Whether the stored values are ones the server accepts.
   static bool _podcastSettingsValid(PodcastPlaybackSettingsRow row) =>
       _podcastSpeed(row.speed) &&
@@ -794,6 +874,9 @@ class SyncEngine implements SyncRunner {
       }
       for (final h in changes.history ?? const <SyncHistory>[]) {
         await _applyHistory(h, adopt);
+      }
+      for (final r in changes.listeningStats ?? const <SyncListeningStat>[]) {
+        await _applyStat(r, adopt);
       }
       await _put(SyncKeys.cursor, response.cursor);
       await _put(SyncKeys.historyPulled, '1');
@@ -1193,6 +1276,61 @@ class SyncEngine implements SyncRunner {
         );
   }
 
+  /// A counters row of any device. Only the owning device writes a row, so
+  /// the stamp rule decides between the copies of one row; a row of another
+  /// device is never edited here, only replaced by a newer copy of itself.
+  Future<void> _applyStat(
+    SyncListeningStat r,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final feedUrl = _normalizedFeed(r.feedUrl);
+    if (feedUrl == null ||
+        !_validStat(
+          r.day,
+          feedUrl,
+          r.deviceId,
+          r.listenedMs,
+          r.speedSavedMs,
+          r.skipSavedMs,
+        )) {
+      return;
+    }
+    final local =
+        await (_db.select(_db.listeningStats)..where(
+              (x) =>
+                  x.day.equals(r.day) &
+                  x.feedUrl.equals(feedUrl) &
+                  x.deviceId.equals(r.deviceId),
+            ))
+            .getSingleOrNull();
+    if (!_wins(
+      adopt(
+        SyncKind.listeningStats,
+        statsKey(r.day, feedUrl, r.deviceId),
+        r.deviceId,
+      ),
+      r.updatedAt,
+      r.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    await _db
+        .into(_db.listeningStats)
+        .insertOnConflictUpdate(
+          ListeningStatsCompanion.insert(
+            day: r.day,
+            feedUrl: feedUrl,
+            deviceId: r.deviceId,
+            listenedMs: Value(r.listenedMs),
+            speedSavedMs: Value(r.speedSavedMs),
+            skipSavedMs: Value(r.skipSavedMs),
+            updatedAt: _time(r.updatedAt),
+          ),
+        );
+  }
+
   // --- background fetches -------------------------------------------------------
 
   void _startFetches() {
@@ -1248,6 +1386,7 @@ class _Built extends _Sent {
       final SyncSetting s => s.toJson(),
       final SyncPodcastSettings s => s.toJson(),
       final SyncHistory h => h.toJson(),
+      final SyncListeningStat r => r.toJson(),
       _ => const <String, Object?>{},
     };
     return utf8.encode(jsonEncode(json)).length;
@@ -1264,6 +1403,7 @@ class _Chunk {
   final settings = <SyncSetting>[];
   final podcastSettings = <SyncPodcastSettings>[];
   final history = <SyncHistory>[];
+  final listeningStats = <SyncListeningStat>[];
   final rows = <_Sent>[];
 
   /// What was sent: kind and key to the generation of the row.
@@ -1286,6 +1426,8 @@ class _Chunk {
         podcastSettings.add(s);
       case final SyncHistory h:
         history.add(h);
+      case final SyncListeningStat r:
+        listeningStats.add(r);
     }
     rows.add(built);
     generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
@@ -1303,6 +1445,7 @@ class _Chunk {
           settings: settings,
           podcastSettings: podcastSettings,
           history: history,
+          listeningStats: listeningStats,
         );
 }
 

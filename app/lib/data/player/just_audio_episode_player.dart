@@ -187,7 +187,17 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       return;
     }
     _outroReached = true;
-    _set(s.copyWith(completed: true, playing: false));
+    // What was left of the episode is what the outro skip saved (the
+    // position, not the point: a seek into the zone saves less).
+    final duration = _confirmedDuration!;
+    final left = duration - (position ?? s.position);
+    _set(
+      s.copyWith(
+        completed: true,
+        playing: false,
+        skipped: left > Duration.zero ? s.skipped + left : null,
+      ),
+    );
     unawaited(_audio.pause().catchError((Object _) {}));
   }
 
@@ -382,7 +392,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       return;
     }
     if (generation != _generation) return;
-    _update((s) => s.copyWith(position: intro));
+    _update((s) => s.copyWith(position: intro, skipped: s.skipped + intro));
   }
 
   /// Where to start: the saved position, zero for a played episode or when

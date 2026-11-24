@@ -11,6 +11,7 @@ import '../support/fake_auto_downloader.dart';
 import '../support/fake_download_manager.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
+import '../support/fake_listening_stats_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_download_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
@@ -80,6 +81,60 @@ void main() {
       expect(states.savePositionCalls, isEmpty);
     });
   }
+
+  testWidgets('writes the counted listening statistics when the app goes '
+      'to the background', (tester) async {
+    final stats = FakeListeningStatsRepository();
+    player = FakeEpisodePlayer();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          episodePlayerProvider.overrideWithValue(player),
+          listeningStatsRepositoryProvider.overrideWithValue(stats),
+        ],
+        child: Consumer(
+          builder: (context, ref, _) {
+            ref.watch(listeningStatsAccumulatorProvider);
+            return const LifecycleFlush(child: SizedBox());
+          },
+        ),
+      ),
+    );
+    await player.play(podcast, episode);
+    await tester.pump();
+    player.emit(player.state.copyWith(position: const Duration(seconds: 3)));
+    await tester.pump();
+    expect(stats.addCalls, 0, reason: 'batched, not per position event');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(stats.totals.values.single, [3000, 0, 0]);
+  });
+
+  testWidgets('watching playback counts without opening the database', (
+    tester,
+  ) async {
+    final names = _Names();
+    player = FakeEpisodePlayer();
+    await tester.pumpWidget(
+      ProviderScope(
+        observers: [names],
+        overrides: [episodePlayerProvider.overrideWithValue(player)],
+        child: Consumer(
+          builder: (context, ref, _) {
+            ref.watch(listeningStatsAccumulatorProvider);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await player.play(podcast, episode);
+    await tester.pump();
+    player.emit(player.state.copyWith(position: const Duration(seconds: 3)));
+    await tester.pump();
+    expect(names.added, contains(listeningStatsAccumulatorProvider));
+    expect(names.added, isNot(contains(databaseProvider)));
+    expect(names.added, isNot(contains(listeningStatsRepositoryProvider)));
+  });
 
   testWidgets('does not create the tracker if it never existed', (
     tester,

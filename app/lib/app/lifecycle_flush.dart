@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/providers.dart';
 
-/// Saves the listening position when the app leaves the foreground
+/// Saves the listening position and the counted listening statistics when the app leaves the foreground
 /// (`paused`, `hidden`, `detached`), so a kill in the background loses
 /// nothing. Does nothing when no playback was ever started.
 class LifecycleFlush extends ConsumerStatefulWidget {
@@ -32,6 +34,10 @@ class _LifecycleFlushState extends ConsumerState<LifecycleFlush> {
     // No tracker yet means nothing has played: nothing to save.
     if (ref.read(listeningProgressProvider.exists)) {
       ref.read(listeningProgressProvider).flush();
+    }
+    // Counted listening time waits in memory for up to 30 s: write it now.
+    if (ref.read(listeningStatsAccumulatorProvider.exists)) {
+      unawaited(ref.read(listeningStatsAccumulatorProvider).flush());
     }
   }
 

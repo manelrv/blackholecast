@@ -23,6 +23,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../support/fake_downloader.dart';
+import '../support/fake_listening_stats_repository.dart';
 import '../support/fake_download_manager.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
@@ -218,6 +219,10 @@ void main() {
           ),
           queueRepositoryProvider.overrideWithValue(FakeQueueRepository()),
           downloadManagerProvider.overrideWithValue(FakeDownloadManager()),
+          // Playing counts statistics, and a pause writes them.
+          listeningStatsRepositoryProvider.overrideWithValue(
+            FakeListeningStatsRepository(),
+          ),
         ],
       );
       addTearDown(container.dispose);

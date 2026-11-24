@@ -1,0 +1,189 @@
+/// Counts what is listened to for the statistics (S3).
+library;
+
+import 'dart:async';
+
+import 'episode_player.dart';
+import 'listening_stats.dart';
+import 'podcast_repository.dart' show normalizeFeedUrl;
+
+/// How long counted time may wait in memory before it is written.
+const statsFlushInterval = Duration(seconds: 30);
+
+/// Watches an [EpisodePlayer] and adds the time listened, the time saved by
+/// speed and the time skipped to the [ListeningStatsRepository], per local
+/// day and podcast.
+///
+/// "Actual playback" is the rule of the history recorder: the media time that
+/// passes while the player is playing and neither loading nor rebuffering, in
+/// steps between two states of the same load that start while playing (so the
+/// update that reports a pause still adds the stretch before it). A seek
+/// (`PlaybackState.seekCount`) and an error never count.
+///
+/// For a step of `advance` media time at speed `v`: `listened` grows by
+/// `advance / v` (wall-clock time) and, when `v > 1`, `speedSaved` by
+/// `advance - advance / v`; slower speeds save nothing. `skipSaved` grows by
+/// the increase of `PlaybackState.skipped` (the intro and outro skip of the
+/// podcast, D16) within a load, playing or not. The step is counted on the
+/// local day of the clock when the state arrives.
+///
+/// Counted time is kept in memory (microseconds, so rounding never loses
+/// time: whole milliseconds are written and the rest waits) and written at
+/// most [flushInterval] after it was first counted, and at once when playback
+/// stops, pauses or completes, when another episode loads, on [flush] (the app
+/// lifecycle flush) and on [dispose]. A write that fails keeps its time in
+/// memory for the next flush; nothing is lost while the app runs, and
+/// playback is never affected.
+class ListeningStatsAccumulator {
+  ListeningStatsAccumulator(
+    this._player,
+    this._repo, {
+    DateTime Function()? now,
+    this.flushInterval = statsFlushInterval,
+  }) : _now = now ?? DateTime.now {
+    _previous = _player.state;
+    _sub = _player.states.listen(_onState);
+  }
+
+  final EpisodePlayer _player;
+  final ListeningStatsRepository _repo;
+  final DateTime Function() _now;
+  final Duration flushInterval;
+  late final StreamSubscription<PlaybackState> _sub;
+  late PlaybackState _previous;
+  var _disposed = false;
+
+  /// Microseconds counted and not written yet, by day and normalized feed.
+  final _pending = <(String, String), _Counts>{};
+
+  /// When the oldest pending time started; null when nothing waits.
+  DateTime? _dirtySince;
+
+  /// Keeps writes in order; never completes with an error.
+  Future<void> _writes = Future.value();
+
+  static bool _sameLoad(PlaybackState a, PlaybackState b) =>
+      a.episode != null &&
+      b.episode != null &&
+      a.loadId == b.loadId &&
+      a.episode!.guid == b.episode!.guid &&
+      a.podcast?.feedUrl != null &&
+      b.podcast?.feedUrl != null &&
+      normalizeFeedUrl(a.podcast!.feedUrl) ==
+          normalizeFeedUrl(b.podcast!.feedUrl);
+
+  void _onState(PlaybackState s) {
+    if (_disposed) return;
+    final previous = _previous;
+    _previous = s;
+    if (!_sameLoad(previous, s)) {
+      // Another episode: what the previous one counted goes out now.
+      flush();
+      return;
+    }
+    final at = _now();
+    final counts = _Counts();
+    var wall = Duration.zero;
+    final playedThrough =
+        previous.playing &&
+        !previous.loading &&
+        !s.loading &&
+        s.error == null &&
+        s.seekCount == previous.seekCount;
+    final advance = s.position - previous.position;
+    if (playedThrough && advance > Duration.zero) {
+      final speed = previous.speed > 0 ? previous.speed : 1.0;
+      wall = Duration(microseconds: (advance.inMicroseconds / speed).round());
+      counts.listened = wall.inMicroseconds;
+      if (speed > 1 && advance > wall) {
+        counts.speedSaved = (advance - wall).inMicroseconds;
+      }
+    }
+    final skipped = s.skipped - previous.skipped;
+    if (skipped > Duration.zero) counts.skipSaved = skipped.inMicroseconds;
+    if (counts.isEmpty) {
+      if (!s.playing && _pending.isNotEmpty) flush();
+      return;
+    }
+    final key = (statsDay(at), normalizeFeedUrl(s.podcast!.feedUrl).toString());
+    _pending.update(key, (c) => c..add(counts), ifAbsent: () => counts);
+    _dirtySince ??= at.subtract(wall);
+    if (!s.playing ||
+        s.completed ||
+        at.difference(_dirtySince!) >= flushInterval) {
+      flush();
+    }
+  }
+
+  /// Writes what is counted so far; completes when the writes queued so far
+  /// are done. Never throws: a failed write keeps its time for the next one.
+  Future<void> flush() {
+    _writes = _writes.then((_) => _write());
+    return _writes;
+  }
+
+  Future<void> _write() async {
+    final batch = <(String, String), _Counts>{};
+    for (final entry in _pending.entries.toList()) {
+      final whole = entry.value.takeWholeMilliseconds();
+      if (!whole.isEmpty) batch[entry.key] = whole;
+      if (entry.value.isEmpty) _pending.remove(entry.key);
+    }
+    // What remains (under a millisecond) waits for the next counted time.
+    _dirtySince = null;
+    if (batch.isEmpty) return;
+    try {
+      await _repo.add([
+        for (final MapEntry(key: (day, feed), value: c) in batch.entries)
+          StatsIncrement(
+            day: day,
+            feedUrl: Uri.parse(feed),
+            listened: Duration(milliseconds: c.listened ~/ 1000),
+            speedSaved: Duration(milliseconds: c.speedSaved ~/ 1000),
+            skipSaved: Duration(milliseconds: c.skipSaved ~/ 1000),
+          ),
+      ]);
+    } catch (_) {
+      for (final MapEntry(:key, :value) in batch.entries) {
+        _pending.update(key, (c) => c..add(value), ifAbsent: () => value);
+      }
+      _dirtySince = _now();
+    }
+  }
+
+  /// Writes what is pending and stops watching the player.
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    await _sub.cancel();
+    await flush();
+  }
+}
+
+/// Microseconds of the three counters.
+class _Counts {
+  int listened = 0;
+  int speedSaved = 0;
+  int skipSaved = 0;
+
+  bool get isEmpty => listened == 0 && speedSaved == 0 && skipSaved == 0;
+
+  void add(_Counts other) {
+    listened += other.listened;
+    speedSaved += other.speedSaved;
+    skipSaved += other.skipSaved;
+  }
+
+  /// Removes the whole milliseconds from this and returns them (in
+  /// microseconds, so a multiple of 1000); the sub-millisecond rest stays.
+  _Counts takeWholeMilliseconds() {
+    final whole = _Counts()
+      ..listened = listened - listened % 1000
+      ..speedSaved = speedSaved - speedSaved % 1000
+      ..skipSaved = skipSaved - skipSaved % 1000;
+    listened -= whole.listened;
+    speedSaved -= whole.speedSaved;
+    skipSaved -= whole.skipSaved;
+    return whole;
+  }
+}

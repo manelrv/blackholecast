@@ -71,6 +71,19 @@ class FakeSyncServer implements SyncTransport {
     for (final e in _user(userId).history.values) e.json,
   ];
 
+  /// A listening statistics row as stored, null when the server has none.
+  Map<String, Object?>? listeningStat(
+    String userId,
+    String day,
+    String feedUrl,
+    String deviceId,
+  ) => _user(userId).stats['$day\n$feedUrl\n$deviceId']?.json;
+
+  /// Every stored listening statistics row of [userId].
+  List<Map<String, Object?>> allListeningStats(String userId) => [
+    for (final e in _user(userId).stats.values) e.json,
+  ];
+
   /// Stores [item] as another device would have pushed it.
   void seedSubscription(
     String userId, {
@@ -169,6 +182,29 @@ class FakeSyncServer implements SyncTransport {
     ],
   });
 
+  void seedListeningStat(
+    String userId, {
+    required String day,
+    required String feedUrl,
+    String deviceId = 'other-device',
+    int listenedMs = 0,
+    int speedSavedMs = 0,
+    int skipSavedMs = 0,
+    required int updatedAt,
+  }) => _store(userId, {
+    'listening_stats': [
+      {
+        'day': day,
+        'feed_url': feedUrl,
+        'device_id': deviceId,
+        'listened_ms': listenedMs,
+        'speed_saved_ms': speedSavedMs,
+        'skip_saved_ms': skipSavedMs,
+        'updated_at': updatedAt,
+      },
+    ],
+  });
+
   void seedHistory(
     String userId, {
     required String feedUrl,
@@ -231,6 +267,7 @@ class FakeSyncServer implements SyncTransport {
       'settings',
       'podcast_settings',
       'history',
+      'listening_stats',
     ]) {
       count += ((changes[k] as List?) ?? const []).length;
     }
@@ -261,6 +298,8 @@ class FakeSyncServer implements SyncTransport {
         if (e.seq > from) (e.seq, 'podcast_settings', e.json),
       for (final e in user.history.values)
         if (e.seq > from) (e.seq, 'history', e.json),
+      for (final e in user.stats.values)
+        if (e.seq > from) (e.seq, 'listening_stats', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final page = items.take(pageSize).toList();
     final out = <String, Object?>{
@@ -270,6 +309,7 @@ class FakeSyncServer implements SyncTransport {
       'settings': <Object?>[],
       'podcast_settings': <Object?>[],
       'history': <Object?>[],
+      'listening_stats': <Object?>[],
     };
     for (final (_, kind, json) in page) {
       if (kind == 'queue') {
@@ -355,6 +395,12 @@ class FakeSyncServer implements SyncTransport {
       final stored = put(json, user.history[key]);
       if (stored != null) user.history[key] = stored;
     }
+    for (final raw in (changes['listening_stats'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final key = '${item['day']}\n${item['feed_url']}\n${item['device_id']}';
+      final stored = put(item, user.stats[key]);
+      if (stored != null) user.stats[key] = stored;
+    }
   }
 }
 
@@ -372,5 +418,6 @@ class _User {
   final settings = <String, _Item>{};
   final podcastSettings = <String, _Item>{};
   final history = <String, _Item>{};
+  final stats = <String, _Item>{};
   _Item? queue;
 }
