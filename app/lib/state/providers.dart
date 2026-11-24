@@ -26,6 +26,7 @@ import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_history_repository.dart';
+import '../data/database/drift_listening_stats_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_podcast_download_settings_repository.dart';
@@ -52,6 +53,7 @@ import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/feed_refresh.dart';
 import '../domain/listening_history_recorder.dart';
+import '../domain/listening_stats_accumulator.dart';
 import '../domain/network_status.dart';
 import '../domain/opml_files.dart';
 import '../domain/playback_settings.dart';
@@ -488,6 +490,46 @@ final listeningHistoryRecorderProvider = Provider<ListeningHistoryRecorder>((
   return recorder;
 });
 
+/// The listening statistics (S3, synced): the counters of this device and
+/// the totals over every device of the account.
+final listeningStatsRepositoryProvider = Provider<ListeningStatsRepository>(
+  (ref) => DriftListeningStatsRepository(ref.watch(databaseProvider)),
+);
+
+/// What the Statistics screen asks for: the local dates `from` (inclusive) and
+/// `to` (exclusive), either null for no bound, and how the chart groups days.
+typedef StatsQuery = (DateTime?, DateTime?, StatsBucket);
+
+/// The statistics of one [StatsQuery] (S3), live.
+final listeningStatsProvider = StreamProvider.autoDispose
+    .family<ListeningStats, StatsQuery>(
+      (ref, query) => ref
+          .watch(listeningStatsRepositoryProvider)
+          .watch(
+            StatsRange(from: query.$1, to: query.$2),
+            bucket: query.$3,
+          ),
+    );
+
+/// Counts what [episodePlayerProvider] plays for the statistics and writes it
+/// in batches (see `ListeningStatsAccumulator`), for as long as the container
+/// lives. Watched by the providers that start or show playback; the app
+/// lifecycle flush writes what it holds when the app leaves the foreground.
+final listeningStatsAccumulatorProvider = Provider<ListeningStatsAccumulator>((
+  ref,
+) {
+  // The repository is resolved on the first write, not here: watching this
+  // provider (with playback) must not open the database.
+  final accumulator = ListeningStatsAccumulator(
+    ref.watch(episodePlayerProvider),
+    _LazyListeningStatsRepository(
+      () => ref.read(listeningStatsRepositoryProvider),
+    ),
+  );
+  ref.onDispose(accumulator.dispose);
+  return accumulator;
+});
+
 final playbackSettingsRepositoryProvider = Provider<PlaybackSettingsRepository>(
   (ref) => DriftPlaybackSettingsRepository(ref.watch(databaseProvider)),
 );
@@ -581,6 +623,7 @@ final episodeStatesProvider =
 final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
   ref.watch(listeningProgressProvider);
   ref.watch(listeningHistoryRecorderProvider);
+  ref.watch(listeningStatsAccumulatorProvider);
   ref.watch(playbackSettingsSyncProvider);
   ref.watch(queueAdvancerProvider);
   final player = ref.watch(episodePlayerProvider);
@@ -593,6 +636,7 @@ final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
 final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
   ref.watch(listeningProgressProvider);
   ref.watch(listeningHistoryRecorderProvider);
+  ref.watch(listeningStatsAccumulatorProvider);
   ref.watch(playbackSettingsSyncProvider);
   final advancer = ref.watch(queueAdvancerProvider);
   return (podcast, episode) => unawaited(advancer.playNow(podcast, episode));
@@ -618,4 +662,22 @@ class _LazyHistoryRepository implements HistoryRepository {
 
   @override
   Future<int> clear() => _repository.clear();
+}
+
+/// A [ListeningStatsRepository] that resolves the real one on first use.
+class _LazyListeningStatsRepository implements ListeningStatsRepository {
+  _LazyListeningStatsRepository(this._resolve);
+
+  final ListeningStatsRepository Function() _resolve;
+  late final ListeningStatsRepository _repository = _resolve();
+
+  @override
+  Future<void> add(Iterable<StatsIncrement> increments) =>
+      _repository.add(increments);
+
+  @override
+  Stream<ListeningStats> watch(
+    StatsRange range, {
+    StatsBucket bucket = StatsBucket.day,
+  }) => _repository.watch(range, bucket: bucket);
 }

@@ -15,6 +15,7 @@ import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_history_repository.dart';
+import '../data/database/drift_listening_stats_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_podcast_playback_settings_repository.dart';
@@ -33,6 +34,7 @@ import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/listening_history_recorder.dart';
+import '../domain/listening_stats_accumulator.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
@@ -161,6 +163,8 @@ Future<List<Override>> bootstrapAudio({
   final tracker = ListeningProgressTracker(player, states);
   final history = DriftHistoryRepository(db);
   final historyRecorder = ListeningHistoryRecorder(player, history);
+  final stats = DriftListeningStatsRepository(db);
+  final statsAccumulator = ListeningStatsAccumulator(player, stats);
   final queue = DriftQueueRepository(db);
   final podcasts = DriftPodcastRepository(
     db,
@@ -227,6 +231,8 @@ Future<List<Override>> bootstrapAudio({
     listeningProgressProvider.overrideWithValue(tracker),
     historyRepositoryProvider.overrideWithValue(history),
     listeningHistoryRecorderProvider.overrideWithValue(historyRecorder),
+    listeningStatsRepositoryProvider.overrideWithValue(stats),
+    listeningStatsAccumulatorProvider.overrideWithValue(statsAccumulator),
     queueRepositoryProvider.overrideWithValue(queue),
     sleepTimerProvider.overrideWithValue(sleepTimer),
     queueAdvancerProvider.overrideWithValue(advancer),

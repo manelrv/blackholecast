@@ -10,6 +10,7 @@ import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
@@ -136,6 +137,31 @@ void main() {
         .watch()
         .first;
     expect(entries.map((e) => e.guid), ['g']);
+  });
+
+  test('counts listening time for the statistics, even with no UI', () async {
+    final overrides = await boot(initService: (builder) async => builder());
+    final container = ProviderContainer(overrides: overrides);
+    addTearDown(container.dispose);
+    final podcast = Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P');
+    final episode = Episode(
+      guid: 'g',
+      title: 'E',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.test/g.mp3')),
+    );
+    await player.play(podcast, episode);
+    for (var s = 5; s <= 20; s += 5) {
+      player.emit(player.state.copyWith(position: Duration(seconds: s)));
+      await pumpEventQueue();
+    }
+    await player.pause();
+    await pumpEventQueue();
+    final stats = await container
+        .read(listeningStatsRepositoryProvider)
+        .watch(StatsRange.all)
+        .first;
+    expect(stats.total.listened, const Duration(seconds: 20));
+    expect(stats.podcasts.single.feedUrl, Uri.parse('https://x.test/f'));
   });
 
   test('a failing AudioService.init still yields the shared player', () async {

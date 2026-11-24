@@ -6792,6 +6792,480 @@ class ListeningHistoryCompanion extends UpdateCompanion<ListeningHistoryRow> {
   }
 }
 
+class $ListeningStatsTable extends ListeningStats
+    with TableInfo<$ListeningStatsTable, ListeningStatRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ListeningStatsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  @override
+  late final GeneratedColumn<String> day = GeneratedColumn<String>(
+    'day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _listenedMsMeta = const VerificationMeta(
+    'listenedMs',
+  );
+  @override
+  late final GeneratedColumn<int> listenedMs = GeneratedColumn<int>(
+    'listened_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _speedSavedMsMeta = const VerificationMeta(
+    'speedSavedMs',
+  );
+  @override
+  late final GeneratedColumn<int> speedSavedMs = GeneratedColumn<int>(
+    'speed_saved_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _skipSavedMsMeta = const VerificationMeta(
+    'skipSavedMs',
+  );
+  @override
+  late final GeneratedColumn<int> skipSavedMs = GeneratedColumn<int>(
+    'skip_saved_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    day,
+    feedUrl,
+    deviceId,
+    listenedMs,
+    speedSavedMs,
+    skipSavedMs,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'listening_stats';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ListeningStatRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('day')) {
+      context.handle(
+        _dayMeta,
+        day.isAcceptableOrUnknown(data['day']!, _dayMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('listened_ms')) {
+      context.handle(
+        _listenedMsMeta,
+        listenedMs.isAcceptableOrUnknown(data['listened_ms']!, _listenedMsMeta),
+      );
+    }
+    if (data.containsKey('speed_saved_ms')) {
+      context.handle(
+        _speedSavedMsMeta,
+        speedSavedMs.isAcceptableOrUnknown(
+          data['speed_saved_ms']!,
+          _speedSavedMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('skip_saved_ms')) {
+      context.handle(
+        _skipSavedMsMeta,
+        skipSavedMs.isAcceptableOrUnknown(
+          data['skip_saved_ms']!,
+          _skipSavedMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {day, feedUrl, deviceId};
+  @override
+  ListeningStatRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ListeningStatRow(
+      day: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}day'],
+      )!,
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      listenedMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}listened_ms'],
+      )!,
+      speedSavedMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}speed_saved_ms'],
+      )!,
+      skipSavedMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}skip_saved_ms'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ListeningStatsTable createAlias(String alias) {
+    return $ListeningStatsTable(attachedDatabase, alias);
+  }
+}
+
+class ListeningStatRow extends DataClass
+    implements Insertable<ListeningStatRow> {
+  final String day;
+  final String feedUrl;
+  final String deviceId;
+  final int listenedMs;
+  final int speedSavedMs;
+  final int skipSavedMs;
+  final DateTime updatedAt;
+  const ListeningStatRow({
+    required this.day,
+    required this.feedUrl,
+    required this.deviceId,
+    required this.listenedMs,
+    required this.speedSavedMs,
+    required this.skipSavedMs,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['day'] = Variable<String>(day);
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['device_id'] = Variable<String>(deviceId);
+    map['listened_ms'] = Variable<int>(listenedMs);
+    map['speed_saved_ms'] = Variable<int>(speedSavedMs);
+    map['skip_saved_ms'] = Variable<int>(skipSavedMs);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ListeningStatsCompanion toCompanion(bool nullToAbsent) {
+    return ListeningStatsCompanion(
+      day: Value(day),
+      feedUrl: Value(feedUrl),
+      deviceId: Value(deviceId),
+      listenedMs: Value(listenedMs),
+      speedSavedMs: Value(speedSavedMs),
+      skipSavedMs: Value(skipSavedMs),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ListeningStatRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ListeningStatRow(
+      day: serializer.fromJson<String>(json['day']),
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      listenedMs: serializer.fromJson<int>(json['listenedMs']),
+      speedSavedMs: serializer.fromJson<int>(json['speedSavedMs']),
+      skipSavedMs: serializer.fromJson<int>(json['skipSavedMs']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'day': serializer.toJson<String>(day),
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'listenedMs': serializer.toJson<int>(listenedMs),
+      'speedSavedMs': serializer.toJson<int>(speedSavedMs),
+      'skipSavedMs': serializer.toJson<int>(skipSavedMs),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  ListeningStatRow copyWith({
+    String? day,
+    String? feedUrl,
+    String? deviceId,
+    int? listenedMs,
+    int? speedSavedMs,
+    int? skipSavedMs,
+    DateTime? updatedAt,
+  }) => ListeningStatRow(
+    day: day ?? this.day,
+    feedUrl: feedUrl ?? this.feedUrl,
+    deviceId: deviceId ?? this.deviceId,
+    listenedMs: listenedMs ?? this.listenedMs,
+    speedSavedMs: speedSavedMs ?? this.speedSavedMs,
+    skipSavedMs: skipSavedMs ?? this.skipSavedMs,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ListeningStatRow copyWithCompanion(ListeningStatsCompanion data) {
+    return ListeningStatRow(
+      day: data.day.present ? data.day.value : this.day,
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      listenedMs: data.listenedMs.present
+          ? data.listenedMs.value
+          : this.listenedMs,
+      speedSavedMs: data.speedSavedMs.present
+          ? data.speedSavedMs.value
+          : this.speedSavedMs,
+      skipSavedMs: data.skipSavedMs.present
+          ? data.skipSavedMs.value
+          : this.skipSavedMs,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ListeningStatRow(')
+          ..write('day: $day, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('listenedMs: $listenedMs, ')
+          ..write('speedSavedMs: $speedSavedMs, ')
+          ..write('skipSavedMs: $skipSavedMs, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    day,
+    feedUrl,
+    deviceId,
+    listenedMs,
+    speedSavedMs,
+    skipSavedMs,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ListeningStatRow &&
+          other.day == this.day &&
+          other.feedUrl == this.feedUrl &&
+          other.deviceId == this.deviceId &&
+          other.listenedMs == this.listenedMs &&
+          other.speedSavedMs == this.speedSavedMs &&
+          other.skipSavedMs == this.skipSavedMs &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
+  final Value<String> day;
+  final Value<String> feedUrl;
+  final Value<String> deviceId;
+  final Value<int> listenedMs;
+  final Value<int> speedSavedMs;
+  final Value<int> skipSavedMs;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ListeningStatsCompanion({
+    this.day = const Value.absent(),
+    this.feedUrl = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.listenedMs = const Value.absent(),
+    this.speedSavedMs = const Value.absent(),
+    this.skipSavedMs = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ListeningStatsCompanion.insert({
+    required String day,
+    required String feedUrl,
+    required String deviceId,
+    this.listenedMs = const Value.absent(),
+    this.speedSavedMs = const Value.absent(),
+    this.skipSavedMs = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : day = Value(day),
+       feedUrl = Value(feedUrl),
+       deviceId = Value(deviceId),
+       updatedAt = Value(updatedAt);
+  static Insertable<ListeningStatRow> custom({
+    Expression<String>? day,
+    Expression<String>? feedUrl,
+    Expression<String>? deviceId,
+    Expression<int>? listenedMs,
+    Expression<int>? speedSavedMs,
+    Expression<int>? skipSavedMs,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (day != null) 'day': day,
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (deviceId != null) 'device_id': deviceId,
+      if (listenedMs != null) 'listened_ms': listenedMs,
+      if (speedSavedMs != null) 'speed_saved_ms': speedSavedMs,
+      if (skipSavedMs != null) 'skip_saved_ms': skipSavedMs,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ListeningStatsCompanion copyWith({
+    Value<String>? day,
+    Value<String>? feedUrl,
+    Value<String>? deviceId,
+    Value<int>? listenedMs,
+    Value<int>? speedSavedMs,
+    Value<int>? skipSavedMs,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ListeningStatsCompanion(
+      day: day ?? this.day,
+      feedUrl: feedUrl ?? this.feedUrl,
+      deviceId: deviceId ?? this.deviceId,
+      listenedMs: listenedMs ?? this.listenedMs,
+      speedSavedMs: speedSavedMs ?? this.speedSavedMs,
+      skipSavedMs: skipSavedMs ?? this.skipSavedMs,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (day.present) {
+      map['day'] = Variable<String>(day.value);
+    }
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (listenedMs.present) {
+      map['listened_ms'] = Variable<int>(listenedMs.value);
+    }
+    if (speedSavedMs.present) {
+      map['speed_saved_ms'] = Variable<int>(speedSavedMs.value);
+    }
+    if (skipSavedMs.present) {
+      map['skip_saved_ms'] = Variable<int>(skipSavedMs.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ListeningStatsCompanion(')
+          ..write('day: $day, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('listenedMs: $listenedMs, ')
+          ..write('speedSavedMs: $speedSavedMs, ')
+          ..write('skipSavedMs: $skipSavedMs, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6815,6 +7289,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ListeningHistoryTable listeningHistory = $ListeningHistoryTable(
     this,
   );
+  late final $ListeningStatsTable listeningStats = $ListeningStatsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6834,6 +7309,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncQueueRetained,
     podcastPlaybackSettings,
     listeningHistory,
+    listeningStats,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -10469,6 +10945,265 @@ typedef $$ListeningHistoryTableProcessedTableManager =
       ListeningHistoryRow,
       PrefetchHooks Function()
     >;
+typedef $$ListeningStatsTableCreateCompanionBuilder =
+    ListeningStatsCompanion Function({
+      required String day,
+      required String feedUrl,
+      required String deviceId,
+      Value<int> listenedMs,
+      Value<int> speedSavedMs,
+      Value<int> skipSavedMs,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$ListeningStatsTableUpdateCompanionBuilder =
+    ListeningStatsCompanion Function({
+      Value<String> day,
+      Value<String> feedUrl,
+      Value<String> deviceId,
+      Value<int> listenedMs,
+      Value<int> speedSavedMs,
+      Value<int> skipSavedMs,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$ListeningStatsTableFilterComposer
+    extends Composer<_$AppDatabase, $ListeningStatsTable> {
+  $$ListeningStatsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get listenedMs => $composableBuilder(
+    column: $table.listenedMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get speedSavedMs => $composableBuilder(
+    column: $table.speedSavedMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get skipSavedMs => $composableBuilder(
+    column: $table.skipSavedMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ListeningStatsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ListeningStatsTable> {
+  $$ListeningStatsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get listenedMs => $composableBuilder(
+    column: $table.listenedMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get speedSavedMs => $composableBuilder(
+    column: $table.speedSavedMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get skipSavedMs => $composableBuilder(
+    column: $table.skipSavedMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ListeningStatsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ListeningStatsTable> {
+  $$ListeningStatsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => column);
+
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<int> get listenedMs => $composableBuilder(
+    column: $table.listenedMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get speedSavedMs => $composableBuilder(
+    column: $table.speedSavedMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get skipSavedMs => $composableBuilder(
+    column: $table.skipSavedMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$ListeningStatsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ListeningStatsTable,
+          ListeningStatRow,
+          $$ListeningStatsTableFilterComposer,
+          $$ListeningStatsTableOrderingComposer,
+          $$ListeningStatsTableAnnotationComposer,
+          $$ListeningStatsTableCreateCompanionBuilder,
+          $$ListeningStatsTableUpdateCompanionBuilder,
+          (
+            ListeningStatRow,
+            BaseReferences<
+              _$AppDatabase,
+              $ListeningStatsTable,
+              ListeningStatRow
+            >,
+          ),
+          ListeningStatRow,
+          PrefetchHooks Function()
+        > {
+  $$ListeningStatsTableTableManager(
+    _$AppDatabase db,
+    $ListeningStatsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ListeningStatsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ListeningStatsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ListeningStatsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> day = const Value.absent(),
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> listenedMs = const Value.absent(),
+                Value<int> speedSavedMs = const Value.absent(),
+                Value<int> skipSavedMs = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ListeningStatsCompanion(
+                day: day,
+                feedUrl: feedUrl,
+                deviceId: deviceId,
+                listenedMs: listenedMs,
+                speedSavedMs: speedSavedMs,
+                skipSavedMs: skipSavedMs,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String day,
+                required String feedUrl,
+                required String deviceId,
+                Value<int> listenedMs = const Value.absent(),
+                Value<int> speedSavedMs = const Value.absent(),
+                Value<int> skipSavedMs = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ListeningStatsCompanion.insert(
+                day: day,
+                feedUrl: feedUrl,
+                deviceId: deviceId,
+                listenedMs: listenedMs,
+                speedSavedMs: speedSavedMs,
+                skipSavedMs: skipSavedMs,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ListeningStatsTable, ListeningStatRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ListeningStatsTable,
+                    ListeningStatRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ListeningStatsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ListeningStatsTable,
+      ListeningStatRow,
+      $$ListeningStatsTableFilterComposer,
+      $$ListeningStatsTableOrderingComposer,
+      $$ListeningStatsTableAnnotationComposer,
+      $$ListeningStatsTableCreateCompanionBuilder,
+      $$ListeningStatsTableUpdateCompanionBuilder,
+      (
+        ListeningStatRow,
+        BaseReferences<_$AppDatabase, $ListeningStatsTable, ListeningStatRow>,
+      ),
+      ListeningStatRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -10507,4 +11242,6 @@ class $AppDatabaseManager {
       );
   $$ListeningHistoryTableTableManager get listeningHistory =>
       $$ListeningHistoryTableTableManager(_db, _db.listeningHistory);
+  $$ListeningStatsTableTableManager get listeningStats =>
+      $$ListeningStatsTableTableManager(_db, _db.listeningStats);
 }

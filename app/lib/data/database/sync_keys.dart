@@ -17,12 +17,33 @@ abstract final class SyncKind {
 
   /// Key: [episodeStateKey] (feed URL and GUID of the episode).
   static const history = 'history';
+
+  /// Key: [statsKey] (day, feed URL and device id of the counters).
+  static const listeningStats = 'listening_stats';
 }
 
 /// `sync_outbox.item_key` of an episode state: feed URL, a line feed, GUID.
 /// Neither part can hold a line feed in practice, and the pair stays
 /// unambiguous because a normalized URL never contains one.
 String episodeStateKey(String feedUrl, String guid) => '$feedUrl\n$guid';
+
+/// `sync_outbox.item_key` of a listening statistics row: day, feed URL and
+/// device id, each followed by a line feed except the last (see
+/// [episodeStateKey]; a day and a device id never hold one).
+String statsKey(String day, String feedUrl, String deviceId) =>
+    '$day\n$feedUrl\n$deviceId';
+
+/// Splits a [statsKey]; null when it is not one.
+(String day, String feedUrl, String deviceId)? parseStatsKey(String key) {
+  final first = key.indexOf('\n');
+  final last = key.lastIndexOf('\n');
+  if (first <= 0 || last <= first + 1 || last == key.length - 1) return null;
+  return (
+    key.substring(0, first),
+    key.substring(first + 1, last),
+    key.substring(last + 1),
+  );
+}
 
 /// Splits an [episodeStateKey]; null when it is not one.
 (String feedUrl, String guid)? parseEpisodeStateKey(String key) {
@@ -62,7 +83,15 @@ abstract final class SyncKeys {
   /// could not store, so the first run of a build with history pulls
   /// everything again. Merging is idempotent. Never reset: it describes this
   /// installation's build, not an account.
+  ///
+  /// Its value is the kinds level the full pull covered: `1` history, `2`
+  /// history and listening statistics. A lower (or no) value pulls again once:
+  /// an older build may also have moved the cursor past other devices'
+  /// `listening_stats` rows.
   static const historyPulled = 'sync_history_full_pull_done';
+
+  /// The level this build needs (see [historyPulled]).
+  static const fullPullLevel = '2';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

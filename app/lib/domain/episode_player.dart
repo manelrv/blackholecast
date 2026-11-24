@@ -22,6 +22,7 @@ class PlaybackState {
     this.loadId = 0,
     this.speed = 1.0,
     this.chapters = const [],
+    this.skipped = Duration.zero,
   });
 
   /// Nothing loaded.
@@ -59,6 +60,12 @@ class PlaybackState {
   /// are being found, and when the episode has none (S8).
   final List<Chapter> chapters;
 
+  /// Media time the per-podcast intro and outro skip (S10, D16) passed over
+  /// in this load: the intro when it was skipped, the rest of the episode
+  /// when the outro was reached. Only grows within a load ([loadId]); the
+  /// statistics (S3) count its increases.
+  final Duration skipped;
+
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
   /// before the first one.
   int get chapterIndex => chapterIndexAt(chapters, position);
@@ -83,6 +90,7 @@ class PlaybackState {
     int? loadId,
     double? speed,
     List<Chapter>? chapters,
+    Duration? skipped,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -97,6 +105,7 @@ class PlaybackState {
     loadId: loadId ?? this.loadId,
     speed: speed ?? this.speed,
     chapters: chapters ?? this.chapters,
+    skipped: skipped ?? this.skipped,
   );
 }
 

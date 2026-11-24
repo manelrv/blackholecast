@@ -1328,5 +1328,101 @@
   "historyRemove": "Remove from history",
   "@historyRemove": {
     "description": "Row menu action that removes one entry from the history."
+  },
+  "statsTitle": "Statistics",
+  "@statsTitle": {
+    "description": "Title of the statistics screen and tooltip of its button in the library."
+  },
+  "statsWeek": "Week",
+  "@statsWeek": {
+    "description": "Statistics period option: a calendar week."
+  },
+  "statsMonth": "Month",
+  "@statsMonth": {
+    "description": "Statistics period option: a calendar month."
+  },
+  "statsYear": "Year",
+  "@statsYear": {
+    "description": "Statistics period option: a calendar year."
+  },
+  "statsAllTime": "All time",
+  "@statsAllTime": {
+    "description": "Statistics period option: everything, and the title of that period."
+  },
+  "statsPrevious": "Previous period",
+  "@statsPrevious": {
+    "description": "Tooltip of the button that moves the statistics to the previous week, month or year."
+  },
+  "statsNext": "Next period",
+  "@statsNext": {
+    "description": "Tooltip of the button that moves the statistics to the next week, month or year."
+  },
+  "statsListened": "Time listened",
+  "@statsListened": {
+    "description": "Label above the total time listened in the period."
+  },
+  "statsDurationHm": "{hours} h {minutes} min",
+  "@statsDurationHm": {
+    "description": "A duration with hours and minutes, e.g. 3 h 25 min.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "statsDurationM": "{minutes} min",
+  "@statsDurationM": {
+    "description": "A duration under one hour, e.g. 25 min.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "statsSavedTitle": "Time saved",
+  "@statsSavedTitle": {
+    "description": "Title of the card with the time saved by faster playback and skipping."
+  },
+  "statsSavedSpeed": "Faster playback: {duration}",
+  "@statsSavedSpeed": {
+    "description": "Part of the time saved that comes from playing faster than 1x; duration is already formatted.",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "statsSavedSkips": "Skipped intros and outros: {duration}",
+  "@statsSavedSkips": {
+    "description": "Part of the time saved that comes from skipping intros and outros; duration is already formatted.",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "statsEpisodesFinished": "{count, plural, =1{1 episode finished} other{{count} episodes finished}}",
+  "@statsEpisodesFinished": {
+    "description": "Number of episodes marked played in the period.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsTopPodcasts": "Top podcasts",
+  "@statsTopPodcasts": {
+    "description": "Heading of the list of the most listened podcasts."
+  },
+  "statsEmpty": "No statistics yet",
+  "@statsEmpty": {
+    "description": "Empty state title of the statistics screen."
+  },
+  "statsEmptyHint": "Statistics count from this version on. Time you listen from now will show up here.",
+  "@statsEmptyHint": {
+    "description": "Hint under the empty state of the statistics screen."
   }
 }

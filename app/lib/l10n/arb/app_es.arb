@@ -262,5 +262,22 @@
   "historyClear": "Borrar historial",
   "historyClearTitle": "¿Borrar el historial?",
   "historyClearBody": "{count, plural, =1{Se quitará 1 episodio de tu historial en todos tus dispositivos. El progreso de escucha y las descargas se conservan.} other{Se quitarán {count} episodios de tu historial en todos tus dispositivos. El progreso de escucha y las descargas se conservan.}}",
-  "historyRemove": "Quitar del historial"
+  "historyRemove": "Quitar del historial",
+  "statsTitle": "Estadísticas",
+  "statsWeek": "Semana",
+  "statsMonth": "Mes",
+  "statsYear": "Año",
+  "statsAllTime": "Siempre",
+  "statsPrevious": "Periodo anterior",
+  "statsNext": "Periodo siguiente",
+  "statsListened": "Tiempo escuchado",
+  "statsDurationHm": "{hours} h {minutes} min",
+  "statsDurationM": "{minutes} min",
+  "statsSavedTitle": "Tiempo ahorrado",
+  "statsSavedSpeed": "Reproducción más rápida: {duration}",
+  "statsSavedSkips": "Intros y finales omitidos: {duration}",
+  "statsEpisodesFinished": "{count, plural, =1{1 episodio terminado} other{{count} episodios terminados}}",
+  "statsTopPodcasts": "Podcasts más escuchados",
+  "statsEmpty": "Aún no hay estadísticas",
+  "statsEmptyHint": "Las estadísticas cuentan desde esta versión. El tiempo que escuches a partir de ahora aparecerá aquí."
 }

@@ -308,3 +308,27 @@ class ListeningHistory extends Table {
   @override
   Set<Column> get primaryKey => {feedUrl, guid};
 }
+
+/// Listening statistics (S3, v9), synced as the `listening_stats` kind (each
+/// row merged whole, last-writer-wins). One row per local calendar [day]
+/// (`YYYY-MM-DD`, the device's local time when the listening happened), normalized
+/// feed URL and installation: only the installation in [deviceId] ever writes
+/// its rows, so the merge never has to combine two writers, and the other
+/// devices' rows are only read. The counters only grow: [listenedMs] is the
+/// wall-clock time of actual playback, [speedSavedMs] the time playing faster
+/// than 1x saved, [skipSavedMs] the time the per-podcast intro and outro skip
+/// passed over. No foreign key: a row survives unsubscribing. [updatedAt] and
+/// [deviceId] are the item's stamp.
+@DataClassName('ListeningStatRow')
+class ListeningStats extends Table {
+  TextColumn get day => text()();
+  TextColumn get feedUrl => text()();
+  TextColumn get deviceId => text()();
+  IntColumn get listenedMs => integer().withDefault(const Constant(0))();
+  IntColumn get speedSavedMs => integer().withDefault(const Constant(0))();
+  IntColumn get skipSavedMs => integer().withDefault(const Constant(0))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {day, feedUrl, deviceId};
+}

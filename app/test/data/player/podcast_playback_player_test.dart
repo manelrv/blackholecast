@@ -558,6 +558,54 @@ void main() {
     });
   });
 
+  group('skipped time (statistics)', () {
+    test('the intro skip is reported in PlaybackState.skipped', () async {
+      settings.seed(
+        alpha.feedUrl,
+        const PodcastPlaybackSettings(skipIntroSeconds: 30),
+      );
+      await start(one);
+      expect(player.state.skipped, const Duration(seconds: 30));
+    });
+
+    test('no skip setting reports nothing skipped', () async {
+      await start(one);
+      expect(player.state.skipped, Duration.zero);
+    });
+
+    test('the outro skip reports what was left of the episode', () async {
+      settings.seed(
+        alpha.feedUrl,
+        const PodcastPlaybackSettings(skipOutroSeconds: 60),
+      );
+      await start(one);
+      await positionAt(tenMinutes - const Duration(seconds: 60));
+      expect(player.state.skipped, const Duration(seconds: 60));
+      await positionAt(tenMinutes - const Duration(seconds: 59));
+      expect(player.state.skipped, const Duration(seconds: 60), reason: 'once');
+    });
+
+    test('seeking into the outro reports only the rest', () async {
+      settings.seed(
+        alpha.feedUrl,
+        const PodcastPlaybackSettings(skipOutroSeconds: 60),
+      );
+      await start(one);
+      await player.seek(tenMinutes - const Duration(seconds: 10));
+      expect(player.state.skipped, const Duration(seconds: 10));
+    });
+
+    test('another load starts again from zero', () async {
+      settings.seed(
+        alpha.feedUrl,
+        const PodcastPlaybackSettings(skipIntroSeconds: 30),
+      );
+      await start(one);
+      await start(two, of: beta);
+      expect(player.state.skipped, Duration.zero);
+    });
+  });
+
   group('skip outro', () {
     const outro = PodcastPlaybackSettings(skipOutroSeconds: 60);
     final tooEarly = tenMinutes - const Duration(seconds: 61);
