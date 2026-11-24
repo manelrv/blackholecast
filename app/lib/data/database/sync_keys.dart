@@ -83,7 +83,15 @@ abstract final class SyncKeys {
   /// could not store, so the first run of a build with history pulls
   /// everything again. Merging is idempotent. Never reset: it describes this
   /// installation's build, not an account.
+  ///
+  /// Its value is the kinds level the full pull covered: `1` history, `2`
+  /// history and listening statistics. A lower (or no) value pulls again once:
+  /// an older build may also have moved the cursor past other devices'
+  /// `listening_stats` rows.
   static const historyPulled = 'sync_history_full_pull_done';
+
+  /// The level this build needs (see [historyPulled]).
+  static const fullPullLevel = '2';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

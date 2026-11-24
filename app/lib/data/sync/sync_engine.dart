@@ -341,7 +341,8 @@ class SyncEngine implements SyncRunner {
     // not store (L10). Merging is idempotent. The flag is stored with the
     // first applied page (see _applyPage): from then on the stored cursor
     // continues that full pull, even after a failure between pages.
-    final fullPull = await _get(SyncKeys.historyPulled) == null;
+    final fullPull =
+        await _get(SyncKeys.historyPulled) != SyncKeys.fullPullLevel;
     String? cursor = fullPull ? null : await _get(SyncKeys.cursor);
     for (final chunk in await _plan()) {
       cursor = await _exchange(accessToken, chunk, cursor);
@@ -879,7 +880,7 @@ class SyncEngine implements SyncRunner {
         await _applyStat(r, adopt);
       }
       await _put(SyncKeys.cursor, response.cursor);
-      await _put(SyncKeys.historyPulled, '1');
+      await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
       return effects;
     });
     _toFetch.addAll(effects.fetch);

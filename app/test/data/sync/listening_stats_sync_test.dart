@@ -78,6 +78,28 @@ void main() {
         ),
       );
 
+  test('the first run of a build with statistics pulls everything once, '
+      'even after the history full pull (review R1-001)', () async {
+    await a.sync();
+    // B uploads counters while A runs a build without statistics: A's
+    // cursor moves past them without storing them.
+    await listen(b, 40);
+    await b.sync();
+    await a.sync();
+    await a.db.delete(a.db.listeningStats).go();
+    // The history-only level of the previous build.
+    await (a.db.update(a.db.settings)
+          ..where((r) => r.key.equals(SyncKeys.historyPulled)))
+        .write(const SettingsCompanion(value: Value('1')));
+
+    await a.sync();
+
+    expect((await totals(a)).total.listened, s(40));
+    expect(await a.setting(SyncKeys.historyPulled), SyncKeys.fullPullLevel);
+    await a.sync();
+    expect(server.requests.last['cursor'], isNotNull, reason: 'only once');
+  });
+
   test('counters are sent with their key and acknowledged', () async {
     await listen(a, 90, saved: 30);
     await a.sync();
