@@ -1460,5 +1460,14 @@
   "continueListeningOptions": "Options for this episode",
   "@continueListeningOptions": {
     "description": "Accessibility label of the menu button on a card of the continue listening row."
+  },
+  "librarySubscriptionsHeader": "Subscriptions · {count}",
+  "@librarySubscriptionsHeader": {
+    "description": "Section header above the subscription list, with the number of subscriptions.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

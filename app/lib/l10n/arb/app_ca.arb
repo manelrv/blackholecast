@@ -288,5 +288,6 @@
   "podcastShowArchived": "Mostra els arxivats",
   "podcastNoArchived": "No hi ha episodis arxivats",
   "continueListeningTitle": "Continua escoltant",
-  "continueListeningOptions": "Opcions d'aquest episodi"
+  "continueListeningOptions": "Opcions d'aquest episodi",
+  "librarySubscriptionsHeader": "Subscripcions · {count}"
 }

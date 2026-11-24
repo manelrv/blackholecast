@@ -7,7 +7,10 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/orbit_ring.dart';
 
 enum _CardAction { markPlayed, archive }
 
@@ -26,19 +29,25 @@ class ContinueListeningRow extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(
+            BhcSpacing.edge,
+            14,
+            BhcSpacing.edge,
+            9,
+          ),
           child: Text(
             l10n.continueListeningTitle,
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontStyle: FontStyle.italic),
           ),
         ),
         SizedBox(
-          height: 240,
+          height: 204,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
             itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            separatorBuilder: (_, _) => const SizedBox(width: BhcSpacing.md),
             itemBuilder: (_, i) => ContinueListeningCard(
               key: ValueKey(
                 '${items[i].podcast.feedUrl}\n${items[i].episode.guid}',
@@ -49,7 +58,7 @@ class ContinueListeningRow extends ConsumerWidget {
             ),
           ),
         ),
-        const Divider(height: 24),
+        const SizedBox(height: BhcSpacing.lg),
       ],
     );
   }
@@ -75,6 +84,8 @@ class ContinueListeningCard extends ConsumerStatefulWidget {
 }
 
 class _ContinueListeningCardState extends ConsumerState<ContinueListeningCard> {
+  static const double _tile = 104;
+  static const double _ringRadius = 22;
   final _menu = GlobalKey<PopupMenuButtonState<_CardAction>>();
 
   Future<void> _onAction(_CardAction action) {
@@ -105,10 +116,18 @@ class _ContinueListeningCardState extends ConsumerState<ContinueListeningCard> {
             return left <= Duration.zero ? 1 : (left.inSeconds / 60).ceil();
           })()
         : 0;
+    final serif = theme.textTheme.titleMedium?.copyWith(
+      fontSize: 14,
+      height: 1.2,
+      fontWeight: FontWeight.w400,
+    );
+    final small = theme.textTheme.bodySmall?.copyWith(
+      color: BhcColors.of(context).muted,
+    );
     return SizedBox(
-      width: 148,
+      width: _tile,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(BhcRadius.row),
         onTap: () =>
             ref.read(episodeTapProvider)(widget.podcast, widget.episode),
         onLongPress: () => _menu.currentState?.showButtonMenu(),
@@ -117,9 +136,22 @@ class _ContinueListeningCardState extends ConsumerState<ContinueListeningCard> {
           children: [
             Stack(
               children: [
-                CoverImage(
-                  url: widget.episode.imageUrl ?? widget.podcast.imageUrl,
-                  size: 148,
+                Semantics(
+                  label: l10n.episodeProgress,
+                  value: fraction == null
+                      ? null
+                      : '${(fraction * 100).round()}%',
+                  child: OrbitRing(
+                    size: _tile,
+                    value: fraction ?? 0,
+                    borderRadius: _ringRadius,
+                    inset: 8,
+                    child: CoverImage(
+                      url: widget.episode.imageUrl ?? widget.podcast.imageUrl,
+                      size: _tile - 16,
+                      radius: BhcRadius.tile,
+                    ),
+                  ),
                 ),
                 PositionedDirectional(
                   end: 0,
@@ -143,34 +175,26 @@ class _ContinueListeningCardState extends ConsumerState<ContinueListeningCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 7),
             Text(
               widget.episode.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
+              style: serif,
             ),
             Text(
               widget.podcast.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
+              style: small,
             ),
-            const SizedBox(height: 4),
-            if (fraction != null) ...[
-              LinearProgressIndicator(
-                value: fraction,
-                semanticsLabel: l10n.episodeProgress,
-              ),
-              Text(
-                l10n.episodeRemaining(minutes),
-                style: theme.textTheme.bodySmall,
-              ),
-            ] else
-              Text(
-                l10n.episodeListened(formatDuration(widget.position)),
-                style: theme.textTheme.bodySmall,
-              ),
+            const SizedBox(height: 2),
+            Text(
+              fraction != null
+                  ? l10n.episodeRemaining(minutes)
+                  : l10n.episodeListened(formatDuration(widget.position)),
+              style: small,
+            ),
           ],
         ),
       ),

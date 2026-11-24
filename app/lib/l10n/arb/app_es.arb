@@ -288,5 +288,6 @@
   "podcastShowArchived": "Mostrar archivados",
   "podcastNoArchived": "No hay episodios archivados",
   "continueListeningTitle": "Seguir escuchando",
-  "continueListeningOptions": "Opciones de este episodio"
+  "continueListeningOptions": "Opciones de este episodio",
+  "librarySubscriptionsHeader": "Suscripciones · {count}"
 }

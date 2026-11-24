@@ -2,6 +2,7 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/library/continue_listening_row.dart';
+import 'package:blackholecast/ui/widgets/orbit_ring.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -84,10 +85,10 @@ void main() {
       find.descendant(of: c, matching: find.text('Alpha')),
       findsOneWidget,
     );
-    final bar = tester.widget<LinearProgressIndicator>(
-      find.descendant(of: c, matching: find.byType(LinearProgressIndicator)),
+    final ring = tester.widget<OrbitRing>(
+      find.descendant(of: c, matching: find.byType(OrbitRing)),
     );
-    expect(bar.value, closeTo(10 / 30, 0.001));
+    expect(ring.value, closeTo(10 / 30, 0.001));
     expect(
       find.descendant(of: c, matching: find.text(l10n.episodeRemaining(20))),
       findsOneWidget,
