@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "04-event-edition.html",
+  "handoffs": {
+    "04-event-edition.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-11-24T13:38:24.628Z",
+      "startedAt": "2026-11-24T13:38:40.710Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/ui-redesign.md",
+      "note": "Flutter: theme tokens first, then player and library screens."
+    }
+  }
+}

@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>BlackholeCast — 01 Event horizon</title>
+<style>
+:root{
+  --void:#05060a;--surface:#0c0e15;--raised:#151925;--hair:#232838;
+  --text:#eef0f6;--muted:#9aa2b8;--corona:#ffb454;--ion:#7c8cff;
+  --sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --glow:255,150,60; /* artwork-derived tint, r,g,b */
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#020308;color:var(--text);font-family:var(--sans)}
+body{width:1440px;height:1100px;overflow:hidden;display:grid;grid-template-columns:500px 1fr;gap:0}
+:focus-visible{outline:2px solid var(--corona);outline-offset:2px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+h1,h2,h3,p{margin:0}
+/* token sheet */
+.tokens{padding:36px 32px;border-right:1px solid var(--hair);background:linear-gradient(180deg,#05060a,#080a12);overflow:hidden}
+.tokens h1{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--corona);font-weight:600}
+.tokens .lede{margin:10px 0 18px;font-size:14px;line-height:1.5;color:var(--muted)}
+.tokens h2{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px;font-weight:600}
+.sws{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sw{font-size:11px;line-height:1.35}
+.sw i{display:block;height:34px;border-radius:8px;border:1px solid rgba(255,255,255,.12);margin-bottom:4px}
+.sw b{display:block;font-weight:600;color:var(--text)}
+.sw span{font-family:var(--mono);color:var(--muted)}
+.light .sw i{border-color:rgba(255,255,255,.28)}
+.ts{display:grid;gap:5px}
+.ts div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--hair);padding-bottom:4px}
+.ts small{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.row{display:flex;gap:6px;align-items:flex-end;font-family:var(--mono);font-size:10px;color:var(--muted)}
+.row u{display:block;background:var(--ion);text-decoration:none;border-radius:2px}
+.rad{display:flex;gap:10px}
+.rad u{display:block;width:44px;height:44px;border:1.5px solid var(--corona);text-decoration:none;font:10px var(--mono);color:var(--muted);padding:4px}
+.notes{font-size:12px;line-height:1.5;color:var(--muted)}
+.notes b{color:var(--text);font-weight:600}
+/* stage */
+.stage{display:flex;gap:40px;justify-content:center;align-items:center;padding:0 24px;background:radial-gradient(60% 50% at 50% 40%,#0b0d18,#020308)}
+.cap{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:0 0 10px 6px}
+/* phone */
+.phone{width:390px;height:844px;border-radius:46px;border:1px solid #2a3046;background:var(--void);position:relative;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.sb{height:46px;display:flex;justify-content:space-between;align-items:center;padding:6px 28px 0;font-size:14px;font-weight:600;position:relative;z-index:2}
+.sb svg{width:58px;height:12px}
+.home{position:absolute;bottom:8px;left:50%;width:128px;height:5px;margin-left:-64px;border-radius:3px;background:#eef0f6;opacity:.7;z-index:5}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:50%}
+.ico:hover{background:rgba(255,255,255,.06)}
+.art{display:block;width:100%;height:100%}
+/* player */
+.player{background:radial-gradient(90% 55% at 50% 22%,rgba(var(--glow),.30),rgba(var(--glow),.06) 55%,transparent 80%),var(--void)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:0 12px;height:48px}
+.top .t{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.orbit{position:relative;width:340px;height:340px;margin:2px auto 0}
+.orbit .disc{position:absolute;inset:36px;border-radius:50%;overflow:hidden;box-shadow:0 0 70px 6px rgba(var(--glow),.45),0 0 0 1px rgba(255,255,255,.1)}
+.orbit svg.ring{position:absolute;inset:0;width:100%;height:100%}
+.orbit .sat{transform-origin:170px 170px;animation:spin 48s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.meta{padding:6px 28px 0;text-align:center}
+.meta h1{font-size:23px;line-height:1.2;font-weight:650;letter-spacing:-.01em}
+.meta p{margin-top:6px;font-size:14px;color:var(--muted)}
+.meta p b{color:var(--corona);font-weight:600}
+.prog{padding:18px 28px 0}
+.bar{position:relative;height:28px}
+.bar .track{position:absolute;left:0;right:0;top:12px;height:4px;border-radius:2px;background:#262c40}
+.bar .fill{position:absolute;left:0;top:12px;height:4px;border-radius:2px;background:var(--corona);width:38.5%}
+.bar .tick{position:absolute;top:8px;width:2px;height:12px;background:var(--void);border-radius:1px}
+.bar .knob{position:absolute;top:6px;left:38.5%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--corona);box-shadow:0 0 14px 3px rgba(255,180,84,.6)}
+.times{display:flex;justify-content:space-between;font:12px var(--mono);color:var(--muted)}
+.chap{margin-top:8px;text-align:center;font-size:12px;color:var(--text)}
+.chap span{color:var(--muted)}
+.ctl{display:flex;justify-content:center;align-items:center;gap:26px;margin-top:14px}
+.ctl .skip{position:relative;min-width:56px;min-height:56px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+.ctl .skip svg{width:34px;height:34px}
+.ctl .skip em{position:absolute;font:700 10px var(--mono);font-style:normal;top:21px}
+.play{width:78px;height:78px;border-radius:50%;background:var(--corona);color:#1a1004;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 36px 4px rgba(255,180,84,.45)}
+.play svg{width:34px;height:34px;fill:currentColor;stroke:none}
+.sec{display:flex;justify-content:space-between;padding:12px 28px 0}
+.chip{min-height:44px;min-width:44px;padding:0 14px;border-radius:22px;border:1px solid var(--hair);display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text);background:rgba(255,255,255,.03)}
+.chip svg{width:20px;height:20px}
+.chip[aria-pressed=true]{border-color:var(--corona);color:var(--corona)}
+/* library */
+.lib{background:radial-gradient(80% 30% at 20% 0,rgba(124,140,255,.16),transparent 70%),var(--void)}
+.appbar{display:flex;justify-content:space-between;align-items:center;padding:0 12px 0 24px;height:60px}
+.appbar h1{font-size:30px;font-weight:700;letter-spacing:-.02em}
+.sh{display:flex;justify-content:space-between;align-items:baseline;padding:10px 24px 10px}
+.sh h2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.sh a{font-size:13px;color:var(--corona);text-decoration:none}
+.cont{display:flex;gap:14px;padding:0 24px;overflow:hidden}
+.cc{flex:0 0 118px;text-align:left}
+.ring{position:relative;width:118px;height:118px}
+.ring .disc{position:absolute;inset:9px;border-radius:50%;overflow:hidden}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.cc h3{margin-top:8px;font-size:13px;line-height:1.3;font-weight:600}
+.cc p{font-size:12px;color:var(--muted);margin-top:2px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 14px;padding:0 24px}
+.pc{text-align:left;position:relative}
+.pc .sq{width:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.pc h3{margin-top:7px;font-size:12.5px;line-height:1.25;font-weight:600}
+.pc .n{position:absolute;top:0;right:0;min-width:22px;height:22px;border-radius:11px;background:var(--corona);color:#1a1004;font:700 11px/22px var(--mono);text-align:center}
+.mini{position:absolute;left:12px;right:12px;bottom:92px;height:62px;border-radius:20px;background:rgba(21,25,37,.92);border:1px solid var(--hair);display:flex;align-items:center;gap:12px;padding:0 6px 0 10px;overflow:hidden}
+.mini .m{width:42px;height:42px;border-radius:50%;overflow:hidden;flex:none}
+.mini .tx{flex:1;min-width:0}
+.mini h3{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini p{font-size:11px;color:var(--muted)}
+.mini .pr{position:absolute;left:0;bottom:0;height:2px;width:38.5%;background:var(--corona)}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:84px;border-top:1px solid var(--hair);background:rgba(5,6,10,.96);display:flex;justify-content:space-around;padding:6px 8px 0}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-width:64px;min-height:48px;font-size:11px;color:var(--muted)}
+.tab[aria-current=page]{color:var(--corona)}
+@media (prefers-reduced-motion:reduce){.orbit .sat{animation:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b1b66"/><stop offset="1" stop-color="#ff9a3c"/></linearGradient>
+<linearGradient id="g2" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#062c3a"/><stop offset="1" stop-color="#3fd0c9"/></linearGradient>
+<linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a0f2e"/><stop offset="1" stop-color="#ff6f91"/></linearGradient>
+<linearGradient id="g4" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16300f"/><stop offset="1" stop-color="#b6e35b"/></linearGradient>
+<linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a52"/><stop offset="1" stop-color="#6fa0ff"/></linearGradient>
+<linearGradient id="g6" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2a1740"/><stop offset="1" stop-color="#d9a2ff"/></linearGradient>
+<symbol id="a1" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g1)"/><circle cx="50" cy="50" r="31" fill="none" stroke="#ffd9a0" stroke-width="2.5" opacity=".9"/><circle cx="50" cy="50" r="22" fill="#05060a"/><circle cx="50" cy="50" r="40" fill="none" stroke="#fff" stroke-width=".6" opacity=".5" stroke-dasharray="2 4"/><circle cx="20" cy="22" r="1.4" fill="#fff"/><circle cx="82" cy="30" r="1" fill="#fff"/><circle cx="74" cy="80" r="1.6" fill="#fff"/></symbol>
+<symbol id="a2" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g2)"/><path d="M0 62 Q25 40 50 62 T100 62" fill="none" stroke="#e8fffd" stroke-width="2"/><path d="M0 74 Q25 52 50 74 T100 74" fill="none" stroke="#e8fffd" stroke-width="1.2" opacity=".6"/><path d="M0 50 Q25 28 50 50 T100 50" fill="none" stroke="#e8fffd" stroke-width="1.2" opacity=".6"/></symbol>
+<symbol id="a3" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g3)"/><circle cx="36" cy="46" r="22" fill="#ffd0dc" opacity=".85"/><circle cx="62" cy="54" r="22" fill="#4a0f2e" opacity=".75"/></symbol>
+<symbol id="a4" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g4)"/><path d="M10 90 L50 14 L90 90 Z" fill="none" stroke="#16300f" stroke-width="3"/><path d="M26 90 L50 44 L74 90" fill="none" stroke="#16300f" stroke-width="2"/></symbol>
+<symbol id="a5" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g5)"/><g fill="none" stroke="#dbe8ff" stroke-width="1.6"><circle cx="50" cy="50" r="12"/><circle cx="50" cy="50" r="24" opacity=".7"/><circle cx="50" cy="50" r="36" opacity=".45"/></g></symbol>
+<symbol id="a6" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g6)"/><rect x="24" y="24" width="52" height="52" rx="6" fill="none" stroke="#2a1740" stroke-width="3" transform="rotate(20 50 50)"/><rect x="34" y="34" width="32" height="32" rx="4" fill="#2a1740" opacity=".8" transform="rotate(-12 50 50)"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4v4h4"/></symbol>
+<symbol id="i-fwd" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19 4v4h-4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 7h12M4 12h12M4 17h7M18 14v6M15 17h6" /></symbol>
+<symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-lib" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 58 12"><rect x="0" y="7" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="5" width="3" height="7" rx="1" fill="currentColor"/><rect x="10" y="2" width="3" height="10" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/><rect x="28" y="1" width="26" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".6"/><rect x="30" y="3" width="17" height="7" rx="2" fill="currentColor"/></symbol>
+</defs>
+</svg>
+<aside class="tokens" aria-label="Token sheet — Event horizon">
+  <h1>01 · Event horizon</h1>
+  <p class="lede">Deep black with one luminous amber accent. The orbit ring is the signature: it frames artwork, carries progress and marks library tiles. Artwork colour becomes a glow behind the player.</p>
+  <h2>Palette · dark (default)</h2>
+  <div class="sws">
+    <div class="sw"><i style="background:#05060a"></i><b>Void</b><span>#05060A</span></div>
+    <div class="sw"><i style="background:#0c0e15"></i><b>Surface</b><span>#0C0E15</span></div>
+    <div class="sw"><i style="background:#151925"></i><b>Raised</b><span>#151925</span></div>
+    <div class="sw"><i style="background:#232838"></i><b>Hairline</b><span>#232838</span></div>
+    <div class="sw"><i style="background:#eef0f6"></i><b>Starlight</b><span>#EEF0F6</span></div>
+    <div class="sw"><i style="background:#9aa2b8"></i><b>Dust</b><span>#9AA2B8</span></div>
+    <div class="sw"><i style="background:#ffb454"></i><b>Corona</b><span>#FFB454</span></div>
+    <div class="sw"><i style="background:#7c8cff"></i><b>Ion</b><span>#7C8CFF</span></div>
+  </div>
+  <h2>Palette · light variant</h2>
+  <div class="sws light">
+    <div class="sw"><i style="background:#f6f5f1"></i><b>Dawn</b><span>#F6F5F1</span></div>
+    <div class="sw"><i style="background:#ffffff"></i><b>Surface</b><span>#FFFFFF</span></div>
+    <div class="sw"><i style="background:#11131a"></i><b>Ink</b><span>#11131A</span></div>
+    <div class="sw"><i style="background:#565c70"></i><b>Dust</b><span>#565C70</span></div>
+    <div class="sw"><i style="background:#9a5000"></i><b>Corona</b><span>#9A5000</span></div>
+    <div class="sw"><i style="background:#4a56d6"></i><b>Ion</b><span>#4A56D6</span></div>
+    <div class="sw"><i style="background:#dcd9d0"></i><b>Hairline</b><span>#DCD9D0</span></div>
+    <div class="sw"><i style="background:#ece9e1"></i><b>Raised</b><span>#ECE9E1</span></div>
+  </div>
+  <h2>Type · UI sans, mono for time</h2>
+  <div class="ts">
+    <div><span style="font:700 30px/1 var(--sans);letter-spacing:-.02em">Title 30/700</span><small>-apple-system, SF Pro, Segoe UI, Roboto</small></div>
+    <div><span style="font:650 23px/1 var(--sans)">Episode 23/650</span><small>player title</small></div>
+    <div><span style="font:400 15px/1 var(--sans)">Body 15/400 · Label 13/600</span><small>lists, chips</small></div>
+    <div><span style="font:600 12px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)">Overline 12 caps</span><small>section heads</small></div>
+    <div><span style="font:12px/1 var(--mono)">18:42 / 48:36</span><small>ui-monospace, SF Mono, Menlo</small></div>
+  </div>
+  <h2>Spacing · 4 pt base</h2>
+  <div class="row"><span><u style="width:8px;height:8px"></u>4</span><span><u style="width:8px;height:14px"></u>8</span><span><u style="width:8px;height:22px"></u>12</span><span><u style="width:8px;height:30px"></u>16</span><span><u style="width:8px;height:42px"></u>24</span><span><u style="width:8px;height:58px"></u>32</span><span>screen edge 24 · touch ≥ 44</span></div>
+  <h2>Radius</h2>
+  <div class="rad"><u style="border-radius:50%">full art</u><u style="border-radius:22px">pill 22</u><u style="border-radius:20px">card 20</u><u style="border-radius:8px">chip 8</u></div>
+  <h2>Motion</h2>
+  <p class="notes"><b>Orbit drift</b> 48 s linear, one satellite, decorative only. <b>Play</b> glow swell 240 ms ease-out. <b>Artwork change</b> glow cross-fades 500 ms. <b>Screen enter</b> 280 ms, 16 px rise. All of it stops under <b>prefers-reduced-motion</b>; state stays readable without it.</p>
+</aside>
+<main class="stage">
+<section aria-label="Player">
+<p class="cap">Player</p>
+<div class="phone player">
+  <div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div>
+  <header class="top">
+    <button class="ico" aria-label="Collapse player"><svg class="i"><use href="#i-down"/></svg></button>
+    <span class="t">Now playing</span>
+    <button class="ico" aria-label="More options"><svg class="i"><use href="#i-more"/></svg></button>
+  </header>
+  <div class="orbit">
+    <svg class="ring" viewBox="0 0 340 340" aria-hidden="true">
+      <circle cx="170" cy="170" r="160" fill="none" stroke="#232838" stroke-width="2"/>
+      <circle cx="170" cy="170" r="160" fill="none" stroke="#ffb454" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="387 1006" transform="rotate(-90 170 170)"/>
+      <circle cx="276" cy="290" r="6" fill="#ffb454"/>
+      <circle cx="276" cy="290" r="11" fill="none" stroke="#ffb454" opacity=".4"/>
+      <circle cx="170" cy="170" r="146" fill="none" stroke="#7c8cff" stroke-opacity=".35" stroke-dasharray="1 7"/>
+      <g class="sat"><circle cx="170" cy="24" r="3.5" fill="#7c8cff"/></g>
+    </svg>
+    <div class="disc"><svg class="art" viewBox="0 0 100 100" role="img" aria-label="Episode artwork: a dark disc ringed in amber light"><use href="#a1"/></svg></div>
+  </div>
+  <div class="meta">
+    <h1>The Silence Between Stars</h1>
+    <p><b>Deep Field</b> · Ep. 112 · Marta Okafor</p>
+  </div>
+  <div class="prog">
+    <div class="bar" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="2916" aria-valuenow="1122" aria-valuetext="18 minutes 42 seconds of 48 minutes 36 seconds, chapter 3 of 5">
+      <div class="track"></div><div class="fill"></div>
+      <i class="tick" style="left:12.7%"></i><i class="tick" style="left:29.7%"></i><i class="tick" style="left:56.9%"></i><i class="tick" style="left:80.4%"></i>
+      <div class="knob"></div>
+    </div>
+    <div class="times"><span>18:42</span><span>−30:54</span></div>
+    <p class="chap"><span>Chapter 3 of 5 ·</span> Listening for the dark</p>
+  </div>
+  <div class="ctl">
+    <button class="skip" aria-label="Back 15 seconds"><svg class="i"><use href="#i-back"/></svg><em>15</em></button>
+    <button class="play" aria-label="Pause"><svg viewBox="0 0 24 24"><use href="#i-pause"/></svg></button>
+    <button class="skip" aria-label="Forward 30 seconds"><svg class="i"><use href="#i-fwd"/></svg><em>30</em></button>
+  </div>
+  <div class="sec">
+    <button class="chip" aria-label="Playback speed 1.25 times">1.25×</button>
+    <button class="chip" aria-label="Sleep timer, 20 minutes left" aria-pressed="true"><svg class="i"><use href="#i-moon"/></svg>20 min</button>
+    <button class="chip" aria-label="Transcript"><svg class="i"><use href="#i-text"/></svg></button>
+    <button class="chip" aria-label="Queue, 4 episodes"><svg class="i"><use href="#i-queue"/></svg>4</button>
+  </div>
+  <div class="home"></div>
+</div>
+</section>
+<section aria-label="Library">
+<p class="cap">Library</p>
+<div class="phone lib">
+  <div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div>
+  <header class="appbar">
+    <h1>Library</h1>
+    <span><button class="ico" aria-label="Search"><svg class="i"><use href="#i-search"/></svg></button><button class="ico" aria-label="Add podcast"><svg class="i"><use href="#i-plus"/></svg></button></span>
+  </header>
+  <div class="sh"><h2>Continue listening</h2><a href="#">See all</a></div>
+  <div class="cont" role="list">
+    <button class="cc" role="listitem" aria-label="The Silence Between Stars, Deep Field, 31 minutes left">
+      <div class="ring"><svg viewBox="0 0 118 118" aria-hidden="true"><circle cx="59" cy="59" r="54" fill="none" stroke="#232838" stroke-width="3"/><circle cx="59" cy="59" r="54" fill="none" stroke="#ffb454" stroke-width="3" stroke-linecap="round" stroke-dasharray="131 339"/></svg><div class="disc"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></div></div>
+      <h3>The Silence Between Stars</h3><p>31 min left</p></button>
+    <button class="cc" role="listitem" aria-label="Carrier Wave Diaries, The Long Signal, 14 minutes left">
+      <div class="ring"><svg viewBox="0 0 118 118" aria-hidden="true"><circle cx="59" cy="59" r="54" fill="none" stroke="#232838" stroke-width="3"/><circle cx="59" cy="59" r="54" fill="none" stroke="#ffb454" stroke-width="3" stroke-linecap="round" stroke-dasharray="244 339"/></svg><div class="disc"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a2"/></svg></div></div>
+      <h3>Carrier Wave Diaries</h3><p>14 min left</p></button>
+    <button class="cc" role="listitem" aria-label="Why Ledgers Lie, Salt and Ledger, 52 minutes left">
+      <div class="ring"><svg viewBox="0 0 118 118" aria-hidden="true"><circle cx="59" cy="59" r="54" fill="none" stroke="#232838" stroke-width="3"/><circle cx="59" cy="59" r="54" fill="none" stroke="#ffb454" stroke-width="3" stroke-linecap="round" stroke-dasharray="51 339"/></svg><div class="disc"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a3"/></svg></div></div>
+      <h3>Why Ledgers Lie</h3><p>52 min left</p></button>
+    <button class="cc" role="listitem" aria-label="Fog Coast, Slow Atlas, 9 minutes left">
+      <div class="ring"><svg viewBox="0 0 118 118" aria-hidden="true"><circle cx="59" cy="59" r="54" fill="none" stroke="#232838" stroke-width="3"/><circle cx="59" cy="59" r="54" fill="none" stroke="#ffb454" stroke-width="3" stroke-linecap="round" stroke-dasharray="300 339"/></svg><div class="disc"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a4"/></svg></div></div>
+      <h3>Fog Coast</h3><p>9 min left</p></button>
+  </div>
+  <div class="sh" style="padding-top:18px"><h2>Your podcasts · 24</h2><a href="#">Sort: Recent</a></div>
+  <div class="grid">
+    <button class="pc" aria-label="Deep Field, 2 new episodes"><div class="sq"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></div><span class="n">2</span><h3>Deep Field</h3></button>
+    <button class="pc" aria-label="The Long Signal, 1 new episode"><div class="sq"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a2"/></svg></div><span class="n">1</span><h3>The Long Signal</h3></button>
+    <button class="pc" aria-label="Quiet Machines"><div class="sq"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a5"/></svg></div><h3>Quiet Machines</h3></button>
+    <button class="pc" aria-label="Salt and Ledger, 5 new episodes"><div class="sq"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a3"/></svg></div><span class="n">5</span><h3>Salt &amp; Ledger</h3></button>
+    <button class="pc" aria-label="Slow Atlas"><div class="sq"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a4"/></svg></div><h3>Slow Atlas</h3></button>
+    <button class="pc" aria-label="Paper Lanterns"><div class="sq"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a6"/></svg></div><h3>Paper Lanterns</h3></button>
+  </div>
+  <div class="mini">
+    <div class="m"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></div>
+    <div class="tx"><h3>The Silence Between Stars</h3><p>Deep Field · 18:42</p></div>
+    <button class="ico" aria-label="Pause"><svg class="i" style="fill:currentColor;stroke:none"><use href="#i-pause"/></svg></button>
+    <i class="pr"></i>
+  </div>
+  <nav class="tabs" aria-label="Main">
+    <a class="tab" href="#" style="text-decoration:none"><svg class="i"><use href="#i-home"/></svg>Home</a>
+    <a class="tab" href="#" aria-current="page" style="text-decoration:none"><svg class="i"><use href="#i-lib"/></svg>Library</a>
+    <a class="tab" href="#" style="text-decoration:none"><svg class="i"><use href="#i-search"/></svg>Discover</a>
+    <a class="tab" href="#" style="text-decoration:none"><svg class="i"><use href="#i-set"/></svg>Settings</a>
+  </nav>
+  <div class="home"></div>
+</div>
+</section>
+</main>
+</body>
+</html>

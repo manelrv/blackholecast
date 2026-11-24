@@ -1,0 +1,35 @@
+{
+  "title": "BlackholeCast visual directions",
+  "brief": "Three visual directions for BlackholeCast, an open-source podcast player (iOS/Android first). Personality: cosmic/atmospheric plus editorial/sober, dark mode first, with character. The player is the protagonist and the episode artwork tints the screen. Each artboard has a token sheet (dark + light variant) and two 390x844 phone mockups: Player and Library.",
+  "feature": "odd/tasks/ui-redesign.md",
+  "artboards": [
+    {
+      "file": "01-event-horizon.html",
+      "title": "Event horizon",
+      "tradeoff": "Most iconic and ownable: one amber orbit ring carries progress, frames artwork and marks library tiles, with artwork-derived glow. Circular art crops can hide cover typography and the glow costs OLED power and effort on light mode.",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "02-night-edition.html",
+      "title": "Night edition",
+      "tradeoff": "Calmest and most readable: serif headlines, rules and columns, near-zero chrome, cheap to render and easy to theme. Least 'cosmic' and the player is quieter, so the cosmic idea relies on copy and artwork rather than the UI.",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "03-accretion.html",
+      "title": "Accretion",
+      "tradeoff": "Richest atmosphere: artwork colours flood a blurred backdrop, frosted panels and an orbit-path progress that passes behind and in front of the cover. Heaviest to build and run (blur layers, backdrop-filter on Android 8), and contrast depends on artwork so it needs a scrim guarantee.",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "04-event-edition.html",
+      "title": "Event edition (01 + 02)",
+      "tradeoff": "Event horizon's single amber orbit ring and glow, set in 02's editorial serif, hairline rules and numbered chapter scrubber. Circle only on the player cover; list covers stay square so cover text reads, and light mode is defined (paper, ink, darker amber). Needs discipline: amber is limited to ring, progress and play, and the serif and ring together cost more type and layout work than either alone.",
+      "width": 1440,
+      "height": 1100
+    }
+  ]
+}
