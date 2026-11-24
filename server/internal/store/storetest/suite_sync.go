@@ -164,6 +164,37 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	sub("episode state archived is stored, returned and merged with the item", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		const feed = "https://a.example/rss"
+		get := func() map[string]store.SyncEpisodeState {
+			r := sync(t, s, u, 0, store.SyncChanges{}, 500)
+			out := map[string]store.SyncEpisodeState{}
+			for _, c := range r.Changes {
+				out[c.EpisodeState.GUID] = *c.EpisodeState
+			}
+			return out
+		}
+		sync(t, s, u, 0, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{
+			{FeedURL: feed, GUID: "yes", PositionMS: 5, Archived: true, SyncStamp: stamp(base, "d1")},
+			{FeedURL: feed, GUID: "no", SyncStamp: stamp(base, "d1")},
+		}}, 500)
+		got := get()
+		if len(got) != 2 || !got["yes"].Archived || got["no"].Archived || got["yes"].PositionMS != 5 {
+			t.Fatalf("stored = %+v", got)
+		}
+		// An older item loses: archived stays.
+		sync(t, s, u, 2, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{{FeedURL: feed, GUID: "yes", SyncStamp: stamp(base-1, "d2")}}}, 500)
+		if got = get(); !got["yes"].Archived {
+			t.Errorf("an older item changed archived: %+v", got["yes"])
+		}
+		// A newer item wins whole, archived included.
+		sync(t, s, u, 2, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{{FeedURL: feed, GUID: "yes", PositionMS: 9, SyncStamp: stamp(base+1, "d2")}}}, 500)
+		if got = get(); got["yes"].Archived || got["yes"].PositionMS != 9 {
+			t.Errorf("a newer item = %+v, want archived false position 9", got["yes"])
+		}
+	})
+
 	sub("stores every kind, numbers them in request order and returns them", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		played := base - 5

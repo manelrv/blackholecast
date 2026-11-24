@@ -1169,6 +1169,15 @@ components:
           type: [integer, "null"]
           format: int64
           minimum: 0
+        archived:
+          type: boolean
+          default: false
+          description: >-
+            The user hid the episode without marking it played. Optional in
+            requests (an older app omits it; missing means false; an explicit
+            `null` or a non-boolean is `400 invalid_request`); always present in
+            responses. It merges with the whole item: a newer item that omits it
+            writes `false`.
         updated_at:
           type: integer
           format: int64

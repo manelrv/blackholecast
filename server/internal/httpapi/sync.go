@@ -63,6 +63,7 @@ type syncEpisodeStateIn struct {
 	PositionMS *int64  `json:"position_ms"`
 	Played     *bool   `json:"played"`
 	PlayedAt   *int64  `json:"played_at"`
+	Archived   *bool   `json:"archived"` // optional: an older app omits it (false)
 	UpdatedAt  *int64  `json:"updated_at"`
 	DeviceID   *string `json:"device_id"`
 }
@@ -174,6 +175,7 @@ type syncEpisodeStateOut struct {
 	PositionMS int64  `json:"position_ms"`
 	Played     bool   `json:"played"`
 	PlayedAt   *int64 `json:"played_at"`
+	Archived   bool   `json:"archived"`
 	UpdatedAt  int64  `json:"updated_at"`
 	DeviceID   string `json:"device_id"`
 }
@@ -305,7 +307,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 		case c.EpisodeState != nil:
 			x := c.EpisodeState
 			out.Changes.EpisodeStates = append(out.Changes.EpisodeStates, syncEpisodeStateOut{
-				FeedURL: x.FeedURL, GUID: x.GUID, PositionMS: x.PositionMS, Played: x.Played, PlayedAt: x.PlayedAt, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+				FeedURL: x.FeedURL, GUID: x.GUID, PositionMS: x.PositionMS, Played: x.Played, PlayedAt: x.PlayedAt, Archived: x.Archived, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.Queue != nil:
 			q := &syncQueueOut{Items: make([]syncQueueEntryOut, len(c.Queue.Items)), UpdatedAt: c.Queue.UpdatedAt, DeviceID: c.Queue.DeviceID}
 			for i, it := range c.Queue.Items {
@@ -400,6 +402,7 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		out.EpisodeStates = append(out.EpisodeStates, store.SyncEpisodeState{
 			FeedURL: *e.FeedURL, GUID: *e.GUID, PositionMS: *e.PositionMS, Played: *e.Played, PlayedAt: e.PlayedAt,
+			Archived:  e.Archived != nil && *e.Archived,
 			SyncStamp: store.SyncStamp{UpdatedAt: *e.UpdatedAt, DeviceID: *e.DeviceID}})
 	}
 	if q := c.Queue; q != nil {
