@@ -279,5 +279,14 @@
   "statsEpisodesFinished": "{count, plural, =1{1 episodio terminado} other{{count} episodios terminados}}",
   "statsTopPodcasts": "Podcasts más escuchados",
   "statsEmpty": "Aún no hay estadísticas",
-  "statsEmptyHint": "Las estadísticas cuentan desde esta versión. El tiempo que escuches a partir de ahora aparecerá aquí."
+  "statsEmptyHint": "Las estadísticas cuentan desde esta versión. El tiempo que escuches a partir de ahora aparecerá aquí.",
+  "episodeMenuArchive": "Archivar",
+  "episodeMenuUnarchive": "Desarchivar",
+  "episodeMenuMarkPlayed": "Marcar como reproducido",
+  "episodeArchived": "Episodio archivado",
+  "episodeArchivedUndo": "Deshacer",
+  "podcastShowArchived": "Mostrar archivados",
+  "podcastNoArchived": "No hay episodios archivados",
+  "continueListeningTitle": "Seguir escuchando",
+  "continueListeningOptions": "Opciones de este episodio"
 }

@@ -197,6 +197,11 @@ class SyncEngine implements SyncRunner {
     )..where((r) => r.deviceId.equals(own))).get()) {
       if (_statOf(r) != null) see(r.updatedAt);
     }
+    for (final a in await (_db.select(
+      _db.episodeArchive,
+    )..where((a) => a.deviceId.equals(own))).get()) {
+      if (_archiveOf(a) != null) see(a.updatedAt);
+    }
     if (newest < last) await _db.setLastStamp(newest);
   }
 
@@ -313,6 +318,8 @@ class SyncEngine implements SyncRunner {
         (SyncKind.podcastSettings, s.feedUrl),
       for (final h in await _db.select(_db.listeningHistory).get())
         (SyncKind.history, episodeStateKey(h.feedUrl, h.guid)),
+      for (final a in await _db.select(_db.episodeArchive).get())
+        (SyncKind.episodeArchive, episodeStateKey(a.feedUrl, a.guid)),
       // Only this device's counters: the others' rows belong to their device.
       for (final r in await (_db.select(
         _db.listeningStats,
@@ -423,6 +430,7 @@ class SyncEngine implements SyncRunner {
         SyncKind.podcastSettings => await _podcastSettingsOf(row.itemKey),
         SyncKind.history => await _historyItemOf(row.itemKey),
         SyncKind.listeningStats => await _statsItemOf(row.itemKey, deviceId),
+        SyncKind.episodeArchive => await _archiveItemOf(row.itemKey),
         _ => null,
       };
       if (item == null) {
@@ -446,6 +454,7 @@ class SyncEngine implements SyncRunner {
       SyncKind.podcastSettings,
       SyncKind.history,
       SyncKind.listeningStats,
+      SyncKind.episodeArchive,
     ];
     final sorted = [
       for (final kind in order) ...built.where((b) => b.kind == kind),
@@ -637,6 +646,39 @@ class SyncEngine implements SyncRunner {
           ? null
           : max(0, row.publishedAt!.toUtc().millisecondsSinceEpoch),
       removed: row.removed,
+      updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
+      deviceId: row.deviceId,
+    );
+  }
+
+  Future<Object?> _archiveItemOf(String itemKey) async {
+    final parts = parseEpisodeStateKey(itemKey);
+    if (parts == null) return null;
+    final (feedUrl, guid) = parts;
+    final row =
+        await (_db.select(_db.episodeArchive)
+              ..where((a) => a.feedUrl.equals(feedUrl) & a.guid.equals(guid)))
+            .getSingleOrNull();
+    return row == null ? null : _archiveOf(row);
+  }
+
+  /// The item of an archive row, null when the server would refuse it (the
+  /// same checks as an episode state).
+  static SyncEpisodeArchive? _archiveOf(EpisodeArchiveRow row) {
+    // Everything the server checks: a refused item fails the whole request.
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    if (!_validFeedUrl(row.feedUrl) ||
+        !_validGuid(row.feedUrl, row.guid) ||
+        row.deviceId.isEmpty ||
+        row.deviceId.runes.length > 64 ||
+        _forbidden.hasMatch(row.deviceId) ||
+        stamp < 0) {
+      return null;
+    }
+    return SyncEpisodeArchive(
+      feedUrl: row.feedUrl,
+      guid: row.guid,
+      archived: row.archived,
       updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
       deviceId: row.deviceId,
     );
@@ -886,6 +928,10 @@ class SyncEngine implements SyncRunner {
       }
       for (final r in changes.listeningStats ?? const <SyncListeningStat>[]) {
         await _applyStat(r, adopt);
+      }
+      // A server from before this kind sends no key: none.
+      for (final a in changes.episodeArchive ?? const <SyncEpisodeArchive>[]) {
+        await _applyArchive(a, adopt);
       }
       await _put(SyncKeys.cursor, response.cursor);
       await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
@@ -1285,6 +1331,43 @@ class SyncEngine implements SyncRunner {
         );
   }
 
+  /// Never queued: a pulled item is already on the server.
+  Future<void> _applyArchive(
+    SyncEpisodeArchive a,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final feedUrl = _normalizedFeed(a.feedUrl);
+    if (feedUrl == null || !_validGuid(feedUrl, a.guid)) return;
+    final local =
+        await (_db.select(_db.episodeArchive)
+              ..where((r) => r.feedUrl.equals(feedUrl) & r.guid.equals(a.guid)))
+            .getSingleOrNull();
+    if (!_wins(
+      adopt(
+        SyncKind.episodeArchive,
+        episodeStateKey(feedUrl, a.guid),
+        a.deviceId,
+      ),
+      a.updatedAt,
+      a.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    await _db
+        .into(_db.episodeArchive)
+        .insertOnConflictUpdate(
+          EpisodeArchiveCompanion.insert(
+            feedUrl: feedUrl,
+            guid: a.guid,
+            archived: Value(a.archived),
+            updatedAt: _time(a.updatedAt),
+            deviceId: a.deviceId,
+          ),
+        );
+  }
+
   /// A counters row of any device. Only the owning device writes a row, so
   /// the stamp rule decides between the copies of one row; a row of another
   /// device is never edited here, only replaced by a newer copy of itself.
@@ -1396,6 +1479,7 @@ class _Built extends _Sent {
       final SyncPodcastSettings s => s.toJson(),
       final SyncHistory h => h.toJson(),
       final SyncListeningStat r => r.toJson(),
+      final SyncEpisodeArchive a => a.toJson(),
       _ => const <String, Object?>{},
     };
     return utf8.encode(jsonEncode(json)).length;
@@ -1413,6 +1497,7 @@ class _Chunk {
   final podcastSettings = <SyncPodcastSettings>[];
   final history = <SyncHistory>[];
   final listeningStats = <SyncListeningStat>[];
+  final episodeArchive = <SyncEpisodeArchive>[];
   final rows = <_Sent>[];
 
   /// What was sent: kind and key to the generation of the row.
@@ -1437,6 +1522,8 @@ class _Chunk {
         history.add(h);
       case final SyncListeningStat r:
         listeningStats.add(r);
+      case final SyncEpisodeArchive a:
+        episodeArchive.add(a);
     }
     rows.add(built);
     generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
@@ -1455,6 +1542,7 @@ class _Chunk {
           podcastSettings: podcastSettings,
           history: history,
           listeningStats: listeningStats,
+          episodeArchive: episodeArchive,
         );
 }
 

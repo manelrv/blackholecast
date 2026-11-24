@@ -22,16 +22,58 @@ import '../widgets/download_control.dart';
 
 enum _MenuAction { settings, unsubscribe }
 
-enum _EpisodeAction { playNext, addLast, deleteDownload }
+enum _EpisodeAction { playNext, addLast, deleteDownload, archive, unarchive }
 
 /// A subscribed podcast and its episodes, in listening order.
-class PodcastScreen extends ConsumerWidget {
+class PodcastScreen extends ConsumerStatefulWidget {
   const PodcastScreen({super.key, required Podcast podcast})
     : _initial = podcast;
 
   /// The podcast as it was when the screen opened; the screen follows the
   /// stored one (a refresh changes its episodes) and falls back to this.
   final Podcast _initial;
+
+  @override
+  ConsumerState<PodcastScreen> createState() => _PodcastScreenState();
+}
+
+class _PodcastScreenState extends ConsumerState<PodcastScreen> {
+  /// The "Show archived" filter: lists only the archived episodes (S24).
+  bool _showArchived = false;
+
+  /// Episodes swiped away and being archived: gone from the list at once,
+  /// before the stored state says so (a dismissed row must leave the tree).
+  /// A guid leaves the set as soon as the stored state shows it archived, or
+  /// the archive failed.
+  final _swiped = <String>{};
+
+  /// Swipe: archives the episode and offers to undo it.
+  Future<void> _archiveBySwipe(Podcast podcast, Episode episode) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final states = ref.read(episodeStateRepositoryProvider);
+    setState(() => _swiped.add(episode.guid));
+    try {
+      await states.archive(podcast.feedUrl, episode.guid);
+    } catch (_) {
+      if (mounted) setState(() => _swiped.remove(episode.guid));
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.episodeArchived),
+          action: SnackBarAction(
+            label: l10n.episodeArchivedUndo,
+            onPressed: () async {
+              await states.unarchive(podcast.feedUrl, episode.guid);
+              if (mounted) setState(() => _swiped.remove(episode.guid));
+            },
+          ),
+        ),
+      );
+  }
 
   /// Pull-to-refresh: fetches this feed again; a failure shows its message.
   Future<void> _refresh(
@@ -54,10 +96,28 @@ class PodcastScreen extends ConsumerWidget {
     }
   }
 
+  /// A swipe archives an episode of the normal list; the archived list has no
+  /// swipe (Unarchive is in the episode menu).
+  Widget _withSwipe(Podcast podcast, Episode episode, Widget tile) {
+    if (_showArchived) return tile;
+    return Dismissible(
+      key: ValueKey('archive-${episode.guid}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: const Icon(Icons.archive_outlined),
+      ),
+      onDismissed: (_) => unawaited(_archiveBySwipe(podcast, episode)),
+      child: tile,
+    );
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final initialKey = normalizeFeedUrl(_initial.feedUrl);
+    final initialKey = normalizeFeedUrl(widget._initial.feedUrl);
     // The snapshot the screen opened with stands in until the subscriptions
     // have loaded; after that the stored podcast is the truth, and a podcast
     // that is not in the loaded list was removed elsewhere.
@@ -77,12 +137,23 @@ class PodcastScreen extends ConsumerWidget {
         ),
       );
     }
-    final podcast = stored ?? _initial;
+    final podcast = stored ?? widget._initial;
     final problem = ref.watch(refreshProblemProvider(podcast.feedUrl)).value;
-    final episodes = sortEpisodes(podcast.episodes, podcast.type);
-    final onEpisodeTap = ref.watch(episodeTapProvider);
-    final states =
+    final states0 =
         ref.watch(episodeStatesProvider(podcast.feedUrl)).value ?? const {};
+    // The optimistic hidden set only bridges the gap until the stored state
+    // shows the episode archived; from then on the stored state decides, so a
+    // later unarchive (filter, player menu, sync) brings the episode back.
+    _swiped.removeWhere((guid) => states0[guid]?.archived ?? false);
+    // Archived episodes are hidden, or, with the filter on, the only ones.
+    final episodes = sortEpisodes(podcast.episodes, podcast.type).where((e) {
+      final archived =
+          (states0[e.guid]?.archived ?? false) ||
+          (!_showArchived && _swiped.contains(e.guid));
+      return archived == _showArchived;
+    }).toList();
+    final onEpisodeTap = ref.watch(episodeTapProvider);
+    final states = states0;
     final feed = normalizeFeedUrl(podcast.feedUrl);
     final downloads =
         ref.watch(podcastDownloadsProvider(podcast.feedUrl)).value ?? const {};
@@ -153,15 +224,38 @@ class PodcastScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilterChip(
+                  label: Text(l10n.podcastShowArchived),
+                  selected: _showArchived,
+                  onSelected: (on) => setState(() => _showArchived = on),
+                ),
+              ),
+            ),
+            if (_showArchived && episodes.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  l10n.podcastNoArchived,
+                  textAlign: TextAlign.center,
+                ),
+              ),
             for (final episode in episodes)
-              _EpisodeTile(
-                key: ValueKey(episode.guid),
-                podcast: podcast,
-                episode: episode,
-                state: states[episode.guid] ?? const EpisodeState(),
-                queued: queued.contains(episode.guid),
-                download: downloads[episode.guid],
-                onTap: () => onEpisodeTap(podcast, episode),
+              _withSwipe(
+                podcast,
+                episode,
+                _EpisodeTile(
+                  key: ValueKey(episode.guid),
+                  podcast: podcast,
+                  episode: episode,
+                  state: states[episode.guid] ?? const EpisodeState(),
+                  queued: queued.contains(episode.guid),
+                  download: downloads[episode.guid],
+                  onTap: () => onEpisodeTap(podcast, episode),
+                ),
               ),
           ],
         ),
@@ -362,16 +456,28 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
           .delete(widget.podcast.feedUrl, widget.episode.guid);
       return;
     }
+    if (action == _EpisodeAction.archive ||
+        action == _EpisodeAction.unarchive) {
+      final states = ref.read(episodeStateRepositoryProvider);
+      await (action == _EpisodeAction.archive
+          ? states.archive(widget.podcast.feedUrl, widget.episode.guid)
+          : states.unarchive(widget.podcast.feedUrl, widget.episode.guid));
+      return;
+    }
     final queue = ref.read(queueRepositoryProvider);
     final message = switch (action) {
       _EpisodeAction.playNext => l10n.queueAddedNext,
       _EpisodeAction.addLast => l10n.queueAddedLast,
-      _EpisodeAction.deleteDownload => '',
+      _EpisodeAction.deleteDownload ||
+      _EpisodeAction.archive ||
+      _EpisodeAction.unarchive => '',
     };
     await switch (action) {
       _EpisodeAction.playNext => queue.playNext(widget.podcast, widget.episode),
       _EpisodeAction.addLast => queue.addLast(widget.podcast, widget.episode),
-      _EpisodeAction.deleteDownload => Future<void>.value(),
+      _EpisodeAction.deleteDownload ||
+      _EpisodeAction.archive ||
+      _EpisodeAction.unarchive => Future<void>.value(),
     };
     messenger
       ..hideCurrentSnackBar()
@@ -451,6 +557,16 @@ class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
                   PopupMenuItem(
                     value: _EpisodeAction.deleteDownload,
                     child: Text(l10n.episodeMenuDeleteDownload),
+                  ),
+                if (widget.state.archived)
+                  PopupMenuItem(
+                    value: _EpisodeAction.unarchive,
+                    child: Text(l10n.episodeMenuUnarchive),
+                  )
+                else
+                  PopupMenuItem(
+                    value: _EpisodeAction.archive,
+                    child: Text(l10n.episodeMenuArchive),
                   ),
               ],
             ),

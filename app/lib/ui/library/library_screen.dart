@@ -7,6 +7,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../add_podcast/add_podcast_screen.dart';
 import '../downloads/downloads_screen.dart';
+import 'continue_listening_row.dart';
 import '../history/history_screen.dart';
 import '../opml/opml_flows.dart';
 import '../player/mini_player.dart';
@@ -125,6 +126,7 @@ class LibraryScreen extends ConsumerWidget {
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
+                  const ContinueListeningRow(),
                   for (final podcast in podcasts)
                     ListTile(
                       key: ValueKey(podcast.feedUrl),

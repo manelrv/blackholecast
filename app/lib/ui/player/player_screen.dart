@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/chapter.dart';
 import '../../domain/episode_player.dart';
+import '../../domain/podcast.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/sleep_timer.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -51,6 +52,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       appBar: AppBar(
         title: Text(l10n.playerNowPlaying),
         actions: [
+          if (episode != null && state.podcast != null)
+            _ArchiveMenu(podcast: state.podcast!, episode: episode),
           IconButton(
             tooltip: l10n.queueOpen,
             icon: const Icon(Icons.queue_music),
@@ -324,6 +327,43 @@ class _SpeedButton extends StatelessWidget {
         label: Text(l10n.playerSpeedValue(speed)),
         onPressed: () => showSpeedSheet(context),
       ),
+    );
+  }
+}
+
+/// The ⋮ menu of the episode screen: archives the playing episode, or brings
+/// an archived one back (S24). Playing it never unarchives it.
+class _ArchiveMenu extends ConsumerWidget {
+  const _ArchiveMenu({required this.podcast, required this.episode});
+
+  final Podcast podcast;
+  final Episode episode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final archived =
+        ref
+            .watch(episodeStatesProvider(podcast.feedUrl))
+            .value?[episode.guid]
+            ?.archived ??
+        false;
+    return PopupMenuButton<bool>(
+      tooltip: l10n.moreOptions,
+      onSelected: (archive) {
+        final states = ref.read(episodeStateRepositoryProvider);
+        unawaited(
+          archive
+              ? states.archive(podcast.feedUrl, episode.guid)
+              : states.unarchive(podcast.feedUrl, episode.guid),
+        );
+      },
+      itemBuilder: (_) => [
+        if (archived)
+          PopupMenuItem(value: false, child: Text(l10n.episodeMenuUnarchive))
+        else
+          PopupMenuItem(value: true, child: Text(l10n.episodeMenuArchive)),
+      ],
     );
   }
 }

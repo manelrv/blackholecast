@@ -1424,5 +1424,41 @@
   "statsEmptyHint": "Statistics count from this version on. Time you listen from now will show up here.",
   "@statsEmptyHint": {
     "description": "Hint under the empty state of the statistics screen."
+  },
+  "episodeMenuArchive": "Archive",
+  "@episodeMenuArchive": {
+    "description": "Episode menu entry that hides the episode without marking it played."
+  },
+  "episodeMenuUnarchive": "Unarchive",
+  "@episodeMenuUnarchive": {
+    "description": "Episode menu entry that shows an archived episode again."
+  },
+  "episodeMenuMarkPlayed": "Mark as played",
+  "@episodeMenuMarkPlayed": {
+    "description": "Menu entry that marks an episode as played."
+  },
+  "episodeArchived": "Episode archived",
+  "@episodeArchived": {
+    "description": "Message after an episode is archived by swiping it."
+  },
+  "episodeArchivedUndo": "Undo",
+  "@episodeArchivedUndo": {
+    "description": "Button of the message after archiving; brings the episode back."
+  },
+  "podcastShowArchived": "Show archived",
+  "@podcastShowArchived": {
+    "description": "Filter on the podcast screen that lists only the archived episodes."
+  },
+  "podcastNoArchived": "No archived episodes",
+  "@podcastNoArchived": {
+    "description": "Shown when the archived filter is on and no episode is archived."
+  },
+  "continueListeningTitle": "Continue listening",
+  "@continueListeningTitle": {
+    "description": "Heading of the row of started episodes at the top of the library."
+  },
+  "continueListeningOptions": "Options for this episode",
+  "@continueListeningOptions": {
+    "description": "Accessibility label of the menu button on a card of the continue listening row."
   }
 }

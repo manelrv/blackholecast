@@ -288,6 +288,87 @@ void main() {
       expect(await device.outbox(), isEmpty);
     });
 
+    test('a remote archive item is applied, and queues nothing', () async {
+      server.seedEpisodeState(
+        'u1',
+        feedUrl: feedKey,
+        guid: 'g1',
+        positionMs: 5000,
+        updatedAt: t0 + 5000,
+      );
+      server.seedEpisodeArchive(
+        'u1',
+        feedUrl: feedKey,
+        guid: 'g1',
+        updatedAt: t0 + 6000,
+      );
+      await device.sync();
+      expect((await device.states.get(feed, 'g1')).archived, isTrue);
+      expect((await state('g1'))!.positionMs, 5000);
+      expect(
+        await device.db.select(device.db.episodeArchive).get(),
+        hasLength(1),
+      );
+      expect(await device.outbox(), isEmpty);
+    });
+
+    test('an older remote archive item loses, a newer one wins', () async {
+      await device.states.archive(feed, 'g1');
+      await device.engine.run();
+      server.seedEpisodeArchive(
+        'u1',
+        feedUrl: feedKey,
+        guid: 'g1',
+        archived: false,
+        updatedAt: 1,
+      );
+      await device.sync();
+      expect((await device.states.get(feed, 'g1')).archived, isTrue);
+      server.seedEpisodeArchive(
+        'u1',
+        feedUrl: feedKey,
+        guid: 'g1',
+        archived: false,
+        updatedAt: ms(device.now) + 60000,
+      );
+      await device.sync();
+      expect((await device.states.get(feed, 'g1')).archived, isFalse);
+    });
+
+    test('archiving sends an episode_archive item and no state', () async {
+      await device.states.archive(feed, 'g1');
+      await device.sync();
+      final changes = (server.requests.first['changes'] as Map);
+      final sent = changes['episode_archive'] as List;
+      expect((sent.single as Map)['archived'], isTrue);
+      expect((sent.single as Map)['guid'], 'g1');
+      expect(changes['episode_states'], isEmpty);
+      expect((sent.single as Map).containsKey('position_ms'), isFalse);
+    });
+
+    test('an archive item the server would refuse is dropped', () async {
+      await device.db
+          .into(device.db.episodeArchive)
+          .insert(
+            EpisodeArchiveCompanion.insert(
+              feedUrl: 'ftp://bad.example.com/feed',
+              guid: 'g1',
+              updatedAt: DateTime.utc(2026, 1, 2),
+              deviceId: 'dev',
+            ),
+          );
+      await device.db.enqueueSync(
+        SyncKind.episodeArchive,
+        episodeStateKey('ftp://bad.example.com/feed', 'g1'),
+      );
+      await device.sync();
+      expect(await device.outbox(), isEmpty);
+      expect(
+        server.episodeArchive('u1', 'ftp://bad.example.com/feed', 'g1'),
+        isNull,
+      );
+    });
+
     test('a missing local row is older than anything', () async {
       server.seedEpisodeState(
         'u1',

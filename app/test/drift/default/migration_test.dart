@@ -41,10 +41,10 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v9 schema', () async {
+  test('a fresh install creates exactly the v10 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
   });
 
   test('a fresh install has an empty downloads table', () async {
@@ -1433,6 +1433,135 @@ void main() {
     });
   });
 
+  group('v9 to v10 (archived episodes)', () {
+    const feedA = 'https://a.example.com/feed';
+    const tables = [
+      'podcasts',
+      'episodes',
+      'episode_states',
+      'settings',
+      'queue_items',
+      'queue_meta',
+      'downloads',
+      'podcast_download_settings',
+      'auto_download_decisions',
+      'sync_outbox',
+      'setting_stamps',
+      'sync_queue_retained',
+      'podcast_playback_settings',
+      'listening_history',
+      'listening_stats',
+    ];
+
+    Future<
+      ({
+        AppDatabase db,
+        Map<String, List<Map<String, Object?>>> before,
+        Map<String, List<String>> columns,
+      })
+    >
+    openV9() async {
+      final schema = await verifier.schemaAt(9);
+      final raw = schema.rawDatabase;
+      raw.execute('''
+      INSERT INTO podcasts (feed_url, title, type, added_at, updated_at,
+        device_id, revision, uses_credentials)
+      VALUES ('$feedA','Alpha','episodic','2026-01-02T03:04:05.000Z',
+        '2026-02-03T04:05:06.000Z','dev-1',2,0);
+      INSERT INTO episodes (feed_url, guid, feed_index, title,
+        enclosure_url, type)
+      VALUES ('$feedA','g1',0,'One','https://cdn.example.com/1.mp3','full');
+      INSERT INTO episode_states VALUES
+        ('$feedA','g1',90000,0,NULL,'2026-02-03T04:05:06.000Z','dev-1');
+      INSERT INTO settings VALUES ('device_id','0123456789abcdef0123456789abcdef'),
+        ('playback_speed','1.5');
+      INSERT INTO queue_items VALUES ('$feedA','g1',0,'2026-02-05T00:00:00.000Z');
+      INSERT INTO queue_meta VALUES (1,'2026-02-06T00:00:00.000Z','dev-1');
+      INSERT INTO downloads (feed_url, guid, local_path, state, created_at)
+      VALUES ('$feedA','g1','abc.mp3','downloaded','2026-02-01T00:00:00.000Z');
+      INSERT INTO podcast_download_settings (feed_url, auto_download)
+      VALUES ('$feedA',1);
+      INSERT INTO auto_download_decisions VALUES ('$feedA','g1','2026-02-01T00:00:00.000Z');
+      INSERT INTO sync_outbox VALUES ('subscription','$feedA',4);
+      INSERT INTO setting_stamps VALUES ('playback_speed','2026-02-03T04:05:06.000Z','dev-1');
+      INSERT INTO sync_queue_retained VALUES ('$feedA','g1');
+      INSERT INTO podcast_playback_settings VALUES ('$feedA',1.5,10,20,'2026-02-03T04:05:06.000Z','dev-1');
+      INSERT INTO listening_history (feed_url, guid, listened_at,
+        episode_title, podcast_title, enclosure_url, updated_at, device_id)
+      VALUES ('$feedA','g1','2026-02-07T00:00:00.000Z','One','Alpha',
+        'https://cdn.example.com/1.mp3','2026-02-07T00:00:00.000Z','dev-1');
+      INSERT INTO listening_stats (day, feed_url, device_id, listened_ms,
+        speed_saved_ms, skip_saved_ms, updated_at)
+      VALUES ('2026-02-07','$feedA','dev-1',1000,200,30,'2026-02-07T00:00:00.000Z');
+      INSERT INTO episode_states VALUES
+        ('$feedA','g2',0,1,'2026-02-04T05:06:07.000Z','2026-02-04T05:06:07.000Z','dev-2');
+    ''');
+      List<Map<String, Object?>> rawRows(String table) => [
+        for (final r in raw.select('SELECT * FROM $table ORDER BY rowid'))
+          Map<String, Object?>.of(r),
+      ];
+      final columns = {
+        for (final t in tables)
+          t: [
+            for (final r in raw.select('PRAGMA table_info($t)'))
+              r['name']! as String,
+          ],
+      };
+      final before = {for (final t in tables) t: rawRows(t)};
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      return (db: db, before: before, columns: columns);
+    }
+
+    test('keeps every column of every row of every v9 table', () async {
+      final (:db, :before, :columns) = await openV9();
+      expect(await db.select(db.podcasts).get(), hasLength(1));
+      for (final t in tables) {
+        expect(before[t], isNotEmpty, reason: '$t has test data');
+        final after = [
+          for (final r
+              in await db
+                  .customSelect(
+                    'SELECT ${columns[t]!.join(', ')} FROM $t ORDER BY rowid',
+                  )
+                  .get())
+            Map<String, Object?>.of(r.data),
+        ];
+        expect(after, before[t], reason: 'every original column of $t');
+      }
+    });
+
+    test('the new episode_archive table exists, is empty and works', () async {
+      final (:db, before: _, columns: _) = await openV9();
+      expect(await db.select(db.episodeArchive).get(), isEmpty);
+      final states = await db.select(db.episodeStates).get();
+      expect(states, hasLength(2));
+      await db
+          .into(db.episodeArchive)
+          .insert(
+            EpisodeArchiveCompanion.insert(
+              feedUrl: feedA,
+              guid: 'g1',
+              updatedAt: DateTime.utc(2026, 3),
+              deviceId: 'dev-1',
+            ),
+          );
+      final row = await db.select(db.episodeArchive).getSingle();
+      expect(row.archived, isTrue);
+      // The episode state is untouched.
+      final g1 = await (db.select(
+        db.episodeStates,
+      )..where((s) => s.guid.equals('g1'))).getSingle();
+      expect(g1.positionMs, 90000);
+      expect(g1.played, isFalse);
+    });
+
+    test('migrates and validates against the exact v10 schema', () async {
+      final (:db, before: _, columns: _) = await openV9();
+      await verifier.migrateAndValidate(db, 10);
+    });
+  });
+
   group('a pre-release v4 database without uses_credentials', () {
     // Pre-release builds wrote v4 before the column existed; the v3-to-v4
     // step never runs again for them, so opening repairs it.
@@ -1453,10 +1582,10 @@ void main() {
       return AppDatabase(schema.newConnection());
     }
 
-    test('opens as the exact v9 schema and keeps its rows', () async {
+    test('opens as the exact v10 schema and keeps its rows', () async {
       final db = await openPreRelease();
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 9);
+      await verifier.migrateAndValidate(db, 10);
       final row = (await db.select(db.podcasts).get()).single;
       expect(row.title, 'Private');
       expect(row.revision, 3);

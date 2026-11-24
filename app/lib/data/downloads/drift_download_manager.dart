@@ -766,6 +766,11 @@ class DriftDownloadManager implements DownloadManager {
               ..where((s) => s.feedUrl.equals(feed) & s.guid.equals(guid)))
             .getSingleOrNull();
     if (state?.played == true) return false;
+    final archive =
+        await (_db.select(_db.episodeArchive)
+              ..where((a) => a.feedUrl.equals(feed) & a.guid.equals(guid)))
+            .getSingleOrNull();
+    if (archive?.archived == true) return false;
     final decided =
         await (_db.select(_db.autoDownloadDecisions)
               ..where((d) => d.feedUrl.equals(feed) & d.guid.equals(guid)))

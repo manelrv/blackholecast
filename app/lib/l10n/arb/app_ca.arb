@@ -279,5 +279,14 @@
   "statsEpisodesFinished": "{count, plural, =1{1 episodi acabat} other{{count} episodis acabats}}",
   "statsTopPodcasts": "Podcasts més escoltats",
   "statsEmpty": "Encara no hi ha estadístiques",
-  "statsEmptyHint": "Les estadístiques compten des d'aquesta versió. El temps que escoltis a partir d'ara apareixerà aquí."
+  "statsEmptyHint": "Les estadístiques compten des d'aquesta versió. El temps que escoltis a partir d'ara apareixerà aquí.",
+  "episodeMenuArchive": "Arxiva",
+  "episodeMenuUnarchive": "Desarxiva",
+  "episodeMenuMarkPlayed": "Marca com a reproduït",
+  "episodeArchived": "Episodi arxivat",
+  "episodeArchivedUndo": "Desfés",
+  "podcastShowArchived": "Mostra els arxivats",
+  "podcastNoArchived": "No hi ha episodis arxivats",
+  "continueListeningTitle": "Continua escoltant",
+  "continueListeningOptions": "Opcions d'aquest episodi"
 }

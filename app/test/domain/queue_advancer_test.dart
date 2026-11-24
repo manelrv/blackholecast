@@ -499,6 +499,37 @@ void main() {
       expect(played(), ['e1', 'e4']);
     });
 
+    test('archived episodes are skipped (S24)', () async {
+      final p = await subscribed([
+        dated('e4', 4),
+        dated('e3', 3),
+        dated('e2', 2),
+        dated('e1', 1),
+      ]);
+      states.seed(p.feedUrl, 'e2', EpisodeState(archived: true));
+      states.seed(p.feedUrl, 'e3', EpisodeState(played: true));
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1', 'e4']);
+    });
+
+    test('stops when every later episode is archived', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      states.seed(p.feedUrl, 'e2', EpisodeState(archived: true));
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1']);
+    });
+
+    test('an archived episode that was started is still skipped', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      states.seed(
+        p.feedUrl,
+        'e2',
+        EpisodeState(position: Duration(minutes: 5), archived: true),
+      );
+      await finish(p, dated('e1', 1));
+      expect(played(), ['e1']);
+    });
+
     test('stops when every later episode is played', () async {
       final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
       states.seed(p.feedUrl, 'e2', EpisodeState(played: true));

@@ -32,29 +32,50 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
         await (_db.select(_db.episodeStates)
               ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
             .getSingleOrNull();
-    if (row == null) return const EpisodeState();
-    return EpisodeState(
-      position: Duration(milliseconds: row.positionMs),
-      played: row.played,
-      playedAt: row.playedAt?.toUtc(),
-    );
+    final archive =
+        await (_db.select(_db.episodeArchive)
+              ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
+            .getSingleOrNull();
+    return _state(row, archive?.archived ?? false);
   }
+
+  static EpisodeState _state(EpisodeStateRow? row, bool archived) => row == null
+      ? EpisodeState(archived: archived)
+      : EpisodeState(
+          position: Duration(milliseconds: row.positionMs),
+          played: row.played,
+          playedAt: row.playedAt?.toUtc(),
+          archived: archived,
+        );
 
   @override
   Stream<Map<String, EpisodeState>> watchPodcast(Uri feedUrl) {
     final key = _key(feedUrl);
-    final query = _db.select(_db.episodeStates)
-      ..where((s) => s.feedUrl.equals(key));
-    return query.watch().map(
-      (rows) => {
-        for (final row in rows)
-          row.guid: EpisodeState(
-            position: Duration(milliseconds: row.positionMs),
-            played: row.played,
-            playedAt: row.playedAt?.toUtc(),
-          ),
-      },
-    );
+    Future<Map<String, EpisodeState>> load() async {
+      final states = await (_db.select(
+        _db.episodeStates,
+      )..where((s) => s.feedUrl.equals(key))).get();
+      final archived = {
+        for (final a in await (_db.select(
+          _db.episodeArchive,
+        )..where((a) => a.feedUrl.equals(key) & a.archived.equals(true))).get())
+          a.guid,
+      };
+      final byGuid = {for (final s in states) s.guid: s};
+      return {
+        for (final guid in {...byGuid.keys, ...archived})
+          guid: _state(byGuid[guid], archived.contains(guid)),
+      };
+    }
+
+    // Either table changing re-reads both.
+    return _db
+        .customSelect(
+          'SELECT 1',
+          readsFrom: {_db.episodeStates, _db.episodeArchive},
+        )
+        .watch()
+        .asyncMap((_) => load());
   }
 
   @override
@@ -114,5 +135,76 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     });
     // After the commit, and only for a real change to played.
     if (transition) _played.add(EpisodeRef(feedUrl, guid));
+  }
+
+  @override
+  Future<void> archive(Uri feedUrl, String guid) =>
+      _setArchived(feedUrl, guid, true);
+
+  @override
+  Future<void> unarchive(Uri feedUrl, String guid) =>
+      _setArchived(feedUrl, guid, false);
+
+  /// Writes only the archive row: the episode state (position, played) is
+  /// never read or written here, so archiving cannot overwrite progress that
+  /// another device synced, and playing never touches archived.
+  Future<void> _setArchived(Uri feedUrl, String guid, bool archived) async {
+    final deviceId = await _db.deviceId();
+    final key = _key(feedUrl);
+    await _db.transaction(() async {
+      final before =
+          await (_db.select(_db.episodeArchive)
+                ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
+              .getSingleOrNull();
+      if ((before?.archived ?? false) == archived) return;
+      final now = await _db.allocateStamp(_clock());
+      await _db
+          .into(_db.episodeArchive)
+          .insertOnConflictUpdate(
+            EpisodeArchiveCompanion.insert(
+              feedUrl: key,
+              guid: guid,
+              archived: Value(archived),
+              updatedAt: now,
+              deviceId: deviceId,
+            ),
+          );
+      await _db.enqueueSync(
+        SyncKind.episodeArchive,
+        episodeStateKey(key, guid),
+      );
+    });
+  }
+
+  @override
+  Stream<List<StartedEpisode>> watchStarted() {
+    final s = _db.episodeStates;
+    final a = _db.episodeArchive;
+    final query =
+        _db.select(s).join([
+            leftOuterJoin(
+              a,
+              a.feedUrl.equalsExp(s.feedUrl) & a.guid.equalsExp(s.guid),
+            ),
+          ])
+          ..where(
+            s.positionMs.isBiggerThanValue(0) &
+                s.played.equals(false) &
+                (a.archived.isNull() | a.archived.equals(false)),
+          )
+          ..orderBy([
+            OrderingTerm.desc(s.updatedAt),
+            OrderingTerm.asc(s.feedUrl),
+            OrderingTerm.asc(s.guid),
+          ]);
+    return query.watch().map(
+      (rows) => [
+        for (final r in rows)
+          StartedEpisode(
+            EpisodeRef(Uri.parse(r.read(s.feedUrl)!), r.read(s.guid)!),
+            Duration(milliseconds: r.read(s.positionMs)!),
+          ),
+      ],
+    );
   }
 }

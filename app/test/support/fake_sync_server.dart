@@ -205,6 +205,32 @@ class FakeSyncServer implements SyncTransport {
     ],
   });
 
+  void seedEpisodeArchive(
+    String userId, {
+    required String feedUrl,
+    required String guid,
+    bool archived = true,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'episode_archive': [
+      {
+        'feed_url': feedUrl,
+        'guid': guid,
+        'archived': archived,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// An archive item as stored, null when the server has none.
+  Map<String, Object?>? episodeArchive(
+    String userId,
+    String feedUrl,
+    String guid,
+  ) => _user(userId).archive['$feedUrl\n$guid']?.json;
+
   void seedHistory(
     String userId, {
     required String feedUrl,
@@ -268,6 +294,7 @@ class FakeSyncServer implements SyncTransport {
       'podcast_settings',
       'history',
       'listening_stats',
+      'episode_archive',
     ]) {
       count += ((changes[k] as List?) ?? const []).length;
     }
@@ -300,6 +327,8 @@ class FakeSyncServer implements SyncTransport {
         if (e.seq > from) (e.seq, 'history', e.json),
       for (final e in user.stats.values)
         if (e.seq > from) (e.seq, 'listening_stats', e.json),
+      for (final e in user.archive.values)
+        if (e.seq > from) (e.seq, 'episode_archive', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final page = items.take(pageSize).toList();
     final out = <String, Object?>{
@@ -310,6 +339,7 @@ class FakeSyncServer implements SyncTransport {
       'podcast_settings': <Object?>[],
       'history': <Object?>[],
       'listening_stats': <Object?>[],
+      'episode_archive': <Object?>[],
     };
     for (final (_, kind, json) in page) {
       if (kind == 'queue') {
@@ -401,6 +431,12 @@ class FakeSyncServer implements SyncTransport {
       final stored = put(item, user.stats[key]);
       if (stored != null) user.stats[key] = stored;
     }
+    for (final raw in (changes['episode_archive'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final key = '${item['feed_url']}\n${item['guid']}';
+      final stored = put(item, user.archive[key]);
+      if (stored != null) user.archive[key] = stored;
+    }
   }
 }
 
@@ -419,5 +455,6 @@ class _User {
   final podcastSettings = <String, _Item>{};
   final history = <String, _Item>{};
   final stats = <String, _Item>{};
+  final archive = <String, _Item>{};
   _Item? queue;
 }

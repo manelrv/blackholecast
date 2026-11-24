@@ -159,11 +159,16 @@ class DriftAutoDownloader implements AutoDownloader {
         if (!decided.contains(e.guid)) e,
     ];
     if (undecided.isEmpty) return;
+    // Played and archived episodes are never auto-downloaded.
     final played = {
       for (final s in await (_db.select(
         _db.episodeStates,
       )..where((s) => s.feedUrl.equals(feed) & s.played.equals(true))).get())
         s.guid,
+      for (final a in await (_db.select(
+        _db.episodeArchive,
+      )..where((a) => a.feedUrl.equals(feed) & a.archived.equals(true))).get())
+        a.guid,
     };
     final downloaded = (await _downloads.watchPodcast(feedUri).first).keys
         .toSet();

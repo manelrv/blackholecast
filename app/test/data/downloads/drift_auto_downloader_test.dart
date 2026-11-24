@@ -102,6 +102,17 @@ void main() {
         ),
       );
 
+  Future<void> archive(Uri feed, String guid) => db
+      .into(db.episodeArchive)
+      .insert(
+        EpisodeArchiveCompanion.insert(
+          feedUrl: feed.toString(),
+          guid: guid,
+          updatedAt: _t0,
+          deviceId: 'dev',
+        ),
+      );
+
   /// The episodes that have a download of any state, from one podcast.
   Future<Set<String>> guidsOf(Uri feed) async =>
       (await manager.watchPodcast(feed).first).keys.toSet();
@@ -308,6 +319,22 @@ void main() {
       expect(await decisions(_feedA), {'heard', 'fresh'});
     });
 
+    test('archived episodes are skipped for good (S24)', () async {
+      await enable(_feedA, at: ago(3));
+      await storeEpisode(_feedA, 'hidden', seen: ago(1), published: ago(1));
+      await storeEpisode(
+        _feedA,
+        'fresh',
+        seen: ago(1),
+        published: ago(1),
+        index: 1,
+      );
+      await archive(_feedA, 'hidden');
+      await run();
+      expect(requested(), ['fresh']);
+      expect(await decisions(_feedA), {'hidden', 'fresh'});
+    });
+
     test('an episode that already has a download (any state) is skipped for '
         'good', () async {
       await enable(_feedA, at: ago(3));
@@ -510,6 +537,11 @@ void main() {
 
     test('the episode played: not accepted', () async {
       await startAndChange(() => markPlayed(_feedA, 'a'));
+      expect(downloader.requests, isEmpty);
+    });
+
+    test('the episode archived: not accepted', () async {
+      await startAndChange(() => archive(_feedA, 'a'));
       expect(downloader.requests, isEmpty);
     });
 

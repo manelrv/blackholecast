@@ -1,4 +1,5 @@
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_episode_player.dart';
+import '../support/fake_episode_state_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
 
@@ -261,5 +263,58 @@ void main() {
       expect(l.playerBack(15), isNot(l10n.playerBack(15)));
       expect(l.playerForward(30), isNot(l10n.playerForward(30)));
     }
+  });
+
+  group('archive from the episode screen (S24)', () {
+    Future<FakeEpisodeStateRepository> openWith(
+      WidgetTester tester,
+      FakeEpisodeStateRepository states,
+    ) async {
+      final player = FakeEpisodePlayer();
+      await pumpApp(
+        tester,
+        FakePodcastRepository([podcast]),
+        player: player,
+        episodeStates: states,
+      );
+      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.pumpAndSettle();
+      player.emit(playingAt(const Duration(minutes: 2)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(MiniPlayer));
+      await tester.pumpAndSettle();
+      return states;
+    }
+
+    testWidgets('the menu archives the playing episode and keeps playing', (
+      tester,
+    ) async {
+      final states = await openWith(tester, FakeEpisodeStateRepository());
+      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuUnarchive), findsNothing);
+      await tester.tap(find.text(l10n.episodeMenuArchive));
+      await tester.pumpAndSettle();
+      expect(states.archiveCalls, [(podcast.feedUrl, 'Pilot')]);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuUnarchive), findsOneWidget);
+    });
+
+    testWidgets('an archived episode offers Unarchive', (tester) async {
+      final states = await openWith(
+        tester,
+        FakeEpisodeStateRepository({
+          (podcast.feedUrl, 'Pilot'): const EpisodeState(archived: true),
+        }),
+      );
+      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuArchive), findsNothing);
+      await tester.tap(find.text(l10n.episodeMenuUnarchive));
+      await tester.pumpAndSettle();
+      expect(states.unarchiveCalls, [(podcast.feedUrl, 'Pilot')]);
+    });
   });
 }

@@ -123,7 +123,8 @@ class QueueAdvancer {
   /// The episode after [finished] in publication order (oldest to newest by
   /// `publishedAt`) that is not played, from the stored podcast; null when
   /// there is none, when the podcast is not subscribed (or no longer lists
-  /// [finished]) or when the stored data cannot be read.
+  /// [finished]) or when the stored data cannot be read. Archived episodes
+  /// (S24) are skipped like played ones.
   ///
   /// Undated episodes sort before the dated ones, and episodes with the same
   /// date or none follow the reverse of their feed position (feeds list the
@@ -145,7 +146,10 @@ class QueueAdvancer {
     if (at < 0) return null;
     final states = await _states().watchPodcast(stored.feedUrl).first;
     for (final e in ordered.skip(at + 1)) {
-      if (!(states[e.guid]?.played ?? false)) return (stored, e);
+      final state = states[e.guid];
+      if (!(state?.played ?? false) && !(state?.archived ?? false)) {
+        return (stored, e);
+      }
     }
     return null;
   }
