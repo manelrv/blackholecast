@@ -92,6 +92,12 @@ var syncKinds = []struct {
 		}},
 }
 
+// statEntry is a listening-stat item whose listened_ms is n; the device id of
+// the key is the one of the stamp.
+func statEntry(feed, day string, n int64, st store.SyncStamp) store.SyncListeningStat {
+	return store.SyncListeningStat{Day: day, FeedURL: feed, ListenedMS: n, SpeedSavedMS: n + 1, SkipSavedMS: n + 2, SyncStamp: st}
+}
+
 // histEntry is a history item whose listened_at is n.
 func histEntry(feed, guid string, n int64, st store.SyncStamp) store.SyncHistory {
 	pub := int64(7)
@@ -114,6 +120,8 @@ func changeID(c store.SyncChange) string {
 		return "podcast:" + c.PodcastSettings.FeedURL
 	case c.History != nil:
 		return "history:" + c.History.FeedURL + "|" + c.History.GUID
+	case c.ListeningStat != nil:
+		return "stat:" + c.ListeningStat.Day + "|" + c.ListeningStat.FeedURL + "|" + c.ListeningStat.DeviceID
 	}
 	return "?"
 }
@@ -475,6 +483,7 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		for _, k := range syncKinds {
 			sync(t, s, u, 0, k.put(1, stamp(base, "d")), 500)
 		}
+		sync(t, s, u, 0, store.SyncChanges{ListeningStats: []store.SyncListeningStat{statEntry("https://f.example/rss", "2026-11-24", 1, stamp(base, "d"))}}, 500)
 		sync(t, s, other, 0, syncKinds[0].put(1, stamp(base, "d")), 500)
 		if err := s.DeleteUser(ctx, u.ID); err != nil {
 			t.Fatal(err)
@@ -669,6 +678,84 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 		if got := listened(); got["far"] != bound {
 			t.Fatalf("listened_at after the retry = %v, want %d", got, bound)
+		}
+	})
+	sub("listening stats round trip their counters and are keyed by day, feed and device", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		f := "https://f.example/rss"
+		items := []store.SyncListeningStat{
+			statEntry(f, "2026-11-24", 100, stamp(base, "d1")),
+			statEntry(f, "2026-11-24", 200, stamp(base, "d2")),                       // same day and feed, another device
+			statEntry(f, "2026-11-25", 300, stamp(base, "d1")),                       // another day
+			statEntry("https://g.example/rss", "2026-11-24", 400, stamp(base, "d1")), // another feed
+		}
+		r := sync(t, s, u, 0, store.SyncChanges{ListeningStats: items}, 500)
+		if len(r.Changes) != 4 || r.Cursor != 4 {
+			t.Fatalf("changes = %d, cursor %d", len(r.Changes), r.Cursor)
+		}
+		for i, want := range items {
+			if got := r.Changes[i].ListeningStat; got == nil || *got != want {
+				t.Errorf("item %d = %+v, want %+v", i, got, want)
+			}
+		}
+		// A newer stamp for one key replaces that item only, whole.
+		upd := statEntry(f, "2026-11-24", 150, stamp(base+1, "d1"))
+		r = sync(t, s, u, 4, store.SyncChanges{ListeningStats: []store.SyncListeningStat{upd, statEntry(f, "2026-11-25", 1, stamp(base-1, "d1"))}}, 500)
+		if len(r.Changes) != 1 || r.Cursor != 5 || r.Changes[0].ListeningStat == nil || *r.Changes[0].ListeningStat != upd {
+			t.Fatalf("update = %+v", r)
+		}
+		if got := pull(t, s, u); len(got) != 4 {
+			t.Errorf("pull = %d items, want 4", len(got))
+		}
+	})
+
+	sub("last writer wins for a listening stat, the device being part of its key", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		f := "https://f.example/rss"
+		put := func(n int64, st store.SyncStamp) store.SyncResult {
+			return sync(t, s, u, 0, store.SyncChanges{ListeningStats: []store.SyncListeningStat{statEntry(f, "2026-11-24", n, st)}}, 500)
+		}
+		stored := func(dev string) (int64, int64) {
+			for _, c := range pull(t, s, u) {
+				if c.ListeningStat != nil && c.ListeningStat.DeviceID == dev {
+					return c.ListeningStat.ListenedMS, c.Seq
+				}
+			}
+			t.Fatalf("no item of %s", dev)
+			return 0, 0
+		}
+		put(1, stamp(base, "a"))
+		if n, seq := stored("a"); n != 1 || seq != 1 {
+			t.Fatalf("first write = %d seq %d", n, seq)
+		}
+		put(2, stamp(base+1, "a")) // newer wins
+		if n, seq := stored("a"); n != 2 || seq != 2 {
+			t.Fatalf("newer = %d seq %d", n, seq)
+		}
+		for _, old := range []int64{base, base + 1} { // older and equal stamps change nothing
+			put(9, stamp(old, "a"))
+			if n, seq := stored("a"); n != 2 || seq != 2 {
+				t.Fatalf("stamp %d applied: %d seq %d", old, n, seq)
+			}
+		}
+		// Another device is another item, never a competitor.
+		put(5, stamp(base-100, "b"))
+		if n, seq := stored("b"); n != 5 || seq != 3 {
+			t.Fatalf("other device = %d seq %d", n, seq)
+		}
+		if n, _ := stored("a"); n != 2 {
+			t.Fatalf("a changed to %d", n)
+		}
+	})
+
+	sub("listening stats at the counter and day limits round trip", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		const max = int64(1)<<53 - 1
+		e := store.SyncListeningStat{Day: "9999-12-31", FeedURL: "https://f.example/rss", ListenedMS: max, SpeedSavedMS: max, SkipSavedMS: max, SyncStamp: stamp(base, "d")}
+		z := store.SyncListeningStat{Day: "2000-01-01", FeedURL: "https://f.example/rss", SyncStamp: stamp(base, "d")}
+		r := sync(t, s, u, 0, store.SyncChanges{ListeningStats: []store.SyncListeningStat{e, z}}, 500)
+		if len(r.Changes) != 2 || *r.Changes[0].ListeningStat != e || *r.Changes[1].ListeningStat != z {
+			t.Fatalf("changes = %+v", r.Changes)
 		}
 	})
 }

@@ -65,6 +65,17 @@
         "updated_at": 1763640100000,
         "device_id": "0a1b2c3d"
       }
+    ],
+    "listening_stats": [
+      {
+        "day": "2025-11-20",
+        "feed_url": "https://feeds.example.com/batman-university",
+        "device_id": "0a1b2c3d",
+        "listened_ms": 1800000,
+        "speed_saved_ms": 240000,
+        "skip_saved_ms": 45000,
+        "updated_at": 1763640100000
+      }
     ]
   }
 }

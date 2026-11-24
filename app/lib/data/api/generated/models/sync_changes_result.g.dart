@@ -21,6 +21,7 @@ SyncChangesResult _$SyncChangesResultFromJson(Map<String, dynamic> json) {
       'settings',
       'podcast_settings',
       'history',
+      'listening_stats',
     ],
   );
   return SyncChangesResult(
@@ -42,6 +43,9 @@ SyncChangesResult _$SyncChangesResultFromJson(Map<String, dynamic> json) {
     history: (json['history'] as List<dynamic>?)
         ?.map((e) => SyncHistory.fromJson(e as Map<String, dynamic>))
         .toList(),
+    listeningStats: (json['listening_stats'] as List<dynamic>?)
+        ?.map((e) => SyncListeningStat.fromJson(e as Map<String, dynamic>))
+        .toList(),
     additionalProperties:
         SyncChangesResult._extras(json, 'additionalProperties') == null
         ? const {}
@@ -51,14 +55,16 @@ SyncChangesResult _$SyncChangesResultFromJson(Map<String, dynamic> json) {
   );
 }
 
-Map<String, dynamic> _$SyncChangesResultToJson(SyncChangesResult instance) =>
-    <String, dynamic>{
-      'subscriptions': instance.subscriptions.map((e) => e.toJson()).toList(),
-      'episode_states': instance.episodeStates.map((e) => e.toJson()).toList(),
-      'queue': instance.queue?.toJson(),
-      'settings': instance.settings.map((e) => e.toJson()).toList(),
-      'podcast_settings': ?instance.podcastSettings
-          ?.map((e) => e.toJson())
-          .toList(),
-      'history': ?instance.history?.map((e) => e.toJson()).toList(),
-    };
+Map<String, dynamic> _$SyncChangesResultToJson(
+  SyncChangesResult instance,
+) => <String, dynamic>{
+  'subscriptions': instance.subscriptions.map((e) => e.toJson()).toList(),
+  'episode_states': instance.episodeStates.map((e) => e.toJson()).toList(),
+  'queue': instance.queue?.toJson(),
+  'settings': instance.settings.map((e) => e.toJson()).toList(),
+  'podcast_settings': ?instance.podcastSettings
+      ?.map((e) => e.toJson())
+      .toList(),
+  'history': ?instance.history?.map((e) => e.toJson()).toList(),
+  'listening_stats': ?instance.listeningStats?.map((e) => e.toJson()).toList(),
+};

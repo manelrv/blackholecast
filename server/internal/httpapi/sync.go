@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -19,13 +20,14 @@ import (
 // any of them is a 400 invalid_request and nothing is applied.
 const (
 	maxSyncBody        = 1 << 20
-	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + history + (queue ? 1 : 0)
+	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + (queue ? 1 : 0)
 	maxFeedURLBytes    = 2048
 	maxGUIDBytes       = 1024
 	maxEpisodeKeyBytes = 2500 // feed URL + GUID: the primary key must fit a btree row
 	maxTitleRunes      = 512
 	maxSyncDeviceRunes = 64
 	maxQueueEntries    = 500
+	maxStatCounter     = 1<<53 - 1 // the largest integer every JSON client reads exactly
 )
 
 // ---- request ----
@@ -43,6 +45,7 @@ type syncChanges struct {
 
 	PodcastSettings []syncPodcastSettingsIn `json:"podcast_settings"`
 	History         []syncHistoryIn         `json:"history"`
+	ListeningStats  []syncListeningStatIn   `json:"listening_stats"`
 }
 
 type syncSubscriptionIn struct {
@@ -110,6 +113,18 @@ type syncHistoryIn struct {
 	DeviceID     *string `json:"device_id"`
 }
 
+// syncListeningStatIn is the listening time of one device for one podcast on
+// one local day (S3). The key is day, feed_url and device_id.
+type syncListeningStatIn struct {
+	Day          *string `json:"day"`
+	FeedURL      *string `json:"feed_url"`
+	DeviceID     *string `json:"device_id"`
+	ListenedMS   *int64  `json:"listened_ms"`
+	SpeedSavedMS *int64  `json:"speed_saved_ms"`
+	SkipSavedMS  *int64  `json:"skip_saved_ms"`
+	UpdatedAt    *int64  `json:"updated_at"`
+}
+
 // optionalNumber is a JSON value that may be an explicit null: Present tells
 // the key was there, Raw is its text ("null" for null).
 type optionalNumber struct {
@@ -141,6 +156,7 @@ type syncChangesJSON struct {
 
 	PodcastSettings []syncPodcastSettingsOut `json:"podcast_settings"`
 	History         []syncHistoryOut         `json:"history"`
+	ListeningStats  []syncListeningStatOut   `json:"listening_stats"`
 }
 
 type syncSubscriptionOut struct {
@@ -202,6 +218,16 @@ type syncHistoryOut struct {
 	Removed      bool   `json:"removed"`
 	UpdatedAt    int64  `json:"updated_at"`
 	DeviceID     string `json:"device_id"`
+}
+
+type syncListeningStatOut struct {
+	Day          string `json:"day"`
+	FeedURL      string `json:"feed_url"`
+	DeviceID     string `json:"device_id"`
+	ListenedMS   int64  `json:"listened_ms"`
+	SpeedSavedMS int64  `json:"speed_saved_ms"`
+	SkipSavedMS  int64  `json:"skip_saved_ms"`
+	UpdatedAt    int64  `json:"updated_at"`
 }
 
 // ---- handler ----
@@ -267,7 +293,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -303,6 +329,11 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 				FeedURL: x.FeedURL, GUID: x.GUID, ListenedAt: x.ListenedAt, EpisodeTitle: x.EpisodeTitle, PodcastTitle: x.PodcastTitle,
 				ImageURL: x.ImageURL, EnclosureURL: x.EnclosureURL, DurationMS: x.DurationMS, PublishedAt: x.PublishedAt,
 				Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.ListeningStat != nil:
+			x := c.ListeningStat
+			out.Changes.ListeningStats = append(out.Changes.ListeningStats, syncListeningStatOut{
+				Day: x.Day, FeedURL: x.FeedURL, DeviceID: x.DeviceID, ListenedMS: x.ListenedMS, SpeedSavedMS: x.SpeedSavedMS,
+				SkipSavedMS: x.SkipSavedMS, UpdatedAt: x.UpdatedAt})
 		}
 	}
 	return out
@@ -316,7 +347,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats)
 	if c.Queue != nil {
 		total++
 	}
@@ -477,7 +508,54 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 			ImageURL: *h.ImageURL, EnclosureURL: *h.EnclosureURL, DurationMS: *h.DurationMS, PublishedAt: h.PublishedAt, Removed: *h.Removed,
 			SyncStamp: store.SyncStamp{UpdatedAt: *h.UpdatedAt, DeviceID: *h.DeviceID}})
 	}
+	for i, l := range c.ListeningStats {
+		at := fmt.Sprintf("changes.listening_stats[%d]", i)
+		if l.Day == nil || l.FeedURL == nil || l.DeviceID == nil || l.ListenedMS == nil || l.SpeedSavedMS == nil || l.SkipSavedMS == nil || l.UpdatedAt == nil {
+			return out, at + " needs day, feed_url, device_id, listened_ms, speed_saved_ms, skip_saved_ms and updated_at"
+		}
+		if !validStatDay(*l.Day) {
+			return out, at + ".day must be a calendar date YYYY-MM-DD from 2000-01-01 to 9999-12-31"
+		}
+		if !validHistoryURL(*l.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if !validDeviceID(*l.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		// The key (feed_url 2048 + day 10 + device_id 64 characters of at most 4
+		// bytes) is at most 2314 bytes: it always fits the btree row.
+		for _, n := range []int64{*l.ListenedMS, *l.SpeedSavedMS, *l.SkipSavedMS} {
+			if n < 0 || n > maxStatCounter {
+				return out, at + ": listened_ms, speed_saved_ms and skip_saved_ms must be integers from 0 to 9007199254740991"
+			}
+		}
+		if *l.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		out.ListeningStats = append(out.ListeningStats, store.SyncListeningStat{
+			Day: *l.Day, FeedURL: *l.FeedURL, ListenedMS: *l.ListenedMS, SpeedSavedMS: *l.SpeedSavedMS, SkipSavedMS: *l.SkipSavedMS,
+			SyncStamp: store.SyncStamp{UpdatedAt: *l.UpdatedAt, DeviceID: *l.DeviceID}})
+	}
 	return out, ""
+}
+
+// validStatDay accepts exactly YYYY-MM-DD with ASCII digits, a real calendar
+// date (so 2026-02-30 is refused) from 2000-01-01 to 9999-12-31.
+func validStatDay(s string) bool {
+	if len(s) != 10 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if i == 4 || i == 7 {
+			if s[i] != '-' {
+				return false
+			}
+		} else if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	d, err := time.Parse("2006-01-02", s)
+	return err == nil && d.Year() >= 2000 && d.Format("2006-01-02") == s
 }
 
 // podcastSpeedTenths checks a podcast speed: null (nil result, ok) or an
