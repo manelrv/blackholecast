@@ -9,6 +9,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
+import 'package:blackholecast/ui/theme/bhc_tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -123,6 +124,43 @@ void main() {
       final ring = tester.widget<OrbitRing>(find.byType(OrbitRing));
       expect(ring.value, closeTo(0.25, 0.001));
       expect(ring.borderRadius, isNotNull);
+    });
+
+    testWidgets('continue card titles are serif and the row is no taller '
+        'than its cards (device check)', (tester) async {
+      final states = FakeEpisodeStateRepository()
+        ..seed(
+          alpha.feedUrl,
+          'a',
+          const EpisodeState(position: Duration(minutes: 15)),
+        );
+      final withLength = podcastOf(
+        'Alpha',
+        author: 'Al',
+        episodes: [episodeOf('a', duration: const Duration(minutes: 60))],
+      );
+      await pumpApp(
+        tester,
+        FakePodcastRepository([withLength]),
+        episodeStates: states,
+      );
+      final title = tester.widget<Text>(find.text('a').first);
+      expect(title.style?.fontFamily, BhcType.serif);
+      final row = tester.getSize(
+        find.ancestor(
+          of: find.byType(OrbitRing),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      final card = tester.getSize(
+        find
+            .ancestor(
+              of: find.byType(OrbitRing),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      expect(row.height - card.height, lessThanOrEqualTo(8));
     });
 
     testWidgets('empty library keeps the masthead and the import action', (

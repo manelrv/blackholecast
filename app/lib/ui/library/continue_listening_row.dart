@@ -41,21 +41,27 @@ class ContinueListeningRow extends ConsumerWidget {
                 ?.copyWith(fontStyle: FontStyle.italic),
           ),
         ),
-        SizedBox(
-          height: 204,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(width: BhcSpacing.md),
-            itemBuilder: (_, i) => ContinueListeningCard(
-              key: ValueKey(
-                '${items[i].podcast.feedUrl}\n${items[i].episode.guid}',
-              ),
-              podcast: items[i].podcast,
-              episode: items[i].episode,
-              position: items[i].position,
-            ),
+        // A scrolling Row, not a fixed-height ListView: the row is exactly as
+        // tall as its cards at any text size (at most 10 cards, so nothing
+        // needs to be built lazily).
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, item) in items.indexed) ...[
+                if (i > 0) const SizedBox(width: BhcSpacing.md),
+                ContinueListeningCard(
+                  key: ValueKey(
+                    '${item.podcast.feedUrl}\n${item.episode.guid}',
+                  ),
+                  podcast: item.podcast,
+                  episode: item.episode,
+                  position: item.position,
+                ),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: BhcSpacing.lg),
@@ -88,6 +94,19 @@ class _ContinueListeningCardState extends ConsumerState<ContinueListeningCard> {
   static const double _ringRadius = 22;
   final _menu = GlobalKey<PopupMenuButtonState<_CardAction>>();
 
+  static TextStyle? _titleStyle(ThemeData theme) =>
+      theme.textTheme.titleMedium?.copyWith(
+        fontFamily: BhcType.serif,
+        fontFamilyFallback: BhcType.serifFallback,
+        fontSize: 14,
+        height: 1.2,
+        fontWeight: FontWeight.w400,
+      );
+
+  static TextStyle? _smallStyle(BuildContext context) =>
+      Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: BhcColors.of(context).muted);
+
   Future<void> _onAction(_CardAction action) {
     final states = ref.read(episodeStateRepositoryProvider);
     final feed = widget.podcast.feedUrl;
@@ -116,14 +135,8 @@ class _ContinueListeningCardState extends ConsumerState<ContinueListeningCard> {
             return left <= Duration.zero ? 1 : (left.inSeconds / 60).ceil();
           })()
         : 0;
-    final serif = theme.textTheme.titleMedium?.copyWith(
-      fontSize: 14,
-      height: 1.2,
-      fontWeight: FontWeight.w400,
-    );
-    final small = theme.textTheme.bodySmall?.copyWith(
-      color: BhcColors.of(context).muted,
-    );
+    final serif = _titleStyle(theme);
+    final small = _smallStyle(context);
     return SizedBox(
       width: _tile,
       child: InkWell(
