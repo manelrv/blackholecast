@@ -353,14 +353,15 @@ func TestListeningStatsStoreTheLargestKeyTheAPIAllows(t *testing.T) {
 	}
 }
 
-// Migration 0009 drops sync_episode_states.archived (added by 0008, never used
-// by an app) and creates sync_episode_archive.
-func TestEpisodeStatesHaveNoArchivedColumn(t *testing.T) {
+// Migration 0009 keeps sync_episode_states.archived (added by 0008) so a
+// previous server binary still works against the database during a deploy
+// or after a rollback; the store no longer writes it, so it stays false.
+func TestEpisodeStatesKeepTheUnusedArchivedColumn(t *testing.T) {
 	p := openSchema(t)
 	var n int
 	if err := p.pool.QueryRow(context.Background(), `SELECT count(*) FROM information_schema.columns
-		WHERE table_name = 'sync_episode_states' AND column_name = 'archived' AND table_schema = current_schema()`).Scan(&n); err != nil || n != 0 {
-		t.Errorf("archived column count = %d, %v, want 0", n, err)
+		WHERE table_name = 'sync_episode_states' AND column_name = 'archived' AND table_schema = current_schema()`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("archived column count = %d, %v, want 1", n, err)
 	}
 }
 

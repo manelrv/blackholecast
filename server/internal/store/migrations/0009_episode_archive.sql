@@ -4,12 +4,14 @@
 -- with the position and played state (migration 0008 put it there as a column
 -- of sync_episode_states: a whole-item merge then lets archiving overwrite a
 -- newer position, and playing overwrite an archive). 0008 is deployed and
--- stays as it is; this migration drops that column, which no app ever sent
--- and which was never used, and creates the table. Rows are never deleted
+-- stays as it is. Its column sync_episode_states.archived is kept but no
+-- longer read or written (it has a default, so inserts that omit it work):
+-- dropping it now would break a previous server binary still running
+-- against this database during a deploy or after a rollback (it selects the
+-- column). A later migration drops it once no such binary can run. This
+-- migration only creates the table. Rows are never deleted
 -- except with the user (ON DELETE CASCADE). feed_url plus guid is at most
 -- 2500 bytes (the API bound), so the key fits the btree row.
-
-ALTER TABLE sync_episode_states DROP COLUMN archived;
 
 CREATE TABLE sync_episode_archive (
     user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
