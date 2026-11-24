@@ -46,6 +46,16 @@ Native code is still needed for: Apple Watch / Wear OS companions (later), and a
 
 Package choices are proposals; validate each one (maintenance, platform coverage, licence) before adding it.
 
+### Visual design
+
+The look is the "Event edition" (`design/system.md` is the source of truth; artboard `design/visual-directions/04-event-edition.html`).
+
+- Tokens: `app/lib/ui/theme/bhc_tokens.dart` (palettes, spacing, radius, strokes, motion). `bhc_colors.dart` has the `BhcColors` and `BhcMotion` theme extensions for non-Material tokens (glow, ring, hairline, text levels). `bhc_theme.dart` builds the `ThemeData`; screens read `Theme.of(context)` and the extensions, never hard-coded colors.
+- Dark first: the dark theme is the designed default and light is a variant on warm paper. The app sets `ThemeMode.system` with both themes defined.
+- Type: serif for display, headline and title large; platform sans for body and labels. No bundled font files: serif is `Iowan Old Style` with fallbacks (Palatino, Georgia, then the platform serif, Noto Serif on Android).
+- Accent rule: amber only for the ring, progress markers and the primary play action. Selection and focus stay in the text color.
+- Shared widgets in `app/lib/ui/widgets/`: `OrbitRing`, `HairlineRule`, `RingBadge`, `CoverImage` (with `circle`). Motion respects `MediaQuery.disableAnimations`.
+
 ### Feed engine
 
 `FeedParser` (`app/lib/data/feed/feed_parser.dart`) turns RSS 2.0 into `Podcast` / `Episode` (`app/lib/domain/podcast.dart`). It reads the iTunes, `content` and Podcasting 2.0 namespaces (`podcast:season`, `podcast:episode`, `podcast:transcript`, `podcast:chapters`), matched by namespace URI. It is lenient: items without an `http(s)` enclosure are skipped, a missing `guid` falls back to the enclosure URL, repeated guids keep the first item, invalid optional values become null. DTD entities are never expanded. `sortEpisodes` (`app/lib/domain/episode_order.dart`) orders episodes for S15: newest first for episodic podcasts, season and number for serial ones.

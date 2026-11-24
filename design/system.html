@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=1440"><title>BlackholeCast design system</title>
+<style>
+:root{--void:#05060a;--surface:#0c0e15;--raised:#131724;--hair:#2a3043;--text:#eef0f6;--muted:#a3abc0;--corona:#ffb454;--on-corona:#1a1004;
+--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}html,body{margin:0;background:var(--void);color:var(--text);font-family:var(--sans)}
+body{width:1440px;padding:40px 48px 56px}
+h1{font:400 42px/1.05 var(--serif);letter-spacing:-.02em;margin:0}
+.rl{height:4px;border-top:1px solid var(--text);border-bottom:1px solid var(--text);margin:12px 0 8px}
+.lede{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 8px;max-width:760px}
+h2{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:32px 0 12px;padding-top:12px;border-top:1px solid var(--hair)}
+.grid{display:grid;gap:24px}.g2{grid-template-columns:1fr 1fr}.g4{grid-template-columns:repeat(4,1fr)}
+.sws{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sw i{display:block;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.18);margin-bottom:6px}
+.sw b{display:block;font:italic 600 14px/1.3 var(--serif)}.sw span{font:11px var(--mono);color:var(--muted)}
+.paper{background:#f6f1e7;color:#14120f;border-radius:14px;padding:16px}.paper .sw b{color:#14120f}.paper .sw span{color:#5a5345}.paper .sw i{border-color:rgba(0,0,0,.18)}
+.ts div{border-bottom:1px solid var(--hair);padding:8px 0}.ts small{display:block;font:11px var(--mono);color:var(--muted);margin-top:3px}
+.sp{display:flex;gap:16px;align-items:flex-end;font:11px var(--mono);color:var(--muted)}.sp u{display:block;background:var(--text);opacity:.8;width:32px;margin-bottom:4px;text-decoration:none}
+.rad{display:flex;gap:16px}.rad u{display:flex;width:72px;height:72px;border:1.5px solid var(--corona);align-items:flex-end;font:10px var(--mono);color:var(--muted);padding:4px;text-decoration:none}
+.card{border:1px solid var(--hair);border-radius:14px;background:var(--surface);padding:20px}
+.cap{font:11px var(--mono);color:var(--muted);margin-top:8px}
+.ring{position:relative;width:120px;height:120px}.ring svg{position:absolute;inset:0}.ring .d{position:absolute;inset:12px;border-radius:50%;background:linear-gradient(135deg,#2b1b66,#ff9a3c);box-shadow:0 0 40px 4px rgba(255,150,60,.4)}
+.tile{position:relative;width:104px;height:104px}.tile svg{position:absolute;inset:0}.tile .c{position:absolute;inset:8px;border-radius:15px;background:linear-gradient(135deg,#062c3a,#3fd0c9)}
+.badge{display:inline-flex;min-width:24px;height:24px;border-radius:12px;border:1.5px solid var(--corona);align-items:center;justify-content:center;font:600 12px var(--sans);padding:0 5px}
+.row{display:flex;gap:14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hair)}.row .th{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,#4a0f2e,#ff6f91)}
+.row h3{font:400 17px/1.15 var(--serif);margin:0}.row p{margin:2px 0 0;font-size:12px;color:var(--muted)}.row .badge{margin-left:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:22px;font:600 13px var(--sans);margin-right:10px}
+.filled{background:var(--corona);color:var(--on-corona)}.text{border:1px solid var(--hair)}
+.play{width:70px;height:70px;border-radius:50%;background:var(--corona);color:var(--on-corona);display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 34px 3px rgba(255,180,84,.38)}
+.chip{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border:1px solid var(--hair);border-radius:14px;font:600 13px var(--sans);margin-right:8px}.chip.on{background:var(--raised)}
+.sl{position:relative;height:24px;margin:10px 0}.sl .t{position:absolute;left:0;right:0;top:11px;height:1px;background:var(--hair)}.sl .f{position:absolute;left:0;top:10px;height:3px;width:40%;background:var(--text)}.sl .m{position:absolute;left:40%;top:3px;width:3px;height:17px;background:var(--corona);border-radius:1px}
+.snack{background:var(--raised);border:1px solid var(--hair);border-radius:14px;padding:14px 16px;font-size:14px}
+.quote{border:1px solid var(--hair);border-radius:14px;background:rgba(255,255,255,.03);padding:12px 14px}.quote q{display:block;margin-top:4px;font:italic 14.5px/1.35 var(--serif)}
+.kick{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.bar{height:52px;border-top:1px solid var(--hair);display:flex;justify-content:space-around;align-items:center;font-size:11px;color:var(--muted)}.bar b{color:var(--text);font-weight:600}
+ol{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:13px;line-height:1.6}ol b{color:var(--corona);font-weight:600}
+</style></head><body>
+<p class="kick">BlackholeCast · Design system · Event edition</p>
+<h1>Event horizon, set in print.</h1><div class="rl"></div>
+<p class="lede">Tokens from design/system.md, implemented in app/lib/ui/theme. Dark first; light is a variant on warm paper.</p>
+
+<h2>Colors</h2>
+<div class="grid g2">
+<div class="sws">
+<div class="sw"><i style="background:#05060a"></i><b>Void</b><span>--void #05060A</span></div>
+<div class="sw"><i style="background:#0c0e15"></i><b>Surface</b><span>--surface #0C0E15</span></div>
+<div class="sw"><i style="background:#131724"></i><b>Raised</b><span>--raised #131724</span></div>
+<div class="sw"><i style="background:#2a3043"></i><b>Hairline</b><span>--hair #2A3043</span></div>
+<div class="sw"><i style="background:#eef0f6"></i><b>Starlight</b><span>--text #EEF0F6</span></div>
+<div class="sw"><i style="background:#a3abc0"></i><b>Dust</b><span>--muted #A3ABC0</span></div>
+<div class="sw"><i style="background:#ffb454"></i><b>Corona</b><span>--corona #FFB454</span></div>
+<div class="sw"><i style="background:#1a1004"></i><b>On corona</b><span>--on-corona #1A1004</span></div>
+<div class="sw"><i style="background:rgba(255,150,60,.45)"></i><b>Glow</b><span>255,150,60</span></div>
+</div>
+<div class="paper"><div class="sws">
+<div class="sw"><i style="background:#f6f1e7"></i><b>Paper</b><span>#F6F1E7</span></div>
+<div class="sw"><i style="background:#fffdf8"></i><b>Surface</b><span>#FFFDF8</span></div>
+<div class="sw"><i style="background:#ece5d6"></i><b>Raised</b><span>#ECE5D6</span></div>
+<div class="sw"><i style="background:#d6ccb7"></i><b>Hairline</b><span>#D6CCB7</span></div>
+<div class="sw"><i style="background:#14120f"></i><b>Ink</b><span>#14120F</span></div>
+<div class="sw"><i style="background:#5a5345"></i><b>Dust</b><span>#5A5345</span></div>
+<div class="sw"><i style="background:#985000"></i><b>Corona</b><span>#985000</span></div>
+<div class="sw"><i style="background:#fffdf8"></i><b>On corona</b><span>#FFFDF8</span></div>
+<div class="sw"><i style="background:rgba(255,190,120,.6)"></i><b>Glow</b><span>255,190,120</span></div>
+</div></div></div>
+
+<h2>Typography</h2>
+<div class="grid g2 ts">
+<div><span style="font:400 42px/1 var(--serif);letter-spacing:-.02em">Masthead</span><small>serif 42/44 · displayLarge</small></div>
+<div><span style="font:400 31px/1.1 var(--serif);letter-spacing:-.012em">Display</span><small>serif 31/34 · displayMedium</small></div>
+<div><span style="font:italic 400 19px/1.2 var(--serif)">Section head</span><small>serif 19/23 · titleLarge</small></div>
+<div><span style="font:400 17px/1.2 var(--serif)">List row title</span><small>serif 17/20</small></div>
+<div><span style="font:400 15px/22px var(--sans)">Body 15/22</span> <b style="font:600 13px/18px var(--sans)">Label 13/18</b><small>sans 400 / 600 · platform default</small></div>
+<div><span class="kick">Kicker 11/14 caps</span><small>sans 600 · +0.18em</small></div>
+</div>
+
+<h2>Spacing · Radius · Rules</h2>
+<div class="grid g4">
+<div><div class="sp"><span><u style="height:4px"></u>4</span><span><u style="height:8px"></u>8</span><span><u style="height:12px"></u>12</span><span><u style="height:16px"></u>16</span><span><u style="height:24px"></u>24</span><span><u style="height:32px"></u>32</span></div><p class="cap">4 pt scale · edge 24 · touch 44</p></div>
+<div><div class="rad"><u style="border-radius:50%">hero</u><u style="border-radius:15px">tile 15</u><u style="border-radius:10px">row 10</u><u style="border-radius:14px">card 14</u></div><p class="cap">Circle only: player cover, play</p></div>
+<div><div style="border-top:1px solid var(--hair);height:1px;margin:14px 0"></div><p class="cap">Hairline 1 px</p></div>
+<div><div style="height:4px;border-top:1px solid var(--text);border-bottom:1px solid var(--text);margin:14px 0"></div><p class="cap">Masthead rule 1+2+1</p></div>
+</div>
+
+<h2>Core components</h2>
+<div class="grid g4">
+<div class="card"><span class="kick">OrbitRing</span><div class="ring" style="margin-top:12px"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="58" fill="none" stroke="#2a3043" stroke-width="2"/><circle cx="60" cy="60" r="58" fill="none" stroke="#ffb454" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="38 62" transform="rotate(-90 60 60)"/></svg><div class="d"></div></div><p class="cap">track hairline 2 · arc amber 3</p></div>
+<div class="card"><span class="kick">Rounded ring tile</span><div class="tile" style="margin-top:12px"><svg viewBox="0 0 104 104"><rect x="1.5" y="1.5" width="101" height="101" rx="22" fill="none" stroke="#2a3043" stroke-width="2"/><rect x="1.5" y="1.5" width="101" height="101" rx="22" fill="none" stroke="#ffb454" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="72 28"/></svg><div class="c"></div></div><p class="cap">cover radius 15</p></div>
+<div class="card"><span class="kick">RingBadge</span><div style="margin-top:16px"><span class="badge">2</span> <span class="badge">12</span> <span class="badge">99+</span></div><p class="cap">amber ring, count in text</p></div>
+<div class="card"><span class="kick">Primary action</span><div style="margin-top:12px"><span class="play"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></span></div><p class="cap">amber fill + glow</p></div>
+</div>
+<div class="grid g2" style="margin-top:24px">
+<div>
+<div class="row"><span class="th"></span><span><h3>Salt &amp; Ledger</h3><p>Ines Calloway · weekly</p></span><span class="badge">5</span></div>
+<div class="row"><span class="th" style="background:linear-gradient(135deg,#062c3a,#3fd0c9)"></span><span><h3>The Long Signal</h3><p>Idris Vale · fortnightly</p></span></div>
+<p class="cap">List row · hairlines · serif title</p>
+<div style="margin-top:20px"><span class="btn filled">Primary</span><span class="btn text">Secondary</span></div>
+<div style="margin-top:16px"><span class="chip on">Selected</span><span class="chip">Chip</span></div>
+<div class="sl"><div class="t"></div><div class="f"></div><div class="m"></div></div>
+<p class="cap">Slider / scrubber · amber marker</p>
+</div>
+<div>
+<div class="snack">Episode added to the queue</div>
+<div class="quote" style="margin-top:16px"><span class="kick">Transcript · 18:36</span><q>…the quiet isn’t empty. It is the loudest thing we have ever measured.</q></div>
+<div class="bar" style="margin-top:16px"><span>Today</span><b>Library</b><span>Discover</span><span>Settings</span></div>
+<p class="cap">SnackBar · quote card · navigation</p>
+</div>
+</div>
+
+<h2>Accent rule</h2>
+<div class="card" style="background:rgba(255,180,84,.05)"><span class="kick" style="color:var(--text)">Amber is allowed in three places only</span>
+<ol><li><b>The ring</b>: player progress, library tiles, new-count badge.</li><li><b>Progress markers</b>: scrubber marker, mini-player bar, progress indicators.</li><li><b>The one primary action</b>: play / pause. Links, selection and focus stay Starlight / Ink.</li></ol></div>
+</body></html>

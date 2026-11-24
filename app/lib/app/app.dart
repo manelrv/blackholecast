@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
 import '../ui/library/library_screen.dart';
+import '../ui/theme/bhc_theme.dart';
 import 'download_automation.dart';
 import 'lifecycle_flush.dart';
 import 'refresh_on_resume.dart';
@@ -33,11 +34,9 @@ class BlackholeCastApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      theme: ThemeData(colorSchemeSeed: Colors.deepPurple),
-      darkTheme: ThemeData(
-        colorSchemeSeed: Colors.deepPurple,
-        brightness: Brightness.dark,
-      ),
+      theme: BhcTheme.light(),
+      darkTheme: BhcTheme.dark(),
+      themeMode: bhcThemeMode,
       builder: (context, child) => SyncAutomation(
         child: RefreshOnResume(
           child: DownloadAutomation(child: LifecycleFlush(child: child!)),
