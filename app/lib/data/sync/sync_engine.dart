@@ -665,7 +665,14 @@ class SyncEngine implements SyncRunner {
   /// The item of an archive row, null when the server would refuse it (the
   /// same checks as an episode state).
   static SyncEpisodeArchive? _archiveOf(EpisodeArchiveRow row) {
-    if (!_validFeedUrl(row.feedUrl) || !_validGuid(row.feedUrl, row.guid)) {
+    // Everything the server checks: a refused item fails the whole request.
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    if (!_validFeedUrl(row.feedUrl) ||
+        !_validGuid(row.feedUrl, row.guid) ||
+        row.deviceId.isEmpty ||
+        row.deviceId.runes.length > 64 ||
+        _forbidden.hasMatch(row.deviceId) ||
+        stamp < 0) {
       return null;
     }
     return SyncEpisodeArchive(

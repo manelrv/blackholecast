@@ -88,4 +88,38 @@ void main() {
     expect(s.archived, isTrue);
     expect(s.played, isTrue);
   });
+
+  test('archive rows the server would refuse are never sent and do not block '
+      'the others (verifier)', () async {
+    for (final (guid, device, at) in [
+      ('bad-device', '', DateTime.utc(2026, 5, 1)),
+      ('bad-device-2', 'dev\u0001x', DateTime.utc(2026, 5, 1)),
+      ('bad-stamp', 'dev-x', DateTime.utc(1969, 12, 31)),
+    ]) {
+      await a.db
+          .into(a.db.episodeArchive)
+          .insert(
+            EpisodeArchiveCompanion.insert(
+              feedUrl: feed.toString(),
+              guid: guid,
+              archived: const Value(true),
+              updatedAt: at,
+              deviceId: device,
+            ),
+          );
+      await a.db.enqueueSync(
+        SyncKind.episodeArchive,
+        episodeStateKey(feed.toString(), guid),
+      );
+    }
+    await a.states.archive(feed, 'good');
+
+    await a.sync();
+
+    expect(server.episodeArchive('u1', feed.toString(), 'good'), isNotNull);
+    for (final guid in ['bad-device', 'bad-device-2', 'bad-stamp']) {
+      expect(server.episodeArchive('u1', feed.toString(), guid), isNull);
+    }
+    expect(await a.outbox(), isEmpty);
+  });
 }
