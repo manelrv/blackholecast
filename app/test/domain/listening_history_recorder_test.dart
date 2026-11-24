@@ -103,6 +103,15 @@ void main() {
     expect(history.recorded.single.$3, s(900));
   });
 
+  test('the last stretch before a pause counts (review R1-002)', () async {
+    await start(a);
+    await playFor(29);
+    // One update reports both the advanced position and the pause.
+    player.emit(player.state.copyWith(playing: false, position: s(31)));
+    await pumpEventQueue();
+    expect(history.recorded, hasLength(1));
+  });
+
   test('time paused or loading does not count', () async {
     await start(a);
     await playFor(20);

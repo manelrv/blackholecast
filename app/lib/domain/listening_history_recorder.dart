@@ -13,7 +13,8 @@ import 'podcast_repository.dart' show normalizeFeedUrl;
 ///
 /// Only playback counts: the media time that passes while the player is
 /// playing and neither loading nor rebuffering, in steps between two states of
-/// the same load. A seek (`PlaybackState.seekCount`) never counts, nor does the
+/// the same load that start while playing (so the update that reports a pause
+/// still adds the stretch before it). A seek (`PlaybackState.seekCount`) never counts, nor does the
 /// jump it makes; a load that starts from a saved position counts from there
 /// (the start position is reported while loading, so it is free). Media time,
 /// not wall time: at 2x, 30 s of wall clock is 60 s of the episode.
@@ -69,10 +70,13 @@ class ListeningHistoryRecorder {
       return;
     }
     if (_recorded) return;
+    // The step counts when playback was running at its start and the new
+    // state is not loading: the update that reports a pause may also carry the
+    // last stretch played before it. A position reported while loading (the
+    // start position of a load, a rebuffer) never counts.
     final playedThrough =
         previous.playing &&
         !previous.loading &&
-        s.playing &&
         !s.loading &&
         s.error == null &&
         s.seekCount == previous.seekCount;
