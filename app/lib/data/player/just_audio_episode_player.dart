@@ -470,8 +470,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   @override
   Future<void> seek(Duration position) => _guard(() async {
-    await _audio.seek(position);
+    // The jump is published before the platform seek: just_audio reports the
+    // target position before the seek completes, and that must not look like
+    // playback to observers (the listening history counts playback).
     _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
+    await _audio.seek(position);
     _checkOutro();
   });
 
