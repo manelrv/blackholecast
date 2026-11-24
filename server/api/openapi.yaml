@@ -645,7 +645,7 @@ paths:
 
         Limits (`400 invalid_request` beyond them): body at most 1 MiB; at most
         1000 items in total (every subscription, episode state, setting,
-        podcast settings and history item counts one, the queue counts one); `feed_url` is an http or https URL
+        podcast settings, history and listening stats item counts one, the queue counts one); `feed_url` is an http or https URL
         of at most 2048 bytes; `guid` 1 to 1024 bytes, and `feed_url` plus
         `guid` of an episode state at most 2500 bytes together; `title` at most
         512 characters; `device_id` 1 to 64 characters; `position_ms` at least
@@ -698,13 +698,30 @@ paths:
         clear.
 
 
+        Listening stats (`listening_stats`, S3): the time one device listened
+        to one podcast on one local day, one item per (`day`, `feed_url`,
+        `device_id`), merged as a whole item like the other kinds (last write
+        wins by `updated_at`, then `device_id`). `day` is exactly `YYYY-MM-DD`
+        (ASCII digits) and a real calendar date from 2000-01-01 to 9999-12-31
+        (`2026-02-30` is refused). `feed_url` follows the history URL rule: an
+        http or https URL with a host, at most 2048 bytes, no credentials, no
+        Unicode space and no control character. `device_id` is part of the key
+        (the owning device is the only writer of its rows; the server never
+        sums rows) and follows the rule above, so the key is at most 2314 bytes
+        and always fits. `listened_ms`, `speed_saved_ms` and `skip_saved_ms`
+        are required integers from 0 to 9007199254740991 (2^53-1, the largest
+        integer every JSON client reads exactly); a fraction or a larger value
+        is refused. `updated_at` as above. The server never deletes these items
+        except with the account.
+
+
         JSON shape: object keys match exactly, case-sensitively, at every
         level; a key the server does not know (including a case variant such as
         `TITLE`) is ignored and never mapped onto a known field. An omitted
         field means "none". Only `cursor`, `queue`, `played_at`,
         `published_at` and `speed` of podcast settings may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states`, `settings`, `podcast_settings` or `history`, is `400 invalid_request`.
+        `episode_states`, `settings`, `podcast_settings`, `history` or `listening_stats`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -764,6 +781,14 @@ paths:
                     removed: false
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
+                listening_stats:
+                  - day: "2025-11-20"
+                    feed_url: https://feeds.example.com/batman-university
+                    device_id: 0a1b2c3d
+                    listened_ms: 1800000
+                    speed_saved_ms: 240000
+                    skip_saved_ms: 45000
+                    updated_at: 1763640100000
       responses:
         "200":
           description: The page of changes after the request cursor.
@@ -800,6 +825,7 @@ paths:
                       updated_at: 1763640000000
                       device_id: 0a1b2c3d
                   history: []
+                  listening_stats: []
         "400":
           description: >
             `invalid_request`: malformed body or a value beyond the limits
@@ -1051,10 +1077,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncHistory"
+        listening_stats:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncListeningStat"
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All six keys are always sent; `podcast_settings` and `history` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+      description: The items of a response. All seven keys are always sent; `podcast_settings`, `history` and `listening_stats` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -1083,6 +1113,11 @@ components:
           description: Omitted means none (the server always sends it).
           items:
             $ref: "#/components/schemas/SyncHistory"
+        listening_stats:
+          type: array
+          description: Omitted means none (the server always sends it).
+          items:
+            $ref: "#/components/schemas/SyncListeningStat"
     SyncSubscription:
       type: object
       additionalProperties: true
@@ -1296,6 +1331,53 @@ components:
           type: string
           minLength: 1
           maxLength: 64
+    SyncListeningStat:
+      type: object
+      additionalProperties: true
+      required: [day, feed_url, device_id, listened_ms, speed_saved_ms, skip_saved_ms, updated_at]
+      description: >
+        The time one device listened to one podcast on one local day (S3).
+        Only the owning device writes its rows; each item is merged whole.
+      properties:
+        day:
+          type: string
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          description: >
+            Local calendar day of the listening, `YYYY-MM-DD`, a real date from
+            2000-01-01 to 9999-12-31. Part of the key.
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Normalized feed URL (http or https), part of the key. Refused with
+            credentials (userinfo), a Unicode space or a control character.
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The device that recorded the time. Part of the key and of the merge stamp.
+        listened_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Wall-clock milliseconds of actual playback.
+        speed_saved_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Milliseconds saved by playing faster than 1x.
+        skip_saved_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Milliseconds skipped by the per-podcast intro and outro skip.
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
     ErrorResponse:
       type: object
       additionalProperties: true

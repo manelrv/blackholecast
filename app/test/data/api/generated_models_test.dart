@@ -195,6 +195,60 @@ void main() {
     },
   );
 
+  test('decodes listening stats keyed by day, feed and device', () {
+    final stats = SyncResponse.fromJson(fixture('sync_response.json'))
+        .changes
+        .listeningStats!;
+    expect(stats, hasLength(2));
+    expect(stats[0].day, '2025-11-20');
+    expect(stats[0].feedUrl, 'https://feeds.example.com/batman-university');
+    expect(stats[0].deviceId, '0a1b2c3d');
+    expect(stats[0].listenedMs, 1800000);
+    expect(stats[0].speedSavedMs, 240000);
+    expect(stats[0].skipSavedMs, 45000);
+    expect(stats[0].updatedAt, 1763640100000);
+    expect(stats[1].day, '9999-12-31');
+    expect(stats[1].listenedMs, 9007199254740991);
+    expect(stats[1].speedSavedMs, 0);
+    final json = stats[0].toJson();
+    expect(json['listened_ms'], 1800000);
+    expect(json['speed_saved_ms'], 240000);
+    expect(json['skip_saved_ms'], 45000);
+    expect(SyncListeningStat.fromJson(json).toJson(), json);
+    expect(
+      SyncChanges.fromJson(
+        (fixture('sync_request.json')['changes']! as Map)
+            .cast<String, Object?>(),
+      ).listeningStats,
+      hasLength(1),
+    );
+    for (final key in [
+      'day',
+      'feed_url',
+      'device_id',
+      'listened_ms',
+      'speed_saved_ms',
+      'skip_saved_ms',
+      'updated_at',
+    ]) {
+      expect(
+        () => SyncListeningStat.fromJson({...json}..remove(key)),
+        throwsA(anything),
+        reason: key,
+      );
+    }
+    expect(
+      SyncChangesResult.fromJson({
+        'subscriptions': <Object?>[],
+        'episode_states': <Object?>[],
+        'queue': null,
+        'settings': <Object?>[],
+      }).listeningStats,
+      isNull,
+      reason: 'a missing listening_stats key means none',
+    );
+  });
+
   test('podcast settings keep an explicit null speed and an integer speed', () {
     final item = SyncPodcastSettings.fromJson({
       'feed_url': 'https://f.example/rss',

@@ -118,6 +118,21 @@ type SyncHistory struct {
 	SyncStamp
 }
 
+// SyncListeningStat is the listening time one device recorded for one podcast
+// on one local day (S3), keyed by (Day, FeedURL, DeviceID): only the owning
+// device writes its rows, and the merge is whole-item last-write-wins by the
+// stamp like every kind. DeviceID is both part of the key and of the stamp.
+// Day is YYYY-MM-DD, already validated by the caller; the counters are
+// milliseconds (0 to 2^53-1).
+type SyncListeningStat struct {
+	Day          string
+	FeedURL      string
+	ListenedMS   int64
+	SpeedSavedMS int64
+	SkipSavedMS  int64
+	SyncStamp
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -127,6 +142,7 @@ type SyncChanges struct {
 
 	PodcastSettings []SyncPodcastSettings
 	History         []SyncHistory
+	ListeningStats  []SyncListeningStat
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -150,6 +166,7 @@ type SyncChange struct {
 
 	PodcastSettings *SyncPodcastSettings
 	History         *SyncHistory
+	ListeningStat   *SyncListeningStat
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the

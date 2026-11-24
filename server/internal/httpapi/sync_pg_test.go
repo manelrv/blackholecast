@@ -101,3 +101,22 @@ func TestHistoryOnPostgres(t *testing.T) {
 		t.Fatalf("far-future listened_at: %+v", r.Changes.History)
 	}
 }
+
+func TestListeningStatsOnPostgres(t *testing.T) {
+	e := pgEnv(t)
+	phone := e.signIn("a@example.com", "phone").AccessToken
+	tablet := e.signIn("a@example.com", "tablet").AccessToken
+	e.syncOK(phone, req(nil, map[string]any{"listening_stats": []syncItem{
+		stat(feed, "2026-11-24", "phone", 100, nowMS), stat(feed, "2026-11-24", "tablet", 900, nowMS),
+	}}))
+	r := e.syncOK(tablet, req(nil, nil))
+	if len(r.Changes.ListeningStats) != 2 || r.Changes.ListeningStats[1]["listened_ms"] != float64(900) || r.Changes.ListeningStats[0]["device_id"] != "phone" {
+		t.Fatalf("pull: %+v", r.Changes.ListeningStats)
+	}
+	const max = 9007199254740991
+	big := statWith(stat(feed, "9999-12-31", "phone", max, nowMS), "speed_saved_ms", max, "skip_saved_ms", max)
+	r = e.syncOK(tablet, req(nil, changes("listening_stats", big)))
+	if len(r.Changes.ListeningStats) != 3 || r.Changes.ListeningStats[2]["skip_saved_ms"] != float64(max) {
+		t.Fatalf("max counters: %+v", r.Changes.ListeningStats)
+	}
+}

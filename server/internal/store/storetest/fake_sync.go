@@ -16,6 +16,7 @@ type syncData struct {
 	setngs map[string]seqd[store.SyncSetting]
 	pods   map[string]seqd[store.SyncPodcastSettings]
 	hist   map[[2]string]seqd[store.SyncHistory]
+	stats  map[[3]string]seqd[store.SyncListeningStat]
 }
 
 type seqd[T any] struct {
@@ -40,7 +41,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -97,6 +98,15 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 
+	for _, l := range p.Changes.ListeningStats {
+		l.UpdatedAt = store.ClampUpdatedAt(l.UpdatedAt, p.Now)
+		k := [3]string{l.Day, l.FeedURL, l.DeviceID}
+		if old, ok := d.stats[k]; !ok || l.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.stats[k] = seqd[store.SyncListeningStat]{d.last, l}
+		}
+	}
+
 	var all []store.SyncChange
 	for _, v := range d.subs {
 		if v.seq > p.Cursor {
@@ -133,6 +143,12 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			h := v.item
 			h.PublishedAt = copyInt64(h.PublishedAt)
 			all = append(all, store.SyncChange{Seq: v.seq, History: &h})
+		}
+	}
+	for _, v := range d.stats {
+		if v.seq > p.Cursor {
+			l := v.item
+			all = append(all, store.SyncChange{Seq: v.seq, ListeningStat: &l})
 		}
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })

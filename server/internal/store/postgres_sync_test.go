@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -45,6 +45,7 @@ func fullSync(p *Postgres, user string) SyncParams {
 
 		PodcastSettings: []SyncPodcastSettings{{FeedURL: "https://f.example/rss", SkipIntroSeconds: 5, SkipOutroSeconds: 10, SyncStamp: st}},
 		History:         []SyncHistory{{FeedURL: "https://f.example/rss", GUID: "g", ListenedAt: 9, EnclosureURL: "https://c.example/e.mp3", SyncStamp: st}},
+		ListeningStats:  []SyncListeningStat{{Day: "2026-11-24", FeedURL: "https://f.example/rss", ListenedMS: 5, SyncStamp: st}},
 	}}
 }
 
@@ -281,6 +282,72 @@ func TestHistoryStoresTheLargestKeyTheAPIAllows(t *testing.T) {
 	in := SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: 10, Changes: SyncChanges{History: []SyncHistory{
 		{FeedURL: feed, GUID: guid, ListenedAt: 1, EnclosureURL: "https://c.example/e.mp3", SyncStamp: SyncStamp{UpdatedAt: 1, DeviceID: "d"}}}}}
 	if r, err := p.Sync(context.Background(), in); err != nil || len(r.Changes) != 1 {
+		t.Fatalf("Sync = %+v, %v", r, err)
+	}
+}
+
+// sync_listening_stats has the shape migration 0007 documents.
+func TestListeningStatsTableShape(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	var pk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_listening_stats'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, day, feed_url, device_id)" {
+		t.Errorf("primary key = %q, %v", pk, err)
+	}
+	var fk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_listening_stats'::regclass AND contype = 'f'`).Scan(&fk); err != nil || !strings.Contains(fk, "ON DELETE CASCADE") {
+		t.Errorf("foreign key = %q, %v", fk, err)
+	}
+	rows, err := p.pool.Query(ctx, `SELECT pg_get_indexdef(indexrelid) FROM pg_index
+		WHERE indrelid = 'sync_listening_stats'::regclass AND NOT indisprimary ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idx []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		idx = append(idx, d)
+	}
+	rows.Close()
+	if len(idx) != 1 || !strings.HasSuffix(idx[0], "(user_id, seq)") {
+		t.Errorf("indexes = %v", idx)
+	}
+	crow, err := p.pool.Query(ctx, `SELECT column_name, data_type, is_nullable, coalesce(collation_name, '') FROM information_schema.columns
+		WHERE table_name = 'sync_listening_stats' AND table_schema = current_schema() ORDER BY ordinal_position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer crow.Close()
+	var got []string
+	for crow.Next() {
+		var name, typ, null, coll string
+		if err := crow.Scan(&name, &typ, &null, &coll); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name+"/"+typ+"/"+null+"/"+coll)
+	}
+	want := "[user_id/uuid/NO/ day/text/NO/ feed_url/text/NO/ device_id/text/NO/C listened_ms/bigint/NO/ speed_saved_ms/bigint/NO/ skip_saved_ms/bigint/NO/ updated_at/bigint/NO/ seq/bigint/NO/]"
+	if fmt.Sprint(got) != want {
+		t.Errorf("columns = %v, want %s", got, want)
+	}
+}
+
+// The largest key the API allows (a 2048 byte feed URL, a day and a device id
+// of 64 characters of 4 bytes) fits the primary key.
+func TestListeningStatsStoreTheLargestKeyTheAPIAllows(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	feed := "https://f.example/" + strings.Repeat("a", 2048-len("https://f.example/"))
+	dev := strings.Repeat("\U0001F600", 64)
+	st := SyncStamp{UpdatedAt: 1, DeviceID: dev}
+	in := SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: 10, Changes: SyncChanges{ListeningStats: []SyncListeningStat{
+		{Day: "9999-12-31", FeedURL: feed, ListenedMS: 1<<53 - 1, SyncStamp: st}}}}
+	if r, err := p.Sync(context.Background(), in); err != nil || len(r.Changes) != 1 || r.Changes[0].ListeningStat.DeviceID != dev {
 		t.Fatalf("Sync = %+v, %v", r, err)
 	}
 }

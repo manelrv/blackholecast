@@ -106,6 +106,14 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		for _, l := range in.Changes.ListeningStats {
+			l.UpdatedAt = ClampUpdatedAt(l.UpdatedAt, in.Now)
+			if err := next(upsertListeningStat, func(seq int64) []any {
+				return []any{in.UserID, l.Day, l.FeedURL, l.DeviceID, l.ListenedMS, l.SpeedSavedMS, l.SkipSavedMS, l.UpdatedAt, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)
 		}
@@ -168,6 +176,14 @@ ON CONFLICT (user_id, feed_url, guid) DO UPDATE SET listened_at = EXCLUDED.liste
   duration_ms = EXCLUDED.duration_ms, published_at = EXCLUDED.published_at, removed = EXCLUDED.removed,
   updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	// The device id is part of the key, so a conflict is always the same
+	// device's row and the stamp comparison decides between two uploads of it.
+	upsertListeningStat = `
+INSERT INTO sync_listening_stats AS t (user_id, day, feed_url, device_id, listened_ms, speed_saved_ms, skip_saved_ms, updated_at, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (user_id, day, feed_url, device_id) DO UPDATE SET listened_ms = EXCLUDED.listened_ms,
+  speed_saved_ms = EXCLUDED.speed_saved_ms, skip_saved_ms = EXCLUDED.skip_saved_ms, updated_at = EXCLUDED.updated_at, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertSetting = `
 INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
 VALUES ($1, $2, $3::jsonb, $4, $5, $6)
@@ -190,7 +206,7 @@ func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
 }
 
 // readSyncChanges returns up to limit items with seq > cursor, ordered by seq
-// across the six kinds: each kind's first limit items by seq, merged.
+// across the seven kinds: each kind's first limit items by seq, merged.
 func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
 	var out []SyncChange
 
@@ -318,6 +334,26 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 			return nil, fail("sync", err)
 		}
 		c.History = &h
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, day, feed_url, device_id, listened_ms, speed_saved_ms, skip_saved_ms, updated_at
+		FROM sync_listening_stats WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var l SyncListeningStat
+		if err := rows.Scan(&c.Seq, &l.Day, &l.FeedURL, &l.DeviceID, &l.ListenedMS, &l.SpeedSavedMS, &l.SkipSavedMS, &l.UpdatedAt); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.ListeningStat = &l
 		out = append(out, c)
 	}
 	rows.Close()
