@@ -8,7 +8,10 @@ import '../../domain/episode_player.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../queue/queue_screen.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/hairline_rule.dart';
 import 'player_screen.dart';
 
 /// Compact player for the bottom of a screen; empty while nothing is loaded.
@@ -32,13 +35,16 @@ class MiniPlayer extends ConsumerWidget {
     final subtitle = state.error != null
         ? l10n.playerError
         : state.podcast?.title ?? '';
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
     return Material(
-      elevation: 3,
+      color: colors.raised,
       child: SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const HairlineRule(),
             Semantics(
               button: true,
               label: l10n.playerOpen,
@@ -56,6 +62,7 @@ class MiniPlayer extends ConsumerWidget {
                       CoverImage(
                         url: episode.imageUrl ?? state.podcast?.imageUrl,
                         size: 40,
+                        radius: BhcRadius.row,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -66,12 +73,16 @@ class MiniPlayer extends ConsumerWidget {
                               episode.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontSize: 15,
+                                height: 20 / 15,
+                              ),
                             ),
                             Text(
                               subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
+                              style: theme.textTheme.bodySmall,
                             ),
                           ],
                         ),
@@ -81,7 +92,9 @@ class MiniPlayer extends ConsumerWidget {
                           padding: const EdgeInsets.only(left: 8),
                           child: Text(
                             l10n.playerSpeedValue(state.speed),
-                            style: Theme.of(context).textTheme.labelLarge,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colors.muted,
+                            ),
                           ),
                         ),
                       IconButton(
@@ -117,6 +130,7 @@ class PlayPauseButton extends StatefulWidget {
     required this.state,
     required this.player,
     this.size = 24,
+    this.primary = false,
   });
 
   static const spinnerDelay = Duration(milliseconds: 400);
@@ -124,6 +138,10 @@ class PlayPauseButton extends StatefulWidget {
   final PlaybackState state;
   final EpisodePlayer player;
   final double size;
+
+  /// The player's one primary action: an amber filled circle (70 px) with a
+  /// glow, instead of the quiet icon button of the mini player.
+  final bool primary;
 
   @override
   State<PlayPauseButton> createState() => _PlayPauseButtonState();
@@ -170,7 +188,9 @@ class _PlayPauseButtonState extends State<PlayPauseButton> {
     final size = widget.size;
     final player = widget.player;
     // Same box for both states, so the screen never jumps.
-    final dimension = math.max(size + 16, kMinInteractiveDimension);
+    final dimension = widget.primary
+        ? primaryDimension
+        : math.max(size + 16, kMinInteractiveDimension);
     return SizedBox.square(
       dimension: dimension,
       child: state.loading && _showSpinner
@@ -183,6 +203,8 @@ class _PlayPauseButtonState extends State<PlayPauseButton> {
                 ),
               ),
             )
+          : widget.primary
+          ? _primaryButton(context, l10n)
           : IconButton(
               iconSize: size,
               tooltip: state.playing ? l10n.playerPause : l10n.playerPlay,
@@ -191,4 +213,36 @@ class _PlayPauseButtonState extends State<PlayPauseButton> {
             ),
     );
   }
+
+  Widget _primaryButton(BuildContext context, AppLocalizations l10n) {
+    final playing = widget.state.playing;
+    final amber = BhcColors.of(context).ring;
+    return Tooltip(
+      message: playing ? l10n.playerPause : l10n.playerPlay,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: amber.withValues(alpha: 0.38),
+              blurRadius: 34,
+              spreadRadius: 3,
+            ),
+          ],
+        ),
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            shape: const CircleBorder(),
+            padding: EdgeInsets.zero,
+            fixedSize: const Size.square(primaryDimension),
+          ),
+          onPressed: playing ? widget.player.pause : widget.player.resume,
+          child: Icon(playing ? Icons.pause : Icons.play_arrow, size: 30),
+        ),
+      ),
+    );
+  }
 }
+
+/// Diameter of the primary play button.
+const double primaryDimension = 70;

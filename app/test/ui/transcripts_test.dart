@@ -353,7 +353,14 @@ void main() {
         await openPlayer(tester, [vtt], transcripts: fake, locale: locale);
         expect(find.byTooltip(title), findsOneWidget);
         await openTranscript(tester, title);
-        expect(find.text(title), findsOneWidget);
+        // The entry card on the player shows the title too: count the sheet's.
+        expect(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text(title),
+          ),
+          findsOneWidget,
+        );
         final loc = lookupAppLocalizations(Locale(locale));
         expect(loc.playerTranscript, title);
         for (final text in [
