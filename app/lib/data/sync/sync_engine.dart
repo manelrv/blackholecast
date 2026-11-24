@@ -670,6 +670,8 @@ class SyncEngine implements SyncRunner {
     )) {
       return null;
     }
+    // The server refuses a negative stamp.
+    if (row.updatedAt.toUtc().millisecondsSinceEpoch < 0) return null;
     return SyncListeningStat(
       day: row.day,
       feedUrl: row.feedUrl,
@@ -701,7 +703,7 @@ class SyncEngine implements SyncRunner {
         _validFeedUrl(feedUrl) &&
         deviceId.isNotEmpty &&
         deviceId.runes.length <= 64 &&
-        !deviceId.contains('\u0000') &&
+        !_forbidden.hasMatch(deviceId) &&
         [
           listenedMs,
           speedSavedMs,
@@ -794,6 +796,12 @@ class SyncEngine implements SyncRunner {
         _forbidden.hasMatch(url)) {
       return false;
     }
+    // A literal '@' in the authority is userinfo even when empty
+    // (`https://@host/`): the server refuses it, and Uri drops it.
+    final authority = RegExp(r'^[^:/?#]+://([^/?#]*)')
+        .firstMatch(url)
+        ?.group(1);
+    if (authority != null && authority.contains('@')) return false;
     final uri = Uri.tryParse(url);
     return uri != null &&
         (uri.scheme == 'http' || uri.scheme == 'https') &&

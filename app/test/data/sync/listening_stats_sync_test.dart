@@ -249,6 +249,18 @@ void main() {
       statsKey('2026-02-30', feed, aId),
     );
     await listen(a, 5, forDay: '1999-12-31');
+    // Empty userinfo and a stamp before 1970, behind the repository's back:
+    // the server refuses both (verifier).
+    for (final (forFeed, at) in [
+      ('https://@b.example.com/feed', a.now),
+      ('https://c.example.com/feed', DateTime.utc(1969, 12, 31)),
+    ]) {
+      await localRow(a, day, forFeed, aId, at: at);
+      await a.db.enqueueSync(
+        SyncKind.listeningStats,
+        statsKey(day, forFeed, aId),
+      );
+    }
     await a.sync();
     expect(sent().map((i) => i['feed_url']), [feed]);
     expect(await a.outbox(), isEmpty);
