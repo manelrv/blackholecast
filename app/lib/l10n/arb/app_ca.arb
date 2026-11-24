@@ -249,5 +249,18 @@
   "accountSyncPartial": "Una part de la teva cua no es pot sincronitzar i es queda en aquest telèfon.",
   "accountDeleted": "Compte eliminat",
   "accountDeleteUnconfirmed": "No s'ha pogut confirmar l'eliminació. Torna-ho a provar.",
-  "accountSessionEnded": "Has tancat la sessió. Si l'eliminació s'ha completat, el teu compte ja no existeix."
+  "accountSessionEnded": "Has tancat la sessió. Si l'eliminació s'ha completat, el teu compte ja no existeix.",
+  "historyTitle": "Historial",
+  "historyEmpty": "Encara no hi ha res al teu historial",
+  "historyEmptyHint": "Aquí apareixen els episodis que reprodueixis almenys 30 segons.",
+  "historySearchHint": "Cerca a l'historial",
+  "historyAllPodcasts": "Tots els podcasts",
+  "historyFilterPodcast": "Filtra per podcast",
+  "historyNoMatches": "Cap episodi no coincideix",
+  "historyToday": "Avui",
+  "historyYesterday": "Ahir",
+  "historyClear": "Esborra l'historial",
+  "historyClearTitle": "Vols esborrar l'historial?",
+  "historyClearBody": "{count, plural, =1{Es traurà 1 episodi del teu historial a tots els teus dispositius. El progrés d'escolta i les descàrregues es conserven.} other{Es trauran {count} episodis del teu historial a tots els teus dispositius. El progrés d'escolta i les descàrregues es conserven.}}",
+  "historyRemove": "Treu de l'historial"
 }

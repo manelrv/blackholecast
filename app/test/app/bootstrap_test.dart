@@ -115,6 +115,29 @@ void main() {
     expect(container.read(audioHandlerProvider), isA<EpisodeAudioHandler>());
   });
 
+  test('records a listened episode in the history, even with no UI', () async {
+    final overrides = await boot(initService: (builder) async => builder());
+    final container = ProviderContainer(overrides: overrides);
+    addTearDown(container.dispose);
+    final podcast = Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P');
+    final episode = Episode(
+      guid: 'g',
+      title: 'E',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.test/g.mp3')),
+    );
+    await player.play(podcast, episode);
+    for (var s = 5; s <= 30; s += 5) {
+      player.emit(player.state.copyWith(position: Duration(seconds: s)));
+      await pumpEventQueue();
+    }
+    await pumpEventQueue();
+    final entries = await container
+        .read(historyRepositoryProvider)
+        .watch()
+        .first;
+    expect(entries.map((e) => e.guid), ['g']);
+  });
+
   test('a failing AudioService.init still yields the shared player', () async {
     final overrides = await boot(
       initService: (_) async => throw StateError('no service'),

@@ -25,6 +25,7 @@ import '../data/transcripts/transcripts_service.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
 import '../data/database/drift_episode_state_repository.dart';
+import '../data/database/drift_history_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_podcast_download_settings_repository.dart';
@@ -50,6 +51,7 @@ import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/feed_refresh.dart';
+import '../domain/listening_history_recorder.dart';
 import '../domain/network_status.dart';
 import '../domain/opml_files.dart';
 import '../domain/playback_settings.dart';
@@ -460,6 +462,32 @@ final listeningProgressProvider = Provider<ListeningProgressTracker>((ref) {
   return tracker;
 });
 
+/// The listening history (S2, S3, synced).
+final historyRepositoryProvider = Provider<HistoryRepository>(
+  (ref) => DriftHistoryRepository(ref.watch(databaseProvider)),
+);
+
+/// The history entries, last listen first; removed ones are not listed.
+final historyProvider = StreamProvider<List<HistoryEntry>>(
+  (ref) => ref.watch(historyRepositoryProvider).watch(),
+);
+
+/// Records what [episodePlayerProvider] plays in the history after 30 s of
+/// playback, for as long as the container lives. Watched by the providers that
+/// start or show playback, like [listeningProgressProvider].
+final listeningHistoryRecorderProvider = Provider<ListeningHistoryRecorder>((
+  ref,
+) {
+  // The repository is resolved on the first write, not here: watching this
+  // provider (with playback) must not open the database.
+  final recorder = ListeningHistoryRecorder(
+    ref.watch(episodePlayerProvider),
+    _LazyHistoryRepository(() => ref.read(historyRepositoryProvider)),
+  );
+  ref.onDispose(recorder.dispose);
+  return recorder;
+});
+
 final playbackSettingsRepositoryProvider = Provider<PlaybackSettingsRepository>(
   (ref) => DriftPlaybackSettingsRepository(ref.watch(databaseProvider)),
 );
@@ -552,6 +580,7 @@ final episodeStatesProvider =
 /// The current playback state, [PlaybackState.idle] before anything plays.
 final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
   ref.watch(listeningProgressProvider);
+  ref.watch(listeningHistoryRecorderProvider);
   ref.watch(playbackSettingsSyncProvider);
   ref.watch(queueAdvancerProvider);
   final player = ref.watch(episodePlayerProvider);
@@ -563,7 +592,30 @@ final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
 /// queued episode leaves the queue; the episode it interrupts is not queued.
 final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
   ref.watch(listeningProgressProvider);
+  ref.watch(listeningHistoryRecorderProvider);
   ref.watch(playbackSettingsSyncProvider);
   final advancer = ref.watch(queueAdvancerProvider);
   return (podcast, episode) => unawaited(advancer.playNow(podcast, episode));
 });
+
+/// A [HistoryRepository] that resolves the real one on first use.
+class _LazyHistoryRepository implements HistoryRepository {
+  _LazyHistoryRepository(this._resolve);
+
+  final HistoryRepository Function() _resolve;
+  late final HistoryRepository _repository = _resolve();
+
+  @override
+  Stream<List<HistoryEntry>> watch() => _repository.watch();
+
+  @override
+  Future<void> record(Podcast podcast, Episode episode, {Duration? duration}) =>
+      _repository.record(podcast, episode, duration: duration);
+
+  @override
+  Future<void> remove(Uri feedUrl, String guid) =>
+      _repository.remove(feedUrl, guid);
+
+  @override
+  Future<int> clear() => _repository.clear();
+}

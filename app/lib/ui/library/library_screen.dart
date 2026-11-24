@@ -7,6 +7,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../add_podcast/add_podcast_screen.dart';
 import '../downloads/downloads_screen.dart';
+import '../history/history_screen.dart';
 import '../opml/opml_flows.dart';
 import '../player/mini_player.dart';
 import '../podcast/podcast_screen.dart';
@@ -56,6 +57,13 @@ class LibraryScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.appTitle),
         actions: [
+          IconButton(
+            tooltip: l10n.historyTitle,
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const HistoryScreen()),
+            ),
+          ),
           IconButton(
             tooltip: l10n.downloadsTitle,
             icon: const Icon(Icons.download),

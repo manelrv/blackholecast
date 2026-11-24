@@ -276,3 +276,35 @@ class PodcastPlaybackSettings extends Table {
   @override
   Set<Column> get primaryKey => {feedUrl};
 }
+
+/// Listening history (S2, S3, v8), synced as the `history` kind (whole item
+/// last-writer-wins). One row per episode, keyed by the normalized feed URL and
+/// GUID with no foreign key: the row is the *last* listen ([listenedAt], moved
+/// to now by every later listen) plus a snapshot of what the listener saw, so
+/// it stays meaningful after the feed drops the episode, after unsubscribing,
+/// and on a device that never stored the episode. [removed] is the tombstone of
+/// an entry the user removed (or cleared); rows are never deleted. [updatedAt]
+/// and [deviceId] are the item's stamp. Recording a listen never touches the
+/// position, played state or downloads, and neither does removing an entry.
+@DataClassName('ListeningHistoryRow')
+class ListeningHistory extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+  DateTimeColumn get listenedAt => dateTime()();
+  TextColumn get episodeTitle => text()();
+  TextColumn get podcastTitle => text()();
+
+  /// The episode image, else the podcast cover; empty when there is none.
+  TextColumn get imageUrl => text().withDefault(const Constant(''))();
+  TextColumn get enclosureUrl => text()();
+
+  /// Episode length in milliseconds; 0 when unknown.
+  IntColumn get durationMs => integer().withDefault(const Constant(0))();
+  DateTimeColumn get publishedAt => dateTime().nullable()();
+  BoolColumn get removed => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, guid};
+}

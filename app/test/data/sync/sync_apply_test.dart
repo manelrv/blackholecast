@@ -633,6 +633,7 @@ void main() {
           SyncKeys.clockSamples,
           SyncKeys.accountId,
           SyncKeys.lastSyncedAt,
+          SyncKeys.historyPulled,
           AppDatabase.deviceIdKey,
         }),
         isEmpty,

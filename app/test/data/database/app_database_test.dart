@@ -9,7 +9,7 @@ void main() {
   test('schema version is 7', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 7);
+    expect(db.schemaVersion, 8);
   });
 
   test('device id is 128-bit lower-case hex', () async {

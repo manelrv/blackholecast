@@ -29,6 +29,7 @@ Every feature here is described in our own words and built from public specifica
 | D15 | Sync client (S18), decided 2026-11-20: sync runs only while the app is open (start, resume, after sign-in, a few seconds after a change, after a refresh, and "Sync now"); the background refresh fetches feeds and notifies but does not sync, so one runner owns the sync state and the account tokens. A feed added with a username and password syncs by its URL only (never the credentials, D14); other devices show it and ask to sign in to that feed. Queue entries that cannot sync stay on the device. | Decided — see `architecture.md` |
 | D16 | Per-podcast playback settings (S10), user decisions 2026-11-23: if the playing episode's podcast has its own speed, changing the speed in the player changes that podcast's speed, otherwise the global speed as before; skip intro is a per-podcast value applied only when an episode starts from the beginning, not when it resumes; reaching the last N seconds (the outro) counts as finishing the episode: marked played, the queue advances, same path as a real end including delete-after-listening and the end-of-episode sleep timer; intro and outro offer 0 to 180 seconds in steps of 5 (0 = off). The settings sync between devices (S18). Design in `architecture.md` (Playback settings, Local database, Client sync). | Decided — see `architecture.md` |
 | D17 | Chapters and transcripts (S8, S14), user decisions 2026-11-23: when the feed has no `podcast:chapters`, chapters are read from the ID3 tag of the downloaded file or, when streaming, from the start of the stream with one HTTP Range request capped at 1 MiB (a bigger tag or a server that ignores Range is given up quietly); transcripts are VTT, SRT and Podcasting 2.0 JSON, time-synced (current line highlighted, follows the audio, tap a line to seek), and HTML and plain text as static text; chapters and transcript are saved with an episode download and deleted with it, and cached in memory when streaming; navigation lives in the player: chapter list with the current chapter marked, previous/next chapter buttons, the current chapter title on the lock screen / notification. Both are built: chapters (S8, design in `architecture.md`, Chapters) and transcripts (S14, design in `architecture.md`, Transcripts). | Decided — see `architecture.md` |
+| D18 | Listening history (S22), user decisions 2026-11-23: one entry per episode with the time of its last listen (listening again moves it to the top); synced with the account; a History screen from the library grouped by day, with search and a podcast filter; swipe to remove one entry and "Clear history" behind a confirmation, kept forever otherwise. Clearing is one tombstone per entry (no clear mark: that design kept producing races). Built: server (`history` sync kind) and app (design in `architecture.md`, Listening history). | Decided — see `architecture.md` |
 
 ## MVP scope (v1.0, iOS + Android)
 
@@ -67,6 +68,9 @@ Each `S#` is a requirement the MVP must meet.
 ### Privacy
 - **S21** No ads, no third-party trackers, no analytics SDKs in the client.
 
+### Listening history (added 2026-11-23)
+- **S22** Listening history: every episode listened to (30 s of playback), across all podcasts, one entry per episode with its last listen, kept for good; a History screen grouped by day with search and a podcast filter; remove one entry or clear it all; synced with the account (D18).
+
 Note for the future privacy policy: podcast hosts may measure downloads on their own servers. For example, ivoox redirects episode audio through Triton Digital (audience measurement and ad insertion). Those services receive what any download reveals (the device IP address and our User-Agent), nothing else: the app adds no identifiers. This is the host's choice, outside the app; proxying audio through our server would hide the listener's IP but cost bandwidth and break the creator's download statistics, so we do not do it.
 
 ## After the MVP
@@ -75,7 +79,8 @@ Note for the future privacy policy: podcast hosts may measure downloads on their
 |---------|---------|
 | v1.1 | Android Auto, CarPlay, home-screen widgets |
 | v1.2 | Desktop builds: macOS, Windows, Linux (keyboard shortcuts, media keys, tray) |
-| v1.3 | Live radio (radio-browser.info), smart lists / filters |
+| v1.3 | Live radio (radio-browser.info), smart lists / filters (saved filters with a colour, then per-list auto-download and notifications) |
+| Next (picked 2026-11-23 from the PulsarCast gap study) | Listening stats on top of the history (time listened, top podcasts per period); archive an episode without marking it played, and a continue-listening card in the library; multi-select of episodes (queue moves, add to a list) and tappable timestamps in show notes |
 | Later | YouTube channels as feeds, article/RSS reader, EPUB, Apple Watch / Wear OS companions |
 
 ### Paid hosted services (candidates)
