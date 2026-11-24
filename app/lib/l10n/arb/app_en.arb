@@ -1497,5 +1497,113 @@
   "navYou": "You",
   "@navYou": {
     "description": "Label and title of the You tab (history, statistics, downloads, settings, account)."
+  },
+  "podcastEpisodeCount": "{count, plural, =1{1 episode} other{{count} episodes}}",
+  "@podcastEpisodeCount": {
+    "description": "Podcast header meta line: number of episodes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDownloadedCount": "{count, plural, =1{1 downloaded} other{{count} downloaded}}",
+  "@podcastDownloadedCount": {
+    "description": "Podcast header meta line: number of downloaded episodes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastFollowing": "Following",
+  "@podcastFollowing": {
+    "description": "Quiet toggle in the podcast header; tapping it unsubscribes."
+  },
+  "podcastAbout": "About",
+  "@podcastAbout": {
+    "description": "Heading of the podcast description on the podcast screen."
+  },
+  "podcastAboutMore": "More",
+  "@podcastAboutMore": {
+    "description": "Expands the podcast description."
+  },
+  "podcastAboutLess": "Less",
+  "@podcastAboutLess": {
+    "description": "Collapses the podcast description."
+  },
+  "podcastTabUnplayed": "Unplayed ({count})",
+  "@podcastTabUnplayed": {
+    "description": "Podcast screen filter tab: episodes not played yet, with their count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastTabInProgress": "In progress",
+  "@podcastTabInProgress": {
+    "description": "Podcast screen filter tab: started episodes."
+  },
+  "podcastTabDownloaded": "Downloaded",
+  "@podcastTabDownloaded": {
+    "description": "Podcast screen filter tab: downloaded episodes."
+  },
+  "podcastTabAll": "All",
+  "@podcastTabAll": {
+    "description": "Podcast screen filter tab: every episode."
+  },
+  "podcastSearchHint": "Search episodes",
+  "@podcastSearchHint": {
+    "description": "Hint of the episode search field on the podcast screen."
+  },
+  "podcastSearchClear": "Clear search",
+  "@podcastSearchClear": {
+    "description": "Tooltip of the button that clears the episode search."
+  },
+  "podcastFilterMenu": "Filter and sort",
+  "@podcastFilterMenu": {
+    "description": "Tooltip of the podcast screen filter menu button."
+  },
+  "podcastSortNewest": "Newest first",
+  "@podcastSortNewest": {
+    "description": "Filter menu entry: sort episodes newest first."
+  },
+  "podcastSortOldest": "Oldest first",
+  "@podcastSortOldest": {
+    "description": "Filter menu entry: sort episodes oldest first."
+  },
+  "podcastArchivedHeading": "Archived episodes",
+  "@podcastArchivedHeading": {
+    "description": "Shown instead of the filter tabs while Show archived is on."
+  },
+  "podcastEmptyUnplayed": "You're all caught up",
+  "@podcastEmptyUnplayed": {
+    "description": "Empty state of the Unplayed tab."
+  },
+  "podcastEmptyInProgress": "Nothing in progress",
+  "@podcastEmptyInProgress": {
+    "description": "Empty state of the In progress tab."
+  },
+  "podcastEmptyDownloaded": "No downloaded episodes",
+  "@podcastEmptyDownloaded": {
+    "description": "Empty state of the Downloaded tab."
+  },
+  "podcastEmptyAll": "No episodes",
+  "@podcastEmptyAll": {
+    "description": "Empty state of the All tab."
+  },
+  "podcastNoSearchResults": "No episodes match your search",
+  "@podcastNoSearchResults": {
+    "description": "Shown when the episode search finds nothing."
+  },
+  "episodeTimeLeft": "{time} left",
+  "@episodeTimeLeft": {
+    "description": "Time left of a started episode on the podcast screen; time is already formatted (e.g. '1 h 8 min').",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
   }
 }

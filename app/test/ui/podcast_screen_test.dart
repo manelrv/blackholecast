@@ -120,12 +120,14 @@ void main() {
       ),
     );
 
+    // One meta line: localized date, then the readable length.
     expect(
-      find.text(DateFormat.yMMMd('en').format(DateTime.utc(2024, 3, 15))),
+      find.text(
+        '${DateFormat.yMMMd('en').format(DateTime.utc(2024, 3, 15))} · 1 h 2 min',
+      ),
       findsOneWidget,
     );
-    expect(find.text('1:02:03'), findsOneWidget);
-    expect(find.text('5:09'), findsOneWidget);
+    expect(find.text('5 min'), findsOneWidget);
   });
 
   for (final code in ['es', 'ca']) {
@@ -203,6 +205,12 @@ void main() {
       matching: matching,
     );
 
+    // Played episodes are not in the default Unplayed tab.
+    Future<void> showAll(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('tab-all')));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('played, in progress and untouched episodes', (tester) async {
       final states = FakeEpisodeStateRepository()
         ..seed(
@@ -221,6 +229,7 @@ void main() {
           const EpisodeState(position: Duration(seconds: 75)),
         );
       await openPodcast(tester, podcast, states: states);
+      await showAll(tester);
 
       expect(inTile('done', playedIcon), findsOneWidget);
       expect(
@@ -232,10 +241,7 @@ void main() {
         inTile('half', find.byType(LinearProgressIndicator)),
       );
       expect(bar.value, closeTo(1 / 3, 0.001));
-      expect(
-        inTile('half', find.text(l10n.episodeRemaining(20))),
-        findsOneWidget,
-      );
+      expect(inTile('half', find.text('20 min left')), findsOneWidget);
       expect(inTile('half', playedIcon), findsNothing);
 
       expect(
@@ -244,6 +250,7 @@ void main() {
       );
       expect(inTile('fresh', find.byIcon(Icons.check_circle)), findsNothing);
       expect(inTile('fresh', find.textContaining('left')), findsNothing);
+      expect(inTile('fresh', find.text('30 min')), findsOneWidget);
 
       // Unknown duration: no bar, the listened time instead.
       expect(
@@ -254,6 +261,8 @@ void main() {
         inTile('nolen', find.text(l10n.episodeListened('1:15'))),
         findsOneWidget,
       );
+      // Played: no length left to show beyond the total.
+      expect(inTile('done', find.text('30 min')), findsOneWidget);
     });
 
     testWidgets('markers follow writes while the screen is open', (
@@ -261,6 +270,7 @@ void main() {
     ) async {
       final states = FakeEpisodeStateRepository();
       await openPodcast(tester, podcast, states: states);
+      await showAll(tester);
       expect(find.byType(LinearProgressIndicator), findsNothing);
 
       await states.savePosition(
@@ -269,10 +279,7 @@ void main() {
         const Duration(minutes: 15),
       );
       await tester.pumpAndSettle();
-      expect(
-        inTile('fresh', find.text(l10n.episodeRemaining(15))),
-        findsOneWidget,
-      );
+      expect(inTile('fresh', find.text('15 min left')), findsOneWidget);
 
       await states.markPlayed(podcast.feedUrl, 'fresh');
       await tester.pumpAndSettle();
@@ -292,6 +299,15 @@ void main() {
       }
       expect(l10n.episodeRemaining(1), '1 min left');
       expect(l10n.episodeRemaining(20), '20 min left');
+      expect(l10n.episodeTimeLeft('1 h 8 min'), '1 h 8 min left');
+      for (final code in ['es', 'ca']) {
+        final loc = lookupAppLocalizations(Locale(code));
+        expect(loc.episodeTimeLeft('5 min'), contains('5 min'));
+        expect(
+          loc.episodeTimeLeft('5 min'),
+          isNot(l10n.episodeTimeLeft('5 min')),
+        );
+      }
     });
   });
 
@@ -305,12 +321,16 @@ void main() {
       ],
     );
 
-    Finder optionsOf(String title) => find.descendant(
-      of: find.widgetWithText(ListTile, title),
-      matching: find.byTooltip(l10n.episodeOptions),
-    );
+    // The row menu opens on a long press (there is no per-row ⋯ button).
+    Future<void> openMenuOf(WidgetTester tester, String title) async {
+      await tester.longPress(find.widgetWithText(ListTile, title));
+      await tester.pumpAndSettle();
+    }
 
+    // Show archived is an entry of the filter menu.
     Future<void> toggleArchived(WidgetTester tester) async {
+      await tester.tap(find.byTooltip(l10n.podcastFilterMenu));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.podcastShowArchived));
       await tester.pumpAndSettle();
     }
@@ -338,8 +358,7 @@ void main() {
       await toggleArchived(tester);
       expect(episodeTitles(tester), ['b']);
 
-      await tester.tap(optionsOf('b'));
-      await tester.pumpAndSettle();
+      await openMenuOf(tester, 'b');
       expect(find.text(l10n.episodeMenuArchive), findsNothing);
       await tester.tap(find.text(l10n.episodeMenuUnarchive));
       await tester.pumpAndSettle();
@@ -366,8 +385,7 @@ void main() {
       });
       await openPodcast(tester, podcast, states: states);
 
-      await tester.tap(optionsOf('a'));
-      await tester.pumpAndSettle();
+      await openMenuOf(tester, 'a');
       expect(find.text(l10n.episodeMenuUnarchive), findsNothing);
       await tester.tap(find.text(l10n.episodeMenuArchive));
       await tester.pumpAndSettle();
@@ -409,8 +427,7 @@ void main() {
 
       await toggleArchived(tester);
       expect(episodeTitles(tester), ['a']);
-      await tester.tap(optionsOf('a'));
-      await tester.pumpAndSettle();
+      await openMenuOf(tester, 'a');
       await tester.tap(find.text(l10n.episodeMenuUnarchive));
       await tester.pumpAndSettle();
       expect(episodeTitles(tester), isEmpty);

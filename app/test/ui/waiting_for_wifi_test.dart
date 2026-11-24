@@ -415,6 +415,9 @@ void main() {
           o.manager.seed(dl(DownloadStatus.queued));
           await settle(tester);
 
+          // The taller header can push the row below the fold.
+          await tester.ensureVisible(find.text(l.episodeDownloadOpenSettings));
+          await tester.pump();
           await tester.tap(find.text(l.episodeDownloadOpenSettings));
           await settle(tester);
           expect(tester.takeException(), isNull);

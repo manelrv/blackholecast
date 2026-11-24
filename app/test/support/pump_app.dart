@@ -113,6 +113,7 @@ Future<void> pumpApp(
 Podcast podcastOf(
   String title, {
   String? author,
+  String? description,
   Uri? imageUrl,
   PodcastType type = PodcastType.episodic,
   List<Episode> episodes = const [],
@@ -120,6 +121,7 @@ Podcast podcastOf(
   feedUrl: Uri.parse('https://example.com/${title.toLowerCase()}.xml'),
   title: title,
   author: author,
+  description: description,
   imageUrl: imageUrl,
   type: type,
   episodes: episodes,
@@ -132,9 +134,11 @@ Episode episodeOf(
   int? season,
   double? number,
   String? numberDisplay,
+  Uri? imageUrl,
 }) => Episode(
   guid: title,
   title: title,
+  imageUrl: imageUrl,
   enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/$title.mp3')),
   publishedAt: publishedAt,
   duration: duration,

@@ -1,0 +1,159 @@
+/// Pure logic of the podcast screen's episode list (S5): the display title,
+/// the filter tabs, the sort order and the local search.
+library;
+
+import 'download.dart';
+import 'episode_order.dart';
+import 'episode_state_repository.dart';
+import 'podcast.dart';
+
+/// Characters that may separate a podcast-name prefix from the rest of an
+/// episode title (besides white space).
+const _separators = '-–—:|#·';
+
+bool _isSeparator(String char) =>
+    char.trim().isEmpty || _separators.contains(char);
+
+/// The title to show for [episodeTitle] in the list of [podcastTitle].
+///
+/// When the episode title starts with the podcast title (case-insensitive,
+/// exact characters) followed by white space or a separator (`-`, `–`, `—`,
+/// `:`, `|`, `#`, `·`), that prefix and the separators after it are
+/// dropped: `Show - 12 Topic` becomes `12 Topic`. A title that is only the
+/// podcast title, or whose remainder would be empty, is returned unchanged,
+/// as is a title where the podcast name is just the start of a longer word.
+String displayEpisodeTitle(String podcastTitle, String episodeTitle) {
+  final prefix = podcastTitle.trim();
+  final title = episodeTitle.trim();
+  if (prefix.isEmpty || title.length <= prefix.length) return episodeTitle;
+  if (title.substring(0, prefix.length).toLowerCase() != prefix.toLowerCase()) {
+    return episodeTitle;
+  }
+  final rest = title.substring(prefix.length);
+  // The name must end where the rest starts: a separator or a space follows.
+  if (!_isSeparator(rest[0])) return episodeTitle;
+  var start = 0;
+  while (start < rest.length && _isSeparator(rest[start])) {
+    start++;
+  }
+  final stripped = rest.substring(start).trim();
+  return stripped.isEmpty ? episodeTitle : stripped;
+}
+
+/// The filter tabs of the podcast screen.
+enum EpisodeFilter {
+  /// Not played and not archived.
+  unplayed,
+
+  /// Started (a saved position), not played, not archived.
+  inProgress,
+
+  /// Has a completed download.
+  downloaded,
+
+  /// Every episode that is not archived.
+  all,
+}
+
+/// Whether an episode with [state] and [download] belongs to [filter].
+/// Archived episodes belong to no filter: they are only listed by the
+/// "Show archived" toggle.
+bool episodeFilter(
+  EpisodeFilter filter,
+  EpisodeState state,
+  EpisodeDownload? download,
+) {
+  if (state.archived) return false;
+  return switch (filter) {
+    EpisodeFilter.unplayed => !state.played,
+    EpisodeFilter.inProgress => !state.played && state.position > Duration.zero,
+    EpisodeFilter.downloaded => download?.status == DownloadStatus.downloaded,
+    EpisodeFilter.all => true,
+  };
+}
+
+/// The episodes of [filter], in the order given.
+List<Episode> filterEpisodes(
+  Iterable<Episode> episodes,
+  EpisodeFilter filter, {
+  Map<String, EpisodeState> states = const {},
+  Map<String, EpisodeDownload> downloads = const {},
+}) => [
+  for (final e in episodes)
+    if (episodeFilter(
+      filter,
+      states[e.guid] ?? const EpisodeState(),
+      downloads[e.guid],
+    ))
+      e,
+];
+
+/// Sort direction chosen in the filter menu.
+enum EpisodeSort { newest, oldest }
+
+/// The direction a podcast of [type] has until the listener chooses one:
+/// episodic podcasts newest first, serial ones in listening order.
+EpisodeSort defaultEpisodeSort(PodcastType type) => switch (type) {
+  PodcastType.episodic => EpisodeSort.newest,
+  PodcastType.serial => EpisodeSort.oldest,
+};
+
+/// Returns [episodes] sorted by [sort] (`null`: the podcast's own listening
+/// order, see [sortEpisodes]). With a chosen direction the order is by
+/// publication time, undated episodes last, ties in feed order.
+List<Episode> sortEpisodesBy(
+  Iterable<Episode> episodes,
+  PodcastType type,
+  EpisodeSort? sort,
+) {
+  if (sort == null) return sortEpisodes(episodes, type);
+  final indexed = episodes.indexed.toList();
+  indexed.sort((a, b) {
+    final da = a.$2.publishedAt;
+    final db = b.$2.publishedAt;
+    final byDate = switch ((da, db)) {
+      (null, null) => 0,
+      (null, _) => 1,
+      (_, null) => -1,
+      (final x?, final y?) =>
+        sort == EpisodeSort.newest ? y.compareTo(x) : x.compareTo(y),
+    };
+    return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+  });
+  return [for (final (_, e) in indexed) e];
+}
+
+/// The episodes whose title contains [query] (case-insensitive, ignoring
+/// leading and trailing white space); an empty query keeps every episode.
+List<Episode> searchEpisodes(Iterable<Episode> episodes, String query) {
+  final needle = query.trim().toLowerCase();
+  if (needle.isEmpty) return episodes.toList();
+  return [
+    for (final e in episodes)
+      if (e.title.toLowerCase().contains(needle)) e,
+  ];
+}
+
+/// How many episodes are unplayed (the "Unplayed (n)" tab).
+int unplayedCount(
+  Iterable<Episode> episodes,
+  Map<String, EpisodeState> states,
+) => episodes
+    .where((e) => episodeFilter(EpisodeFilter.unplayed, _of(states, e), null))
+    .length;
+
+EpisodeState _of(Map<String, EpisodeState> states, Episode e) =>
+    states[e.guid] ?? const EpisodeState();
+
+/// Downloaded episodes of a podcast and the bytes they use, for the meta line
+/// of the header. Only completed downloads count.
+({int count, int bytes}) downloadedTotals(Iterable<EpisodeDownload> downloads) {
+  var count = 0;
+  var bytes = 0;
+  for (final d in downloads) {
+    if (d.status != DownloadStatus.downloaded) continue;
+    count++;
+    bytes += d.bytes;
+  }
+  return (count: count, bytes: bytes);
+}

@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
-import '../../domain/download.dart';
-import '../../domain/episode_order.dart';
+import '../../domain/episode_list.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/feed_refresh.dart';
 import '../../domain/podcast.dart';
@@ -13,15 +12,17 @@ import '../../domain/podcast_repository.dart'
     show PodcastNotSubscribedException, normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import 'podcast_settings_screen.dart';
-import '../settings/settings_screen.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
 import '../widgets/feed_error_message.dart';
-import '../widgets/cover_image.dart';
-import '../widgets/download_control.dart';
+import 'episode_filter_bar.dart';
+import 'episode_row.dart';
+import 'podcast_header.dart';
+import 'podcast_settings_screen.dart';
+
+export '../widgets/format_duration.dart' show formatDuration;
 
 enum _MenuAction { settings, unsubscribe }
-
-enum _EpisodeAction { playNext, addLast, deleteDownload, archive, unarchive }
 
 /// A subscribed podcast and its episodes, in listening order.
 class PodcastScreen extends ConsumerStatefulWidget {
@@ -37,8 +38,25 @@ class PodcastScreen extends ConsumerStatefulWidget {
 }
 
 class _PodcastScreenState extends ConsumerState<PodcastScreen> {
-  /// The "Show archived" filter: lists only the archived episodes (S24).
+  /// The "Show archived" toggle of the filter menu: lists only the archived
+  /// episodes (S24).
   bool _showArchived = false;
+
+  /// The filter tab; Unplayed is the default.
+  EpisodeFilter _filter = EpisodeFilter.unplayed;
+
+  /// The sort direction the listener chose; null keeps the podcast's own
+  /// order (newest first, or listening order for a serial podcast).
+  EpisodeSort? _sort;
+
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   /// Episodes swiped away and being archived: gone from the list at once,
   /// before the stored state says so (a dismissed row must leave the tree).
@@ -113,6 +131,36 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     );
   }
 
+  Future<void> _openSettings(Podcast podcast) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => PodcastSettingsScreen(podcast: podcast),
+    ),
+  );
+
+  Future<void> _unsubscribe(Podcast podcast) async {
+    final navigator = Navigator.of(context);
+    await ref.read(podcastRepositoryProvider).unsubscribe(podcast.feedUrl);
+    navigator.pop();
+  }
+
+  static EpisodeState _archivedCopy(EpisodeState s) => EpisodeState(
+    position: s.position,
+    played: s.played,
+    playedAt: s.playedAt,
+    archived: true,
+  );
+
+  String _emptyText(AppLocalizations l10n) {
+    if (_showArchived) return l10n.podcastNoArchived;
+    if (_query.trim().isNotEmpty) return l10n.podcastNoSearchResults;
+    return switch (_filter) {
+      EpisodeFilter.unplayed => l10n.podcastEmptyUnplayed,
+      EpisodeFilter.inProgress => l10n.podcastEmptyInProgress,
+      EpisodeFilter.downloaded => l10n.podcastEmptyDownloaded,
+      EpisodeFilter.all => l10n.podcastEmptyAll,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -138,21 +186,13 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     }
     final podcast = stored ?? widget._initial;
     final problem = ref.watch(refreshProblemProvider(podcast.feedUrl)).value;
-    final states0 =
+    final states =
         ref.watch(episodeStatesProvider(podcast.feedUrl)).value ?? const {};
     // The optimistic hidden set only bridges the gap until the stored state
     // shows the episode archived; from then on the stored state decides, so a
     // later unarchive (filter, player menu, sync) brings the episode back.
-    _swiped.removeWhere((guid) => states0[guid]?.archived ?? false);
-    // Archived episodes are hidden, or, with the filter on, the only ones.
-    final episodes = sortEpisodes(podcast.episodes, podcast.type).where((e) {
-      final archived =
-          (states0[e.guid]?.archived ?? false) ||
-          (!_showArchived && _swiped.contains(e.guid));
-      return archived == _showArchived;
-    }).toList();
+    _swiped.removeWhere((guid) => states[guid]?.archived ?? false);
     final onEpisodeTap = ref.watch(episodeTapProvider);
-    final states = states0;
     final feed = normalizeFeedUrl(podcast.feedUrl);
     final downloads =
         ref.watch(podcastDownloadsProvider(podcast.feedUrl)).value ?? const {};
@@ -160,25 +200,81 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
       for (final entry in ref.watch(queueProvider).value ?? const [])
         if (normalizeFeedUrl(entry.podcast.feedUrl) == feed) entry.episode.guid,
     };
+
+    // Swiped episodes count as archived at once, before the stored state.
+    final effective = {
+      for (final e in podcast.episodes)
+        e.guid: _swiped.contains(e.guid)
+            ? _archivedCopy(states[e.guid] ?? const EpisodeState())
+            : states[e.guid] ?? const EpisodeState(),
+    };
+    final ordered = sortEpisodesBy(podcast.episodes, podcast.type, _sort);
+    // Show archived lists only the archived episodes; otherwise the tab
+    // decides (archived episodes belong to no tab).
+    final listed = searchEpisodes(
+      _showArchived
+          ? ordered.where((e) => effective[e.guid]!.archived)
+          : filterEpisodes(
+              ordered,
+              _filter,
+              states: effective,
+              downloads: downloads,
+            ),
+      _query,
+    );
+    final totals = downloadedTotals(downloads.values);
+    final description = podcast.description;
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (problem != null)
+          _RefreshProblemNotice(problem: problem, feedUrl: podcast.feedUrl),
+        PodcastHeader(
+          podcast: podcast,
+          episodes: podcast.episodes.length,
+          downloaded: totals.count,
+          downloadedBytes: totals.bytes,
+          onUnfollow: () => unawaited(_unsubscribe(podcast)),
+          onSettings: () => unawaited(_openSettings(podcast)),
+        ),
+        if (description != null) PodcastAbout(description: description),
+        EpisodeFilterBar(
+          filter: _filter,
+          unplayed: unplayedCount(podcast.episodes, effective),
+          showArchived: _showArchived,
+          sort: _sort ?? defaultEpisodeSort(podcast.type),
+          onFilter: (f) => setState(() => _filter = f),
+          onShowArchived: (on) => setState(() => _showArchived = on),
+          onSort: (s) => setState(() => _sort = s),
+        ),
+        _SearchField(
+          controller: _search,
+          onChanged: (q) => setState(() => _query = q),
+        ),
+        if (listed.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              _emptyText(l10n),
+              key: const ValueKey('podcast-empty'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: BhcColors.of(context).muted),
+            ),
+          ),
+      ],
+    );
     return Scaffold(
       appBar: AppBar(
         actions: [
           PopupMenuButton<_MenuAction>(
             tooltip: l10n.moreOptions,
             onSelected: (action) async {
-              final navigator = Navigator.of(context);
               switch (action) {
                 case _MenuAction.settings:
-                  await navigator.push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PodcastSettingsScreen(podcast: podcast),
-                    ),
-                  );
+                  await _openSettings(podcast);
                 case _MenuAction.unsubscribe:
-                  await ref
-                      .read(podcastRepositoryProvider)
-                      .unsubscribe(podcast.feedUrl);
-                  navigator.pop();
+                  await _unsubscribe(podcast);
               }
             },
             itemBuilder: (_) => [
@@ -196,66 +292,69 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: () => _refresh(context, ref, podcast),
-        child: ListView(
+        child: ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            if (problem != null)
-              _RefreshProblemNotice(problem: problem, feedUrl: podcast.feedUrl),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  CoverImage(url: podcast.imageUrl, size: 96),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          podcast.title,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        if (podcast.author != null) Text(podcast.author!),
-                      ],
-                    ),
+          itemCount: listed.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) return header;
+            final episode = listed[index - 1];
+            return _withSwipe(
+              podcast,
+              episode,
+              EpisodeRow(
+                key: ValueKey(episode.guid),
+                podcast: podcast,
+                episode: episode,
+                state: effective[episode.guid]!,
+                queued: queued.contains(episode.guid),
+                download: downloads[episode.guid],
+                onTap: () => onEpisodeTap(podcast, episode),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The local episode search: filters the list by title as the user types.
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.controller, required this.onChanged});
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: BhcSpacing.edge,
+        vertical: BhcSpacing.md,
+      ),
+      child: TextField(
+        key: const ValueKey('episode-search'),
+        controller: controller,
+        onChanged: onChanged,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: l10n.podcastSearchHint,
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => controller.text.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    tooltip: l10n.podcastSearchClear,
+                    icon: const Icon(Icons.close),
+                    onPressed: () {
+                      controller.clear();
+                      onChanged('');
+                    },
                   ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: FilterChip(
-                  label: Text(l10n.podcastShowArchived),
-                  selected: _showArchived,
-                  onSelected: (on) => setState(() => _showArchived = on),
-                ),
-              ),
-            ),
-            if (_showArchived && episodes.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  l10n.podcastNoArchived,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            for (final episode in episodes)
-              _withSwipe(
-                podcast,
-                episode,
-                _EpisodeTile(
-                  key: ValueKey(episode.guid),
-                  podcast: podcast,
-                  episode: episode,
-                  state: states[episode.guid] ?? const EpisodeState(),
-                  queued: queued.contains(episode.guid),
-                  download: downloads[episode.guid],
-                  onTap: () => onEpisodeTap(podcast, episode),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );
@@ -414,282 +513,4 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
       ],
     );
   }
-}
-
-/// One episode row: tap plays it; the ⋮ button and a long press open the
-/// menu that queues it (S4); a marker shows that it is queued.
-class _EpisodeTile extends ConsumerStatefulWidget {
-  const _EpisodeTile({
-    super.key,
-    required this.podcast,
-    required this.episode,
-    required this.state,
-    required this.queued,
-    required this.download,
-    required this.onTap,
-  });
-
-  final Podcast podcast;
-  final Episode episode;
-  final EpisodeState state;
-  final bool queued;
-
-  /// Null when the episode is not downloaded.
-  final EpisodeDownload? download;
-  final VoidCallback onTap;
-
-  @override
-  ConsumerState<_EpisodeTile> createState() => _EpisodeTileState();
-}
-
-class _EpisodeTileState extends ConsumerState<_EpisodeTile> {
-  final _menu = GlobalKey<PopupMenuButtonState<_EpisodeAction>>();
-
-  Future<void> _onAction(_EpisodeAction action) async {
-    final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    if (action == _EpisodeAction.deleteDownload) {
-      await ref
-          .read(downloadManagerProvider)
-          .delete(widget.podcast.feedUrl, widget.episode.guid);
-      return;
-    }
-    if (action == _EpisodeAction.archive ||
-        action == _EpisodeAction.unarchive) {
-      final states = ref.read(episodeStateRepositoryProvider);
-      await (action == _EpisodeAction.archive
-          ? states.archive(widget.podcast.feedUrl, widget.episode.guid)
-          : states.unarchive(widget.podcast.feedUrl, widget.episode.guid));
-      return;
-    }
-    final queue = ref.read(queueRepositoryProvider);
-    final message = switch (action) {
-      _EpisodeAction.playNext => l10n.queueAddedNext,
-      _EpisodeAction.addLast => l10n.queueAddedLast,
-      _EpisodeAction.deleteDownload ||
-      _EpisodeAction.archive ||
-      _EpisodeAction.unarchive => '',
-    };
-    await switch (action) {
-      _EpisodeAction.playNext => queue.playNext(widget.podcast, widget.episode),
-      _EpisodeAction.addLast => queue.addLast(widget.podcast, widget.episode),
-      _EpisodeAction.deleteDownload ||
-      _EpisodeAction.archive ||
-      _EpisodeAction.unarchive => Future<void>.value(),
-    };
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final playing = ref.watch(playbackStateProvider).value;
-    final wait = downloadWait(
-      widget.download,
-      ref.watch(networkTypeProvider).value,
-    );
-    // S3: the episode that plays is not in the queue, and cannot be queued.
-    final isCurrent =
-        playing?.episode?.guid == widget.episode.guid &&
-        playing?.podcast != null &&
-        normalizeFeedUrl(playing!.podcast!.feedUrl) ==
-            normalizeFeedUrl(widget.podcast.feedUrl);
-    return ListTile(
-      title: Text(widget.episode.title),
-      subtitle: _EpisodeDetails(
-        episode: widget.episode,
-        state: widget.state,
-        download: widget.download,
-        wait: wait,
-        overMobile: downloadsOverMobile(
-          widget.download,
-          ref.watch(networkTypeProvider).value,
-        ),
-        onOpenSettings: () => openSettingsAtDownloads(context),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.queued && !isCurrent)
-            Icon(
-              Icons.queue_music,
-              size: 20,
-              semanticLabel: l10n.episodeQueued,
-            ),
-          DownloadControl(
-            download: widget.download,
-            wait: wait,
-            onDownload: () => unawaited(
-              ref
-                  .read(downloadManagerProvider)
-                  .enqueue(widget.podcast, widget.episode),
-            ),
-            onCancel: () => unawaited(
-              ref
-                  .read(downloadManagerProvider)
-                  .cancel(widget.podcast.feedUrl, widget.episode.guid),
-            ),
-            onRetry: () => unawaited(
-              ref
-                  .read(downloadManagerProvider)
-                  .retry(widget.podcast.feedUrl, widget.episode.guid),
-            ),
-          ),
-          if (!isCurrent)
-            PopupMenuButton<_EpisodeAction>(
-              key: _menu,
-              tooltip: l10n.episodeOptions,
-              onSelected: _onAction,
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: _EpisodeAction.playNext,
-                  child: Text(l10n.episodeMenuPlayNext),
-                ),
-                PopupMenuItem(
-                  value: _EpisodeAction.addLast,
-                  child: Text(l10n.episodeMenuAddLast),
-                ),
-                if (widget.download?.status == DownloadStatus.downloaded)
-                  PopupMenuItem(
-                    value: _EpisodeAction.deleteDownload,
-                    child: Text(l10n.episodeMenuDeleteDownload),
-                  ),
-                if (widget.state.archived)
-                  PopupMenuItem(
-                    value: _EpisodeAction.unarchive,
-                    child: Text(l10n.episodeMenuUnarchive),
-                  )
-                else
-                  PopupMenuItem(
-                    value: _EpisodeAction.archive,
-                    child: Text(l10n.episodeMenuArchive),
-                  ),
-              ],
-            ),
-        ],
-      ),
-      onTap: widget.onTap,
-      onLongPress: () => _menu.currentState?.showButtonMenu(),
-    );
-  }
-}
-
-class _EpisodeDetails extends StatelessWidget {
-  const _EpisodeDetails({
-    required this.episode,
-    required this.state,
-    required this.download,
-    required this.wait,
-    required this.overMobile,
-    required this.onOpenSettings,
-  });
-
-  final Episode episode;
-  final EpisodeState state;
-  final EpisodeDownload? download;
-  final DownloadWait? wait;
-  final bool overMobile;
-  final VoidCallback onOpenSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final label = _label(l10n, episode);
-    final date = episode.publishedAt;
-    final duration = episode.duration;
-    final status = overMobile
-        ? l10n.episodeDownloadUsingMobileData
-        : downloadStatusText(l10n, download, wait: wait);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (label != null) Text(label),
-        Wrap(
-          spacing: 12,
-          children: [
-            if (date != null) Text(l10n.episodeDate(date)),
-            if (duration != null) Text(formatDuration(duration)),
-          ],
-        ),
-        ..._progress(context, l10n),
-        if (status != null)
-          Text(
-            status,
-            style: download?.status == DownloadStatus.failed
-                ? TextStyle(color: Theme.of(context).colorScheme.error)
-                : null,
-          ),
-        // Automatic downloads are Wi-Fi only by design: the mobile data
-        // switch is not what they wait for, so no warning about it.
-        if (wait == DownloadWait.wifi && !(download?.auto ?? false))
-          MobileDataOffNotice(onOpenSettings: onOpenSettings),
-      ],
-    );
-  }
-
-  /// The played marker, or the progress of an episode that was started.
-  List<Widget> _progress(BuildContext context, AppLocalizations l10n) {
-    if (state.played) {
-      return [
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Icon(
-            Icons.check_circle,
-            size: 18,
-            semanticLabel: l10n.episodePlayed,
-          ),
-        ),
-      ];
-    }
-    final position = state.position;
-    if (position <= Duration.zero) return const [];
-    final duration = episode.duration;
-    if (duration == null || duration <= Duration.zero) {
-      return [Text(l10n.episodeListened(formatDuration(position)))];
-    }
-    final fraction = (position.inMilliseconds / duration.inMilliseconds).clamp(
-      0.0,
-      1.0,
-    );
-    final left = duration - position;
-    final minutes = left <= Duration.zero ? 1 : (left.inSeconds / 60).ceil();
-    return [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: LinearProgressIndicator(
-          value: fraction,
-          semanticsLabel: l10n.episodeProgress,
-        ),
-      ),
-      Text(l10n.episodeRemaining(minutes)),
-    ];
-  }
-
-  static String? _label(AppLocalizations l10n, Episode episode) {
-    final display = episode.numberDisplay;
-    if (display != null && display.isNotEmpty) return display;
-    final season = episode.season;
-    final number = episode.number;
-    final text = number == null ? null : _formatNumber(number);
-    if (season != null && text != null) {
-      return l10n.episodeSeasonNumber(season, text);
-    }
-    if (text != null) return l10n.episodeNumber(text);
-    if (season != null) return l10n.episodeSeason(season);
-    return null;
-  }
-
-  static String _formatNumber(double n) =>
-      n == n.truncateToDouble() ? n.toInt().toString() : n.toString();
-}
-
-/// `1:02:03` for an hour or more, `5:09` below.
-String formatDuration(Duration d) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  final h = d.inHours;
-  final m = d.inMinutes.remainder(60);
-  final s = d.inSeconds.remainder(60);
-  return h > 0 ? '$h:${two(m)}:${two(s)}' : '${d.inMinutes}:${two(s)}';
 }
