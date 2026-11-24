@@ -7266,6 +7266,373 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
   }
 }
 
+class $EpisodeArchiveTable extends EpisodeArchive
+    with TableInfo<$EpisodeArchiveTable, EpisodeArchiveRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EpisodeArchiveTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _guidMeta = const VerificationMeta('guid');
+  @override
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _archivedMeta = const VerificationMeta(
+    'archived',
+  );
+  @override
+  late final GeneratedColumn<bool> archived = GeneratedColumn<bool>(
+    'archived',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("archived" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    guid,
+    archived,
+    updatedAt,
+    deviceId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'episode_archive';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<EpisodeArchiveRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('guid')) {
+      context.handle(
+        _guidMeta,
+        guid.isAcceptableOrUnknown(data['guid']!, _guidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_guidMeta);
+    }
+    if (data.containsKey('archived')) {
+      context.handle(
+        _archivedMeta,
+        archived.isAcceptableOrUnknown(data['archived']!, _archivedMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, guid};
+  @override
+  EpisodeArchiveRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return EpisodeArchiveRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      archived: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}archived'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+    );
+  }
+
+  @override
+  $EpisodeArchiveTable createAlias(String alias) {
+    return $EpisodeArchiveTable(attachedDatabase, alias);
+  }
+}
+
+class EpisodeArchiveRow extends DataClass
+    implements Insertable<EpisodeArchiveRow> {
+  final String feedUrl;
+  final String guid;
+  final bool archived;
+  final DateTime updatedAt;
+  final String deviceId;
+  const EpisodeArchiveRow({
+    required this.feedUrl,
+    required this.guid,
+    required this.archived,
+    required this.updatedAt,
+    required this.deviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['archived'] = Variable<bool>(archived);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['device_id'] = Variable<String>(deviceId);
+    return map;
+  }
+
+  EpisodeArchiveCompanion toCompanion(bool nullToAbsent) {
+    return EpisodeArchiveCompanion(
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      archived: Value(archived),
+      updatedAt: Value(updatedAt),
+      deviceId: Value(deviceId),
+    );
+  }
+
+  factory EpisodeArchiveRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return EpisodeArchiveRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      guid: serializer.fromJson<String>(json['guid']),
+      archived: serializer.fromJson<bool>(json['archived']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'archived': serializer.toJson<bool>(archived),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deviceId': serializer.toJson<String>(deviceId),
+    };
+  }
+
+  EpisodeArchiveRow copyWith({
+    String? feedUrl,
+    String? guid,
+    bool? archived,
+    DateTime? updatedAt,
+    String? deviceId,
+  }) => EpisodeArchiveRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    archived: archived ?? this.archived,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId ?? this.deviceId,
+  );
+  EpisodeArchiveRow copyWithCompanion(EpisodeArchiveCompanion data) {
+    return EpisodeArchiveRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      archived: data.archived.present ? data.archived.value : this.archived,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EpisodeArchiveRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('archived: $archived, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, guid, archived, updatedAt, deviceId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is EpisodeArchiveRow &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.archived == this.archived &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
+}
+
+class EpisodeArchiveCompanion extends UpdateCompanion<EpisodeArchiveRow> {
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<bool> archived;
+  final Value<DateTime> updatedAt;
+  final Value<String> deviceId;
+  final Value<int> rowid;
+  const EpisodeArchiveCompanion({
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.archived = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EpisodeArchiveCompanion.insert({
+    required String feedUrl,
+    required String guid,
+    this.archived = const Value.absent(),
+    required DateTime updatedAt,
+    required String deviceId,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       updatedAt = Value(updatedAt),
+       deviceId = Value(deviceId);
+  static Insertable<EpisodeArchiveRow> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<bool>? archived,
+    Expression<DateTime>? updatedAt,
+    Expression<String>? deviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (archived != null) 'archived': archived,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EpisodeArchiveCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<bool>? archived,
+    Value<DateTime>? updatedAt,
+    Value<String>? deviceId,
+    Value<int>? rowid,
+  }) {
+    return EpisodeArchiveCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      archived: archived ?? this.archived,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (archived.present) {
+      map['archived'] = Variable<bool>(archived.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EpisodeArchiveCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('archived: $archived, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -7290,6 +7657,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $ListeningStatsTable listeningStats = $ListeningStatsTable(this);
+  late final $EpisodeArchiveTable episodeArchive = $EpisodeArchiveTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7310,6 +7678,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     podcastPlaybackSettings,
     listeningHistory,
     listeningStats,
+    episodeArchive,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -11204,6 +11573,221 @@ typedef $$ListeningStatsTableProcessedTableManager =
       ListeningStatRow,
       PrefetchHooks Function()
     >;
+typedef $$EpisodeArchiveTableCreateCompanionBuilder =
+    EpisodeArchiveCompanion Function({
+      required String feedUrl,
+      required String guid,
+      Value<bool> archived,
+      required DateTime updatedAt,
+      required String deviceId,
+      Value<int> rowid,
+    });
+typedef $$EpisodeArchiveTableUpdateCompanionBuilder =
+    EpisodeArchiveCompanion Function({
+      Value<String> feedUrl,
+      Value<String> guid,
+      Value<bool> archived,
+      Value<DateTime> updatedAt,
+      Value<String> deviceId,
+      Value<int> rowid,
+    });
+
+class $$EpisodeArchiveTableFilterComposer
+    extends Composer<_$AppDatabase, $EpisodeArchiveTable> {
+  $$EpisodeArchiveTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$EpisodeArchiveTableOrderingComposer
+    extends Composer<_$AppDatabase, $EpisodeArchiveTable> {
+  $$EpisodeArchiveTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$EpisodeArchiveTableAnnotationComposer
+    extends Composer<_$AppDatabase, $EpisodeArchiveTable> {
+  $$EpisodeArchiveTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get guid =>
+      $composableBuilder(column: $table.guid, builder: (column) => column);
+
+  GeneratedColumn<bool> get archived =>
+      $composableBuilder(column: $table.archived, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+}
+
+class $$EpisodeArchiveTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $EpisodeArchiveTable,
+          EpisodeArchiveRow,
+          $$EpisodeArchiveTableFilterComposer,
+          $$EpisodeArchiveTableOrderingComposer,
+          $$EpisodeArchiveTableAnnotationComposer,
+          $$EpisodeArchiveTableCreateCompanionBuilder,
+          $$EpisodeArchiveTableUpdateCompanionBuilder,
+          (
+            EpisodeArchiveRow,
+            BaseReferences<
+              _$AppDatabase,
+              $EpisodeArchiveTable,
+              EpisodeArchiveRow
+            >,
+          ),
+          EpisodeArchiveRow,
+          PrefetchHooks Function()
+        > {
+  $$EpisodeArchiveTableTableManager(
+    _$AppDatabase db,
+    $EpisodeArchiveTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EpisodeArchiveTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$EpisodeArchiveTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$EpisodeArchiveTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> guid = const Value.absent(),
+                Value<bool> archived = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EpisodeArchiveCompanion(
+                feedUrl: feedUrl,
+                guid: guid,
+                archived: archived,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                required String guid,
+                Value<bool> archived = const Value.absent(),
+                required DateTime updatedAt,
+                required String deviceId,
+                Value<int> rowid = const Value.absent(),
+              }) => EpisodeArchiveCompanion.insert(
+                feedUrl: feedUrl,
+                guid: guid,
+                archived: archived,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$EpisodeArchiveTable, EpisodeArchiveRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $EpisodeArchiveTable,
+                    EpisodeArchiveRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$EpisodeArchiveTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $EpisodeArchiveTable,
+      EpisodeArchiveRow,
+      $$EpisodeArchiveTableFilterComposer,
+      $$EpisodeArchiveTableOrderingComposer,
+      $$EpisodeArchiveTableAnnotationComposer,
+      $$EpisodeArchiveTableCreateCompanionBuilder,
+      $$EpisodeArchiveTableUpdateCompanionBuilder,
+      (
+        EpisodeArchiveRow,
+        BaseReferences<_$AppDatabase, $EpisodeArchiveTable, EpisodeArchiveRow>,
+      ),
+      EpisodeArchiveRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -11244,4 +11828,6 @@ class $AppDatabaseManager {
       $$ListeningHistoryTableTableManager(_db, _db.listeningHistory);
   $$ListeningStatsTableTableManager get listeningStats =>
       $$ListeningStatsTableTableManager(_db, _db.listeningStats);
+  $$EpisodeArchiveTableTableManager get episodeArchive =>
+      $$EpisodeArchiveTableTableManager(_db, _db.episodeArchive);
 }

@@ -11,6 +11,7 @@ class EpisodeState {
     this.position = Duration.zero,
     this.played = false,
     this.playedAt,
+    this.archived = false,
   });
 
   /// Saved listening position; zero when unplayed or finished.
@@ -20,19 +21,34 @@ class EpisodeState {
   /// When the episode was marked played, in UTC.
   final DateTime? playedAt;
 
+  /// Hidden by the listener (S24): out of the podcast's list, never
+  /// auto-downloaded, never chosen to continue with the podcast. Position and
+  /// played are independent of it.
+  final bool archived;
+
   @override
   bool operator ==(Object other) =>
       other is EpisodeState &&
       other.position == position &&
       other.played == played &&
-      other.playedAt == playedAt;
+      other.playedAt == playedAt &&
+      other.archived == archived;
 
   @override
-  int get hashCode => Object.hash(position, played, playedAt);
+  int get hashCode => Object.hash(position, played, playedAt, archived);
 
   @override
   String toString() =>
-      'EpisodeState(position: $position, played: $played, playedAt: $playedAt)';
+      'EpisodeState(position: $position, played: $played, '
+      'playedAt: $playedAt, archived: $archived)';
+}
+
+/// A started episode: position above zero, not played, not archived.
+class StartedEpisode {
+  const StartedEpisode(this.ref, this.position);
+
+  final EpisodeRef ref;
+  final Duration position;
 }
 
 /// An episode, by normalized feed URL (see `normalizeFeedUrl`) and GUID.
@@ -74,4 +90,17 @@ abstract interface class EpisodeStateRepository {
 
   /// Marks the episode played: position back to zero, `playedAt` set to now.
   Future<void> markPlayed(Uri feedUrl, String guid);
+
+  /// Hides the episode (S24). Position, played flag, queue and downloads are
+  /// untouched. Archiving an archived episode changes nothing.
+  Future<void> archive(Uri feedUrl, String guid);
+
+  /// Shows an archived episode again. Changes nothing for an episode that is
+  /// not archived.
+  Future<void> unarchive(Uri feedUrl, String guid);
+
+  /// The started episodes of every feed (position above zero, not played, not
+  /// archived), the most recently changed state first; emits the current list
+  /// first, then again after each write.
+  Stream<List<StartedEpisode>> watchStarted();
 }

@@ -16,6 +16,11 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   final _states = <(Uri, String), EpisodeState>{};
   final savePositionCalls = <(Uri, String, Duration)>[];
   final markPlayedCalls = <(Uri, String)>[];
+  final archiveCalls = <(Uri, String)>[];
+  final unarchiveCalls = <(Uri, String)>[];
+  // Order of the last change of each state, for [watchStarted].
+  final _changedAt = <(Uri, String), int>{};
+  var _tick = 0;
   final _changes = StreamController<void>.broadcast();
   final _played = StreamController<EpisodeRef>.broadcast();
 
@@ -25,6 +30,7 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   /// Sets the state of an episode without recording a call.
   void seed(Uri feedUrl, String guid, EpisodeState state) {
     _states[(normalizeFeedUrl(feedUrl), guid)] = state;
+    _changedAt[(normalizeFeedUrl(feedUrl), guid)] = _tick++;
     _changes.add(null);
   }
 
@@ -63,19 +69,81 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
       position: position.isNegative ? Duration.zero : position,
       played: old.played,
       playedAt: old.playedAt,
+      archived: old.archived,
     );
+    _changedAt[key] = _tick++;
     _changes.add(null);
   }
 
   @override
   Future<void> markPlayed(Uri feedUrl, String guid) async {
     markPlayedCalls.add((feedUrl, guid));
-    final wasPlayed = _states[(normalizeFeedUrl(feedUrl), guid)]?.played;
-    _states[(normalizeFeedUrl(feedUrl), guid)] = EpisodeState(
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    final wasPlayed = _states[key]?.played;
+    _states[key] = EpisodeState(
       played: true,
       playedAt: DateTime.now().toUtc(),
+      archived: _states[key]?.archived ?? false,
     );
+    _changedAt[key] = _tick++;
     _changes.add(null);
     if (wasPlayed != true) _played.add(EpisodeRef(feedUrl, guid));
+  }
+
+  void _setArchived(Uri feedUrl, String guid, bool archived) {
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    final old = _states[key] ?? const EpisodeState();
+    if (old.archived == archived) return;
+    _states[key] = EpisodeState(
+      position: old.position,
+      played: old.played,
+      playedAt: old.playedAt,
+      archived: archived,
+    );
+    _changedAt[key] = _tick++;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> archive(Uri feedUrl, String guid) async {
+    archiveCalls.add((feedUrl, guid));
+    _setArchived(feedUrl, guid, true);
+  }
+
+  @override
+  Future<void> unarchive(Uri feedUrl, String guid) async {
+    unarchiveCalls.add((feedUrl, guid));
+    _setArchived(feedUrl, guid, false);
+  }
+
+  List<StartedEpisode> _started() {
+    final entries =
+        [
+          for (final e in _states.entries)
+            if (e.value.position > Duration.zero &&
+                !e.value.played &&
+                !e.value.archived)
+              e,
+        ]..sort(
+          (a, b) => (_changedAt[b.key] ?? 0).compareTo(_changedAt[a.key] ?? 0),
+        );
+    return [
+      for (final e in entries)
+        StartedEpisode(EpisodeRef(e.key.$1, e.key.$2), e.value.position),
+    ];
+  }
+
+  @override
+  Stream<List<StartedEpisode>> watchStarted() {
+    late final StreamController<List<StartedEpisode>> controller;
+    StreamSubscription<void>? sub;
+    controller = StreamController<List<StartedEpisode>>(
+      onListen: () {
+        controller.add(_started());
+        sub = _changes.stream.listen((_) => controller.add(_started()));
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return controller.stream;
   }
 }

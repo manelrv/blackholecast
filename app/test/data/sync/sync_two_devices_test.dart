@@ -59,6 +59,52 @@ void main() {
     expect(await b.outbox(), isEmpty, reason: 'nothing to echo back');
   });
 
+  test('archive and unarchive on A reach B, keeping position and played; '
+      'B plays it without unarchiving', () async {
+    await a.states.savePosition(feed, 'g1', const Duration(seconds: 42));
+    await a.states.archive(feed, 'g1');
+    await a.sync();
+    await b.sync();
+    var s = await b.states.get(feed, 'g1');
+    expect(s.archived, isTrue);
+    expect(s.position, const Duration(seconds: 42));
+    expect(await b.outbox(), isEmpty);
+
+    tick();
+    await b.states.savePosition(feed, 'g1', const Duration(seconds: 50));
+    await b.sync();
+    await a.sync();
+    s = await a.states.get(feed, 'g1');
+    expect(s.archived, isTrue, reason: 'listening does not unarchive');
+    expect(s.position, const Duration(seconds: 50));
+
+    tick();
+    await a.states.unarchive(feed, 'g1');
+    await a.sync();
+    await b.sync();
+    s = await b.states.get(feed, 'g1');
+    expect(s.archived, isFalse);
+    expect(s.position, const Duration(seconds: 50));
+  });
+
+  test('archiving does not overwrite a position synced from another device '
+      '(R1-001)', () async {
+    await a.states.savePosition(feed, 'g1', const Duration(seconds: 90));
+    await a.sync();
+    tick();
+    // B has not received the position yet.
+    await b.states.archive(feed, 'g1');
+    await b.sync();
+    await a.sync();
+    await b.sync();
+    for (final d in [a, b]) {
+      final s = await d.states.get(feed, 'g1');
+      expect(s.position, const Duration(seconds: 90));
+      expect(s.played, isFalse);
+      expect(s.archived, isTrue);
+    }
+  });
+
   test('the later change wins whichever device syncs first', () async {
     await a.states.savePosition(feed, 'g1', const Duration(seconds: 10));
     await a.sync();

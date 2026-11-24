@@ -20,6 +20,9 @@ abstract final class SyncKind {
 
   /// Key: [statsKey] (day, feed URL and device id of the counters).
   static const listeningStats = 'listening_stats';
+
+  /// Key: [episodeStateKey] (feed URL and GUID of the episode).
+  static const episodeArchive = 'episode_archive';
 }
 
 /// `sync_outbox.item_key` of an episode state: feed URL, a line feed, GUID.
@@ -85,13 +88,14 @@ abstract final class SyncKeys {
   /// installation's build, not an account.
   ///
   /// Its value is the kinds level the full pull covered: `1` history, `2`
-  /// history and listening statistics. A lower (or no) value pulls again once:
-  /// an older build may also have moved the cursor past other devices'
-  /// `listening_stats` rows.
+  /// history and listening statistics, `3` also archived episodes. A lower
+  /// (or no) value pulls again once: an older build may also have moved the
+  /// cursor past other devices' `listening_stats` or `episode_archive` rows
+  /// (another device may have archived before this one was upgraded).
   static const historyPulled = 'sync_history_full_pull_done';
 
   /// The level this build needs (see [historyPulled]).
-  static const fullPullLevel = '2';
+  static const fullPullLevel = '3';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

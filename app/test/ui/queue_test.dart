@@ -293,6 +293,9 @@ void main() {
     ) async {
       final s = await openLibrary(tester, playing: true);
       await openAlpha(tester);
+      // The "Show archived" chip pushes the last row under the mini player.
+      await tester.ensureVisible(find.text('Free'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Free'));
       await tester.pumpAndSettle();
       expect(s.player.playCalls.single.$2.guid, 'Free');

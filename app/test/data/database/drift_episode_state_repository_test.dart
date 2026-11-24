@@ -198,4 +198,183 @@ void main() {
       await sub.cancel();
     });
   });
+
+  group('archive (S2)', () {
+    Future<Set<(String, String)>> outbox() async => {
+      for (final r in await db.select(db.syncOutbox).get()) (r.kind, r.itemKey),
+    };
+
+    test('a state is not archived until it is', () async {
+      await repository.savePosition(feed, 'g1', const Duration(seconds: 3));
+      expect((await repository.get(feed, 'g1')).archived, isFalse);
+      expect(const EpisodeState(), isNot(const EpisodeState(archived: true)));
+    });
+
+    test('archive hides nothing else: position and played stay', () async {
+      await repository.savePosition(feed, 'g1', const Duration(seconds: 90));
+      await repository.archive(feed, 'g1');
+      var state = await repository.get(feed, 'g1');
+      expect(state.archived, isTrue);
+      expect(state.position, const Duration(seconds: 90));
+      expect(state.played, isFalse);
+
+      await repository.markPlayed(feed, 'g2');
+      final playedAt = (await repository.get(feed, 'g2')).playedAt;
+      await repository.archive(feed, 'g2');
+      state = await repository.get(feed, 'g2');
+      expect(state.archived, isTrue);
+      expect(state.played, isTrue);
+      expect(state.playedAt, playedAt);
+    });
+
+    Future<List<EpisodeArchiveRow>> archiveRows() =>
+        db.select(db.episodeArchive).get();
+
+    test('archiving writes only the archive row, never the state', () async {
+      await repository.savePosition(feed, 'g1', const Duration(seconds: 90));
+      final before = (await rows()).single;
+      await db.delete(db.syncOutbox).go();
+      now = DateTime.utc(2026, 1, 3);
+      await repository.archive(feed, 'g1');
+      final after = (await rows()).single;
+      expect(after.positionMs, before.positionMs);
+      expect(after.played, before.played);
+      expect(after.updatedAt, before.updatedAt);
+      expect(after.deviceId, before.deviceId);
+      expect(await outbox(), {('episode_archive', '$feed\ng1')});
+    });
+
+    test('archiving an untouched episode creates no state row', () async {
+      await repository.archive(Uri.parse('HTTPS://A.example.com/feed'), 'g1');
+      final state = await repository.get(feed, 'g1');
+      expect(state.archived, isTrue);
+      expect(state.position, Duration.zero);
+      expect(state.played, isFalse);
+      expect(await rows(), isEmpty);
+      expect(await archiveRows(), hasLength(1));
+    });
+
+    test('archive stamps time and device and queues the sync', () async {
+      await repository.archive(feed, 'g1');
+      final row = (await archiveRows()).single;
+      expect(row.archived, isTrue);
+      expect(row.updatedAt, now);
+      expect(row.deviceId, await db.deviceId());
+      expect(await outbox(), {('episode_archive', '$feed\ng1')});
+    });
+
+    test('unarchive keeps position and played, stamps and queues', () async {
+      await repository.savePosition(feed, 'g1', const Duration(seconds: 40));
+      await repository.archive(feed, 'g1');
+      await db.delete(db.syncOutbox).go();
+      now = DateTime.utc(2026, 1, 3);
+      await repository.unarchive(feed, 'g1');
+      final state = await repository.get(feed, 'g1');
+      expect(state.archived, isFalse);
+      expect(state.position, const Duration(seconds: 40));
+      final row = (await archiveRows()).single;
+      expect(row.archived, isFalse);
+      expect(row.updatedAt, now);
+      expect(await outbox(), {('episode_archive', '$feed\ng1')});
+    });
+
+    test('archiving twice or unarchiving a plain episode changes nothing: '
+        'no stamp, no outbox entry, no row', () async {
+      await repository.unarchive(feed, 'g1');
+      expect(await archiveRows(), isEmpty);
+      expect(await outbox(), isEmpty);
+      await repository.archive(feed, 'g1');
+      await db.delete(db.syncOutbox).go();
+      now = DateTime.utc(2026, 1, 3);
+      await repository.archive(feed, 'g1');
+      expect(
+        (await archiveRows()).single.updatedAt,
+        DateTime.utc(2026, 1, 1, 10),
+      );
+      expect(await outbox(), isEmpty);
+    });
+
+    test(
+      'savePosition and markPlayed keep the flag and never write it',
+      () async {
+        await repository.archive(feed, 'g1');
+        await db.delete(db.syncOutbox).go();
+        final stamp = (await archiveRows()).single.updatedAt;
+        now = DateTime.utc(2026, 1, 3);
+        await repository.savePosition(feed, 'g1', const Duration(seconds: 9));
+        expect((await repository.get(feed, 'g1')).archived, isTrue);
+        await repository.markPlayed(feed, 'g1');
+        final state = await repository.get(feed, 'g1');
+        expect(state.archived, isTrue);
+        expect(state.played, isTrue);
+        expect((await archiveRows()).single.updatedAt, stamp);
+        expect(await outbox(), {('episode_state', '$feed\ng1')});
+      },
+    );
+
+    test('watchPodcast reports the flag and follows archive', () async {
+      final emissions = <Map<String, EpisodeState>>[];
+      final sub = repository.watchPodcast(feed).listen(emissions.add);
+      addTearDown(sub.cancel);
+      await repository.archive(feed, 'g1');
+      await pumpEventQueue();
+      expect(emissions.last['g1']!.archived, isTrue);
+      await repository.unarchive(feed, 'g1');
+      await pumpEventQueue();
+      expect(emissions.last['g1']?.archived ?? false, isFalse);
+    });
+
+    test('watchPodcast follows an archive row written by sync', () async {
+      final emissions = <Map<String, EpisodeState>>[];
+      final sub = repository.watchPodcast(feed).listen(emissions.add);
+      addTearDown(sub.cancel);
+      await repository.savePosition(feed, 'g1', const Duration(seconds: 5));
+      await pumpEventQueue();
+      await db
+          .into(db.episodeArchive)
+          .insert(
+            EpisodeArchiveCompanion.insert(
+              feedUrl: feed.toString(),
+              guid: 'g1',
+              updatedAt: now,
+              deviceId: 'other',
+            ),
+          );
+      await pumpEventQueue();
+      expect(emissions.last['g1']!.archived, isTrue);
+      expect(emissions.last['g1']!.position, const Duration(seconds: 5));
+    });
+  });
+
+  group('watchStarted', () {
+    test('lists started, unplayed, unarchived episodes of every feed, '
+        'latest state change first, and follows writes', () async {
+      final other = Uri.parse('https://b.example.com/feed');
+      await repository.savePosition(feed, 'old', const Duration(seconds: 5));
+      now = DateTime.utc(2026, 1, 1, 11);
+      await repository.savePosition(other, 'mid', const Duration(seconds: 6));
+      now = DateTime.utc(2026, 1, 1, 12);
+      await repository.savePosition(feed, 'new', const Duration(seconds: 7));
+      await repository.savePosition(feed, 'zero', Duration.zero);
+      await repository.savePosition(feed, 'done', const Duration(seconds: 8));
+      await repository.markPlayed(feed, 'done');
+      await repository.savePosition(feed, 'gone', const Duration(seconds: 9));
+      await repository.archive(feed, 'gone');
+
+      final emissions = <List<StartedEpisode>>[];
+      final sub = repository.watchStarted().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      expect(emissions.last.map((s) => s.ref), [
+        EpisodeRef(feed, 'new'),
+        EpisodeRef(other, 'mid'),
+        EpisodeRef(feed, 'old'),
+      ]);
+      expect(emissions.last.first.position, const Duration(seconds: 7));
+
+      await repository.archive(feed, 'new');
+      await pumpEventQueue();
+      expect(emissions.last.map((s) => s.ref.guid), ['mid', 'old']);
+    });
+  });
 }

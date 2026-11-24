@@ -100,6 +100,22 @@ class EpisodeStates extends Table {
   Set<Column> get primaryKey => {feedUrl, guid};
 }
 
+/// Whether the listener hid an episode without marking it played (v10, S24).
+/// Its own row, never part of [EpisodeStates], so archiving never writes the
+/// position or played state and playing never writes archived. A row with
+/// `archived` false keeps the stamp of the unarchive (last writer wins).
+@DataClassName('EpisodeArchiveRow')
+class EpisodeArchive extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+  BoolColumn get archived => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, guid};
+}
+
 /// Key/value store; holds `device_id`.
 @DataClassName('SettingRow')
 class Settings extends Table {

@@ -294,4 +294,151 @@ void main() {
       expect(l10n.episodeRemaining(20), '20 min left');
     });
   });
+
+  group('archived episodes (S24)', () {
+    final podcast = podcastOf(
+      'Alpha',
+      episodes: [
+        episodeOf('a', publishedAt: DateTime.utc(2024, 3, 1)),
+        episodeOf('b', publishedAt: DateTime.utc(2024, 2, 1)),
+        episodeOf('c', publishedAt: DateTime.utc(2024, 1, 1)),
+      ],
+    );
+
+    Finder optionsOf(String title) => find.descendant(
+      of: find.widgetWithText(ListTile, title),
+      matching: find.byTooltip(l10n.episodeOptions),
+    );
+
+    Future<void> toggleArchived(WidgetTester tester) async {
+      await tester.tap(find.text(l10n.podcastShowArchived));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('archived episodes are hidden by default', (tester) async {
+      final states = FakeEpisodeStateRepository({
+        (podcast.feedUrl, 'b'): const EpisodeState(
+          position: Duration(minutes: 3),
+          archived: true,
+        ),
+      });
+      await openPodcast(tester, podcast, states: states);
+
+      expect(episodeTitles(tester), ['a', 'c']);
+      expect(states.archiveCalls, isEmpty);
+    });
+
+    testWidgets('Show archived lists only the archived ones, with Unarchive; '
+        'turning it off brings the normal list back', (tester) async {
+      final states = FakeEpisodeStateRepository({
+        (podcast.feedUrl, 'b'): const EpisodeState(archived: true),
+      });
+      await openPodcast(tester, podcast, states: states);
+
+      await toggleArchived(tester);
+      expect(episodeTitles(tester), ['b']);
+
+      await tester.tap(optionsOf('b'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuArchive), findsNothing);
+      await tester.tap(find.text(l10n.episodeMenuUnarchive));
+      await tester.pumpAndSettle();
+      expect(states.unarchiveCalls, [(podcast.feedUrl, 'b')]);
+      expect(find.text(l10n.podcastNoArchived), findsOneWidget);
+
+      await toggleArchived(tester);
+      expect(episodeTitles(tester), ['a', 'b', 'c']);
+    });
+
+    testWidgets('with nothing archived the filter says so', (tester) async {
+      await openPodcast(tester, podcast);
+      await toggleArchived(tester);
+      expect(episodeTitles(tester), isEmpty);
+      expect(find.text(l10n.podcastNoArchived), findsOneWidget);
+    });
+
+    testWidgets('the episode menu archives: the episode leaves the list and '
+        'its position and played state are kept', (tester) async {
+      final states = FakeEpisodeStateRepository({
+        (podcast.feedUrl, 'a'): const EpisodeState(
+          position: Duration(minutes: 4),
+        ),
+      });
+      await openPodcast(tester, podcast, states: states);
+
+      await tester.tap(optionsOf('a'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuUnarchive), findsNothing);
+      await tester.tap(find.text(l10n.episodeMenuArchive));
+      await tester.pumpAndSettle();
+
+      expect(states.archiveCalls, [(podcast.feedUrl, 'a')]);
+      expect(episodeTitles(tester), ['b', 'c']);
+      final kept = await states.get(podcast.feedUrl, 'a');
+      expect(kept.position, const Duration(minutes: 4));
+      expect(kept.played, isFalse);
+    });
+
+    testWidgets('a swipe archives with an Undo that brings it back', (
+      tester,
+    ) async {
+      final states = FakeEpisodeStateRepository();
+      await openPodcast(tester, podcast, states: states);
+
+      await tester.drag(find.text('a'), const Offset(-800, 0));
+      await tester.pumpAndSettle();
+
+      expect(states.archiveCalls, [(podcast.feedUrl, 'a')]);
+      expect(episodeTitles(tester), ['b', 'c']);
+      expect(find.text(l10n.episodeArchived), findsOneWidget);
+
+      await tester.tap(find.text(l10n.episodeArchivedUndo));
+      await tester.pumpAndSettle();
+      expect(states.unarchiveCalls, [(podcast.feedUrl, 'a')]);
+      expect(episodeTitles(tester), ['a', 'b', 'c']);
+    });
+
+    testWidgets('swipe-archive, then Unarchive from the Show archived list: '
+        'the episode is back in the normal list (R1-002)', (tester) async {
+      final states = FakeEpisodeStateRepository();
+      await openPodcast(tester, podcast, states: states);
+
+      await tester.drag(find.text('a'), const Offset(-800, 0));
+      await tester.pumpAndSettle();
+      expect(episodeTitles(tester), ['b', 'c']);
+
+      await toggleArchived(tester);
+      expect(episodeTitles(tester), ['a']);
+      await tester.tap(optionsOf('a'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.episodeMenuUnarchive));
+      await tester.pumpAndSettle();
+      expect(episodeTitles(tester), isEmpty);
+
+      await toggleArchived(tester);
+      expect(episodeTitles(tester), ['a', 'b', 'c']);
+    });
+
+    testWidgets('an unarchive from elsewhere (player menu, sync) while the '
+        'screen is open brings a swiped episode back', (tester) async {
+      final states = FakeEpisodeStateRepository();
+      await openPodcast(tester, podcast, states: states);
+
+      await tester.drag(find.text('a'), const Offset(-800, 0));
+      await tester.pumpAndSettle();
+      expect(episodeTitles(tester), ['b', 'c']);
+
+      await states.unarchive(podcast.feedUrl, 'a');
+      await tester.pumpAndSettle();
+      expect(episodeTitles(tester), ['a', 'b', 'c']);
+    });
+
+    testWidgets('a swipe does not play or queue anything', (tester) async {
+      final taps = <String>[];
+      await openPodcast(tester, podcast, onTap: (p, e) => taps.add(e.guid));
+      await tester.drag(find.text('b'), const Offset(-800, 0));
+      await tester.pumpAndSettle();
+      expect(taps, isEmpty);
+    });
+  });
 }

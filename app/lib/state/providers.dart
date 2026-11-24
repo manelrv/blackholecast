@@ -44,6 +44,7 @@ import '../domain/account_token_store.dart';
 import '../domain/auto_downloader.dart';
 import '../domain/background_refresh.dart';
 import '../domain/chapter.dart';
+import '../domain/continue_listening.dart';
 import '../domain/credential_store.dart';
 import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
@@ -618,6 +619,20 @@ final episodeStatesProvider =
       (ref, feedUrl) =>
           ref.watch(episodeStateRepositoryProvider).watchPodcast(feedUrl),
     );
+
+/// Started episodes of every feed, most recently played first (S24).
+final startedEpisodesProvider = StreamProvider<List<StartedEpisode>>(
+  (ref) => ref.watch(episodeStateRepositoryProvider).watchStarted(),
+);
+
+/// The "Continue listening" row of the library: empty until both the started
+/// episodes and the subscriptions have loaded.
+final continueListeningProvider = Provider<List<ContinueItem>>((ref) {
+  final started = ref.watch(startedEpisodesProvider).value;
+  final podcasts = ref.watch(subscriptionsProvider).value;
+  if (started == null || podcasts == null) return const [];
+  return continueListening(started, podcasts);
+});
 
 /// The current playback state, [PlaybackState.idle] before anything plays.
 final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
