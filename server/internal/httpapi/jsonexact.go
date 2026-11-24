@@ -100,6 +100,7 @@ func (e *syncEpisodeStateIn) UnmarshalJSON(b []byte) error {
 	return decodeObject(b,
 		jsonField{"feed_url", &e.FeedURL, true}, jsonField{"guid", &e.GUID, true}, jsonField{"position_ms", &e.PositionMS, true},
 		jsonField{"played", &e.Played, true}, jsonField{"played_at", &e.PlayedAt, true},
+		jsonField{"archived", &e.Archived, false},
 		jsonField{"updated_at", &e.UpdatedAt, true}, jsonField{"device_id", &e.DeviceID, true})
 }
 

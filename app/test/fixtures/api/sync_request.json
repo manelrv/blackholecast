@@ -18,6 +18,7 @@
         "position_ms": 61000,
         "played": true,
         "played_at": 1763640090000,
+        "archived": true,
         "updated_at": 1763640100000,
         "device_id": "0a1b2c3d"
       }

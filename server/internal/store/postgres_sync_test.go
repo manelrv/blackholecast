@@ -351,3 +351,28 @@ func TestListeningStatsStoreTheLargestKeyTheAPIAllows(t *testing.T) {
 		t.Fatalf("Sync = %+v, %v", r, err)
 	}
 }
+
+// Migration 0008 adds sync_episode_states.archived: boolean, NOT NULL, default
+// false, so rows stored before it read as not archived.
+func TestEpisodeStatesArchivedColumnShape(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	var typ, null, def string
+	if err := p.pool.QueryRow(ctx, `SELECT data_type, is_nullable, coalesce(column_default, '') FROM information_schema.columns
+		WHERE table_name = 'sync_episode_states' AND column_name = 'archived' AND table_schema = current_schema()`).Scan(&typ, &null, &def); err != nil {
+		t.Fatalf("archived column: %v", err)
+	}
+	if typ != "boolean" || null != "NO" || def != "false" {
+		t.Errorf("archived = %s nullable %s default %q, want boolean NO false", typ, null, def)
+	}
+	// A row written without the column (an old insert) reads as false.
+	u := syncUser(t, p, "a@example.com")
+	if _, err := p.pool.Exec(ctx, `INSERT INTO sync_episode_states (user_id, feed_url, guid, position_ms, played, updated_at, device_id, seq)
+		VALUES ($1, 'https://f.example/rss', 'g', 1, false, 1, 'd', 1)`, u); err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Sync(ctx, SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: 10})
+	if err != nil || len(r.Changes) != 1 || r.Changes[0].EpisodeState == nil || r.Changes[0].EpisodeState.Archived {
+		t.Fatalf("Sync = %+v, %v", r, err)
+	}
+}

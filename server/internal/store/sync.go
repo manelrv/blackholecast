@@ -55,6 +55,8 @@ type SyncEpisodeState struct {
 	PositionMS int64
 	Played     bool
 	PlayedAt   *int64
+	// Archived hides the episode from lists and counts without marking it played.
+	Archived bool
 	SyncStamp
 }
 

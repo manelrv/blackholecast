@@ -64,7 +64,7 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 		for _, e := range in.Changes.EpisodeStates {
 			e.UpdatedAt = ClampUpdatedAt(e.UpdatedAt, in.Now)
 			if err := next(upsertEpisodeState, func(seq int64) []any {
-				return []any{in.UserID, e.FeedURL, e.GUID, e.PositionMS, e.Played, e.PlayedAt, e.UpdatedAt, e.DeviceID, seq}
+				return []any{in.UserID, e.FeedURL, e.GUID, e.PositionMS, e.Played, e.PlayedAt, e.Archived, e.UpdatedAt, e.DeviceID, seq}
 			}); err != nil {
 				return false, err
 			}
@@ -149,10 +149,10 @@ ON CONFLICT (user_id, feed_url) DO UPDATE SET title = EXCLUDED.title, added_at =
   removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertEpisodeState = `
-INSERT INTO sync_episode_states AS t (user_id, feed_url, guid, position_ms, played, played_at, updated_at, device_id, seq)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO sync_episode_states AS t (user_id, feed_url, guid, position_ms, played, played_at, archived, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (user_id, feed_url, guid) DO UPDATE SET position_ms = EXCLUDED.position_ms, played = EXCLUDED.played,
-  played_at = EXCLUDED.played_at, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+  played_at = EXCLUDED.played_at, archived = EXCLUDED.archived, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertQueue = `
 INSERT INTO sync_queues AS t (user_id, items, updated_at, device_id, seq)
@@ -230,7 +230,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 		return nil, fail("sync", err)
 	}
 
-	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, position_ms, played, played_at, updated_at, device_id
+	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, position_ms, played, played_at, archived, updated_at, device_id
 		FROM sync_episode_states WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
 	if err != nil {
 		return nil, fail("sync", err)
@@ -238,7 +238,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 	for rows.Next() {
 		var c SyncChange
 		var e SyncEpisodeState
-		if err := rows.Scan(&c.Seq, &e.FeedURL, &e.GUID, &e.PositionMS, &e.Played, &e.PlayedAt, &e.UpdatedAt, &e.DeviceID); err != nil {
+		if err := rows.Scan(&c.Seq, &e.FeedURL, &e.GUID, &e.PositionMS, &e.Played, &e.PlayedAt, &e.Archived, &e.UpdatedAt, &e.DeviceID); err != nil {
 			rows.Close()
 			return nil, fail("sync", err)
 		}

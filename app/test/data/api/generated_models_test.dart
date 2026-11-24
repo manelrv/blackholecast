@@ -128,6 +128,7 @@ void main() {
     expect(episode.positionMs, 61000);
     expect(episode.played, isTrue);
     expect(episode.playedAt, 1763640050000);
+    expect(episode.archived, isTrue);
     expect(response.changes.queue!.items, isEmpty);
     expect(response.changes.settings.map((s) => s.value), ['episode', true]);
     expect(response.changes.settings.map((s) => s.key), [
@@ -336,6 +337,30 @@ void main() {
       expect(unplayed.playedAt, isNull);
     },
   );
+
+  test('episode state archived defaults to false and is always written', () {
+    final json = <String, Object?>{
+      'feed_url': 'https://f.example/rss',
+      'guid': 'g',
+      'position_ms': 0,
+      'played': false,
+      'played_at': null,
+      'updated_at': 1,
+      'device_id': 'd',
+    };
+    final omitted = SyncEpisodeState.fromJson(json);
+    expect(omitted.archived, isFalse);
+    expect(omitted.toJson(), containsPair('archived', false));
+    expect(
+      SyncEpisodeState.fromJson({...json, 'archived': true}).toJson(),
+      containsPair('archived', true),
+    );
+    expect(
+      () => SyncEpisodeState.fromJson({...json, 'archived': null}),
+      throwsA(anything),
+      reason: 'archived is not nullable',
+    );
+  });
 
   test('round-trips the sync request fixture', () {
     final json = fixture('sync_request.json');

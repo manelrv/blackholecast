@@ -22,6 +22,7 @@ SyncEpisodeState _$SyncEpisodeStateFromJson(Map<String, dynamic> json) {
       'guid',
       'position_ms',
       'played',
+      'archived',
       'updated_at',
       'device_id',
     ],
@@ -32,6 +33,11 @@ SyncEpisodeState _$SyncEpisodeStateFromJson(Map<String, dynamic> json) {
     positionMs: SyncEpisodeState._read_positionMs(json['position_ms']),
     played: json['played'] as bool,
     playedAt: SyncEpisodeState._read_playedAt(json['played_at']),
+    archived: SyncEpisodeState._presentValue(json, 'archived') == null
+        ? false
+        : SyncEpisodeState._read_archived(
+            SyncEpisodeState._presentValue(json, 'archived') as Object,
+          ),
     updatedAt: SyncEpisodeState._read_updatedAt(json['updated_at']),
     deviceId: json['device_id'] as String,
     additionalProperties:
@@ -50,6 +56,7 @@ Map<String, dynamic> _$SyncEpisodeStateToJson(SyncEpisodeState instance) =>
       'position_ms': ?SyncEpisodeState._write_positionMs(instance.positionMs),
       'played': instance.played,
       'played_at': ?SyncEpisodeState._write_playedAt(instance.playedAt),
+      'archived': ?SyncEpisodeState._write_archived(instance.archived),
       'updated_at': ?SyncEpisodeState._write_updatedAt(instance.updatedAt),
       'device_id': instance.deviceId,
     };
