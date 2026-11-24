@@ -59,6 +59,10 @@ class ListeningStatsAccumulator {
   /// When the oldest pending time started; null when nothing waits.
   DateTime? _dirtySince;
 
+  /// Writes what waits [flushInterval] after time was first counted, even if
+  /// playback stalls and no state arrives; null when nothing waits.
+  Timer? _timer;
+
   /// Keeps writes in order; never completes with an error.
   Future<void> _writes = Future.value();
 
@@ -108,6 +112,7 @@ class ListeningStatsAccumulator {
     final key = (statsDay(at), normalizeFeedUrl(s.podcast!.feedUrl).toString());
     _pending.update(key, (c) => c..add(counts), ifAbsent: () => counts);
     _dirtySince ??= at.subtract(wall);
+    _timer ??= Timer(flushInterval, () => unawaited(flush()));
     if (!s.playing ||
         s.completed ||
         at.difference(_dirtySince!) >= flushInterval) {
@@ -118,6 +123,8 @@ class ListeningStatsAccumulator {
   /// Writes what is counted so far; completes when the writes queued so far
   /// are done. Never throws: a failed write keeps its time for the next one.
   Future<void> flush() {
+    _timer?.cancel();
+    _timer = null;
     _writes = _writes.then((_) => _write());
     return _writes;
   }
@@ -148,6 +155,8 @@ class ListeningStatsAccumulator {
         _pending.update(key, (c) => c..add(value), ifAbsent: () => value);
       }
       _dirtySince = _now();
+      // Try again later even when playback has stopped.
+      if (!_disposed) _timer ??= Timer(flushInterval, () => unawaited(flush()));
     }
   }
 
@@ -155,6 +164,8 @@ class ListeningStatsAccumulator {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _timer?.cancel();
+    _timer = null;
     await _sub.cancel();
     await flush();
   }

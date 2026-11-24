@@ -19,6 +19,9 @@ class FakeListeningStatsRepository implements ListeningStatsRepository {
   /// What [watch] emits.
   ListeningStats stats;
 
+  /// When set, answers [watch] instead of [stats].
+  ListeningStats Function(StatsRange range, StatsBucket bucket)? statsFor;
+
   /// The ranges asked for, in order.
   final watched = <(StatsRange, StatsBucket)>[];
 
@@ -49,6 +52,6 @@ class FakeListeningStatsRepository implements ListeningStatsRepository {
     StatsBucket bucket = StatsBucket.day,
   }) {
     watched.add((range, bucket));
-    return Stream.value(stats);
+    return Stream.value(statsFor?.call(range, bucket) ?? stats);
   }
 }

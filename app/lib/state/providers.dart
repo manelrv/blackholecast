@@ -496,6 +496,21 @@ final listeningStatsRepositoryProvider = Provider<ListeningStatsRepository>(
   (ref) => DriftListeningStatsRepository(ref.watch(databaseProvider)),
 );
 
+/// What the Statistics screen asks for: the local dates `from` (inclusive) and
+/// `to` (exclusive), either null for no bound, and how the chart groups days.
+typedef StatsQuery = (DateTime?, DateTime?, StatsBucket);
+
+/// The statistics of one [StatsQuery] (S3), live.
+final listeningStatsProvider = StreamProvider.autoDispose
+    .family<ListeningStats, StatsQuery>(
+      (ref, query) => ref
+          .watch(listeningStatsRepositoryProvider)
+          .watch(
+            StatsRange(from: query.$1, to: query.$2),
+            bucket: query.$3,
+          ),
+    );
+
 /// Counts what [episodePlayerProvider] plays for the statistics and writes it
 /// in batches (see `ListeningStatsAccumulator`), for as long as the container
 /// lives. Watched by the providers that start or show playback; the app

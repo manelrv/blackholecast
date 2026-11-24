@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:blackholecast/domain/listening_stats_accumulator.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_episode_player.dart';
@@ -275,5 +278,100 @@ void main() {
     await stats.flush();
     expect(written()[0], inInclusiveRange(999, 1000));
     expect(written()[1], inInclusiveRange(1999, 2000));
+  });
+
+  group('flush timer', () {
+    FakeEpisodePlayer? fakePlayer;
+    FakeListeningStatsRepository? fakeRepo;
+
+    /// Runs [body] in fake time with a fresh accumulator on the real clock
+    /// of the zone, and disposes it at the end.
+    void inFakeTime(
+      void Function(
+        FakeAsync async,
+        FakeEpisodePlayer player,
+        FakeListeningStatsRepository repo,
+        ListeningStatsAccumulator stats,
+      )
+      body,
+    ) {
+      fakeAsync((async) {
+        final p = fakePlayer = FakeEpisodePlayer();
+        final r = fakeRepo = FakeListeningStatsRepository();
+        final acc = ListeningStatsAccumulator(
+          p,
+          r,
+          now: () => async.getClock(DateTime(2026, 5, 1, 10)).now(),
+        );
+        body(async, p, r, acc);
+        unawaited(acc.dispose());
+        async.flushMicrotasks();
+      });
+    }
+
+    test('time counted before playback stalls is written 30 s later', () {
+      inFakeTime((async, p, r, acc) {
+        unawaited(p.play(podcast, a));
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 5));
+        p.emit(p.state.copyWith(position: const Duration(seconds: 5)));
+        async.flushMicrotasks();
+        expect(r.addCalls, 0);
+
+        // No further state at all.
+        async.elapse(const Duration(seconds: 29));
+        expect(r.addCalls, 0);
+        async.elapse(const Duration(seconds: 1));
+        async.flushMicrotasks();
+        expect(r.totals[('2026-05-01', feed)], [5000, 0, 0]);
+        expect(r.addCalls, 1);
+
+        // Nothing pending: no timer writes again.
+        async.elapse(const Duration(minutes: 5));
+        async.flushMicrotasks();
+        expect(r.addCalls, 1);
+      });
+      expect(fakePlayer, isNotNull);
+      expect(fakeRepo, isNotNull);
+    });
+
+    test('a flush cancels the timer', () {
+      inFakeTime((async, p, r, acc) {
+        unawaited(p.play(podcast, a));
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 5));
+        p.emit(p.state.copyWith(position: const Duration(seconds: 5)));
+        async.flushMicrotasks();
+        expect(async.pendingTimers, hasLength(1));
+        unawaited(acc.flush());
+        expect(async.pendingTimers, isEmpty);
+        async.flushMicrotasks();
+        expect(r.addCalls, 1);
+        async.elapse(const Duration(minutes: 5));
+        async.flushMicrotasks();
+        expect(r.addCalls, 1);
+      });
+    });
+
+    test('dispose cancels the timer', () {
+      fakeAsync((async) {
+        final p = FakeEpisodePlayer();
+        final r = FakeListeningStatsRepository();
+        final acc = ListeningStatsAccumulator(
+          p,
+          r,
+          now: () => async.getClock(DateTime(2026, 5, 1, 10)).now(),
+        );
+        unawaited(p.play(podcast, a));
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 5));
+        p.emit(p.state.copyWith(position: const Duration(seconds: 5)));
+        async.flushMicrotasks();
+        expect(async.pendingTimers, hasLength(1));
+        // (Awaiting the subscription's cancel never completes in fake time.)
+        unawaited(acc.dispose());
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
   });
 }

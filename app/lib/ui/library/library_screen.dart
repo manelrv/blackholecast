@@ -12,6 +12,7 @@ import '../opml/opml_flows.dart';
 import '../player/mini_player.dart';
 import '../podcast/podcast_screen.dart';
 import '../settings/settings_screen.dart';
+import '../stats/stats_screen.dart';
 import '../widgets/cover_image.dart';
 
 /// Home screen: the user's subscriptions.
@@ -62,6 +63,13 @@ class LibraryScreen extends ConsumerWidget {
             icon: const Icon(Icons.history),
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const HistoryScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: l10n.statsTitle,
+            icon: const Icon(Icons.bar_chart),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const StatsScreen()),
             ),
           ),
           IconButton(

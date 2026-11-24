@@ -262,5 +262,22 @@
   "historyClear": "Esborra l'historial",
   "historyClearTitle": "Vols esborrar l'historial?",
   "historyClearBody": "{count, plural, =1{Es traurà 1 episodi del teu historial a tots els teus dispositius. El progrés d'escolta i les descàrregues es conserven.} other{Es trauran {count} episodis del teu historial a tots els teus dispositius. El progrés d'escolta i les descàrregues es conserven.}}",
-  "historyRemove": "Treu de l'historial"
+  "historyRemove": "Treu de l'historial",
+  "statsTitle": "Estadístiques",
+  "statsWeek": "Setmana",
+  "statsMonth": "Mes",
+  "statsYear": "Any",
+  "statsAllTime": "Sempre",
+  "statsPrevious": "Període anterior",
+  "statsNext": "Període següent",
+  "statsListened": "Temps escoltat",
+  "statsDurationHm": "{hours} h {minutes} min",
+  "statsDurationM": "{minutes} min",
+  "statsSavedTitle": "Temps estalviat",
+  "statsSavedSpeed": "Reproducció més ràpida: {duration}",
+  "statsSavedSkips": "Intros i finals omesos: {duration}",
+  "statsEpisodesFinished": "{count, plural, =1{1 episodi acabat} other{{count} episodis acabats}}",
+  "statsTopPodcasts": "Podcasts més escoltats",
+  "statsEmpty": "Encara no hi ha estadístiques",
+  "statsEmptyHint": "Les estadístiques compten des d'aquesta versió. El temps que escoltis a partir d'ara apareixerà aquí."
 }
