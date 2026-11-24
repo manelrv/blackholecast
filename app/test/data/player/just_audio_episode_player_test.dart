@@ -314,6 +314,17 @@ void main() {
     expect(player.state.error, contains('seek broke'));
   });
 
+  test('a failed seek puts the position back (review R3-001)', () async {
+    final f = player.play(podcast, epA);
+    await pumpEventQueue();
+    audio.setUrlCompleters.single.complete(null);
+    await f;
+    final before = player.state.position;
+    audio.seekError = StateError('seek broke');
+    await player.seek(const Duration(seconds: 90));
+    expect(player.state.position, before);
+  });
+
   test('resume failure sets the error instead of throwing', () async {
     final f = player.play(podcast, epA);
     await pumpEventQueue();

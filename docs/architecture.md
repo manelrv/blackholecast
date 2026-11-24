@@ -111,7 +111,7 @@ Subscriptions only; episode states travel through the gpodder layer later (D6).
 
 ### Local database
 
-`AppDatabase` (`app/lib/data/database/`) is the drift database on the device, opened by `openDeviceDatabase()` (`data/database/device_database.dart`: `driftDatabase(name: 'blackholecast')` with `shareAcrossIsolates`, see Background refresh; `drift_flutter`: SQLite on iOS and Android, desktop later). Schema version 7 (v1 had the first four tables; the queue came in v2, the downloads in v3, the feed refresh state in v4, the auto-download settings and decisions in v5, sync in v6, the per-podcast playback settings in v7):
+`AppDatabase` (`app/lib/data/database/`) is the drift database on the device, opened by `openDeviceDatabase()` (`data/database/device_database.dart`: `driftDatabase(name: 'blackholecast')` with `shareAcrossIsolates`, see Background refresh; `drift_flutter`: SQLite on iOS and Android, desktop later). Schema version 8 (v1 had the first four tables; the queue came in v2, the downloads in v3, the feed refresh state in v4, the auto-download settings and decisions in v5, sync in v6, the per-podcast playback settings in v7, the listening history in v8):
 
 | Table | Key | Holds |
 |-------|-----|-------|
