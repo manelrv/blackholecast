@@ -18,9 +18,6 @@ class SyncEpisodeState {
     required this.positionMs,
     required this.played,
     this.playedAt,
-
-    /// The user hid the episode without marking it played. Optional in requests (an older app omits it; missing means false; an explicit `null` or a non-boolean is `400 invalid_request`); always present in responses. It merges with the whole item: a newer item that omits it writes `false`.
-    this.archived = false,
     required this.updatedAt,
     required this.deviceId,
     this.additionalProperties = const {},
@@ -56,15 +53,6 @@ class SyncEpisodeState {
   )
   final int? playedAt;
 
-  /// The user hid the episode without marking it played. Optional in requests (an older app omits it; missing means false; an explicit `null` or a non-boolean is `400 invalid_request`); always present in responses. It merges with the whole item: a newer item that omits it writes `false`.
-  @JsonKey(
-    disallowNullValue: true,
-    readValue: SyncEpisodeState._presentValue,
-    fromJson: SyncEpisodeState._read_archived,
-    toJson: SyncEpisodeState._write_archived,
-  )
-  final bool archived;
-
   @JsonKey(
     name: "updated_at",
     required: true,
@@ -83,7 +71,6 @@ class SyncEpisodeState {
     "position_ms",
     "played",
     "played_at",
-    "archived",
     "updated_at",
     "device_id",
   };
@@ -103,19 +90,9 @@ class SyncEpisodeState {
 
   static Object? _write_playedAt(int? value) => value;
 
-  static bool _read_archived(Object value) {
-    final data = (value as ({Object? value})).value;
-    return data as bool;
-  }
-
-  static Object? _write_archived(bool value) => value;
-
   static int _read_updatedAt(Object? value) => value as int;
 
   static Object? _write_updatedAt(int value) => value;
-
-  static Object? _presentValue(Map json, String key) =>
-      json.containsKey(key) ? (value: json[key]) : null;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

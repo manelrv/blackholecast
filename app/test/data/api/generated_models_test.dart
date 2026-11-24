@@ -128,7 +128,7 @@ void main() {
     expect(episode.positionMs, 61000);
     expect(episode.played, isTrue);
     expect(episode.playedAt, 1763640050000);
-    expect(episode.archived, isTrue);
+    expect(episode.toJson().containsKey('archived'), isFalse);
     expect(response.changes.queue!.items, isEmpty);
     expect(response.changes.settings.map((s) => s.value), ['episode', true]);
     expect(response.changes.settings.map((s) => s.key), [
@@ -338,27 +338,70 @@ void main() {
     },
   );
 
-  test('episode state archived defaults to false and is always written', () {
+  test('decodes the episode archive keyed by feed and guid', () {
+    final items = SyncResponse.fromJson(fixture('sync_response.json'))
+        .changes
+        .episodeArchive!;
+    expect(items, hasLength(2));
+    expect(items[0].feedUrl, 'https://feeds.example.com/batman-university');
+    expect(items[0].guid, 'ep-19');
+    expect(items[0].archived, isTrue);
+    expect(items[0].updatedAt, 1763640100000);
+    expect(items[0].deviceId, '0a1b2c3d');
+    expect(items[1].archived, isFalse);
+    final json = items[0].toJson();
+    expect(json['archived'], true);
+    expect(SyncEpisodeArchive.fromJson(json).toJson(), json);
+    expect(
+      SyncChanges.fromJson(
+        (fixture('sync_request.json')['changes']! as Map)
+            .cast<String, Object?>(),
+      ).episodeArchive,
+      hasLength(1),
+    );
+    for (final key in [
+      'feed_url',
+      'guid',
+      'archived',
+      'updated_at',
+      'device_id',
+    ]) {
+      expect(
+        () => SyncEpisodeArchive.fromJson({...json}..remove(key)),
+        throwsA(anything),
+        reason: key,
+      );
+    }
+    expect(
+      () => SyncEpisodeArchive.fromJson({...json, 'archived': null}),
+      throwsA(anything),
+      reason: 'archived is not nullable',
+    );
+    expect(
+      SyncChangesResult.fromJson({
+        'subscriptions': <Object?>[],
+        'episode_states': <Object?>[],
+        'queue': null,
+        'settings': <Object?>[],
+      }).episodeArchive,
+      isNull,
+      reason: 'a missing episode_archive key means none',
+    );
+  });
+
+  test('episode state has no archived field', () {
     final json = <String, Object?>{
       'feed_url': 'https://f.example/rss',
       'guid': 'g',
       'position_ms': 0,
       'played': false,
-      'played_at': null,
+      'played_at': 5,
       'updated_at': 1,
       'device_id': 'd',
     };
-    final omitted = SyncEpisodeState.fromJson(json);
-    expect(omitted.archived, isFalse);
-    expect(omitted.toJson(), containsPair('archived', false));
     expect(
-      SyncEpisodeState.fromJson({...json, 'archived': true}).toJson(),
-      containsPair('archived', true),
-    );
-    expect(
-      () => SyncEpisodeState.fromJson({...json, 'archived': null}),
-      throwsA(anything),
-      reason: 'archived is not nullable',
+      SyncEpisodeState.fromJson(json).toJson().keys.toSet(),
+      json.keys.toSet(),
     );
   });
 

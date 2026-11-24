@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -46,6 +46,7 @@ func fullSync(p *Postgres, user string) SyncParams {
 		PodcastSettings: []SyncPodcastSettings{{FeedURL: "https://f.example/rss", SkipIntroSeconds: 5, SkipOutroSeconds: 10, SyncStamp: st}},
 		History:         []SyncHistory{{FeedURL: "https://f.example/rss", GUID: "g", ListenedAt: 9, EnclosureURL: "https://c.example/e.mp3", SyncStamp: st}},
 		ListeningStats:  []SyncListeningStat{{Day: "2026-11-24", FeedURL: "https://f.example/rss", ListenedMS: 5, SyncStamp: st}},
+		EpisodeArchive:  []SyncEpisodeArchive{{FeedURL: "https://f.example/rss", GUID: "g", Archived: true, SyncStamp: st}},
 	}}
 }
 
@@ -352,27 +353,79 @@ func TestListeningStatsStoreTheLargestKeyTheAPIAllows(t *testing.T) {
 	}
 }
 
-// Migration 0008 adds sync_episode_states.archived: boolean, NOT NULL, default
-// false, so rows stored before it read as not archived.
-func TestEpisodeStatesArchivedColumnShape(t *testing.T) {
+// Migration 0009 keeps sync_episode_states.archived (added by 0008) so a
+// previous server binary still works against the database during a deploy
+// or after a rollback; the store no longer writes it, so it stays false.
+func TestEpisodeStatesKeepTheUnusedArchivedColumn(t *testing.T) {
+	p := openSchema(t)
+	var n int
+	if err := p.pool.QueryRow(context.Background(), `SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'sync_episode_states' AND column_name = 'archived' AND table_schema = current_schema()`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("archived column count = %d, %v, want 1", n, err)
+	}
+}
+
+// sync_episode_archive has the shape migration 0009 documents.
+func TestEpisodeArchiveTableShape(t *testing.T) {
 	p := openSchema(t)
 	ctx := context.Background()
-	var typ, null, def string
-	if err := p.pool.QueryRow(ctx, `SELECT data_type, is_nullable, coalesce(column_default, '') FROM information_schema.columns
-		WHERE table_name = 'sync_episode_states' AND column_name = 'archived' AND table_schema = current_schema()`).Scan(&typ, &null, &def); err != nil {
-		t.Fatalf("archived column: %v", err)
+	var pk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_episode_archive'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, feed_url, guid)" {
+		t.Errorf("primary key = %q, %v", pk, err)
 	}
-	if typ != "boolean" || null != "NO" || def != "false" {
-		t.Errorf("archived = %s nullable %s default %q, want boolean NO false", typ, null, def)
+	var fk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_episode_archive'::regclass AND contype = 'f'`).Scan(&fk); err != nil || !strings.Contains(fk, "ON DELETE CASCADE") {
+		t.Errorf("foreign key = %q, %v", fk, err)
 	}
-	// A row written without the column (an old insert) reads as false.
-	u := syncUser(t, p, "a@example.com")
-	if _, err := p.pool.Exec(ctx, `INSERT INTO sync_episode_states (user_id, feed_url, guid, position_ms, played, updated_at, device_id, seq)
-		VALUES ($1, 'https://f.example/rss', 'g', 1, false, 1, 'd', 1)`, u); err != nil {
+	rows, err := p.pool.Query(ctx, `SELECT pg_get_indexdef(indexrelid) FROM pg_index
+		WHERE indrelid = 'sync_episode_archive'::regclass AND NOT indisprimary ORDER BY 1`)
+	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := p.Sync(ctx, SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: 10})
-	if err != nil || len(r.Changes) != 1 || r.Changes[0].EpisodeState == nil || r.Changes[0].EpisodeState.Archived {
+	var idx []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		idx = append(idx, d)
+	}
+	rows.Close()
+	if len(idx) != 1 || !strings.HasSuffix(idx[0], "(user_id, seq)") {
+		t.Errorf("indexes = %v", idx)
+	}
+	crow, err := p.pool.Query(ctx, `SELECT column_name, data_type, is_nullable, coalesce(collation_name, '') FROM information_schema.columns
+		WHERE table_name = 'sync_episode_archive' AND table_schema = current_schema() ORDER BY ordinal_position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer crow.Close()
+	var got []string
+	for crow.Next() {
+		var name, typ, null, coll string
+		if err := crow.Scan(&name, &typ, &null, &coll); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name+"/"+typ+"/"+null+"/"+coll)
+	}
+	want := "[user_id/uuid/NO/ feed_url/text/NO/ guid/text/NO/ archived/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]"
+	if fmt.Sprint(got) != want {
+		t.Errorf("columns = %v, want %s", got, want)
+	}
+}
+
+// The largest key the API allows (feed URL plus guid of 2500 bytes) fits the
+// primary key.
+func TestEpisodeArchiveStoresTheLargestKeyTheAPIAllows(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	feed := "https://f.example/" + strings.Repeat("a", 2048-len("https://f.example/"))
+	guid := strings.Repeat("g", 2500-len(feed))
+	in := SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: 10, Changes: SyncChanges{EpisodeArchive: []SyncEpisodeArchive{
+		{FeedURL: feed, GUID: guid, Archived: true, SyncStamp: SyncStamp{UpdatedAt: 1, DeviceID: "d"}}}}}
+	if r, err := p.Sync(context.Background(), in); err != nil || len(r.Changes) != 1 || r.Changes[0].EpisodeArchive.GUID != guid {
 		t.Fatalf("Sync = %+v, %v", r, err)
 	}
 }

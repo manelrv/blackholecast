@@ -645,7 +645,7 @@ paths:
 
         Limits (`400 invalid_request` beyond them): body at most 1 MiB; at most
         1000 items in total (every subscription, episode state, setting,
-        podcast settings, history and listening stats item counts one, the queue counts one); `feed_url` is an http or https URL
+        podcast settings, history, listening stats and episode archive item counts one, the queue counts one); `feed_url` is an http or https URL
         of at most 2048 bytes; `guid` 1 to 1024 bytes, and `feed_url` plus
         `guid` of an episode state at most 2500 bytes together; `title` at most
         512 characters; `device_id` 1 to 64 characters; `position_ms` at least
@@ -715,13 +715,26 @@ paths:
         except with the account.
 
 
+        Episode archive (`episode_archive`, S3, D20): whether the user hid an
+        episode without marking it played, one item per (`feed_url`, `guid`),
+        merged as a whole item like the other kinds (last write wins by
+        `updated_at`, then `device_id`). It is its own kind, not a field of the
+        episode state, so archiving never writes the position or played state
+        and playing never writes the archive. `feed_url` and `guid` as for
+        episode states (`feed_url` plus `guid` at most 2500 bytes), `archived`
+        a required boolean (`false` is "unarchived", the item is kept so the
+        change reaches other devices), `updated_at` and `device_id` as above.
+        The server never deletes these items except with the account. An
+        `archived` key inside an episode state is unknown and ignored.
+
+
         JSON shape: object keys match exactly, case-sensitively, at every
         level; a key the server does not know (including a case variant such as
         `TITLE`) is ignored and never mapped onto a known field. An omitted
         field means "none". Only `cursor`, `queue`, `played_at`,
         `published_at` and `speed` of podcast settings may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states`, `settings`, `podcast_settings`, `history` or `listening_stats`, is `400 invalid_request`.
+        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats` or `episode_archive`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -789,6 +802,12 @@ paths:
                     speed_saved_ms: 240000
                     skip_saved_ms: 45000
                     updated_at: 1763640100000
+                episode_archive:
+                  - feed_url: https://feeds.example.com/batman-university
+                    guid: ep-19
+                    archived: true
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
       responses:
         "200":
           description: The page of changes after the request cursor.
@@ -826,6 +845,7 @@ paths:
                       device_id: 0a1b2c3d
                   history: []
                   listening_stats: []
+                  episode_archive: []
         "400":
           description: >
             `invalid_request`: malformed body or a value beyond the limits
@@ -1081,10 +1101,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncListeningStat"
+        episode_archive:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncEpisodeArchive"
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All seven keys are always sent; `podcast_settings`, `history` and `listening_stats` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+      description: The items of a response. All eight keys are always sent; `podcast_settings`, `history`, `listening_stats` and `episode_archive` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -1118,6 +1142,11 @@ components:
           description: Omitted means none (the server always sends it).
           items:
             $ref: "#/components/schemas/SyncListeningStat"
+        episode_archive:
+          type: array
+          description: Omitted means none (the server always sends it).
+          items:
+            $ref: "#/components/schemas/SyncEpisodeArchive"
     SyncSubscription:
       type: object
       additionalProperties: true
@@ -1169,15 +1198,6 @@ components:
           type: [integer, "null"]
           format: int64
           minimum: 0
-        archived:
-          type: boolean
-          default: false
-          description: >-
-            The user hid the episode without marking it played. Optional in
-            requests (an older app omits it; missing means false; an explicit
-            `null` or a non-boolean is `400 invalid_request`); always present in
-            responses. It merges with the whole item: a newer item that omits it
-            writes `false`.
         updated_at:
           type: integer
           format: int64
@@ -1387,6 +1407,36 @@ components:
           type: integer
           format: int64
           minimum: 0
+    SyncEpisodeArchive:
+      type: object
+      additionalProperties: true
+      required: [feed_url, guid, archived, updated_at, device_id]
+      description: >
+        Whether the user hid one episode without marking it played (S3, D20).
+        Its own item, merged whole, so it never shares a record with the
+        position and played state of the episode.
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Normalized feed URL (http or https), part of the key. A URL with
+            credentials (userinfo) is refused.
+        guid:
+          type: string
+          minLength: 1
+          description: At most 1024 bytes; with `feed_url` at most 2500 bytes. Part of the key.
+        archived:
+          type: boolean
+          description: "`true` hides the episode, `false` brings it back; the item is kept either way."
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
     ErrorResponse:
       type: object
       additionalProperties: true

@@ -64,7 +64,7 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 		for _, e := range in.Changes.EpisodeStates {
 			e.UpdatedAt = ClampUpdatedAt(e.UpdatedAt, in.Now)
 			if err := next(upsertEpisodeState, func(seq int64) []any {
-				return []any{in.UserID, e.FeedURL, e.GUID, e.PositionMS, e.Played, e.PlayedAt, e.Archived, e.UpdatedAt, e.DeviceID, seq}
+				return []any{in.UserID, e.FeedURL, e.GUID, e.PositionMS, e.Played, e.PlayedAt, e.UpdatedAt, e.DeviceID, seq}
 			}); err != nil {
 				return false, err
 			}
@@ -114,6 +114,14 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		for _, a := range in.Changes.EpisodeArchive {
+			a.UpdatedAt = ClampUpdatedAt(a.UpdatedAt, in.Now)
+			if err := next(upsertEpisodeArchive, func(seq int64) []any {
+				return []any{in.UserID, a.FeedURL, a.GUID, a.Archived, a.UpdatedAt, a.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)
 		}
@@ -149,10 +157,10 @@ ON CONFLICT (user_id, feed_url) DO UPDATE SET title = EXCLUDED.title, added_at =
   removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertEpisodeState = `
-INSERT INTO sync_episode_states AS t (user_id, feed_url, guid, position_ms, played, played_at, archived, updated_at, device_id, seq)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO sync_episode_states AS t (user_id, feed_url, guid, position_ms, played, played_at, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (user_id, feed_url, guid) DO UPDATE SET position_ms = EXCLUDED.position_ms, played = EXCLUDED.played,
-  played_at = EXCLUDED.played_at, archived = EXCLUDED.archived, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+  played_at = EXCLUDED.played_at, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertQueue = `
 INSERT INTO sync_queues AS t (user_id, items, updated_at, device_id, seq)
@@ -184,6 +192,12 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (user_id, day, feed_url, device_id) DO UPDATE SET listened_ms = EXCLUDED.listened_ms,
   speed_saved_ms = EXCLUDED.speed_saved_ms, skip_saved_ms = EXCLUDED.skip_saved_ms, updated_at = EXCLUDED.updated_at, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertEpisodeArchive = `
+INSERT INTO sync_episode_archive AS t (user_id, feed_url, guid, archived, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (user_id, feed_url, guid) DO UPDATE SET archived = EXCLUDED.archived, updated_at = EXCLUDED.updated_at,
+  device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertSetting = `
 INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
 VALUES ($1, $2, $3::jsonb, $4, $5, $6)
@@ -206,7 +220,7 @@ func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
 }
 
 // readSyncChanges returns up to limit items with seq > cursor, ordered by seq
-// across the seven kinds: each kind's first limit items by seq, merged.
+// across the eight kinds: each kind's first limit items by seq, merged.
 func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
 	var out []SyncChange
 
@@ -230,7 +244,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 		return nil, fail("sync", err)
 	}
 
-	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, position_ms, played, played_at, archived, updated_at, device_id
+	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, position_ms, played, played_at, updated_at, device_id
 		FROM sync_episode_states WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
 	if err != nil {
 		return nil, fail("sync", err)
@@ -238,7 +252,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 	for rows.Next() {
 		var c SyncChange
 		var e SyncEpisodeState
-		if err := rows.Scan(&c.Seq, &e.FeedURL, &e.GUID, &e.PositionMS, &e.Played, &e.PlayedAt, &e.Archived, &e.UpdatedAt, &e.DeviceID); err != nil {
+		if err := rows.Scan(&c.Seq, &e.FeedURL, &e.GUID, &e.PositionMS, &e.Played, &e.PlayedAt, &e.UpdatedAt, &e.DeviceID); err != nil {
 			rows.Close()
 			return nil, fail("sync", err)
 		}
@@ -354,6 +368,26 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 			return nil, fail("sync", err)
 		}
 		c.ListeningStat = &l
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, feed_url, guid, archived, updated_at, device_id
+		FROM sync_episode_archive WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var a SyncEpisodeArchive
+		if err := rows.Scan(&c.Seq, &a.FeedURL, &a.GUID, &a.Archived, &a.UpdatedAt, &a.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.EpisodeArchive = &a
 		out = append(out, c)
 	}
 	rows.Close()
