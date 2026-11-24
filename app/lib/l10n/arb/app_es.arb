@@ -288,8 +288,10 @@
   "podcastShowArchived": "Mostrar archivados",
   "podcastNoArchived": "No hay episodios archivados",
   "continueListeningTitle": "Seguir escuchando",
-  "continueListeningOptions": "Opciones de este episodio",
   "librarySubscriptionsHeader": "Suscripciones · {count}",
+  "libraryTitle": "Biblioteca",
+  "libraryTimeLeft": "{hours, plural, =0{{minutes, plural, =0{< 1 min} other{{minutes} min}}} other{{minutes, plural, =0{{hours} h} other{{hours} h {minutes} min}}}}",
+  "libraryNewEpisode": "Nuevo episodio",
   "navLibrary": "Biblioteca",
   "navSearch": "Buscar",
   "navYou": "Tú"

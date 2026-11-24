@@ -74,7 +74,7 @@ Future<Opened> open(
   final l10n = l10nOf(locale);
   switch (screen) {
     case Screen.podcast:
-      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
     case Screen.downloads:
       await openYouEntry(tester, l10n.downloadsTitle);
   }

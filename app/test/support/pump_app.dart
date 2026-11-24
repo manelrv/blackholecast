@@ -159,3 +159,9 @@ Future<void> openYouEntry(WidgetTester tester, String title) async {
     await tester.pump(const Duration(milliseconds: 200));
   }
 }
+
+/// A podcast's cover cell in the library grid (tap it to open the podcast),
+/// for a podcast made with [podcastOf].
+Finder libraryPodcast(String title) => find.byKey(
+  ValueKey(Uri.parse('https://example.com/${title.toLowerCase()}.xml')),
+);

@@ -14,12 +14,12 @@ import '../support/pump_app.dart';
 final l10n = lookupAppLocalizations(const Locale('en'));
 
 Future<void> pull(WidgetTester tester) async {
-  await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
+  await tester.fling(find.byType(Scrollable).first, const Offset(0, 400), 1000);
   await tester.pumpAndSettle();
 }
 
 Future<void> openPodcast(WidgetTester tester, String title) async {
-  await tester.tap(find.widgetWithText(ListTile, title));
+  await tester.tap(libraryPodcast(title));
   await tester.pumpAndSettle();
 }
 

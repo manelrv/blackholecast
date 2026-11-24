@@ -71,7 +71,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, FakePodcastRepository([alpha]));
-    await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.tap(libraryPodcast('Alpha'));
     await tester.pumpAndSettle();
     expect(find.text('Pilot'), findsOneWidget);
 
@@ -89,7 +89,7 @@ void main() {
 
   testWidgets('tapping the current tab returns to its root', (tester) async {
     await pumpApp(tester, FakePodcastRepository([alpha]));
-    await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.tap(libraryPodcast('Alpha'));
     await tester.pumpAndSettle();
     await openTab(tester, ShellTab.library);
     expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
@@ -137,7 +137,7 @@ void main() {
       tester,
     ) async {
       await playing(tester);
-      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       expect(find.byType(MiniPlayer), findsOneWidget);
     });
@@ -192,7 +192,7 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, FakePodcastRepository([alpha]));
-      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

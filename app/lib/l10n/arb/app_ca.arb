@@ -288,8 +288,10 @@
   "podcastShowArchived": "Mostra els arxivats",
   "podcastNoArchived": "No hi ha episodis arxivats",
   "continueListeningTitle": "Continua escoltant",
-  "continueListeningOptions": "Opcions d'aquest episodi",
   "librarySubscriptionsHeader": "Subscripcions · {count}",
+  "libraryTitle": "Biblioteca",
+  "libraryTimeLeft": "{hours, plural, =0{{minutes, plural, =0{< 1 min} other{{minutes} min}}} other{{minutes, plural, =0{{hours} h} other{{hours} h {minutes} min}}}}",
+  "libraryNewEpisode": "Nou episodi",
   "navLibrary": "Biblioteca",
   "navSearch": "Cerca",
   "navYou": "Tu"

@@ -53,7 +53,7 @@ Future<void> openPlayer(
   final podcast = podcastWith(transcript: transcript);
   final player = FakeEpisodePlayer();
   await pumpApp(tester, FakePodcastRepository([podcast]), player: player);
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
   player.emit(
     PlaybackState(

@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -10,13 +12,12 @@ import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
-import '../widgets/orbit_ring.dart';
 
 enum _CardAction { markPlayed, archive }
 
-/// The "Continue listening" row at the top of the library (S24): started,
-/// unfinished, unarchived episodes, most recently played first. Nothing when
-/// there are none.
+/// The "Continue listening" block at the top of the library (S24, S4): the
+/// most recent started, unfinished, unarchived episode as a hero card, then the
+/// rest (up to nine) as a row of smaller cards. Nothing when there are none.
 class ContinueListeningRow extends ConsumerWidget {
   const ContinueListeningRow({super.key});
 
@@ -25,53 +26,270 @@ class ContinueListeningRow extends ConsumerWidget {
     final items = ref.watch(continueListeningProvider);
     if (items.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
+    final hero = items.first;
+    final rest = items.skip(1).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
             BhcSpacing.edge,
-            14,
+            BhcSpacing.lg,
             BhcSpacing.edge,
-            9,
+            BhcSpacing.md,
           ),
           child: Text(
             l10n.continueListeningTitle,
             style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
-        // A scrolling Row, not a fixed-height ListView: the row is exactly as
-        // tall as its cards at any text size (at most 10 cards, so nothing
-        // needs to be built lazily).
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        Padding(
           padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (i, item) in items.indexed) ...[
-                if (i > 0) const SizedBox(width: BhcSpacing.md),
-                ContinueListeningCard(
-                  key: ValueKey(
-                    '${item.podcast.feedUrl}\n${item.episode.guid}',
-                  ),
-                  podcast: item.podcast,
-                  episode: item.episode,
-                  position: item.position,
-                ),
-              ],
-            ],
+          child: ContinueListeningHero(
+            key: ValueKey('${hero.podcast.feedUrl}\n${hero.episode.guid}'),
+            podcast: hero.podcast,
+            episode: hero.episode,
+            position: hero.position,
           ),
         ),
-        const SizedBox(height: BhcSpacing.lg),
+        if (rest.isNotEmpty) ...[
+          const SizedBox(height: BhcSpacing.lg),
+          // A scrolling Row, not a fixed-height ListView: the row is exactly
+          // as tall as its cards at any text size (at most nine cards, so
+          // nothing needs to be built lazily).
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, item) in rest.indexed) ...[
+                  if (i > 0) const SizedBox(width: BhcSpacing.md),
+                  ContinueListeningCard(
+                    key: ValueKey(
+                      '${item.podcast.feedUrl}\n${item.episode.guid}',
+                    ),
+                    podcast: item.podcast,
+                    episode: item.episode,
+                    position: item.position,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: BhcSpacing.sm),
       ],
     );
   }
 }
 
-/// One started episode: cover, titles, progress and time left. Tap resumes
-/// it; the ⋮ button and a long press offer Mark played and Archive.
-class ContinueListeningCard extends ConsumerStatefulWidget {
+/// Fraction listened, or null when the episode has no known length.
+double? _fraction(Episode episode, Duration position) {
+  final duration = episode.duration;
+  if (duration == null || duration <= Duration.zero) return null;
+  return (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+}
+
+/// "1 h 56 min" / "12 min" / "< 1 min" when the length is known, otherwise
+/// what was listened.
+String _timeText(AppLocalizations l10n, Episode episode, Duration position) {
+  final duration = episode.duration;
+  if (_fraction(episode, position) == null) {
+    return l10n.episodeListened(formatDuration(position));
+  }
+  final parts = remainingParts(duration! - position);
+  return l10n.libraryTimeLeft(parts.hours, parts.minutes);
+}
+
+/// Thin linear progress: amber fill on the ring-track token.
+class _ProgressBar extends StatelessWidget {
+  const _ProgressBar({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Semantics(
+      label: l10n.episodeProgress,
+      value: '${(value * 100).round()}%',
+      child: ExcludeSemantics(
+        child: LinearProgressIndicator(
+          value: value,
+          minHeight: 3,
+          borderRadius: BorderRadius.circular(2),
+          color: Theme.of(context).colorScheme.primary,
+          backgroundColor: BhcColors.of(context).ringTrack,
+        ),
+      ),
+    );
+  }
+}
+
+/// Tap resumes the episode; a long press opens Mark played / Archive. The same
+/// two actions are exposed as custom semantics actions, so there is no visible
+/// menu button over the cover and screen readers still reach them.
+class _EpisodeCardShell extends ConsumerWidget {
+  const _EpisodeCardShell({
+    required this.podcast,
+    required this.episode,
+    required this.child,
+  });
+
+  final Podcast podcast;
+  final Episode episode;
+  final Widget child;
+
+  Future<void> _run(WidgetRef ref, _CardAction action) {
+    final states = ref.read(episodeStateRepositoryProvider);
+    final feed = podcast.feedUrl;
+    final guid = episode.guid;
+    return switch (action) {
+      _CardAction.markPlayed => states.markPlayed(feed, guid),
+      _CardAction.archive => states.archive(feed, guid),
+    };
+  }
+
+  Future<void> _showMenu(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final action = await showMenu<_CardAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        origin & box.size,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        PopupMenuItem(
+          value: _CardAction.markPlayed,
+          child: Text(l10n.episodeMenuMarkPlayed),
+        ),
+        PopupMenuItem(
+          value: _CardAction.archive,
+          child: Text(l10n.episodeMenuArchive),
+        ),
+      ],
+    );
+    if (action != null) await _run(ref, action);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return Semantics(
+      customSemanticsActions: {
+        CustomSemanticsAction(label: l10n.episodeMenuMarkPlayed): () =>
+            unawaited(_run(ref, _CardAction.markPlayed)),
+        CustomSemanticsAction(label: l10n.episodeMenuArchive): () =>
+            unawaited(_run(ref, _CardAction.archive)),
+      },
+      child: InkWell(
+        borderRadius: BorderRadius.circular(BhcRadius.row),
+        onTap: () => ref.read(episodeTapProvider)(podcast, episode),
+        onLongPress: () => unawaited(_showMenu(context, ref)),
+        child: child,
+      ),
+    );
+  }
+}
+
+TextStyle? _displayTitle(ThemeData theme, {required double size}) =>
+    theme.textTheme.titleMedium?.copyWith(
+      fontFamily: BhcType.display,
+      fontSize: size,
+      height: 1.2,
+      letterSpacing: -0.2,
+      fontWeight: BhcType.medium,
+    );
+
+TextStyle? _small(BuildContext context) =>
+    Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: BhcColors.of(context).muted);
+
+/// The most recent started episode: large cover, up to two title lines,
+/// podcast, thin amber progress, time left and the play button, the only
+/// amber control of the library.
+class ContinueListeningHero extends ConsumerWidget {
+  const ContinueListeningHero({
+    super.key,
+    required this.podcast,
+    required this.episode,
+    required this.position,
+  });
+
+  final Podcast podcast;
+  final Episode episode;
+  final Duration position;
+
+  static const double cover = 128;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final fraction = _fraction(episode, position);
+    return _EpisodeCardShell(
+      podcast: podcast,
+      episode: episode,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CoverImage(
+            url: episode.imageUrl ?? podcast.imageUrl,
+            size: cover,
+            radius: BhcRadius.tile,
+          ),
+          const SizedBox(width: BhcSpacing.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  episode.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _displayTitle(theme, size: 18),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  podcast.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _small(context),
+                ),
+                const SizedBox(height: BhcSpacing.md),
+                if (fraction != null) ...[
+                  _ProgressBar(value: fraction),
+                  const SizedBox(height: 6),
+                ],
+                Text(
+                  _timeText(l10n, episode, position),
+                  style: _small(context),
+                ),
+                const SizedBox(height: BhcSpacing.md),
+                FilledButton.icon(
+                  key: const ValueKey('continue-hero-play'),
+                  onPressed: () =>
+                      ref.read(episodeTapProvider)(podcast, episode),
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(l10n.playerPlay),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A smaller started episode: cover with a thin progress bar under it, two
+/// title lines and time left.
+class ContinueListeningCard extends StatelessWidget {
   const ContinueListeningCard({
     super.key,
     required this.podcast,
@@ -83,130 +301,39 @@ class ContinueListeningCard extends ConsumerStatefulWidget {
   final Episode episode;
   final Duration position;
 
-  @override
-  ConsumerState<ContinueListeningCard> createState() =>
-      _ContinueListeningCardState();
-}
-
-class _ContinueListeningCardState extends ConsumerState<ContinueListeningCard> {
-  static const double _tile = 104;
-  static const double _ringRadius = 22;
-  final _menu = GlobalKey<PopupMenuButtonState<_CardAction>>();
-
-  static TextStyle? _titleStyle(ThemeData theme) =>
-      theme.textTheme.titleMedium?.copyWith(
-        fontFamily: BhcType.display,
-        fontSize: 14,
-        height: 1.2,
-        letterSpacing: -0.2,
-        fontWeight: BhcType.medium,
-      );
-
-  static TextStyle? _smallStyle(BuildContext context) =>
-      Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: BhcColors.of(context).muted);
-
-  Future<void> _onAction(_CardAction action) {
-    final states = ref.read(episodeStateRepositoryProvider);
-    final feed = widget.podcast.feedUrl;
-    final guid = widget.episode.guid;
-    return switch (action) {
-      _CardAction.markPlayed => states.markPlayed(feed, guid),
-      _CardAction.archive => states.archive(feed, guid),
-    };
-  }
+  static const double cover = 120;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final duration = widget.episode.duration;
-    final hasLength = duration != null && duration > Duration.zero;
-    final fraction = hasLength
-        ? (widget.position.inMilliseconds / duration.inMilliseconds).clamp(
-            0.0,
-            1.0,
-          )
-        : null;
-    final minutes = hasLength
-        ? (() {
-            final left = duration - widget.position;
-            return left <= Duration.zero ? 1 : (left.inSeconds / 60).ceil();
-          })()
-        : 0;
-    final serif = _titleStyle(theme);
-    final small = _smallStyle(context);
+    final fraction = _fraction(episode, position);
     return SizedBox(
-      width: _tile,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(BhcRadius.row),
-        onTap: () =>
-            ref.read(episodeTapProvider)(widget.podcast, widget.episode),
-        onLongPress: () => _menu.currentState?.showButtonMenu(),
+      width: cover,
+      child: _EpisodeCardShell(
+        podcast: podcast,
+        episode: episode,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
-              children: [
-                Semantics(
-                  label: l10n.episodeProgress,
-                  value: fraction == null
-                      ? null
-                      : '${(fraction * 100).round()}%',
-                  child: OrbitRing(
-                    size: _tile,
-                    value: fraction ?? 0,
-                    borderRadius: _ringRadius,
-                    inset: 8,
-                    child: CoverImage(
-                      url: widget.episode.imageUrl ?? widget.podcast.imageUrl,
-                      size: _tile - 16,
-                      radius: BhcRadius.tile,
-                    ),
-                  ),
-                ),
-                PositionedDirectional(
-                  end: 0,
-                  top: 0,
-                  child: PopupMenuButton<_CardAction>(
-                    key: _menu,
-                    tooltip: l10n.continueListeningOptions,
-                    iconSize: 20,
-                    onSelected: (a) => unawaited(_onAction(a)),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: _CardAction.markPlayed,
-                        child: Text(l10n.episodeMenuMarkPlayed),
-                      ),
-                      PopupMenuItem(
-                        value: _CardAction.archive,
-                        child: Text(l10n.episodeMenuArchive),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            CoverImage(
+              url: episode.imageUrl ?? podcast.imageUrl,
+              size: cover,
+              radius: BhcRadius.tile,
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 6),
+            if (fraction != null)
+              _ProgressBar(value: fraction)
+            else
+              const SizedBox(height: 3),
+            const SizedBox(height: 6),
             Text(
-              widget.episode.title,
-              maxLines: 1,
+              episode.title,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: serif,
-            ),
-            Text(
-              widget.podcast.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: small,
+              style: _displayTitle(Theme.of(context), size: 14),
             ),
             const SizedBox(height: 2),
-            Text(
-              fraction != null
-                  ? l10n.episodeRemaining(minutes)
-                  : l10n.episodeListened(formatDuration(widget.position)),
-              style: small,
-            ),
+            Text(_timeText(l10n, episode, position), style: _small(context)),
           ],
         ),
       ),

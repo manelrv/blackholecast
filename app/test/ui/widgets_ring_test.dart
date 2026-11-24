@@ -4,7 +4,6 @@ import 'package:blackholecast/ui/theme/bhc_theme.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:blackholecast/ui/widgets/hairline_rule.dart';
 import 'package:blackholecast/ui/widgets/orbit_ring.dart';
-import 'package:blackholecast/ui/widgets/ring_badge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -90,23 +89,6 @@ void main() {
     testWidgets('no animation without drift', (tester) async {
       await tester.pumpWidget(_host(const OrbitRing(value: 0.5, size: 100)));
       expect(tester.hasRunningAnimations, isFalse);
-    });
-  });
-
-  group('RingBadge', () {
-    testWidgets('shows the count in a ring', (tester) async {
-      await tester.pumpWidget(_host(const RingBadge(count: 3)));
-      expect(find.text('3'), findsOneWidget);
-      final box = tester.widget<Container>(find.byType(Container).first);
-      final shape = (box.decoration! as ShapeDecoration).shape as StadiumBorder;
-      expect(shape.side.color, BhcTheme.dark().colorScheme.primary);
-    });
-
-    testWidgets('caps large counts and hides zero', (tester) async {
-      await tester.pumpWidget(_host(const RingBadge(count: 120)));
-      expect(find.text('99+'), findsOneWidget);
-      await tester.pumpWidget(_host(const RingBadge(count: 0)));
-      expect(find.byType(Text), findsNothing);
     });
   });
 

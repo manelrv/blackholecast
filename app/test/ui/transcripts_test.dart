@@ -93,7 +93,7 @@ Future<Opened> openPlayer(
     locale: locale,
     overrides: [deviceLanguageProvider.overrideWithValue(deviceLanguage)],
   );
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
   final opened = Opened(player, fake, podcast);
   player.emit(opened.at(Duration.zero));

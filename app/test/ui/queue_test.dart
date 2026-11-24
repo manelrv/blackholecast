@@ -79,7 +79,7 @@ Future<Setup> openLibrary(
 }
 
 Future<void> openAlpha(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
 }
 

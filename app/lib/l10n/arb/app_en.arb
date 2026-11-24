@@ -1457,10 +1457,6 @@
   "@continueListeningTitle": {
     "description": "Heading of the row of started episodes at the top of the library."
   },
-  "continueListeningOptions": "Options for this episode",
-  "@continueListeningOptions": {
-    "description": "Accessibility label of the menu button on a card of the continue listening row."
-  },
   "librarySubscriptionsHeader": "Subscriptions · {count}",
   "@librarySubscriptionsHeader": {
     "description": "Section header above the subscription list, with the number of subscriptions.",
@@ -1469,6 +1465,26 @@
         "type": "int"
       }
     }
+  },
+  "libraryTitle": "Library",
+  "@libraryTitle": {
+    "description": "Title of the library screen (compact header, not the app name)."
+  },
+  "libraryTimeLeft": "{hours, plural, =0{{minutes, plural, =0{< 1 min} other{{minutes} min}}} other{{minutes, plural, =0{{hours} h} other{{hours} h {minutes} min}}}}",
+  "@libraryTimeLeft": {
+    "description": "Time left of a started episode on library cards: '1 h 56 min', '2 h', '12 min' or '< 1 min'. Whole hours and the remaining minutes (0-59).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryNewEpisode": "New episode",
+  "@libraryNewEpisode": {
+    "description": "Accessibility label of the dot on a subscription cover that has a new episode (published in the last 7 days and not played, started or archived)."
   },
   "navLibrary": "Library",
   "@navLibrary": {

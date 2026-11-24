@@ -2,7 +2,7 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/library/continue_listening_row.dart';
-import 'package:blackholecast/ui/widgets/orbit_ring.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,16 +29,26 @@ void main() {
     episodes: [episodeOf('uno', duration: _thirty)],
   );
 
-  Finder cards() => find.byType(ContinueListeningCard, skipOffstage: false);
+  // The hero (most recent) and the smaller cards are both "cards": at most
+  // ten in all, the hero first.
+  bool isCard(Widget w) =>
+      w is ContinueListeningHero || w is ContinueListeningCard;
+
+  Finder cards() => find.byWidgetPredicate(isCard, skipOffstage: false);
 
   Finder card(String guid) => find.byWidgetPredicate(
-    (w) => w is ContinueListeningCard && w.episode.guid == guid,
+    (w) =>
+        (w is ContinueListeningHero && w.episode.guid == guid) ||
+        (w is ContinueListeningCard && w.episode.guid == guid),
     skipOffstage: false,
   );
 
   List<String> order(WidgetTester tester) => [
-    for (final c in tester.widgetList<ContinueListeningCard>(cards()))
-      c.episode.guid,
+    for (final w in tester.widgetList(cards()))
+      if (w is ContinueListeningHero)
+        w.episode.guid
+      else
+        (w as ContinueListeningCard).episode.guid,
   ];
 
   Future<FakeEpisodeStateRepository> open(
@@ -66,7 +76,7 @@ void main() {
     expect(cards(), findsNothing);
   });
 
-  testWidgets('a card shows title, podcast, progress and time left', (
+  testWidgets('the hero card shows title, podcast, progress and time left', (
     tester,
   ) async {
     await open(
@@ -85,12 +95,13 @@ void main() {
       find.descendant(of: c, matching: find.text('Alpha')),
       findsOneWidget,
     );
-    final ring = tester.widget<OrbitRing>(
-      find.descendant(of: c, matching: find.byType(OrbitRing)),
+    expect(c.evaluate().single.widget, isA<ContinueListeningHero>());
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.descendant(of: c, matching: find.byType(LinearProgressIndicator)),
     );
-    expect(ring.value, closeTo(10 / 30, 0.001));
+    expect(bar.value, closeTo(10 / 30, 0.001));
     expect(
-      find.descendant(of: c, matching: find.text(l10n.episodeRemaining(20))),
+      find.descendant(of: c, matching: find.text(l10n.libraryTimeLeft(0, 20))),
       findsOneWidget,
     );
   });
@@ -146,7 +157,9 @@ void main() {
     expect(order(tester), ['uno', 'one']);
   });
 
-  testWidgets('at most ten cards', (tester) async {
+  testWidgets('at most ten cards (the hero and nine smaller ones)', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(4000, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -166,6 +179,8 @@ void main() {
       },
     );
     expect(cards(), findsNWidgets(10));
+    expect(find.byType(ContinueListeningHero), findsOneWidget);
+    expect(find.byType(ContinueListeningCard), findsNWidgets(9));
   });
 
   testWidgets('tapping a card plays the episode', (tester) async {
@@ -221,17 +236,26 @@ void main() {
       expect(card('two'), findsOneWidget);
     });
 
-    testWidgets('the menu button archives, keeping the position, and '
-        'removes the card', (tester) async {
+    testWidgets('the semantics actions archive, keeping the position, and '
+        'remove the card (no menu button over the cover)', (tester) async {
+      final handle = tester.ensureSemantics();
       final states = await twoStarted(tester);
-      await tester.tap(
-        find.descendant(
-          of: card('two'),
-          matching: find.byTooltip(l10n.continueListeningOptions),
-        ),
+      expect(find.byType(PopupMenuButton<Object>), findsNothing);
+      final data = tester.getSemantics(card('two')).getSemanticsData();
+      final actions = {
+        for (final id in data.customSemanticsActionIds!)
+          CustomSemanticsAction.getAction(id)!.label: id,
+      };
+      expect(actions.keys, {
+        l10n.episodeMenuMarkPlayed,
+        l10n.episodeMenuArchive,
+      });
+      // ignore: deprecated_member_use
+      tester.binding.pipelineOwner.semanticsOwner!.performAction(
+        tester.getSemantics(card('two')).id,
+        SemanticsAction.customAction,
+        actions[l10n.episodeMenuArchive],
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.episodeMenuArchive));
       await tester.pumpAndSettle();
       expect(states.archiveCalls, [(alpha.feedUrl, 'two')]);
       expect(card('two'), findsNothing);
@@ -240,6 +264,7 @@ void main() {
         (await states.get(alpha.feedUrl, 'two')).position,
         const Duration(minutes: 2),
       );
+      handle.dispose();
     });
   });
 }

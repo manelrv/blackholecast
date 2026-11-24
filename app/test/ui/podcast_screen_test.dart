@@ -26,7 +26,7 @@ Future<void> openPodcast(
     onEpisodeTap: onTap,
     episodeStates: states,
   );
-  await tester.tap(find.widgetWithText(ListTile, podcast.title));
+  await tester.tap(libraryPodcast(podcast.title));
   await tester.pumpAndSettle();
 }
 

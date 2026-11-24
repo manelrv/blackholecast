@@ -80,7 +80,7 @@ Circle only for the player cover and the play button. Flutter: `BhcRadius`.
 | Token | Value | Usage |
 | --- | --- | --- |
 | `hero` | `50%` | Player cover, play button. |
-| `tile` | `15` | Continue-listening tile cover (ring radius 22). |
+| `tile` | `15` | Library covers: hero, continue cards and the subscription grid. |
 | `row` | `10` | List thumbnail. |
 | `card` | `14` | Transcript quote card, chip, snackbar. |
 | `mini` | `16` | Mini player, sheets, dialogs. |
@@ -113,9 +113,9 @@ All motion is off when `MediaQuery.disableAnimations` is true. Flutter: `BhcMoti
 
 Amber is allowed in three places only:
 
-1. The ring: player progress, library tiles, new-count `RingBadge`.
-2. Progress markers: scrubber marker, mini-player bar, progress indicators.
-3. The one primary action: play / pause (and `FilledButton` as primary).
+1. The ring: player progress only (the orbit ring is not used around square covers).
+2. Progress markers: scrubber marker, mini-player bar, linear progress bars (library cards), progress indicators.
+3. The one primary action: play / pause (and `FilledButton` as primary); in the library, the hero card's play button.
 
 Links, selection, focus, switches and sliders stay in `--text`. Never use amber for decoration, headings or icons.
 
@@ -123,9 +123,8 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 
 | Component | Rule |
 | --- | --- |
-| `OrbitRing` | Track in muted at 40%, arc in amber from 12 o'clock clockwise, value clamped 0..1. Circle or rounded square (`borderRadius`). Optional 60 s satellite drift (circle), off under reduced motion. |
+| `OrbitRing` | Player only. Track in muted at 40%, arc in amber from 12 o'clock clockwise, value clamped 0..1. Circle (a rounded-square variant exists but nothing uses it). Optional 60 s satellite drift, off under reduced motion. |
 | `HairlineRule` | 1 px hairline; `masthead` variant is two lines in text color. |
-| `RingBadge` | 24 px minimum, amber 1.5 px ring around the count, text in `--text`, `99+` cap, nothing for zero. |
 | `CoverImage` | Rounded square (default radius 8; use `BhcRadius.row` / `tile`), or `circle`. Placeholder icon on missing/failed image. |
 | AppBar | Flat, background color, display title, no scroll tint. |
 | ListTile / list | Hairlines between rows, 24 px edge, display titles at call site. |
@@ -145,3 +144,15 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 - Files: `app/assets/fonts/space_grotesk/` has `SpaceGrotesk-Regular.ttf` (400), `-Medium.ttf` (500), `-Bold.ttf` (700) and `OFL.txt`. Source: github.com/floriankarsten/space-grotesk (static TTFs). Upstream has no SemiBold, so `w600` renders as Bold; the display styles use 500 and 700 only.
 - License: SIL Open Font License 1.1. `registerFontLicenses()` (`app/lib/ui/theme/bhc_licenses.dart`, called from `main`) registers the bundled `OFL.txt` with `LicenseRegistry` under the package name "Space Grotesk", so it appears on the app's licenses page.
 - Nothing is fetched from the network at runtime.
+
+## Library
+
+The Library tab (S4). No app-name masthead, no masthead rule and no rings.
+
+- **Header:** "Library" in the display font at 30 (`displayMedium` at 30) and a small muted date line on the same baseline; compact (about 50 px of height).
+- **Continue listening:** the most recent item is a *hero card*: 128 px square cover with the `tile` radius, title in display Medium 18 up to two lines, podcast name, a thin (3 px) linear progress bar, time left and a `FilledButton` with a play icon, the only amber control of the screen. The rest (up to nine) are smaller cards in a horizontal row: 120 px cover (`tile` radius), the same thin progress bar right under the cover, a two-line display title (14) and time left. No ring and no ⋯ button over covers; the menu (Mark played, Archive) opens on long press and is also exposed as custom semantics actions.
+- **Progress bar:** `LinearProgressIndicator`, 3 px, fill in amber (`primary`), track in the ring-track token (`--muted` at 40%). Shown only when the episode length is known.
+- **Time left:** "1 h 56 min", "2 h", "12 min", "< 1 min" (rounded down; ICU key `libraryTimeLeft`). Unknown length: "Listened m:ss".
+- **Subscriptions:** section header with the count, then a 3-column grid (24 px edge, 12 px gap): `tile`-radius cover and the title below in display Medium 14, one line with ellipsis.
+- **New-episode dot:** 10 px dot on the cover's top corner, in `--text` with a 1.5 px ring in the page background for contrast. Not amber and not a glow: it marks neither progress nor the primary action (accent rule), and `--text` is the color the rule gives to selection and status. Shown when the newest episode was published in the last 7 days and is not played, not started and not archived.
+- **Ring:** the orbit ring appears only in the player.

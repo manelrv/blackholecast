@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/feed_refresh.dart';
+import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -12,13 +13,12 @@ import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
-import '../widgets/hairline_rule.dart';
 
 /// Home screen: the user's subscriptions.
 class LibraryScreen extends ConsumerWidget {
   const LibraryScreen({super.key, this.now});
 
-  /// Clock for the masthead date line; defaults to the current time.
+  /// Clock for the header date line and the new-episode dot; defaults to the current time.
   final DateTime Function()? now;
 
   /// Pull-to-refresh: refreshes every feed now, whatever the last refresh
@@ -46,19 +46,19 @@ class LibraryScreen extends ConsumerWidget {
     final subscriptions = ref.watch(subscriptionsProvider);
     final podcasts = subscriptions.value ?? const <Podcast>[];
     final loading = subscriptions.isLoading && subscriptions.value == null;
-    final masthead = LibraryMasthead(date: now?.call() ?? DateTime.now());
+    final header = LibraryHeader(date: now?.call() ?? DateTime.now());
     final Widget body;
     if (loading) {
       body = Column(
         children: [
-          masthead,
+          header,
           const Expanded(child: Center(child: CircularProgressIndicator())),
         ],
       );
     } else if (podcasts.isEmpty) {
       body = Column(
         children: [
-          masthead,
+          header,
           Expanded(
             child: _EmptyLibrary(onImport: () => startOpmlImport(context, ref)),
           ),
@@ -67,20 +67,47 @@ class LibraryScreen extends ConsumerWidget {
     } else {
       body = RefreshIndicator(
         onRefresh: () => _refresh(context, ref),
-        child: ListView(
+        child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            masthead,
-            const ContinueListeningRow(),
-            _SectionHeader(
-              title: l10n.librarySubscriptionsHeader(podcasts.length),
+          slivers: [
+            SliverToBoxAdapter(child: header),
+            const SliverToBoxAdapter(child: ContinueListeningRow()),
+            SliverToBoxAdapter(
+              child: _SectionHeader(
+                title: l10n.librarySubscriptionsHeader(podcasts.length),
+              ),
             ),
-            const HairlineRule(indent: BhcSpacing.edge),
-            for (final podcast in podcasts) ...[
-              _SubscriptionRow(podcast: podcast),
-              const HairlineRule(indent: BhcSpacing.edge),
-            ],
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                BhcSpacing.edge,
+                0,
+                BhcSpacing.edge,
+                BhcSpacing.xl,
+              ),
+              sliver: SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final cell =
+                      (constraints.crossAxisExtent -
+                          _gridGap * (_gridColumns - 1)) /
+                      _gridColumns;
+                  final textHeight = MediaQuery.textScalerOf(context)
+                      .scale(14 * 1.2);
+                  return SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: _gridColumns,
+                      crossAxisSpacing: _gridGap,
+                      mainAxisSpacing: BhcSpacing.lg,
+                      mainAxisExtent: cell + 8 + textHeight + 2,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) =>
+                          _SubscriptionCell(podcast: podcasts[i], now: now),
+                      childCount: podcasts.length,
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
         ),
       );
@@ -102,7 +129,7 @@ class LibraryScreen extends ConsumerWidget {
   }
 }
 
-/// Faint radial glow behind the masthead (dark theme only).
+/// Faint radial glow behind the header (dark theme only).
 class _TopGlow extends StatelessWidget {
   const _TopGlow();
 
@@ -126,10 +153,10 @@ class _TopGlow extends StatelessWidget {
   }
 }
 
-/// Library masthead: localized date kicker, the title and the double hairline
-/// rule.
-class LibraryMasthead extends StatelessWidget {
-  const LibraryMasthead({super.key, required this.date});
+/// Compact library header: the title in the display font and a small
+/// localized date line on the same baseline. No rule, no app name.
+class LibraryHeader extends StatelessWidget {
+  const LibraryHeader({super.key, required this.date});
 
   final DateTime date;
 
@@ -143,40 +170,48 @@ class LibraryMasthead extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         BhcSpacing.edge,
-        16,
+        BhcSpacing.md,
         BhcSpacing.edge,
         0,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: [
-          Text(
-            dateLine,
-            key: const ValueKey('library-date-line'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colors.muted,
-              letterSpacing: 2,
+          Flexible(
+            child: Semantics(
+              header: true,
+              child: Text(
+                l10n.libraryTitle,
+                key: const ValueKey('library-title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.displayMedium?.copyWith(fontSize: 30),
+              ),
             ),
           ),
-          Semantics(
-            header: true,
+          const SizedBox(width: BhcSpacing.md),
+          Expanded(
             child: Text(
-              l10n.appTitle,
-              key: const ValueKey('library-title'),
-              style: theme.textTheme.displayLarge,
+              dateLine,
+              key: const ValueKey('library-date-line'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.muted,
+                letterSpacing: 2,
+              ),
             ),
-          ),
-          const Padding(
-            padding: EdgeInsets.only(top: 10),
-            child: HairlineRule(masthead: true),
           ),
         ],
       ),
     );
   }
 }
+
+const _gridColumns = 3;
+const _gridGap = 12.0;
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title});
@@ -185,7 +220,12 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(BhcSpacing.edge, 16, BhcSpacing.edge, 9),
+    padding: const EdgeInsets.fromLTRB(
+      BhcSpacing.edge,
+      20,
+      BhcSpacing.edge,
+      12,
+    ),
     child: Text(title, style: Theme.of(context).textTheme.titleLarge),
   );
 }
@@ -230,50 +270,83 @@ class _EmptyLibrary extends StatelessWidget {
   }
 }
 
-class _SubscriptionRow extends StatelessWidget {
-  const _SubscriptionRow({required this.podcast});
+/// One subscription: cover, one-line title, and a dot on the cover corner
+/// when the podcast has a new episode. The dot is in the text color, not
+/// amber: it marks neither progress nor the primary action (accent rule).
+class _SubscriptionCell extends ConsumerWidget {
+  const _SubscriptionCell({required this.podcast, this.now});
 
   final Podcast podcast;
+  final DateTime Function()? now;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: BhcColors.of(context).muted,
-    );
-    final count = podcast.episodes.length;
-    return ListTile(
+    final colors = BhcColors.of(context);
+    final states = ref.watch(episodeStatesProvider(podcast.feedUrl)).value;
+    final isNew =
+        states != null &&
+        hasNewEpisode(podcast, states, now?.call() ?? DateTime.now());
+    return InkWell(
       key: ValueKey(podcast.feedUrl),
-      contentPadding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
-      minVerticalPadding: 6,
-      horizontalTitleGap: 14,
-      leading: CoverImage(
-        url: podcast.imageUrl,
-        size: 46,
-        radius: BhcRadius.row,
-      ),
-      title: Text(
-        podcast.title,
-        style: theme.textTheme.titleLarge?.copyWith(fontSize: 17, height: 1.15),
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (podcast.author != null) Text(podcast.author!, style: muted),
-          Text(l10n.episodeCount(count), style: muted),
-        ],
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _LoginUnreadableMarker(feedUrl: podcast.feedUrl),
-          // No ring badge: the app has no "new episodes" count yet, and the
-          // accent is reserved for progress and play (design/system.md).
-        ],
-      ),
+      borderRadius: BorderRadius.circular(BhcRadius.row),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => PodcastScreen(podcast: podcast)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) => Stack(
+              children: [
+                CoverImage(
+                  url: podcast.imageUrl,
+                  size: constraints.maxWidth,
+                  radius: BhcRadius.tile,
+                ),
+                if (isNew)
+                  PositionedDirectional(
+                    end: 6,
+                    top: 6,
+                    child: Semantics(
+                      label: l10n.libraryNewEpisode,
+                      child: Container(
+                        key: const ValueKey('new-episode-dot'),
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: colors.text,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: theme.scaffoldBackgroundColor,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                PositionedDirectional(
+                  start: 6,
+                  bottom: 6,
+                  child: _LoginUnreadableMarker(feedUrl: podcast.feedUrl),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            podcast.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontFamily: BhcType.display,
+              fontSize: 14,
+              height: 1.2,
+              fontWeight: BhcType.medium,
+            ),
+          ),
+        ],
       ),
     );
   }

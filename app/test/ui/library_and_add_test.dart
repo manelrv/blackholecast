@@ -35,7 +35,8 @@ void main() {
     testWidgets('empty state explains how to add a podcast', (tester) async {
       await pumpApp(tester, FakePodcastRepository());
 
-      expect(find.text('BlackholeCast'), findsOneWidget);
+      expect(find.byKey(const ValueKey("library-title")), findsOneWidget);
+      expect(find.text('BlackholeCast'), findsNothing);
       expect(find.text(l10n.homeEmptyLibrary), findsOneWidget);
       expect(find.text(l10n.homeEmptyLibraryHint), findsOneWidget);
       expect(find.byType(FloatingActionButton), findsNothing);
@@ -64,7 +65,7 @@ void main() {
       );
     });
 
-    testWidgets('lists subscriptions with author and episode count, by title', (
+    testWidgets('lists subscriptions as a grid of titles, by title', (
       tester,
     ) async {
       final repo = FakePodcastRepository([
@@ -78,13 +79,23 @@ void main() {
       await pumpApp(tester, repo);
 
       expect(find.text(l10n.homeEmptyLibrary), findsNothing);
-      final titles = tester
-          .widgetList<ListTile>(find.byType(ListTile))
-          .map((t) => (t.title! as Text).data);
+      final titles = [
+        for (final title in ['Alpha', 'beta'])
+          tester
+              .widget<Text>(
+                find.descendant(
+                  of: libraryPodcast(title),
+                  matching: find.byType(Text),
+                ),
+              )
+              .data,
+      ];
       expect(titles, ['Alpha', 'beta']);
-      expect(find.text('Al'), findsOneWidget);
-      expect(find.text(l10n.episodeCount(2)), findsOneWidget);
-      expect(find.text(l10n.episodeCount(1)), findsOneWidget);
+      // Grid order: Alpha first, then beta, left to right.
+      expect(
+        tester.getTopLeft(libraryPodcast('Alpha')).dx,
+        lessThan(tester.getTopLeft(libraryPodcast('beta')).dx),
+      );
     });
 
     testWidgets('tapping a podcast opens it', (tester) async {
@@ -168,7 +179,7 @@ void main() {
         );
         await openTab(tester, ShellTab.library);
         expect(find.text(l10n.homeEmptyLibraryHint), findsNothing);
-        expect(find.widgetWithText(ListTile, 'Alpha'), findsOneWidget);
+        expect(libraryPodcast('Alpha'), findsOneWidget);
       },
     );
 

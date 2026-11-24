@@ -47,7 +47,7 @@ Future<FakeDownloadManager> open(
     queue: queue,
     episodeStates: states,
   );
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await settle(tester);
   return manager;
 }
@@ -401,7 +401,7 @@ void main() {
             ),
           }),
         );
-        await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+        await tester.tap(libraryPodcast('Alpha'));
         await settle(tester);
 
         expect(tester.takeException(), isNull);
