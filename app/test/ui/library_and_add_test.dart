@@ -14,8 +14,7 @@ import '../support/pump_app.dart';
 final l10n = lookupAppLocalizations(const Locale('en'));
 
 Future<void> openAdd(WidgetTester tester) async {
-  await tester.tap(find.byType(FloatingActionButton));
-  await tester.pumpAndSettle();
+  await openTab(tester, ShellTab.search);
 }
 
 Future<void> typeUrl(WidgetTester tester, String url) async {
@@ -39,7 +38,7 @@ void main() {
       expect(find.text('BlackholeCast'), findsOneWidget);
       expect(find.text(l10n.homeEmptyLibrary), findsOneWidget);
       expect(find.text(l10n.homeEmptyLibraryHint), findsOneWidget);
-      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
     });
 
     testWidgets('marks a feed whose saved login cannot be read', (
@@ -148,24 +147,30 @@ void main() {
       expect(find.widgetWithText(TextField, l10n.passwordLabel), findsNothing);
     });
 
-    testWidgets('success returns to the library and opens the podcast', (
-      tester,
-    ) async {
-      final repo = FakePodcastRepository()
-        ..result = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
-      await pumpApp(tester, repo);
-      await openAdd(tester);
-      await typeUrl(tester, 'https://example.com/alpha.xml');
-      await submit(tester);
+    testWidgets(
+      'success opens the podcast on top of the Search tab and subscribes',
+      (tester) async {
+        final repo = FakePodcastRepository()
+          ..result = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
+        await pumpApp(tester, repo);
+        await openAdd(tester);
+        await typeUrl(tester, 'https://example.com/alpha.xml');
+        await submit(tester);
 
-      // Podcast screen on top, add screen gone.
-      expect(find.text('Pilot'), findsOneWidget);
-      expect(find.text(l10n.subscribeButton), findsNothing);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.homeEmptyLibraryHint), findsNothing);
-      expect(find.widgetWithText(ListTile, 'Alpha'), findsOneWidget);
-    });
+        // Podcast screen on top of the search screen, inside the Search tab.
+        expect(find.text('Pilot'), findsOneWidget);
+        expect(find.text(l10n.subscribeButton), findsNothing);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(TextField, l10n.searchOrPasteUrl),
+          findsOneWidget,
+        );
+        await openTab(tester, ShellTab.library);
+        expect(find.text(l10n.homeEmptyLibraryHint), findsNothing);
+        expect(find.widgetWithText(ListTile, 'Alpha'), findsOneWidget);
+      },
+    );
 
     testWidgets('a URL without scheme gets https://', (tester) async {
       final repo = FakePodcastRepository();

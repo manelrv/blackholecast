@@ -171,8 +171,7 @@ void main() {
         settings: settings,
         locale: locale,
       );
-      await tester.tap(find.byTooltip(l(locale).settingsTitle));
-      await tester.pumpAndSettle();
+      await openYouEntry(tester, l(locale).settingsTitle);
       return settings;
     }
 

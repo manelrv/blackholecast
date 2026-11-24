@@ -13,7 +13,6 @@ import '../../domain/podcast_repository.dart'
     show PodcastNotSubscribedException, normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../player/mini_player.dart';
 import 'podcast_settings_screen.dart';
 import '../settings/settings_screen.dart';
 import '../widgets/feed_error_message.dart';
@@ -162,7 +161,6 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         if (normalizeFeedUrl(entry.podcast.feedUrl) == feed) entry.episode.guid,
     };
     return Scaffold(
-      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(
         actions: [
           PopupMenuButton<_MenuAction>(

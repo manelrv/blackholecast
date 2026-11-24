@@ -65,8 +65,9 @@ void main() {
               .masthead,
           isTrue,
         );
-        expect(find.byTooltip(l10n.historyTitle), findsOneWidget);
-        expect(find.byTooltip(l10n.settingsTitle), findsOneWidget);
+        // The history and settings actions moved to the You tab.
+        expect(find.byTooltip(l10n.historyTitle), findsNothing);
+        expect(find.byTooltip(l10n.settingsTitle), findsNothing);
       });
     }
   });

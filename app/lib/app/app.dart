@@ -5,7 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
-import '../ui/library/library_screen.dart';
+import '../ui/shell/app_shell.dart';
 import '../ui/theme/bhc_theme.dart';
 import 'download_automation.dart';
 import 'lifecycle_flush.dart';
@@ -42,7 +42,7 @@ class BlackholeCastApp extends StatelessWidget {
           child: DownloadAutomation(child: LifecycleFlush(child: child!)),
         ),
       ),
-      home: const LibraryScreen(),
+      home: const AppShell(),
     );
   }
 }

@@ -6,15 +6,9 @@ import '../../domain/feed_refresh.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../add_podcast/add_podcast_screen.dart';
-import '../downloads/downloads_screen.dart';
 import 'continue_listening_row.dart';
-import '../history/history_screen.dart';
 import '../opml/opml_flows.dart';
-import '../player/mini_player.dart';
 import '../podcast/podcast_screen.dart';
-import '../settings/settings_screen.dart';
-import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
@@ -26,18 +20,6 @@ class LibraryScreen extends ConsumerWidget {
 
   /// Clock for the masthead date line; defaults to the current time.
   final DateTime Function()? now;
-
-  Future<void> _add(BuildContext context) async {
-    final navigator = Navigator.of(context);
-    final added = await navigator.push<Podcast>(
-      MaterialPageRoute(builder: (_) => const AddPodcastScreen()),
-    );
-    if (added != null) {
-      await navigator.push<void>(
-        MaterialPageRoute(builder: (_) => PodcastScreen(podcast: added)),
-      );
-    }
-  }
 
   /// Pull-to-refresh: refreshes every feed now, whatever the last refresh
   /// time, and says how many could not be updated.
@@ -87,7 +69,7 @@ class LibraryScreen extends ConsumerWidget {
         onRefresh: () => _refresh(context, ref),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 88),
+          padding: const EdgeInsets.only(bottom: 24),
           children: [
             masthead,
             const ContinueListeningRow(),
@@ -104,12 +86,6 @@ class LibraryScreen extends ConsumerWidget {
       );
     }
     return Scaffold(
-      bottomNavigationBar: const MiniPlayer(),
-      floatingActionButton: FloatingActionButton(
-        tooltip: l10n.searchOrPasteUrl,
-        onPressed: () => _add(context),
-        child: const Icon(Icons.add),
-      ),
       body: Stack(
         children: [
           const Positioned(
@@ -150,16 +126,12 @@ class _TopGlow extends StatelessWidget {
   }
 }
 
-/// Library masthead: localized date kicker and the quiet app bar actions on
-/// one line, the serif title, and the double hairline rule.
+/// Library masthead: localized date kicker, the title and the double hairline
+/// rule.
 class LibraryMasthead extends StatelessWidget {
   const LibraryMasthead({super.key, required this.date});
 
   final DateTime date;
-
-  void _open(BuildContext context, Widget screen) =>
-      Navigator.of(context)
-          .push<void>(MaterialPageRoute(builder: (_) => screen));
 
   @override
   Widget build(BuildContext context) {
@@ -168,65 +140,36 @@ class LibraryMasthead extends StatelessWidget {
     final colors = BhcColors.of(context);
     final locale = Localizations.localeOf(context).toString();
     final dateLine = DateFormat.MMMEd(locale).format(date).toUpperCase();
-    final quiet = IconButton.styleFrom(foregroundColor: colors.muted);
-    Widget action(String tooltip, IconData icon, Widget screen) => IconButton(
-      tooltip: tooltip,
-      style: quiet,
-      iconSize: 22,
-      icon: Icon(icon),
-      onPressed: () => _open(context, screen),
-    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         BhcSpacing.edge,
-        4,
-        BhcSpacing.edge - 12,
+        16,
+        BhcSpacing.edge,
         0,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  dateLine,
-                  key: const ValueKey('library-date-line'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.muted,
-                    letterSpacing: 2,
-                  ),
-                ),
-              ),
-              action(l10n.historyTitle, Icons.history, const HistoryScreen()),
-              action(l10n.statsTitle, Icons.bar_chart, const StatsScreen()),
-              action(
-                l10n.downloadsTitle,
-                Icons.download,
-                const DownloadsScreen(),
-              ),
-              action(
-                l10n.settingsTitle,
-                Icons.settings,
-                const SettingsScreen(),
-              ),
-            ],
+          Text(
+            dateLine,
+            key: const ValueKey('library-date-line'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.muted,
+              letterSpacing: 2,
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Semantics(
-              header: true,
-              child: Text(
-                l10n.appTitle,
-                key: const ValueKey('library-title'),
-                style: theme.textTheme.displayLarge,
-              ),
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.appTitle,
+              key: const ValueKey('library-title'),
+              style: theme.textTheme.displayLarge,
             ),
           ),
           const Padding(
-            padding: EdgeInsets.only(top: 10, right: 12),
+            padding: EdgeInsets.only(top: 10),
             child: HairlineRule(masthead: true),
           ),
         ],

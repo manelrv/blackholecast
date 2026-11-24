@@ -26,10 +26,10 @@ openSettings(
     notifier: notifier,
     locale: locale,
   );
-  await tester.tap(
-    find.byTooltip(lookupAppLocalizations(Locale(locale)).settingsTitle),
+  await openYouEntry(
+    tester,
+    lookupAppLocalizations(Locale(locale)).settingsTitle,
   );
-  await tester.pumpAndSettle();
   return (settings: settings, notifier: notifier);
 }
 

@@ -60,7 +60,7 @@ Future<({FakeHistoryRepository history, FakeEpisodePlayer player})> open(
 double top(WidgetTester tester, Finder f) => tester.getTopLeft(f).dy;
 
 void main() {
-  testWidgets('the library app bar opens the history', (tester) async {
+  testWidgets('the You tab opens the history', (tester) async {
     await pumpApp(
       tester,
       FakePodcastRepository(),
@@ -68,9 +68,10 @@ void main() {
         historyRepositoryProvider.overrideWithValue(FakeHistoryRepository()),
       ],
     );
-    expect(find.byTooltip(l10n.historyTitle), findsOneWidget);
-    await tester.tap(find.byTooltip(l10n.historyTitle));
-    await settle(tester);
+    await openTab(tester, ShellTab.you);
+    expect(find.widgetWithText(ListTile, l10n.historyTitle), findsOneWidget);
+    expect(find.byIcon(Icons.history), findsOneWidget);
+    await openYouEntry(tester, l10n.historyTitle);
     expect(find.widgetWithText(AppBar, l10n.historyTitle), findsOneWidget);
     expect(find.text(l10n.historyEmpty), findsOneWidget);
     expect(find.text(l10n.historyEmptyHint), findsOneWidget);

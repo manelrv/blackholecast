@@ -56,8 +56,7 @@ Future<void> pump(
 );
 
 Future<void> openSettings(WidgetTester tester) async {
-  await tester.tap(find.byTooltip(l10n.settingsTitle));
-  await tester.pumpAndSettle();
+  await openYouEntry(tester, l10n.settingsTitle);
 }
 
 Future<void> tapSettingsImport(WidgetTester tester) async {

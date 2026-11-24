@@ -18,13 +18,13 @@
       }
     }
   },
-  "homeEmptyLibraryHint": "Tap + to add a podcast by its feed URL.",
+  "homeEmptyLibraryHint": "Search a podcast or paste a feed URL in the Search tab.",
   "@homeEmptyLibraryHint": {
-    "description": "Hint under the empty-library text; the + button is the floating action button."
+    "description": "Hint under the empty-library text; the Search tab is in the bottom navigation bar."
   },
   "searchOrPasteUrl": "Search or paste URL",
   "@searchOrPasteUrl": {
-    "description": "Title of the search screen, label of its text field and tooltip of the + button on the library."
+    "description": "Title of the search screen, label of its text field."
   },
   "searchHint": "Type a podcast name, or paste a feed URL.",
   "@searchHint": {
@@ -1469,5 +1469,17 @@
         "type": "int"
       }
     }
+  },
+  "navLibrary": "Library",
+  "@navLibrary": {
+    "description": "Label of the Library tab in the bottom navigation bar."
+  },
+  "navSearch": "Search",
+  "@navSearch": {
+    "description": "Label of the Search tab (search, paste URL, add) in the bottom navigation bar."
+  },
+  "navYou": "You",
+  "@navYou": {
+    "description": "Label and title of the You tab (history, statistics, downloads, settings, account)."
   }
 }

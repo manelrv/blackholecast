@@ -503,11 +503,7 @@ void main() {
       tester,
     ) async {
       final s = await openLibrary(tester);
-      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-      navigator.push(
-        MaterialPageRoute<void>(builder: (_) => const QueueScreen()),
-      );
-      await tester.pumpAndSettle();
+      await openTab(tester, ShellTab.upNext);
       expect(find.text(l10n.playerNowPlaying), findsNothing);
       expect(queueTitles(tester), ['Q1', 'Q2', 'B1']);
       expect(s.queue.current, hasLength(3));

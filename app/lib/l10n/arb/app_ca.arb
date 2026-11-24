@@ -3,7 +3,7 @@
   "appTitle": "BlackholeCast",
   "homeEmptyLibrary": "Els teus podcasts apareixeran aquí.",
   "episodeCount": "{count, plural, =0{Cap episodi} =1{1 episodi} other{{count} episodis}}",
-  "homeEmptyLibraryHint": "Toca + per afegir un podcast amb la URL del seu feed.",
+  "homeEmptyLibraryHint": "Cerca un pòdcast o enganxa la URL del seu feed a la pestanya Cerca.",
   "searchOrPasteUrl": "Cerca o enganxa una URL",
   "searchHint": "Escriu el nom d'un podcast o enganxa la URL del seu feed.",
   "searchNoResults": "No s'ha trobat cap podcast",
@@ -289,5 +289,8 @@
   "podcastNoArchived": "No hi ha episodis arxivats",
   "continueListeningTitle": "Continua escoltant",
   "continueListeningOptions": "Opcions d'aquest episodi",
-  "librarySubscriptionsHeader": "Subscripcions · {count}"
+  "librarySubscriptionsHeader": "Subscripcions · {count}",
+  "navLibrary": "Biblioteca",
+  "navSearch": "Cerca",
+  "navYou": "Tu"
 }

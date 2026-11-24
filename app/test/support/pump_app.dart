@@ -13,6 +13,9 @@ import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/ui/shell/app_shell.dart' show ShellTab;
+
+export 'package:blackholecast/ui/shell/app_shell.dart' show ShellTab;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +56,13 @@ Future<void> pumpApp(
   FakeSyncController? sync,
   List<Override> overrides = const [],
 }) async {
+  // The shell's bottom bar (and the mini player) take height the screens used
+  // to have: keep the default test window usable unless a test chose a size.
+  final view = tester.view;
+  if (view.physicalSize / view.devicePixelRatio == const Size(800, 600)) {
+    view.physicalSize = const Size(800, 1000) * view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+  }
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -132,3 +142,20 @@ Episode episodeOf(
   number: number,
   numberDisplay: numberDisplay,
 );
+
+/// Shows a tab of the navigation shell (0 Library, 1 Up Next, 2 Search, 3 You).
+Future<void> openTab(WidgetTester tester, ShellTab tab) async {
+  await tester.tap(find.byType(NavigationDestination).at(tab.index));
+  await tester.pumpAndSettle();
+}
+
+/// Opens an entry of the You tab (History, Statistics, Downloads, Account,
+/// Settings) by its localized title.
+Future<void> openYouEntry(WidgetTester tester, String title) async {
+  await openTab(tester, ShellTab.you);
+  await tester.tap(find.widgetWithText(ListTile, title));
+  // Bounded: some screens (downloads) animate for as long as they are shown.
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}

@@ -76,7 +76,7 @@ Future<Opened> open(
     case Screen.podcast:
       await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
     case Screen.downloads:
-      await tester.tap(find.byTooltip(l10n.downloadsTitle));
+      await openYouEntry(tester, l10n.downloadsTitle);
   }
   await settle(tester);
   return Opened(manager, network, settings);

@@ -51,10 +51,10 @@ Future<({FakeDownloadManager manager, FakeEpisodePlayer player})> open(
     player: player,
     locale: locale,
   );
-  await tester.tap(
-    find.byTooltip(lookupAppLocalizations(Locale(locale)).downloadsTitle),
+  await openYouEntry(
+    tester,
+    lookupAppLocalizations(Locale(locale)).downloadsTitle,
   );
-  await settle(tester);
   return (manager: manager, player: player);
 }
 
@@ -71,16 +71,16 @@ Finder row(String title) => find.widgetWithText(ListTile, title);
 double top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
 
 void main() {
-  testWidgets('the library app bar has a downloads button', (tester) async {
+  testWidgets('the You tab has a downloads entry', (tester) async {
     await pumpApp(tester, FakePodcastRepository());
-    expect(find.byTooltip(l10n.downloadsTitle), findsOneWidget);
+    await openTab(tester, ShellTab.you);
+    expect(find.widgetWithText(ListTile, l10n.downloadsTitle), findsOneWidget);
     expect(find.byIcon(Icons.download), findsOneWidget);
-    await tester.tap(find.byTooltip(l10n.downloadsTitle));
-    await settle(tester);
+    await openYouEntry(tester, l10n.downloadsTitle);
     expect(find.widgetWithText(AppBar, l10n.downloadsTitle), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
-    expect(find.text(l10n.homeEmptyLibrary), findsOneWidget);
+    expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
   });
 
   group('empty', () {
