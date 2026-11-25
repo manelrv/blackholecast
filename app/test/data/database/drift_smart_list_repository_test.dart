@@ -113,6 +113,135 @@ void main() {
     expect(await outbox(), isEmpty);
   });
 
+  // Input the server would refuse is refused as given, never repaired
+  // (verifier): each case on create and on update.
+  const url = 'https://example.test/';
+  final invalid = <(String, String, SmartListDefinition, SmartListIssue)>[
+    (
+      'leading newline',
+      '\nname',
+      const SmartListDefinition(),
+      SmartListIssue.name,
+    ),
+    (
+      'credentials',
+      'ok',
+      const SmartListDefinition(podcasts: ['https://user:pass@example.test/f']),
+      SmartListIssue.podcasts,
+    ),
+    (
+      'empty userinfo',
+      'ok',
+      const SmartListDefinition(podcasts: ['https://@example.test/f']),
+      SmartListIssue.podcasts,
+    ),
+    (
+      'U+00A0 in URL',
+      'ok',
+      const SmartListDefinition(podcasts: ['${url}x\u00a0y']),
+      SmartListIssue.podcasts,
+    ),
+    (
+      'U+2003 in URL',
+      'ok',
+      const SmartListDefinition(podcasts: ['${url}x\u2003y']),
+      SmartListIssue.podcasts,
+    ),
+    (
+      'U+0085 in URL',
+      'ok',
+      const SmartListDefinition(podcasts: ['${url}x\u0085y']),
+      SmartListIssue.podcasts,
+    ),
+    (
+      'U+009F in URL',
+      'ok',
+      const SmartListDefinition(podcasts: ['${url}x\u009fy']),
+      SmartListIssue.podcasts,
+    ),
+    (
+      'escape in host',
+      'ok',
+      const SmartListDefinition(podcasts: ['https://a%2Fb.test/rss']),
+      SmartListIssue.podcasts,
+    ),
+    (
+      'malformed escape',
+      'ok',
+      const SmartListDefinition(podcasts: ['${url}f%zz']),
+      SmartListIssue.podcasts,
+    ),
+    (
+      'duplicate states',
+      'ok',
+      const SmartListDefinition(
+        states: [SmartListState.played, SmartListState.played],
+      ),
+      SmartListIssue.states,
+    ),
+    (
+      'empty include word',
+      'ok',
+      const SmartListDefinition(includeWords: ['']),
+      SmartListIssue.words,
+    ),
+    (
+      'blank exclude word',
+      'ok',
+      const SmartListDefinition(excludeWords: ['  ']),
+      SmartListIssue.words,
+    ),
+  ];
+  for (final (label, name, definition, issue) in invalid) {
+    test('create and update refuse as given, not repaired: $label', () async {
+      final good = await make('Good');
+      await (db.delete(db.syncOutbox)).go();
+      final stamp = await db.lastStamp();
+      final rows = await db.select(db.smartLists).get();
+      Matcher refused() => throwsA(
+        isA<InvalidSmartListException>().having(
+          (e) => e.issues,
+          'issues',
+          contains(issue),
+        ),
+      );
+      await expectLater(
+        lists.create(
+          name: name,
+          colour: SmartListColour.sky,
+          definition: definition,
+        ),
+        refused(),
+      );
+      await expectLater(
+        lists.update(good.copyWith(name: name, definition: definition)),
+        refused(),
+      );
+      expect(await db.select(db.smartLists).get(), rows);
+      expect(await lists.get(good.id), good);
+      expect(await outbox(), isEmpty);
+      expect(await db.lastStamp(), stamp);
+    });
+  }
+
+  test('valid input is still normalized on create and update', () async {
+    final list = await make();
+    const messy = SmartListDefinition(
+      podcasts: ['HTTPS://A.Example:443/a%20b.xml#x'],
+      includeWords: [' word ', 'word'],
+    );
+    final created = await lists.create(
+      name: '  Padded  ',
+      colour: SmartListColour.sky,
+      definition: messy,
+    );
+    expect(created.name, 'Padded');
+    expect(created.definition.podcasts, ['https://a.example/a%20b.xml']);
+    expect(created.definition.includeWords, ['word']);
+    await lists.update(list.copyWith(definition: messy));
+    expect((await lists.get(list.id))!.definition.includeWords, ['word']);
+  });
+
   test('lists come by name, case-insensitive, then id', () async {
     await make('beta');
     await make('Alpha');

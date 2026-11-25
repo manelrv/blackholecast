@@ -161,6 +161,32 @@ void main() {
       );
     });
 
+    test('podcasts: percent escapes follow Go url.Parse', () {
+      for (final bad in [
+        'https://a%2Fb.test/rss',
+        'https://a%20b.test/rss',
+        'https://a%40b.test/rss',
+        'https://a.test%/rss',
+        'https://a.test/f%',
+        'https://a.test/f%2',
+        'https://a.test/f%zz',
+        'https://a.test/f?x=%g1',
+        'https://a.test/f#%',
+      ]) {
+        expect(isSyncableFeedUrl(bad), isFalse, reason: bad);
+        expect(issues(SmartListDefinition(podcasts: [bad])), {
+          SmartListIssue.podcasts,
+        }, reason: bad);
+      }
+      for (final good in [
+        'https://a.test/a%20b/rss',
+        'https://a.test/f?x=%26%2f',
+        'https://a.test:8080/%E2%82%AC',
+      ]) {
+        expect(isSyncableFeedUrl(good), isTrue, reason: good);
+      }
+    });
+
     test('states: 1 to 3, no repeat', () {
       expect(issues(const SmartListDefinition(states: [])), {
         SmartListIssue.states,
@@ -371,6 +397,23 @@ void main() {
         foldForMatching('ÁRBOL Ñandú Çà Łódź ß'),
         'arbol nandu ca lodz ss',
       );
+    });
+
+    test('decomposed accents fold like precomposed ones', () {
+      expect(foldForMatching('Cafe\u0301 especial'), 'cafe especial');
+      expect(foldForMatching('Caf\u00e9 especial'), 'cafe especial');
+      expect(foldForMatching('n\u0303andu\u0301'), 'nandu');
+      final eps = [
+        _ep('d', title: 'Cafe\u0301 especial'),
+        _ep('p', title: 'Café especial'),
+      ];
+      for (final word in ['cafe especial', 'Cafe\u0301', 'Café']) {
+        expect(
+          _eval(SmartListDefinition(includeWords: [word]), eps),
+          unorderedEquals(['d', 'p']),
+          reason: word,
+        );
+      }
     });
 
     test('podcasts: null is all, a set filters by normalized URL', () {

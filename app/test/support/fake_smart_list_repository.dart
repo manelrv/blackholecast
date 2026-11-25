@@ -27,6 +27,7 @@ class FakeSmartListRepository implements SmartListRepository {
   }
 
   SmartList _checked(SmartList list) {
+    if (!list.isValid) throw InvalidSmartListException(list.issues);
     final stored = list.copyWith(
       name: list.name.trim(),
       definition: list.definition.normalized(),

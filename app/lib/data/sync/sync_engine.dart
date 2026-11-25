@@ -879,7 +879,8 @@ class SyncEngine implements SyncRunner {
   static bool _validFeedUrl(String url) {
     if (url.isEmpty ||
         utf8.encode(url).length > 2048 ||
-        _forbidden.hasMatch(url)) {
+        _forbidden.hasMatch(url) ||
+        !hasGoValidEscapes(url)) {
       return false;
     }
     // A literal '@' in the authority is userinfo even when empty

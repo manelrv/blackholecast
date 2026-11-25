@@ -64,9 +64,12 @@ class DriftSmartListRepository implements SmartListRepository {
     return row == null ? null : fromRow(row);
   }
 
-  /// [list] as stored: trimmed name, normalized definition. Throws when the
-  /// result is not valid.
+  /// [list] as stored: trimmed name, normalized definition. The input is
+  /// validated as given first (nothing is repaired); throws when it, or the
+  /// normalized result, is not valid.
   static SmartList _checked(SmartList list) {
+    final given = list.issues;
+    if (given.isNotEmpty) throw InvalidSmartListException(given);
     final clean = list.copyWith(
       name: list.name.trim(),
       definition: list.definition.normalized(),

@@ -167,8 +167,9 @@ class SmartListDefinition {
   final bool notifyNew;
 
   /// This definition with the podcast URLs normalized (and repeated ones
-  /// dropped), the words trimmed (empty ones and repeats dropped) and a
-  /// repeated state dropped: the form the repository stores.
+  /// dropped), the words trimmed (repeats dropped) and a repeated state
+  /// dropped: the form the repository stores. Only for a definition that is
+  /// already valid; it never repairs an invalid one.
   SmartListDefinition normalized() {
     List<String> words(List<String> list) => [
       for (final w in list.map((w) => w.trim()).toSet())
@@ -466,11 +467,13 @@ String newSmartListId([Random? random]) {
 
 /// Whether the server accepts [url] as a feed URL of a list: http or https,
 /// a host, no credentials (not even an empty `@`), no white space or control
-/// character, at most 2048 bytes.
+/// character, no malformed percent escape and no percent sign in the host
+/// (Go's `url.Parse` refuses both), at most 2048 bytes.
 bool isSyncableFeedUrl(String url) {
   if (url.isEmpty || _utf8Length(url) > 2048 || _urlForbidden.hasMatch(url)) {
     return false;
   }
+  if (!hasGoValidEscapes(url)) return false;
   final authority = RegExp(r'^[^:/?#]+://([^/?#]*)').firstMatch(url)?.group(1);
   if (authority != null && authority.contains('@')) return false;
   final uri = Uri.tryParse(url);
@@ -479,6 +482,20 @@ bool isSyncableFeedUrl(String url) {
       uri.host.isNotEmpty &&
       uri.userInfo.isEmpty;
 }
+
+/// Whether [url] passes the percent-escape rules of Go's `url.Parse`: every
+/// `%` is followed by two hex digits, and the host has no `%` at all (a
+/// bracketed IPv6 zone excepted).
+bool hasGoValidEscapes(String url) {
+  if (_badEscape.hasMatch(url)) return false;
+  final host = RegExp(r'^[^:/?#]+://([^/?#]*)').firstMatch(url)?.group(1);
+  if (host != null && host.contains('%') && !host.startsWith('[')) {
+    return false;
+  }
+  return true;
+}
+
+final _badEscape = RegExp(r'%(?![0-9a-fA-F]{2})');
 
 int _utf8Length(String s) {
   var n = 0;
@@ -530,11 +547,14 @@ final Map<String, String> _fold = () {
 }();
 
 /// [text] in lower case without diacritics (Latin letters), for matching
-/// words: `Árbol` and `arbol` fold to the same text.
+/// words: `Árbol`, `Arbol` and a decomposed `A` + U+0301 fold to the same
+/// text.
 String foldForMatching(String text) {
   final lower = text.toLowerCase();
   final out = StringBuffer();
   for (final r in lower.runes) {
+    // Combining marks: decomposed accents fold like precomposed ones.
+    if (r >= 0x0300 && r <= 0x036f) continue;
     final ch = String.fromCharCode(r);
     out.write(_fold[ch] ?? ch);
   }
@@ -707,9 +727,10 @@ abstract interface class SmartListRepository {
   /// One list, null when unknown or deleted.
   Future<SmartList?> get(String id);
 
-  /// Stores a new list with a fresh id ([newSmartListId]); the name is
-  /// trimmed and the definition normalized. Throws
-  /// [InvalidSmartListException] (nothing stored) when it is not valid.
+  /// Stores a new list with a fresh id ([newSmartListId]). The input is
+  /// validated as given: throws [InvalidSmartListException] (nothing stored)
+  /// when it is not valid. Only a valid list is stored with the name trimmed
+  /// and the definition normalized.
   Future<SmartList> create({
     required String name,
     required SmartListColour colour,
