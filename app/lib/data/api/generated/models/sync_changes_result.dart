@@ -5,8 +5,10 @@ import 'package:json_annotation/json_annotation.dart';
 import 'sync_bookmark.dart';
 import 'sync_episode_archive.dart';
 import 'sync_episode_state.dart';
+import 'sync_folder.dart';
 import 'sync_history.dart';
 import 'sync_listening_stat.dart';
+import 'sync_podcast_folder.dart';
 import 'sync_podcast_settings.dart';
 import 'sync_queue.dart';
 import 'sync_setting.dart';
@@ -15,7 +17,7 @@ import 'sync_subscription.dart';
 
 part 'sync_changes_result.g.dart';
 
-/// The items of a response. All ten keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list` and `bookmark` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+/// The items of a response. All twelve keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder` and `podcast_folder` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -45,6 +47,12 @@ class SyncChangesResult {
 
     /// Omitted means none (the server always sends it).
     this.bookmark,
+
+    /// Omitted means none (the server always sends it).
+    this.folder,
+
+    /// Omitted means none (the server always sends it).
+    this.podcastFolder,
     this.additionalProperties = const {},
   });
 
@@ -99,6 +107,18 @@ class SyncChangesResult {
   @JsonKey(disallowNullValue: true, includeIfNull: false)
   final List<SyncBookmark>? bookmark;
 
+  /// Omitted means none (the server always sends it).
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final List<SyncFolder>? folder;
+
+  /// Omitted means none (the server always sends it).
+  @JsonKey(
+    name: "podcast_folder",
+    disallowNullValue: true,
+    includeIfNull: false,
+  )
+  final List<SyncPodcastFolder>? podcastFolder;
+
   static const _knownKeys = <String>{
     "subscriptions",
     "episode_states",
@@ -110,6 +130,8 @@ class SyncChangesResult {
     "episode_archive",
     "smart_list",
     "bookmark",
+    "folder",
+    "podcast_folder",
   };
 
   @JsonKey(

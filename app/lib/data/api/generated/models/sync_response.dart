@@ -22,7 +22,7 @@ class SyncResponse {
     /// True when more changes remain after `cursor`; call again at once.
     required this.more,
 
-    /// The items of a response. All ten keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list` and `bookmark` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+    /// The items of a response. All twelve keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder` and `podcast_folder` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
     required this.changes,
     this.additionalProperties = const {},
   });
@@ -48,7 +48,7 @@ class SyncResponse {
   @JsonKey(required: true, disallowNullValue: true)
   final bool more;
 
-  /// The items of a response. All ten keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list` and `bookmark` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+  /// The items of a response. All twelve keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder` and `podcast_folder` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
   @JsonKey(required: true, disallowNullValue: true)
   final SyncChangesResult changes;
 

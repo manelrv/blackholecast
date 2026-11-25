@@ -5,8 +5,10 @@ import 'package:json_annotation/json_annotation.dart';
 import 'sync_bookmark.dart';
 import 'sync_episode_archive.dart';
 import 'sync_episode_state.dart';
+import 'sync_folder.dart';
 import 'sync_history.dart';
 import 'sync_listening_stat.dart';
+import 'sync_podcast_folder.dart';
 import 'sync_podcast_settings.dart';
 import 'sync_queue.dart';
 import 'sync_setting.dart';
@@ -33,6 +35,8 @@ class SyncChanges {
     this.episodeArchive,
     this.smartList,
     this.bookmark,
+    this.folder,
+    this.podcastFolder,
     this.additionalProperties = const {},
   });
 
@@ -85,6 +89,16 @@ class SyncChanges {
   @JsonKey(disallowNullValue: true, includeIfNull: false)
   final List<SyncBookmark>? bookmark;
 
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final List<SyncFolder>? folder;
+
+  @JsonKey(
+    name: "podcast_folder",
+    disallowNullValue: true,
+    includeIfNull: false,
+  )
+  final List<SyncPodcastFolder>? podcastFolder;
+
   static const _knownKeys = <String>{
     "subscriptions",
     "episode_states",
@@ -96,6 +110,8 @@ class SyncChanges {
     "episode_archive",
     "smart_list",
     "bookmark",
+    "folder",
+    "podcast_folder",
   };
 
   @JsonKey(

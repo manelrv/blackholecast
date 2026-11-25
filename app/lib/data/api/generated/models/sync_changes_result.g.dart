@@ -25,6 +25,8 @@ SyncChangesResult _$SyncChangesResultFromJson(Map<String, dynamic> json) {
       'episode_archive',
       'smart_list',
       'bookmark',
+      'folder',
+      'podcast_folder',
     ],
   );
   return SyncChangesResult(
@@ -58,6 +60,12 @@ SyncChangesResult _$SyncChangesResultFromJson(Map<String, dynamic> json) {
     bookmark: (json['bookmark'] as List<dynamic>?)
         ?.map((e) => SyncBookmark.fromJson(e as Map<String, dynamic>))
         .toList(),
+    folder: (json['folder'] as List<dynamic>?)
+        ?.map((e) => SyncFolder.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    podcastFolder: (json['podcast_folder'] as List<dynamic>?)
+        ?.map((e) => SyncPodcastFolder.fromJson(e as Map<String, dynamic>))
+        .toList(),
     additionalProperties:
         SyncChangesResult._extras(json, 'additionalProperties') == null
         ? const {}
@@ -82,4 +90,6 @@ Map<String, dynamic> _$SyncChangesResultToJson(
   'episode_archive': ?instance.episodeArchive?.map((e) => e.toJson()).toList(),
   'smart_list': ?instance.smartList?.map((e) => e.toJson()).toList(),
   'bookmark': ?instance.bookmark?.map((e) => e.toJson()).toList(),
+  'folder': ?instance.folder?.map((e) => e.toJson()).toList(),
+  'podcast_folder': ?instance.podcastFolder?.map((e) => e.toJson()).toList(),
 };
