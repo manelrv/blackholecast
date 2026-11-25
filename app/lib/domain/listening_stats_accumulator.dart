@@ -112,7 +112,10 @@ class ListeningStatsAccumulator {
         s.seekCount == previous.seekCount;
     // Position is source time: what trimming removed is not playback.
     final trimmed = s.trimmed - previous.trimmed;
-    if (trimmed > Duration.zero) _trimSaved += trimmed.inMicroseconds;
+    if (trimmed > Duration.zero) {
+      _trimSaved += trimmed.inMicroseconds;
+      counts.trimSaved = trimmed.inMicroseconds;
+    }
     var advance = s.position - previous.position;
     // Trimmed time and the position advance that includes it may arrive in
     // different updates: what no advance absorbed yet waits for one.
@@ -153,8 +156,7 @@ class ListeningStatsAccumulator {
   }
 
   /// Source time silence trimming removed since this accumulator started,
-  /// summed over loads. Memory only: it is not written (E10 adds the stored
-  /// field).
+  /// summed over loads (also written, per day and podcast, as `trim_saved`).
   Duration get trimSaved => Duration(microseconds: _trimSaved);
   var _trimSaved = 0;
 
@@ -214,6 +216,7 @@ class ListeningStatsAccumulator {
             listened: Duration(milliseconds: c.listened ~/ 1000),
             speedSaved: Duration(milliseconds: c.speedSaved ~/ 1000),
             skipSaved: Duration(milliseconds: c.skipSaved ~/ 1000),
+            trimSaved: Duration(milliseconds: c.trimSaved ~/ 1000),
           ),
       ]);
     } catch (_) {
@@ -237,18 +240,21 @@ class ListeningStatsAccumulator {
   }
 }
 
-/// Microseconds of the three counters.
+/// Microseconds of the four counters.
 class _Counts {
   int listened = 0;
   int speedSaved = 0;
   int skipSaved = 0;
+  int trimSaved = 0;
 
-  bool get isEmpty => listened == 0 && speedSaved == 0 && skipSaved == 0;
+  bool get isEmpty =>
+      listened == 0 && speedSaved == 0 && skipSaved == 0 && trimSaved == 0;
 
   void add(_Counts other) {
     listened += other.listened;
     speedSaved += other.speedSaved;
     skipSaved += other.skipSaved;
+    trimSaved += other.trimSaved;
   }
 
   /// Removes the whole milliseconds from this and returns them (in
@@ -257,10 +263,12 @@ class _Counts {
     final whole = _Counts()
       ..listened = listened - listened % 1000
       ..speedSaved = speedSaved - speedSaved % 1000
-      ..skipSaved = skipSaved - skipSaved % 1000;
+      ..skipSaved = skipSaved - skipSaved % 1000
+      ..trimSaved = trimSaved - trimSaved % 1000;
     listened -= whole.listened;
     speedSaved -= whole.speedSaved;
     skipSaved -= whole.skipSaved;
+    trimSaved -= whole.trimSaved;
     return whole;
   }
 }

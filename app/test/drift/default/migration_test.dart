@@ -41,10 +41,10 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v12 schema', () async {
+  test('a fresh install creates exactly the v13 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 12);
+    await verifier.migrateAndValidate(db, 13);
   });
 
   test('a fresh install has an empty downloads table', () async {
@@ -1829,6 +1829,71 @@ void main() {
     });
   });
 
+  group('v12 to v13 (trim time saved, per-podcast effects)', () {
+    const feedA = 'https://a.example.com/feed';
+
+    Future<AppDatabase> openV12(List<Map<String, Object?>> before) async {
+      final schema = await verifier.schemaAt(12);
+      final raw = schema.rawDatabase;
+      raw.execute('''
+      INSERT INTO podcast_playback_settings VALUES
+        ('$feedA',1.5,10,20,'2026-02-03T04:05:06.000Z','dev-1');
+      INSERT INTO listening_stats (day, feed_url, device_id, listened_ms,
+        speed_saved_ms, skip_saved_ms, updated_at)
+      VALUES ('2026-02-07','$feedA','dev-1',1000,200,30,'2026-02-07T00:00:00.000Z');
+    ''');
+      for (final r in raw.select('SELECT * FROM listening_stats')) {
+        before.add(Map<String, Object?>.of(r));
+      }
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      return db;
+    }
+
+    test('old rows keep their values; new columns default', () async {
+      final before = <Map<String, Object?>>[];
+      final db = await openV12(before);
+      final stat = await db.select(db.listeningStats).getSingle();
+      expect(stat.listenedMs, 1000);
+      expect(stat.speedSavedMs, 200);
+      expect(stat.skipSavedMs, 30);
+      expect(stat.trimSavedMs, 0);
+      final s = await db.select(db.podcastPlaybackSettings).getSingle();
+      expect(s.speed, 1.5);
+      expect(s.skipIntroSeconds, 10);
+      expect(s.skipOutroSeconds, 20);
+      expect(s.trimLevel, isNull);
+      expect(s.voiceBoost, isNull);
+    });
+
+    test('the new columns store values', () async {
+      final db = await openV12(<Map<String, Object?>>[]);
+      await db
+          .update(db.listeningStats)
+          .write(const ListeningStatsCompanion(trimSavedMs: Value(4000)));
+      await db
+          .update(db.podcastPlaybackSettings)
+          .write(
+            const PodcastPlaybackSettingsCompanion(
+              trimLevel: Value('medium'),
+              voiceBoost: Value(true),
+            ),
+          );
+      expect(
+        (await db.select(db.listeningStats).getSingle()).trimSavedMs,
+        4000,
+      );
+      final s = await db.select(db.podcastPlaybackSettings).getSingle();
+      expect(s.trimLevel, 'medium');
+      expect(s.voiceBoost, isTrue);
+    });
+
+    test('migrates and validates against the exact v13 schema', () async {
+      final db = await openV12(<Map<String, Object?>>[]);
+      await verifier.migrateAndValidate(db, 13);
+    });
+  });
+
   group('a pre-release v4 database without uses_credentials', () {
     // Pre-release builds wrote v4 before the column existed; the v3-to-v4
     // step never runs again for them, so opening repairs it.
@@ -1849,10 +1914,10 @@ void main() {
       return AppDatabase(schema.newConnection());
     }
 
-    test('opens as the exact v12 schema and keeps its rows', () async {
+    test('opens as the exact v13 schema and keeps its rows', () async {
       final db = await openPreRelease();
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 12);
+      await verifier.migrateAndValidate(db, 13);
       final row = (await db.select(db.podcasts).get()).single;
       expect(row.title, 'Private');
       expect(row.revision, 3);

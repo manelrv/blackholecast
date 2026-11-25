@@ -167,6 +167,8 @@ class FakeSyncServer implements SyncTransport {
     double? speed,
     int skipIntroSeconds = 0,
     int skipOutroSeconds = 0,
+    String? trimLevel,
+    bool? voiceBoost,
     required int updatedAt,
     String deviceId = 'other-device',
   }) => _store(userId, {
@@ -176,6 +178,8 @@ class FakeSyncServer implements SyncTransport {
         'speed': speed,
         'skip_intro_seconds': skipIntroSeconds,
         'skip_outro_seconds': skipOutroSeconds,
+        'trim_level': trimLevel,
+        'voice_boost': voiceBoost,
         'updated_at': updatedAt,
         'device_id': deviceId,
       },
@@ -190,6 +194,7 @@ class FakeSyncServer implements SyncTransport {
     int listenedMs = 0,
     int speedSavedMs = 0,
     int skipSavedMs = 0,
+    int trimSavedMs = 0,
     required int updatedAt,
   }) => _store(userId, {
     'listening_stats': [
@@ -200,6 +205,7 @@ class FakeSyncServer implements SyncTransport {
         'listened_ms': listenedMs,
         'speed_saved_ms': speedSavedMs,
         'skip_saved_ms': skipSavedMs,
+        'trim_saved_ms': trimSavedMs,
         'updated_at': updatedAt,
       },
     ],

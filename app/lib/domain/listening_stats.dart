@@ -22,7 +22,7 @@ DateTime? parseStatsDay(String day) {
 }
 
 /// Time to add to the counters of one local [day] and podcast of this
-/// device. All three only grow.
+/// device. All four only grow.
 class StatsIncrement {
   const StatsIncrement({
     required this.day,
@@ -30,6 +30,7 @@ class StatsIncrement {
     this.listened = Duration.zero,
     this.speedSaved = Duration.zero,
     this.skipSaved = Duration.zero,
+    this.trimSaved = Duration.zero,
   });
 
   /// `YYYY-MM-DD`, see [statsDay].
@@ -44,6 +45,9 @@ class StatsIncrement {
 
   /// Time passed over by the per-podcast intro and outro skip.
   final Duration skipSaved;
+
+  /// Source time that silence trimming removed.
+  final Duration trimSaved;
 }
 
 /// The time frame of a query: local calendar days from [from] (inclusive) to
@@ -68,19 +72,24 @@ class StatsTotals {
     this.listened = Duration.zero,
     this.speedSaved = Duration.zero,
     this.skipSaved = Duration.zero,
+    this.trimSaved = Duration.zero,
   });
 
   final Duration listened;
   final Duration speedSaved;
   final Duration skipSaved;
 
-  /// Time saved by speed and by skipping together.
-  Duration get saved => speedSaved + skipSaved;
+  /// Time silence trimming removed (source time).
+  final Duration trimSaved;
+
+  /// Time saved by speed, skipping and trimming together.
+  Duration get saved => speedSaved + skipSaved + trimSaved;
 
   StatsTotals operator +(StatsTotals other) => StatsTotals(
     listened: listened + other.listened,
     speedSaved: speedSaved + other.speedSaved,
     skipSaved: skipSaved + other.skipSaved,
+    trimSaved: trimSaved + other.trimSaved,
   );
 }
 
@@ -91,6 +100,7 @@ class StatsBucketTotals extends StatsTotals {
     super.listened,
     super.speedSaved,
     super.skipSaved,
+    super.trimSaved,
   });
 
   /// Local date (midnight) of the day, of the first of the month or of
@@ -107,6 +117,7 @@ class PodcastStats extends StatsTotals {
     super.listened,
     super.speedSaved,
     super.skipSaved,
+    super.trimSaved,
   });
 
   /// Normalized feed URL.

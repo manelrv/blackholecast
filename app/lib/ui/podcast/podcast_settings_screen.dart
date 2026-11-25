@@ -1,15 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/playback_effects.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_download_settings.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../settings/effects_choices.dart';
 
 /// Settings of one podcast (S10): Playback (a speed of its own, skip intro,
-/// skip outro; synced between devices) and Downloads (automatic downloads of
+/// skip outro, silence trimming and voice boost; synced between devices) and Downloads (automatic downloads of
 /// new episodes and how many to keep; device-local).
 class PodcastSettingsScreen extends ConsumerStatefulWidget {
   const PodcastSettingsScreen({super.key, required this.podcast});
@@ -52,6 +54,22 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
       ),
     );
     if (picked != null) await store(picked);
+  }
+
+  Future<void> _pickTrim(TrimLevel? selected) async {
+    final picked = await pickPodcastTrim(context, selected: selected);
+    if (picked == null) return;
+    await ref
+        .read(podcastPlaybackSettingsRepositoryProvider)
+        .setTrimLevel(podcast.feedUrl, picked.value);
+  }
+
+  Future<void> _pickBoost(bool? selected) async {
+    final picked = await pickPodcastBoost(context, selected: selected);
+    if (picked == null) return;
+    await ref
+        .read(podcastPlaybackSettingsRepositoryProvider)
+        .setVoiceBoost(podcast.feedUrl, picked.value);
   }
 
   Future<void> _pickKeepLimit(int selected) async {
@@ -172,6 +190,23 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(
               l10n.podcastSkipNote,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          ListTile(
+            title: Text(l10n.settingsTrimSilences),
+            subtitle: Text(podcastTrimLabel(l10n, playback.trimLevel)),
+            onTap: () => _pickTrim(playback.trimLevel),
+          ),
+          ListTile(
+            title: Text(l10n.settingsVoiceBoost),
+            subtitle: Text(podcastBoostLabel(l10n, playback.voiceBoost)),
+            onTap: () => _pickBoost(playback.voiceBoost),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Text(
+              l10n.podcastEffectsNote,
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),

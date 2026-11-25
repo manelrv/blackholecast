@@ -323,7 +323,9 @@ class SettingStamps extends Table {
 /// with no foreign key: like episode states, a row survives unsubscribing.
 /// No row means the defaults (the global speed, no intro skip, no outro).
 /// [speed] null means "use the global speed"; [skipIntroSeconds] and
-/// [skipOutroSeconds] are 0 (off) to 180 in steps of 5. [updatedAt] and
+/// [skipOutroSeconds] are 0 (off) to 180 in steps of 5. [trimLevel] (v13: `off`,
+/// `light`, `medium` or `strong`) and [voiceBoost] null mean "use the global
+/// setting". [updatedAt] and
 /// [deviceId] are the item's stamp. The device-local download settings live
 /// in their own table.
 @DataClassName('PodcastPlaybackSettingsRow')
@@ -332,6 +334,8 @@ class PodcastPlaybackSettings extends Table {
   RealColumn get speed => real().nullable()();
   IntColumn get skipIntroSeconds => integer().withDefault(const Constant(0))();
   IntColumn get skipOutroSeconds => integer().withDefault(const Constant(0))();
+  TextColumn get trimLevel => text().nullable()();
+  BoolColumn get voiceBoost => boolean().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
   TextColumn get deviceId => text()();
 
@@ -379,7 +383,7 @@ class ListeningHistory extends Table {
 /// devices' rows are only read. The counters only grow: [listenedMs] is the
 /// wall-clock time of actual playback, [speedSavedMs] the time playing faster
 /// than 1x saved, [skipSavedMs] the time the per-podcast intro and outro skip
-/// passed over. No foreign key: a row survives unsubscribing. [updatedAt] and
+/// passed over, [trimSavedMs] the silence trimming removed. No foreign key: a row survives unsubscribing. [updatedAt] and
 /// [deviceId] are the item's stamp.
 @DataClassName('ListeningStatRow')
 class ListeningStats extends Table {
@@ -389,6 +393,9 @@ class ListeningStats extends Table {
   IntColumn get listenedMs => integer().withDefault(const Constant(0))();
   IntColumn get speedSavedMs => integer().withDefault(const Constant(0))();
   IntColumn get skipSavedMs => integer().withDefault(const Constant(0))();
+
+  /// The time silence trimming saved (v13), counted like [skipSavedMs].
+  IntColumn get trimSavedMs => integer().withDefault(const Constant(0))();
   DateTimeColumn get updatedAt => dateTime()();
 
   @override

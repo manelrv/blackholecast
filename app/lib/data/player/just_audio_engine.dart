@@ -41,6 +41,10 @@ class JustAudioEngine implements PlaybackEngine {
 
   final AudioPlayer _audio;
   final AndroidEffects? _android;
+
+  @override
+  bool get appliesEffects => _android != null;
+
   final PlaybackEffectsSource? _effects;
   StreamSubscription<PlaybackEffects>? _effectsSub;
 

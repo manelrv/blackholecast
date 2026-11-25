@@ -1,3 +1,7 @@
+import '../../support/fake_podcast_playback_settings_repository.dart';
+
+import 'package:blackholecast/domain/podcast_effects.dart';
+
 import 'dart:async';
 
 import 'package:blackholecast/data/player/android_effects.dart';
@@ -436,4 +440,51 @@ void main() {
     expect(await plain.trimmed.isEmpty, isTrue);
     await plain.dispose();
   });
+
+  test(
+    'podcast override changes Android gain and trim without reloading',
+    () async {
+      final settings = FakePodcastPlaybackSettingsRepository();
+      final global = InMemoryPlaybackEffects(
+        const PlaybackEffects(trim: TrimLevel.light, boost: true),
+      );
+      final effective = PodcastEffects(global: global, settings: settings);
+      addTearDown(effective.dispose);
+      final feed = Uri.parse('https://example.test/feed');
+      await effective.follow(feed);
+      started = true;
+      android = JustAudioAndroidEffects(channel: channel);
+      engine = JustAudioEngine(
+        audio: android.player,
+        android: android,
+        effects: effective,
+      );
+      await engine.loadUrl('https://example.test/episode.mp3');
+      expect(platform.log.where((s) => s == 'load'), hasLength(1));
+      platform.log.clear();
+      await settings.setVoiceBoost(feed, false);
+      await settings.setTrimLevel(feed, TrimLevel.strong);
+      await pumpEventQueue();
+      expect(
+        platform.log,
+        containsAll([
+          'AndroidLoudnessEnhancer.enabled(false)',
+          'params(250000, 1.0, 100000)',
+        ]),
+      );
+      expect(platform.log, isNot(contains('load')));
+      platform.log.clear();
+      await settings.setVoiceBoost(feed, null);
+      await settings.setTrimLevel(feed, null);
+      await pumpEventQueue();
+      expect(
+        platform.log,
+        containsAll([
+          'AndroidLoudnessEnhancer.enabled(true)',
+          'params(600000, 1.0, 350000)',
+        ]),
+      );
+      expect(platform.log, isNot(contains('load')));
+    },
+  );
 }

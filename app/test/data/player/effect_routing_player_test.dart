@@ -10,6 +10,7 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_effects.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,10 +56,11 @@ void main() {
 
   setUp(() {
     standard = FakePlaybackEngine('standard');
-    effects = FakePlaybackEngine('effects');
+    effects = FakePlaybackEngine('effects')..appliesEffects = true;
     files = FakeLocalEpisodeFiles({
       (podcast.feedUrl, 'one'): file,
       (podcast.feedUrl, 'two'): '/f/two.mp3',
+      (Uri.parse('https://b.test/feed'), 'one'): file,
     });
     chapters = FakeEpisodeChapters();
     states = FakeEpisodeStateRepository();
@@ -144,6 +146,7 @@ void main() {
               used.loads.single.$1,
               downloaded && expectEffects ? 'file' : isNotNull,
             );
+            expect(r.state.effectsApplied, expectEffects);
           });
         }
       }
@@ -166,6 +169,21 @@ void main() {
       await settle();
       expect(effects.loads, [('file', file, const Duration(seconds: 7))]);
       expect(standard.loads, isEmpty);
+    });
+
+    test('effectsApplied follows a hand-over between engines', () async {
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(r.state.effectsApplied, isFalse);
+      source.set(trim);
+      await settle();
+      expect(core.engine, same(effects));
+      expect(r.state.effectsApplied, isTrue);
+      source.set(PlaybackEffects.none);
+      await settle();
+      expect(core.engine, same(standard));
+      expect(r.state.effectsApplied, isFalse);
     });
 
     test('the engine left behind is paused when the choice changes', () async {
@@ -221,6 +239,7 @@ void main() {
       expect(standard.loads, [('file', file, const Duration(seconds: 40))]);
       expect(standard.playCalls, 1);
       expect(r.state.effectsUnavailable, isTrue);
+      expect(r.state.effectsApplied, isFalse);
       expect(r.state.error, isNull);
       expect(r.state.loadId, 1);
       // And it stops retrying for this episode.
@@ -323,6 +342,135 @@ void main() {
       expect(core.engine, same(effects));
       expect(r.state.effectsUnavailable, isFalse);
     });
+  });
+
+  group('per-podcast effects (S2, S3)', () {
+    final other = Podcast(
+      feedUrl: Uri.parse('https://b.test/feed'),
+      title: 'B',
+    );
+
+    EffectRoutingEpisodePlayer podcastRouter() {
+      final fx = PodcastEffects(global: source, settings: settings);
+      final c = JustAudioEpisodePlayer(
+        engine: standard,
+        states: states,
+        localFiles: files,
+        podcastSettings: settings,
+        chapters: chapters,
+        effectsFollower: fx,
+      );
+      final r = EffectRoutingEpisodePlayer(
+        core: c,
+        effects: effects,
+        effectsSource: fx,
+        localFiles: files,
+        follower: fx,
+        isIos: () => true,
+      );
+      addTearDown(r.dispose);
+      addTearDown(fx.dispose);
+      return r;
+    }
+
+    test('the core (Android path) follows the podcast before the file '
+        'loads', () async {
+      final fx = PodcastEffects(global: source, settings: settings);
+      addTearDown(fx.dispose);
+      settings.seed(
+        podcast.feedUrl,
+        const PodcastPlaybackSettings(voiceBoost: true),
+      );
+      var seenAtLoad = PlaybackEffects.none;
+      standard.onLoad = () => seenAtLoad = fx.current;
+      final c = JustAudioEpisodePlayer(
+        engine: standard,
+        states: states,
+        localFiles: files,
+        podcastSettings: settings,
+        chapters: chapters,
+        effectsFollower: fx,
+      );
+      addTearDown(c.dispose);
+      await c.play(podcast, ep);
+      await settle();
+      expect(seenAtLoad, boost);
+    });
+
+    test('a podcast override turns the effects on over a global off', () async {
+      settings.seed(
+        podcast.feedUrl,
+        const PodcastPlaybackSettings(trimLevel: TrimLevel.light),
+      );
+      final r = podcastRouter();
+      await r.play(podcast, ep);
+      await settle();
+      expect(effects.loads, [('file', file, null)]);
+      expect(standard.loads, isEmpty);
+    });
+
+    test('a podcast override off wins over the global effects', () async {
+      source.set(const PlaybackEffects(trim: TrimLevel.strong));
+      settings.seed(
+        podcast.feedUrl,
+        const PodcastPlaybackSettings(trimLevel: TrimLevel.off),
+      );
+      final r = podcastRouter();
+      await r.play(podcast, ep);
+      await settle();
+      expect(standard.loads, hasLength(1));
+      expect(effects.loads, isEmpty);
+    });
+
+    test(
+      'another podcast without override follows the global effects',
+      () async {
+        source.set(trim);
+        settings.seed(
+          podcast.feedUrl,
+          const PodcastPlaybackSettings(trimLevel: TrimLevel.off),
+        );
+        final r = podcastRouter();
+        await r.play(podcast, ep);
+        await settle();
+        expect(standard.loads, hasLength(1));
+        await r.play(other, ep);
+        await settle();
+        expect(effects.loads, hasLength(1));
+      },
+    );
+
+    test('changing the override while its episode plays hands over', () async {
+      final r = podcastRouter();
+      await r.play(podcast, ep);
+      await settle();
+      await standard.startedPlaying();
+      standard.positionCtl.add(const Duration(seconds: 90));
+      await settle();
+      expect(effects.loads, isEmpty);
+      await settings.setTrimLevel(podcast.feedUrl, TrimLevel.medium);
+      await settle();
+      expect(effects.loads, [('file', file, const Duration(seconds: 90))]);
+      // And back to the global (off) engine when the override goes away.
+      await settings.setTrimLevel(podcast.feedUrl, null);
+      await settle();
+      expect(standard.loads, hasLength(2));
+      expect(r.state.position, const Duration(seconds: 90));
+    });
+
+    test(
+      'the override of a podcast that is not playing changes nothing',
+      () async {
+        final r = podcastRouter();
+        await r.play(podcast, ep);
+        await settle();
+        await settings.setTrimLevel(other.feedUrl, TrimLevel.strong);
+        await settle();
+        expect(effects.loads, isEmpty);
+        expect(standard.loads, hasLength(1));
+        expect(r.state.podcast, podcast);
+      },
+    );
   });
 
   group('hand-over when the effects change mid-episode', () {
