@@ -39,8 +39,8 @@ public enum RouteChangeReason: Equatable {
     /// Anything else (a device appeared, a category change, a call ended...).
     case other
 
-    /// Whether playback may go on after the graph is rebuilt: never when the
-    /// old output is gone, or it would come out of the speaker.
+    /// Whether playback may go on: never when the old output is gone, or it
+    /// would come out of the speaker.
     public var allowsResume: Bool { self != .oldDeviceUnavailable }
 }
 
@@ -130,8 +130,6 @@ public final class AudioEngineController: @unchecked Sendable {
     /// Ticks in a row with everything scheduled already played.
     private var drainedTicks = 0
     private var wantsPlay = false
-    /// The output in use disappeared since the last play; see `handleRouteChange`.
-    private var outputLost = false
     /// A failure stopped the current epoch.
     private var failed = false
     private var completed = false
@@ -319,7 +317,6 @@ public final class AudioEngineController: @unchecked Sendable {
         trimmedReported = 0
         cutIndex.removeAll()
         wantsPlay = false
-        outputLost = false
         completed = false
         sink?.phase(.loading)
         do {
@@ -352,7 +349,6 @@ public final class AudioEngineController: @unchecked Sendable {
             sink?.position(ms: 0)
         }
         wantsPlay = true
-        outputLost = false
         do {
             try startEngine()
         } catch {
@@ -379,7 +375,11 @@ public final class AudioEngineController: @unchecked Sendable {
         guard reader != nil, planner != nil else { throw EngineFailure("no_source", "Nothing is loaded.") }
         recordCuts()
         // Into a known cut: the next kept frame.
-        let wanted = min(max(positionMs * Int64(sampleRate) / 1000, 0), totalFrames)
+        // At or past the reported duration (whole ms, rounded down) the target
+        // is the end, even when the last partial millisecond holds frames.
+        let wanted = positionMs >= milliseconds(totalFrames)
+            ? totalFrames
+            : min(max(positionMs * Int64(sampleRate) / 1000, 0), totalFrames)
         let frame = cutIndex.resolve(wanted)
         if frame >= totalFrames {
             // Past the end: the episode ends here.
@@ -425,31 +425,34 @@ public final class AudioEngineController: @unchecked Sendable {
 
     /// The system changed the audio configuration (a route change: headphones,
     /// Bluetooth, a call ended): it has stopped the engine. Rebuild the graph
-    /// and the schedule at the source position reached, and go on.
+    /// and the schedule at the source position reached, and stay paused.
+    ///
+    /// Never resumes: this notification can arrive before the route-change
+    /// one that says why, so resuming here could put audio on the speaker
+    /// right after an unplug. An explicit `play` (the app, or the user)
+    /// resumes.
     func handleConfigurationChange() {
         guard !disposed, reader != nil, planner != nil, !completed else { return }
-        if wantsPlay { updatePlayed() }
+        let wasPlaying = wantsPlay
+        if wasPlaying { updatePlayed() }
         let frame = currentSourceFrame()
+        wantsPlay = false
         stopTimer()
+        player.pause()
         engine.stop()
         if let format { try? connectGraph(format) }
-        // Never resume across the loss of the output in use: the audio would
-        // come out of the speaker. Rebuild at the same position and stay paused.
-        let resume = wantsPlay && !outputLost
-        let wasPlaying = wantsPlay
-        if wasPlaying && !resume { wantsPlay = false }
-        restart(at: frame, resume: resume)
-        if wasPlaying && !resume {
+        restart(at: frame, resume: false)
+        if wasPlaying {
             sink?.position(ms: milliseconds(frame))
             sink?.phase(.paused)
         }
     }
 
     /// The route changed. When the output in use disappeared, playback stops
-    /// at once, and nothing resumes it until the app asks to play again.
+    /// at once, and nothing resumes it until the app asks to play again (a
+    /// configuration change never resumes either).
     func handleRouteChange(_ reason: RouteChangeReason) {
         guard !disposed, !reason.allowsResume else { return }
-        outputLost = true
         if wantsPlay { pauseLocked() }
     }
 

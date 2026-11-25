@@ -98,7 +98,13 @@ class _PigeonCodec extends StandardMessageCodec {
 }
 
 /// Commands, Dart to native. All are `@async`: the native side runs them on
-/// its own queue and never blocks the platform thread. A failure is a
+/// its own queue and never blocks the platform thread.
+///
+/// ORDER: the platform starts each call in its own task, so calls can reach
+/// native code swapped. Every command therefore carries `session` (one per
+/// Dart-side channel, increasing) and `seq` (0, 1, 2, ... in the order the
+/// commands are made); native applies them in `seq` order, holding back any
+/// that arrive early. A failure is a
 /// `PlatformException` whose code is the engine error code (`file_not_found`,
 /// `file_open_failed`, `file_empty`, `no_source`, `engine_start_failed`,
 /// `disposed`, ...).
@@ -121,14 +127,14 @@ class AudioEngineHostApi {
 
   /// Loads the local file, paused at `startMs`; completes when it is ready,
   /// with the source duration in ms (null when unknown).
-  Future<int?> load(String localPath, int startMs) async {
+  Future<int?> load(int session, int seq, String localPath, int startMs) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.load$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[localPath, startMs]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq, localPath, startMs]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -139,14 +145,14 @@ class AudioEngineHostApi {
     return pigeonVar_replyValue as int?;
   }
 
-  Future<void> play() async {
+  Future<void> play(int session, int seq) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.play$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -156,14 +162,14 @@ class AudioEngineHostApi {
     ;
   }
 
-  Future<void> pause() async {
+  Future<void> pause(int session, int seq) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.pause$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -175,14 +181,14 @@ class AudioEngineHostApi {
 
   /// Completes when the engine is at the new position. A position inside a
   /// silence the engine already cut lands on the next kept frame.
-  Future<void> seek(int positionMs) async {
+  Future<void> seek(int session, int seq, int positionMs) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.seek$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[positionMs]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq, positionMs]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -193,14 +199,14 @@ class AudioEngineHostApi {
   }
 
   /// Pitch is preserved. The speed stays in force across loads.
-  Future<void> setSpeed(double speed) async {
+  Future<void> setSpeed(int session, int seq, double speed) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setSpeed$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[speed]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq, speed]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -212,14 +218,14 @@ class AudioEngineHostApi {
 
   /// Takes effect at once, without a reload: the lookahead is rebuilt from
   /// the current source position.
-  Future<void> setTrimLevel(EngineTrimLevel level) async {
+  Future<void> setTrimLevel(int session, int seq, EngineTrimLevel level) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setTrimLevel$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[level]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq, level]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -229,14 +235,14 @@ class AudioEngineHostApi {
     ;
   }
 
-  Future<void> setBoost(bool enabled) async {
+  Future<void> setBoost(int session, int seq, bool enabled) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setBoost$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[enabled]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq, enabled]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -246,14 +252,14 @@ class AudioEngineHostApi {
     ;
   }
 
-  Future<void> dispose() async {
+  Future<void> dispose(int session, int seq) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.dispose$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, seq]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,

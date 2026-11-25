@@ -64,6 +64,20 @@ class PigeonAudioEngineChannel implements AudioEngineChannel {
   }
 
   final AudioEngineHostApi _host;
+
+  /// Numbers this channel's commands: the platform starts each call in its
+  /// own task, so native applies them in this order, not in arrival order.
+  /// The session is later than any earlier channel's (a restarted Dart side
+  /// starts the numbering over).
+  final _session = _nextSession();
+  var _seq = 0;
+
+  static var _lastSession = 0;
+  static int _nextSession() {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    return _lastSession = now > _lastSession ? now : _lastSession + 1;
+  }
+
   final _events = StreamController<AudioEngineEvent>.broadcast(sync: true);
 
   @override
@@ -71,32 +85,41 @@ class PigeonAudioEngineChannel implements AudioEngineChannel {
 
   @override
   Future<Duration?> load(String localPath, Duration start) async {
-    final ms = await _host.load(localPath, start.inMilliseconds);
+    final ms = await _host.load(
+      _session,
+      _seq++,
+      localPath,
+      start.inMilliseconds,
+    );
     return ms == null ? null : Duration(milliseconds: ms);
   }
 
   @override
-  Future<void> play() => _host.play();
+  Future<void> play() => _host.play(_session, _seq++);
 
   @override
-  Future<void> pause() => _host.pause();
+  Future<void> pause() => _host.pause(_session, _seq++);
 
   @override
-  Future<void> seek(Duration position) => _host.seek(position.inMilliseconds);
+  Future<void> seek(Duration position) =>
+      _host.seek(_session, _seq++, position.inMilliseconds);
 
   @override
-  Future<void> setSpeed(double speed) => _host.setSpeed(speed);
+  Future<void> setSpeed(double speed) =>
+      _host.setSpeed(_session, _seq++, speed);
 
   @override
-  Future<void> setTrimLevel(EngineTrimLevel level) => _host.setTrimLevel(level);
+  Future<void> setTrimLevel(EngineTrimLevel level) =>
+      _host.setTrimLevel(_session, _seq++, level);
 
   @override
-  Future<void> setBoost(bool enabled) => _host.setBoost(enabled);
+  Future<void> setBoost(bool enabled) =>
+      _host.setBoost(_session, _seq++, enabled);
 
   @override
   Future<void> dispose() async {
     try {
-      await _host.dispose();
+      await _host.dispose(_session, _seq++);
     } finally {
       // The handler and the stream go whatever the native side did.
       AudioEngineEvents.setUp(null);

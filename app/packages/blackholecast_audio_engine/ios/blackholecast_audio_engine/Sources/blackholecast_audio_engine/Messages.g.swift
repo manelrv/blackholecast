@@ -148,7 +148,13 @@ class MessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
 
 
 /// Commands, Dart to native. All are `@async`: the native side runs them on
-/// its own queue and never blocks the platform thread. A failure is a
+/// its own queue and never blocks the platform thread.
+///
+/// ORDER: the platform starts each call in its own task, so calls can reach
+/// native code swapped. Every command therefore carries `session` (one per
+/// Dart-side channel, increasing) and `seq` (0, 1, 2, ... in the order the
+/// commands are made); native applies them in `seq` order, holding back any
+/// that arrive early. A failure is a
 /// `PlatformException` whose code is the engine error code (`file_not_found`,
 /// `file_open_failed`, `file_empty`, `no_source`, `engine_start_failed`,
 /// `disposed`, ...).
@@ -157,19 +163,19 @@ class MessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
 protocol AudioEngineHostApi {
   /// Loads the local file, paused at `startMs`; completes when it is ready,
   /// with the source duration in ms (null when unknown).
-  func load(localPath: String, startMs: Int64) async throws -> Int64?
-  func play() async throws
-  func pause() async throws
+  func load(session: Int64, seq: Int64, localPath: String, startMs: Int64) async throws -> Int64?
+  func play(session: Int64, seq: Int64) async throws
+  func pause(session: Int64, seq: Int64) async throws
   /// Completes when the engine is at the new position. A position inside a
   /// silence the engine already cut lands on the next kept frame.
-  func seek(positionMs: Int64) async throws
+  func seek(session: Int64, seq: Int64, positionMs: Int64) async throws
   /// Pitch is preserved. The speed stays in force across loads.
-  func setSpeed(speed: Double) async throws
+  func setSpeed(session: Int64, seq: Int64, speed: Double) async throws
   /// Takes effect at once, without a reload: the lookahead is rebuilt from
   /// the current source position.
-  func setTrimLevel(level: EngineTrimLevel) async throws
-  func setBoost(enabled: Bool) async throws
-  func dispose() async throws
+  func setTrimLevel(session: Int64, seq: Int64, level: EngineTrimLevel) async throws
+  func setBoost(session: Int64, seq: Int64, enabled: Bool) async throws
+  func dispose(session: Int64, seq: Int64) async throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -184,11 +190,13 @@ class AudioEngineHostApiSetup {
     if let api = api {
       loadChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
-        let localPathArg = args[0] as! String
-        let startMsArg = args[1] as! Int64
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
+        let localPathArg = args[2] as! String
+        let startMsArg = args[3] as! Int64
         Task { @MainActor in
           do {
-            let result = try await api.load(localPath: localPathArg, startMs: startMsArg)
+            let result = try await api.load(session: sessionArg, seq: seqArg, localPath: localPathArg, startMs: startMsArg)
             reply(wrapResult(result))
           } catch {
             reply(wrapError(error))
@@ -200,10 +208,13 @@ class AudioEngineHostApiSetup {
     }
     let playChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.play\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
-      playChannel.setMessageHandler { _, reply in
+      playChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
         Task { @MainActor in
           do {
-            try await api.play()
+            try await api.play(session: sessionArg, seq: seqArg)
             reply(wrapResult(nil))
           } catch {
             reply(wrapError(error))
@@ -215,10 +226,13 @@ class AudioEngineHostApiSetup {
     }
     let pauseChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.pause\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
-      pauseChannel.setMessageHandler { _, reply in
+      pauseChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
         Task { @MainActor in
           do {
-            try await api.pause()
+            try await api.pause(session: sessionArg, seq: seqArg)
             reply(wrapResult(nil))
           } catch {
             reply(wrapError(error))
@@ -234,10 +248,12 @@ class AudioEngineHostApiSetup {
     if let api = api {
       seekChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
-        let positionMsArg = args[0] as! Int64
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
+        let positionMsArg = args[2] as! Int64
         Task { @MainActor in
           do {
-            try await api.seek(positionMs: positionMsArg)
+            try await api.seek(session: sessionArg, seq: seqArg, positionMs: positionMsArg)
             reply(wrapResult(nil))
           } catch {
             reply(wrapError(error))
@@ -252,10 +268,12 @@ class AudioEngineHostApiSetup {
     if let api = api {
       setSpeedChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
-        let speedArg = args[0] as! Double
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
+        let speedArg = args[2] as! Double
         Task { @MainActor in
           do {
-            try await api.setSpeed(speed: speedArg)
+            try await api.setSpeed(session: sessionArg, seq: seqArg, speed: speedArg)
             reply(wrapResult(nil))
           } catch {
             reply(wrapError(error))
@@ -271,10 +289,12 @@ class AudioEngineHostApiSetup {
     if let api = api {
       setTrimLevelChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
-        let levelArg = args[0] as! EngineTrimLevel
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
+        let levelArg = args[2] as! EngineTrimLevel
         Task { @MainActor in
           do {
-            try await api.setTrimLevel(level: levelArg)
+            try await api.setTrimLevel(session: sessionArg, seq: seqArg, level: levelArg)
             reply(wrapResult(nil))
           } catch {
             reply(wrapError(error))
@@ -288,10 +308,12 @@ class AudioEngineHostApiSetup {
     if let api = api {
       setBoostChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
-        let enabledArg = args[0] as! Bool
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
+        let enabledArg = args[2] as! Bool
         Task { @MainActor in
           do {
-            try await api.setBoost(enabled: enabledArg)
+            try await api.setBoost(session: sessionArg, seq: seqArg, enabled: enabledArg)
             reply(wrapResult(nil))
           } catch {
             reply(wrapError(error))
@@ -303,10 +325,13 @@ class AudioEngineHostApiSetup {
     }
     let disposeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.dispose\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
-      disposeChannel.setMessageHandler { _, reply in
+      disposeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionArg = args[0] as! Int64
+        let seqArg = args[1] as! Int64
         Task { @MainActor in
           do {
-            try await api.dispose()
+            try await api.dispose(session: sessionArg, seq: seqArg)
             reply(wrapResult(nil))
           } catch {
             reply(wrapError(error))

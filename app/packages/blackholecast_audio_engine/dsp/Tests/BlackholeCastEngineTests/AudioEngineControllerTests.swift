@@ -292,13 +292,15 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(sink.positions.last!, at)
     }
 
-    func testARouteChangeResumesAtTheSamePosition() async throws {
+    func testARebuiltGraphPlaysOnAtTheSamePositionAfterAnExplicitPlay() async throws {
         try await load(speech)
         try await controller.play()
         _ = render(seconds: 1.5)
         controller.tick()
         let before = sink.positions.last!
         controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        try await controller.play()
         let rest = render()
         XCTAssertTrue(sink.completed)
         XCTAssertEqual(Double(rest.count) / rate * 1000, 5_300 - Double(before), accuracy: 300)
@@ -428,7 +430,7 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertFalse(sink.completed)
     }
 
-    func testAConfigurationChangeBeforeTheRouteChangeNotificationStillEndsPaused() async throws {
+    func testARouteChangeNotificationBeforeTheConfigurationChangeEndsPaused() async throws {
         try await load(speech)
         try await controller.play()
         _ = render(seconds: 1.0)
@@ -456,13 +458,33 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertTrue(RouteChangeReason.other.allowsResume)
     }
 
-    func testAnotherRouteChangeKeepsPlaying() async throws {
+    func testAConfigurationChangeNeverResumesBeforeTheRouteIsKnown() async throws {
         try await load(speech)
         try await controller.play()
         _ = render(seconds: 1.0)
-        controller.simulateRouteChange(.other)
+        // The configuration notification can come first; the reason is not
+        // known yet, so the engine rebuilds and stays paused.
         controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(controller.renderOffline(frames: 4_096).allSatisfy { $0 == 0 })
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(controller.renderOffline(frames: 4_096).allSatisfy { $0 == 0 })
+    }
+
+    func testAConfigurationChangeThenARouteChangeLeavesPausedUntilAnExplicitPlay() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateConfigurationChange()
+        controller.simulateRouteChange(.other)
+        XCTAssertEqual(sink.phases.last, .paused)
+        let at = sink.positions.last!
+        try await controller.play()
         XCTAssertEqual(sink.phases.last, .playing)
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.first { $0 >= at } ?? -1, at)
     }
 
     // MARK: Command order
@@ -518,5 +540,76 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertGreaterThan(sink.lastTrimmed, 1_000)
         _ = render()
         XCTAssertGreaterThan(sink.lastTrimmed, 1_000)
+    }
+}
+
+extension AudioEngineControllerTests {
+    func testSeekExactlyToReportedDurationWithPartialMillisecond() async throws {
+        let samples = tone(1) + Array(repeating: Float(0.5), count: 15)
+        let duration = try await load(samples)
+        XCTAssertEqual(duration, 1_000)
+        try await controller.seek(positionMs: XCTUnwrap(duration))
+        XCTAssertEqual(sink.positions.last, duration)
+        XCTAssertFalse(sink.completed, "seeking while paused does not auto-advance")
+        try await controller.play()
+        XCTAssertTrue(sink.completed, "play at the reported duration must complete immediately")
+        XCTAssertTrue(controller.renderOffline(frames: 1_024).allSatisfy { $0 == 0 })
+    }
+
+    func testConfigurationBeforeUnplugPausesAndStaysPaused() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 0.75)
+        controller.simulateConfigurationChange()
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        controller.simulateConfigurationChange()
+        controller.simulateRouteChange(.other)
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(controller.renderOffline(frames: 1_024).allSatisfy { $0 == 0 })
+    }
+
+    func testSeekPlayTrimOffWithBoostEnabled() async throws {
+        try await controller.setBoost(true)
+        try await controller.setTrimLevel(.strong)
+        try await load(tone(1) + gap(3) + tone(1))
+        let done = expectation(description: "seek, play and apply trim")
+        done.expectedFulfillmentCount = 3
+        controller.seek(positionMs: 500) { result in
+            XCTAssertNoThrowResult(result)
+            done.fulfill()
+        }
+        controller.play { result in
+            XCTAssertNoThrowResult(result)
+            done.fulfill()
+        }
+        controller.setTrimLevel(.off) { result in
+            XCTAssertNoThrowResult(result)
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 5)
+        XCTAssertEqual(sink.positions.last, 500)
+        XCTAssertEqual(sink.phases, [.loading, .ready, .playing])
+        let out = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(sink.lastTrimmed, 0)
+        XCTAssertGreaterThan(out.count, 4 * 16_000)
+        XCTAssertEqual(sink.positions.last, 5_000)
+    }
+}
+
+private func XCTAssertNoThrowResult(_ result: Result<Void, EngineFailure>) {
+    if case .failure(let error) = result { XCTFail("Unexpected command failure: \(error)") }
+}
+
+extension AudioEngineControllerTests {
+    func testUnplugDoesNotRenderBetweenConfigurationAndRouteNotifications() async throws {
+        try await load(tone(4))
+        try await controller.play()
+        _ = render(seconds: 0.5)
+        controller.simulateConfigurationChange()
+        let between = controller.renderOffline(frames: 1_024)
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(between.allSatisfy { $0 == 0 }, "unplug must not leak audio onto the new route")
     }
 }

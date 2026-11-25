@@ -158,6 +158,9 @@ jobs:
             pub-${{ runner.os }}-
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
+      - name: Install audio engine package dependencies (analyzed with the app; pigeons/messages.dart imports pigeon)
+        working-directory: app/packages/blackholecast_audio_engine
+        run: flutter pub get
       - name: Format
         run: dart format --output=none --set-exit-if-changed lib test integration_test
       - name: Analyze

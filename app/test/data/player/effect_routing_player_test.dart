@@ -270,9 +270,10 @@ void main() {
       await effects.startedPlaying();
       effects.positionCtl.add(const Duration(seconds: 40));
       await settle();
-      // The engine reports the failure and stops.
-      effects.statusCtl.add(const EngineStatus(playing: false));
+      // The engine reports the failure, then its stop (that is the native
+      // order: the error event comes before the state that follows it).
       effects.errorCtl.add(const NativeEngineError('read_failed', 'x'));
+      effects.statusCtl.add(const EngineStatus(playing: false));
       await settle();
       expect(core.engine, same(standard));
       expect(standard.loads, [('file', file, const Duration(seconds: 40))]);

@@ -256,10 +256,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         _state.episode != null &&
         !_state.completed &&
         _state.error == null) {
-      // The engine's own stop must not turn the intent to play off.
+      // The engine's own stop after the failure must not turn the intent to
+      // play off, but a pause that came first (the user's, or the engine's
+      // own after an unplug) stays: the fallback never starts audio then.
       _update(
         (s) => s.copyWith(
-          playing: _wantPlaying,
+          playing: _wantPlaying && s.playing,
           clearError: true,
           effectsUnavailable: true,
         ),

@@ -147,12 +147,22 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   }
 
   /// Pushes the new effects to the live engine. When it cannot take them the
-  /// episode goes on at the standard engine, like any other effects failure.
+  /// episode goes on at the standard engine, like any other effects failure
+  /// (unless another load replaced the one the effects were pushed for: a
+  /// late failure is not about the episode that plays now).
   Future<void> _applyLive(LiveEffectsEngine engine) async {
+    final loadId = _core.state.loadId;
+    final key = _key(_core.state.podcast, _core.state.episode);
     try {
       await engine.applyEffects();
     } catch (_) {
-      if (_disposed || !identical(_core.engine, engine)) return;
+      final s = _core.state;
+      if (_disposed ||
+          !identical(_core.engine, engine) ||
+          s.loadId != loadId ||
+          _key(s.podcast, s.episode) != key) {
+        return;
+      }
       try {
         await _core.fallBackToStandardEngine();
       } catch (_) {

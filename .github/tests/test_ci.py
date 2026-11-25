@@ -264,5 +264,30 @@ class ResultTests(Base):
         self.assertNotEqual(self.result("failure skipped skipped skipped skipped"), 0)
 
 
+class AppChecksTests(unittest.TestCase):
+    """The analyze job covers the plugin package's pigeons/messages.dart, which
+    imports pigeon: that package must have its dependencies installed first."""
+
+    @staticmethod
+    def steps(job):
+        with open(WORKFLOW, encoding="utf-8") as f:
+            text = f.read()
+        block = re.search(r"^  %s:\n(.*?)(?=^  \S|\Z)" % re.escape(job), text, re.S | re.M)
+        if block is None:
+            raise AssertionError("job %r not found in ci.yml" % job)
+        parts = re.split(r"^      - ", block.group(1), flags=re.M)[1:]
+        return parts
+
+    def test_package_dependencies_are_installed_before_analyze(self):
+        steps = self.steps("app-checks")
+        pkg = [i for i, st in enumerate(steps)
+               if "working-directory: app/packages/blackholecast_audio_engine" in st
+               and "run: flutter pub get" in st]
+        analyze = [i for i, st in enumerate(steps) if "run: flutter analyze" in st]
+        self.assertEqual(len(pkg), 1, "one package pub get step expected")
+        self.assertEqual(len(analyze), 1)
+        self.assertLess(pkg[0], analyze[0])
+
+
 if __name__ == "__main__":
     unittest.main()
