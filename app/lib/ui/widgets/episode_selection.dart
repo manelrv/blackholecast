@@ -198,9 +198,15 @@ class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
     try {
       switch (action) {
         case _Bulk.playNext || _Bulk.addLast:
+          // Episodes already in Up Next are left where they are, so Undo
+          // (which removes what this action added) never removes one that
+          // was queued before.
+          final before = await ref.read(queueProvider.future);
           final queueable = [
             for (final i in snapshot)
-              if (i.ref != current) i,
+              if (i.ref != current &&
+                  !before.any((e) => e.isFor(i.podcast, i.episode)))
+                i,
           ];
           if (action == _Bulk.playNext) {
             // Last first, so the shown order ends up at the front.

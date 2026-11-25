@@ -398,6 +398,17 @@ void main() {
         expect(_queue(o), [c]);
       });
 
+      testWidgets('queue Undo never removes an episode queued before the '
+          'action (review R1-001)', (tester) async {
+        final o = await screen.open(tester, queued: [c]);
+        await _enter(tester);
+        await _toggle(tester, a);
+        await _toggle(tester, c);
+        await _tapBulk(tester, 'addLast');
+        await _undo(tester);
+        expect(_queue(o), [c]);
+      });
+
       testWidgets('a failing repository stops the action, leaves the mode '
           'and shows an error', (tester) async {
         final o = await screen.open(tester);
