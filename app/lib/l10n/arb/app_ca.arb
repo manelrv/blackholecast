@@ -435,6 +435,7 @@
   "selectionMarkedUnplayed": "{count, plural, =1{1 episodi marcat com a no reproduït} other{{count} episodis marcats com a no reproduïts}}",
   "selectionQueuedNext": "{count, plural, =1{1 episodi es reproduirà a continuació} other{{count} episodis es reproduiran a continuació}}",
   "selectionQueuedLast": "{count, plural, =1{1 episodi afegit al final de la cua} other{{count} episodis afegits al final de la cua}}",
+  "selectionActionFailed": "No s'ha pogut aplicar l'acció. Torna-ho a provar.",
   "episodeNotes": "Notes",
   "episodeNotesEmpty": "Aquest episodi no té notes.",
   "episodeNotesPlayFrom": "Reprodueix des de {time}",

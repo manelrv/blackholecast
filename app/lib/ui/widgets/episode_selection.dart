@@ -148,7 +148,7 @@ enum _Bulk {
 /// (which leaves selection mode) and, where there is an undo, shows a
 /// SnackBar with it. An action that does not apply to any of the items is
 /// disabled.
-class SelectionActionBar extends ConsumerWidget {
+class SelectionActionBar extends ConsumerStatefulWidget {
   const SelectionActionBar({
     super.key,
     required this.items,
@@ -158,19 +158,27 @@ class SelectionActionBar extends ConsumerWidget {
   final List<SelectionItem> items;
   final VoidCallback onDone;
 
+  @override
+  ConsumerState<SelectionActionBar> createState() => _SelectionActionBarState();
+}
+
+class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
+  var _running = false;
+
+  List<SelectionItem> get items => widget.items;
+
   bool _enabled(_Bulk action, EpisodeRef? current) => switch (action) {
     _Bulk.playNext || _Bulk.addLast => items.any((i) => i.ref != current),
     _Bulk.download => items.any((i) => i.download == null),
     _Bulk.deleteDownload => items.any((i) => i.downloaded),
     _Bulk.markPlayed => items.any((i) => !i.state.played),
-    _Bulk.markUnplayed => items.any(
-      (i) => i.state.played || i.state.position > Duration.zero,
-    ),
+    _Bulk.markUnplayed => items.any((i) => i.state.played),
     _Bulk.archive => items.any((i) => !i.state.archived),
     _Bulk.unarchive => items.any((i) => i.state.archived),
   };
 
-  Future<void> _run(BuildContext context, WidgetRef ref, _Bulk action) async {
+  Future<void> _run(_Bulk action) async {
+    if (_running) return;
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     // Everything is read before the first await: leaving selection mode
@@ -178,96 +186,106 @@ class SelectionActionBar extends ConsumerWidget {
     final states = ref.read(episodeStateRepositoryProvider);
     final downloads = ref.read(downloadManagerProvider);
     final queue = ref.read(queueRepositoryProvider);
-    final queueBefore = ref.read(queueProvider).value ?? const [];
     final playing = ref.read(playbackStateProvider).value;
     final snapshot = List.of(items);
+    final onDone = widget.onDone;
     final current = _currentRef(playing?.podcast, playing?.episode);
     if (!_enabled(action, current)) return;
+    setState(() => _running = true);
 
     String? message;
     Future<void> Function()? undo;
-
-    switch (action) {
-      case _Bulk.playNext || _Bulk.addLast:
-        final queueable = [
-          for (final i in snapshot)
-            if (i.ref != current) i,
-        ];
-        if (action == _Bulk.playNext) {
-          // Last first, so the shown order ends up at the front.
-          for (final i in queueable.reversed) {
-            await queue.playNext(i.podcast, i.episode);
-          }
-          message = l10n.selectionQueuedNext(queueable.length);
-        } else {
-          for (final i in queueable) {
-            await queue.addLast(i.podcast, i.episode);
-          }
-          message = l10n.selectionQueuedLast(queueable.length);
-        }
-        undo = () async {
-          await queue.clear();
-          for (final e in queueBefore) {
-            await queue.addLast(e.podcast, e.episode);
-          }
-        };
-      case _Bulk.download:
-        for (final i in snapshot.where((i) => i.download == null)) {
-          await downloads.enqueue(i.podcast, i.episode);
-        }
-      case _Bulk.deleteDownload:
-        for (final i in snapshot.where((i) => i.downloaded)) {
-          await downloads.delete(i.podcast.feedUrl, i.episode.guid);
-        }
-      case _Bulk.markPlayed || _Bulk.markUnplayed:
-        final played = action == _Bulk.markPlayed;
-        for (final i in snapshot) {
-          if (played) {
-            await states.markPlayed(i.podcast.feedUrl, i.episode.guid);
+    try {
+      switch (action) {
+        case _Bulk.playNext || _Bulk.addLast:
+          final queueable = [
+            for (final i in snapshot)
+              if (i.ref != current) i,
+          ];
+          if (action == _Bulk.playNext) {
+            // Last first, so the shown order ends up at the front.
+            for (final i in queueable.reversed) {
+              await queue.playNext(i.podcast, i.episode);
+            }
+            message = l10n.selectionQueuedNext(queueable.length);
           } else {
-            await states.markUnplayed(i.podcast.feedUrl, i.episode.guid);
+            for (final i in queueable) {
+              await queue.addLast(i.podcast, i.episode);
+            }
+            message = l10n.selectionQueuedLast(queueable.length);
           }
-        }
-        message = played
-            ? l10n.selectionMarkedPlayed(snapshot.length)
-            : l10n.selectionMarkedUnplayed(snapshot.length);
-        undo = () async {
-          for (final i in snapshot) {
-            final feed = i.podcast.feedUrl;
-            final guid = i.episode.guid;
-            if (i.state.played) {
-              await states.markPlayed(feed, guid);
+          // Removes only what this action added (a no-op for an entry that
+          // already left the queue).
+          undo = () async {
+            for (final i in queueable) {
+              await queue.remove(i.podcast, i.episode);
+            }
+          };
+        case _Bulk.download:
+          for (final i in snapshot.where((i) => i.download == null)) {
+            await downloads.enqueue(i.podcast, i.episode);
+          }
+        case _Bulk.deleteDownload:
+          for (final i in snapshot.where((i) => i.downloaded)) {
+            await downloads.delete(i.podcast.feedUrl, i.episode.guid);
+          }
+        case _Bulk.markPlayed || _Bulk.markUnplayed:
+          final played = action == _Bulk.markPlayed;
+          final changed = [
+            for (final i in snapshot)
+              if (i.state.played != played) i,
+          ];
+          for (final i in changed) {
+            if (played) {
+              await states.markPlayed(i.podcast.feedUrl, i.episode.guid);
             } else {
-              await states.markUnplayed(feed, guid);
-              if (i.state.position > Duration.zero) {
-                await states.savePosition(feed, guid, i.state.position);
-              }
+              await states.markUnplayed(i.podcast.feedUrl, i.episode.guid);
             }
           }
-        };
-      case _Bulk.archive || _Bulk.unarchive:
-        final archive = action == _Bulk.archive;
-        final changed = [
-          for (final i in snapshot)
-            if (i.state.archived != archive) i,
-        ];
-        for (final i in changed) {
-          await (archive
-              ? states.archive(i.podcast.feedUrl, i.episode.guid)
-              : states.unarchive(i.podcast.feedUrl, i.episode.guid));
-        }
-        message = archive
-            ? l10n.selectionArchived(changed.length)
-            : l10n.selectionUnarchived(changed.length);
-        undo = () async {
+          message = played
+              ? l10n.selectionMarkedPlayed(changed.length)
+              : l10n.selectionMarkedUnplayed(changed.length);
+          undo = () async {
+            for (final i in changed) {
+              await states.restoreState(
+                i.podcast.feedUrl,
+                i.episode.guid,
+                i.state,
+              );
+            }
+          };
+        case _Bulk.archive || _Bulk.unarchive:
+          final archive = action == _Bulk.archive;
+          final changed = [
+            for (final i in snapshot)
+              if (i.state.archived != archive) i,
+          ];
           for (final i in changed) {
             await (archive
-                ? states.unarchive(i.podcast.feedUrl, i.episode.guid)
-                : states.archive(i.podcast.feedUrl, i.episode.guid));
+                ? states.archive(i.podcast.feedUrl, i.episode.guid)
+                : states.unarchive(i.podcast.feedUrl, i.episode.guid));
           }
-        };
+          message = archive
+              ? l10n.selectionArchived(changed.length)
+              : l10n.selectionUnarchived(changed.length);
+          undo = () async {
+            for (final i in changed) {
+              await (archive
+                  ? states.unarchive(i.podcast.feedUrl, i.episode.guid)
+                  : states.archive(i.podcast.feedUrl, i.episode.guid));
+            }
+          };
+      }
+    } on Object {
+      if (!mounted) return;
+      onDone();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.selectionActionFailed)));
+      return;
     }
 
+    if (!mounted) return;
     onDone();
     if (message == null || undo == null) return;
     final undoAction = undo;
@@ -290,7 +308,7 @@ class SelectionActionBar extends ConsumerWidget {
       : EpisodeRef(normalizeFeedUrl(podcast.feedUrl), episode.guid);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = BhcColors.of(context);
     final playing = ref.watch(playbackStateProvider).value;
@@ -298,8 +316,8 @@ class SelectionActionBar extends ConsumerWidget {
     final unarchive = items.isNotEmpty && items.every((i) => i.state.archived);
     Widget button(_Bulk action, IconData icon, String label) => TextButton.icon(
       key: ValueKey('bulk-${action.name}'),
-      onPressed: _enabled(action, current)
-          ? () => unawaited(_run(context, ref, action))
+      onPressed: !_running && _enabled(action, current)
+          ? () => unawaited(_run(action))
           : null,
       icon: Icon(icon, size: 18),
       label: Text(label),

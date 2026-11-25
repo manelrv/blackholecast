@@ -435,6 +435,7 @@
   "selectionMarkedUnplayed": "{count, plural, =1{1 episodio marcado como no reproducido} other{{count} episodios marcados como no reproducidos}}",
   "selectionQueuedNext": "{count, plural, =1{1 episodio se reproducirá a continuación} other{{count} episodios se reproducirán a continuación}}",
   "selectionQueuedLast": "{count, plural, =1{1 episodio añadido al final de la cola} other{{count} episodios añadidos al final de la cola}}",
+  "selectionActionFailed": "No se pudo aplicar la acción. Inténtalo de nuevo.",
   "episodeNotes": "Notas",
   "episodeNotesEmpty": "Este episodio no tiene notas.",
   "episodeNotesPlayFrom": "Reproducir desde {time}",

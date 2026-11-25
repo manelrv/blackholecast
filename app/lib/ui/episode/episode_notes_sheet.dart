@@ -134,17 +134,26 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
     final colors = BhcColors.of(context);
     final podcast = widget.podcast;
     final episode = widget.episode;
-    final playback = ref.watch(playbackStateProvider).value;
+    // Booleans only, so position ticks do not rebuild the sheet.
+    final (loaded, playing, loadedStarted) = ref.watch(
+      playbackStateProvider.select((v) {
+        final state = v.value;
+        final isLoaded = _isLoaded(state);
+        return (
+          isLoaded,
+          isLoaded && state!.playing,
+          isLoaded && state!.position > Duration.zero,
+        );
+      }),
+    );
     final saved =
         ref
             .watch(episodeStatesProvider(podcast.feedUrl))
             .value?[episode.guid] ??
         const EpisodeState();
-    final loaded = _isLoaded(playback);
     final started = loaded
-        ? playback!.position > Duration.zero
+        ? loadedStarted
         : !saved.played && saved.position > Duration.zero;
-    final playing = loaded && playback!.playing;
     final meta = episodeMetaLine(l10n, episode, saved);
     final VoidCallback onPressed;
     final String label;

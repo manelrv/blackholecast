@@ -110,6 +110,29 @@ void main() {
     expect(events, isEmpty);
   });
 
+  test('restoreState writes played, played_at and position exactly, stamps '
+      'and queues for sync, emits no played event', () async {
+    final playedAt = DateTime.utc(2025, 12, 20, 7);
+    await repository.savePosition(feed, 'g1', const Duration(seconds: 5));
+    await db.delete(db.syncOutbox).go();
+    now = DateTime.utc(2026, 1, 3, 9);
+    final events = <EpisodeRef>[];
+    final sub = repository.playedEvents.listen(events.add);
+    final previous = EpisodeState(
+      position: const Duration(seconds: 42),
+      played: true,
+      playedAt: playedAt,
+    );
+    await repository.restoreState(feed, 'g1', previous);
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+
+    expect(await repository.get(feed, 'g1'), previous);
+    expect((await rows()).single.updatedAt, now);
+    expect(await db.select(db.syncOutbox).get(), isNotEmpty);
+    expect(events, isEmpty);
+  });
+
   test('savePosition after markPlayed keeps the played flag', () async {
     await repository.markPlayed(feed, 'g1');
     await repository.savePosition(feed, 'g1', const Duration(seconds: 7));

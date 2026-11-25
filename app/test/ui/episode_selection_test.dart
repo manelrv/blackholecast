@@ -369,6 +369,51 @@ void main() {
         expect(_queue(o), isEmpty);
       });
 
+      testWidgets('queue Undo removes only what the action added', (
+        tester,
+      ) async {
+        final o = await screen.open(tester, queued: [c]);
+        final started = o.queue.current.single;
+        await _enter(tester);
+        await _toggle(tester, a);
+        await _toggle(tester, b);
+        await _tapBulk(tester, 'addLast');
+        // c starts playing: it leaves the queue.
+        await o.queue.remove(started.podcast, started.episode);
+        await _undo(tester);
+        expect(_queue(o), isEmpty);
+      });
+
+      testWidgets('queue Undo keeps an entry added after the action', (
+        tester,
+      ) async {
+        final o = await screen.open(tester, queued: [c]);
+        final later = o.queue.current.single;
+        await _enter(tester);
+        await _toggle(tester, a);
+        await _tapBulk(tester, 'addLast');
+        await o.queue.remove(later.podcast, later.episode);
+        await o.queue.addLast(later.podcast, later.episode);
+        await _undo(tester);
+        expect(_queue(o), [c]);
+      });
+
+      testWidgets('a failing repository stops the action, leaves the mode '
+          'and shows an error', (tester) async {
+        final o = await screen.open(tester);
+        o.states.error = StateError('disk full');
+        await _enter(tester);
+        await _toggle(tester, b);
+        await _tapBulk(tester, 'markUnplayed');
+
+        expect(find.textContaining('selected'), findsNothing);
+        expect(
+          find.text('Could not apply the action. Try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('Undo'), findsNothing);
+      });
+
       testWidgets('Download takes only the episodes not downloaded', (
         tester,
       ) async {
@@ -424,21 +469,22 @@ void main() {
         await _toggle(tester, b);
         await _tapBulk(tester, 'markPlayed');
 
-        expect(o.states.markPlayedCalls.map((x) => x.$2).toSet(), {a, b});
-        expect(find.text('2 episodes marked as played'), findsOneWidget);
+        // b was already played: only a is touched.
+        expect(o.states.markPlayedCalls.map((x) => x.$2), [a]);
+        expect(find.text('1 episode marked as played'), findsOneWidget);
         await _undo(tester);
-        // a was unplayed, b was played.
-        expect(o.states.markUnplayedCalls.map((x) => x.$2), [a]);
-        expect(
-          o.states.markPlayedCalls.map((x) => x.$2).where((g) => g == b),
-          hasLength(2),
-        );
+        expect(o.states.restoreCalls.map((x) => x.$2), [a]);
+        expect(o.states.restoreCalls.single.$3, const EpisodeState());
       });
 
       testWidgets('Mark unplayed and Undo; off when nothing is played', (
         tester,
       ) async {
         final o = await screen.open(tester);
+        final feed = screen.name == 'podcast screen'
+            ? _alpha.feedUrl
+            : _bravo.feedUrl;
+        final before = await o.states.get(feed, b);
         await _enter(tester);
         await _toggle(tester, a);
         expect(_enabled(tester, 'markUnplayed'), isFalse);
@@ -446,17 +492,12 @@ void main() {
         expect(_enabled(tester, 'markUnplayed'), isTrue);
         await _tapBulk(tester, 'markUnplayed');
 
-        expect(o.states.markUnplayedCalls.map((x) => x.$2).toSet(), {a, b});
-        expect(find.text('2 episodes marked as unplayed'), findsOneWidget);
+        expect(o.states.markUnplayedCalls.map((x) => x.$2), [b]);
+        expect(find.text('1 episode marked as unplayed'), findsOneWidget);
         await _undo(tester);
-        expect(o.states.markPlayedCalls.map((x) => x.$2), [b]);
-        expect(
-          (await o.states.get(
-            screen.name == 'podcast screen' ? _alpha.feedUrl : _bravo.feedUrl,
-            b,
-          )).played,
-          isTrue,
-        );
+        expect(await o.states.get(feed, b), before);
+        expect(before.playedAt, isNotNull);
+        expect(o.states.markPlayedCalls, isEmpty);
       });
 
       testWidgets('every action is off while nothing is selected', (

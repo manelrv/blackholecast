@@ -2196,6 +2196,10 @@
       }
     }
   },
+  "selectionActionFailed": "Could not apply the action. Try again.",
+  "@selectionActionFailed": {
+    "description": "Message when a bulk action on the selected episodes fails."
+  },
   "episodeNotes": "Notes",
   "@episodeNotes": {
     "description": "Menu entry of an episode and player button that open the episode notes."
