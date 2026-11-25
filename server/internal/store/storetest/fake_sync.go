@@ -85,6 +85,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	for _, c := range p.Changes.PodcastSettings {
 		c.UpdatedAt = store.ClampUpdatedAt(c.UpdatedAt, p.Now)
 		c.SpeedTenths = copyInt(c.SpeedTenths)
+		c.TrimLevel, c.VoiceBoost = copyString(c.TrimLevel), copyBool(c.VoiceBoost)
 		if old, ok := d.pods[c.FeedURL]; !ok || c.SyncStamp.After(old.item.SyncStamp) {
 			d.last++
 			d.pods[c.FeedURL] = seqd[store.SyncPodcastSettings]{d.last, c}
@@ -165,6 +166,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		if v.seq > p.Cursor {
 			c := v.item
 			c.SpeedTenths = copyInt(c.SpeedTenths)
+			c.TrimLevel, c.VoiceBoost = copyString(c.TrimLevel), copyBool(c.VoiceBoost)
 			all = append(all, store.SyncChange{Seq: v.seq, PodcastSettings: &c})
 		}
 	}
@@ -209,6 +211,22 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		res.Cursor = res.Changes[n-1].Seq
 	}
 	return res, nil
+}
+
+func copyString(p *string) *string {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
+func copyBool(p *bool) *bool {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
 
 func copyInt(p *int) *int {

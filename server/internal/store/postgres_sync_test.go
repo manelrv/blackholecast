@@ -194,7 +194,7 @@ func TestPodcastSettingsTableShape(t *testing.T) {
 		}
 		got = append(got, name+"/"+null+"/"+coll)
 	}
-	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/]"
+	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/ trim_level/YES/ voice_boost/YES/]"
 	if fmt.Sprint(got) != want {
 		t.Errorf("columns = %v, want %s", got, want)
 	}
@@ -334,7 +334,7 @@ func TestListeningStatsTableShape(t *testing.T) {
 		}
 		got = append(got, name+"/"+typ+"/"+null+"/"+coll)
 	}
-	want := "[user_id/uuid/NO/ day/text/NO/ feed_url/text/NO/ device_id/text/NO/C listened_ms/bigint/NO/ speed_saved_ms/bigint/NO/ skip_saved_ms/bigint/NO/ updated_at/bigint/NO/ seq/bigint/NO/]"
+	want := "[user_id/uuid/NO/ day/text/NO/ feed_url/text/NO/ device_id/text/NO/C listened_ms/bigint/NO/ speed_saved_ms/bigint/NO/ skip_saved_ms/bigint/NO/ updated_at/bigint/NO/ seq/bigint/NO/ trim_saved_ms/bigint/NO/]"
 	if fmt.Sprint(got) != want {
 		t.Errorf("columns = %v, want %s", got, want)
 	}
@@ -580,6 +580,56 @@ func TestBookmarksTableConstraints(t *testing.T) {
 	} {
 		if _, err := p.pool.Exec(ctx, ins, args...); err == nil {
 			t.Errorf("%s: row accepted", name)
+		}
+	}
+}
+
+// Migration 0013 is additive: the old column lists still insert (a previous
+// server binary keeps working), the new columns take their defaults, and the
+// database refuses values the API never lets through (defence in depth).
+func TestEffectsColumnsDefaultsAndConstraints(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	ctx := context.Background()
+	// The statements a binary from before 0013 runs.
+	if _, err := p.pool.Exec(ctx, `INSERT INTO sync_listening_stats (user_id, day, feed_url, device_id, listened_ms, speed_saved_ms, skip_saved_ms, updated_at, seq)
+		VALUES ($1, '2026-11-24', 'https://f.example/rss', 'd', 1, 2, 3, 1, 1)`, u); err != nil {
+		t.Fatalf("old stats insert: %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, `INSERT INTO sync_podcast_settings (user_id, feed_url, speed, skip_intro_seconds, skip_outro_seconds, updated_at, device_id, seq)
+		VALUES ($1, 'https://f.example/rss', NULL, 0, 0, 1, 'd', 2)`, u); err != nil {
+		t.Fatalf("old podcast settings insert: %v", err)
+	}
+	var trim int64
+	var level *string
+	var boost *bool
+	if err := p.pool.QueryRow(ctx, `SELECT trim_saved_ms FROM sync_listening_stats WHERE user_id = $1`, u).Scan(&trim); err != nil || trim != 0 {
+		t.Errorf("trim_saved_ms default = %d, %v", trim, err)
+	}
+	if err := p.pool.QueryRow(ctx, `SELECT trim_level, voice_boost FROM sync_podcast_settings WHERE user_id = $1`, u).Scan(&level, &boost); err != nil || level != nil || boost != nil {
+		t.Errorf("defaults = %v %v, %v", level, boost, err)
+	}
+	const insStat = `INSERT INTO sync_listening_stats (user_id, day, feed_url, device_id, listened_ms, speed_saved_ms, skip_saved_ms, trim_saved_ms, updated_at, seq)
+		VALUES ($1, '2026-11-23', 'https://f.example/rss', 'd', 1, 2, 3, $2, 1, 3)`
+	if _, err := p.pool.Exec(ctx, insStat, u, int64(1)<<53); err != nil {
+		t.Fatalf("large trim_saved_ms: %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, `DELETE FROM sync_listening_stats WHERE day = '2026-11-23'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.pool.Exec(ctx, insStat, u, int64(-1)); err == nil {
+		t.Error("negative trim_saved_ms accepted")
+	}
+	const insPod = `INSERT INTO sync_podcast_settings (user_id, feed_url, speed, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, updated_at, device_id, seq)
+		VALUES ($1, $2, NULL, 0, 0, $3, $4, 1, 'd', 5)`
+	for i, lvl := range []any{"off", "light", "medium", "strong", nil} {
+		if _, err := p.pool.Exec(ctx, insPod, u, fmt.Sprintf("https://ok%d.example/rss", i), lvl, true); err != nil {
+			t.Errorf("trim_level %v: %v", lvl, err)
+		}
+	}
+	for _, lvl := range []string{"", "Light", "heavy", "OFF", "none"} {
+		if _, err := p.pool.Exec(ctx, insPod, u, "https://bad.example/rss", lvl, nil); err == nil {
+			t.Errorf("trim_level %q accepted", lvl)
 		}
 	}
 }

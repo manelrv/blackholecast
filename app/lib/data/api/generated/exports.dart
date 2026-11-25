@@ -17,6 +17,7 @@ export 'models/sync_episode_state.dart';
 export 'models/sync_history.dart';
 export 'models/sync_listening_stat.dart';
 export 'models/sync_podcast_settings.dart';
+export 'models/sync_podcast_settings_trim_level.dart';
 export 'models/sync_queue.dart';
 export 'models/sync_queue_entry.dart';
 export 'models/sync_request.dart';

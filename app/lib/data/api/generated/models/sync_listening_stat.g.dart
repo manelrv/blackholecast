@@ -25,6 +25,7 @@ SyncListeningStat _$SyncListeningStatFromJson(Map<String, dynamic> json) {
       'listened_ms',
       'speed_saved_ms',
       'skip_saved_ms',
+      'trim_saved_ms',
       'updated_at',
     ],
   );
@@ -35,6 +36,11 @@ SyncListeningStat _$SyncListeningStatFromJson(Map<String, dynamic> json) {
     listenedMs: SyncListeningStat._read_listenedMs(json['listened_ms']),
     speedSavedMs: SyncListeningStat._read_speedSavedMs(json['speed_saved_ms']),
     skipSavedMs: SyncListeningStat._read_skipSavedMs(json['skip_saved_ms']),
+    trimSavedMs: SyncListeningStat._presentValue(json, 'trim_saved_ms') == null
+        ? 0
+        : SyncListeningStat._read_trimSavedMs(
+            SyncListeningStat._presentValue(json, 'trim_saved_ms') as Object,
+          ),
     updatedAt: SyncListeningStat._read_updatedAt(json['updated_at']),
     additionalProperties:
         SyncListeningStat._extras(json, 'additionalProperties') == null
@@ -56,5 +62,6 @@ Map<String, dynamic> _$SyncListeningStatToJson(
     instance.speedSavedMs,
   ),
   'skip_saved_ms': ?SyncListeningStat._write_skipSavedMs(instance.skipSavedMs),
+  'trim_saved_ms': ?SyncListeningStat._write_trimSavedMs(instance.trimSavedMs),
   'updated_at': ?SyncListeningStat._write_updatedAt(instance.updatedAt),
 };

@@ -81,11 +81,16 @@ type SyncSetting struct {
 // SyncPodcastSettings is the playback settings of one podcast, keyed by feed
 // URL (S10). SpeedTenths is the podcast's speed in tenths (5..30, so 12 is
 // 1.2x), nil when the podcast uses the global speed. Skip values are seconds.
+// TrimLevel (silence trimming: off, light, medium or strong) and VoiceBoost
+// are nil when the podcast follows the global setting; the caller has already
+// checked the level.
 type SyncPodcastSettings struct {
 	FeedURL          string
 	SpeedTenths      *int
 	SkipIntroSeconds int
 	SkipOutroSeconds int
+	TrimLevel        *string
+	VoiceBoost       *bool
 	SyncStamp
 }
 
@@ -123,13 +128,15 @@ type SyncHistory struct {
 // device writes its rows, and the merge is whole-item last-write-wins by the
 // stamp like every kind. DeviceID is both part of the key and of the stamp.
 // Day is YYYY-MM-DD, already validated by the caller; the counters are
-// milliseconds (0 to 2^53-1).
+// milliseconds (0 to 2^53-1). TrimSavedMS is the time silence trimming saved,
+// merged like the other counters (the same row, the same stamp).
 type SyncListeningStat struct {
 	Day          string
 	FeedURL      string
 	ListenedMS   int64
 	SpeedSavedMS int64
 	SkipSavedMS  int64
+	TrimSavedMS  int64
 	SyncStamp
 }
 

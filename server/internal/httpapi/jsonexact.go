@@ -124,6 +124,7 @@ func (p *syncPodcastSettingsIn) UnmarshalJSON(b []byte) error {
 	return decodeObject(b,
 		jsonField{"feed_url", &p.FeedURL, true}, jsonField{"speed", &p.Speed, true},
 		jsonField{"skip_intro_seconds", &p.SkipIntroSeconds, true}, jsonField{"skip_outro_seconds", &p.SkipOutroSeconds, true},
+		jsonField{"trim_level", &p.TrimLevel, true}, jsonField{"voice_boost", &p.VoiceBoost, true},
 		jsonField{"updated_at", &p.UpdatedAt, true}, jsonField{"device_id", &p.DeviceID, true})
 }
 
@@ -140,7 +141,8 @@ func (l *syncListeningStatIn) UnmarshalJSON(b []byte) error {
 	return decodeObject(b,
 		jsonField{"day", &l.Day, true}, jsonField{"feed_url", &l.FeedURL, true}, jsonField{"device_id", &l.DeviceID, true},
 		jsonField{"listened_ms", &l.ListenedMS, true}, jsonField{"speed_saved_ms", &l.SpeedSavedMS, true},
-		jsonField{"skip_saved_ms", &l.SkipSavedMS, true}, jsonField{"updated_at", &l.UpdatedAt, true})
+		jsonField{"skip_saved_ms", &l.SkipSavedMS, true},
+		jsonField{"trim_saved_ms", &l.TrimSavedMS, true}, jsonField{"updated_at", &l.UpdatedAt, true})
 }
 
 func (a *syncEpisodeArchiveIn) UnmarshalJSON(b []byte) error {
