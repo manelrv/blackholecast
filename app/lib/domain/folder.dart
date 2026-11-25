@@ -96,7 +96,6 @@ class Folder {
     if (!isCanonicalUuid(id)) FolderIssue.id,
     if (name.runes.isEmpty ||
         name.runes.length > maxFolderNameLength ||
-        name.trim().isEmpty ||
         hasControlCharacter(name))
       FolderIssue.name,
     if (position < 0 || position > maxFolderPosition) FolderIssue.position,
@@ -140,8 +139,8 @@ class Folder {
 String newFolderId([Random? random]) => newSmartListId(random);
 
 /// Whether the server accepts [url] as the feed URL of a membership: the
-/// rules of an episode archive item (`isSyncableFeedUrl`).
-bool isSyncableMembershipUrl(String url) => isSyncableFeedUrl(url);
+/// plain rule of the server's `validFeedURL` (as bookmarks).
+bool isSyncableMembershipUrl(String url) => isSyncableFeedUrl(url, plain: true);
 
 /// Thrown by [FolderRepository] for input the server would refuse (or a
 /// membership in an unknown folder); nothing is stored.

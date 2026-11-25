@@ -194,7 +194,7 @@ void main() {
   test('a remote item outside the limits is ignored whole', () async {
     const other = '3f2504e0-4f89-41d3-9a0c-0305e82c3302';
     server.seedFolder('u1', id: other, name: 'x' * 41, updatedAt: ms(a.now));
-    server.seedFolder('u1', id: id, name: '   ', updatedAt: ms(a.now));
+    server.seedFolder('u1', id: id, name: 'a\u0000b', updatedAt: ms(a.now));
     server.seedFolder('u1', id: id, colour: 'pink', updatedAt: ms(a.now));
     server.seedFolder(
       'u1',

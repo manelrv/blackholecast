@@ -83,7 +83,7 @@ void main() {
   });
 
   test('create refuses invalid input as given: nothing stored', () async {
-    for (final name in ['', '   ', 'x' * 41, 'a\u0000b']) {
+    for (final name in ['', 'x' * 41, 'a\u0000b']) {
       await expectLater(
         folders.create(
           name: name,

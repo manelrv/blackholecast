@@ -833,7 +833,7 @@ class SyncEngine implements SyncRunner {
   static SyncPodcastFolder? _podcastFolderOf(PodcastFolderRow row) {
     final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
     final folderId = row.folderId;
-    if (!_validFeedUrl(row.feedUrl) ||
+    if (!isSyncableMembershipUrl(row.feedUrl) ||
         (folderId != null && !isCanonicalUuid(folderId)) ||
         !_deviceIdValid(row.deviceId) ||
         stamp < 0) {
@@ -1157,7 +1157,7 @@ class SyncEngine implements SyncRunner {
       }
       // A server from before this kind sends no key: none.
       for (final l in changes.smartList ?? const <SyncSmartList>[]) {
-        await _applySmartList(l, adopt);
+        await _applySmartList(l, adopt, replay);
       }
       // Likewise for a server from before bookmarks.
       for (final k in changes.bookmark ?? const <SyncBookmark>[]) {
@@ -1634,6 +1634,7 @@ class SyncEngine implements SyncRunner {
   Future<void> _applySmartList(
     SyncSmartList l,
     bool Function(String, String, String) adopt,
+    bool replay,
   ) async {
     final colour = SmartListColour.fromToken(l.colour.value);
     final definition = SmartListDefinition.fromJson(l.definition.toJson());
@@ -1660,6 +1661,7 @@ class SyncEngine implements SyncRunner {
       l.deviceId,
       local?.updatedAt,
       local?.deviceId,
+      replay: replay,
     )) {
       return;
     }

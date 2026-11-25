@@ -21,11 +21,23 @@ void main() {
     expect(folder(position: maxFolderPosition).issues, isEmpty);
   });
 
+  test('a whitespace-only name is as valid as the server says', () {
+    expect(folder(name: '   ').issues, isEmpty);
+    expect(folder(name: '\u00a0').issues, isEmpty);
+  });
+
+  test('the membership feed rule is the plain one: a raw NBSP is fine', () {
+    expect(
+      isSyncableMembershipUrl('https://example.test/premium\u00a0feed'),
+      isTrue,
+    );
+    expect(isSyncableMembershipUrl('https://example.test/a feed'), isFalse);
+  });
+
   test('the server rules for a folder are mirrored', () {
     expect(folder(id: 'A' * 36).issues, {FolderIssue.id});
     expect(folder(id: '').issues, {FolderIssue.id});
     expect(folder(name: '').issues, {FolderIssue.name});
-    expect(folder(name: '   ').issues, {FolderIssue.name});
     expect(folder(name: 'x' * 41).issues, {FolderIssue.name});
     expect(folder(name: 'a\nb').issues, {FolderIssue.name});
     expect(folder(position: -1).issues, {FolderIssue.position});
