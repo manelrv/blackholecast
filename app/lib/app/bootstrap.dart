@@ -13,6 +13,7 @@ import '../data/chapters/companion_http.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
+import '../data/database/drift_bookmark_repository.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_history_repository.dart';
 import '../data/database/drift_listening_stats_repository.dart';
@@ -113,6 +114,10 @@ const audioServiceInitTimeout = Duration(seconds: 10);
 /// every control into a system action, so on iOS it would also enable the lock
 /// screen's next-track command next to the ±seconds buttons).
 ///
+/// [bookmarkControl] adds the Bookmark control to the Android notification
+/// (S4a); by default only on Android, for the same reason. Its action saves a
+/// bookmark at the current position in the device database.
+///
 /// Also builds the download manager over [downloader] (the real
 /// `background_downloader` by default), shares it with the player (downloaded
 /// episodes play from their file) and starts it in the background: a failure
@@ -137,6 +142,7 @@ Future<List<Override>> bootstrapAudio({
   initService,
   Future<void> Function(EpisodePlayer player)? setUpSession,
   bool? nextTrackControl,
+  bool? bookmarkControl,
   BackgroundRefreshScheduler? refreshScheduler,
   Duration? initTimeout,
 }) async {
@@ -168,6 +174,7 @@ Future<List<Override>> bootstrapAudio({
   final stats = DriftListeningStatsRepository(db);
   final statsAccumulator = ListeningStatsAccumulator(player, stats);
   final queue = DriftQueueRepository(db);
+  final bookmarks = DriftBookmarkRepository(db);
   final podcasts = DriftPodcastRepository(
     db,
     FeedFetcher(client: http.Client(), userAgent: userAgent),
@@ -193,6 +200,11 @@ Future<List<Override>> bootstrapAudio({
       queue: advancer,
       nextTrackControl:
           nextTrackControl ?? defaultTargetPlatform == TargetPlatform.android,
+      bookmarkControl:
+          bookmarkControl ?? defaultTargetPlatform == TargetPlatform.android,
+      onBookmark: () async {
+        await bookmarkNow(player, bookmarks);
+      },
     );
     // Bounded: on Android a background-refresh engine that attached first
     // can leave audio_service's `configure` unanswered, and the app must
@@ -237,6 +249,7 @@ Future<List<Override>> bootstrapAudio({
     listeningStatsRepositoryProvider.overrideWithValue(stats),
     listeningStatsAccumulatorProvider.overrideWithValue(statsAccumulator),
     queueRepositoryProvider.overrideWithValue(queue),
+    bookmarkRepositoryProvider.overrideWithValue(bookmarks),
     sleepTimerProvider.overrideWithValue(sleepTimer),
     queueAdvancerProvider.overrideWithValue(advancer),
     if (handler != null) audioHandlerProvider.overrideWithValue(handler),

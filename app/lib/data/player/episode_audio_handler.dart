@@ -20,6 +20,22 @@ final nextEpisodeControl = audio.MediaControl.custom(
   name: nextEpisodeActionName,
 );
 
+/// Name of the custom action behind the Android "bookmark" control.
+const bookmarkActionName = 'bookmark';
+
+/// The Android control that saves a bookmark at the current position (S4a).
+/// A custom action: audio_service 0.18 never enables iOS's
+/// `MPRemoteCommandCenter.bookmarkCommand` (it disables it on setup and the
+/// plugin has no path to it, a `TODO` in `AudioServicePlugin.m`), and on iOS
+/// every [audio.MediaControl] becomes a standard lock-screen command, so this
+/// control is for Android's notification only. The label is the accessibility
+/// text of the notification action, in English like [nextEpisodeControl]'s.
+final bookmarkMediaControl = audio.MediaControl.custom(
+  androidIcon: 'drawable/ic_bookmark_notification',
+  label: 'Bookmark',
+  name: bookmarkActionName,
+);
+
 /// The system media item for [state]; null while nothing is loaded.
 ///
 /// The id is the enclosure URL, the album the podcast title and the artist the
@@ -48,11 +64,13 @@ audio.MediaItem? mediaItemFor(PlaybackState state) {
 /// and position. Nothing loaded is idle, without controls.
 ///
 /// With [nextControl] the [nextEpisodeControl] (a custom action) follows
-/// fast-forward. It is for Android's notification only: on iOS a control
-/// turns into a lock-screen command, and the lock screen stays on ±seconds.
+/// fast-forward. With [bookmarkControl] the [bookmarkMediaControl] comes last.
+/// Both are for Android's notification only: on iOS a control turns into a
+/// lock-screen command, and the lock screen stays on ±seconds.
 audio.PlaybackState playbackStateFor(
   PlaybackState state, {
   bool nextControl = false,
+  bool bookmarkControl = false,
 }) {
   if (state.episode == null) {
     return audio.PlaybackState(
@@ -67,6 +85,7 @@ audio.PlaybackState playbackStateFor(
       if (playing) audio.MediaControl.pause else audio.MediaControl.play,
       audio.MediaControl.fastForward,
       if (nextControl) nextEpisodeControl,
+      if (bookmarkControl) bookmarkMediaControl,
     ],
     systemActions: const {
       audio.MediaAction.seek,
@@ -110,6 +129,11 @@ audio.PlaybackState playbackStateFor(
 /// notification shows the [nextEpisodeControl]; its custom action
 /// ([nextEpisodeActionName]) always plays the next queued episode, whatever the
 /// setting.
+///
+/// With [bookmarkControl] (Android only) the notification also shows the
+/// [bookmarkMediaControl]; its custom action ([bookmarkActionName]) calls
+/// [onBookmark], which saves a bookmark at the current position. A failure is
+/// swallowed: a system button must not throw.
 class EpisodeAudioHandler extends audio.BaseAudioHandler
     with audio.SeekHandler {
   EpisodeAudioHandler(
@@ -118,6 +142,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._settings,
     this._queue,
     this._nextTrackControl = false,
+    this._bookmarkControl = false,
+    this._onBookmark,
   }) {
     _publish(_player.state);
     _sub = _player.states.listen(_publish);
@@ -129,6 +155,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final PlaybackSettingsRepository? _settings;
   final QueueAdvancer? _queue;
   final bool _nextTrackControl;
+  final bool _bookmarkControl;
+  final Future<void> Function()? _onBookmark;
   late final StreamSubscription<PlaybackState> _sub;
   StreamSubscription<bool>? _queueSub;
 
@@ -141,7 +169,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     // became known) is published. `MediaItem ==` compares the id alone.
     if (!_sameItem(item, mediaItem.value)) mediaItem.add(item);
     playbackState.add(
-      playbackStateFor(state, nextControl: _nextTrackControl && _queued),
+      playbackStateFor(
+        state,
+        nextControl: _nextTrackControl && _queued,
+        bookmarkControl: _bookmarkControl,
+      ),
     );
   }
 
@@ -252,6 +284,14 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     String name, [
     Map<String, dynamic>? extras,
   ]) async {
-    if (name == nextEpisodeActionName) await _nextEpisode();
+    if (name == nextEpisodeActionName) {
+      await _nextEpisode();
+    } else if (name == bookmarkActionName) {
+      try {
+        await _onBookmark?.call();
+      } catch (_) {
+        // A system button must not throw; the bookmark was just not saved.
+      }
+    }
   }
 }

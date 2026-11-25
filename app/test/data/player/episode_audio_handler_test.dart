@@ -750,4 +750,99 @@ void main() {
       });
     });
   });
+
+  group('EpisodeAudioHandler bookmark control (S4a)', () {
+    late FakeEpisodePlayer player;
+    late EpisodeAudioHandler handler;
+    var bookmarked = 0;
+    Object? failWith;
+
+    Future<void> build({
+      bool control = true,
+      bool withCallback = true,
+      bool load = true,
+    }) async {
+      bookmarked = 0;
+      failWith = null;
+      player = FakeEpisodePlayer();
+      handler = EpisodeAudioHandler(
+        player,
+        flush: () async {},
+        bookmarkControl: control,
+        onBookmark: withCallback
+            ? () async {
+                bookmarked++;
+                if (failWith != null) throw failWith!;
+              }
+            : null,
+      );
+      if (load) {
+        await player.play(podcastWith(), episodeWith());
+        await pumpEventQueue();
+      }
+    }
+
+    tearDown(() => handler.dispose());
+
+    List<audio.MediaControl> controls() => handler.playbackState.value.controls;
+
+    test('a custom Bookmark control is the last one while playing', () async {
+      await build();
+      expect(controls().take(3), [
+        audio.MediaControl.rewind,
+        audio.MediaControl.pause,
+        audio.MediaControl.fastForward,
+      ]);
+      final last = controls().last;
+      expect(last.action, audio.MediaAction.custom);
+      expect(last.customAction?.name, bookmarkActionName);
+      expect(last.label, 'Bookmark');
+      expect(last.androidIcon, 'drawable/ic_bookmark_notification');
+      expect(handler.playbackState.value.androidCompactActionIndices, [
+        0,
+        1,
+        2,
+      ]);
+    });
+
+    test('without the flag (iOS) the controls stay as before', () async {
+      await build(control: false);
+      expect(controls(), [
+        audio.MediaControl.rewind,
+        audio.MediaControl.pause,
+        audio.MediaControl.fastForward,
+      ]);
+    });
+
+    test('nothing loaded: no controls at all', () async {
+      await build(load: false);
+      expect(controls(), isEmpty);
+    });
+
+    test('the custom action saves one bookmark', () async {
+      await build();
+      await handler.customAction(bookmarkActionName);
+      expect(bookmarked, 1);
+    });
+
+    test('a failing save never throws into the system', () async {
+      await build();
+      failWith = StateError('refused');
+      await handler.customAction(bookmarkActionName);
+      expect(bookmarked, 1);
+    });
+
+    test('without a callback or with another name nothing happens', () async {
+      await build(withCallback: false);
+      await handler.customAction(bookmarkActionName);
+      await handler.customAction('other');
+      expect(bookmarked, 0);
+    });
+
+    test('the next-episode action still works next to it', () async {
+      await build();
+      await handler.customAction(nextEpisodeActionName);
+      expect(bookmarked, 0);
+    });
+  });
 }
