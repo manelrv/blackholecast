@@ -636,6 +636,10 @@
   "@settingsVoiceBoostHint": {
     "description": "Subtitle of the voice boost switch."
   },
+  "settingsEffectsSaveFailed": "Could not save the setting.",
+  "@settingsEffectsSaveFailed": {
+    "description": "Message when saving the silence trimming or voice boost choice fails."
+  },
   "settingsEffectsNote": "Silence trimming and voice boost only apply to downloaded episodes for now.",
   "@settingsEffectsNote": {
     "description": "Note under the silence trimming and voice boost settings."

@@ -50,17 +50,36 @@ class SettingsPlaybackEffects implements PlaybackEffectsStore {
   Future<void> setBoost(bool enabled) =>
       _store(_current.copyWith(boost: enabled));
 
+  /// Applies [next] at once and persists what changed. When a write fails
+  /// the field goes back to its previous value (announced like any change) and
+  /// the error reaches the caller.
   Future<void> _store(PlaybackEffects next) async {
     final previous = _current;
     if (next == previous) return;
     _current = next;
     _changes.add(next);
     if (next.trim != previous.trim) {
-      await _write(LocalSettings.trimLevel, next.trim.name);
+      try {
+        await _write(LocalSettings.trimLevel, next.trim.name);
+      } catch (_) {
+        _rollback(_current.copyWith(trim: previous.trim));
+        rethrow;
+      }
     }
     if (next.boost != previous.boost) {
-      await _write(LocalSettings.voiceBoost, next.boost.toString());
+      try {
+        await _write(LocalSettings.voiceBoost, next.boost.toString());
+      } catch (_) {
+        _rollback(_current.copyWith(boost: previous.boost));
+        rethrow;
+      }
     }
+  }
+
+  void _rollback(PlaybackEffects value) {
+    if (value == _current) return;
+    _current = value;
+    _changes.add(value);
   }
 
   Future<void> _write(String key, String value) => _db

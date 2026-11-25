@@ -127,6 +127,7 @@
   "trimLevelStrong": "Fort",
   "settingsVoiceBoost": "Millora de veu",
   "settingsVoiceBoostHint": "Puja les veus baixes i iguala el volum.",
+  "settingsEffectsSaveFailed": "No s'ha pogut desar l'ajust.",
   "settingsEffectsNote": "Per ara, el retall de silencis i la millora de veu només s'apliquen als episodis descarregats.",
   "settingsSubscriptions": "Subscripcions",
   "settingsImportOpml": "Importar subscripcions (OPML)",

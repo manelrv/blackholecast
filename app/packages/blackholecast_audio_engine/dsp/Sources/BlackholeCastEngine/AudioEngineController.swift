@@ -117,6 +117,12 @@ public final class AudioEngineController: @unchecked Sendable {
     private var wantsPlay = false
     private var completed = false
     private var cutIndex = CutIndex()
+    /// The trim level the current planner runs under; its cuts only count for
+    /// the index while that is still the level in force.
+    private var plannerTrim: TrimLevel = .off
+    /// Set while a load runs: a failure then fails the load, not the playback.
+    private var loadFailure: EngineFailure?
+    private var loading = false
     /// Trimmed frames of the epochs before the current one.
     private var trimmedBase: Int64 = 0
     private var trimmedReported: Int64 = 0
@@ -209,7 +215,19 @@ public final class AudioEngineController: @unchecked Sendable {
 
     // MARK: Load, play, pause, seek
 
+    /// Drops the loaded source: what was scheduled stops, nothing is loaded.
+    private func clearSource() {
+        silence()
+        reader = nil
+        playback = nil
+        planner = nil
+        completed = false
+        cutIndex.removeAll()
+    }
+
     private func loadLocked(path: String, startMs: Int64) throws -> Int64? {
+        // A failed load leaves nothing loaded, never the previous source.
+        clearSource()
         guard FileManager.default.fileExists(atPath: path) else {
             throw EngineFailure("file_not_found", "No file at the given path.")
         }
@@ -224,7 +242,6 @@ public final class AudioEngineController: @unchecked Sendable {
         }
         guard newReader.length > 0 else { throw EngineFailure("file_empty", "The file has no audio.") }
 
-        silence()
         reader = newReader
         playback = newPlayback
         format = newReader.processingFormat
@@ -242,7 +259,15 @@ public final class AudioEngineController: @unchecked Sendable {
             throw EngineFailure("engine_config_failed", error.localizedDescription)
         }
         let start = min(max(startMs * Int64(sampleRate) / 1000, 0), totalFrames - 1)
+        loadFailure = nil
+        loading = true
         beginEpoch(at: start)
+        loading = false
+        if let failure = loadFailure {
+            loadFailure = nil
+            clearSource()
+            throw failure
+        }
         let duration = milliseconds(totalFrames)
         sink?.duration(ms: duration)
         sink?.position(ms: milliseconds(start))
@@ -282,7 +307,7 @@ public final class AudioEngineController: @unchecked Sendable {
 
     private func seekLocked(positionMs: Int64) throws {
         guard reader != nil, planner != nil else { throw EngineFailure("no_source", "Nothing is loaded.") }
-        cutIndex.add(planner?.cuts ?? [])
+        recordCuts()
         // Into a known cut: the next kept frame.
         let wanted = min(max(positionMs * Int64(sampleRate) / 1000, 0), totalFrames)
         let frame = cutIndex.resolve(wanted)
@@ -342,7 +367,7 @@ public final class AudioEngineController: @unchecked Sendable {
     /// Starts a new analysis and schedule at source frame `frame`, dropping
     /// what the previous one scheduled. Keeps playing when `resume`.
     private func restart(at frame: Int64, resume: Bool) {
-        if let planner { cutIndex.add(planner.cuts) }
+        recordCuts()
         trimmedBase = trimmedReported
         stopTimer()
         beginEpoch(at: frame)
@@ -358,8 +383,15 @@ public final class AudioEngineController: @unchecked Sendable {
         startTimer()
     }
 
+    /// Remembers the cuts the current planner found, unless they were found
+    /// under a level that is no longer in force.
+    private func recordCuts() {
+        if let planner, plannerTrim == trim { cutIndex.add(planner.cuts) }
+    }
+
     private func beginEpoch(at frame: Int64) {
         epoch += 1
+        plannerTrim = trim
         player.stop()
         scheduledFrames = 0
         playedFrames = 0
@@ -517,6 +549,10 @@ public final class AudioEngineController: @unchecked Sendable {
     }
 
     private func fail(code: String, message: String) {
+        if loading {
+            loadFailure = EngineFailure(code, message)
+            return
+        }
         wantsPlay = false
         stopTimer()
         player.pause()
@@ -576,7 +612,9 @@ public final class AudioEngineController: @unchecked Sendable {
         frames * 1000 / Int64(sampleRate)
     }
 
-    /// Mono mix of a deinterleaved float buffer, for the silence detector.
+    /// Level signal of a deinterleaved float buffer, for the silence detector:
+    /// per frame, the RMS over the channels. Signed samples are never summed,
+    /// so opposite-phase channels do not cancel into silence.
     static func mono(_ buffer: AVAudioPCMBuffer) -> [Float] {
         let n = Int(buffer.frameLength)
         let channels = Int(buffer.format.channelCount)
@@ -585,10 +623,10 @@ public final class AudioEngineController: @unchecked Sendable {
         var out = [Float](repeating: 0, count: n)
         for c in 0..<channels {
             let p = data[c]
-            for i in 0..<n { out[i] += p[i] }
+            for i in 0..<n { out[i] += p[i] * p[i] }
         }
         let scale = 1 / Float(channels)
-        for i in 0..<n { out[i] *= scale }
+        for i in 0..<n { out[i] = (out[i] * scale).squareRoot() }
         return out
     }
 

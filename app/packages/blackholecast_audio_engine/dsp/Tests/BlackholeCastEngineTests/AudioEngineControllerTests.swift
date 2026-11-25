@@ -78,6 +78,21 @@ final class AudioEngineControllerTests: XCTestCase {
         return url.path
     }
 
+    /// A stereo file: `left` and `right` channels.
+    private func writeStereo(_ left: [Float], _ right: [Float], name: String) throws -> String {
+        let url = dir.appendingPathComponent(name)
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 2, interleaved: false)!
+        let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(left.count))!
+        buffer.frameLength = AVAudioFrameCount(left.count)
+        for i in 0..<left.count {
+            buffer.floatChannelData![0][i] = left[i]
+            buffer.floatChannelData![1][i] = right[i]
+        }
+        try file.write(from: buffer)
+        return url.path
+    }
+
     @discardableResult
     private func load(_ samples: [Float], startMs: Int64 = 0) async throws -> Int64? {
         try await controller.load(path: try write(samples), startMs: startMs)
@@ -326,5 +341,76 @@ final class AudioEngineControllerTests: XCTestCase {
             _ = try await controller.load(path: try write(speech), startMs: 0)
             XCTFail("expected disposed")
         } catch let e as EngineFailure { XCTAssertEqual(e.code, "disposed") }
+    }
+
+    func testSeekAfterTheTrimLevelDropsAnOldCutIsExact() async throws {
+        try await controller.setTrimLevel(.medium)
+        try await load(speech)
+        try await controller.play()
+        _ = render()
+        // The silence at ~1.1 s to ~2.4 s was cut under medium; off keeps it all.
+        try await controller.setTrimLevel(.off)
+        try await controller.seek(positionMs: 1_800)
+        XCTAssertEqual(sink.positions.last, 1_800)
+    }
+
+    func testSeekWhilePlayingAfterTheTrimLevelDropsAnOldCutIsExact() async throws {
+        try await controller.setTrimLevel(.medium)
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 4)
+        try await controller.setTrimLevel(.off)
+        try await controller.seek(positionMs: 1_800)
+        XCTAssertEqual(sink.positions.last, 1_800)
+    }
+
+    func testOppositePhaseStereoIsNotCutAsSilence() async throws {
+        try await controller.setTrimLevel(.strong)
+        let left = tone(3)
+        try await controller.load(path: try writeStereo(left, left.map { -$0 }, name: "inv.wav"), startMs: 0)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(sink.lastTrimmed, 0)
+    }
+
+    func testAFailedLoadLeavesNothingLoaded() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 0.5)
+        do {
+            _ = try await controller.load(path: dir.appendingPathComponent("none.wav").path, startMs: 0)
+            XCTFail("expected file_not_found")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "file_not_found") }
+        XCTAssertTrue(controller.renderOffline(frames: 1_024).allSatisfy { $0 == 0 }, "the old source is silent")
+        do {
+            try await controller.play()
+            XCTFail("expected no_source")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "no_source") }
+    }
+
+    func testAFileThatOpensButCannotBeDecodedFailsTheLoad() async throws {
+        // AAC with its audio payload overwritten: the container opens, the decoder fails.
+        let url = dir.appendingPathComponent("bad.m4a")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+        var settings = format.settings
+        settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: settings)
+            let n = 44_100 * 3
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n))!
+            buffer.frameLength = AVAudioFrameCount(n)
+            for i in 0..<n { buffer.floatChannelData![0][i] = 0.5 * Float(sin(2 * Double.pi * 220 * Double(i) / 44_100)) }
+            try file.write(from: buffer)
+        }
+        var data = try Data(contentsOf: url)
+        for i in stride(from: 4_096, to: data.count, by: 1) { data[i] = 0xFF }
+        try data.write(to: url)
+        do {
+            _ = try await controller.load(path: url.path, startMs: 0)
+            XCTFail("expected a failed load")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "read_failed") }
+        XCTAssertFalse(sink.phases.contains(.error), "a failed load is an error of the command, not an event")
+        XCTAssertFalse(sink.phases.contains(.ready))
     }
 }

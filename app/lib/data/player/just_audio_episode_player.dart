@@ -246,7 +246,28 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   void _audioFail(Object error, [StackTrace? stack]) {
-    if (_sourceLoading) _fail(error, stack);
+    if (!_sourceLoading) return;
+    // The effects engine failed while it played a loaded source (a route
+    // change it could not restart, a read error): the standard engine takes
+    // the episode over at the current position instead of stopping it.
+    if (_sourceLoadedOnce &&
+        !_disposed &&
+        !identical(_engine, _standard) &&
+        _state.episode != null &&
+        !_state.completed &&
+        _state.error == null) {
+      // The engine's own stop must not turn the intent to play off.
+      _update(
+        (s) => s.copyWith(
+          playing: _wantPlaying,
+          clearError: true,
+          effectsUnavailable: true,
+        ),
+      );
+      unawaited(handOver(_standard));
+      return;
+    }
+    _fail(error, stack);
   }
 
   void _fail(Object error, [StackTrace? _]) {

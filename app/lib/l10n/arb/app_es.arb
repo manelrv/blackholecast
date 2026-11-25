@@ -127,6 +127,7 @@
   "trimLevelStrong": "Fuerte",
   "settingsVoiceBoost": "Mejora de voz",
   "settingsVoiceBoostHint": "Sube las voces bajas y iguala el volumen.",
+  "settingsEffectsSaveFailed": "No se pudo guardar el ajuste.",
   "settingsEffectsNote": "Por ahora, el recorte de silencios y la mejora de voz solo se aplican a los episodios descargados.",
   "settingsSubscriptions": "Suscripciones",
   "settingsImportOpml": "Importar suscripciones (OPML)",

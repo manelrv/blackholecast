@@ -135,7 +135,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
-    if (picked != null) await store.setTrim(picked);
+    if (picked != null) await _saveEffect(() => store.setTrim(picked));
+  }
+
+  /// Runs a save of the effects; the store rolls back when it fails, and the
+  /// message says so.
+  Future<void> _saveEffect(Future<void> Function() save) async {
+    try {
+      await save();
+    } catch (e) {
+      debugPrint('Saving the playback effects failed (${e.runtimeType}).');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).settingsEffectsSaveFailed),
+        ),
+      );
+    }
   }
 
   static String _trimLabel(AppLocalizations l10n, TrimLevel level) =>
@@ -279,9 +295,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         title: Text(l10n.settingsVoiceBoost),
                         subtitle: Text(l10n.settingsVoiceBoostHint),
                         value: effects.boost,
-                        onChanged: ref
-                            .read(playbackEffectsStoreProvider)
-                            .setBoost,
+                        onChanged: (on) => _saveEffect(
+                          () => ref
+                              .read(playbackEffectsStoreProvider)
+                              .setBoost(on),
+                        ),
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(

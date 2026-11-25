@@ -54,6 +54,29 @@ void main() {
     expect(await db.select(db.syncOutbox).get(), isEmpty);
   });
 
+  test(
+    'a failed write rolls the choice back, announces it and throws',
+    () async {
+      final store = await SettingsPlaybackEffects.load(db);
+      await store.setBoost(true);
+      final seen = <PlaybackEffects>[];
+      final sub = store.changes.listen(seen.add);
+      addTearDown(sub.cancel);
+      await db.close();
+
+      await expectLater(store.setTrim(TrimLevel.strong), throwsA(anything));
+      expect(store.current, const PlaybackEffects(boost: true));
+      await pumpEventQueue();
+      expect(seen, [
+        const PlaybackEffects(trim: TrimLevel.strong, boost: true),
+        const PlaybackEffects(boost: true),
+      ]);
+
+      await expectLater(store.setBoost(false), throwsA(anything));
+      expect(store.current, const PlaybackEffects(boost: true));
+    },
+  );
+
   test('a choice that changes nothing is not announced', () async {
     final store = await SettingsPlaybackEffects.load(db);
     final seen = <PlaybackEffects>[];

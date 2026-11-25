@@ -10,16 +10,22 @@ import '../support/pump_app.dart';
 
 /// Settings → Playback: silence trimming and voice boost (listen-better,
 /// S2/S3), local for now.
+class _FailingEffects extends InMemoryPlaybackEffects {
+  @override
+  Future<void> setBoost(bool enabled) async => throw StateError('disk full');
+}
+
 void main() {
   Future<InMemoryPlaybackEffects> open(
     WidgetTester tester, {
     String locale = 'en',
     TargetPlatform platform = TargetPlatform.iOS,
     PlaybackEffects initial = PlaybackEffects.none,
+    InMemoryPlaybackEffects? using,
   }) async {
     debugDefaultTargetPlatformOverride = platform;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final store = InMemoryPlaybackEffects(initial);
+    final store = using ?? InMemoryPlaybackEffects(initial);
     await pumpApp(
       tester,
       FakePodcastRepository(),
@@ -95,6 +101,13 @@ void main() {
     await tester.tap(find.text(en.settingsVoiceBoost));
     await tester.pumpAndSettle();
     expect(store.current.boost, isFalse);
+  });
+
+  testWidgets('a failed save is reported, not thrown', (tester) async {
+    await open(tester, using: _FailingEffects());
+    await tester.tap(find.text(en.settingsVoiceBoost));
+    await tester.pumpAndSettle();
+    expect(find.text(en.settingsEffectsSaveFailed), findsOneWidget);
   });
 
   testWidgets('shows what is stored', (tester) async {

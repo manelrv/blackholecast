@@ -233,6 +233,27 @@ void main() {
       expect(r.state.effectsUnavailable, isTrue);
     });
 
+    test('an error while playing on the effects engine falls back to the '
+        'standard one at the current position, still playing', () async {
+      source.set(trim);
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      await effects.startedPlaying();
+      effects.positionCtl.add(const Duration(seconds: 40));
+      await settle();
+      // The engine reports the failure and stops.
+      effects.statusCtl.add(const EngineStatus(playing: false));
+      effects.errorCtl.add(const NativeEngineError('read_failed', 'x'));
+      await settle();
+      expect(core.engine, same(standard));
+      expect(standard.loads, [('file', file, const Duration(seconds: 40))]);
+      expect(standard.playCalls, 1);
+      expect(r.state.effectsUnavailable, isTrue);
+      expect(r.state.error, isNull);
+      expect(r.state.loadId, 1);
+    });
+
     test('a normal load is not flagged', () async {
       source.set(trim);
       final r = router();
