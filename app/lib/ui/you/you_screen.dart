@@ -17,6 +17,7 @@ import '../settings/account_screen.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
+import '../bookmarks/bookmarks_screen.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/format_bytes.dart';
 import '../widgets/group_label.dart';
@@ -24,7 +25,7 @@ import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
 
 /// The "You" tab (S10): the account card, the week's listening time and the
-/// entries in three groups: Listening (History, Statistics), Library
+/// entries in three groups: Listening (History, Bookmarks, Statistics), Library
 /// (Downloads, OPML) and App (Settings, About). No amber.
 class YouScreen extends ConsumerStatefulWidget {
   /// [clock] is the current time (tests set it; the week of the strip follows).
@@ -134,6 +135,11 @@ class _YouScreenState extends ConsumerState<YouScreen> {
               Icons.history,
               l10n.historyTitle,
               () => _open(HistoryScreen(clock: _clock)),
+            ),
+            _entry(
+              Icons.bookmark_border,
+              l10n.bookmarksTitle,
+              () => _open(const BookmarksScreen()),
             ),
             _entry(
               Icons.bar_chart,

@@ -13,6 +13,7 @@ class PlayerScrubber extends StatelessWidget {
     required this.chapters,
     required this.duration,
     required this.currentIndex,
+    this.bookmarks = const [],
   });
 
   /// The existing seek [Slider].
@@ -23,6 +24,9 @@ class PlayerScrubber extends StatelessWidget {
   /// Index of the current chapter in [chapters]; -1 for none.
   final int currentIndex;
 
+  /// Positions of the episode's bookmarks (S4); small marks above the track.
+  final List<Duration> bookmarks;
+
   /// Above this many chapters only the current number is shown.
   static const maxNumbered = 12;
 
@@ -31,6 +35,12 @@ class PlayerScrubber extends StatelessWidget {
     final colors = BhcColors.of(context);
     final total = duration?.inMilliseconds ?? 0;
     final showChapters = chapters.isNotEmpty && total > 0;
+    final bookmarkFractions = total > 0
+        ? ([
+            for (final b in bookmarks)
+              if (b.inMilliseconds <= total) b.inMilliseconds / total,
+          ]..sort())
+        : const <double>[];
     final theme = SliderTheme.of(context).copyWith(
       trackHeight: 3,
       padding: EdgeInsets.zero,
@@ -59,6 +69,18 @@ class PlayerScrubber extends StatelessWidget {
                         key: const ValueKey('chapter-ticks'),
                         fractions: _tickFractions(total),
                         color: colors.muted,
+                      ),
+                    ),
+                  ),
+                ),
+              if (bookmarkFractions.isNotEmpty)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: BookmarkMarks(
+                        key: const ValueKey('bookmark-marks'),
+                        fractions: bookmarkFractions,
+                        color: colors.text,
                       ),
                     ),
                   ),
@@ -182,6 +204,51 @@ class _TicksPainter extends CustomPainter {
   @override
   bool shouldRepaint(_TicksPainter old) =>
       old.color != color || old.fractions.length != fractions.length;
+}
+
+/// Small marks at bookmarked moments ([fractions] of the duration, 0..1),
+/// drawn above the track.
+class BookmarkMarks extends StatelessWidget {
+  const BookmarkMarks({
+    super.key,
+    required this.fractions,
+    required this.color,
+  });
+
+  final List<double> fractions;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _MarksPainter(fractions: fractions, color: color),
+  );
+}
+
+class _MarksPainter extends CustomPainter {
+  _MarksPainter({required this.fractions, required this.color});
+
+  final List<double> fractions;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    for (final f in fractions) {
+      canvas.drawCircle(Offset(f * size.width, 2.5), 2.5, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarksPainter old) =>
+      old.color != color || !_same(old.fractions, fractions);
+
+  static bool _same(List<double> a, List<double> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 }
 
 /// Full-width track without end caps or inset, so ticks line up.

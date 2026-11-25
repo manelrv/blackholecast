@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/bookmark.dart';
 import '../../domain/chapter.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
@@ -11,6 +12,7 @@ import '../../domain/playback_settings.dart';
 import '../../domain/sleep_timer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../bookmarks/bookmark_note_sheet.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../queue/queue_screen.dart';
 import '../theme/bhc_colors.dart';
@@ -37,11 +39,58 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// Slider value in milliseconds while the user drags; null otherwise.
   double? _dragging;
 
+  /// Saves a bookmark at the current position right away; the snack bar
+  /// offers a note, which can also be added later.
+  Future<void> _bookmark() async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    // The root navigator outlives this screen: the action still works after
+    // the player was closed.
+    final sheetContext = Navigator.of(context, rootNavigator: true).context;
+    final Bookmark? saved;
+    try {
+      saved = await ref.read(bookmarkNowProvider)();
+    } on InvalidBookmarkException {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.bookmarkCouldNotSave)));
+      return;
+    }
+    if (saved == null) return;
+    final bookmark = saved;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.bookmarkSaved(formatDuration(bookmark.position))),
+          action: SnackBarAction(
+            label: l10n.bookmarkAddNote,
+            onPressed: () {
+              if (sheetContext.mounted) {
+                unawaited(showBookmarkNoteSheet(sheetContext, bookmark));
+              }
+            },
+          ),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
+    final bookmarks = state.episode == null || state.podcast == null
+        ? const <Bookmark>[]
+        : ref
+                  .watch(
+                    episodeBookmarksProvider((
+                      state.podcast!.feedUrl,
+                      state.episode!.guid,
+                    )),
+                  )
+                  .value ??
+              const <Bookmark>[];
     final player = ref.read(episodePlayerProvider);
     final settings =
         ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
@@ -66,6 +115,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           ),
         ),
         actions: [
+          if (episode != null && state.podcast != null)
+            IconButton(
+              key: const ValueKey('player-bookmark'),
+              tooltip: l10n.bookmarkAdd,
+              icon: const Icon(Icons.bookmark_add_outlined),
+              onPressed: () => unawaited(_bookmark()),
+            ),
           if (episode != null && state.podcast != null)
             _ArchiveMenu(podcast: state.podcast!, episode: episode),
           IconButton(
@@ -135,6 +191,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       chapters: state.chapters,
                       duration: duration,
                       currentIndex: state.chapterIndex,
+                      bookmarks: [for (final b in bookmarks) b.position],
                       slider: Slider(
                         // A different widget per interactivity: a slider that
                         // goes from usable to disabled (unknown duration)
@@ -170,7 +227,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     ),
                     const SizedBox(height: BhcSpacing.sm),
                     _controls(l10n, state, player, settings, hasNext),
-                    if (hasEpisodeNotes(episode))
+                    if (hasEpisodeNotes(episode) || bookmarks.isNotEmpty)
                       _SheetCard(
                         key: const ValueKey('notes-card'),
                         label: l10n.episodeNotes,

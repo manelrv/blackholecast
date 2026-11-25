@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/bookmark.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
@@ -13,6 +14,8 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/timestamps.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../bookmarks/bookmark_note_sheet.dart';
+import '../bookmarks/bookmark_tile.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/episode_parts.dart' show episodeLength;
@@ -38,6 +41,9 @@ Future<void> showEpisodeNotesSheet(
 /// the description (HTML stripped, entities decoded) and a Play / Resume
 /// button. A time in the text (see [findTimestamps]) is a link: it seeks when
 /// this episode is the loaded one, otherwise plays the episode from there.
+/// A Bookmarks section lists the bookmarks of the episode (S4): a tap plays
+/// from that moment the same way; edit note and delete (with Undo) are in the
+/// menu of each one.
 class EpisodeNotesSheet extends ConsumerStatefulWidget {
   const EpisodeNotesSheet({
     super.key,
@@ -57,6 +63,11 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
   late final List<TimestampMatch> _times;
   final _recognizers = <TapGestureRecognizer>[];
 
+  /// The bookmark just deleted, offered for Undo until [_undoTimer] fires (a
+  /// snack bar would hide behind this sheet).
+  String? _undoId;
+  Timer? _undoTimer;
+
   @override
   void initState() {
     super.initState();
@@ -70,6 +81,7 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
 
   @override
   void dispose() {
+    _undoTimer?.cancel();
     for (final r in _recognizers) {
       r.dispose();
     }
@@ -91,6 +103,73 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
     } else {
       ref.read(episodePlayFromProvider)(widget.podcast, widget.episode, time);
     }
+  }
+
+  void _deleteBookmark(Bookmark b) {
+    unawaited(ref.read(bookmarkRepositoryProvider).delete(b.id));
+    _undoTimer?.cancel();
+    _undoTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted) setState(() => _undoId = null);
+    });
+    setState(() => _undoId = b.id);
+  }
+
+  void _undoDelete() {
+    final id = _undoId;
+    _undoTimer?.cancel();
+    setState(() => _undoId = null);
+    if (id != null) unawaited(ref.read(bookmarkRepositoryProvider).restore(id));
+  }
+
+  Widget _bookmarks(
+    AppLocalizations l10n,
+    ThemeData theme,
+    BhcColors colors,
+    List<Bookmark> bookmarks,
+  ) {
+    return Column(
+      key: const ValueKey('episode-notes-bookmarks'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(
+            top: BhcSpacing.lg,
+            bottom: BhcSpacing.xs,
+          ),
+          child: Semantics(
+            header: true,
+            child: Text(l10n.bookmarksTitle, style: theme.textTheme.titleLarge),
+          ),
+        ),
+        for (final b in bookmarks)
+          BookmarkTile(
+            key: ValueKey(b.id),
+            bookmark: b,
+            inset: 0,
+            onTap: () => _playFrom(b.position),
+            onEdit: () => unawaited(showBookmarkNoteSheet(context, b)),
+            onDelete: () => _deleteBookmark(b),
+          ),
+        if (_undoId != null)
+          Row(
+            key: const ValueKey('bookmark-undo-row'),
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.bookmarkDeleted,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.muted,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _undoDelete,
+                child: Text(l10n.bookmarkUndo),
+              ),
+            ],
+          ),
+      ],
+    );
   }
 
   TextSpan _notesSpan(AppLocalizations l10n, TextStyle? style, Color color) {
@@ -146,6 +225,11 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
         );
       }),
     );
+    final bookmarks =
+        ref
+            .watch(episodeBookmarksProvider((podcast.feedUrl, episode.guid)))
+            .value ??
+        const <Bookmark>[];
     final saved =
         ref
             .watch(episodeStatesProvider(podcast.feedUrl))
@@ -219,6 +303,8 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
               ),
               key: const ValueKey('episode-notes-text'),
             ),
+          if (bookmarks.isNotEmpty || _undoId != null)
+            _bookmarks(l10n, theme, colors, bookmarks),
         ],
       ),
     );

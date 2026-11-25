@@ -49,7 +49,7 @@ void main() {
   Finder inYou(String text) =>
       find.descendant(of: find.byType(YouScreen), matching: find.text(text));
 
-  testWidgets('lists the title, the group labels and the six entries', (
+  testWidgets('lists the title, the group labels and the seven entries', (
     tester,
   ) async {
     await pump(tester);
@@ -64,6 +64,7 @@ void main() {
     }
     for (final (title, icon) in [
       (l10n.historyTitle, Icons.history),
+      (l10n.bookmarksTitle, Icons.bookmark_border),
       (l10n.statsTitle, Icons.bar_chart),
       (l10n.downloadsTitle, Icons.download),
       (l10n.youOpml, Icons.swap_vert),

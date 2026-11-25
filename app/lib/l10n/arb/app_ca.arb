@@ -439,5 +439,78 @@
   "episodeNotes": "Notes",
   "episodeNotesEmpty": "Aquest episodi no té notes.",
   "episodeNotesPlayFrom": "Reprodueix des de {time}",
-  "episodeNotesResume": "Continua"
+  "episodeNotesResume": "Continua",
+  "bookmarkAdd": "Afegeix un marcador",
+  "@bookmarkAdd": {
+    "description": "Tooltip of the player button that saves the current moment as a bookmark."
+  },
+  "bookmarkSaved": "Marcador desat a {time}",
+  "@bookmarkSaved": {
+    "description": "Snackbar after a bookmark was saved from the player; time is the position in the episode, like 12:34.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "bookmarkAddNote": "Afegeix una nota",
+  "@bookmarkAddNote": {
+    "description": "Snackbar action that opens the note editor of the bookmark just saved."
+  },
+  "bookmarkNoteTitle": "Nota del marcador",
+  "@bookmarkNoteTitle": {
+    "description": "Title of the sheet where the note of a bookmark is written."
+  },
+  "bookmarkNoteHint": "Nota (opcional)",
+  "@bookmarkNoteHint": {
+    "description": "Hint of the note field of a bookmark; the note may stay empty."
+  },
+  "bookmarkNoteSave": "Desa",
+  "@bookmarkNoteSave": {
+    "description": "Button that saves the note of a bookmark."
+  },
+  "bookmarkEditNote": "Edita la nota",
+  "@bookmarkEditNote": {
+    "description": "Menu entry of a bookmark that opens its note editor."
+  },
+  "bookmarkDelete": "Elimina",
+  "@bookmarkDelete": {
+    "description": "Menu entry of a bookmark that deletes it."
+  },
+  "bookmarkDeleted": "Marcador eliminat",
+  "@bookmarkDeleted": {
+    "description": "Message after a bookmark was deleted; it comes with an Undo action."
+  },
+  "bookmarkUndo": "Desfés",
+  "@bookmarkUndo": {
+    "description": "Action that brings back the bookmark just deleted."
+  },
+  "bookmarksTitle": "Marcadors",
+  "@bookmarksTitle": {
+    "description": "Title of the bookmarks screen, its entry in You and the bookmarks section of the episode notes."
+  },
+  "bookmarksEmpty": "Encara no hi ha marcadors. Toca el botó de marcador del reproductor per desar un moment.",
+  "@bookmarksEmpty": {
+    "description": "Empty state of the bookmarks screen."
+  },
+  "bookmarksSearchHint": "Cerca a les notes",
+  "@bookmarksSearchHint": {
+    "description": "Hint of the search field of the bookmarks screen; it searches the text of the notes."
+  },
+  "bookmarksNoMatches": "Cap marcador té aquest text a la nota.",
+  "@bookmarksNoMatches": {
+    "description": "Shown when the search of the bookmarks screen finds nothing."
+  },
+  "bookmarkUnavailable": "Episodi no disponible",
+  "@bookmarkUnavailable": {
+    "description": "Line of a bookmark whose episode is no longer stored on this device; it cannot be played."
+  },
+  "bookmarkCouldNotSave": "No s'ha pogut desar el marcador.",
+  "@bookmarkCouldNotSave": {
+    "description": "Snackbar when saving a bookmark failed."
+  },
+  "bookmarkNoteTooLong": "La nota és massa llarga.",
+  "@bookmarkNoteTooLong": {
+    "description": "Error under the note field when it has more than 1000 characters."
+  }
 }
