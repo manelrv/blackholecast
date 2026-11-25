@@ -12,7 +12,7 @@ void main() {
       final schema = await verifier.schemaAt(12);
       final raw = schema.rawDatabase;
       const feedA = 'https://a.example.com/feed';
-      raw.execute(''' 
+      raw.execute('''
       INSERT INTO podcasts (feed_url, title, type, added_at, updated_at,
         device_id, revision, uses_credentials)
       VALUES ('$feedA','Alpha','episodic','2026-01-02T03:04:05.000Z',
