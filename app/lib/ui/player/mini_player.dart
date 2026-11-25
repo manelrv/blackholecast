@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -70,7 +71,10 @@ class MiniPlayer extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              episode.title,
+                              displayEpisodeTitle(
+                                state.podcast?.title ?? '',
+                                episode.title,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleLarge?.copyWith(

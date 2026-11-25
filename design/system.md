@@ -170,3 +170,15 @@ The podcast screen (S5). Layout: header, About, filter tabs, search, episode row
 - **Play control:** one per row, trailing: a 36 px circle outlined 1.5 px in `--text` with a play glyph. Only the episode that is playing gets the amber fill with a pause glyph (the one primary action of the row); tapping it pauses. The row itself also plays.
 - **Row actions:** no per-row ⋯ and no per-row download button. A long press opens the menu: Download (or Delete download), Mark as played, Play next, Add to end (not for the playing episode), Archive / Unarchive. A swipe toward the end archives with an Undo snackbar.
 - **Accent use:** amber only for the progress bars and the playing episode's play control.
+
+## Up Next (queue)
+
+Screen S6 of `odd/tasks/ui-redesign.md`: `app/lib/ui/queue/`. Same patterns as the library and the podcast screen.
+
+- **Header:** "Up Next" in the display font at 30 (like "Library"), a muted meta line "4 episodes · 3 h 12 min" under it (count, then the total time left of the queued episodes: each one's length, minus the position once started; formatted like `libraryTimeLeft`) and a quiet text button *Clear* at the end (text colour, tooltip "Clear queue", asks for confirmation; disabled when empty). An episode of unknown length adds nothing and the total gets a "+" ("1 h 27 min+"); when no queued length is known only the count shows. No app bar: when the queue is pushed over the shell (from the mini player or the player) a back button precedes the title.
+- **Now playing card:** only when an episode is loaded, under the header. A small muted label, a 72 px cover (`row` radius), the title in display Medium 16 up to two lines, the podcast, the thin amber progress bar, "20 min left" and a filled play / pause button, the one amber control of the screen.
+- **Rows:** the podcast row's anatomy: 56 px thumbnail (`row` radius), title in display Medium 15 up to two lines without the repeated podcast name (`displayEpisodeTitle`), the podcast name and a muted meta line ("1 h 11 min", or "1 h 8 min left" once started), a thin amber progress bar only when started, and the drag handle (muted) at the end. No play button: a tap plays the episode now (it leaves the queue). Swipe either way removes it with an Undo snackbar. Long press opens Play next, Move to end, Remove from queue, Mark as played, Archive.
+- **Footer:** a quiet centered muted line at the end of the list: "Then: next episode of <podcast>" when queue playback and "continue with the podcast" (D9) are on and the last queued episode's podcast has a next unplayed, unarchived episode (the advancer's rule, `thenAfterQueue`); "Playback stops after the queue" when queue playback is on but nothing follows; nothing when queue playback is off or the queue is empty.
+- **Empty state:** an icon, "The queue is empty" and "Long press an episode and choose Play next or Add to end."; the Now playing card still shows when something is loaded.
+- **Accent use:** amber only for the progress bars and the Now playing play / pause button.
+

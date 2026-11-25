@@ -6,7 +6,6 @@ library;
 
 import 'dart:async';
 
-import 'episode_order.dart';
 import 'episode_player.dart';
 import 'episode_state_repository.dart';
 import 'playback_settings.dart';
@@ -14,6 +13,7 @@ import 'podcast.dart';
 import 'podcast_repository.dart';
 import 'queue_repository.dart';
 import 'sleep_timer.dart';
+import 'up_next.dart';
 
 /// Plays queued episodes: automatically when the current one completes, and on
 /// request (the "Next episode" button, the headset in "change episode" mode,
@@ -141,17 +141,9 @@ class QueueAdvancer {
       if (normalizeFeedUrl(p.feedUrl) == key) stored = p;
     }
     if (stored == null) return null;
-    final ordered = publicationOrder(stored.episodes);
-    final at = ordered.indexWhere((e) => e.guid == finished.guid);
-    if (at < 0) return null;
     final states = await _states().watchPodcast(stored.feedUrl).first;
-    for (final e in ordered.skip(at + 1)) {
-      final state = states[e.guid];
-      if (!(state?.played ?? false) && !(state?.archived ?? false)) {
-        return (stored, e);
-      }
-    }
-    return null;
+    final next = nextEpisodeOfPodcast(stored.episodes, finished, states);
+    return next == null ? null : (stored, next);
   }
 
   Future<PlaybackSettings> _currentSettings() async {

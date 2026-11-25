@@ -333,7 +333,7 @@
   "@queueAddedLast": {
     "description": "Snackbar after an episode was put last in the queue."
   },
-  "queueTitle": "Up next",
+  "queueTitle": "Up Next",
   "@queueTitle": {
     "description": "Title of the queue screen and tooltip of the buttons that open it."
   },
@@ -341,9 +341,22 @@
   "@queueOpen": {
     "description": "Tooltip of the button that opens the Up Next queue."
   },
-  "queueUpNext": "{count, plural, =1{1 episode up next} other{{count} episodes up next}}",
-  "@queueUpNext": {
-    "description": "Header above the queued episodes; count is the number of queued episodes (at least 1).",
+  "queueSummary": "{count, plural, =1{1 episode} other{{count} episodes}} · {time}",
+  "@queueSummary": {
+    "description": "Meta line under the Up Next title: how many episodes are queued and the total time left; time is already formatted (like '3 h 12 min', with a + when some lengths are unknown).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "queueSummaryCount": "{count, plural, =1{1 episode} other{{count} episodes}}",
+  "@queueSummaryCount": {
+    "description": "Meta line under the Up Next title when no queued episode has a known length: only the number of episodes.",
     "placeholders": {
       "count": {
         "type": "int",
@@ -351,13 +364,47 @@
       }
     }
   },
+  "queueTimeAtLeast": "{time}+",
+  "@queueTimeAtLeast": {
+    "description": "Total time left of the queue when some episodes have an unknown length, so it is a lower bound; time is already formatted.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "queueThenNext": "Then: next episode of {podcast}",
+  "@queueThenNext": {
+    "description": "Quiet footer of the queue: after the queue ends, the next episode of this podcast plays (continue with the podcast).",
+    "placeholders": {
+      "podcast": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStops": "Playback stops after the queue",
+  "@queueStops": {
+    "description": "Quiet footer of the queue when nothing plays after the queued episodes."
+  },
+  "queueClearAction": "Clear",
+  "@queueClearAction": {
+    "description": "Quiet text button in the Up Next header that starts clearing the queue (asks first)."
+  },
+  "queueMenuMoveToEnd": "Move to end",
+  "@queueMenuMoveToEnd": {
+    "description": "Queue row menu item: put the queued episode last in the queue."
+  },
+  "queueMenuRemove": "Remove from queue",
+  "@queueMenuRemove": {
+    "description": "Queue row menu item: take the episode out of the queue."
+  },
   "queueEmpty": "The queue is empty",
   "@queueEmpty": {
     "description": "Empty state title of the queue screen."
   },
-  "queueEmptyHint": "Use the ⋮ menu of an episode to add it here.",
+  "queueEmptyHint": "Long press an episode and choose Play next or Add to end.",
   "@queueEmptyHint": {
-    "description": "Empty state hint of the queue screen; ⋮ is the three-dots menu button of an episode."
+    "description": "Empty state hint of the queue screen: how to add episodes (Play next and Add to end are the episode menu items)."
   },
   "queueClear": "Clear queue",
   "@queueClear": {

@@ -1,16 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_state_repository.dart';
+import '../../domain/playback_settings.dart';
+import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../../domain/queue_repository.dart';
+import '../../domain/up_next.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../podcast/podcast_screen.dart' show formatDuration;
-import '../widgets/cover_image.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/episode_parts.dart';
+import 'queue_now_playing.dart';
+import 'queue_row.dart';
 
-/// The Up Next queue (S5): what plays now, then the queued episodes, which can
-/// be reordered with the drag handle, swiped away (with undo) or cleared.
+/// The Up Next queue (S6): a compact header with the total time left and a
+/// quiet Clear, what plays now, then the queued episodes, which can be
+/// reordered with the drag handle, swiped away (with undo), moved or removed
+/// from the long-press menu, and a footer that says what plays after them.
 class QueueScreen extends ConsumerStatefulWidget {
   const QueueScreen({super.key});
 
@@ -110,6 +120,55 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     }
   }
 
+  /// "4 episodes · 3 h 12 min": the count and the total time left. A + marks
+  /// a lower bound (some lengths unknown); no known length, only the count.
+  String _summary(
+    AppLocalizations l10n,
+    Map<String, EpisodeState> Function(Podcast) statesOf,
+  ) {
+    final left = queueTimeLeft([
+      for (final e in _items)
+        (
+          e.episode,
+          statesOf(e.podcast)[e.episode.guid] ?? const EpisodeState(),
+        ),
+    ]);
+    if (left.total == Duration.zero && left.unknown > 0) {
+      return l10n.queueSummaryCount(_items.length);
+    }
+    final time = episodeLength(l10n, left.total);
+    return l10n.queueSummary(
+      _items.length,
+      left.unknown > 0 ? l10n.queueTimeAtLeast(time) : time,
+    );
+  }
+
+  /// The quiet footer: what plays once the queue ends.
+  String? _footer(
+    AppLocalizations l10n,
+    Map<String, EpisodeState> Function(Podcast) statesOf,
+  ) {
+    if (_items.isEmpty) return null;
+    final settings =
+        ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
+    if (!settings.autoplayQueue) return null;
+    final last = _items.last;
+    final key = normalizeFeedUrl(last.podcast.feedUrl);
+    Podcast? stored;
+    for (final p in ref.watch(subscriptionsProvider).value ?? const []) {
+      if (normalizeFeedUrl(p.feedUrl) == key) stored = p;
+    }
+    final then = thenAfterQueue(
+      continueWithPodcast: settings.continueWithPodcast,
+      stored: stored,
+      last: last.episode,
+      states: stored == null ? const {} : statesOf(stored),
+    );
+    return then == null
+        ? l10n.queueStops
+        : l10n.queueThenNext(then.podcast.title);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(queueProvider, (_, next) {
@@ -117,95 +176,123 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
       if (entries != null) setState(() => _items = entries);
     });
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final playing = ref.watch(playbackStateProvider).value;
-    final nowEpisode = playing?.episode;
+    Map<String, EpisodeState> statesOf(Podcast p) =>
+        ref.watch(episodeStatesProvider(p.feedUrl)).value ?? const {};
+    final summary = _items.isEmpty ? null : _summary(l10n, statesOf);
+    final footer = _footer(l10n, statesOf);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.queueTitle),
-        actions: [
-          IconButton(
-            tooltip: l10n.queueClear,
-            icon: const Icon(Icons.clear_all),
-            onPressed: _items.isEmpty ? null : _confirmClear,
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (nowEpisode != null) ...[
-            _SectionHeader(l10n.playerNowPlaying),
-            ListTile(
-              leading: CoverImage(
-                url: nowEpisode.imageUrl ?? playing?.podcast?.imageUrl,
-                size: 48,
-              ),
-              title: Text(
-                nowEpisode.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(playing?.podcast?.title ?? ''),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _QueueHeader(
+              summary: summary,
+              onClear: _items.isEmpty ? null : _confirmClear,
             ),
-            const Divider(height: 1),
-          ],
-          Expanded(
-            child: _items.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.queue_music,
-                            size: 48,
-                            color: theme.colorScheme.outline,
+            if (playing?.episode != null) QueueNowPlaying(playback: playing!),
+            Expanded(
+              child: _items.isEmpty
+                  ? const _EmptyQueue()
+                  : ReorderableListView.builder(
+                      buildDefaultDragHandles: false,
+                      itemCount: _items.length,
+                      onReorderItem: _reorder,
+                      footer: footer == null
+                          ? null
+                          : _Footer(
+                              key: const ValueKey('queue-footer'),
+                              footer,
+                            ),
+                      itemBuilder: (context, index) {
+                        final entry = _items[index];
+                        return Dismissible(
+                          key: ValueKey(
+                            '${normalizeFeedUrl(entry.podcast.feedUrl)}|'
+                            '${entry.episode.guid}',
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            l10n.queueEmpty,
-                            style: theme.textTheme.titleMedium,
-                            textAlign: TextAlign.center,
+                          background: const _SwipeBackground(
+                            alignment: Alignment.centerLeft,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            l10n.queueEmptyHint,
-                            textAlign: TextAlign.center,
+                          secondaryBackground: const _SwipeBackground(
+                            alignment: Alignment.centerRight,
                           ),
-                        ],
-                      ),
+                          onDismissed: (_) => _remove(entry),
+                          child: QueueRow(
+                            entry: entry,
+                            index: index,
+                            onRemove: () => _remove(entry),
+                          ),
+                        );
+                      },
                     ),
-                  )
-                : Column(
-                    children: [
-                      _SectionHeader(l10n.queueUpNext(_items.length)),
-                      Expanded(
-                        child: ReorderableListView.builder(
-                          buildDefaultDragHandles: false,
-                          itemCount: _items.length,
-                          onReorderItem: _reorder,
-                          itemBuilder: (context, index) {
-                            final entry = _items[index];
-                            return Dismissible(
-                              key: ValueKey(
-                                '${normalizeFeedUrl(entry.podcast.feedUrl)}|'
-                                '${entry.episode.guid}',
-                              ),
-                              background: const _SwipeBackground(
-                                alignment: Alignment.centerLeft,
-                              ),
-                              secondaryBackground: const _SwipeBackground(
-                                alignment: Alignment.centerRight,
-                              ),
-                              onDismissed: (_) => _remove(entry),
-                              child: _QueueRow(entry: entry, index: index),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact header (S6): back button when pushed over the shell, the title in
+/// the display font, the meta line, and a quiet Clear.
+class _QueueHeader extends StatelessWidget {
+  const _QueueHeader({required this.summary, required this.onClear});
+
+  final String? summary;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    final canPop = Navigator.of(context).canPop();
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        canPop ? BhcSpacing.sm : BhcSpacing.edge,
+        BhcSpacing.md,
+        BhcSpacing.sm,
+        0,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (canPop) const BackButton(),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.queueTitle,
+                    key: const ValueKey('queue-title'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.displayMedium?.copyWith(
+                      fontSize: 30,
+                    ),
                   ),
+                ),
+                if (summary != null)
+                  Text(
+                    summary!,
+                    key: const ValueKey('queue-meta'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Tooltip(
+            message: l10n.queueClear,
+            child: TextButton(
+              key: const ValueKey('queue-clear'),
+              onPressed: onClear,
+              child: Text(l10n.queueClearAction),
+            ),
           ),
         ],
       ),
@@ -213,23 +300,58 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.text);
+class _Footer extends StatelessWidget {
+  const _Footer(this.text, {super.key});
 
   final String text;
 
   @override
   Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        BhcSpacing.edge,
+        BhcSpacing.lg,
+        BhcSpacing.edge,
+        BhcSpacing.xl,
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: BhcColors.of(context).muted),
+      ),
+    );
+  }
+}
+
+class _EmptyQueue extends StatelessWidget {
+  const _EmptyQueue();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
+    final muted = BhcColors.of(context).muted;
+    return Center(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Text(
-          text,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.primary,
-          ),
+        padding: const EdgeInsets.all(BhcSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.queue_music, size: 48, color: muted),
+            const SizedBox(height: BhcSpacing.md),
+            Text(
+              l10n.queueEmpty,
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: BhcSpacing.xs),
+            Text(
+              l10n.queueEmptyHint,
+              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );
@@ -250,72 +372,5 @@ class _SwipeBackground extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
     );
-  }
-}
-
-class _QueueRow extends ConsumerWidget {
-  const _QueueRow({required this.entry, required this.index});
-
-  final QueueEntry entry;
-  final int index;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final episode = entry.episode;
-    final state =
-        ref
-            .watch(episodeStatesProvider(entry.podcast.feedUrl))
-            .value?[episode.guid] ??
-        const EpisodeState();
-    final time = _time(l10n, episode.duration, state);
-    return Material(
-      child: ListTile(
-        leading: CoverImage(
-          url: episode.imageUrl ?? entry.podcast.imageUrl,
-          size: 48,
-        ),
-        title: Text(
-          episode.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              entry.podcast.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (time != null) Text(time),
-          ],
-        ),
-        trailing: ReorderableDragStartListener(
-          index: index,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(Icons.drag_handle, semanticLabel: l10n.queueReorder),
-          ),
-        ),
-        onTap: () => ref.read(episodeTapProvider).call(entry.podcast, episode),
-      ),
-    );
-  }
-
-  /// The time left once the episode was started, else its duration.
-  static String? _time(
-    AppLocalizations l10n,
-    Duration? duration,
-    EpisodeState state,
-  ) {
-    if (duration == null || duration <= Duration.zero) return null;
-    final position = state.position;
-    if (!state.played && position > Duration.zero) {
-      final left = duration - position;
-      final minutes = left <= Duration.zero ? 1 : (left.inSeconds / 60).ceil();
-      return l10n.episodeRemaining(minutes);
-    }
-    return formatDuration(duration);
   }
 }

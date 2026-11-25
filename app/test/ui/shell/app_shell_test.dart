@@ -1,6 +1,9 @@
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
+import 'package:blackholecast/ui/player/player_screen.dart';
+import 'package:blackholecast/ui/queue/queue_now_playing.dart';
 import 'package:blackholecast/ui/queue/queue_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,7 +58,13 @@ void main() {
     await pumpApp(tester, FakePodcastRepository());
     await openTab(tester, ShellTab.upNext);
     expect(find.byType(QueueScreen), findsOneWidget);
-    expect(find.widgetWithText(AppBar, l10n.queueTitle), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(QueueScreen),
+        matching: find.text(l10n.queueTitle),
+      ),
+      findsOneWidget,
+    );
     await openTab(tester, ShellTab.search);
     expect(
       find.widgetWithText(TextField, l10n.searchOrPasteUrl),
@@ -116,9 +125,11 @@ void main() {
       expect(find.text('Pilot'), findsNothing);
     });
 
-    testWidgets('shows once, above the bar, on every tab', (tester) async {
+    testWidgets('shows once, above the bar, on every tab but Up Next', (
+      tester,
+    ) async {
       await playing(tester);
-      for (final tab in ShellTab.values) {
+      for (final tab in ShellTab.values.where((t) => t != ShellTab.upNext)) {
         await openTab(tester, tab);
         final mini = find.byType(MiniPlayer);
         expect(mini, findsOneWidget);
@@ -131,6 +142,76 @@ void main() {
           tester.getTopLeft(find.byType(NavigationBar)).dy,
         );
       }
+    });
+
+    testWidgets(
+      'is hidden on the Up Next root, which has the Now playing card',
+      (tester) async {
+        await playing(tester);
+        await openTab(tester, ShellTab.upNext);
+        expect(find.byType(QueueNowPlaying), findsOneWidget);
+        expect(find.byType(MiniPlayer), findsNothing);
+        await openTab(tester, ShellTab.library);
+        expect(find.byType(MiniPlayer), findsOneWidget);
+      },
+    );
+
+    testWidgets('is back on a route pushed inside Up Next', (tester) async {
+      await playing(tester);
+      await openTab(tester, ShellTab.upNext);
+      Navigator.of(tester.element(find.byType(QueueScreen))).push<void>(
+        MaterialPageRoute(builder: (_) => const Scaffold(body: Text('Inner'))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Inner'), findsOneWidget);
+      expect(find.byType(MiniPlayer), findsOneWidget);
+      Navigator.of(tester.element(find.text('Inner'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(MiniPlayer), findsNothing);
+    });
+
+    Future<Podcast> playingPrefixed(WidgetTester tester) async {
+      final show = podcastOf(
+        'Alpha',
+        episodes: [episodeOf('Alpha - Tom &amp; Jerry')],
+      );
+      final player = FakeEpisodePlayer();
+      await pumpApp(tester, FakePodcastRepository([show]), player: player);
+      player.emit(
+        PlaybackState(
+          podcast: show,
+          episode: show.episodes.single,
+          playing: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      return show;
+    }
+
+    testWidgets('title drops the podcast prefix and decodes entities', (
+      tester,
+    ) async {
+      await playingPrefixed(tester);
+      expect(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Tom & Jerry'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the player screen title does the same', (tester) async {
+      await playingPrefixed(tester);
+      await tester.tap(find.byType(MiniPlayer));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(PlayerScreen),
+          matching: find.text('Tom & Jerry'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('does not double up on a screen pushed in a tab', (
