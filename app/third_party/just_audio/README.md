@@ -1,3 +1,14 @@
+> **Vendored from just_audio 0.10.6 (MIT) with patch:** Android only. The
+> ExoPlayer audio sink is built with our own audio processor chain
+> (`android/src/main/java/com/ryanheise/just_audio/SilenceSkipping.java`) whose
+> silence-skipping processor takes adjustable parameters
+> (`setSkipSilenceParameters`: minimum silence, retention ratio, maximum
+> silence to keep) and counts the silence it removed (`getSkippedSilenceUs`),
+> both on the method channel `com.blackholecast.just_audio.silence`
+> (registered by `JustAudioPlugin.java`; `AudioPlayer.java` builds the sink).
+> Everything else is the upstream package unchanged. The LICENSE file is the
+> upstream one.
+
 # just_audio
 
 just_audio is a feature-rich audio player for Android, iOS, macOS, web, Linux and Windows.

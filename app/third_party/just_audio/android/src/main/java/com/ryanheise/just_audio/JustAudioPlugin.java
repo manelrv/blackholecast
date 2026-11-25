@@ -16,6 +16,7 @@ import io.flutter.plugin.common.MethodChannel.Result;
  */
 public class JustAudioPlugin implements FlutterPlugin {
     private MethodChannel channel;
+    private MethodChannel silenceChannel;
     private MainMethodCallHandler methodCallHandler;
 
     @Override
@@ -26,6 +27,9 @@ public class JustAudioPlugin implements FlutterPlugin {
 
         channel = new MethodChannel(messenger, "com.ryanheise.just_audio.methods");
         channel.setMethodCallHandler(methodCallHandler);
+        // BlackholeCast patch: silence skipping parameters and counters.
+        silenceChannel = new MethodChannel(messenger, SilenceSkipping.CHANNEL);
+        silenceChannel.setMethodCallHandler(SilenceSkipping::onMethodCall);
         @SuppressWarnings("deprecation")
         FlutterEngine engine = binding.getFlutterEngine();
         engine.addEngineLifecycleListener(new EngineLifecycleListener() {
@@ -46,5 +50,6 @@ public class JustAudioPlugin implements FlutterPlugin {
         methodCallHandler = null;
 
         channel.setMethodCallHandler(null);
+        silenceChannel.setMethodCallHandler(null);
     }
 }

@@ -106,6 +106,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private Map<String, Object> pendingPlaybackEvent;
 
     private ExoPlayer player;
+    private SilenceSkipping.Chain silenceChain;
     private Integer audioSessionId;
     private Integer errorCode;
     private String errorMessage;
@@ -776,8 +777,14 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
 
     private void ensurePlayerInitialized() {
         if (player == null) {
+            // BlackholeCast patch: DefaultRenderersFactory with our audio sink
+            // (adjustable silence skipping), see SilenceSkipping.
+            silenceChain = new SilenceSkipping.Chain();
+            SilenceSkipping.register(silenceChain);
+            final DefaultRenderersFactory defaultFactory =
+                SilenceSkipping.renderersFactory(context, silenceChain);
             RenderersFactory renderersFactory = (eventHandler, videoListener, audioListener, textOutput, metadataOutput) -> {
-                Renderer[] defaultRenderers = new DefaultRenderersFactory(context)
+                Renderer[] defaultRenderers = defaultFactory
                     .createRenderers(eventHandler, videoListener, audioListener, textOutput, metadataOutput);
                 Renderer[] allRenderers = Arrays.copyOf(defaultRenderers, defaultRenderers.length + 1);
                 allRenderers[defaultRenderers.length] = new ObserverRenderer();
@@ -1059,6 +1066,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         if (player != null) {
             player.release();
             player = null;
+            if (silenceChain != null) {
+                SilenceSkipping.unregister(silenceChain);
+                silenceChain = null;
+            }
             processingState = ProcessingState.idle;
             broadcastImmediatePlaybackEvent();
         }
