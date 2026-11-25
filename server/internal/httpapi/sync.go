@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -20,7 +21,7 @@ import (
 // any of them is a 400 invalid_request and nothing is applied.
 const (
 	maxSyncBody        = 1 << 20
-	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + (queue ? 1 : 0)
+	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + (queue ? 1 : 0)
 	maxFeedURLBytes    = 2048
 	maxGUIDBytes       = 1024
 	maxEpisodeKeyBytes = 2500 // feed URL + GUID: the primary key must fit a btree row
@@ -47,6 +48,7 @@ type syncChanges struct {
 	History         []syncHistoryIn         `json:"history"`
 	ListeningStats  []syncListeningStatIn   `json:"listening_stats"`
 	EpisodeArchive  []syncEpisodeArchiveIn  `json:"episode_archive"`
+	SmartList       []syncSmartListIn       `json:"smart_list"`
 }
 
 type syncSubscriptionIn struct {
@@ -136,6 +138,18 @@ type syncEpisodeArchiveIn struct {
 	DeviceID  *string `json:"device_id"`
 }
 
+// syncSmartListIn is a smart list (S3), or its tombstone. The definition stays
+// raw JSON: parseSmartListDefinition checks it key by key.
+type syncSmartListIn struct {
+	ID         *string         `json:"id"`
+	Name       *string         `json:"name"`
+	Colour     *string         `json:"colour"`
+	Definition json.RawMessage `json:"definition"`
+	Removed    *bool           `json:"removed"`
+	UpdatedAt  *int64          `json:"updated_at"`
+	DeviceID   *string         `json:"device_id"`
+}
+
 // optionalNumber is a JSON value that may be an explicit null: Present tells
 // the key was there, Raw is its text ("null" for null).
 type optionalNumber struct {
@@ -169,6 +183,7 @@ type syncChangesJSON struct {
 	History         []syncHistoryOut         `json:"history"`
 	ListeningStats  []syncListeningStatOut   `json:"listening_stats"`
 	EpisodeArchive  []syncEpisodeArchiveOut  `json:"episode_archive"`
+	SmartList       []syncSmartListOut       `json:"smart_list"`
 }
 
 type syncSubscriptionOut struct {
@@ -250,6 +265,16 @@ type syncEpisodeArchiveOut struct {
 	DeviceID  string `json:"device_id"`
 }
 
+type syncSmartListOut struct {
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	Colour     string          `json:"colour"`
+	Definition json.RawMessage `json:"definition"`
+	Removed    bool            `json:"removed"`
+	UpdatedAt  int64           `json:"updated_at"`
+	DeviceID   string          `json:"device_id"`
+}
+
 // ---- handler ----
 
 func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session) {
@@ -285,7 +310,7 @@ func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session)
 	case err != nil:
 		a.internal(w, r, "sync")
 	default:
-		writeNoStore(w, http.StatusOK, toSyncResponse(res, now.UnixMilli()))
+		writeNoStore(w, http.StatusOK, toSyncResponse(res, now.UnixMilli(), a.cfg.logger))
 	}
 }
 
@@ -308,12 +333,12 @@ func parseCursor(s string) (int64, bool) {
 	return n, err == nil
 }
 
-func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
+func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger) syncResponse {
 	out := syncResponse{
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -358,6 +383,11 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 			x := c.EpisodeArchive
 			out.Changes.EpisodeArchive = append(out.Changes.EpisodeArchive, syncEpisodeArchiveOut{
 				FeedURL: x.FeedURL, GUID: x.GUID, Archived: x.Archived, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.SmartList != nil:
+			x := c.SmartList
+			out.Changes.SmartList = append(out.Changes.SmartList, syncSmartListOut{
+				ID: x.ID, Name: x.Name, Colour: x.Colour, Definition: canonicalSmartListDefinition(x.Definition, logger), Removed: x.Removed,
+				UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		}
 	}
 	return out
@@ -371,7 +401,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList)
 	if c.Queue != nil {
 		total++
 	}
@@ -583,6 +613,34 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		out.EpisodeArchive = append(out.EpisodeArchive, store.SyncEpisodeArchive{
 			FeedURL: *a.FeedURL, GUID: *a.GUID, Archived: *a.Archived,
 			SyncStamp: store.SyncStamp{UpdatedAt: *a.UpdatedAt, DeviceID: *a.DeviceID}})
+	}
+	for i, l := range c.SmartList {
+		at := fmt.Sprintf("changes.smart_list[%d]", i)
+		if l.ID == nil || l.Name == nil || l.Colour == nil || l.Definition == nil || l.Removed == nil || l.UpdatedAt == nil || l.DeviceID == nil {
+			return out, at + " needs id, name, colour, definition, removed, updated_at and device_id"
+		}
+		if !validSmartListID(*l.ID) {
+			return out, at + ".id must be a UUID in lower-case canonical form"
+		}
+		if !validSmartListName(*l.Name) {
+			return out, at + ".name must be 1 to 80 characters without control characters"
+		}
+		if !smartListColours[*l.Colour] {
+			return out, at + ".colour must be one of mist, sky, sage, sand, rose, violet"
+		}
+		def, ok := parseSmartListDefinition(l.Definition)
+		if !ok {
+			return out, at + ".definition must be an object with exactly the known keys, each within its limits, of at most 65536 bytes"
+		}
+		if *l.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*l.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.SmartList = append(out.SmartList, store.SyncSmartList{
+			ID: *l.ID, Name: *l.Name, Colour: *l.Colour, Definition: def, Removed: *l.Removed,
+			SyncStamp: store.SyncStamp{UpdatedAt: *l.UpdatedAt, DeviceID: *l.DeviceID}})
 	}
 	return out, ""
 }

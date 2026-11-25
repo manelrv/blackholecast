@@ -2,8 +2,10 @@ package storetest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strconv"
 	gosync "sync"
@@ -90,6 +92,34 @@ var syncKinds = []struct {
 			}
 			return c.History.ListenedAt, true
 		}},
+	{"smart list",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{SmartList: []store.SyncSmartList{smartListEntry(smartListID, strconv.FormatInt(n, 10), st)}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.SmartList == nil {
+				return 0, false
+			}
+			n, _ := strconv.ParseInt(c.SmartList.Name, 10, 64)
+			return n, true
+		}},
+}
+
+const smartListID = "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10"
+
+const smartListDefinition = `{"podcasts":["https://f.example/rss"],"states":["unplayed"],"downloaded_only":true,"include_archived":false,"min_minutes":5,"max_minutes":null,` +
+	`"published_within_days":30,"include_words":["Café"],"exclude_words":[],"sort":"newest","limit":25,"auto_download":true,"keep":3,"notify_new":false}`
+
+// smartListEntry is a smart list whose name is the given text.
+func smartListEntry(id, name string, st store.SyncStamp) store.SyncSmartList {
+	return store.SyncSmartList{ID: id, Name: name, Colour: "sky", Definition: []byte(smartListDefinition), SyncStamp: st}
+}
+
+// sameJSON reports whether a and b are the same JSON value (the store may
+// normalise key order and spacing of a stored definition).
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
 // statEntry is a listening-stat item whose listened_ms is n; the device id of
@@ -120,6 +150,8 @@ func changeID(c store.SyncChange) string {
 		return "podcast:" + c.PodcastSettings.FeedURL
 	case c.History != nil:
 		return "history:" + c.History.FeedURL + "|" + c.History.GUID
+	case c.SmartList != nil:
+		return "smartlist:" + c.SmartList.ID
 	case c.EpisodeArchive != nil:
 		return "archive:" + c.EpisodeArchive.FeedURL + "|" + c.EpisodeArchive.GUID
 	case c.ListeningStat != nil:
@@ -832,6 +864,90 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		r := sync(t, s, u, 0, store.SyncChanges{ListeningStats: []store.SyncListeningStat{e, z}}, 500)
 		if len(r.Changes) != 2 || *r.Changes[0].ListeningStat != e || *r.Changes[1].ListeningStat != z {
 			t.Fatalf("changes = %+v", r.Changes)
+		}
+	})
+
+	sub("smart lists are keyed by id, round trip their fields and never touch the other kinds", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		const feed = "https://a.example/rss"
+		sync(t, s, u, 0, store.SyncChanges{EpisodeArchive: []store.SyncEpisodeArchive{{FeedURL: feed, GUID: "g", Archived: true, SyncStamp: stamp(base, "d1")}}}, 500)
+		other := "11111111-2222-4333-8444-555555555555"
+		a := smartListEntry(smartListID, "Commute", stamp(base+5, "d2"))
+		b := smartListEntry(other, "Gym", stamp(base, "d1"))
+		b.Colour, b.Removed = "violet", true
+		r := sync(t, s, u, 1, store.SyncChanges{SmartList: []store.SyncSmartList{a, b}}, 500)
+		if len(r.Changes) != 2 || r.Cursor != 3 {
+			t.Fatalf("cursor %d, %d changes", r.Cursor, len(r.Changes))
+		}
+		for i, w := range []store.SyncSmartList{a, b} {
+			got := r.Changes[i].SmartList
+			if got == nil || got.ID != w.ID || got.Name != w.Name || got.Colour != w.Colour || got.Removed != w.Removed || got.SyncStamp != w.SyncStamp ||
+				!sameJSON(got.Definition, w.Definition) || r.Changes[i].Seq != int64(i+2) {
+				t.Errorf("item %d = %+v seq %d, want %+v seq %d", i, got, r.Changes[i].Seq, w, i+2)
+			}
+		}
+		if changeID(r.Changes[0]) != "smartlist:"+smartListID {
+			t.Errorf("changeID = %s", changeID(r.Changes[0]))
+		}
+		all := pull(t, s, u)
+		if len(all) != 3 || all[0].EpisodeArchive == nil || all[0].Seq != 1 || all[0].EpisodeArchive.DeviceID != "d1" {
+			t.Errorf("episode archive changed: %+v", all[0])
+		}
+		// A returned change is a copy: changing it does not change the store.
+		r.Changes[0].SmartList.Definition[0] = 'x'
+		if got := pull(t, s, u); !sameJSON(got[1].SmartList.Definition, []byte(smartListDefinition)) {
+			t.Errorf("stored definition changed through a result: %s", got[1].SmartList.Definition)
+		}
+	})
+
+	sub("last writer wins for a smart list, whole item, the tombstone included", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		put := func(name string, removed bool, st store.SyncStamp) {
+			e := smartListEntry(smartListID, name, st)
+			e.Removed = removed
+			sync(t, s, u, 0, store.SyncChanges{SmartList: []store.SyncSmartList{e}}, 500)
+		}
+		stored := func() (string, bool, int64) {
+			ch := pull(t, s, u)
+			if len(ch) != 1 || ch[0].SmartList == nil {
+				t.Fatalf("changes = %+v", ch)
+			}
+			return ch[0].SmartList.Name, ch[0].SmartList.Removed, ch[0].Seq
+		}
+		put("first", false, stamp(base, "b"))
+		put("old", false, stamp(base-1, "z")) // older loses, takes no seq
+		put("equal", true, stamp(base, "b"))  // equal changes nothing
+		put("small", true, stamp(base, "A"))  // same time, smaller device id loses
+		if n, rm, seq := stored(); n != "first" || rm || seq != 1 {
+			t.Fatalf("losers applied: %s %v seq %d", n, rm, seq)
+		}
+		put("second", true, stamp(base, "c")) // same time, greater device id wins
+		if n, rm, seq := stored(); n != "second" || !rm || seq != 2 {
+			t.Fatalf("greater device id: %s %v seq %d", n, rm, seq)
+		}
+		put("third", false, stamp(base+1, "a")) // newer wins, resurrecting it
+		if n, rm, seq := stored(); n != "third" || rm || seq != 3 {
+			t.Fatalf("newer: %s %v seq %d", n, rm, seq)
+		}
+	})
+
+	sub("smart list updated_at is clamped to the server clock plus two minutes", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		r := sync(t, s, u, 0, store.SyncChanges{SmartList: []store.SyncSmartList{smartListEntry(smartListID, "n", stamp(base+time.Hour.Milliseconds(), "d"))}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].SmartList.UpdatedAt != t0.UnixMilli() {
+			t.Fatalf("changes = %+v, want updated_at %d", r.Changes, t0.UnixMilli())
+		}
+	})
+
+	sub("smart lists of one account are invisible to another", func(t *testing.T, s store.Store) {
+		a, b := user(t, s, "a@example.com"), user(t, s, "b@example.com")
+		sync(t, s, a, 0, store.SyncChanges{SmartList: []store.SyncSmartList{smartListEntry(smartListID, "a", stamp(base, "d"))}}, 500)
+		r := sync(t, s, b, 0, store.SyncChanges{SmartList: []store.SyncSmartList{smartListEntry(smartListID, "b", stamp(base-10, "d"))}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].SmartList.Name != "b" || r.Cursor != 1 {
+			t.Fatalf("b = %+v", r)
+		}
+		if got := pull(t, s, a); len(got) != 1 || got[0].SmartList.Name != "a" {
+			t.Fatalf("a = %+v", got)
 		}
 	})
 }

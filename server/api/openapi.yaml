@@ -645,7 +645,7 @@ paths:
 
         Limits (`400 invalid_request` beyond them): body at most 1 MiB; at most
         1000 items in total (every subscription, episode state, setting,
-        podcast settings, history, listening stats and episode archive item counts one, the queue counts one); `feed_url` is an http or https URL
+        podcast settings, history, listening stats, episode archive and smart list item counts one, the queue counts one); `feed_url` is an http or https URL
         of at most 2048 bytes; `guid` 1 to 1024 bytes, and `feed_url` plus
         `guid` of an episode state at most 2500 bytes together; `title` at most
         512 characters; `device_id` 1 to 64 characters; `position_ms` at least
@@ -728,13 +728,34 @@ paths:
         `archived` key inside an episode state is unknown and ignored.
 
 
+        Smart lists (`smart_list`, S3): a saved episode filter, one item per
+        `id`, merged as a whole item like the other kinds (last write wins by
+        `updated_at`, then `device_id`); a deleted list is a tombstone
+        (`removed: true`, kept so the change reaches other devices). `id` is a
+        UUID in lower-case canonical form (8-4-4-4-12 hexadecimal digits;
+        anything else, upper case included, is refused). `name` is 1 to 80
+        characters without control characters. `colour` is one of the token
+        names `mist`, `sky`, `sage`, `sand`, `rose`, `violet`. `definition` is
+        checked strictly: an object with exactly the keys of
+        `SyncSmartListDefinition` (matched case-sensitively; a missing, unknown
+        or case-variant key refuses the item, and a key that may be `null` must
+        still be present), each of the right type and within its limits, at
+        most 65536 bytes as sent. Items of a tombstone carry the full
+        definition too. The server stores it as JSON and returns it in one
+        canonical form (the keys in the order of the schema, no extra
+        whitespace, numbers as integers), whatever the order or spacing it was
+        sent in. `updated_at` and `device_id` as above. The server never
+        deletes these items except with the account. Smart list items are
+        applied after episode archive items.
+
+
         JSON shape: object keys match exactly, case-sensitively, at every
         level; a key the server does not know (including a case variant such as
         `TITLE`) is ignored and never mapped onto a known field. An omitted
         field means "none". Only `cursor`, `queue`, `played_at`,
         `published_at` and `speed` of podcast settings may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats` or `episode_archive`, is `400 invalid_request`.
+        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive` or `smart_list`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -808,6 +829,28 @@ paths:
                     archived: true
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
+                smart_list:
+                  - id: 0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10
+                    name: Commute
+                    colour: sky
+                    definition:
+                      podcasts: null
+                      states: [unplayed, in_progress]
+                      downloaded_only: false
+                      include_archived: false
+                      min_minutes: 5
+                      max_minutes: 40
+                      published_within_days: 30
+                      include_words: [news]
+                      exclude_words: []
+                      sort: newest
+                      limit: 25
+                      auto_download: true
+                      keep: 3
+                      notify_new: false
+                    removed: false
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
       responses:
         "200":
           description: The page of changes after the request cursor.
@@ -846,6 +889,7 @@ paths:
                   history: []
                   listening_stats: []
                   episode_archive: []
+                  smart_list: []
         "400":
           description: >
             `invalid_request`: malformed body or a value beyond the limits
@@ -1105,10 +1149,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncEpisodeArchive"
+        smart_list:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncSmartList"
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All eight keys are always sent; `podcast_settings`, `history`, `listening_stats` and `episode_archive` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+      description: The items of a response. All nine keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive` and `smart_list` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -1147,6 +1195,11 @@ components:
           description: Omitted means none (the server always sends it).
           items:
             $ref: "#/components/schemas/SyncEpisodeArchive"
+        smart_list:
+          type: array
+          description: Omitted means none (the server always sends it).
+          items:
+            $ref: "#/components/schemas/SyncSmartList"
     SyncSubscription:
       type: object
       additionalProperties: true
@@ -1437,6 +1490,114 @@ components:
           type: string
           minLength: 1
           maxLength: 64
+    SyncSmartList:
+      type: object
+      additionalProperties: true
+      required: [id, name, colour, definition, removed, updated_at, device_id]
+      description: >
+        A saved episode filter (S3), or its tombstone when `removed`. Merged
+        whole by (`updated_at`, `device_id`).
+      properties:
+        id:
+          type: string
+          pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          description: UUID in lower-case canonical form. The key.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: 1 to 80 characters, no control characters.
+        colour:
+          type: string
+          enum: [mist, sky, sage, sand, rose, violet]
+          description: Name of a colour token of the app.
+        definition:
+          $ref: "#/components/schemas/SyncSmartListDefinition"
+        removed:
+          type: boolean
+          description: "`true` is the tombstone of a deleted list."
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncSmartListDefinition:
+      type: object
+      additionalProperties: true
+      required: [podcasts, states, downloaded_only, include_archived, min_minutes, max_minutes, published_within_days, include_words, exclude_words, sort, limit, auto_download, keep, notify_new]
+      description: >
+        The filter, sort, limit and automation of a smart list. Every key is
+        required (a nullable one as an explicit `null`); the server refuses
+        unknown keys, so the definition is at most 65536 bytes as sent.
+      properties:
+        podcasts:
+          type: [array, "null"]
+          minItems: 1
+          maxItems: 500
+          description: "`null` is every podcast; else 1 to 500 feed URLs with the rule of the history feed URL (http or https, a host, no credentials, no Unicode space or control character, at most 2048 bytes)."
+          items:
+            type: string
+            maxLength: 2048
+        states:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            enum: [unplayed, in_progress, played]
+        downloaded_only:
+          type: boolean
+        include_archived:
+          type: boolean
+        min_minutes:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 1440
+          description: When both bounds are set, `min_minutes` is at most `max_minutes`.
+        max_minutes:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 1440
+        published_within_days:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 3650
+        include_words:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+            description: 1 to 40 characters, no control characters.
+        exclude_words:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+            description: 1 to 40 characters, no control characters.
+        sort:
+          type: string
+          enum: [newest, oldest, shortest, longest]
+        limit:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 500
+        auto_download:
+          type: boolean
+        keep:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 100
+          description: Required (not `null`) when `auto_download` is `true`.
+        notify_new:
+          type: boolean
     ErrorResponse:
       type: object
       additionalProperties: true

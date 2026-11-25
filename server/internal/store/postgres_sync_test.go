@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -47,6 +47,7 @@ func fullSync(p *Postgres, user string) SyncParams {
 		History:         []SyncHistory{{FeedURL: "https://f.example/rss", GUID: "g", ListenedAt: 9, EnclosureURL: "https://c.example/e.mp3", SyncStamp: st}},
 		ListeningStats:  []SyncListeningStat{{Day: "2026-11-24", FeedURL: "https://f.example/rss", ListenedMS: 5, SyncStamp: st}},
 		EpisodeArchive:  []SyncEpisodeArchive{{FeedURL: "https://f.example/rss", GUID: "g", Archived: true, SyncStamp: st}},
+		SmartList:       []SyncSmartList{{ID: "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10", Name: "n", Colour: "sky", Definition: []byte(`{"sort":"newest"}`), SyncStamp: st}},
 	}}
 }
 
@@ -427,5 +428,81 @@ func TestEpisodeArchiveStoresTheLargestKeyTheAPIAllows(t *testing.T) {
 		{FeedURL: feed, GUID: guid, Archived: true, SyncStamp: SyncStamp{UpdatedAt: 1, DeviceID: "d"}}}}}
 	if r, err := p.Sync(context.Background(), in); err != nil || len(r.Changes) != 1 || r.Changes[0].EpisodeArchive.GUID != guid {
 		t.Fatalf("Sync = %+v, %v", r, err)
+	}
+}
+
+// sync_smart_lists has the shape migration 0010 documents.
+func TestSmartListsTableShape(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	var pk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_smart_lists'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, id)" {
+		t.Errorf("primary key = %q, %v", pk, err)
+	}
+	var fk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_smart_lists'::regclass AND contype = 'f'`).Scan(&fk); err != nil || !strings.Contains(fk, "ON DELETE CASCADE") {
+		t.Errorf("foreign key = %q, %v", fk, err)
+	}
+	rows, err := p.pool.Query(ctx, `SELECT pg_get_indexdef(indexrelid) FROM pg_index
+		WHERE indrelid = 'sync_smart_lists'::regclass AND NOT indisprimary ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idx []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		idx = append(idx, d)
+	}
+	rows.Close()
+	if len(idx) != 1 || !strings.HasSuffix(idx[0], "(user_id, seq)") {
+		t.Errorf("indexes = %v", idx)
+	}
+	crow, err := p.pool.Query(ctx, `SELECT column_name, data_type, is_nullable, coalesce(collation_name, '') FROM information_schema.columns
+		WHERE table_name = 'sync_smart_lists' AND table_schema = current_schema() ORDER BY ordinal_position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer crow.Close()
+	var got []string
+	for crow.Next() {
+		var name, typ, null, coll string
+		if err := crow.Scan(&name, &typ, &null, &coll); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name+"/"+typ+"/"+null+"/"+coll)
+	}
+	want := "[user_id/uuid/NO/ id/uuid/NO/ name/text/NO/ colour/text/NO/ definition/jsonb/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]"
+	if fmt.Sprint(got) != want {
+		t.Errorf("columns = %v, want %s", got, want)
+	}
+}
+
+// The database refuses a stored smart list that is not a valid row (defence in depth: the API validates first).
+func TestSmartListsTableConstraints(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	ctx := context.Background()
+	const ins = `INSERT INTO sync_smart_lists (user_id, id, name, colour, definition, removed, updated_at, device_id, seq)
+		VALUES ($1, $2, $3, $4, $5::jsonb, false, 1, 'd', 1)`
+	const id = "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10"
+	if _, err := p.pool.Exec(ctx, ins, u, id, "ok", "sky", `{}`); err != nil {
+		t.Fatalf("valid row: %v", err)
+	}
+	for name, args := range map[string][]any{
+		"unknown colour":    {u, "11111111-2222-4333-8444-555555555555", "ok", "amber", `{}`},
+		"empty name":        {u, "11111111-2222-4333-8444-555555555555", "", "sky", `{}`},
+		"name over 80":      {u, "11111111-2222-4333-8444-555555555555", strings.Repeat("a", 81), "sky", `{}`},
+		"definition array":  {u, "11111111-2222-4333-8444-555555555555", "ok", "sky", `[]`},
+		"definition scalar": {u, "11111111-2222-4333-8444-555555555555", "ok", "sky", `1`},
+		"duplicate id":      {u, id, "ok", "sky", `{}`},
+	} {
+		if _, err := p.pool.Exec(ctx, ins, args...); err == nil {
+			t.Errorf("%s: row accepted", name)
+		}
 	}
 }

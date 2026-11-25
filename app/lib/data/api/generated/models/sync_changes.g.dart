@@ -17,6 +17,7 @@ SyncChanges _$SyncChangesFromJson(Map<String, dynamic> json) {
       'history',
       'listening_stats',
       'episode_archive',
+      'smart_list',
     ],
   );
   return SyncChanges(
@@ -44,6 +45,9 @@ SyncChanges _$SyncChangesFromJson(Map<String, dynamic> json) {
     episodeArchive: (json['episode_archive'] as List<dynamic>?)
         ?.map((e) => SyncEpisodeArchive.fromJson(e as Map<String, dynamic>))
         .toList(),
+    smartList: (json['smart_list'] as List<dynamic>?)
+        ?.map((e) => SyncSmartList.fromJson(e as Map<String, dynamic>))
+        .toList(),
     additionalProperties:
         SyncChanges._extras(json, 'additionalProperties') == null
         ? const {}
@@ -66,4 +70,5 @@ Map<String, dynamic> _$SyncChangesToJson(
   'history': ?instance.history?.map((e) => e.toJson()).toList(),
   'listening_stats': ?instance.listeningStats?.map((e) => e.toJson()).toList(),
   'episode_archive': ?instance.episodeArchive?.map((e) => e.toJson()).toList(),
+  'smart_list': ?instance.smartList?.map((e) => e.toJson()).toList(),
 };

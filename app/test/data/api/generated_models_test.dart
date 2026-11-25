@@ -389,6 +389,102 @@ void main() {
     );
   });
 
+  test('decodes smart lists with their strict definition', () {
+    final items = SyncResponse.fromJson(fixture('sync_response.json'))
+        .changes
+        .smartList!;
+    expect(items, hasLength(2));
+    final a = items[0];
+    expect(a.id, '0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10');
+    expect(a.name, 'Commute');
+    expect(a.colour, SyncSmartListColour.sky);
+    expect(a.removed, isFalse);
+    expect(a.updatedAt, 1763640100000);
+    expect(a.deviceId, '0a1b2c3d');
+    final d = a.definition;
+    expect(d.podcasts, isNull);
+    expect(d.states, [
+      SyncSmartListDefinitionStatesItem.unplayed,
+      SyncSmartListDefinitionStatesItem.inProgress,
+    ]);
+    expect(d.downloadedOnly, isFalse);
+    expect(d.includeArchived, isFalse);
+    expect(d.minMinutes, 5);
+    expect(d.maxMinutes, 40);
+    expect(d.publishedWithinDays, 30);
+    expect(d.includeWords, ['news']);
+    expect(d.excludeWords, isEmpty);
+    expect(d.sort, SyncSmartListDefinitionSort.newest);
+    expect(d.limit, 25);
+    expect(d.autoDownload, isTrue);
+    expect(d.keep, 3);
+    expect(d.notifyNew, isFalse);
+
+    final b = items[1];
+    expect(b.removed, isTrue);
+    expect(b.colour, SyncSmartListColour.violet);
+    expect(b.definition.podcasts, [
+      'https://feeds.example.com/batman-university',
+    ]);
+    expect(b.definition.sort, SyncSmartListDefinitionSort.longest);
+    expect(b.definition.keep, isNull);
+
+    final json = a.toJson();
+    expect(json['colour'], 'sky');
+    final def = json['definition']! as Map<String, Object?>;
+    expect(def['podcasts'], isNull);
+    expect(def.containsKey('podcasts'), isTrue, reason: 'explicit null');
+    expect(def['keep'], 3);
+    expect(SyncSmartList.fromJson(json).toJson(), json);
+    expect(
+      SyncChanges.fromJson(
+        (fixture('sync_request.json')['changes']! as Map)
+            .cast<String, Object?>(),
+      ).smartList,
+      hasLength(1),
+    );
+    for (final key in [
+      'id',
+      'name',
+      'colour',
+      'definition',
+      'removed',
+      'updated_at',
+      'device_id',
+    ]) {
+      expect(
+        () => SyncSmartList.fromJson({...json}..remove(key)),
+        throwsA(anything),
+        reason: key,
+      );
+    }
+    for (final key in def.keys) {
+      expect(
+        () => SyncSmartList.fromJson({
+          ...json,
+          'definition': {...def}..remove(key),
+        }),
+        throwsA(anything),
+        reason: 'definition.$key is required',
+      );
+    }
+    expect(
+      () => SyncSmartList.fromJson({...json, 'colour': 'amber'}),
+      throwsA(anything),
+      reason: 'a colour outside the palette',
+    );
+    expect(
+      SyncChangesResult.fromJson({
+        'subscriptions': <Object?>[],
+        'episode_states': <Object?>[],
+        'queue': null,
+        'settings': <Object?>[],
+      }).smartList,
+      isNull,
+      reason: 'a missing smart_list key means none',
+    );
+  });
+
   test('episode state has no archived field', () {
     final json = <String, Object?>{
       'feed_url': 'https://f.example/rss',

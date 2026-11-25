@@ -143,3 +143,63 @@ func TestEpisodeArchiveOnPostgres(t *testing.T) {
 		t.Fatalf("older archive applied: %+v", r)
 	}
 }
+
+func TestSmartListOnPostgres(t *testing.T) {
+	e := pgEnv(t)
+	phone := e.signIn("a@example.com", "phone").AccessToken
+	tablet := e.signIn("a@example.com", "tablet").AccessToken
+	def := slDef("podcasts", []string{feed}, "include_words", []string{"Café"}, "min_minutes", 5, "limit", 10, "auto_download", true, "keep", 2)
+	e.syncOK(phone, req(nil, changes("smart_list", smartList(slID, "Commute", def, false, nowMS, "phone"))))
+	rec := e.syncCall(tablet, req(nil, nil))
+	want := fmt.Sprintf(`"smart_list":[{"id":%q,"name":"Commute","colour":"sky","definition":{"podcasts":[%q],"states":["unplayed","in_progress"],`+
+		`"downloaded_only":false,"include_archived":false,"min_minutes":5,"max_minutes":null,"published_within_days":null,"include_words":["Café"],`+
+		`"exclude_words":[],"sort":"newest","limit":10,"auto_download":true,"keep":2,"notify_new":false},"removed":false,"updated_at":%d,"device_id":"phone"}]}`, slID, feed, nowMS)
+	if !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("pull = %s\nwant it to contain %s", rec.Body, want)
+	}
+	// A newer tombstone wins; an older edit loses.
+	r := e.syncOK(tablet, req("1", changes("smart_list", smartList(slID, "Commute", def, true, nowMS+1, "tablet"))))
+	if r.Cursor != "2" || len(r.Changes.SmartList) != 1 || r.Changes.SmartList[0]["removed"] != true {
+		t.Fatalf("tombstone: %+v", r)
+	}
+	r = e.syncOK(phone, req("2", changes("smart_list", smartList(slID, "Old", def, false, nowMS, "phone"))))
+	if r.Cursor != "2" || len(r.Changes.SmartList) != 0 {
+		t.Fatalf("older edit applied: %+v", r)
+	}
+}
+
+// Postgres jsonb adds whitespace after separators, so a definition just under
+// 64 KiB compact is larger when stored: it still comes back canonical (the
+// size rule applies to requests only).
+func TestSmartListNearSizeLimitComesBackCanonicalOnPostgres(t *testing.T) {
+	const open = `{"podcasts":[`
+	const close = `],"states":["played"],"downloaded_only":false,"include_archived":false,"min_minutes":null,"max_minutes":null,` +
+		`"published_within_days":null,"include_words":[],"exclude_words":[],"sort":"newest","limit":null,"auto_download":false,"keep":null,"notify_new":false}`
+	var urls []string
+	size := len(open) + len(close)
+	for i := 0; i < 500; i++ {
+		u := fmt.Sprintf("https://feeds.example.com/%04d/", i) + strings.Repeat("a", 100)
+		if size+len(u)+3+1 > 65536 {
+			break
+		}
+		urls = append(urls, `"`+u+`"`)
+		size += len(u) + 3
+	}
+	def := open + strings.Join(urls, ",") + close
+	if len(def) > 65536 || len(def) < 65536-400 || len(urls) < 400 {
+		t.Fatalf("definition = %d bytes with %d urls", len(def), len(urls))
+	}
+	e := pgEnv(t)
+	tok := e.signIn("a@example.com", "d").AccessToken
+	body := fmt.Sprintf(`{"changes":{"smart_list":[{"id":%q,"name":"n","colour":"sky","definition":%s,"removed":false,"updated_at":1,"device_id":"d"}]}}`, slID, def)
+	if rec := e.syncCall(tok, body); rec.Code != 200 {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	rec := e.syncCall(tok, req(nil, nil))
+	if rec.Code != 200 {
+		t.Fatalf("pull = %d %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), `"definition":`+def+`,"removed"`) {
+		t.Errorf("definition not returned canonical (body %d bytes)", rec.Body.Len())
+	}
+}

@@ -88,7 +88,8 @@ func (c *syncChanges) UnmarshalJSON(b []byte) error {
 		jsonField{"podcast_settings", &c.PodcastSettings, false},
 		jsonField{"history", &c.History, false},
 		jsonField{"listening_stats", &c.ListeningStats, false},
-		jsonField{"episode_archive", &c.EpisodeArchive, false})
+		jsonField{"episode_archive", &c.EpisodeArchive, false},
+		jsonField{"smart_list", &c.SmartList, false})
 }
 
 func (s *syncSubscriptionIn) UnmarshalJSON(b []byte) error {
@@ -146,4 +147,11 @@ func (a *syncEpisodeArchiveIn) UnmarshalJSON(b []byte) error {
 	return decodeObject(b,
 		jsonField{"feed_url", &a.FeedURL, true}, jsonField{"guid", &a.GUID, true}, jsonField{"archived", &a.Archived, true},
 		jsonField{"updated_at", &a.UpdatedAt, true}, jsonField{"device_id", &a.DeviceID, true})
+}
+
+func (l *syncSmartListIn) UnmarshalJSON(b []byte) error {
+	return decodeObject(b,
+		jsonField{"id", &l.ID, true}, jsonField{"name", &l.Name, true}, jsonField{"colour", &l.Colour, true},
+		jsonField{"definition", &l.Definition, true}, jsonField{"removed", &l.Removed, true},
+		jsonField{"updated_at", &l.UpdatedAt, true}, jsonField{"device_id", &l.DeviceID, true})
 }
