@@ -9,6 +9,7 @@ import 'sync_listening_stat.dart';
 import 'sync_podcast_settings.dart';
 import 'sync_queue.dart';
 import 'sync_setting.dart';
+import 'sync_smart_list.dart';
 import 'sync_subscription.dart';
 
 part 'sync_changes.g.dart';
@@ -29,6 +30,7 @@ class SyncChanges {
     this.history,
     this.listeningStats,
     this.episodeArchive,
+    this.smartList,
     this.additionalProperties = const {},
   });
 
@@ -75,6 +77,9 @@ class SyncChanges {
   )
   final List<SyncEpisodeArchive>? episodeArchive;
 
+  @JsonKey(name: "smart_list", disallowNullValue: true, includeIfNull: false)
+  final List<SyncSmartList>? smartList;
+
   static const _knownKeys = <String>{
     "subscriptions",
     "episode_states",
@@ -84,6 +89,7 @@ class SyncChanges {
     "history",
     "listening_stats",
     "episode_archive",
+    "smart_list",
   };
 
   @JsonKey(

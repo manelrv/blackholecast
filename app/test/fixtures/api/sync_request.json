@@ -85,6 +85,37 @@
         "updated_at": 1763640100000,
         "device_id": "0a1b2c3d"
       }
+    ],
+    "smart_list": [
+      {
+        "id": "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10",
+        "name": "Commute",
+        "colour": "sky",
+        "definition": {
+          "podcasts": null,
+          "states": [
+            "unplayed",
+            "in_progress"
+          ],
+          "downloaded_only": false,
+          "include_archived": false,
+          "min_minutes": 5,
+          "max_minutes": 40,
+          "published_within_days": 30,
+          "include_words": [
+            "news"
+          ],
+          "exclude_words": [],
+          "sort": "newest",
+          "limit": 25,
+          "auto_download": true,
+          "keep": 3,
+          "notify_new": false
+        },
+        "removed": false,
+        "updated_at": 1763640100000,
+        "device_id": "0a1b2c3d"
+      }
     ]
   }
 }

@@ -122,6 +122,14 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		for _, l := range in.Changes.SmartList {
+			l.UpdatedAt = ClampUpdatedAt(l.UpdatedAt, in.Now)
+			if err := next(upsertSmartList, func(seq int64) []any {
+				return []any{in.UserID, l.ID, l.Name, l.Colour, string(l.Definition), l.Removed, l.UpdatedAt, l.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)
 		}
@@ -198,6 +206,12 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (user_id, feed_url, guid) DO UPDATE SET archived = EXCLUDED.archived, updated_at = EXCLUDED.updated_at,
   device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertSmartList = `
+INSERT INTO sync_smart_lists AS t (user_id, id, name, colour, definition, removed, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9)
+ON CONFLICT (user_id, id) DO UPDATE SET name = EXCLUDED.name, colour = EXCLUDED.colour, definition = EXCLUDED.definition,
+  removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertSetting = `
 INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
 VALUES ($1, $2, $3::jsonb, $4, $5, $6)
@@ -220,7 +234,7 @@ func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
 }
 
 // readSyncChanges returns up to limit items with seq > cursor, ordered by seq
-// across the eight kinds: each kind's first limit items by seq, merged.
+// across the nine kinds: each kind's first limit items by seq, merged.
 func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
 	var out []SyncChange
 
@@ -388,6 +402,28 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 			return nil, fail("sync", err)
 		}
 		c.EpisodeArchive = &a
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, id::text, name, colour, definition, removed, updated_at, device_id
+		FROM sync_smart_lists WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var l SyncSmartList
+		var def []byte
+		if err := rows.Scan(&c.Seq, &l.ID, &l.Name, &l.Colour, &def, &l.Removed, &l.UpdatedAt, &l.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		l.Definition = json.RawMessage(def)
+		c.SmartList = &l
 		out = append(out, c)
 	}
 	rows.Close()

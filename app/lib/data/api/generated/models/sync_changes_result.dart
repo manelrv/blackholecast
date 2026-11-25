@@ -9,11 +9,12 @@ import 'sync_listening_stat.dart';
 import 'sync_podcast_settings.dart';
 import 'sync_queue.dart';
 import 'sync_setting.dart';
+import 'sync_smart_list.dart';
 import 'sync_subscription.dart';
 
 part 'sync_changes_result.g.dart';
 
-/// The items of a response. All eight keys are always sent; `podcast_settings`, `history`, `listening_stats` and `episode_archive` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+/// The items of a response. All nine keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive` and `smart_list` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -37,6 +38,9 @@ class SyncChangesResult {
 
     /// Omitted means none (the server always sends it).
     this.episodeArchive,
+
+    /// Omitted means none (the server always sends it).
+    this.smartList,
     this.additionalProperties = const {},
   });
 
@@ -83,6 +87,10 @@ class SyncChangesResult {
   )
   final List<SyncEpisodeArchive>? episodeArchive;
 
+  /// Omitted means none (the server always sends it).
+  @JsonKey(name: "smart_list", disallowNullValue: true, includeIfNull: false)
+  final List<SyncSmartList>? smartList;
+
   static const _knownKeys = <String>{
     "subscriptions",
     "episode_states",
@@ -92,6 +100,7 @@ class SyncChangesResult {
     "history",
     "listening_stats",
     "episode_archive",
+    "smart_list",
   };
 
   @JsonKey(

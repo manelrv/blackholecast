@@ -143,6 +143,19 @@ type SyncEpisodeArchive struct {
 	SyncStamp
 }
 
+// SyncSmartList is a saved episode filter (S3), keyed by ID (a lowercase UUID),
+// or its tombstone when Removed. Definition is the canonical JSON object of the
+// filter, already validated by the caller; the store keeps it as JSON and never
+// reads inside it (a database may normalise key order and spacing).
+type SyncSmartList struct {
+	ID         string
+	Name       string
+	Colour     string
+	Definition json.RawMessage
+	Removed    bool
+	SyncStamp
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -154,6 +167,7 @@ type SyncChanges struct {
 	History         []SyncHistory
 	ListeningStats  []SyncListeningStat
 	EpisodeArchive  []SyncEpisodeArchive
+	SmartList       []SyncSmartList
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -179,6 +193,7 @@ type SyncChange struct {
 	History         *SyncHistory
 	ListeningStat   *SyncListeningStat
 	EpisodeArchive  *SyncEpisodeArchive
+	SmartList       *SyncSmartList
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the
