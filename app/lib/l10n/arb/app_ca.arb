@@ -129,6 +129,7 @@
   "settingsVoiceBoostHint": "Puja les veus baixes i iguala el volum.",
   "settingsEffectsSaveFailed": "No s'ha pogut desar l'ajust.",
   "settingsEffectsNote": "Per ara, el retall de silencis i la millora de veu només s'apliquen als episodis descarregats.",
+  "settingsEffectsNoteAll": "El retall de silencis i la millora de veu s'apliquen a tots els episodis, descarregats o en streaming.",
   "settingsSubscriptions": "Subscripcions",
   "settingsImportOpml": "Importar subscripcions (OPML)",
   "settingsImportOpmlHint": "Afegeix podcasts des d'un fitxer exportat per una altra app.",
