@@ -487,7 +487,14 @@ bool isSyncableFeedUrl(String url) {
 /// `%` is followed by two hex digits, and the host has no `%` at all (a
 /// bracketed IPv6 zone excepted).
 bool hasGoValidEscapes(String url) {
-  if (_badEscape.hasMatch(url)) return false;
+  // Go's url.Parse checks escapes in the host, path and fragment but keeps
+  // the raw query as it is, so the query is left out of the check.
+  final q = url.indexOf('?');
+  final h = url.indexOf('#');
+  final checked = q < 0 || (h >= 0 && h < q)
+      ? url
+      : url.substring(0, q) + (h > q ? url.substring(h) : '');
+  if (_badEscape.hasMatch(checked)) return false;
   final host = RegExp(r'^[^:/?#]+://([^/?#]*)').firstMatch(url)?.group(1);
   if (host != null && host.contains('%') && !host.startsWith('[')) {
     return false;

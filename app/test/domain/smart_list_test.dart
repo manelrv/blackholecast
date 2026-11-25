@@ -154,6 +154,9 @@ void main() {
           SmartListIssue.podcasts,
         }, reason: bad);
       }
+      // Go's url.Parse keeps the raw query without checking its escapes
+      // (native review R1-001), so a stray % in the query is accepted.
+      expect(isSyncableFeedUrl('https://a.test/f?x=%g1&y=100%'), isTrue);
       // An @ in the path is data.
       expect(
         issues(const SmartListDefinition(podcasts: ['https://a.example/@x'])),
@@ -170,7 +173,6 @@ void main() {
         'https://a.test/f%',
         'https://a.test/f%2',
         'https://a.test/f%zz',
-        'https://a.test/f?x=%g1',
         'https://a.test/f#%',
       ]) {
         expect(isSyncableFeedUrl(bad), isFalse, reason: bad);
