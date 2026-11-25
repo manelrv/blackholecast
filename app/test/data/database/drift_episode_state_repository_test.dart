@@ -80,6 +80,59 @@ void main() {
     expect((await repository.get(feed, 'g1')).played, isTrue);
   });
 
+  test('markUnplayed clears played and played_at, position stays 0, '
+      'stamps and queues the state for sync', () async {
+    await repository.markPlayed(feed, 'g1');
+    now = DateTime.utc(2026, 1, 3, 9);
+    await repository.markUnplayed(feed, 'g1');
+
+    final state = await repository.get(feed, 'g1');
+    expect(state.played, isFalse);
+    expect(state.playedAt, isNull);
+    expect(state.position, Duration.zero);
+
+    final row = (await rows()).single;
+    expect(row.updatedAt, DateTime.utc(2026, 1, 3, 9));
+    expect(row.deviceId, await db.deviceId());
+    final queued = await db.select(db.syncOutbox).get();
+    expect(queued, isNotEmpty);
+  });
+
+  test('markUnplayed on an untouched episode stores an unplayed state and '
+      'emits no played event', () async {
+    final events = <EpisodeRef>[];
+    final sub = repository.playedEvents.listen(events.add);
+    await repository.markUnplayed(feed, 'g1');
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+
+    expect(await repository.get(feed, 'g1'), const EpisodeState());
+    expect(events, isEmpty);
+  });
+
+  test('restoreState writes played, played_at and position exactly, stamps '
+      'and queues for sync, emits no played event', () async {
+    final playedAt = DateTime.utc(2025, 12, 20, 7);
+    await repository.savePosition(feed, 'g1', const Duration(seconds: 5));
+    await db.delete(db.syncOutbox).go();
+    now = DateTime.utc(2026, 1, 3, 9);
+    final events = <EpisodeRef>[];
+    final sub = repository.playedEvents.listen(events.add);
+    final previous = EpisodeState(
+      position: const Duration(seconds: 42),
+      played: true,
+      playedAt: playedAt,
+    );
+    await repository.restoreState(feed, 'g1', previous);
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+
+    expect(await repository.get(feed, 'g1'), previous);
+    expect((await rows()).single.updatedAt, now);
+    expect(await db.select(db.syncOutbox).get(), isNotEmpty);
+    expect(events, isEmpty);
+  });
+
   test('savePosition after markPlayed keeps the played flag', () async {
     await repository.markPlayed(feed, 'g1');
     await repository.savePosition(feed, 'g1', const Duration(seconds: 7));

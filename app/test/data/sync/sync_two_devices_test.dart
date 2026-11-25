@@ -125,6 +125,22 @@ void main() {
     }
   });
 
+  test('markUnplayed on B reaches A: unplayed, position 0', () async {
+    await a.states.markPlayed(feed, 'g1');
+    await a.sync();
+    await b.sync();
+    tick();
+    await b.states.markUnplayed(feed, 'g1');
+    await b.sync();
+    await a.sync();
+    for (final d in [a, b]) {
+      final s = await d.states.get(feed, 'g1');
+      expect(s.played, isFalse);
+      expect(s.playedAt, isNull);
+      expect(s.position, Duration.zero);
+    }
+  });
+
   test('a stale position never undoes a newer played', () async {
     await a.states.markPlayed(feed, 'g1');
     tick();

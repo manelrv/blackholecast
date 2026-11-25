@@ -11,6 +11,7 @@ import '../../state/providers.dart';
 import '../podcast/episode_row.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/episode_selection.dart';
 import 'smart_list_editor_screen.dart';
 import 'smart_list_labels.dart';
 
@@ -34,6 +35,24 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
   /// Episodes swiped away and being archived, gone from the list at once
   /// (a dismissed row must leave the tree before the stored state says so).
   final _swiped = <EpisodeRef>{};
+
+  final _selection = EpisodeSelection();
+
+  @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_onSelection);
+  }
+
+  void _onSelection() => setState(() {});
+
+  @override
+  void dispose() {
+    _selection
+      ..removeListener(_onSelection)
+      ..dispose();
+    super.dispose();
+  }
 
   Future<void> _archiveBySwipe(SmartListEpisode item) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -243,73 +262,109 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
         EpisodeRef(q.podcast.feedUrl, q.episode.guid),
     };
     final onTap = ref.watch(episodeTapProvider);
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          IconButton(
-            tooltip: l10n.smartListEdit,
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () => _edit(list),
+    final selecting = _selection.active;
+    final shown = [
+      for (final e in episodes)
+        if (_selection.contains(e.ref))
+          SelectionItem(
+            podcast: e.podcast,
+            episode: e.episode,
+            state: states[e.ref] ?? const EpisodeState(),
+            download: downloads[e.ref],
           ),
-          PopupMenuButton<_MenuAction>(
-            key: const ValueKey('smart-list-menu'),
-            tooltip: l10n.moreOptions,
-            onSelected: (_) => unawaited(_delete(list)),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _MenuAction.delete,
-                child: Text(l10n.smartListDelete),
-              ),
-            ],
-          ),
-        ],
-      ),
-      body: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: episodes.length + 2,
-        itemBuilder: (context, index) {
-          if (index == 0) return _header(context, list, totals, episodes);
-          if (index == episodes.length + 1) {
-            return episodes.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(BhcSpacing.xl),
-                    child: Text(
-                      l10n.smartListEmpty,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.muted,
+    ];
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _selection.exit();
+      },
+      child: Scaffold(
+        appBar: selecting
+            ? SelectionAppBar(
+                count: shown.length,
+                onCancel: _selection.exit,
+                onSelectAll: () =>
+                    _selection.selectAll([for (final e in episodes) e.ref]),
+              )
+            : AppBar(
+                actions: [
+                  IconButton(
+                    tooltip: l10n.episodeSelect,
+                    icon: const Icon(Icons.checklist),
+                    onPressed: _selection.start,
+                  ),
+                  IconButton(
+                    tooltip: l10n.smartListEdit,
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _edit(list),
+                  ),
+                  PopupMenuButton<_MenuAction>(
+                    key: const ValueKey('smart-list-menu'),
+                    tooltip: l10n.moreOptions,
+                    onSelected: (_) => unawaited(_delete(list)),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: _MenuAction.delete,
+                        child: Text(l10n.smartListDelete),
                       ),
-                    ),
-                  )
-                : const SizedBox(height: BhcSpacing.xl);
-          }
-          final item = episodes[index - 1];
-          final ref = item.ref;
-          final row = EpisodeRow(
-            key: ValueKey('smart-list-episode-${item.episode.guid}'),
-            podcast: item.podcast,
-            episode: item.episode,
-            state: states[ref] ?? const EpisodeState(),
-            queued: queued.contains(ref),
-            download: downloads[ref],
-            showPodcast: true,
-            onTap: () => onTap(item.podcast, item.episode),
-          );
-          // With "include archived" the row stays after an archive: no swipe.
-          if (list.definition.includeArchived) return row;
-          return Dismissible(
-            key: ValueKey('archive-${ref.feedUrl}-${ref.guid}'),
-            direction: DismissDirection.endToStart,
-            background: Container(
-              color: theme.colorScheme.secondaryContainer,
-              alignment: AlignmentDirectional.centerEnd,
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: const Icon(Icons.archive_outlined),
-            ),
-            onDismissed: (_) => unawaited(_archiveBySwipe(item)),
-            child: row,
-          );
-        },
+                    ],
+                  ),
+                ],
+              ),
+        bottomNavigationBar: selecting
+            ? SelectionActionBar(items: shown, onDone: _selection.exit)
+            : null,
+        body: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: episodes.length + 2,
+          itemBuilder: (context, index) {
+            if (index == 0) return _header(context, list, totals, episodes);
+            if (index == episodes.length + 1) {
+              return episodes.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(BhcSpacing.xl),
+                      child: Text(
+                        l10n.smartListEmpty,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    )
+                  : const SizedBox(height: BhcSpacing.xl);
+            }
+            final item = episodes[index - 1];
+            final ref = item.ref;
+            final row = EpisodeRow(
+              key: ValueKey('smart-list-episode-${item.episode.guid}'),
+              podcast: item.podcast,
+              episode: item.episode,
+              state: states[ref] ?? const EpisodeState(),
+              queued: queued.contains(ref),
+              download: downloads[ref],
+              showPodcast: true,
+              onTap: () => onTap(item.podcast, item.episode),
+              selected: selecting ? _selection.contains(ref) : null,
+              onSelect: () => _selection.start(ref),
+              onToggle: () => _selection.toggle(ref),
+            );
+            // With "include archived" the row stays after an archive: no swipe;
+            // nor in selection mode.
+            if (list.definition.includeArchived || selecting) return row;
+            return Dismissible(
+              key: ValueKey('archive-${ref.feedUrl}-${ref.guid}'),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                color: theme.colorScheme.secondaryContainer,
+                alignment: AlignmentDirectional.centerEnd,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: const Icon(Icons.archive_outlined),
+              ),
+              onDismissed: (_) => unawaited(_archiveBySwipe(item)),
+              child: row,
+            );
+          },
+        ),
       ),
     );
   }

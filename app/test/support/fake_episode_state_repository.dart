@@ -14,8 +14,13 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   final _states = <(Uri, String), EpisodeState>{};
+
+  /// When set, [savePosition] and [markUnplayed] throw it.
+  Object? error;
   final savePositionCalls = <(Uri, String, Duration)>[];
   final markPlayedCalls = <(Uri, String)>[];
+  final markUnplayedCalls = <(Uri, String)>[];
+  final restoreCalls = <(Uri, String, EpisodeState)>[];
   final archiveCalls = <(Uri, String)>[];
   final unarchiveCalls = <(Uri, String)>[];
   // Order of the last change of each state, for [watchStarted].
@@ -79,6 +84,7 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
 
   @override
   Future<void> savePosition(Uri feedUrl, String guid, Duration position) async {
+    if (error != null) throw error!;
     savePositionCalls.add((feedUrl, guid, position));
     final key = (normalizeFeedUrl(feedUrl), guid);
     final old = _states[key] ?? const EpisodeState();
@@ -105,6 +111,35 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
     _changedAt[key] = _tick++;
     _changes.add(null);
     if (wasPlayed != true) _played.add(EpisodeRef(feedUrl, guid));
+  }
+
+  @override
+  Future<void> markUnplayed(Uri feedUrl, String guid) async {
+    if (error != null) throw error!;
+    markUnplayedCalls.add((feedUrl, guid));
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    _states[key] = EpisodeState(archived: _states[key]?.archived ?? false);
+    _changedAt[key] = _tick++;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> restoreState(
+    Uri feedUrl,
+    String guid,
+    EpisodeState previous,
+  ) async {
+    if (error != null) throw error!;
+    restoreCalls.add((feedUrl, guid, previous));
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    _states[key] = EpisodeState(
+      position: previous.position,
+      played: previous.played,
+      playedAt: previous.playedAt,
+      archived: _states[key]?.archived ?? false,
+    );
+    _changedAt[key] = _tick++;
+    _changes.add(null);
   }
 
   void _setArchived(Uri feedUrl, String guid, bool archived) {

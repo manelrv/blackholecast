@@ -116,8 +116,14 @@ abstract interface class EpisodePlayer {
   /// Every state change, after [state] is updated.
   Stream<PlaybackState> get states;
 
-  /// Loads [episode] and starts playing it.
-  Future<void> play(Podcast podcast, Episode episode);
+  /// Loads [episode] and starts playing it. With [exactStart] it starts
+  /// exactly where the saved state says, even at zero: the podcast's intro
+  /// skip does not apply (a time link, S3).
+  Future<void> play(
+    Podcast podcast,
+    Episode episode, {
+    bool exactStart = false,
+  });
 
   Future<void> pause();
 

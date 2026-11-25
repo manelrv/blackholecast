@@ -2105,5 +2105,120 @@
   "smartListSaveFailed": "The list could not be saved.",
   "@smartListSaveFailed": {
     "description": "Message when saving a list fails."
+  },
+  "episodeMenuMarkUnplayed": "Mark as unplayed",
+  "@episodeMenuMarkUnplayed": {
+    "description": "Menu entry that marks a played episode as unplayed again."
+  },
+  "episodeSelect": "Select",
+  "@episodeSelect": {
+    "description": "Header action and episode menu entry that start selecting episodes."
+  },
+  "selectionCount": "{count, plural, =1{1 selected} other{{count} selected}}",
+  "@selectionCount": {
+    "description": "Header title in selection mode; count is the number of selected episodes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "selectionSelectAll": "Select all",
+  "@selectionSelectAll": {
+    "description": "Selection mode: selects every episode currently shown."
+  },
+  "selectionMarkPlayed": "Mark played",
+  "@selectionMarkPlayed": {
+    "description": "Selection action bar: marks the selected episodes as played."
+  },
+  "selectionMarkUnplayed": "Mark unplayed",
+  "@selectionMarkUnplayed": {
+    "description": "Selection action bar: marks the selected episodes as unplayed."
+  },
+  "selectionArchived": "{count, plural, =1{1 episode archived} other{{count} episodes archived}}",
+  "@selectionArchived": {
+    "description": "Message after archiving the selected episodes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "selectionUnarchived": "{count, plural, =1{1 episode unarchived} other{{count} episodes unarchived}}",
+  "@selectionUnarchived": {
+    "description": "Message after unarchiving the selected episodes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "selectionMarkedPlayed": "{count, plural, =1{1 episode marked as played} other{{count} episodes marked as played}}",
+  "@selectionMarkedPlayed": {
+    "description": "Message after marking the selected episodes played.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "selectionMarkedUnplayed": "{count, plural, =1{1 episode marked as unplayed} other{{count} episodes marked as unplayed}}",
+  "@selectionMarkedUnplayed": {
+    "description": "Message after marking the selected episodes unplayed.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "selectionQueuedNext": "{count, plural, =1{1 episode will play next} other{{count} episodes will play next}}",
+  "@selectionQueuedNext": {
+    "description": "Message after putting the selected episodes first in the queue.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "selectionQueuedLast": "{count, plural, =1{1 episode added to the end of the queue} other{{count} episodes added to the end of the queue}}",
+  "@selectionQueuedLast": {
+    "description": "Message after adding the selected episodes to the end of the queue.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "selectionActionFailed": "Could not apply the action. Try again.",
+  "@selectionActionFailed": {
+    "description": "Message when a bulk action on the selected episodes fails."
+  },
+  "episodeNotes": "Notes",
+  "@episodeNotes": {
+    "description": "Menu entry of an episode and player button that open the episode notes."
+  },
+  "episodeNotesEmpty": "This episode has no notes.",
+  "@episodeNotesEmpty": {
+    "description": "Shown in the episode notes sheet when the feed gives no description."
+  },
+  "episodeNotesPlayFrom": "Play from {time}",
+  "@episodeNotesPlayFrom": {
+    "description": "Semantics label of a time in the notes that starts playback there.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "episodeNotesResume": "Resume",
+  "@episodeNotesResume": {
+    "description": "Button of the episode notes sheet that continues an episode already started."
   }
 }

@@ -260,6 +260,46 @@ void main() {
     });
   });
 
+  group('playFrom', () {
+    test(
+      'saves the position, then plays; a queued episode leaves the queue',
+      () async {
+        var savedWhenPlayed = -1;
+        final sub = player.states.listen(
+          (_) => savedWhenPlayed = states.savePositionCalls.length,
+        );
+        await advancer.playFrom(bravo, q2, const Duration(seconds: 90));
+        await sub.cancel();
+        expect(savedWhenPlayed, 1);
+        expect(states.savePositionCalls.single, (
+          bravo.feedUrl,
+          'Q2',
+          const Duration(seconds: 90),
+        ));
+        expect(played(), ['Q2']);
+        expect(queued(), ['Q1', 'Q3']);
+      },
+    );
+
+    test(
+      'a played episode is marked unplayed first, so it starts there',
+      () async {
+        await states.markPlayed(bravo.feedUrl, 'Other');
+        await advancer.playFrom(bravo, other, const Duration(minutes: 5));
+        final state = await states.get(bravo.feedUrl, 'Other');
+        expect(state.played, isFalse);
+        expect(state.position, const Duration(minutes: 5));
+        expect(played(), ['Other']);
+      },
+    );
+
+    test('plays from the start when the state cannot be written', () async {
+      states.error = StateError('db');
+      await advancer.playFrom(bravo, other, const Duration(minutes: 5));
+      expect(played(), ['Other']);
+    });
+  });
+
   group('playNow', () {
     test('a queued episode plays and leaves the queue', () async {
       await playCurrent();

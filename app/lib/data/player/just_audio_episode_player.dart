@@ -214,16 +214,21 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   @override
-  Future<void> play(Podcast podcast, Episode episode) =>
-      _load(podcast, episode);
+  Future<void> play(
+    Podcast podcast,
+    Episode episode, {
+    bool exactStart = false,
+  }) => _load(podcast, episode, exactStart: exactStart);
 
   /// Loads and starts [episode]. With [resumeAt] it starts there instead of
   /// at the saved position, and never skips the intro (a normal load that
-  /// continues where the user is).
+  /// continues where the user is). With [exactStart] the saved position is
+  /// the start, even zero: the intro is not skipped either.
   Future<void> _load(
     Podcast podcast,
     Episode episode, {
     Duration? resumeAt,
+    bool exactStart = false,
   }) async {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
@@ -295,7 +300,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       if (_outroReached || _state.completed) return;
       // Only an episode that starts from zero skips its intro: resuming a
       // saved position never does.
-      if (start == Duration.zero && resumeAt == null) {
+      if (start == Duration.zero && resumeAt == null && !exactStart) {
         await _skipIntro(generation, loadedDuration);
         if (generation != _generation) return;
       }

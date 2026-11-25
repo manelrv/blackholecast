@@ -422,5 +422,22 @@
   "smartListDiscardBody": "Es perdran els canvis d'aquesta llista.",
   "smartListDiscardConfirm": "Descarta",
   "smartListKeepEditing": "Continua editant",
-  "smartListSaveFailed": "No s'ha pogut desar la llista."
+  "smartListSaveFailed": "No s'ha pogut desar la llista.",
+  "episodeMenuMarkUnplayed": "Marca com a no reproduït",
+  "episodeSelect": "Selecciona",
+  "selectionCount": "{count, plural, =1{1 seleccionat} other{{count} seleccionats}}",
+  "selectionSelectAll": "Selecciona-ho tot",
+  "selectionMarkPlayed": "Marca reproduïts",
+  "selectionMarkUnplayed": "Marca no reproduïts",
+  "selectionArchived": "{count, plural, =1{1 episodi arxivat} other{{count} episodis arxivats}}",
+  "selectionUnarchived": "{count, plural, =1{1 episodi desarxivat} other{{count} episodis desarxivats}}",
+  "selectionMarkedPlayed": "{count, plural, =1{1 episodi marcat com a reproduït} other{{count} episodis marcats com a reproduïts}}",
+  "selectionMarkedUnplayed": "{count, plural, =1{1 episodi marcat com a no reproduït} other{{count} episodis marcats com a no reproduïts}}",
+  "selectionQueuedNext": "{count, plural, =1{1 episodi es reproduirà a continuació} other{{count} episodis es reproduiran a continuació}}",
+  "selectionQueuedLast": "{count, plural, =1{1 episodi afegit al final de la cua} other{{count} episodis afegits al final de la cua}}",
+  "selectionActionFailed": "No s'ha pogut aplicar l'acció. Torna-ho a provar.",
+  "episodeNotes": "Notes",
+  "episodeNotesEmpty": "Aquest episodi no té notes.",
+  "episodeNotesPlayFrom": "Reprodueix des de {time}",
+  "episodeNotesResume": "Continua"
 }

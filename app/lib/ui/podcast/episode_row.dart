@@ -10,17 +10,22 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_notes_sheet.dart';
 import '../settings/settings_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
 import '../widgets/episode_parts.dart';
+import '../widgets/episode_selection.dart' show SelectionCheck;
 import '../widgets/format_bytes.dart';
 
 enum _EpisodeAction {
+  notes,
   download,
   markPlayed,
+  markUnplayed,
+  select,
   playNext,
   addLast,
   deleteDownload,
@@ -53,7 +58,22 @@ class EpisodeRow extends ConsumerWidget {
     required this.download,
     required this.onTap,
     this.showPodcast = false,
+    this.selected,
+    this.onSelect,
+    this.onToggle,
   });
+
+  /// Whether the row is picked in selection mode; null when the screen is not
+  /// in selection mode. In selection mode a tap or long press calls
+  /// [onToggle], and the row has no play control.
+  final bool? selected;
+
+  /// Starts selection mode with this row picked ("Select" in the menu); null
+  /// leaves the entry out.
+  final VoidCallback? onSelect;
+
+  /// Toggles this row in selection mode.
+  final VoidCallback? onToggle;
 
   /// Shows the podcast name above the meta line: for lists that mix podcasts.
   final bool showPodcast;
@@ -83,6 +103,12 @@ class EpisodeRow extends ConsumerWidget {
         await ref.read(downloadManagerProvider).delete(feed, episode.guid);
       case _EpisodeAction.markPlayed:
         await states.markPlayed(feed, episode.guid);
+      case _EpisodeAction.markUnplayed:
+        await states.markUnplayed(feed, episode.guid);
+      case _EpisodeAction.select:
+        onSelect?.call();
+      case _EpisodeAction.notes:
+        await showEpisodeNotesSheet(context, podcast, episode);
       case _EpisodeAction.archive:
         await states.archive(feed, episode.guid);
       case _EpisodeAction.unarchive:
@@ -130,7 +156,12 @@ class EpisodeRow extends ConsumerWidget {
             value: _EpisodeAction.deleteDownload,
             child: Text(l10n.episodeMenuDeleteDownload),
           ),
-        if (!state.played)
+        if (state.played)
+          PopupMenuItem(
+            value: _EpisodeAction.markUnplayed,
+            child: Text(l10n.episodeMenuMarkUnplayed),
+          )
+        else
           PopupMenuItem(
             value: _EpisodeAction.markPlayed,
             child: Text(l10n.episodeMenuMarkPlayed),
@@ -155,6 +186,15 @@ class EpisodeRow extends ConsumerWidget {
           PopupMenuItem(
             value: _EpisodeAction.archive,
             child: Text(l10n.episodeMenuArchive),
+          ),
+        PopupMenuItem(
+          value: _EpisodeAction.notes,
+          child: Text(l10n.episodeNotes),
+        ),
+        if (onSelect != null)
+          PopupMenuItem(
+            value: _EpisodeAction.select,
+            child: Text(l10n.episodeSelect),
           ),
       ],
     );
@@ -195,10 +235,26 @@ class EpisodeRow extends ConsumerWidget {
         top: BhcSpacing.xs,
         bottom: BhcSpacing.xs,
       ),
-      leading: CoverImage(
-        url: episode.imageUrl ?? podcast.imageUrl,
-        size: 56,
-        radius: BhcRadius.row,
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (selected != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: BhcSpacing.md),
+              child: Semantics(
+                selected: selected,
+                child: SelectionCheck(
+                  key: ValueKey('select-${episode.guid}'),
+                  selected: selected!,
+                ),
+              ),
+            ),
+          CoverImage(
+            url: episode.imageUrl ?? podcast.imageUrl,
+            size: 56,
+            radius: BhcRadius.row,
+          ),
+        ],
       ),
       title: Text(
         displayEpisodeTitle(podcast.title, episode.title),
@@ -292,18 +348,22 @@ class EpisodeRow extends ConsumerWidget {
               onRetry: () =>
                   unawaited(manager.retry(podcast.feedUrl, episode.guid)),
             ),
-          PlayControl(
-            key: ValueKey('play-${episode.guid}'),
-            playing: playing,
-            onPressed: playing
-                ? () => unawaited(ref.read(episodePlayerProvider).pause())
-                : onTap,
-          ),
+          if (selected == null)
+            PlayControl(
+              key: ValueKey('play-${episode.guid}'),
+              playing: playing,
+              onPressed: playing
+                  ? () => unawaited(ref.read(episodePlayerProvider).pause())
+                  : onTap,
+            )
+          else
+            const SizedBox(height: 44),
         ],
       ),
-      onTap: onTap,
-      onLongPress: () =>
-          unawaited(_showMenu(context, ref, isCurrent: isCurrent)),
+      onTap: selected == null ? onTap : onToggle,
+      onLongPress: selected == null
+          ? () => unawaited(_showMenu(context, ref, isCurrent: isCurrent))
+          : onToggle,
     );
   }
 

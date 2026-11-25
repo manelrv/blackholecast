@@ -14,6 +14,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/episode_selection.dart';
 import '../widgets/feed_error_message.dart';
 import 'episode_filter_bar.dart';
 import 'episode_row.dart';
@@ -52,8 +53,21 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   final _search = TextEditingController();
   String _query = '';
 
+  final _selection = EpisodeSelection();
+
+  @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_onSelection);
+  }
+
+  void _onSelection() => setState(() {});
+
   @override
   void dispose() {
+    _selection
+      ..removeListener(_onSelection)
+      ..dispose();
     _search.dispose();
     super.dispose();
   }
@@ -116,7 +130,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   /// A swipe archives an episode of the normal list; the archived list has no
   /// swipe (Unarchive is in the episode menu).
   Widget _withSwipe(Podcast podcast, Episode episode, Widget tile) {
-    if (_showArchived) return tile;
+    if (_showArchived || _selection.active) return tile;
     return Dismissible(
       key: ValueKey('archive-${episode.guid}'),
       direction: DismissDirection.endToStart,
@@ -222,6 +236,17 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
             ),
       _query,
     );
+    final shown = [
+      for (final e in listed)
+        if (_selection.contains(EpisodeRef(podcast.feedUrl, e.guid)))
+          SelectionItem(
+            podcast: podcast,
+            episode: e,
+            state: effective[e.guid]!,
+            download: downloads[e.guid],
+          ),
+    ];
+    final selecting = _selection.active;
     final totals = downloadedTotals(downloads.values);
     final description = podcast.description;
     final header = Column(
@@ -264,54 +289,83 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
           ),
       ],
     );
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          PopupMenuButton<_MenuAction>(
-            tooltip: l10n.moreOptions,
-            onSelected: (action) async {
-              switch (action) {
-                case _MenuAction.settings:
-                  await _openSettings(podcast);
-                case _MenuAction.unsubscribe:
-                  await _unsubscribe(podcast);
-              }
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _selection.exit();
+      },
+      child: Scaffold(
+        appBar: selecting
+            ? SelectionAppBar(
+                count: shown.length,
+                onCancel: _selection.exit,
+                onSelectAll: () => _selection.selectAll([
+                  for (final e in listed) EpisodeRef(podcast.feedUrl, e.guid),
+                ]),
+              )
+            : AppBar(
+                actions: [
+                  IconButton(
+                    tooltip: l10n.episodeSelect,
+                    icon: const Icon(Icons.checklist),
+                    onPressed: _selection.start,
+                  ),
+                  PopupMenuButton<_MenuAction>(
+                    tooltip: l10n.moreOptions,
+                    onSelected: (action) async {
+                      switch (action) {
+                        case _MenuAction.settings:
+                          await _openSettings(podcast);
+                        case _MenuAction.unsubscribe:
+                          await _unsubscribe(podcast);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: _MenuAction.settings,
+                        child: Text(l10n.podcastMenuSettings),
+                      ),
+                      PopupMenuItem(
+                        value: _MenuAction.unsubscribe,
+                        child: Text(l10n.unsubscribe),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+        bottomNavigationBar: selecting
+            ? SelectionActionBar(items: shown, onDone: _selection.exit)
+            : null,
+        body: RefreshIndicator(
+          onRefresh: () => _refresh(context, ref, podcast),
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            itemCount: listed.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) return header;
+              final episode = listed[index - 1];
+              EpisodeRef refOf(Episode e) =>
+                  EpisodeRef(podcast.feedUrl, e.guid);
+              return _withSwipe(
+                podcast,
+                episode,
+                EpisodeRow(
+                  key: ValueKey(episode.guid),
+                  podcast: podcast,
+                  episode: episode,
+                  state: effective[episode.guid]!,
+                  queued: queued.contains(episode.guid),
+                  download: downloads[episode.guid],
+                  onTap: () => onEpisodeTap(podcast, episode),
+                  selected: selecting
+                      ? _selection.contains(refOf(episode))
+                      : null,
+                  onSelect: () => _selection.start(refOf(episode)),
+                  onToggle: () => _selection.toggle(refOf(episode)),
+                ),
+              );
             },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _MenuAction.settings,
-                child: Text(l10n.podcastMenuSettings),
-              ),
-              PopupMenuItem(
-                value: _MenuAction.unsubscribe,
-                child: Text(l10n.unsubscribe),
-              ),
-            ],
           ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () => _refresh(context, ref, podcast),
-        child: ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          itemCount: listed.length + 1,
-          itemBuilder: (context, index) {
-            if (index == 0) return header;
-            final episode = listed[index - 1];
-            return _withSwipe(
-              podcast,
-              episode,
-              EpisodeRow(
-                key: ValueKey(episode.guid),
-                podcast: podcast,
-                episode: episode,
-                state: effective[episode.guid]!,
-                queued: queued.contains(episode.guid),
-                download: downloads[episode.guid],
-                onTap: () => onEpisodeTap(podcast, episode),
-              ),
-            );
-          },
         ),
       ),
     );

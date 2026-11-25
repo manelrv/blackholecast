@@ -96,6 +96,15 @@ abstract interface class EpisodeStateRepository {
   /// Marks the episode played: position back to zero, `playedAt` set to now.
   Future<void> markPlayed(Uri feedUrl, String guid);
 
+  /// Marks the episode unplayed: played flag and `playedAt` cleared, position
+  /// zero (so it reads as unplayed, not started). Emits no played event.
+  Future<void> markUnplayed(Uri feedUrl, String guid);
+
+  /// Writes [previous]'s played flag, `playedAt` and position exactly, as one
+  /// new change (to undo a bulk mark). Archived is untouched. Emits no played
+  /// event.
+  Future<void> restoreState(Uri feedUrl, String guid, EpisodeState previous);
+
   /// Hides the episode (S24). Position, played flag, queue and downloads are
   /// untouched. Archiving an archived episode changes nothing.
   Future<void> archive(Uri feedUrl, String guid);
