@@ -43,6 +43,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     this._podcastSettings,
     this._chapters,
   }) : _engine = engine ?? JustAudioEngine(audio) {
+    _standard = _engine;
     _subscribe();
   }
 
@@ -79,6 +80,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   PlaybackEngine _engine;
+
+  /// The engine the player was built over: where a failed alternative falls
+  /// back to.
+  late final PlaybackEngine _standard;
   final EpisodeStateRepository? _states;
   final LocalEpisodeFiles? _localFiles;
   final PodcastPlaybackSettingsRepository? _podcastSettings;
@@ -134,6 +139,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// The latest playback intent: a load starts audio only if this still holds
   /// when it settles, so a pause issued while loading wins.
   var _wantPlaying = true;
+
+  /// Identifies the chapter lookup of the latest non-hand-over load: a
+  /// hand-over keeps it valid. [_chaptersStarted] tells it was started.
+  var _chaptersLoad = 0;
+  var _chaptersStarted = false;
 
   /// True once the latest load has its source in the engine.
   var _sourceLoadedOnce = false;
@@ -320,6 +330,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
     final generation = ++_generation;
+    if (!handOver) {
+      _chaptersLoad++;
+      _chaptersStarted = false;
+    }
     _lastResumeAt = resumeAt;
     _lastExactStart = exactStart;
     _sourceLoadedOnce = false;
@@ -365,23 +379,48 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       final initial = start > Duration.zero ? start : null;
       final local = await _localPath(podcast, episode);
       if (generation != _generation) return;
-      if (!handOver) unawaited(_loadChapters(generation, podcast, episode));
+      if (!_chaptersStarted) {
+        _chaptersStarted = true;
+        unawaited(_loadChapters(_chaptersLoad, podcast, episode));
+      }
       _sourceLoading = true;
       var loaded = false;
       Duration? loadedDuration;
-      if (local != null) {
+      Future<bool> tryFile(String path) async {
         try {
-          loadedDuration = await _engine.loadFile(local, start: initial);
-          loaded = true;
+          loadedDuration = await _engine.loadFile(path, start: initial);
+          return true;
         } catch (_) {
-          // The file cannot be opened: stream the episode instead. What the
-          // failed attempt reported (its duration) is discarded: only the
-          // stream's own confirmation counts from here.
-          if (generation != _generation) return;
+          // The file cannot be opened. What the failed attempt reported (its
+          // duration) is discarded: only the next source's own confirmation
+          // counts from here.
+          if (generation != _generation) return false;
           _confirmedDuration = null;
           _update((s) => s.copyWith(clearError: true));
+          return false;
         }
+      }
+
+      if (local != null) {
+        loaded = await tryFile(local);
         if (generation != _generation) return;
+        if (!loaded && !identical(_engine, _standard)) {
+          // Never stream on another engine: the standard one takes over at
+          // the same position, keeping the playing intent.
+          selectEngine(_standard);
+          _sourceLoading = true;
+          _update(
+            (s) => s.copyWith(
+              clearError: true,
+              loading: true,
+              playing: _wantPlaying,
+            ),
+          );
+          await _reconcileSpeed();
+          if (generation != _generation) return;
+          loaded = await tryFile(local);
+          if (generation != _generation) return;
+        }
       }
       if (!loaded) {
         loadedDuration = await _engine.loadUrl(
@@ -413,16 +452,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   /// Looks up the chapters of [episode] and adds them to the state, unless
   /// another episode was loaded meanwhile. Nothing here fails playback.
-  Future<void> _loadChapters(
-    int generation,
-    Podcast podcast,
-    Episode episode,
-  ) async {
+  Future<void> _loadChapters(int load, Podcast podcast, Episode episode) async {
     final finder = _chapters;
     if (finder == null) return;
     try {
       final found = await finder.load(podcast.feedUrl, episode);
-      if (generation != _generation || found.isEmpty) return;
+      if (load != _chaptersLoad || found.isEmpty) return;
       _update((s) => s.copyWith(chapters: found));
     } catch (_) {
       // Chapters are optional.

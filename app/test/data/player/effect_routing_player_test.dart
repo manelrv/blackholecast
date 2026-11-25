@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:blackholecast/data/player/effect_routing_episode_player.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/data/player/playback_engine.dart';
+import 'package:blackholecast/domain/chapter.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
@@ -11,6 +12,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/fake_episode_chapters.dart';
 import '../../support/fake_episode_state_repository.dart';
 import '../../support/fake_local_episode_files.dart';
 import '../../support/fake_playback_engine.dart';
@@ -34,6 +36,7 @@ void main() {
   late FakePlaybackEngine standard;
   late FakePlaybackEngine effects;
   late FakeLocalEpisodeFiles files;
+  late FakeEpisodeChapters chapters;
   late FakeEpisodeStateRepository states;
   late FakePodcastPlaybackSettingsRepository settings;
   late InMemoryPlaybackEffects source;
@@ -45,6 +48,7 @@ void main() {
         states: states,
         localFiles: local,
         podcastSettings: settings,
+        chapters: chapters,
       );
 
   setUp(() {
@@ -54,6 +58,7 @@ void main() {
       (podcast.feedUrl, 'one'): file,
       (podcast.feedUrl, 'two'): '/f/two.mp3',
     });
+    chapters = FakeEpisodeChapters();
     states = FakeEpisodeStateRepository();
     settings = FakePodcastPlaybackSettingsRepository();
     source = InMemoryPlaybackEffects();
@@ -178,6 +183,22 @@ void main() {
     });
   });
 
+  test(
+    'a local file the effects engine cannot open never streams there',
+    () async {
+      source.set(trim);
+      effects.loadFileError = Exception('cannot open');
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(effects.loads.map((l) => l.$1), ['file']);
+      expect(standard.loads, [('file', file, null)]);
+      expect(core.engine, same(standard));
+      expect(r.state.error, isNull);
+      expect(standard.playCalls, 1);
+    },
+  );
+
   group('hand-over when the effects change mid-episode', () {
     Future<EffectRoutingEpisodePlayer> playing() async {
       final r = router();
@@ -259,6 +280,46 @@ void main() {
       expect(effects.playCalls, 0);
       expect(r.state.playing, isFalse);
     });
+
+    test('chapters still loading are kept across a hand-over', () async {
+      final found = [const Chapter(start: Duration.zero, title: 'Intro')];
+      chapters.set(podcast.feedUrl, 'one', found);
+      final gate = Completer<void>();
+      chapters.loadGate = gate.future;
+      final r = await playing();
+      source.set(trim);
+      await settle();
+      expect(effects.loads, hasLength(1));
+      gate.complete();
+      await settle();
+      expect(r.state.chapters, found);
+      expect(chapters.loadCalls, hasLength(1));
+    });
+
+    test(
+      'a failing hand-over load falls back to the standard engine',
+      () async {
+        final r = await playing();
+        final loadId = r.state.loadId;
+        effects.loadFileError = Exception('cannot open');
+        source.set(trim);
+        await settle();
+        expect(effects.loads.map((l) => l.$1), ['file']);
+        expect(standard.loads.last, (
+          'file',
+          file,
+          const Duration(seconds: 120),
+        ));
+        expect(core.engine, same(standard));
+        await standard.startedPlaying();
+        expect(r.state.error, isNull);
+        expect(r.state.loading, isFalse);
+        expect(r.state.loadId, loadId);
+        expect(r.state.position, const Duration(seconds: 120));
+        expect(standard.playCalls, 2);
+        expect(r.state.playing, isTrue);
+      },
+    );
 
     test('a paused episode stays paused', () async {
       final r = await playing();

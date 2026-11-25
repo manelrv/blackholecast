@@ -85,6 +85,7 @@ class ListeningStatsAccumulator {
     final previous = _previous;
     _previous = s;
     if (!_sameLoad(previous, s)) {
+      _carriedTrim = 0;
       // Another episode: what the previous one counted goes out now.
       flush();
       return;
@@ -102,7 +103,17 @@ class ListeningStatsAccumulator {
     final trimmed = s.trimmed - previous.trimmed;
     if (trimmed > Duration.zero) _trimSaved += trimmed.inMicroseconds;
     var advance = s.position - previous.position;
-    if (trimmed > Duration.zero) advance -= trimmed;
+    // Trimmed time and the position advance that includes it may arrive in
+    // different updates: what no advance absorbed yet waits for one.
+    if (s.seekCount != previous.seekCount) _carriedTrim = 0;
+    if (trimmed > Duration.zero) _carriedTrim += trimmed.inMicroseconds;
+    if (advance > Duration.zero && _carriedTrim > 0) {
+      final absorbed = _carriedTrim < advance.inMicroseconds
+          ? _carriedTrim
+          : advance.inMicroseconds;
+      advance -= Duration(microseconds: absorbed);
+      _carriedTrim -= absorbed;
+    }
     if (playedThrough && advance > Duration.zero) {
       final speed = previous.speed > 0 ? previous.speed : 1.0;
       wall = Duration(microseconds: (advance.inMicroseconds / speed).round());
@@ -133,6 +144,9 @@ class ListeningStatsAccumulator {
   /// field).
   Duration get trimSaved => Duration(microseconds: _trimSaved);
   var _trimSaved = 0;
+
+  /// Trimmed microseconds of this load that no position advance took yet.
+  var _carriedTrim = 0;
 
   /// Writes what is counted so far; completes when the writes queued so far
   /// are done. Never throws: a failed write keeps its time for the next one.

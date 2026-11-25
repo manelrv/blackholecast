@@ -27,6 +27,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   /// When set, loads wait for it to complete.
   Future<void>? loadGate;
 
+  /// Thrown by [loadFile] when set (after recording the load).
+  Object? loadFileError;
+
   @override
   Stream<EngineStatus> get statuses => statusCtl.stream;
   @override
@@ -42,6 +45,8 @@ class FakePlaybackEngine implements PlaybackEngine {
   Future<Duration?> loadFile(String path, {Duration? start}) async {
     loads.add(('file', path, start));
     await loadGate;
+    final error = loadFileError;
+    if (error != null) throw error;
     return duration;
   }
 

@@ -448,5 +448,38 @@ void main() {
       await trimStep(5, 1);
       expect(stats.trimSaved, s(3));
     });
+
+    test('trimmed arriving before the position advance is carried', () async {
+      await start(podcast, a);
+      // Trimmed +2 s alone, then the position moves 8 s: 6 s were played.
+      player.emit(player.state.copyWith(trimmed: s(2)));
+      await pumpEventQueue();
+      await step(8, wall: 6);
+      await stats.flush();
+      expect(written(), [6000, 0, 0]);
+      expect(stats.trimSaved, s(2));
+    });
+
+    test('trimmed arriving after the position advance is carried', () async {
+      await start(podcast, a);
+      await step(8, wall: 6);
+      player.emit(player.state.copyWith(trimmed: s(2)));
+      await pumpEventQueue();
+      await step(2, wall: 0);
+      await stats.flush();
+      // 10 s of source, 2 s of it removed: the late trim takes the last 2 s.
+      expect(written(), [8000, 0, 0]);
+      expect(stats.trimSaved, s(2));
+    });
+
+    test('carried trim never makes listened time negative', () async {
+      await start(podcast, a);
+      player.emit(player.state.copyWith(trimmed: s(5)));
+      await pumpEventQueue();
+      await step(2, wall: 0);
+      await step(3, wall: 0);
+      await stats.flush();
+      expect(written(), [0, 0, 0]);
+    });
   });
 }
