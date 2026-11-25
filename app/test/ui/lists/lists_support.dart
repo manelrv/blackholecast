@@ -1,3 +1,4 @@
+import 'package:blackholecast/domain/folder.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/smart_list.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -64,6 +65,7 @@ Future<ListsSetup> openLibraryWith(
   List<(Podcast, Episode)>? queued,
   String locale = 'en',
   Size? size,
+  FolderRepository? folders,
   List<Override> overrides = const [],
 }) async {
   if (size != null) {
@@ -79,6 +81,7 @@ Future<ListsSetup> openLibraryWith(
     tester,
     FakePodcastRepository([alpha, bravo]),
     smartLists: repo,
+    folders: folders,
     queue: queue,
     player: player,
     episodeStates: states,

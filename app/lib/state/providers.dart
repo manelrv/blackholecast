@@ -34,6 +34,7 @@ import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
 import '../data/database/drift_bookmark_repository.dart';
+import '../data/database/drift_folder_repository.dart';
 import '../data/database/drift_smart_list_repository.dart';
 import '../data/database/sync_keys.dart' show LocalSettings;
 import '../data/downloads/background_downloader.dart';
@@ -954,6 +955,127 @@ final playMomentProvider = Provider<void Function(Podcast, Episode, Duration)>((
   };
 });
 
+// --- folders (D24) ---------------------------------------------------------------
+
+/// The folders and the folder of each podcast, synced.
+final folderRepositoryProvider = Provider<FolderRepository>(
+  (ref) => DriftFolderRepository(ref.watch(databaseProvider)),
+);
+
+/// The folders that were not deleted, in manual order.
+final foldersProvider = StreamProvider<List<Folder>>(
+  (ref) => ref.watch(folderRepositoryProvider).watchAll(),
+);
+
+/// The folder of each podcast: normalized feed URL to folder id, only for
+/// folders that exist (a podcast without an entry is loose).
+final folderMembershipsProvider = StreamProvider<Map<String, String>>(
+  (ref) => ref.watch(folderRepositoryProvider).watchMemberships(),
+);
+
+/// A folder with the subscribed podcasts in it (by title).
+class FolderEntry {
+  const FolderEntry(this.folder, this.podcasts);
+
+  final Folder folder;
+  final List<Podcast> podcasts;
+}
+
+/// The Library as folders first, then the podcasts in no folder.
+class LibraryLayout {
+  const LibraryLayout({required this.folders, required this.loose});
+
+  /// Every folder, in manual order, empty ones included.
+  final List<FolderEntry> folders;
+
+  /// The subscribed podcasts that are in no (existing) folder, by title.
+  final List<Podcast> loose;
+}
+
+/// [LibraryLayout] from the subscriptions, the folders and the memberships.
+final libraryLayoutProvider = Provider<LibraryLayout>((ref) {
+  final podcasts = ref.watch(subscriptionsProvider).value ?? const <Podcast>[];
+  final folders = ref.watch(foldersProvider).value ?? const <Folder>[];
+  final memberships =
+      ref.watch(folderMembershipsProvider).value ?? const <String, String>{};
+  final byFolder = <String, List<Podcast>>{};
+  final loose = <Podcast>[];
+  final known = {for (final f in folders) f.id};
+  for (final p in podcasts) {
+    final id = memberships[normalizeFeedUrl(p.feedUrl).toString()];
+    if (id != null && known.contains(id)) {
+      (byFolder[id] ??= []).add(p);
+    } else {
+      loose.add(p);
+    }
+  }
+  return LibraryLayout(
+    folders: [
+      for (final f in folders) FolderEntry(f, byFolder[f.id] ?? const []),
+    ],
+    loose: loose,
+  );
+});
+
+/// The first value of [stream] (the current state of a watched source),
+/// without waiting for the subscription to finish cancelling.
+Future<T> _current<T>(Stream<T> stream) {
+  final done = Completer<T>();
+  late final StreamSubscription<T> subscription;
+  subscription = stream.listen(
+    (value) {
+      if (!done.isCompleted) done.complete(value);
+      unawaited(subscription.cancel());
+    },
+    onError: (Object error, StackTrace stack) {
+      if (!done.isCompleted) done.completeError(error, stack);
+      unawaited(subscription.cancel());
+    },
+    onDone: () {
+      if (!done.isCompleted) done.completeError(StateError('no value'));
+    },
+  );
+  return done.future;
+}
+
+/// The played, started (a saved position) and archived episodes, by episode
+/// (the part of the states the folder cards and the lists read; it changes only
+/// when one of those does, not with every saved position).
+final folderStatesProvider = Provider<Map<EpisodeRef, EpisodeState>>(
+  (ref) => ref.watch(_listStatesProvider).value?.map ?? const {},
+);
+
+/// Adds the unplayed, not archived episodes of the folder with the given id
+/// to the end of Up Next (see [folderPlayNewPicks]) and returns how many were
+/// added; an unknown folder adds none.
+final folderPlayNewProvider = Provider<Future<int> Function(String)>((ref) {
+  return (id) async {
+    final entry = ref
+        .read(libraryLayoutProvider)
+        .folders
+        .where((e) => e.folder.id == id)
+        .firstOrNull;
+    if (entry == null) return 0;
+    final states = await _current(
+      ref.read(episodeStateRepositoryProvider).watchAll(),
+    );
+    final queued = {
+      for (final q in await _current(ref.read(queueRepositoryProvider).watch()))
+        EpisodeRef(q.podcast.feedUrl, q.episode.guid),
+    };
+    final advancer = ref.read(queueAdvancerProvider);
+    var added = 0;
+    for (final pick in folderPlayNewPicks(
+      entry.podcasts,
+      states: states,
+      queued: queued,
+    )) {
+      if (await advancer.queueLast(pick.podcast, pick.episode)) added++;
+    }
+    return added;
+  };
+});
+
 // --- smart lists (S2, S3) -------------------------------------------------------
 
 /// The smart lists, synced (S18).
@@ -1050,8 +1172,12 @@ final _completedDownloadsProvider = Provider<AsyncValue<_CompletedDownloads>>(
 /// relevant part of their states and the completed downloads. Loading until
 /// every source has emitted once.
 class SmartListInputs {
-  SmartListInputs._(this._podcasts, this._states, this._downloads)
-    : episodes = [
+  SmartListInputs._(
+    this._podcasts,
+    this._states,
+    this._downloads,
+    this.folderOf,
+  ) : episodes = [
         for (final podcast in _podcasts)
           for (final episode in podcast.episodes)
             SmartListEpisode(podcast, episode),
@@ -1064,6 +1190,9 @@ class SmartListInputs {
   /// The candidates, in subscription order.
   final List<SmartListEpisode> episodes;
 
+  /// The folder of each podcast (see [folderMembershipsProvider]).
+  final Map<String, String> folderOf;
+
   Map<EpisodeRef, EpisodeState> get states => _states.map;
   List<EpisodeDownload> get downloads => _downloads.list;
 
@@ -1073,7 +1202,8 @@ class SmartListInputs {
       other is SmartListInputs &&
       identical(other._podcasts, _podcasts) &&
       other._states == _states &&
-      other._downloads == _downloads;
+      other._downloads == _downloads &&
+      mapEquals(other.folderOf, folderOf);
 
   @override
   int get hashCode =>
@@ -1096,7 +1226,10 @@ final smartListInputsProvider = Provider<AsyncValue<SmartListInputs>>((ref) {
   final s = states.value;
   final d = downloads.value;
   if (p == null || s == null || d == null) return const AsyncLoading();
-  return AsyncData(SmartListInputs._(p, s, d));
+  // Not waited for: a list without a folder filter does not need it, and the
+  // lists that have one are re-evaluated when the memberships arrive.
+  final folderOf = ref.watch(folderMembershipsProvider).value ?? const {};
+  return AsyncData(SmartListInputs._(p, s, d, folderOf));
 });
 
 List<SmartListEpisode> _evaluate(
@@ -1115,6 +1248,7 @@ List<SmartListEpisode> _evaluate(
         if (e.value.archived) e.key,
     },
     downloads: inputs.downloads,
+    folderOf: inputs.folderOf,
     now: now,
   );
 }
