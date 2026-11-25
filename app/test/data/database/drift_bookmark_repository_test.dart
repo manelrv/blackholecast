@@ -27,12 +27,12 @@ void main() {
       bookmarks.watchAll(query: query).first;
 
   Future<Bookmark> add({
-    Uri? feedUrl,
+    String? feedUrl,
     String guid = 'ep-1',
     int positionMs = 61000,
     String note = '',
   }) => bookmarks.add(
-    feedUrl: feedUrl ?? feed,
+    feedUrl: feedUrl ?? feed.toString(),
     guid: guid,
     positionMs: positionMs,
     note: note,
@@ -144,11 +144,11 @@ void main() {
 
   test('a bad feed URL or GUID is refused', () async {
     await expectRefused(
-      () => add(feedUrl: Uri.parse('ftp://a.example.com/feed')),
+      () => add(feedUrl: 'ftp://a.example.com/feed'),
       BookmarkIssue.feedUrl,
     );
     await expectRefused(
-      () => add(feedUrl: Uri.parse('https://u:p@a.example.com/feed')),
+      () => add(feedUrl: 'https://u:p@a.example.com/feed'),
       BookmarkIssue.feedUrl,
     );
     await expectRefused(() => add(guid: ''), BookmarkIssue.guid);
@@ -256,7 +256,7 @@ void main() {
     now = now.add(const Duration(seconds: 1));
     final early = await add(positionMs: 5000);
     await add(guid: 'ep-2', positionMs: 1);
-    await add(feedUrl: otherFeed, positionMs: 2);
+    await add(feedUrl: otherFeed.toString(), positionMs: 2);
     expect(await bookmarks.watchForEpisode(feed, 'ep-1').first, [early, late]);
   });
 
@@ -291,5 +291,32 @@ void main() {
     await pumpEventQueue();
     await sub.cancel();
     expect(emitted, [0, 1]);
+  });
+
+  test('a feed URL is checked as given: an empty userinfo marker is refused, '
+      'nothing is stored', () async {
+    await expectRefused(
+      () => add(feedUrl: 'https://@a.example.com/feed'),
+      BookmarkIssue.feedUrl,
+    );
+    expect(await db.select(db.bookmarks).get(), isEmpty);
+    expect(await outbox(), isEmpty);
+  });
+
+  test('Go-valid feed URLs are accepted: escaped UTF-8 host, raw '
+      'non-breaking space in the path', () async {
+    for (final url in [
+      'https://%C3%A9.example/rss',
+      'https://a.example.com/a\u00a0b',
+    ]) {
+      final b = await add(feedUrl: url, guid: url);
+      expect(b.guid, url);
+    }
+    expect(await outbox(), hasLength(2));
+  });
+
+  test('a feed URL alias finds the bookmark of the same episode', () async {
+    final b = await add(feedUrl: 'HTTPS://A.EXAMPLE.COM:443/feed');
+    expect(await bookmarks.watchForEpisode(feed, 'ep-1').first, [b]);
   });
 }

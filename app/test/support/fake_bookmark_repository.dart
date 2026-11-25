@@ -53,15 +53,16 @@ class FakeBookmarkRepository implements BookmarkRepository {
 
   @override
   Future<Bookmark> add({
-    required Uri feedUrl,
+    required String feedUrl,
     required String guid,
     required int positionMs,
     String note = '',
   }) async {
     final id = newBookmarkId();
+    final uri = Uri.tryParse(feedUrl);
     final issues = bookmarkIssues(
       id: id,
-      feedUrl: normalizeFeedUrl(feedUrl).toString(),
+      feedUrl: feedUrl,
       guid: guid,
       positionMs: positionMs,
       note: note,
@@ -70,7 +71,7 @@ class FakeBookmarkRepository implements BookmarkRepository {
     _clock = _clock.add(const Duration(seconds: 1));
     final b = Bookmark(
       id: id,
-      feedUrl: normalizeFeedUrl(feedUrl),
+      feedUrl: normalizeFeedUrl(uri!),
       guid: guid,
       position: Duration(milliseconds: positionMs),
       note: note,

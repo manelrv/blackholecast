@@ -20,6 +20,12 @@ class DriftBookmarkRepository implements BookmarkRepository {
 
   static String _key(Uri feedUrl) => normalizeFeedUrl(feedUrl).toString();
 
+  /// The key of a feed URL given as text, null when it is not a URL at all.
+  static String? _keyOf(String feedUrl) {
+    final uri = Uri.tryParse(feedUrl);
+    return uri == null ? null : _key(uri);
+  }
+
   /// The bookmark of a row.
   static Bookmark fromRow(BookmarkRow row) => Bookmark(
     id: row.id,
@@ -32,17 +38,17 @@ class DriftBookmarkRepository implements BookmarkRepository {
 
   @override
   Future<Bookmark> add({
-    required Uri feedUrl,
+    required String feedUrl,
     required String guid,
     required int positionMs,
     String note = '',
   }) async {
     final id = newBookmarkId();
-    final feed = _key(feedUrl);
-    // The URL as given is checked too: normalizing drops credentials, which
-    // must be refused, not silently removed.
+    final feed = _keyOf(feedUrl) ?? feedUrl;
+    // The URL as given is checked too: normalizing drops credentials (even an
+    // empty `@`), which must be refused, not silently removed.
     final issues = {
-      for (final url in {feedUrl.toString(), feed})
+      for (final url in {feedUrl, feed})
         ...bookmarkIssues(
           id: id,
           feedUrl: url,

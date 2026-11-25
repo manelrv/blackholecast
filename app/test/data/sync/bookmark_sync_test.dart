@@ -23,8 +23,9 @@ void main() {
     b = SyncDevice(server);
   });
 
-  Future<Bookmark> make(SyncDevice d, {String note = '', int at = 61000}) =>
-      d.bookmarks.add(feedUrl: feed, guid: 'ep-1', positionMs: at, note: note);
+  Future<Bookmark> make(SyncDevice d, {String note = '', int at = 61000}) => d
+      .bookmarks
+      .add(feedUrl: feed.toString(), guid: 'ep-1', positionMs: at, note: note);
 
   Future<void> insertRaw(
     SyncDevice d, {
@@ -242,6 +243,53 @@ void main() {
       await a.sync();
       expect((await a.bookmarks.watchAll().first).single.note, 'local');
       expect(server.bookmark('u1', bookmark.id)!['note'], 'local');
+    },
+  );
+
+  test(
+    'a server-valid device id with an ASCII space is pulled, not queued',
+    () async {
+      server.seedBookmark(
+        'u1',
+        id: _uuid(1),
+        updatedAt: ms(syncEpoch),
+        deviceId: 'Living room',
+      );
+      await a.sync();
+      final rows = await a.db.select(a.db.bookmarks).get();
+      expect(rows.map((r) => r.deviceId), ['Living room']);
+      expect(await a.outbox(), isEmpty);
+    },
+  );
+
+  test('a pulled feed URL alias is stored normalized and found by the '
+      'episode lookup', () async {
+    server.seedBookmark(
+      'u1',
+      id: _uuid(1),
+      feedUrl: 'HTTPS://A.EXAMPLE.COM:443/feed',
+      updatedAt: ms(syncEpoch),
+    );
+    await a.sync();
+    final rows = await a.db.select(a.db.bookmarks).get();
+    expect(rows.map((r) => r.feedUrl), ['https://a.example.com/feed']);
+    final pulled = await a.bookmarks.watchAll().first;
+    expect(pulled, hasLength(1));
+    expect(await a.bookmarks.watchForEpisode(feed, 'ep-1').first, pulled);
+    expect(await a.outbox(), isEmpty);
+  });
+
+  test(
+    'a pulled feed URL with userinfo (even an empty one) is ignored',
+    () async {
+      server.seedBookmark(
+        'u1',
+        id: _uuid(1),
+        feedUrl: 'https://@a.example.com/feed',
+        updatedAt: ms(syncEpoch),
+      );
+      await a.sync();
+      expect(await a.db.select(a.db.bookmarks).get(), isEmpty);
     },
   );
 

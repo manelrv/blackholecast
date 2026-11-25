@@ -30,6 +30,12 @@ const bookmarkActionName = 'bookmark';
 /// every [audio.MediaControl] becomes a standard lock-screen command, so this
 /// control is for Android's notification only. The label is the accessibility
 /// text of the notification action, in English like [nextEpisodeControl]'s.
+///
+/// Visible in the notification from Android 13 only: on API 26 to 32 audio_service
+/// 0.18.19 draws just the native actions (play, pause, stop, skip, ...), whose
+/// key events are indistinguishable from a headset button, so a custom control
+/// cannot be shown there without patching the plugin (the same limit as
+/// [nextEpisodeControl]). The control still reaches the media session.
 final bookmarkMediaControl = audio.MediaControl.custom(
   androidIcon: 'drawable/ic_bookmark_notification',
   label: 'Bookmark',

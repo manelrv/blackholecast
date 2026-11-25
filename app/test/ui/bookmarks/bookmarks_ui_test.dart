@@ -195,10 +195,9 @@ void main() {
       expect(o.bookmarks.current.single.note, 'a' * 1000);
     });
 
-    testWidgets('control characters other than tab and newline are refused', (
-      tester,
-    ) async {
-      final b = _bookmark(1, _alpha, 'pilot', 5);
+    testWidgets('a note with a control character is refused as given, with '
+        'a message, and nothing is saved', (tester) async {
+      final b = _bookmark(1, _alpha, 'pilot', 5, note: 'old');
       final o = await _pump(tester, [b]);
       await _openPlayer(tester, o);
       await tester.tap(find.byKey(const ValueKey('notes-card')));
@@ -207,10 +206,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.bookmarkEditNote));
       await tester.pumpAndSettle();
-      await tester.enterText(_noteField, 'a\u0000b\u001bc\td');
+      await tester.enterText(_noteField, 'pasted\u007f note');
+      expect(
+        tester.widget<TextField>(_noteField).controller!.text,
+        'pasted\u007f note',
+        reason: 'the field keeps what was typed',
+      );
       await tester.tap(find.byKey(const ValueKey('bookmark-note-save')));
       await tester.pumpAndSettle();
-      expect(o.bookmarks.current.single.note, 'abc\td');
+      expect(o.bookmarks.current.single.note, 'old');
+      expect(find.text(l10n.bookmarkCouldNotSave), findsOneWidget);
+      expect(_noteField, findsOneWidget, reason: 'the editor stays open');
     });
 
     testWidgets('saving an empty field clears the note', (tester) async {

@@ -966,25 +966,7 @@ class SyncEngine implements SyncRunner {
   // does not.
   static final _forbidden = RegExp(r'[\s\u0000-\u001f\u007f-\u009f]');
 
-  static bool _validFeedUrl(String url) {
-    if (url.isEmpty ||
-        utf8.encode(url).length > 2048 ||
-        _forbidden.hasMatch(url) ||
-        !hasGoValidEscapes(url)) {
-      return false;
-    }
-    // A literal '@' in the authority is userinfo even when empty
-    // (`https://@host/`): the server refuses it, and Uri drops it.
-    final authority = RegExp(r'^[^:/?#]+://([^/?#]*)')
-        .firstMatch(url)
-        ?.group(1);
-    if (authority != null && authority.contains('@')) return false;
-    final uri = Uri.tryParse(url);
-    return uri != null &&
-        (uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host.isNotEmpty &&
-        uri.userInfo.isEmpty;
-  }
+  static bool _validFeedUrl(String url) => isSyncableFeedUrl(url);
 
   static bool _validGuid(String feedUrl, String guid) {
     final guidBytes = utf8.encode(guid).length;
@@ -1570,14 +1552,18 @@ class SyncEngine implements SyncRunner {
     SyncBookmark k,
     bool Function(String, String, String) adopt,
   ) async {
-    if (!_bookmarkValues(
+    // The feed URL is stored the way every per-episode kind stores it. No
+    // device id check: the server already enforced its rule, and the other
+    // kinds do not repeat it on pull.
+    final feedUrl = _normalizedFeed(k.feedUrl);
+    if (feedUrl == null ||
+        (bookmarkIssues(
           id: k.id,
-          feedUrl: k.feedUrl,
+          feedUrl: feedUrl,
           guid: k.guid,
           positionMs: k.positionMs,
           note: k.note,
-          deviceId: k.deviceId,
-        ) ||
+        )..remove(BookmarkIssue.feedUrl)).isNotEmpty ||
         k.updatedAt < 0 ||
         k.createdAt < 0) {
       return;
@@ -1599,7 +1585,7 @@ class SyncEngine implements SyncRunner {
         .insertOnConflictUpdate(
           BookmarksCompanion.insert(
             id: k.id,
-            feedUrl: k.feedUrl,
+            feedUrl: feedUrl,
             guid: k.guid,
             positionMs: k.positionMs,
             note: Value(k.note),

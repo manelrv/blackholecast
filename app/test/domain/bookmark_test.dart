@@ -60,4 +60,36 @@ void main() {
     expect(isValidBookmarkNote('a\u0000'), isFalse);
     expect(isValidBookmarkNote('a\u0085'), isFalse);
   });
+
+  group('bookmarkIssues feed URL mirrors the server validFeedURL', () {
+    Set<BookmarkIssue> issues(String url) => bookmarkIssues(
+      id: 'abcdef00-1234-5678-90ab-000000000001',
+      feedUrl: url,
+      guid: 'e',
+      positionMs: 0,
+      note: '',
+    );
+
+    test('accepted', () {
+      for (final url in [
+        'https://%C3%A9.example/rss',
+        'https://example.test/a\u00a0b',
+        'HTTPS://OTHER.EXAMPLE:443/rss',
+      ]) {
+        expect(issues(url), isEmpty, reason: url);
+      }
+    });
+
+    test('refused', () {
+      for (final url in [
+        'https://@example.test/rss',
+        'https://example.test:bad/rss',
+        'https://example.test/rss%xx',
+        'https://example.test/a b',
+        'https://a%2Fb.test/rss',
+      ]) {
+        expect(issues(url), {BookmarkIssue.feedUrl}, reason: url);
+      }
+    });
+  });
 }

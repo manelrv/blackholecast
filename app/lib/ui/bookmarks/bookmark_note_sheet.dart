@@ -30,9 +30,10 @@ class _MaxRunes extends TextInputFormatter {
   ) => newValue.text.runes.length > maxBookmarkNoteLength ? oldValue : newValue;
 }
 
-/// A small editor for the note of one bookmark. The field refuses control
-/// characters other than line feed and tab and more than 1000 characters, so
-/// what it saves is what the server accepts.
+/// A small editor for the note of one bookmark. The field refuses more than
+/// 1000 characters while typing; any other invalid input (a pasted control
+/// character) is kept as typed and refused on save with a message, never
+/// repaired: what is saved is exactly what was entered.
 class BookmarkNoteSheet extends ConsumerStatefulWidget {
   const BookmarkNoteSheet({super.key, required this.bookmark});
 
@@ -92,14 +93,7 @@ class _BookmarkNoteSheetState extends ConsumerState<BookmarkNoteSheet> {
             maxLines: 6,
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
-            inputFormatters: [
-              FilteringTextInputFormatter.deny(
-                RegExp(
-                  r'[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]',
-                ),
-              ),
-              const _MaxRunes(),
-            ],
+            inputFormatters: [const _MaxRunes()],
             decoration: InputDecoration(
               hintText: l10n.bookmarkNoteHint,
               errorText: _failed ? l10n.bookmarkCouldNotSave : null,

@@ -42,7 +42,7 @@ Set<BookmarkIssue> bookmarkIssues({
   final guidBytes = utf8.encode(guid).length;
   return {
     if (!_uuid.hasMatch(id)) BookmarkIssue.id,
-    if (!isSyncableFeedUrl(feedUrl)) BookmarkIssue.feedUrl,
+    if (!isSyncableFeedUrl(feedUrl, plain: true)) BookmarkIssue.feedUrl,
     if (guidBytes < 1 ||
         guidBytes > 1024 ||
         guid.contains('\u0000') ||
@@ -117,11 +117,12 @@ class InvalidBookmarkException implements Exception {
 /// account by sync (S18). Every write stamps the bookmark and queues it; a
 /// deleted bookmark stays as a tombstone.
 abstract interface class BookmarkRepository {
-  /// Saves a bookmark at [position] with a fresh id and the current time.
-  /// Throws [InvalidBookmarkException] (nothing stored) for a value the server
+  /// Saves a bookmark at [positionMs] with a fresh id and the current time.
+  /// [feedUrl] is checked as given (a [Uri] would already have dropped an
+  /// empty `@`). Throws [InvalidBookmarkException] (nothing stored) for a value the server
   /// would refuse.
   Future<Bookmark> add({
-    required Uri feedUrl,
+    required String feedUrl,
     required String guid,
     required int positionMs,
     String note = '',
@@ -161,7 +162,7 @@ Future<Bookmark?> bookmarkNow(
   final episode = state.episode;
   if (podcast == null || episode == null) return null;
   return repository.add(
-    feedUrl: podcast.feedUrl,
+    feedUrl: podcast.feedUrl.toString(),
     guid: episode.guid,
     positionMs: state.position.inMilliseconds,
   );
