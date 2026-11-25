@@ -4,6 +4,7 @@ import '../../domain/feed_refresh.dart' show NewEpisode;
 import '../../domain/smart_list_automation.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import 'app_database.dart';
+import 'drift_folder_repository.dart';
 import 'drift_smart_list_repository.dart';
 import 'row_mapping.dart';
 
@@ -17,6 +18,7 @@ class SmartListAutomationData {
     required this.states,
     required this.archived,
     required this.downloads,
+    this.folderOf = const {},
   });
 
   /// Lists that are not deleted and whose stored definition can be read and
@@ -26,6 +28,10 @@ class SmartListAutomationData {
   final Map<EpisodeRef, EpisodeState> states;
   final Set<EpisodeRef> archived;
   final List<EpisodeDownload> downloads;
+
+  /// The folder of each podcast (normalized feed URL to the id of an existing
+  /// folder), for the lists with a folder filter.
+  final Map<String, String> folderOf;
 
   /// The lists with auto-download on.
   List<SmartList> get autoDownloadLists => [
@@ -41,6 +47,7 @@ class SmartListAutomationData {
         states: states,
         archived: archived,
         downloads: downloads,
+        folderOf: folderOf,
         now: now,
       );
 
@@ -51,6 +58,7 @@ class SmartListAutomationData {
     states: states,
     archived: archived,
     downloads: downloads,
+    folderOf: folderOf,
     now: now,
   );
 
@@ -63,6 +71,7 @@ class SmartListAutomationData {
         states: states,
         archived: archived,
         downloads: downloads,
+        folderOf: folderOf,
         now: now,
       );
 }
@@ -141,6 +150,7 @@ Future<SmartListAutomationData> loadSmartListAutomationData(
     states: states,
     archived: archived,
     downloads: downloads,
+    folderOf: await DriftFolderRepository.loadMemberships(db),
   );
 }
 

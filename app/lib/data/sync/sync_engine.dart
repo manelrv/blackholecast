@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import '../../domain/account_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/bookmark.dart';
+import '../../domain/folder.dart';
 import '../../domain/listening_stats.dart' show parseStatsDay;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_playback_settings.dart';
@@ -16,6 +17,7 @@ import '../../domain/smart_list.dart';
 import '../../domain/sync.dart';
 import '../api/generated/exports.dart';
 import '../database/app_database.dart';
+import '../database/drift_folder_repository.dart' show DriftFolderRepository;
 import '../database/drift_smart_list_repository.dart'
     show DriftSmartListRepository;
 import '../database/sync_keys.dart';
@@ -216,6 +218,16 @@ class SyncEngine implements SyncRunner {
     )..where((k) => k.deviceId.equals(own))).get()) {
       if (_bookmarkOf(k) != null) see(k.updatedAt);
     }
+    for (final f in await (_db.select(
+      _db.folders,
+    )..where((f) => f.deviceId.equals(own))).get()) {
+      if (_folderOf(f) != null) see(f.updatedAt);
+    }
+    for (final m in await (_db.select(
+      _db.podcastFolders,
+    )..where((m) => m.deviceId.equals(own))).get()) {
+      if (_podcastFolderOf(m) != null) see(m.updatedAt);
+    }
     if (newest < last) await _db.setLastStamp(newest);
   }
 
@@ -338,6 +350,10 @@ class SyncEngine implements SyncRunner {
         (SyncKind.smartList, l.id),
       for (final k in await _db.select(_db.bookmarks).get())
         (SyncKind.bookmark, k.id),
+      for (final f in await _db.select(_db.folders).get())
+        (SyncKind.folder, f.id),
+      for (final m in await _db.select(_db.podcastFolders).get())
+        (SyncKind.podcastFolder, m.feedUrl),
       // Only this device's counters: the others' rows belong to their device.
       for (final r in await (_db.select(
         _db.listeningStats,
@@ -460,6 +476,8 @@ class SyncEngine implements SyncRunner {
         SyncKind.episodeArchive => await _archiveItemOf(row.itemKey),
         SyncKind.smartList => await _smartListItemOf(row.itemKey),
         SyncKind.bookmark => await _bookmarkItemOf(row.itemKey),
+        SyncKind.folder => await _folderItemOf(row.itemKey),
+        SyncKind.podcastFolder => await _podcastFolderItemOf(row.itemKey),
         _ => null,
       };
       if (item == null) {
@@ -503,6 +521,9 @@ class SyncEngine implements SyncRunner {
       SyncKind.episodeArchive,
       SyncKind.smartList,
       SyncKind.bookmark,
+      // The server applies folders before memberships.
+      SyncKind.folder,
+      SyncKind.podcastFolder,
     ];
     final sorted = [
       for (final kind in order) ...built.where((b) => b.kind == kind),
@@ -770,6 +791,64 @@ class SyncEngine implements SyncRunner {
       deviceId: row.deviceId,
     );
   }
+
+  Future<Object?> _folderItemOf(String itemKey) async {
+    final row = await (_db.select(
+      _db.folders,
+    )..where((f) => f.id.equals(itemKey))).getSingleOrNull();
+    return row == null ? null : _folderOf(row);
+  }
+
+  /// The item of a folder row, null when the server would refuse it (the same
+  /// checks: a refused item fails the whole request, so it is never sent).
+  static SyncFolder? _folderOf(FolderRow row) {
+    final folder = DriftFolderRepository.fromRow(row);
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    if (folder == null ||
+        folder.issues.isNotEmpty ||
+        !_deviceIdValid(row.deviceId) ||
+        stamp < 0) {
+      return null;
+    }
+    return SyncFolder(
+      id: folder.id,
+      name: folder.name,
+      colour: SyncFolderColour.fromJson(folder.colour.name),
+      icon: SyncFolderIcon.fromJson(folder.icon.name),
+      position: folder.position,
+      removed: folder.removed,
+      updatedAt: stamp,
+      deviceId: row.deviceId,
+    );
+  }
+
+  Future<Object?> _podcastFolderItemOf(String itemKey) async {
+    final row = await (_db.select(
+      _db.podcastFolders,
+    )..where((m) => m.feedUrl.equals(itemKey))).getSingleOrNull();
+    return row == null ? null : _podcastFolderOf(row);
+  }
+
+  /// The item of a membership row, null when the server would refuse it.
+  static SyncPodcastFolder? _podcastFolderOf(PodcastFolderRow row) {
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    final folderId = row.folderId;
+    if (!isSyncableMembershipUrl(row.feedUrl) ||
+        (folderId != null && !isCanonicalUuid(folderId)) ||
+        !_deviceIdValid(row.deviceId) ||
+        stamp < 0) {
+      return null;
+    }
+    return SyncPodcastFolder(
+      feedUrl: row.feedUrl,
+      folderId: folderId,
+      updatedAt: stamp,
+      deviceId: row.deviceId,
+    );
+  }
+
+  static bool _deviceIdValid(String id) =>
+      id.isNotEmpty && id.runes.length <= 64 && !_forbidden.hasMatch(id);
 
   Future<Object?> _bookmarkItemOf(String itemKey) async {
     final row = await (_db.select(
@@ -1078,11 +1157,18 @@ class SyncEngine implements SyncRunner {
       }
       // A server from before this kind sends no key: none.
       for (final l in changes.smartList ?? const <SyncSmartList>[]) {
-        await _applySmartList(l, adopt);
+        await _applySmartList(l, adopt, replay);
       }
       // Likewise for a server from before bookmarks.
       for (final k in changes.bookmark ?? const <SyncBookmark>[]) {
         await _applyBookmark(k, adopt);
+      }
+      // Likewise for a server from before folders: folders, then memberships.
+      for (final f in changes.folder ?? const <SyncFolder>[]) {
+        await _applyFolder(f, adopt);
+      }
+      for (final m in changes.podcastFolder ?? const <SyncPodcastFolder>[]) {
+        await _applyPodcastFolder(m, adopt);
       }
       await _put(SyncKeys.cursor, response.cursor);
       await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
@@ -1548,6 +1634,7 @@ class SyncEngine implements SyncRunner {
   Future<void> _applySmartList(
     SyncSmartList l,
     bool Function(String, String, String) adopt,
+    bool replay,
   ) async {
     final colour = SmartListColour.fromToken(l.colour.value);
     final definition = SmartListDefinition.fromJson(l.definition.toJson());
@@ -1574,6 +1661,7 @@ class SyncEngine implements SyncRunner {
       l.deviceId,
       local?.updatedAt,
       local?.deviceId,
+      replay: replay,
     )) {
       return;
     }
@@ -1639,6 +1727,96 @@ class SyncEngine implements SyncRunner {
             removed: Value(k.removed),
             updatedAt: _time(k.updatedAt),
             deviceId: k.deviceId,
+          ),
+        );
+  }
+
+  /// Never queued: a pulled item is already on the server. An item whose
+  /// values are outside the limits (or whose colour or icon this build does
+  /// not know) is ignored whole.
+  Future<void> _applyFolder(
+    SyncFolder f,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final colour = SmartListColour.fromToken(f.colour.value);
+    final icon = FolderIcon.fromToken(f.icon.value);
+    if (colour == null || icon == null) return;
+    final folder = Folder(
+      id: f.id,
+      name: f.name,
+      colour: colour,
+      icon: icon,
+      position: f.position,
+      removed: f.removed,
+    );
+    if (folder.issues.isNotEmpty ||
+        !_deviceIdValid(f.deviceId) ||
+        f.updatedAt < 0) {
+      return;
+    }
+    final local = await (_db.select(
+      _db.folders,
+    )..where((r) => r.id.equals(f.id))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.folder, f.id, f.deviceId),
+      f.updatedAt,
+      f.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    await _db
+        .into(_db.folders)
+        .insertOnConflictUpdate(
+          FoldersCompanion.insert(
+            id: f.id,
+            name: f.name,
+            colour: colour.name,
+            icon: icon.name,
+            position: f.position,
+            removed: Value(f.removed),
+            updatedAt: _time(f.updatedAt),
+            deviceId: f.deviceId,
+          ),
+        );
+  }
+
+  /// Never queued: a pulled item is already on the server. The folder is not
+  /// looked up: a membership naming a folder not received yet (or deleted)
+  /// is stored and reads as loose until the folder arrives.
+  Future<void> _applyPodcastFolder(
+    SyncPodcastFolder m,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final feedUrl = _normalizedFeed(m.feedUrl);
+    final folderId = m.folderId;
+    if (feedUrl == null ||
+        (folderId != null && !isCanonicalUuid(folderId)) ||
+        !_deviceIdValid(m.deviceId) ||
+        m.updatedAt < 0) {
+      return;
+    }
+    final local = await (_db.select(
+      _db.podcastFolders,
+    )..where((r) => r.feedUrl.equals(feedUrl))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.podcastFolder, feedUrl, m.deviceId),
+      m.updatedAt,
+      m.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    await _db
+        .into(_db.podcastFolders)
+        .insertOnConflictUpdate(
+          PodcastFoldersCompanion.insert(
+            feedUrl: feedUrl,
+            folderId: Value(folderId),
+            updatedAt: _time(m.updatedAt),
+            deviceId: m.deviceId,
           ),
         );
   }
@@ -1761,6 +1939,8 @@ class _Built extends _Sent {
       final SyncEpisodeArchive a => a.toJson(),
       final SyncSmartList l => l.toJson(),
       final SyncBookmark k => k.toJson(),
+      final SyncFolder f => f.toJson(),
+      final SyncPodcastFolder m => m.toJson(),
       _ => const <String, Object?>{},
     };
     return utf8.encode(jsonEncode(json)).length;
@@ -1781,6 +1961,8 @@ class _Chunk {
   final episodeArchive = <SyncEpisodeArchive>[];
   final smartLists = <SyncSmartList>[];
   final bookmarks = <SyncBookmark>[];
+  final folders = <SyncFolder>[];
+  final podcastFolders = <SyncPodcastFolder>[];
   final rows = <_Sent>[];
 
   /// What was sent: kind and key to the generation of the row.
@@ -1811,6 +1993,10 @@ class _Chunk {
         smartLists.add(l);
       case final SyncBookmark k:
         bookmarks.add(k);
+      case final SyncFolder f:
+        folders.add(f);
+      case final SyncPodcastFolder m:
+        podcastFolders.add(m);
     }
     rows.add(built);
     generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
@@ -1832,6 +2018,8 @@ class _Chunk {
           episodeArchive: episodeArchive,
           smartList: smartLists,
           bookmark: bookmarks,
+          folder: folders,
+          podcastFolder: podcastFolders,
         );
 }
 

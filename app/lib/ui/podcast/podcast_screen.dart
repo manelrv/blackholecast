@@ -12,6 +12,7 @@ import '../../domain/podcast_repository.dart'
     show PodcastNotSubscribedException, normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../library/folder_sheets.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/episode_selection.dart';
@@ -23,7 +24,7 @@ import 'podcast_settings_screen.dart';
 
 export '../widgets/format_duration.dart' show formatDuration;
 
-enum _MenuAction { settings, unsubscribe }
+enum _MenuAction { settings, moveToFolder, unsubscribe }
 
 /// A subscribed podcast and its episodes, in listening order.
 class PodcastScreen extends ConsumerStatefulWidget {
@@ -316,6 +317,8 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                       switch (action) {
                         case _MenuAction.settings:
                           await _openSettings(podcast);
+                        case _MenuAction.moveToFolder:
+                          await showMoveToFolderSheet(context, ref, podcast);
                         case _MenuAction.unsubscribe:
                           await _unsubscribe(podcast);
                       }
@@ -324,6 +327,10 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                       PopupMenuItem(
                         value: _MenuAction.settings,
                         child: Text(l10n.podcastMenuSettings),
+                      ),
+                      PopupMenuItem(
+                        value: _MenuAction.moveToFolder,
+                        child: Text(l10n.folderMoveTo),
                       ),
                       PopupMenuItem(
                         value: _MenuAction.unsubscribe,

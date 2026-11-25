@@ -76,7 +76,7 @@ void main() {
       final before = server.requests.length;
       await d.sync();
       expect(server.requests[before]['cursor'], isNull);
-      expect(await d.setting(SyncKeys.historyPulled), '6');
+      expect(await d.setting(SyncKeys.historyPulled), SyncKeys.fullPullLevel);
       await d.sync();
       expect(server.requests.last['cursor'], isNotNull);
       final result = await settings.getSingle();

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_folder_repository.dart';
 import '../support/fake_auto_downloader.dart';
 import '../support/fake_download_manager.dart';
 import '../support/fake_episode_player.dart';
@@ -167,6 +168,7 @@ void main() {
           podcastDownloadSettingsRepositoryProvider.overrideWithValue(
             FakePodcastDownloadSettingsRepository(),
           ),
+          folderRepositoryProvider.overrideWithValue(FakeFolderRepository()),
         ],
         child: const BlackholeCastApp(),
       ),

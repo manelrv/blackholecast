@@ -37,6 +37,7 @@ String smartListIssueMessage(AppLocalizations l10n, SmartListIssue issue) =>
     switch (issue) {
       SmartListIssue.name => l10n.smartListIssueName,
       SmartListIssue.podcasts => l10n.smartListIssuePodcasts,
+      SmartListIssue.folders => l10n.smartListIssueFolders,
       SmartListIssue.states => l10n.smartListIssueStates,
       SmartListIssue.minutes => l10n.smartListIssueMinutes,
       SmartListIssue.publishedWithinDays => l10n.smartListIssueDays,
@@ -85,4 +86,56 @@ class SmartListMarker extends StatelessWidget {
       shape: BoxShape.circle,
     ),
   );
+}
+
+/// A colour choice: the marker dot in a ring when selected (touch target of
+/// [BhcSpacing.touch]); used by the list editor and the folder colour sheet.
+class ColourSwatch extends StatelessWidget {
+  const ColourSwatch({
+    super.key,
+    required this.colour,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SmartListColour colour;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BhcColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: BhcSpacing.touch,
+          height: BhcSpacing.touch,
+          child: Center(
+            child: Container(
+              width: 32,
+              height: 32,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? colors.text : Colors.transparent,
+                  width: 1.5,
+                ),
+              ),
+              child: SmartListMarker(colour: colour, size: 24),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

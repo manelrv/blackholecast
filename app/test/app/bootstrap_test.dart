@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../data/database/drift_queue_repository_test.dart' show subscribeAll;
+import '../support/fake_folder_repository.dart';
 import '../support/fake_background_refresh_scheduler.dart';
 import '../support/fake_auto_downloader.dart';
 import '../support/fake_download_manager.dart';
@@ -491,6 +492,7 @@ void main() {
           playbackSettingsRepositoryProvider.overrideWithValue(
             FakePlaybackSettingsRepository(),
           ),
+          folderRepositoryProvider.overrideWithValue(FakeFolderRepository()),
           autoDownloaderProvider.overrideWithValue(FakeAutoDownloader()),
           // The real downloads stream (a live drift query) never settles in
           // fake async; the chapter saver is tested on its own.

@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/folder.dart' show Folder;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/smart_list.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_folder_icons.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/filled_search_field.dart';
 import '../widgets/group_label.dart';
@@ -210,6 +212,7 @@ class _SmartListEditorScreenState extends ConsumerState<SmartListEditorScreen> {
           children: [
             _nameSection(l10n),
             _podcastsSection(l10n),
+            _foldersSection(l10n),
             _stateSection(l10n),
             _switchesSection(l10n),
             _durationSection(l10n),
@@ -252,7 +255,7 @@ class _SmartListEditorScreenState extends ConsumerState<SmartListEditorScreen> {
           runSpacing: BhcSpacing.sm,
           children: [
             for (final c in SmartListColour.values)
-              _Swatch(
+              ColourSwatch(
                 key: ValueKey('colour-${c.name}'),
                 colour: c,
                 label: smartListColourName(l10n, c),
@@ -340,6 +343,72 @@ class _SmartListEditorScreenState extends ConsumerState<SmartListEditorScreen> {
                         ],
                 ),
               ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  /// The folder filter: a podcast matches when it is in a chosen folder (or
+  /// in the podcasts picked above). Ids of folders that are gone stay in the
+  /// definition (the lists ignore them) and are not shown.
+  Widget _foldersSection(AppLocalizations l10n) {
+    final folders = ref.watch(foldersProvider).value ?? const <Folder>[];
+    final chosen = _def.folders;
+    final known = {for (final f in folders) f.id};
+    final shown = chosen.where(known.contains).length;
+    void toggle(String id, bool on) => _set(
+      _def.copyWith(
+        folders: on
+            ? [...chosen, id]
+            : [
+                for (final c in chosen)
+                  if (c != id) c,
+              ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GroupLabel(l10n.smartListFoldersLabel),
+        if (folders.isEmpty)
+          Padding(
+            padding: _pad,
+            child: Text(
+              l10n.smartListFoldersNone,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: BhcColors.of(context).muted),
+            ),
+          )
+        else ...[
+          Padding(
+            padding: _pad,
+            child: Text(
+              l10n.smartListFoldersSelected(shown),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: BhcColors.of(context).muted),
+            ),
+          ),
+          Padding(
+            padding: _pad.copyWith(top: BhcSpacing.xs, bottom: BhcSpacing.xs),
+            child: Text(
+              l10n.smartListFoldersHint,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: BhcColors.of(context).muted),
+            ),
+          ),
+          for (final f in folders)
+            CheckboxListTile(
+              key: ValueKey('folder-option-${f.id}'),
+              contentPadding: _pad,
+              controlAffinity: ListTileControlAffinity.leading,
+              secondary: Icon(
+                BhcFolderIcons.icon(f.icon),
+                color: BhcColors.of(context).listMarker(f.colour),
+              ),
+              title: Text(f.name),
+              value: chosen.contains(f.id),
+              onChanged: (on) => toggle(f.id, on ?? false),
             ),
         ],
       ],
@@ -697,52 +766,3 @@ class _SummaryBar extends ConsumerWidget {
 }
 
 /// A colour choice: the marker with a text-coloured ring when selected.
-class _Swatch extends StatelessWidget {
-  const _Swatch({
-    super.key,
-    required this.colour,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final SmartListColour colour;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = BhcColors.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: BhcSpacing.touch,
-          height: BhcSpacing.touch,
-          child: Center(
-            child: Container(
-              width: 32,
-              height: 32,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? colors.text : Colors.transparent,
-                  width: 1.5,
-                ),
-              ),
-              child: SmartListMarker(colour: colour, size: 24),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

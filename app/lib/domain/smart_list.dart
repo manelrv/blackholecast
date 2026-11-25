@@ -85,6 +85,10 @@ enum SmartListIssue {
   /// Empty, over 500 entries, or a feed URL the server would refuse.
   podcasts,
 
+  /// Over 50 entries, a repeat, or an id that is not a lower-case canonical
+  /// UUID (an empty list is not an issue: it is simply not sent).
+  folders,
+
   /// Empty or with a repeated state.
   states,
 
@@ -114,6 +118,7 @@ const maxSmartListDefinitionBytes = 65536;
 
 const maxSmartListNameLength = 80;
 const maxSmartListPodcasts = 500;
+const maxSmartListFolders = 50;
 const maxSmartListWords = 20;
 const maxSmartListWordLength = 40;
 const maxSmartListMinutes = 1440;
@@ -126,6 +131,7 @@ const maxSmartListKeep = 100;
 class SmartListDefinition {
   const SmartListDefinition({
     this.podcasts,
+    this.folders = const [],
     this.states = const [SmartListState.unplayed, SmartListState.inProgress],
     this.downloadedOnly = false,
     this.includeArchived = false,
@@ -144,6 +150,14 @@ class SmartListDefinition {
   /// Feed URLs (normalized, see `normalizeFeedUrl`) the list takes episodes
   /// from; null is every subscribed podcast.
   final List<String>? podcasts;
+
+  /// Ids of the folders (D24) whose podcasts the list takes episodes from;
+  /// empty is no folder filter and is never sent (the server refuses `[]` and
+  /// `null`). With [podcasts] too, a podcast matches when it is in that list
+  /// or in one of these folders; with [podcasts] null and folders given, only
+  /// the folders' podcasts match. An id of a folder that does not exist (or is
+  /// deleted) matches nothing.
+  final List<String> folders;
 
   /// Any of these states matches.
   final List<SmartListState> states;
@@ -188,6 +202,7 @@ class SmartListDefinition {
             }.toList(),
       clearPodcasts: urls == null,
       states: states.toSet().toList(),
+      folders: folders,
       includeWords: words(includeWords),
       excludeWords: words(excludeWords),
     );
@@ -196,6 +211,7 @@ class SmartListDefinition {
   SmartListDefinition copyWith({
     List<String>? podcasts,
     bool clearPodcasts = false,
+    List<String>? folders,
     List<SmartListState>? states,
     bool? downloadedOnly,
     bool? includeArchived,
@@ -216,6 +232,7 @@ class SmartListDefinition {
     bool? notifyNew,
   }) => SmartListDefinition(
     podcasts: clearPodcasts ? null : (podcasts ?? this.podcasts),
+    folders: folders ?? this.folders,
     states: states ?? this.states,
     downloadedOnly: downloadedOnly ?? this.downloadedOnly,
     includeArchived: includeArchived ?? this.includeArchived,
@@ -242,6 +259,11 @@ class SmartListDefinition {
             urls.length > maxSmartListPodcasts ||
             !urls.every(isSyncableFeedUrl))) {
       found.add(SmartListIssue.podcasts);
+    }
+    if (folders.length > maxSmartListFolders ||
+        folders.toSet().length != folders.length ||
+        !folders.every(isCanonicalUuid)) {
+      found.add(SmartListIssue.folders);
     }
     if (states.isEmpty || states.toSet().length != states.length) {
       found.add(SmartListIssue.states);
@@ -283,9 +305,11 @@ class SmartListDefinition {
     return found;
   }
 
-  /// The wire shape (all 14 keys, nulls explicit).
+  /// The wire shape (the 14 keys, nulls explicit, plus `folders` only when
+  /// there is at least one folder).
   Map<String, Object?> toJson() => {
     'podcasts': podcasts,
+    if (folders.isNotEmpty) 'folders': folders,
     'states': [for (final s in states) s.token],
     'downloaded_only': downloadedOnly,
     'include_archived': includeArchived,
@@ -325,6 +349,7 @@ class SmartListDefinition {
       ];
       return SmartListDefinition(
         podcasts: json['podcasts'] == null ? null : strings(json['podcasts']),
+        folders: json.containsKey('folders') ? strings(json['folders']) : [],
         states: states,
         downloadedOnly: flag('downloaded_only'),
         includeArchived: flag('include_archived'),
@@ -353,6 +378,7 @@ class SmartListDefinition {
   @override
   int get hashCode => Object.hashAll([
     podcasts?.join('\n'),
+    folders.join(','),
     states.join(','),
     downloadedOnly,
     includeArchived,
@@ -403,11 +429,11 @@ class SmartList {
 
   /// The problems of the list (empty when the server would accept it).
   Set<SmartListIssue> get issues => {
-    if (!_uuid.hasMatch(id)) SmartListIssue.id,
+    if (!isCanonicalUuid(id)) SmartListIssue.id,
     if (name.runes.isEmpty ||
         name.runes.length > maxSmartListNameLength ||
         name.trim().isEmpty ||
-        _control.hasMatch(name))
+        hasControlCharacter(name))
       SmartListIssue.name,
     ...definition.issues,
   };
@@ -449,6 +475,14 @@ final _uuid = RegExp(
 
 // Go's unicode.IsControl: C0 and C1.
 final _control = RegExp(r'[\u0000-\u001f\u007f-\u009f]');
+
+/// Whether [id] is a lower-case canonical UUID (the shape of every
+/// client-made id: smart lists, bookmarks, folders).
+bool isCanonicalUuid(String id) => _uuid.hasMatch(id);
+
+/// Whether [text] has a character Go's `unicode.IsControl` says is one (C0 and
+/// C1), which the server refuses in names.
+bool hasControlCharacter(String text) => _control.hasMatch(text);
 
 // Space and control characters the server refuses in a feed URL.
 final _urlForbidden = RegExp(r'[\s\u0000-\u001f\u007f-\u009f]');
@@ -588,9 +622,12 @@ String foldForMatching(String text) {
 /// [episodes] are the candidates (the subscribed podcasts' episodes);
 /// [states] their listening state by [EpisodeRef] (no entry: never touched),
 /// [archived] the archived ones, [downloads] the downloads (only completed
-/// ones count) and [now] the local time for `published_within_days`.
+/// ones count), [folderOf] the folder of each podcast (normalized feed URL
+/// to the id of an existing folder; a loose podcast has no entry) and [now]
+/// the local time for `published_within_days`.
 ///
-/// Rules: the `podcasts` filter (null is all); any of `states` (unplayed is
+/// Rules: the `podcasts` and `folders` filters (neither is all; both is the
+/// union; folders alone only those podcasts); any of `states` (unplayed is
 /// not played and not started, in progress is started and not played);
 /// `downloaded_only`; archived episodes only with `include_archived`; the
 /// duration bounds in minutes, inclusive, an unknown duration never passes
@@ -606,6 +643,7 @@ List<SmartListEpisode> evaluateSmartList(
   Map<EpisodeRef, EpisodeState> states = const {},
   Set<EpisodeRef> archived = const {},
   Iterable<EpisodeDownload> downloads = const [],
+  Map<String, String> folderOf = const {},
   required DateTime now,
 }) {
   final feeds = definition.podcasts == null
@@ -616,6 +654,7 @@ List<SmartListEpisode> evaluateSmartList(
                 ? u
                 : normalizeFeedUrl(Uri.parse(u)).toString(),
         };
+  final chosenFolders = definition.folders.toSet();
   final done = {
     for (final d in downloads)
       if (d.status == DownloadStatus.downloaded) EpisodeRef(d.feedUrl, d.guid),
@@ -635,7 +674,13 @@ List<SmartListEpisode> evaluateSmartList(
 
   bool keeps(SmartListEpisode item) {
     final ref = item.ref;
-    if (feeds != null && !feeds.contains(ref.feedUrl.toString())) return false;
+    if (feeds != null || chosenFolders.isNotEmpty) {
+      final url = ref.feedUrl.toString();
+      final inFeeds = feeds?.contains(url) ?? false;
+      final folder = folderOf[url];
+      final inFolders = folder != null && chosenFolders.contains(folder);
+      if (!inFeeds && !inFolders) return false;
+    }
     final state = states[ref] ?? const EpisodeState();
     final current = state.played
         ? SmartListState.played

@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/feed_refresh.dart';
+import '../../domain/folder.dart';
 import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import 'continue_listening_row.dart';
+import 'folder_card.dart';
+import 'folder_sheets.dart';
 import 'smart_lists_row.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
@@ -46,6 +51,8 @@ class LibraryScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final subscriptions = ref.watch(subscriptionsProvider);
     final podcasts = subscriptions.value ?? const <Podcast>[];
+    final layout = ref.watch(libraryLayoutProvider);
+    final hasFolders = layout.folders.isNotEmpty;
     final loading = subscriptions.isLoading && subscriptions.value == null;
     final header = LibraryHeader(date: now?.call() ?? DateTime.now());
     final Widget body;
@@ -56,7 +63,7 @@ class LibraryScreen extends ConsumerWidget {
           const Expanded(child: Center(child: CircularProgressIndicator())),
         ],
       );
-    } else if (podcasts.isEmpty) {
+    } else if (podcasts.isEmpty && !hasFolders) {
       body = Column(
         children: [
           header,
@@ -74,42 +81,31 @@ class LibraryScreen extends ConsumerWidget {
             SliverToBoxAdapter(child: header),
             const SliverToBoxAdapter(child: ContinueListeningRow()),
             const SliverToBoxAdapter(child: SmartListsRow()),
-            SliverToBoxAdapter(
-              child: _SectionHeader(
-                title: l10n.librarySubscriptionsHeader(podcasts.length),
+            if (!hasFolders) ...[
+              SliverToBoxAdapter(
+                child: _SectionHeader(
+                  title: l10n.librarySubscriptionsHeader(podcasts.length),
+                  trailing: const _NewFolderButton(),
+                ),
               ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                BhcSpacing.edge,
-                0,
-                BhcSpacing.edge,
-                BhcSpacing.xl,
+              SliverPodcastGrid(podcasts: podcasts, now: now),
+            ] else ...[
+              SliverToBoxAdapter(
+                child: _SectionHeader(
+                  title: l10n.foldersHeader,
+                  trailing: const _NewFolderButton(),
+                ),
               ),
-              sliver: SliverLayoutBuilder(
-                builder: (context, constraints) {
-                  final cell =
-                      (constraints.crossAxisExtent -
-                          _gridGap * (_gridColumns - 1)) /
-                      _gridColumns;
-                  final textHeight = MediaQuery.textScalerOf(context)
-                      .scale(14 * 1.2);
-                  return SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: _gridColumns,
-                      crossAxisSpacing: _gridGap,
-                      mainAxisSpacing: BhcSpacing.lg,
-                      mainAxisExtent: cell + 8 + textHeight + 2,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, i) =>
-                          _SubscriptionCell(podcast: podcasts[i], now: now),
-                      childCount: podcasts.length,
-                    ),
-                  );
-                },
-              ),
-            ),
+              _FolderGrid(entries: layout.folders, now: now),
+              if (layout.loose.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: _SectionHeader(
+                    title: l10n.foldersLooseHeader(layout.loose.length),
+                  ),
+                ),
+                SliverPodcastGrid(podcasts: layout.loose, now: now),
+              ],
+            ],
           ],
         ),
       );
@@ -216,19 +212,137 @@ const _gridColumns = 3;
 const _gridGap = 12.0;
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
+  const _SectionHeader({required this.title, this.trailing});
 
   final String title;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
+    padding: EdgeInsets.fromLTRB(
       BhcSpacing.edge,
       20,
-      BhcSpacing.edge,
-      12,
+      trailing == null ? BhcSpacing.edge : BhcSpacing.sm,
+      trailing == null ? 12 : 4,
     ),
-    child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+/// "New folder" next to a section title: asks for a name and creates it.
+class _NewFolderButton extends ConsumerWidget {
+  const _NewFolderButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return IconButton(
+      key: const ValueKey('folder-new'),
+      tooltip: l10n.folderNew,
+      icon: const Icon(Icons.create_new_folder_outlined),
+      onPressed: () async {
+        final messenger = ScaffoldMessenger.of(context);
+        final name = await showFolderNameDialog(
+          context,
+          title: l10n.folderNew,
+          confirmLabel: l10n.folderCreate,
+        );
+        if (name == null) return;
+        try {
+          await ref
+              .read(folderRepositoryProvider)
+              .create(
+                name: name,
+                colour: SmartListColour.mist,
+                icon: FolderIcon.folder,
+              );
+        } on Object {
+          messenger
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(l10n.folderSaveFailed)));
+        }
+      },
+    );
+  }
+}
+
+/// The folder cards, two to a row.
+class _FolderGrid extends StatelessWidget {
+  const _FolderGrid({required this.entries, this.now});
+
+  final List<FolderEntry> entries;
+  final DateTime Function()? now;
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(
+      BhcSpacing.edge,
+      0,
+      BhcSpacing.edge,
+      BhcSpacing.sm,
+    ),
+    sliver: SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final cell = (constraints.crossAxisExtent - _gridGap) / 2;
+        return SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: _gridGap,
+            mainAxisSpacing: BhcSpacing.lg,
+            mainAxisExtent: cell + FolderCard.textHeight(context),
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, i) => FolderCard(entry: entries[i], now: now),
+            childCount: entries.length,
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// The podcasts as a grid of covers (the library's, and a folder's).
+class SliverPodcastGrid extends StatelessWidget {
+  const SliverPodcastGrid({super.key, required this.podcasts, this.now});
+
+  final List<Podcast> podcasts;
+  final DateTime Function()? now;
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(
+      BhcSpacing.edge,
+      0,
+      BhcSpacing.edge,
+      BhcSpacing.xl,
+    ),
+    sliver: SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final cell =
+            (constraints.crossAxisExtent - _gridGap * (_gridColumns - 1)) /
+            _gridColumns;
+        final textHeight = MediaQuery.textScalerOf(context).scale(14 * 1.2);
+        return SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: _gridColumns,
+            crossAxisSpacing: _gridGap,
+            mainAxisSpacing: BhcSpacing.lg,
+            mainAxisExtent: cell + 8 + textHeight + 2,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, i) => _SubscriptionCell(podcast: podcasts[i], now: now),
+            childCount: podcasts.length,
+          ),
+        );
+      },
+    ),
   );
 }
 
@@ -296,6 +410,9 @@ class _SubscriptionCell extends ConsumerWidget {
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => PodcastScreen(podcast: podcast)),
       ),
+      // The library has no row menu: a long press offers "Move to folder".
+      onLongPress: () =>
+          unawaited(showMoveToFolderSheet(context, ref, podcast)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

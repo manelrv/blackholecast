@@ -2405,5 +2405,224 @@
   "bookmarkNoteTooLong": "The note is too long.",
   "@bookmarkNoteTooLong": {
     "description": "Error under the note field when it has more than 1000 characters."
+  },
+  "foldersHeader": "Folders",
+  "@foldersHeader": {
+    "description": "Section header above the folder cards in the library."
+  },
+  "foldersLooseHeader": "Not in a folder · {count}",
+  "@foldersLooseHeader": {
+    "description": "Section header above the podcasts that are in no folder, with their number.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "folderNew": "New folder",
+  "@folderNew": {
+    "description": "Action and sheet title that create a folder."
+  },
+  "folderNameLabel": "Folder name",
+  "@folderNameLabel": {
+    "description": "Label of the folder name field."
+  },
+  "folderNameHelper": "Up to 40 characters",
+  "@folderNameHelper": {
+    "description": "Helper text of the folder name field."
+  },
+  "folderCreate": "Create",
+  "@folderCreate": {
+    "description": "Button that creates a folder."
+  },
+  "folderSave": "Save",
+  "@folderSave": {
+    "description": "Button that saves a renamed folder."
+  },
+  "folderSaveFailed": "Couldn't save the folder.",
+  "@folderSaveFailed": {
+    "description": "Snackbar when saving a folder failed."
+  },
+  "folderPodcastCount": "{count, plural, =0{No podcasts} =1{1 podcast} other{{count} podcasts}}",
+  "@folderPodcastCount": {
+    "description": "Number of podcasts in a folder (card and folder screen).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "folderNewEpisodes": "{count, plural, =1{1 new} other{{count} new}}",
+  "@folderNewEpisodes": {
+    "description": "Badge on a folder card: how many new episodes its podcasts have.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "folderCardLabel": "{name}, {podcasts}",
+  "@folderCardLabel": {
+    "description": "Accessibility label of a folder card: the folder name and its podcast count text.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "podcasts": {
+        "type": "String"
+      }
+    }
+  },
+  "folderEmpty": "No podcasts in this folder yet. Open a podcast's menu and choose Move to folder.",
+  "@folderEmpty": {
+    "description": "Shown on a folder screen with no podcasts."
+  },
+  "folderPlayNew": "Play new",
+  "@folderPlayNew": {
+    "description": "Folder action: add the folder's unplayed episodes to Up Next."
+  },
+  "folderPlayNewAdded": "{count, plural, =0{Nothing new to add} =1{1 episode added to Up Next} other{{count} episodes added to Up Next}}",
+  "@folderPlayNewAdded": {
+    "description": "Snackbar after Play new, with how many episodes were queued.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "folderRename": "Rename",
+  "@folderRename": {
+    "description": "Folder action: rename."
+  },
+  "folderColour": "Colour",
+  "@folderColour": {
+    "description": "Folder action and sheet title: choose the colour."
+  },
+  "folderIcon": "Icon",
+  "@folderIcon": {
+    "description": "Folder action and sheet title: choose the icon."
+  },
+  "folderMoveEarlier": "Move earlier",
+  "@folderMoveEarlier": {
+    "description": "Folder action: move the folder one place up in the order."
+  },
+  "folderMoveLater": "Move later",
+  "@folderMoveLater": {
+    "description": "Folder action: move the folder one place down in the order."
+  },
+  "folderDelete": "Delete folder",
+  "@folderDelete": {
+    "description": "Folder action: delete the folder."
+  },
+  "folderDeleteTitle": "Delete this folder?",
+  "@folderDeleteTitle": {
+    "description": "Title of the delete confirmation."
+  },
+  "folderDeleteBody": "The podcasts in it stay in your library, outside any folder.",
+  "@folderDeleteBody": {
+    "description": "Body of the delete confirmation."
+  },
+  "folderDeleteConfirm": "Delete",
+  "@folderDeleteConfirm": {
+    "description": "Confirm button of the delete confirmation."
+  },
+  "folderMoveTo": "Move to folder…",
+  "@folderMoveTo": {
+    "description": "Podcast menu entry that opens the folder sheet."
+  },
+  "folderMoveSheetTitle": "Move to folder",
+  "@folderMoveSheetTitle": {
+    "description": "Title of the sheet that lists the folders."
+  },
+  "folderRemoveFrom": "Remove from folder",
+  "@folderRemoveFrom": {
+    "description": "Sheet entry that takes a podcast out of its folder."
+  },
+  "folderMovedTo": "Moved to {name}",
+  "@folderMovedTo": {
+    "description": "Snackbar after moving a podcast into a folder.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "folderRemoved": "Removed from folder",
+  "@folderRemoved": {
+    "description": "Snackbar after taking a podcast out of its folder."
+  },
+  "folderCouldNotMove": "Couldn't move the podcast.",
+  "@folderCouldNotMove": {
+    "description": "Snackbar when moving a podcast failed."
+  },
+  "folderIconFolder": "Folder",
+  "@folderIconFolder": {
+    "description": "Name of the folder icon."
+  },
+  "folderIconStar": "Star",
+  "@folderIconStar": {
+    "description": "Name of the star icon."
+  },
+  "folderIconHeart": "Heart",
+  "@folderIconHeart": {
+    "description": "Name of the heart icon."
+  },
+  "folderIconNews": "News",
+  "@folderIconNews": {
+    "description": "Name of the news icon."
+  },
+  "folderIconTech": "Technology",
+  "@folderIconTech": {
+    "description": "Name of the technology icon."
+  },
+  "folderIconSports": "Sports",
+  "@folderIconSports": {
+    "description": "Name of the sports icon."
+  },
+  "folderIconMusic": "Music",
+  "@folderIconMusic": {
+    "description": "Name of the music icon."
+  },
+  "folderIconKids": "Kids",
+  "@folderIconKids": {
+    "description": "Name of the kids icon."
+  },
+  "folderIconLearn": "Learning",
+  "@folderIconLearn": {
+    "description": "Name of the learning icon."
+  },
+  "folderIconComedy": "Comedy",
+  "@folderIconComedy": {
+    "description": "Name of the comedy icon."
+  },
+  "smartListFoldersLabel": "Folders",
+  "@smartListFoldersLabel": {
+    "description": "Group label of the folder filter in the list editor."
+  },
+  "smartListFoldersSelected": "{count, plural, =0{No folder chosen} =1{1 folder chosen} other{{count} folders chosen}}",
+  "@smartListFoldersSelected": {
+    "description": "How many folders are chosen in the folder filter.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "smartListFoldersHint": "Takes the podcasts in these folders, plus the ones picked above. With All podcasts above, only these folders count.",
+  "@smartListFoldersHint": {
+    "description": "Explains how the folder filter combines with the podcast filter."
+  },
+  "smartListFoldersNone": "You have no folders yet. Create one in the library.",
+  "@smartListFoldersNone": {
+    "description": "Shown in the list editor when there are no folders."
+  },
+  "smartListIssueFolders": "Choose at most 50 folders.",
+  "@smartListIssueFolders": {
+    "description": "Validation message of the folder filter."
   }
 }

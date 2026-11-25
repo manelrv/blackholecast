@@ -117,9 +117,8 @@ void main() {
     expect(server.listeningStat('u1', day, feed, aId), isNotNull);
   });
 
-  test('the full pull level is 6 and a level-5 device pulls once more '
-      'and sees the trim time it missed', () async {
-    expect(SyncKeys.fullPullLevel, '6');
+  test('a level-5 device pulls once more and sees the trim time it '
+      'missed', () async {
     await a.sync();
     await (a.db.update(a.db.settings)
           ..where((r) => r.key.equals(SyncKeys.historyPulled)))
@@ -137,7 +136,7 @@ void main() {
     await a.sync();
     expect(server.requests[before]['cursor'], isNull, reason: 'full pull');
     expect((await totals(a)).total.trimSaved, s(4));
-    expect(await a.setting(SyncKeys.historyPulled), '6');
+    expect(await a.setting(SyncKeys.historyPulled), SyncKeys.fullPullLevel);
     await a.sync();
     expect(server.requests.last['cursor'], isNotNull, reason: 'only once');
   });

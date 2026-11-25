@@ -7,10 +7,10 @@ abstract interface class SyncTransport {
   Future<SyncResponse> sync(String accessToken, SyncRequest request);
 }
 
-/// A sync answer from its decoded JSON. The `podcast_settings`, `smart_list`
-/// and `bookmark` entries are decoded one by one: an entry that does not parse
-/// (a fractional number where an integer is required, a wrong type, a colour
-/// or sort this build does not know) is dropped, so one bad item never rejects
+/// A sync answer from its decoded JSON. The `podcast_settings`, `smart_list`,
+/// `bookmark`, `folder` and `podcast_folder` entries are decoded one by one: an entry that does not parse
+/// (a fractional number where an integer is required, a wrong type, a colour,
+/// icon or sort this build does not know) is dropped, so one bad item never rejects
 /// the page and its valid siblings still apply. Every other part of the
 /// answer is decoded strictly, as the generated models do.
 SyncResponse decodeSyncResponse(Map<String, Object?> json) {
@@ -21,6 +21,8 @@ SyncResponse decodeSyncResponse(Map<String, Object?> json) {
       ('podcast_settings', _parsesAsPodcastSettings),
       ('smart_list', _parsesAsSmartList),
       ('bookmark', _parsesAsBookmark),
+      ('folder', _parsesAsFolder),
+      ('podcast_folder', _parsesAsPodcastFolder),
     ]) {
       if (changes[key] is List) {
         kept[key] = [
@@ -60,6 +62,24 @@ bool _parsesAsSmartList(Object? item) {
 bool _parsesAsBookmark(Object? item) {
   try {
     SyncBookmark.fromJson(item! as Map<String, Object?>);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _parsesAsFolder(Object? item) {
+  try {
+    SyncFolder.fromJson(item! as Map<String, Object?>);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _parsesAsPodcastFolder(Object? item) {
+  try {
+    SyncPodcastFolder.fromJson(item! as Map<String, Object?>);
     return true;
   } catch (_) {
     return false;
