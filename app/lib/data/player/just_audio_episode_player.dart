@@ -42,7 +42,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     this._localFiles,
     this._podcastSettings,
     this._chapters,
-  }) : _engine = engine ?? JustAudioEngine(audio) {
+  }) : _engine = engine ?? JustAudioEngine(audio: audio) {
     _standard = _engine;
     _subscribe();
   }

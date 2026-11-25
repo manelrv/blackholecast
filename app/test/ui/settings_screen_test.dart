@@ -309,9 +309,10 @@ void main() {
     ) async {
       await openSettings(tester);
       await reveal(tester, tile(l10n.settingsAllowMobileData));
-      // Autoplay, continue with the podcast, mobile data, delete after
-      // listening and the new-episode notification.
-      expect(find.byType(SwitchListTile), findsNWidgets(5));
+      // Voice boost (the test platform is Android), autoplay, continue with
+      // the podcast, mobile data, delete after listening and the
+      // new-episode notification.
+      expect(find.byType(SwitchListTile), findsNWidgets(6));
       expect(
         tester
             .widget<SwitchListTile>(tile(l10n.settingsDeleteAfterListening))

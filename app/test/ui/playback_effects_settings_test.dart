@@ -136,10 +136,30 @@ void main() {
     );
   });
 
-  testWidgets('Android applies nothing yet, so the settings are hidden', (
+  testWidgets('Android shows both settings, with the note for every '
+      'episode (streamed too)', (tester) async {
+    final store = await open(tester, platform: TargetPlatform.android);
+    expect(find.text(en.settingsTrimSilences), findsOneWidget);
+    expect(find.text(en.settingsVoiceBoost), findsOneWidget);
+    expect(find.text(en.settingsEffectsNoteAll), findsOneWidget);
+    expect(find.text(en.settingsEffectsNote), findsNothing);
+    await tester.tap(find.text(en.settingsTrimSilences));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(en.trimLevelMedium));
+    await tester.pumpAndSettle();
+    expect(store.current.trim, TrimLevel.medium);
+  });
+
+  testWidgets('iOS keeps the downloaded-only note', (tester) async {
+    await open(tester);
+    expect(find.text(en.settingsEffectsNote), findsOneWidget);
+    expect(find.text(en.settingsEffectsNoteAll), findsNothing);
+  });
+
+  testWidgets('a platform without an engine hides the settings', (
     tester,
   ) async {
-    await open(tester, platform: TargetPlatform.android);
+    await open(tester, platform: TargetPlatform.macOS);
     expect(find.text(en.settingsPlayback), findsOneWidget);
     expect(find.text(en.settingsTrimSilences), findsNothing);
     expect(find.text(en.settingsVoiceBoost), findsNothing);
@@ -154,6 +174,7 @@ void main() {
         (l10n.settingsVoiceBoost, en.settingsVoiceBoost),
         (l10n.settingsVoiceBoostHint, en.settingsVoiceBoostHint),
         (l10n.settingsEffectsNote, en.settingsEffectsNote),
+        (l10n.settingsEffectsNoteAll, en.settingsEffectsNoteAll),
         (l10n.trimLevelLight, en.trimLevelLight),
         (l10n.trimLevelMedium, en.trimLevelMedium),
         (l10n.trimLevelStrong, en.trimLevelStrong),

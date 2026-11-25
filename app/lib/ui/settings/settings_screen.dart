@@ -202,9 +202,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settings =
         ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
     final repository = ref.read(playbackSettingsRepositoryProvider);
-    // Only iOS has an engine that applies them so far (the Android engine
-    // comes with T3c): a setting that does nothing is not shown.
-    final showEffects = defaultTargetPlatform == TargetPlatform.iOS;
+    // Only the platforms with an engine that applies them show them (iOS and
+    // Android): a setting that does nothing is not shown. Android's standard
+    // engine also processes streamed episodes; iOS only downloaded ones so
+    // far.
+    final showEffects =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android;
+    final effectsOnStreams = defaultTargetPlatform == TargetPlatform.android;
     final effects =
         ref.watch(playbackEffectsProvider).value ??
         ref.read(playbackEffectsStoreProvider).current;
@@ -309,7 +314,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           8,
                         ),
                         child: Text(
-                          l10n.settingsEffectsNote,
+                          effectsOnStreams
+                              ? l10n.settingsEffectsNoteAll
+                              : l10n.settingsEffectsNote,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),

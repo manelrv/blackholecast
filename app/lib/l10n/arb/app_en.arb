@@ -644,6 +644,10 @@
   "@settingsEffectsNote": {
     "description": "Note under the silence trimming and voice boost settings."
   },
+  "settingsEffectsNoteAll": "Silence trimming and voice boost apply to every episode, downloaded or streamed.",
+  "@settingsEffectsNoteAll": {
+    "description": "Note under the silence trimming and voice boost settings on platforms where they also apply to streamed episodes."
+  },
   "settingsSubscriptions": "Subscriptions",
   "@settingsSubscriptions": {
     "description": "Section title in settings for importing and exporting subscriptions."

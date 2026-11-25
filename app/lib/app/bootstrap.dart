@@ -26,9 +26,11 @@ import '../data/database/settings_playback_effects.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
 import '../data/feed/feed_fetcher.dart';
+import '../data/player/android_effects.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/effect_routing_episode_player.dart';
 import '../data/player/episode_audio_handler.dart';
+import '../data/player/just_audio_engine.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../data/player/native_effects_engine.dart';
@@ -78,8 +80,20 @@ EpisodePlayer _createPlayer(
   EpisodeChapters chapters,
   PlaybackEffectsStore effects,
 ) {
+  // Android: the standard engine applies the effects itself (ExoPlayer
+  // silence skipping with levels, loudness enhancer), streamed or downloaded.
+  final androidEffects = defaultTargetPlatform == TargetPlatform.android
+      ? JustAudioAndroidEffects()
+      : null;
   final core = JustAudioEpisodePlayer(
-    audio: AudioPlayer(handleInterruptions: false),
+    audio: androidEffects?.player ?? AudioPlayer(handleInterruptions: false),
+    engine: androidEffects == null
+        ? null
+        : JustAudioEngine(
+            audio: androidEffects.player,
+            android: androidEffects,
+            effects: effects,
+          ),
     states: states,
     localFiles: localFiles,
     podcastSettings: podcastSettings,
