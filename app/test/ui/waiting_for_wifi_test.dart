@@ -300,7 +300,7 @@ void main() {
         );
         await tester.tap(find.text(en.episodeDownloadOpenSettings));
         await settle(tester);
-        expect(find.widgetWithText(AppBar, en.settingsTitle), findsOneWidget);
+        expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
         // The Downloads section is on screen, not scrolled away.
         final section = find.text(en.settingsDownloads);
         expect(section, findsOneWidget);

@@ -39,6 +39,11 @@ void main() {
       ],
     );
     await openYouEntry(tester, l10nOf(locale).settingsTitle);
+    // The account details open from the Account row of Settings (S10).
+    final row = find.widgetWithText(ListTile, l10nOf(locale).settingsAccount);
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
   }
 
   const signedIn = SignedIn(email: 'ana@example.com');

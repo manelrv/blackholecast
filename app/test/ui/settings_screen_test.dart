@@ -1,5 +1,9 @@
+import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/settings/account_screen.dart';
+import 'package:blackholecast/ui/theme/bhc_colors.dart';
+import 'package:blackholecast/ui/widgets/group_label.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,7 +40,7 @@ void main() {
     await openTab(tester, ShellTab.you);
     expect(find.byIcon(Icons.settings), findsOneWidget);
     await openYouEntry(tester, l10n.settingsTitle);
-    expect(find.widgetWithText(AppBar, l10n.settingsTitle), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
@@ -341,16 +345,6 @@ void main() {
       );
     });
 
-    testWidgets('the other sections are still reachable', (tester) async {
-      await openSettings(tester);
-      await tester.scrollUntilVisible(
-        find.text(l10n.settingsImportOpml),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
-    });
-
     for (final locale in ['es', 'ca']) {
       testWidgets('$locale: texts are translated', (tester) async {
         final t = lookupAppLocalizations(Locale(locale));
@@ -374,5 +368,118 @@ void main() {
       await reveal(tester, tile(l10n.settingsAllowMobileData));
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('groups (S10)', () {
+    Future<void> reveal(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Settings has a display title and the six labelled groups '
+        'in order, with no OPML rows', (tester) async {
+      await openSettings(tester);
+      expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
+      double y(String t) => tester.getTopLeft(find.text(t).first).dy;
+      final labels = [
+        l10n.settingsAppearance,
+        l10n.settingsPlayback,
+        l10n.settingsDownloads,
+        l10n.settingsNotifications,
+        l10n.settingsAccount,
+        l10n.settingsAbout,
+      ];
+      for (final label in labels) {
+        expect(find.widgetWithText(GroupLabel, label), findsOneWidget);
+      }
+      final ys = [
+        for (final label in labels)
+          tester.getTopLeft(find.widgetWithText(GroupLabel, label)).dy,
+      ];
+      expect(ys, [...ys]..sort());
+      expect(
+        y(l10n.settingsAppearance),
+        lessThan(y(l10n.settingsDefaultSpeed)),
+      );
+      expect(find.text(l10n.settingsImportOpml), findsNothing);
+      expect(find.text(l10n.settingsExportOpml), findsNothing);
+    });
+
+    for (final locale in ['es', 'ca']) {
+      testWidgets('$locale: group labels and About are translated', (
+        tester,
+      ) async {
+        final t = lookupAppLocalizations(Locale(locale));
+        await openSettings(tester, locale: locale);
+        for (final label in [
+          t.settingsAppearance,
+          t.settingsPlayback,
+          t.settingsDownloads,
+          t.settingsNotifications,
+          t.settingsAccount,
+          t.settingsAbout,
+        ]) {
+          await reveal(tester, find.widgetWithText(GroupLabel, label));
+          expect(find.widgetWithText(GroupLabel, label), findsOneWidget);
+        }
+        expect(find.text(t.aboutVersion(appVersion)), findsOneWidget);
+        expect(find.text(t.aboutLicenses), findsOneWidget);
+        expect(find.text(t.aboutPrivacy), findsOneWidget);
+        expect(t.settingsAbout, isNot(l10n.settingsAbout));
+        expect(t.aboutPrivacy, isNot(l10n.aboutPrivacy));
+      });
+    }
+
+    testWidgets('About shows the version, the privacy line and opens the '
+        'licenses page', (tester) async {
+      await openSettings(tester);
+      await reveal(tester, find.text(l10n.aboutLicenses));
+      expect(find.text(l10n.aboutVersion(appVersion)), findsOneWidget);
+      expect(find.text(l10n.aboutPrivacy), findsOneWidget);
+      await tester.tap(find.text(l10n.aboutLicenses));
+      await tester.pumpAndSettle();
+      expect(find.byType(LicensePage), findsOneWidget);
+    });
+
+    testWidgets('the Account row opens the account details', (tester) async {
+      await openSettings(tester);
+      final row = find.widgetWithText(ListTile, l10n.settingsAccount);
+      await reveal(tester, row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
+    });
+
+    testWidgets('switches are in the text colour, never amber', (tester) async {
+      await openSettings(tester);
+      final context = tester.element(find.byType(SwitchListTile).first);
+      final theme = Theme.of(context);
+      final text = BhcColors.of(context).text;
+      final on = theme.switchTheme.trackColor!.resolve({WidgetState.selected});
+      expect(on, text);
+      expect(on, isNot(theme.colorScheme.primary));
+      final switches = tester.widgetList<Switch>(find.byType(Switch));
+      for (final s in switches) {
+        expect(s.activeThumbColor, isNull);
+        expect(s.activeTrackColor, isNull);
+      }
+    });
+
+    for (final locale in ['en', 'es', 'ca']) {
+      testWidgets('$locale: fits a 320-point-wide screen', (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await openSettings(tester, locale: locale);
+        await reveal(
+          tester,
+          find.text(lookupAppLocalizations(Locale(locale)).aboutPrivacy),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

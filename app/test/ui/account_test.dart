@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:blackholecast/domain/account_repository.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/ui/settings/account_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,6 +39,11 @@ Future<void> openSettings(
     ],
   );
   await openYouEntry(tester, l10nOf(locale).settingsTitle);
+  // The account details open from the Account row of Settings (S10).
+  final row = find.widgetWithText(ListTile, l10nOf(locale).settingsAccount);
+  await tester.ensureVisible(row);
+  await tester.tap(row);
+  await tester.pumpAndSettle();
 }
 
 Future<void> tapSignIn(WidgetTester tester, [String locale = 'en']) async {
@@ -77,18 +83,18 @@ void main() {
   setUp(() => fakeNow = DateTime.utc(2026, 11, 20, 12));
 
   group('Account section', () {
-    testWidgets('is the first section of Settings, signed out', (tester) async {
+    testWidgets('the account details, signed out, offer sign-in', (
+      tester,
+    ) async {
       await openSettings(tester, FakeAccountRepository());
-      expect(find.text(l10n.settingsAccount), findsOneWidget);
+      expect(find.byType(AccountScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('account-title')), findsOneWidget);
       expect(find.text(l10n.accountSignInPrompt), findsOneWidget);
       expect(
         find.widgetWithText(FilledButton, l10n.accountSignIn),
         findsOneWidget,
       );
       expect(find.text(l10n.accountSignOut), findsNothing);
-      final account = tester.getTopLeft(find.text(l10n.settingsAccount)).dy;
-      final playback = tester.getTopLeft(find.text(l10n.settingsPlayback)).dy;
-      expect(account, lessThan(playback));
     });
 
     testWidgets('a build without a server explains accounts are unavailable', (
@@ -189,7 +195,8 @@ void main() {
       await typeInto(tester, '123456');
       await tapButton(tester, l10n.accountSignIn);
       expect(account.signIns, [('ana@example.com', '123456')]);
-      expect(find.widgetWithText(AppBar, l10n.settingsTitle), findsOneWidget);
+      // The flow closes onto the account details it was opened from.
+      expect(find.byType(AccountScreen), findsOneWidget);
       expect(
         find.text(l10n.accountSignedInAs('ana@example.com')),
         findsOneWidget,

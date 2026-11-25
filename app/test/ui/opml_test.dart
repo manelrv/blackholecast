@@ -55,8 +55,10 @@ Future<void> pump(
   ],
 );
 
+/// Opens the You tab's "Import / export OPML" choices (S10: the entries moved
+/// from Settings to You).
 Future<void> openSettings(WidgetTester tester) async {
-  await openYouEntry(tester, l10n.settingsTitle);
+  await openYouEntry(tester, l10n.youOpml);
 }
 
 Future<void> tapSettingsImport(WidgetTester tester) async {
@@ -65,9 +67,6 @@ Future<void> tapSettingsImport(WidgetTester tester) async {
 }
 
 Future<void> tapSettingsItem(WidgetTester tester, String title) async {
-  await tester.scrollUntilVisible(find.text(title), 200);
-  await tester.ensureVisible(find.text(title));
-  await tester.pumpAndSettle();
   await tester.tap(find.text(title));
   // The flows await the picker and the repository before they navigate.
   await tester.pump(const Duration(milliseconds: 50));
@@ -124,7 +123,8 @@ void main() {
     testWidgets('cancelling the picker stays where it was', (tester) async {
       await pump(tester, picker: FakeOpmlFilePicker());
       await tapSettingsImport(tester);
-      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+      // Back on the You tab.
+      expect(find.text(l10n.youOpml), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
     });
   });
@@ -317,7 +317,8 @@ void main() {
       expect(find.text(l10n.opmlSummaryAlreadySubscribed(1)), findsOneWidget);
       await tester.tap(find.text(l10n.opmlDone));
       await tester.pumpAndSettle();
-      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+      // Back on the You tab.
+      expect(find.text(l10n.youOpml), findsOneWidget);
     });
 
     testWidgets('cancel keeps what was imported and says what was not', (

@@ -340,5 +340,13 @@
   "podcastEmptyDownloaded": "No hi ha episodis descarregats",
   "podcastEmptyAll": "No hi ha episodis",
   "podcastNoSearchResults": "Cap episodi coincideix amb la cerca",
-  "episodeTimeLeft": "Queden {time}"
+  "episodeTimeLeft": "Queden {time}",
+  "youGroupListening": "Escolta",
+  "youGroupLibrary": "Biblioteca",
+  "youGroupApp": "App",
+  "youOpml": "Importa / exporta OPML",
+  "settingsAbout": "Quant a",
+  "aboutVersion": "Versió {version}",
+  "aboutLicenses": "Llicències de codi obert",
+  "aboutPrivacy": "Sense anuncis, rastrejadors ni analítiques. Les teves dades es queden en aquest dispositiu tret que iniciïs sessió per sincronitzar."
 }

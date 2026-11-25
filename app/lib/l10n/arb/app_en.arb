@@ -1728,5 +1728,42 @@
         "type": "String"
       }
     }
+  },
+  "youGroupListening": "Listening",
+  "@youGroupListening": {
+    "description": "Group label on the You tab: History and Statistics."
+  },
+  "youGroupLibrary": "Library",
+  "@youGroupLibrary": {
+    "description": "Group label on the You tab: Downloads and OPML."
+  },
+  "youGroupApp": "App",
+  "@youGroupApp": {
+    "description": "Group label on the You tab: Settings and About."
+  },
+  "youOpml": "Import / export OPML",
+  "@youOpml": {
+    "description": "You tab entry that opens the OPML import and export choices."
+  },
+  "settingsAbout": "About",
+  "@settingsAbout": {
+    "description": "Title of the About section in Settings and of the About screen."
+  },
+  "aboutVersion": "Version {version}",
+  "@aboutVersion": {
+    "description": "App version line in About; version is e.g. 0.1.0.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutLicenses": "Open-source licenses",
+  "@aboutLicenses": {
+    "description": "Row in About that opens the open-source licenses page."
+  },
+  "aboutPrivacy": "No ads, no trackers, no analytics. Your data stays on this device unless you sign in to sync.",
+  "@aboutPrivacy": {
+    "description": "Privacy note line in About."
   }
 }

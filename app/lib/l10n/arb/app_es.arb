@@ -340,5 +340,13 @@
   "podcastEmptyDownloaded": "No hay episodios descargados",
   "podcastEmptyAll": "No hay episodios",
   "podcastNoSearchResults": "Ningún episodio coincide con la búsqueda",
-  "episodeTimeLeft": "Quedan {time}"
+  "episodeTimeLeft": "Quedan {time}",
+  "youGroupListening": "Escucha",
+  "youGroupLibrary": "Biblioteca",
+  "youGroupApp": "App",
+  "youOpml": "Importar / exportar OPML",
+  "settingsAbout": "Acerca de",
+  "aboutVersion": "Versión {version}",
+  "aboutLicenses": "Licencias de código abierto",
+  "aboutPrivacy": "Sin anuncios, rastreadores ni analíticas. Tus datos se quedan en este dispositivo salvo que inicies sesión para sincronizar."
 }

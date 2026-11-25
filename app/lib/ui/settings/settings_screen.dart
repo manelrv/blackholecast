@@ -5,9 +5,14 @@ import '../../domain/appearance_mode.dart';
 import '../../domain/playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../opml/opml_flows.dart';
 import '../player/speed_sheet.dart';
-import 'account_section.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/group_label.dart';
+import '../widgets/hairline_rule.dart';
+import '../widgets/screen_header.dart';
+import 'about_screen.dart';
+import 'account_screen.dart';
 
 /// Opens [SettingsScreen] scrolled to its Downloads section (the mobile data
 /// switch).
@@ -18,9 +23,10 @@ Future<void> openSettingsAtDownloads(BuildContext context) =>
       ),
     );
 
-/// App settings: the optional account, playback defaults (speed and skip intervals), the queue's
-/// autoplay, what the headset buttons do, the download options, the
-/// new-episode notification and the OPML import and export.
+/// App settings in labelled groups (S10): appearance, playback defaults (speed
+/// and skip intervals, the queue's autoplay, what the headset buttons do), the
+/// download options, the new-episode notification, a link to the account
+/// details and About. The OPML import and export live on the You tab.
 class SettingsScreen extends ConsumerStatefulWidget {
   /// With [showDownloads] the screen opens scrolled to the Downloads section.
   const SettingsScreen({super.key, this.showDownloads = false});
@@ -143,157 +149,149 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settings =
         ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
     final repository = ref.read(playbackSettingsRepositoryProvider);
+    const rule = HairlineRule(indent: BhcSpacing.edge);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsTitle)),
       // Every section is built (a lazy list could not scroll to one that is
       // off screen).
-      body: SingleChildScrollView(
+      body: SafeArea(
+        bottom: false,
+        // The header stays put (with its back arrow) while the groups scroll.
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const AccountSection(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-              child: Text(
-                l10n.settingsAppearance,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
-              ),
+            ScreenHeader(
+              title: l10n.settingsTitle,
+              titleKey: const ValueKey('settings-title'),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SegmentedButton<AppearanceMode>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: AppearanceMode.system,
-                    label: Text(l10n.appearanceSystem),
-                  ),
-                  ButtonSegment(
-                    value: AppearanceMode.dark,
-                    label: Text(l10n.appearanceDark),
-                  ),
-                  ButtonSegment(
-                    value: AppearanceMode.light,
-                    label: Text(l10n.appearanceLight),
-                  ),
-                ],
-                selected: {
-                  ref.watch(appearanceProvider).value ?? AppearanceMode.system,
-                },
-                onSelectionChanged: (s) =>
-                    ref.read(appearanceRepositoryProvider).set(s.first),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-              child: Text(
-                l10n.settingsPlayback,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
-              ),
-            ),
-            ListTile(
-              title: Text(l10n.settingsDefaultSpeed),
-              subtitle: Text(l10n.playerSpeedValue(settings.speed)),
-              onTap: () => showSpeedSheet(context),
-            ),
-            ListTile(
-              title: Text(l10n.settingsSkipBack),
-              subtitle: Text(l10n.durationSeconds(settings.skipBack)),
-              onTap: () => _pickSeconds(
-                context,
-                title: l10n.settingsSkipBack,
-                options: skipBackOptions,
-                selected: settings.skipBack,
-                store: repository.setSkipBack,
-              ),
-            ),
-            ListTile(
-              title: Text(l10n.settingsSkipForward),
-              subtitle: Text(l10n.durationSeconds(settings.skipForward)),
-              onTap: () => _pickSeconds(
-                context,
-                title: l10n.settingsSkipForward,
-                options: skipForwardOptions,
-                selected: settings.skipForward,
-                store: repository.setSkipForward,
-              ),
-            ),
-            SwitchListTile(
-              title: Text(l10n.settingsAutoplayQueue),
-              subtitle: Text(l10n.settingsAutoplayQueueHint),
-              value: settings.autoplayQueue,
-              onChanged: repository.setAutoplayQueue,
-            ),
-            SwitchListTile(
-              title: Text(l10n.settingsContinueWithPodcast),
-              subtitle: Text(l10n.settingsContinueWithPodcastHint),
-              value: settings.continueWithPodcast,
-              onChanged: repository.setContinueWithPodcast,
-            ),
-            ListTile(
-              title: Text(l10n.settingsHeadsetButtons),
-              subtitle: Text(_headsetLabel(l10n, settings.headsetButtons)),
-              onTap: () => _pickHeadsetMode(
-                context,
-                selected: settings.headsetButtons,
-                store: repository.setHeadsetButtons,
-              ),
-            ),
-            Padding(
-              key: _downloadsKey,
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-              child: Text(
-                l10n.settingsDownloads,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
-              ),
-            ),
-            SwitchListTile(
-              title: Text(l10n.settingsAllowMobileData),
-              subtitle: Text(l10n.settingsAllowMobileDataHint),
-              value: settings.allowMobileData,
-              onChanged: repository.setAllowMobileData,
-            ),
-            SwitchListTile(
-              title: Text(l10n.settingsDeleteAfterListening),
-              subtitle: Text(l10n.settingsDeleteAfterListeningHint),
-              value: settings.deleteAfterListening,
-              onChanged: repository.setDeleteAfterListening,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-              child: Text(
-                l10n.settingsNotifications,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
-              ),
-            ),
-            SwitchListTile(
-              title: Text(l10n.settingsNotifyNewEpisodes),
-              subtitle: Text(l10n.settingsNotifyNewEpisodesHint),
-              value: settings.notifyNewEpisodes,
-              onChanged: _setNotify,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-              child: Text(
-                l10n.settingsSubscriptions,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
-              ),
-            ),
-            ListTile(
-              title: Text(l10n.settingsImportOpml),
-              subtitle: Text(l10n.settingsImportOpmlHint),
-              onTap: () => startOpmlImport(context, ref),
-            ),
-            Builder(
-              builder: (tileContext) => ListTile(
-                title: Text(l10n.settingsExportOpml),
-                subtitle: Text(l10n.settingsExportOpmlHint),
-                onTap: () => exportOpmlSubscriptions(tileContext, ref),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    GroupLabel(l10n.settingsAppearance),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SegmentedButton<AppearanceMode>(
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                            value: AppearanceMode.system,
+                            label: Text(l10n.appearanceSystem),
+                          ),
+                          ButtonSegment(
+                            value: AppearanceMode.dark,
+                            label: Text(l10n.appearanceDark),
+                          ),
+                          ButtonSegment(
+                            value: AppearanceMode.light,
+                            label: Text(l10n.appearanceLight),
+                          ),
+                        ],
+                        selected: {
+                          ref.watch(appearanceProvider).value ??
+                              AppearanceMode.system,
+                        },
+                        onSelectionChanged: (s) =>
+                            ref.read(appearanceRepositoryProvider).set(s.first),
+                      ),
+                    ),
+                    rule,
+                    GroupLabel(l10n.settingsPlayback),
+                    ListTile(
+                      title: Text(l10n.settingsDefaultSpeed),
+                      subtitle: Text(l10n.playerSpeedValue(settings.speed)),
+                      onTap: () => showSpeedSheet(context),
+                    ),
+                    ListTile(
+                      title: Text(l10n.settingsSkipBack),
+                      subtitle: Text(l10n.durationSeconds(settings.skipBack)),
+                      onTap: () => _pickSeconds(
+                        context,
+                        title: l10n.settingsSkipBack,
+                        options: skipBackOptions,
+                        selected: settings.skipBack,
+                        store: repository.setSkipBack,
+                      ),
+                    ),
+                    ListTile(
+                      title: Text(l10n.settingsSkipForward),
+                      subtitle: Text(
+                        l10n.durationSeconds(settings.skipForward),
+                      ),
+                      onTap: () => _pickSeconds(
+                        context,
+                        title: l10n.settingsSkipForward,
+                        options: skipForwardOptions,
+                        selected: settings.skipForward,
+                        store: repository.setSkipForward,
+                      ),
+                    ),
+                    SwitchListTile(
+                      title: Text(l10n.settingsAutoplayQueue),
+                      subtitle: Text(l10n.settingsAutoplayQueueHint),
+                      value: settings.autoplayQueue,
+                      onChanged: repository.setAutoplayQueue,
+                    ),
+                    SwitchListTile(
+                      title: Text(l10n.settingsContinueWithPodcast),
+                      subtitle: Text(l10n.settingsContinueWithPodcastHint),
+                      value: settings.continueWithPodcast,
+                      onChanged: repository.setContinueWithPodcast,
+                    ),
+                    ListTile(
+                      title: Text(l10n.settingsHeadsetButtons),
+                      subtitle: Text(
+                        _headsetLabel(l10n, settings.headsetButtons),
+                      ),
+                      onTap: () => _pickHeadsetMode(
+                        context,
+                        selected: settings.headsetButtons,
+                        store: repository.setHeadsetButtons,
+                      ),
+                    ),
+                    rule,
+                    GroupLabel(l10n.settingsDownloads, key: _downloadsKey),
+                    SwitchListTile(
+                      title: Text(l10n.settingsAllowMobileData),
+                      subtitle: Text(l10n.settingsAllowMobileDataHint),
+                      value: settings.allowMobileData,
+                      onChanged: repository.setAllowMobileData,
+                    ),
+                    SwitchListTile(
+                      title: Text(l10n.settingsDeleteAfterListening),
+                      subtitle: Text(l10n.settingsDeleteAfterListeningHint),
+                      value: settings.deleteAfterListening,
+                      onChanged: repository.setDeleteAfterListening,
+                    ),
+                    rule,
+                    GroupLabel(l10n.settingsNotifications),
+                    SwitchListTile(
+                      title: Text(l10n.settingsNotifyNewEpisodes),
+                      subtitle: Text(l10n.settingsNotifyNewEpisodesHint),
+                      value: settings.notifyNewEpisodes,
+                      onChanged: _setNotify,
+                    ),
+                    rule,
+                    GroupLabel(l10n.settingsAccount),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: BhcSpacing.edge,
+                      ),
+                      title: Text(l10n.settingsAccount),
+                      trailing: Icon(
+                        Icons.chevron_right,
+                        color: BhcColors.of(context).muted,
+                      ),
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => const AccountScreen(),
+                        ),
+                      ),
+                    ),
+                    rule,
+                    GroupLabel(l10n.settingsAbout),
+                    const AboutRows(),
+                  ],
+                ),
               ),
             ),
           ],

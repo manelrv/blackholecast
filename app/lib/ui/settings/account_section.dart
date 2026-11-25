@@ -4,14 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/account_repository.dart';
-import '../../domain/sync.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../account/account_messages.dart';
 import '../account/sign_in_screen.dart';
+import '../account/sync_text.dart';
 
-/// The Account section at the top of Settings (S16–S20): sign in (optional),
-/// then the email, Sign out and Delete account.
+/// The account details (S16–S20, S10): sign in (optional), then the email, the
+/// sync status, Sync now, Sign out and Delete account. Shown by the account
+/// screen.
 class AccountSection extends ConsumerStatefulWidget {
   const AccountSection({super.key});
 
@@ -60,32 +61,6 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (failure != null) _showError(failure);
-  }
-
-  /// "Synced 5 minutes ago": the age of the last run, to the minute, hour or
-  /// day. A time ahead of the clock reads as just now.
-  String _syncText(AppLocalizations l10n, SyncStatus status) {
-    if (status.syncing) return l10n.accountSyncing;
-    final until = status.retryAt;
-    if (status.failure != null && until != null) {
-      final wait = until.difference(ref.read(accountClockProvider)());
-      if (wait > Duration.zero) {
-        return l10n.accountSyncRateLimitedIn(accountWaitText(l10n, wait));
-      }
-    }
-    if (status.failure case final failure?) {
-      // "Will retry" only when the controller will.
-      return SyncException(failure).retryable
-          ? l10n.accountSyncFailed
-          : l10n.accountSyncFailedNoRetry;
-    }
-    final last = status.lastSyncedAt;
-    if (last == null) return l10n.accountSyncNever;
-    final age = ref.read(accountClockProvider)().difference(last);
-    if (age.inMinutes < 1) return l10n.accountSyncedJustNow;
-    if (age.inHours < 1) return l10n.accountSyncedMinutesAgo(age.inMinutes);
-    if (age.inDays < 1) return l10n.accountSyncedHoursAgo(age.inHours);
-    return l10n.accountSyncedDaysAgo(age.inDays);
   }
 
   Future<void> _signOut() =>
@@ -191,7 +166,9 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
             ListTile(title: Text(l10n.accountSignedInAs(email))),
             ListTile(
               leading: const Icon(Icons.sync),
-              title: Text(_syncText(l10n, sync)),
+              title: Text(
+                syncStatusText(l10n, sync, ref.read(accountClockProvider)()),
+              ),
               subtitle:
                   sync.queuePartial && !sync.syncing && sync.failure == null
                   ? Text(l10n.accountSyncPartial)
@@ -229,18 +206,7 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text(
-            l10n.settingsAccount,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
-          ),
-        ),
-        body,
-      ],
+      children: [body],
     );
   }
 }

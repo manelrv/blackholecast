@@ -1,0 +1,79 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/app_info.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/screen_header.dart';
+
+/// Version, the open-source licenses page and the privacy line: the body of
+/// the About screen and of the About section of Settings.
+class AboutRows extends StatelessWidget {
+  const AboutRows({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final muted = BhcColors.of(context).muted;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: BhcSpacing.edge,
+          ),
+          title: Text(l10n.aboutVersion(appVersion)),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: BhcSpacing.edge,
+          ),
+          title: Text(l10n.aboutLicenses),
+          trailing: Icon(Icons.chevron_right, color: muted),
+          onTap: () => showLicensePage(
+            context: context,
+            applicationName: l10n.appTitle,
+            applicationVersion: appVersion,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            BhcSpacing.edge,
+            BhcSpacing.sm,
+            BhcSpacing.edge,
+            BhcSpacing.md,
+          ),
+          child: Text(
+            l10n.aboutPrivacy,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: muted),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The About screen opened from the You tab.
+class AboutScreen extends StatelessWidget {
+  const AboutScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          children: [
+            ScreenHeader(
+              title: l10n.settingsAbout,
+              titleKey: const ValueKey('about-title'),
+            ),
+            const AboutRows(),
+          ],
+        ),
+      ),
+    );
+  }
+}
