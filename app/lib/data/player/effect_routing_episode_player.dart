@@ -138,7 +138,11 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
     // Nothing playable, or the next play chooses anyway.
     if (_disposed || _choosing || s.episode == null || s.completed) return;
     final wanted = _engineFor(_local, _key(s.podcast, s.episode));
-    if (identical(wanted, _core.engine)) return;
+    if (identical(wanted, _core.engine)) {
+      // Same engine: the live file takes the new effects without a reload.
+      if (wanted is LiveEffectsEngine) unawaited(wanted.applyEffects());
+      return;
+    }
     unawaited(_core.handOver(wanted));
   }
 

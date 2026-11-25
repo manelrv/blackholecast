@@ -84,3 +84,9 @@ abstract interface class PlaybackEngine {
 
   Future<void> dispose();
 }
+
+/// An engine whose effects can change while a file plays, without a reload.
+abstract interface class LiveEffectsEngine implements PlaybackEngine {
+  /// Pushes the effects now in force to the loaded file.
+  Future<void> applyEffects();
+}

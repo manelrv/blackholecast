@@ -30,7 +30,7 @@ class NativeEngineError implements Exception {
 /// load) when they change. Positions, durations and trimmed time are source
 /// time, as the engine reports them. The speed survives loads (the
 /// [PlaybackEngine] contract): it is re-applied after every load.
-class NativeEffectsEngine implements PlaybackEngine {
+class NativeEffectsEngine implements LiveEffectsEngine {
   NativeEffectsEngine({required this._channel, required this._effects}) {
     _sub = _channel.events.listen(_onEvent);
   }
@@ -111,11 +111,16 @@ class NativeEffectsEngine implements PlaybackEngine {
   }
 
   @override
-  Future<Duration?> loadFile(String path, {Duration? start}) async {
-    _settlePlays();
+  Future<void> applyEffects() async {
     final now = _effects.current;
     await _channel.setTrimLevel(EngineTrimLevel.values.byName(now.trim.name));
     await _channel.setBoost(now.boost);
+  }
+
+  @override
+  Future<Duration?> loadFile(String path, {Duration? start}) async {
+    _settlePlays();
+    await applyEffects();
     final duration = await _channel.load(path, start ?? Duration.zero);
     // The seam says a speed survives loads: enforced here whatever the native
     // side does with a new source.

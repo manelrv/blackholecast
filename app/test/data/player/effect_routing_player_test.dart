@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blackholecast/data/player/effect_routing_episode_player.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
+import 'package:blackholecast/data/player/native_effects_engine.dart';
 import 'package:blackholecast/data/player/playback_engine.dart';
 import 'package:blackholecast/domain/chapter.dart';
 import 'package:blackholecast/domain/download_manager.dart';
@@ -12,6 +13,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/fake_audio_engine_channel.dart';
 import '../../support/fake_episode_chapters.dart';
 import '../../support/fake_episode_state_repository.dart';
 import '../../support/fake_local_episode_files.dart';
@@ -503,6 +505,46 @@ void main() {
       await settle();
       expect(r.state.trimmed, const Duration(seconds: 6));
       expect(r.state.loadId, 1);
+    });
+  });
+
+  group('effects change on the effects engine', () {
+    late FakeAudioEngineChannel channel;
+
+    Future<void> playOnNative(PlaybackEffects fx) async {
+      source.set(fx);
+      channel = FakeAudioEngineChannel();
+      final native = NativeEffectsEngine(channel: channel, effects: source);
+      final r = EffectRoutingEpisodePlayer(
+        core: core,
+        effects: native,
+        effectsSource: source,
+        localFiles: files,
+        isIos: () => true,
+      );
+      addTearDown(r.dispose);
+      unawaited(r.play(podcast, ep));
+      await settle();
+      channel.calls.clear();
+    }
+
+    test('trim off with boost on: new trim level, no reload, no boost '
+        'change', () async {
+      await playOnNative(
+        const PlaybackEffects(trim: TrimLevel.medium, boost: true),
+      );
+      source.set(const PlaybackEffects(boost: true));
+      await settle();
+      expect(channel.calls, ['setTrimLevel(off)', 'setBoost(true)']);
+    });
+
+    test('boost off with trim on: boost off, trim kept, no reload', () async {
+      await playOnNative(
+        const PlaybackEffects(trim: TrimLevel.medium, boost: true),
+      );
+      source.set(const PlaybackEffects(trim: TrimLevel.medium));
+      await settle();
+      expect(channel.calls, ['setTrimLevel(medium)', 'setBoost(false)']);
     });
   });
 }
