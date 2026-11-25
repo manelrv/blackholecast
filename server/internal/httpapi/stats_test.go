@@ -266,7 +266,7 @@ func TestListeningStatsDoNotChangeOtherKinds(t *testing.T) {
 	}
 	// Old clients that never send the key still get it, empty.
 	rec := e.syncCall(tok, req(nil, nil))
-	if !strings.Contains(rec.Body.String(), `"history":[],"listening_stats":[],"episode_archive":[],"smart_list":[],"bookmark":[]}}`) {
+	if !strings.Contains(rec.Body.String(), `"history":[],"listening_stats":[],"episode_archive":[],"smart_list":[],"bookmark":[],"folder":[],"podcast_folder":[]}}`) {
 		t.Errorf("response lacks the empty list: %s", rec.Body)
 	}
 }

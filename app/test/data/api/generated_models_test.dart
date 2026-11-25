@@ -458,7 +458,7 @@ void main() {
         reason: key,
       );
     }
-    for (final key in def.keys) {
+    for (final key in def.keys.where((k) => k != 'folders')) {
       expect(
         () => SyncSmartList.fromJson({
           ...json,
@@ -468,6 +468,14 @@ void main() {
         reason: 'definition.$key is required',
       );
     }
+    expect(
+      SyncSmartList.fromJson({
+        ...json,
+        'definition': {...def}..remove('folders'),
+      }).definition.folders,
+      isNull,
+      reason: 'folders is optional',
+    );
     expect(
       () => SyncSmartList.fromJson({...json, 'colour': 'amber'}),
       throwsA(anything),
@@ -483,6 +491,55 @@ void main() {
       isNull,
       reason: 'a missing smart_list key means none',
     );
+  });
+
+  test('decodes folders and podcast folders, a null folder id included', () {
+    final changes = SyncResponse.fromJson(fixture('sync_response.json'))
+        .changes;
+    final folders = changes.folder!;
+    expect(folders, hasLength(2));
+    expect(folders[0].id, '8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64');
+    expect(folders[0].name, 'News');
+    expect(folders[0].colour, SyncFolderColour.sky);
+    expect(folders[0].icon, SyncFolderIcon.news);
+    expect(folders[0].position, 0);
+    expect(folders[0].removed, isFalse);
+    expect(folders[0].updatedAt, 1763640100000);
+    expect(folders[0].deviceId, '0a1b2c3d');
+    expect(folders[1].name, 'Café 🎧');
+    expect(folders[1].icon, SyncFolderIcon.comedy);
+    expect(folders[1].position, 9007199254740991);
+    expect(folders[1].removed, isTrue);
+
+    final members = changes.podcastFolder!;
+    expect(members, hasLength(2));
+    expect(members[0].feedUrl, 'https://feeds.example.com/batman-university');
+    expect(members[0].folderId, '8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64');
+    expect(members[1].folderId, isNull);
+    expect(members[1].toJson(), containsPair('folder_id', null));
+  });
+
+  test('a response from a server without the folder kinds has no keys', () {
+    final changes = SyncChangesResult.fromJson({
+      'subscriptions': <Object?>[],
+      'episode_states': <Object?>[],
+      'queue': null,
+      'settings': <Object?>[],
+    });
+    expect(changes.folder, isNull);
+    expect(changes.podcastFolder, isNull);
+  });
+
+  test('a smart list definition has an optional folders filter', () {
+    final items = SyncResponse.fromJson(fixture('sync_response.json'))
+        .changes
+        .smartList!;
+    expect(items[0].definition.folders, [
+      '8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64',
+      'c1a2b3d4-0000-4000-8000-000000000002',
+    ]);
+    expect(items[1].definition.folders, isNull);
+    expect(items[1].definition.toJson(), isNot(contains('folders')));
   });
 
   test('episode state has no archived field', () {

@@ -89,7 +89,8 @@ func (c *syncChanges) UnmarshalJSON(b []byte) error {
 		jsonField{"history", &c.History, false},
 		jsonField{"listening_stats", &c.ListeningStats, false},
 		jsonField{"episode_archive", &c.EpisodeArchive, false},
-		jsonField{"smart_list", &c.SmartList, false}, jsonField{"bookmark", &c.Bookmark, false})
+		jsonField{"smart_list", &c.SmartList, false}, jsonField{"bookmark", &c.Bookmark, false},
+		jsonField{"folder", &c.Folder, false}, jsonField{"podcast_folder", &c.PodcastFolder, false})
 }
 
 func (s *syncSubscriptionIn) UnmarshalJSON(b []byte) error {
@@ -163,4 +164,17 @@ func (b *syncBookmarkIn) UnmarshalJSON(d []byte) error {
 		jsonField{"id", &b.ID, true}, jsonField{"feed_url", &b.FeedURL, true}, jsonField{"guid", &b.GUID, true},
 		jsonField{"position_ms", &b.PositionMS, true}, jsonField{"note", &b.Note, true}, jsonField{"created_at", &b.CreatedAt, true},
 		jsonField{"removed", &b.Removed, true}, jsonField{"updated_at", &b.UpdatedAt, true}, jsonField{"device_id", &b.DeviceID, true})
+}
+
+func (f *syncFolderIn) UnmarshalJSON(d []byte) error {
+	return decodeObject(d,
+		jsonField{"id", &f.ID, true}, jsonField{"name", &f.Name, true}, jsonField{"colour", &f.Colour, true}, jsonField{"icon", &f.Icon, true},
+		jsonField{"position", &f.Position, true}, jsonField{"removed", &f.Removed, true},
+		jsonField{"updated_at", &f.UpdatedAt, true}, jsonField{"device_id", &f.DeviceID, true})
+}
+
+func (f *syncPodcastFolderIn) UnmarshalJSON(d []byte) error {
+	return decodeObject(d,
+		jsonField{"feed_url", &f.FeedURL, true}, jsonField{"folder_id", &f.FolderID, true},
+		jsonField{"updated_at", &f.UpdatedAt, true}, jsonField{"device_id", &f.DeviceID, true})
 }

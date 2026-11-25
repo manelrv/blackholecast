@@ -24,7 +24,7 @@ class SyncSmartList {
     /// Name of a colour token of the app.
     required this.colour,
 
-    /// The filter, sort, limit and automation of a smart list. Every key is required (a nullable one as an explicit `null`); the server refuses unknown keys, so the definition is at most 65536 bytes as sent.
+    /// The filter, sort, limit and automation of a smart list. Every key is required (a nullable one as an explicit `null`) except `folders`, which may be omitted; the server refuses unknown keys, so the definition is at most 65536 bytes as sent. The server returns it without `folders` when it was not sent.
     required this.definition,
 
     /// `true` is the tombstone of a deleted list.
@@ -54,7 +54,7 @@ class SyncSmartList {
   )
   final SyncSmartListColour colour;
 
-  /// The filter, sort, limit and automation of a smart list. Every key is required (a nullable one as an explicit `null`); the server refuses unknown keys, so the definition is at most 65536 bytes as sent.
+  /// The filter, sort, limit and automation of a smart list. Every key is required (a nullable one as an explicit `null`) except `folders`, which may be omitted; the server refuses unknown keys, so the definition is at most 65536 bytes as sent. The server returns it without `folders` when it was not sent.
   @JsonKey(required: true, disallowNullValue: true)
   final SyncSmartListDefinition definition;
 

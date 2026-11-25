@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists", "sync_bookmarks"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists", "sync_bookmarks", "sync_folders", "sync_podcast_folders"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -49,6 +49,8 @@ func fullSync(p *Postgres, user string) SyncParams {
 		EpisodeArchive:  []SyncEpisodeArchive{{FeedURL: "https://f.example/rss", GUID: "g", Archived: true, SyncStamp: st}},
 		SmartList:       []SyncSmartList{{ID: "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10", Name: "n", Colour: "sky", Definition: []byte(`{"sort":"newest"}`), SyncStamp: st}},
 		Bookmark:        []SyncBookmark{{ID: "5d1c0a7e-9b3f-4e21-8c64-7a2f1d9e0b35", FeedURL: "https://f.example/rss", GUID: "g", PositionMS: 7, Note: "n", CreatedAt: 3, SyncStamp: st}},
+		Folder:          []SyncFolder{{ID: "8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64", Name: "n", Colour: "sky", Icon: "news", Position: 1, SyncStamp: st}},
+		PodcastFolder:   []SyncPodcastFolder{{FeedURL: "https://f.example/rss", SyncStamp: st}},
 	}}
 }
 
@@ -630,6 +632,150 @@ func TestEffectsColumnsDefaultsAndConstraints(t *testing.T) {
 	for _, lvl := range []string{"", "Light", "heavy", "OFF", "none"} {
 		if _, err := p.pool.Exec(ctx, insPod, u, "https://bad.example/rss", lvl, nil); err == nil {
 			t.Errorf("trim_level %q accepted", lvl)
+		}
+	}
+}
+
+// tableShape returns "[name/type/nullable/collation ...]" of a table's columns.
+func tableShape(t *testing.T, p *Postgres, table string) string {
+	t.Helper()
+	rows, err := p.pool.Query(context.Background(), `SELECT column_name, data_type, is_nullable, coalesce(collation_name, '') FROM information_schema.columns
+		WHERE table_name = $1 AND table_schema = current_schema() ORDER BY ordinal_position`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var name, typ, null, coll string
+		if err := rows.Scan(&name, &typ, &null, &coll); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name+"/"+typ+"/"+null+"/"+coll)
+	}
+	return fmt.Sprint(got)
+}
+
+// keysAndIndexes checks the primary key, the cascading foreign key (the only one) and the seq index of a table.
+func keysAndIndexes(t *testing.T, p *Postgres, table, wantPK string) {
+	t.Helper()
+	ctx := context.Background()
+	var pk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = $1::regclass AND contype = 'p'`, table).Scan(&pk); err != nil || pk != wantPK {
+		t.Errorf("%s primary key = %q, %v", table, pk, err)
+	}
+	var fks []string
+	rows, err := p.pool.Query(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = $1::regclass AND contype = 'f'`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		fks = append(fks, d)
+	}
+	rows.Close()
+	if len(fks) != 1 || !strings.Contains(fks[0], "REFERENCES users(id) ON DELETE CASCADE") {
+		t.Errorf("%s foreign keys = %v, want only the cascade to users", table, fks)
+	}
+	irows, err := p.pool.Query(ctx, `SELECT pg_get_indexdef(indexrelid) FROM pg_index WHERE indrelid = $1::regclass AND NOT indisprimary ORDER BY 1`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer irows.Close()
+	var idx []string
+	for irows.Next() {
+		var d string
+		if err := irows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		idx = append(idx, d)
+	}
+	if len(idx) != 1 || !strings.HasSuffix(idx[0], "(user_id, seq)") {
+		t.Errorf("%s indexes = %v", table, idx)
+	}
+}
+
+// sync_folders has the shape migration 0015 documents.
+func TestFoldersTableShape(t *testing.T) {
+	p := openSchema(t)
+	keysAndIndexes(t, p, "sync_folders", "PRIMARY KEY (user_id, id)")
+	want := "[user_id/uuid/NO/ id/uuid/NO/ name/text/NO/ colour/text/NO/ icon/text/NO/ position/bigint/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]"
+	if got := tableShape(t, p, "sync_folders"); got != want {
+		t.Errorf("columns = %s, want %s", got, want)
+	}
+}
+
+// sync_podcast_folders has the shape migration 0016 documents, and no foreign key to the folders.
+func TestPodcastFoldersTableShape(t *testing.T) {
+	p := openSchema(t)
+	keysAndIndexes(t, p, "sync_podcast_folders", "PRIMARY KEY (user_id, feed_url)")
+	want := "[user_id/uuid/NO/ feed_url/text/NO/ folder_id/uuid/YES/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]"
+	if got := tableShape(t, p, "sync_podcast_folders"); got != want {
+		t.Errorf("columns = %s, want %s", got, want)
+	}
+}
+
+// The database refuses a stored folder that is not a valid row (defence in depth: the API validates first).
+func TestFoldersTableConstraints(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	ctx := context.Background()
+	const ins = `INSERT INTO sync_folders (user_id, id, name, colour, icon, position, removed, updated_at, device_id, seq)
+		VALUES ($1, $2, $3, $4, $5, $6, false, 1, 'd', 1)`
+	const id = "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10"
+	const other = "11111111-2222-4333-8444-555555555555"
+	if _, err := p.pool.Exec(ctx, ins, u, id, strings.Repeat("🎧", 40), "violet", "comedy", int64(0)); err != nil {
+		t.Fatalf("valid row (40 characters, position 0): %v", err)
+	}
+	for i, icon := range []string{"folder", "star", "heart", "news", "tech", "sports", "music", "kids", "learn", "comedy"} {
+		if _, err := p.pool.Exec(ctx, ins, u, fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1), "n", "sky", icon, int64(1)<<53); err != nil {
+			t.Errorf("icon %q: %v", icon, err)
+		}
+	}
+	for name, args := range map[string][]any{
+		"empty name":        {u, other, "", "sky", "news", int64(1)},
+		"name over 40":      {u, other, strings.Repeat("é", 41), "sky", "news", int64(1)},
+		"unknown colour":    {u, other, "n", "amber", "news", int64(1)},
+		"unknown icon":      {u, other, "n", "sky", "Folder", int64(1)},
+		"negative position": {u, other, "n", "sky", "news", int64(-1)},
+		"duplicate id":      {u, id, "n", "sky", "news", int64(1)},
+	} {
+		if _, err := p.pool.Exec(ctx, ins, args...); err == nil {
+			t.Errorf("%s: row accepted", name)
+		}
+	}
+}
+
+// Migration 0016 stores a membership that names no folder row, a deleted folder or nothing at all.
+func TestPodcastFoldersStoreAnyFolderIDAndNull(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	ctx := context.Background()
+	const ins = `INSERT INTO sync_podcast_folders (user_id, feed_url, folder_id, updated_at, device_id, seq) VALUES ($1, $2, $3, 1, 'd', 1)`
+	if _, err := p.pool.Exec(ctx, ins, u, "https://a.example/rss", "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10"); err != nil {
+		t.Errorf("unknown folder: %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, ins, u, "https://b.example/rss", nil); err != nil {
+		t.Errorf("no folder: %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, ins, u, "https://b.example/rss", nil); err == nil {
+		t.Error("duplicate feed url accepted")
+	}
+}
+
+// Migrations 0015 and 0016 only add tables: the statements of a binary from before them still work and the
+// kinds of the other tables are untouched.
+func TestFolderMigrationsDoNotTouchExistingTables(t *testing.T) {
+	p := openSchema(t)
+	for table, want := range map[string]string{
+		"sync_bookmarks":   "[user_id/uuid/NO/ id/uuid/NO/ feed_url/text/NO/ guid/text/NO/ position_ms/bigint/NO/ note/text/NO/ created_at/bigint/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]",
+		"sync_smart_lists": "[user_id/uuid/NO/ id/uuid/NO/ name/text/NO/ colour/text/NO/ definition/jsonb/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]",
+	} {
+		if got := tableShape(t, p, table); got != want {
+			t.Errorf("%s columns = %s, want %s", table, got, want)
 		}
 	}
 }

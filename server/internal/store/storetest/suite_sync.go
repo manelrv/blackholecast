@@ -114,6 +114,35 @@ var syncKinds = []struct {
 			}
 			return c.Bookmark.PositionMS, true
 		}},
+	{"folder",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{Folder: []store.SyncFolder{folderEntry(folderID, n, st)}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.Folder == nil {
+				return 0, false
+			}
+			return c.Folder.Position, true
+		}},
+	{"podcast folder",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			id := fmt.Sprintf("00000000-0000-4000-8000-%012d", n)
+			return store.SyncChanges{PodcastFolder: []store.SyncPodcastFolder{{FeedURL: "https://f.example/rss", FolderID: &id, SyncStamp: st}}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.PodcastFolder == nil || c.PodcastFolder.FolderID == nil {
+				return 0, false
+			}
+			n, _ := strconv.ParseInt((*c.PodcastFolder.FolderID)[24:], 10, 64)
+			return n, true
+		}},
+}
+
+const folderID = "8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64"
+
+// folderEntry is a folder at the given position.
+func folderEntry(id string, pos int64, st store.SyncStamp) store.SyncFolder {
+	return store.SyncFolder{ID: id, Name: "News", Colour: "sky", Icon: "news", Position: pos, SyncStamp: st}
 }
 
 const bookmarkID = "5d1c0a7e-9b3f-4e21-8c64-7a2f1d9e0b35"
@@ -172,6 +201,10 @@ func changeID(c store.SyncChange) string {
 		return "smartlist:" + c.SmartList.ID
 	case c.Bookmark != nil:
 		return "bookmark:" + c.Bookmark.ID
+	case c.Folder != nil:
+		return "folder:" + c.Folder.ID
+	case c.PodcastFolder != nil:
+		return "podcastfolder:" + c.PodcastFolder.FeedURL
 	case c.EpisodeArchive != nil:
 		return "archive:" + c.EpisodeArchive.FeedURL + "|" + c.EpisodeArchive.GUID
 	case c.ListeningStat != nil:
@@ -1116,6 +1149,105 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 			t.Fatalf("b = %+v", r)
 		}
 		if got := pull(t, s, a); len(got) != 1 || got[0].Bookmark.Note != "a" {
+			t.Fatalf("a = %+v", got)
+		}
+	})
+	sub("folders are keyed by id, round trip their fields and never touch the other kinds", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		sync(t, s, u, 0, store.SyncChanges{Bookmark: []store.SyncBookmark{bookmarkEntry(bookmarkID, 5, "n", stamp(base, "d1"))}}, 500)
+		a := folderEntry(folderID, 0, stamp(base+5, "d2"))
+		b := folderEntry("11111111-2222-4333-8444-555555555555", 1<<53-1, stamp(base, "d1"))
+		b.Name, b.Colour, b.Icon, b.Removed = strings.Repeat("é", 40), "violet", "comedy", true
+		c := folderEntry("22222222-2222-4333-8444-555555555555", 0, stamp(base, "d1")) // same position as a: a separate item
+		r := sync(t, s, u, 1, store.SyncChanges{Folder: []store.SyncFolder{a, b, c}}, 500)
+		if len(r.Changes) != 3 || r.Cursor != 4 {
+			t.Fatalf("cursor %d, %d changes", r.Cursor, len(r.Changes))
+		}
+		for i, w := range []store.SyncFolder{a, b, c} {
+			if got := r.Changes[i].Folder; got == nil || *got != w || r.Changes[i].Seq != int64(i+2) {
+				t.Errorf("item %d = %+v seq %d, want %+v seq %d", i, got, r.Changes[i].Seq, w, i+2)
+			}
+		}
+		if changeID(r.Changes[0]) != "folder:"+folderID {
+			t.Errorf("changeID = %s", changeID(r.Changes[0]))
+		}
+		if all := pull(t, s, u); len(all) != 4 || all[0].Bookmark == nil || all[0].Seq != 1 || all[0].Bookmark.PositionMS != 5 {
+			t.Errorf("bookmark changed: %+v", all[0])
+		}
+	})
+
+	sub("last writer wins for a folder, whole item, the tombstone included", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		put := func(pos int64, name string, removed bool, st store.SyncStamp) {
+			e := folderEntry(folderID, pos, st)
+			e.Name, e.Removed = name, removed
+			sync(t, s, u, 0, store.SyncChanges{Folder: []store.SyncFolder{e}}, 500)
+		}
+		stored := func() (int64, string, bool, int64) {
+			ch := pull(t, s, u)
+			if len(ch) != 1 || ch[0].Folder == nil {
+				t.Fatalf("changes = %+v", ch)
+			}
+			return ch[0].Folder.Position, ch[0].Folder.Name, ch[0].Folder.Removed, ch[0].Seq
+		}
+		put(1, "first", false, stamp(base, "b"))
+		put(2, "old", false, stamp(base-1, "z"))
+		put(3, "equal", true, stamp(base, "b"))
+		put(4, "small", true, stamp(base, "A"))
+		if p, n, rm, seq := stored(); p != 1 || n != "first" || rm || seq != 1 {
+			t.Fatalf("losers applied: %d %s %v seq %d", p, n, rm, seq)
+		}
+		put(5, "second", true, stamp(base, "c"))
+		if p, n, rm, seq := stored(); p != 5 || n != "second" || !rm || seq != 2 {
+			t.Fatalf("greater device id: %d %s %v seq %d", p, n, rm, seq)
+		}
+		put(6, "third", false, stamp(base+1, "a"))
+		if p, n, rm, seq := stored(); p != 6 || n != "third" || rm || seq != 3 {
+			t.Fatalf("newer: %d %q %v seq %d", p, n, rm, seq)
+		}
+	})
+
+	sub("a podcast folder is keyed by feed url, may name no folder and never needs the folder to exist", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		f1, f2 := "11111111-2222-4333-8444-555555555555", "22222222-2222-4333-8444-555555555555"
+		a := store.SyncPodcastFolder{FeedURL: "https://a.example/rss", FolderID: &f1, SyncStamp: stamp(base, "d")} // no folder item exists
+		b := store.SyncPodcastFolder{FeedURL: "https://b.example/rss", SyncStamp: stamp(base, "d")}                // loose
+		r := sync(t, s, u, 0, store.SyncChanges{PodcastFolder: []store.SyncPodcastFolder{a, b}}, 500)
+		if len(r.Changes) != 2 || r.Cursor != 2 {
+			t.Fatalf("%+v", r)
+		}
+		if g := r.Changes[0].PodcastFolder; g == nil || g.FeedURL != a.FeedURL || g.FolderID == nil || *g.FolderID != f1 || g.SyncStamp != a.SyncStamp {
+			t.Errorf("a = %+v", g)
+		}
+		if g := r.Changes[1].PodcastFolder; g == nil || g.FeedURL != b.FeedURL || g.FolderID != nil {
+			t.Errorf("b = %+v", g)
+		}
+		if changeID(r.Changes[0]) != "podcastfolder:https://a.example/rss" {
+			t.Errorf("changeID = %s", changeID(r.Changes[0]))
+		}
+		// Moving a podcast rewrites only its own item; a newer null makes it loose, an older folder loses.
+		moved := store.SyncPodcastFolder{FeedURL: a.FeedURL, FolderID: &f2, SyncStamp: stamp(base+1, "d")}
+		loose := store.SyncPodcastFolder{FeedURL: b.FeedURL, SyncStamp: stamp(base+1, "d")}
+		old := store.SyncPodcastFolder{FeedURL: b.FeedURL, FolderID: &f1, SyncStamp: stamp(base, "z")}
+		r = sync(t, s, u, 2, store.SyncChanges{PodcastFolder: []store.SyncPodcastFolder{moved, loose, old}}, 500)
+		if len(r.Changes) != 2 || r.Changes[0].PodcastFolder.FolderID == nil || *r.Changes[0].PodcastFolder.FolderID != f2 || r.Changes[1].PodcastFolder.FolderID != nil {
+			t.Fatalf("%+v", r.Changes)
+		}
+		if all := pull(t, s, u); len(all) != 2 {
+			t.Errorf("full pull: %d", len(all))
+		}
+	})
+
+	sub("folders and podcast folders of one account are invisible to another", func(t *testing.T, s store.Store) {
+		a, b := user(t, s, "a@example.com"), user(t, s, "b@example.com")
+		f := folderID
+		sync(t, s, a, 0, store.SyncChanges{Folder: []store.SyncFolder{folderEntry(folderID, 1, stamp(base, "d"))},
+			PodcastFolder: []store.SyncPodcastFolder{{FeedURL: "https://f.example/rss", FolderID: &f, SyncStamp: stamp(base, "d")}}}, 500)
+		r := sync(t, s, b, 0, store.SyncChanges{Folder: []store.SyncFolder{folderEntry(folderID, 2, stamp(base-10, "d"))}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].Folder.Position != 2 || r.Cursor != 1 {
+			t.Fatalf("b = %+v", r)
+		}
+		if got := pull(t, s, a); len(got) != 2 || got[0].Folder.Position != 1 || got[1].PodcastFolder == nil {
 			t.Fatalf("a = %+v", got)
 		}
 	})

@@ -7,7 +7,7 @@ import 'sync_smart_list_definition_states_item.dart';
 
 part 'sync_smart_list_definition.g.dart';
 
-/// The filter, sort, limit and automation of a smart list. Every key is required (a nullable one as an explicit `null`); the server refuses unknown keys, so the definition is at most 65536 bytes as sent.
+/// The filter, sort, limit and automation of a smart list. Every key is required (a nullable one as an explicit `null`) except `folders`, which may be omitted; the server refuses unknown keys, so the definition is at most 65536 bytes as sent. The server returns it without `folders` when it was not sent.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -34,6 +34,9 @@ class SyncSmartListDefinition {
     /// Required (not `null`) when `auto_download` is `true`.
     required this.keep,
     required this.notifyNew,
+
+    /// Optional (D24). Only the podcasts in these folders match; ids of folders that do not exist are ignored by clients. 1 to 50 lower-case canonical UUIDs, no repeat. Omit it for no folder filter; `null` and an empty array are refused.
+    this.folders,
     this.additionalProperties = const {},
   });
 
@@ -118,6 +121,10 @@ class SyncSmartListDefinition {
   @JsonKey(name: "notify_new", required: true, disallowNullValue: true)
   final bool notifyNew;
 
+  /// Optional (D24). Only the podcasts in these folders match; ids of folders that do not exist are ignored by clients. 1 to 50 lower-case canonical UUIDs, no repeat. Omit it for no folder filter; `null` and an empty array are refused.
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final List<String>? folders;
+
   static const _knownKeys = <String>{
     "podcasts",
     "states",
@@ -133,6 +140,7 @@ class SyncSmartListDefinition {
     "auto_download",
     "keep",
     "notify_new",
+    "folders",
   };
 
   @JsonKey(

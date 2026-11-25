@@ -36,6 +36,7 @@ SyncSmartListDefinition _$SyncSmartListDefinitionFromJson(
       'sort',
       'auto_download',
       'notify_new',
+      'folders',
     ],
   );
   return SyncSmartListDefinition(
@@ -61,6 +62,9 @@ SyncSmartListDefinition _$SyncSmartListDefinitionFromJson(
     autoDownload: json['auto_download'] as bool,
     keep: SyncSmartListDefinition._read_keep(json['keep']),
     notifyNew: json['notify_new'] as bool,
+    folders: (json['folders'] as List<dynamic>?)
+        ?.map((e) => e as String)
+        .toList(),
     additionalProperties:
         SyncSmartListDefinition._extras(json, 'additionalProperties') == null
         ? const {}
@@ -89,4 +93,5 @@ Map<String, dynamic> _$SyncSmartListDefinitionToJson(
   'auto_download': instance.autoDownload,
   'keep': SyncSmartListDefinition._write_keep(instance.keep),
   'notify_new': instance.notifyNew,
+  'folders': ?instance.folders,
 };

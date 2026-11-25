@@ -40,7 +40,7 @@ func TestSmartListRoundTripsCanonically(t *testing.T) {
 	rec := e.syncCall(tablet, req(nil, nil))
 	want := fmt.Sprintf(`"smart_list":[{"id":%q,"name":"Commute","colour":"sky","definition":{"podcasts":[%q,"http://other.example/rss"],"states":["unplayed"],`+
 		`"downloaded_only":true,"include_archived":false,"min_minutes":5,"max_minutes":60,"published_within_days":30,"include_words":["Café","news"],`+
-		`"exclude_words":["ad"],"sort":"shortest","limit":25,"auto_download":true,"keep":3,"notify_new":true},"removed":false,"updated_at":%d,"device_id":"phone"}],"bookmark":[]}`,
+		`"exclude_words":["ad"],"sort":"shortest","limit":25,"auto_download":true,"keep":3,"notify_new":true},"removed":false,"updated_at":%d,"device_id":"phone"}],"bookmark":[],"folder":[],"podcast_folder":[]}`,
 		slID, feed, nowMS)
 	if !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("pull = %s\nwant it to contain %s", rec.Body, want)
@@ -473,7 +473,7 @@ func TestSmartListDoesNotChangeOtherKinds(t *testing.T) {
 	}
 	// Clients that never send the key still get it, empty.
 	rec := e.syncCall(tok, req(nil, nil))
-	if !strings.Contains(rec.Body.String(), `"episode_archive":[{"feed_url"`) || !strings.HasSuffix(rec.Body.String(), `],"smart_list":[],"bookmark":[]}}`+"\n") {
+	if !strings.Contains(rec.Body.String(), `"episode_archive":[{"feed_url"`) || !strings.HasSuffix(rec.Body.String(), `],"smart_list":[],"bookmark":[],"folder":[],"podcast_folder":[]}}`+"\n") {
 		t.Errorf("response lacks the empty list: %s", rec.Body)
 	}
 }
