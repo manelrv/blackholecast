@@ -23,6 +23,9 @@ abstract final class SyncKind {
 
   /// Key: [episodeStateKey] (feed URL and GUID of the episode).
   static const episodeArchive = 'episode_archive';
+
+  /// Key: the list id (lower-case UUID).
+  static const smartList = 'smart_list';
 }
 
 /// `sync_outbox.item_key` of an episode state: feed URL, a line feed, GUID.
@@ -88,14 +91,15 @@ abstract final class SyncKeys {
   /// installation's build, not an account.
   ///
   /// Its value is the kinds level the full pull covered: `1` history, `2`
-  /// history and listening statistics, `3` also archived episodes. A lower
-  /// (or no) value pulls again once: an older build may also have moved the
-  /// cursor past other devices' `listening_stats` or `episode_archive` rows
-  /// (another device may have archived before this one was upgraded).
+  /// history and listening statistics, `3` also archived episodes, `4` also
+  /// smart lists. A lower (or no) value pulls again once: an older build may
+  /// also have moved the cursor past other devices' `listening_stats`,
+  /// `episode_archive` or `smart_list` rows (another device may have archived
+  /// or made a list before this one was upgraded).
   static const historyPulled = 'sync_history_full_pull_done';
 
   /// The level this build needs (see [historyPulled]).
-  static const fullPullLevel = '3';
+  static const fullPullLevel = '4';
 }
 
 /// `settings` keys that never sync and belong to no other feature: they

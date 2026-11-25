@@ -8,6 +8,7 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import 'continue_listening_row.dart';
+import 'smart_lists_row.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
@@ -72,6 +73,7 @@ class LibraryScreen extends ConsumerWidget {
           slivers: [
             SliverToBoxAdapter(child: header),
             const SliverToBoxAdapter(child: ContinueListeningRow()),
+            const SliverToBoxAdapter(child: SmartListsRow()),
             SliverToBoxAdapter(
               child: _SectionHeader(
                 title: l10n.librarySubscriptionsHeader(podcasts.length),

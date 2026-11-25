@@ -52,7 +52,11 @@ class EpisodeRow extends ConsumerWidget {
     required this.queued,
     required this.download,
     required this.onTap,
+    this.showPodcast = false,
   });
+
+  /// Shows the podcast name above the meta line: for lists that mix podcasts.
+  final bool showPodcast;
 
   final Podcast podcast;
   final Episode episode;
@@ -211,6 +215,14 @@ class EpisodeRow extends ConsumerWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (showPodcast)
+            Text(
+              podcast.title,
+              key: ValueKey('episode-podcast-${episode.guid}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: muted,
+            ),
           if (label != null) Text(label, style: muted),
           Wrap(
             spacing: BhcSpacing.sm,

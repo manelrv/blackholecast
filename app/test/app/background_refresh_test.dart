@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:blackholecast/app/background_refresh.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/smart_list_automation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,12 +45,18 @@ void main() {
     locale = const Locale('en');
   });
 
-  Future<bool> run() => runBackgroundRefresh(
+  Future<bool> run({
+    Future<List<SmartListNewCount>> Function(List<NewEpisode> recent)?
+    smartListCounts,
+    Duration? listTimeout,
+  }) => runBackgroundRefresh(
     repository: repository,
     settings: settings,
     notifier: notifier,
     now: () => _now,
     locale: () => locale,
+    smartListCounts: smartListCounts,
+    smartListTimeout: listTimeout ?? const Duration(seconds: 5),
   );
 
   void found(List<NewEpisode> episodes, {int failed = 0, int attempted = 0}) {
@@ -240,5 +249,143 @@ void main() {
     found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
     await run();
     expect(notifier.shown.single.body, 'Alpha');
+  });
+
+  group('smart lists in the notification', () {
+    Future<List<SmartListNewCount>> Function(List<NewEpisode>) counts(
+      List<SmartListNewCount> value,
+    ) =>
+        (_) async => value;
+
+    test('one list is folded into the body, the title still counts every '
+        'new episode', () async {
+      found([
+        _episode('Alpha', 'a1'),
+        _episode('Alpha', 'a2'),
+        _episode('Bravo', 'b1'),
+      ]);
+      await run(
+        smartListCounts: counts([const SmartListNewCount('Morning', 2)]),
+      );
+      expect(notifier.shown.single.title, '3 new episodes');
+      expect(notifier.shown.single.body, 'Alpha and Bravo · 2 in Morning');
+    });
+
+    test('a single new episode in a list reads "1 in <List>"', () async {
+      found([_episode('Alpha', 'a1')]);
+      await run(
+        smartListCounts: counts([const SmartListNewCount('Morning', 1)]),
+      );
+      expect(notifier.shown.single.body, 'Alpha · 1 in Morning');
+    });
+
+    test('two lists, then two and "N more"', () async {
+      found([_episode('Alpha', 'a1')]);
+      await run(
+        smartListCounts: counts([
+          const SmartListNewCount('Morning', 2),
+          const SmartListNewCount('Evening', 1),
+        ]),
+      );
+      expect(
+        notifier.shown.single.body,
+        'Alpha · 2 in Morning and 1 in Evening',
+      );
+      await run(
+        smartListCounts: counts([
+          const SmartListNewCount('A', 2),
+          const SmartListNewCount('B', 1),
+          const SmartListNewCount('C', 4),
+          const SmartListNewCount('D', 4),
+        ]),
+      );
+      expect(notifier.shown.last.body, 'Alpha · 2 in A, 1 in B and 2 more');
+    });
+
+    test(
+      'only the episodes inside the notification window reach the lists',
+      () async {
+        found([
+          _episode('Alpha', 'fresh'),
+          _episode(
+            'Alpha',
+            'old',
+            publishedAt: _now.subtract(const Duration(days: 30)),
+          ),
+        ]);
+        List<NewEpisode>? seen;
+        await run(
+          smartListCounts: (recent) async {
+            seen = recent;
+            return const [];
+          },
+        );
+        expect([for (final e in seen!) e.episode.guid], ['fresh']);
+      },
+    );
+
+    test('the global switch off posts nothing, lists included', () async {
+      await settings.setNotifyNewEpisodes(false);
+      found([_episode('Alpha', 'a1')]);
+      var asked = false;
+      await run(
+        smartListCounts: (_) async {
+          asked = true;
+          return [const SmartListNewCount('Morning', 1)];
+        },
+      );
+      expect(notifier.shown, isEmpty);
+      expect(asked, isFalse);
+    });
+
+    test(
+      'a list lookup that fails still posts the plain notification',
+      () async {
+        found([_episode('Alpha', 'a1')]);
+        expect(
+          await run(smartListCounts: (_) async => throw StateError('db')),
+          isTrue,
+        );
+        expect(notifier.shown.single.body, 'Alpha');
+      },
+    );
+
+    test('a slow list evaluation times out: the plain notification', () async {
+      found([_episode('Alpha', 'a1')]);
+      expect(
+        await run(
+          listTimeout: const Duration(milliseconds: 20),
+          smartListCounts: (_) => Completer<List<SmartListNewCount>>().future,
+        ),
+        isTrue,
+      );
+      expect(notifier.shown.single.body, 'Alpha');
+    });
+
+    test('no list matches leave the text as it was', () async {
+      found([_episode('Alpha', 'a1')]);
+      await run(smartListCounts: counts(const []));
+      expect(notifier.shown.single.body, 'Alpha');
+    });
+
+    test('is localized (es, ca) with plurals', () async {
+      found([_episode('Alpha', 'a1')]);
+      locale = const Locale('es');
+      await run(
+        smartListCounts: counts([
+          const SmartListNewCount('Mañana', 2),
+          const SmartListNewCount('Tarde', 1),
+        ]),
+      );
+      expect(notifier.shown.last.body, 'Alpha · 2 en Mañana y 1 en Tarde');
+      locale = const Locale('ca');
+      await run(
+        smartListCounts: counts([
+          const SmartListNewCount('Matí', 2),
+          const SmartListNewCount('Tarda', 1),
+        ]),
+      );
+      expect(notifier.shown.last.body, 'Alpha · 2 a Matí i 1 a Tarda');
+    });
   });
 }

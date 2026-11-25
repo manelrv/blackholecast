@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, mapEquals, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -33,6 +33,7 @@ import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
+import '../data/database/drift_smart_list_repository.dart';
 import '../data/database/sync_keys.dart' show LocalSettings;
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_auto_downloader.dart';
@@ -853,3 +854,245 @@ class _SettingsRecentSearches implements RecentSearchesRepository {
   @override
   Future<void> clear() => _write(const []);
 }
+
+// --- smart lists (S2, S3) -------------------------------------------------------
+
+/// The smart lists, synced (S18).
+final smartListRepositoryProvider = Provider<SmartListRepository>(
+  (ref) => DriftSmartListRepository(ref.watch(databaseProvider)),
+);
+
+/// The lists that were not deleted, by name.
+final smartListsProvider = StreamProvider<List<SmartList>>(
+  (ref) => ref.watch(smartListRepositoryProvider).watchAll(),
+);
+
+/// The state of every episode (archived included), for evaluating lists.
+final allEpisodeStatesProvider = StreamProvider<Map<EpisodeRef, EpisodeState>>(
+  (ref) => ref.watch(episodeStateRepositoryProvider).watchAll(),
+);
+
+/// The clock lists are evaluated against (`published_within_days`); tests
+/// override it.
+final smartListClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
+
+/// Called once per list evaluation (tests count them to prove that a change
+/// the lists do not depend on, such as a saved position, evaluates nothing).
+final smartListEvaluationHookProvider = Provider<void Function()>(
+  (ref) => () {},
+);
+
+/// The part of the episode states a list can see: played, started (a saved
+/// position of a not played episode) and archived. Equal when those are equal,
+/// so a position save during playback (which changes only the position) does
+/// not re-evaluate any list.
+class _ListStates {
+  _ListStates(Map<EpisodeRef, EpisodeState> all)
+    : map = {
+        for (final e in all.entries)
+          if (e.value.played ||
+              e.value.archived ||
+              e.value.position > Duration.zero)
+            e.key: EpisodeState(
+              played: e.value.played,
+              archived: e.value.archived,
+              position: !e.value.played && e.value.position > Duration.zero
+                  ? const Duration(milliseconds: 1)
+                  : Duration.zero,
+            ),
+      };
+
+  final Map<EpisodeRef, EpisodeState> map;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ListStates && mapEquals(other.map, map);
+
+  @override
+  int get hashCode => map.length;
+}
+
+/// The completed downloads (progress of a running one is not the lists'
+/// business). Equal when the same episodes are downloaded.
+class _CompletedDownloads {
+  _CompletedDownloads(Iterable<EpisodeDownload> all)
+    : list = [
+        for (final d in all)
+          if (d.status == DownloadStatus.downloaded) d,
+      ],
+      _refs = {
+        for (final d in all)
+          if (d.status == DownloadStatus.downloaded)
+            EpisodeRef(d.feedUrl, d.guid),
+      };
+
+  final List<EpisodeDownload> list;
+  final Set<EpisodeRef> _refs;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _CompletedDownloads && setEquals(other._refs, _refs);
+
+  @override
+  int get hashCode => _refs.length;
+}
+
+final _listStatesProvider = Provider<AsyncValue<_ListStates>>(
+  (ref) => ref.watch(allEpisodeStatesProvider).whenData(_ListStates.new),
+);
+
+final _completedDownloadsProvider = Provider<AsyncValue<_CompletedDownloads>>(
+  (ref) => ref.watch(downloadsProvider).whenData(_CompletedDownloads.new),
+);
+
+/// What an evaluation needs: the subscribed podcasts' episodes, the list
+/// relevant part of their states and the completed downloads. Loading until
+/// every source has emitted once.
+class SmartListInputs {
+  SmartListInputs._(this._podcasts, this._states, this._downloads)
+    : episodes = [
+        for (final podcast in _podcasts)
+          for (final episode in podcast.episodes)
+            SmartListEpisode(podcast, episode),
+      ];
+
+  final List<Podcast> _podcasts;
+  final _ListStates _states;
+  final _CompletedDownloads _downloads;
+
+  /// The candidates, in subscription order.
+  final List<SmartListEpisode> episodes;
+
+  Map<EpisodeRef, EpisodeState> get states => _states.map;
+  List<EpisodeDownload> get downloads => _downloads.list;
+
+  /// Same inputs: the same podcast list value and equal states and downloads.
+  @override
+  bool operator ==(Object other) =>
+      other is SmartListInputs &&
+      identical(other._podcasts, _podcasts) &&
+      other._states == _states &&
+      other._downloads == _downloads;
+
+  @override
+  int get hashCode =>
+      Object.hash(identityHashCode(_podcasts), _states.map.length);
+}
+
+/// The inputs of every list evaluation. A new value only when something a
+/// list depends on changed (podcasts and episodes, played / started /
+/// archived, completed downloads).
+final smartListInputsProvider = Provider<AsyncValue<SmartListInputs>>((ref) {
+  final podcasts = ref.watch(subscriptionsProvider);
+  final states = ref.watch(_listStatesProvider);
+  final downloads = ref.watch(_completedDownloadsProvider);
+  for (final source in <AsyncValue<Object?>>[podcasts, states, downloads]) {
+    if (source.hasError && !source.hasValue) {
+      return AsyncError(source.error!, source.stackTrace!);
+    }
+  }
+  final p = podcasts.value;
+  final s = states.value;
+  final d = downloads.value;
+  if (p == null || s == null || d == null) return const AsyncLoading();
+  return AsyncData(SmartListInputs._(p, s, d));
+});
+
+List<SmartListEpisode> _evaluate(
+  SmartListDefinition definition,
+  SmartListInputs inputs,
+  DateTime now,
+  void Function() onEvaluate,
+) {
+  onEvaluate();
+  return evaluateSmartList(
+    definition,
+    episodes: inputs.episodes,
+    states: inputs.states,
+    archived: {
+      for (final e in inputs.states.entries)
+        if (e.value.archived) e.key,
+    },
+    downloads: inputs.downloads,
+    now: now,
+  );
+}
+
+/// The evaluation of every list, once per change of the lists or the inputs.
+final _smartListEvaluationsProvider =
+    Provider<AsyncValue<Map<String, List<SmartListEpisode>>>>((ref) {
+      final lists = ref.watch(smartListsProvider);
+      final inputs = ref.watch(smartListInputsProvider);
+      final now = ref.watch(smartListClockProvider)();
+      final hook = ref.watch(smartListEvaluationHookProvider);
+      if (lists.hasError && !lists.hasValue) {
+        return AsyncError(lists.error!, lists.stackTrace!);
+      }
+      final all = lists.value;
+      if (all == null) return const AsyncLoading();
+      if (all.isEmpty) return const AsyncData({});
+      return inputs.whenData(
+        (i) => {
+          for (final l in all) l.id: _evaluate(l.definition, i, now, hook),
+        },
+      );
+    });
+
+/// The episodes of one list in order, live: re-evaluated when the list, the
+/// podcasts' episodes, a played, started or archived flag, or a completed
+/// download changes (not when only a position moves). An unknown or deleted
+/// id has none. Loading until the sources have emitted.
+final smartListEpisodesProvider =
+    Provider.family<AsyncValue<List<SmartListEpisode>>, String>(
+      (ref, id) => ref
+          .watch(_smartListEvaluationsProvider)
+          .whenData((all) => all[id] ?? const []),
+    );
+
+/// How many episodes each list has now, by list id.
+final smartListCountsProvider = Provider<AsyncValue<Map<String, int>>>(
+  (ref) => ref
+      .watch(_smartListEvaluationsProvider)
+      .whenData((all) => {for (final e in all.entries) e.key: e.value.length}),
+);
+
+/// The count of a list and the total length of its episodes (`unknown` of
+/// them have no length, so the total is a lower bound).
+typedef SmartListTotals = ({int count, Duration total, int unknown});
+
+/// Count and total length of each list, by list id.
+final smartListTotalsProvider =
+    Provider<AsyncValue<Map<String, SmartListTotals>>>(
+      (ref) => ref
+          .watch(_smartListEvaluationsProvider)
+          .whenData(
+            (all) => {for (final e in all.entries) e.key: totalsOf(e.value)},
+          ),
+    );
+
+/// The count and total length of [episodes].
+SmartListTotals totalsOf(List<SmartListEpisode> episodes) {
+  var total = Duration.zero;
+  var unknown = 0;
+  for (final e in episodes) {
+    final d = e.episode.duration;
+    if (d == null || d <= Duration.zero) {
+      unknown++;
+    } else {
+      total += d;
+    }
+  }
+  return (count: episodes.length, total: total, unknown: unknown);
+}
+
+/// How many episodes a definition would match now (the editor's live
+/// preview); the definition is not stored.
+final smartListPreviewProvider = Provider.autoDispose
+    .family<AsyncValue<int>, SmartListDefinition>((ref, definition) {
+      final inputs = ref.watch(smartListInputsProvider);
+      final now = ref.watch(smartListClockProvider)();
+      final hook = ref.watch(smartListEvaluationHookProvider);
+      return inputs.whenData((i) => _evaluate(definition, i, now, hook).length);
+    });

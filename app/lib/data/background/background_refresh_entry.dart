@@ -9,6 +9,7 @@ import '../database/app_database.dart';
 import '../database/device_database.dart';
 import '../database/drift_playback_settings_repository.dart';
 import '../database/drift_podcast_repository.dart';
+import '../database/smart_list_automation_data.dart';
 import '../feed/feed_fetcher.dart';
 import 'local_notifications_notifier.dart';
 
@@ -16,7 +17,7 @@ import 'local_notifications_notifier.dart';
 ///
 /// Runs in its own isolate with its own plugin registrations (on iOS only
 /// the keychain and notification plugins, see AppDelegate.swift). Nothing
-/// here starts a download.
+/// here starts a download; smart lists are only read, for the notification.
 @pragma('vm:entry-point')
 void backgroundRefreshDispatcher() {
   Workmanager().executeTask((task, inputData) => executeBackgroundRefresh());
@@ -71,4 +72,8 @@ Future<bool> _run(AppDatabase database, http.Client client) =>
       notifier: LocalNotificationsNotifier(),
       now: DateTime.now,
       locale: () => PlatformDispatcher.instance.locale,
+      // Lists are read from the shared database here, in the worker; the
+      // worker never syncs and never downloads (those wait for the app).
+      smartListCounts: (recent) =>
+          smartListNewCountsFromDatabase(database, recent, DateTime.now()),
     );

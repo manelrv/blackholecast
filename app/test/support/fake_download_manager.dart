@@ -233,7 +233,9 @@ class FakeDownloadManager implements DownloadManager {
     final live = {
       for (final (id, reason) in rs)
         if (id == d.attemptId &&
-            (reason != DeletionReason.keepLimit || d.auto) &&
+            ((reason != DeletionReason.keepLimit &&
+                    reason != DeletionReason.listCleanup) ||
+                d.auto) &&
             (reasonHolds?.call(feedUrl, guid, reason) ?? true))
           (id, reason),
     };

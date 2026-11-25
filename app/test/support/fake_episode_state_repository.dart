@@ -57,6 +57,23 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   @override
+  Stream<Map<EpisodeRef, EpisodeState>> watchAll() {
+    late final StreamController<Map<EpisodeRef, EpisodeState>> controller;
+    StreamSubscription<void>? sub;
+    Map<EpisodeRef, EpisodeState> all() => {
+      for (final e in _states.entries) EpisodeRef(e.key.$1, e.key.$2): e.value,
+    };
+    controller = StreamController<Map<EpisodeRef, EpisodeState>>(
+      onListen: () {
+        controller.add(all());
+        sub = _changes.stream.listen((_) => controller.add(all()));
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return controller.stream;
+  }
+
+  @override
   Future<EpisodeState> get(Uri feedUrl, String guid) async =>
       _states[(normalizeFeedUrl(feedUrl), guid)] ?? const EpisodeState();
 

@@ -6,10 +6,12 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../domain/auto_downloader.dart';
 import '../../domain/download.dart';
 import '../../domain/download_manager.dart';
+import '../../domain/episode_state_repository.dart' show EpisodeRef;
 import '../../domain/podcast_download_settings.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../database/app_database.dart';
 import '../database/row_mapping.dart';
+import '../database/smart_list_automation_data.dart';
 
 /// [AutoDownloader] on the device database, over a [DownloadManager].
 ///
@@ -53,6 +55,10 @@ class DriftAutoDownloader implements AutoDownloader {
         .select(_db.podcastDownloadSettings)
         .watch()
         .listen(_onSettings, onError: (Object _) {});
+    _listsSub = _db
+        .select(_db.smartLists)
+        .watch()
+        .listen(_onLists, onError: (Object _) {});
   }
 
   final AppDatabase _db;
@@ -61,6 +67,8 @@ class DriftAutoDownloader implements AutoDownloader {
   final bool Function() _isForeground;
   late final StreamSubscription<List<EpisodeDownload>> _downloadsSub;
   late final StreamSubscription<List<PodcastDownloadSettingsRow>> _limitsSub;
+  late final StreamSubscription<List<SmartListRow>> _listsSub;
+  String? _listSignature;
 
   var _disposed = false;
   Future<void>? _running;
@@ -105,7 +113,12 @@ class DriftAutoDownloader implements AutoDownloader {
       _again = false;
       if (_disposed || !_isForeground()) return;
       await _pass();
+      if (_disposed || !_isForeground()) return;
+      await _listPass();
     } while (_again);
+    // What changed (a list, a refresh) may have moved episodes out of a list:
+    // its downloads are looked at again.
+    _schedulePrune();
   }
 
   // --- finding new episodes ---
@@ -213,6 +226,60 @@ class DriftAutoDownloader implements AutoDownloader {
     }
   }
 
+  // --- smart lists ---
+
+  /// For each list with auto-download on: requests the downloads of the first
+  /// `keep` unplayed, non-archived episodes of the list that have no download
+  /// row of any state and no user-deletion marker. Lists ignore the podcast
+  /// decisions. The picks are evaluated once per pass and handed to the
+  /// manager, which accepts each request in one transaction (Wi-Fi only,
+  /// foreground only, the episode among the picks) and writes the list
+  /// marker with the download row.
+  Future<void> _listPass() async {
+    final SmartListAutomationData data;
+    final Set<String> taken;
+    try {
+      data = await loadSmartListAutomationData(
+        _db,
+        onlyIf: (l) => l.definition.autoDownload,
+      );
+      if (data.lists.isEmpty) return;
+      taken = {
+        for (final d in await _db.select(_db.downloads).get())
+          '${d.feedUrl}\n${d.guid}',
+        for (final s in await (_db.select(
+          _db.settings,
+        )..where((s) => s.key.like('list_deleted\n%'))).get())
+          s.key.substring('list_deleted\n'.length),
+      };
+    } catch (_) {
+      return;
+    }
+    final now = _clock().toUtc();
+    for (final list in data.lists) {
+      final picks = {for (final p in data.picks(list, now)) p.ref};
+      for (final item in data.picks(list, now)) {
+        if (_disposed || !_isForeground()) return;
+        final feed = normalizeFeedUrl(item.podcast.feedUrl).toString();
+        if (!taken.add('$feed\n${item.episode.guid}')) continue;
+        try {
+          await _downloads.enqueue(
+            item.podcast,
+            item.episode,
+            auto: true,
+            guard: AutoEnqueueGuard.smartList(
+              smartListId: list.id,
+              picks: picks,
+              isForeground: _isForeground,
+            ),
+          );
+        } catch (_) {
+          continue; // Nothing was decided: the next pass tries it again.
+        }
+      }
+    }
+  }
+
   Future<void> _decide(String feed, List<String> guids, DateTime now) async {
     if (guids.isEmpty) return;
     await _db.batch(
@@ -257,6 +324,21 @@ class DriftAutoDownloader implements AutoDownloader {
     _schedulePrune();
   }
 
+  void _onLists(List<SmartListRow> rows) {
+    final signature = ([
+      for (final r in rows)
+        '${r.id}\u0000${r.removed}\u0000${r.definitionJson}',
+    ]..sort()).join('\n');
+    final first = _listSignature == null;
+    if (signature == _listSignature) return;
+    _listSignature = signature;
+    // The first emission is the state at start-up: the app's own run covers
+    // it. A later change is a definition that changed (or a list that came
+    // by sync): look again at once.
+    if (first) return;
+    unawaited(run().then<void>((_) {}, onError: (Object _) {}));
+  }
+
   void _schedulePrune() {
     if (_disposed) return;
     _pruneTail = _pruneTail.then((_) => _prune()).catchError((Object _) {});
@@ -289,6 +371,32 @@ class DriftAutoDownloader implements AutoDownloader {
         );
       }
     }
+    // Downloads made for a smart list that it no longer keeps.
+    final marked = {
+      for (final s in await (_db.select(
+        _db.settings,
+      )..where((s) => s.key.like('list_download\n%'))).get())
+        s.key,
+    };
+    if (marked.isEmpty) return;
+    // The manager decides again in its transaction; this only spares it the
+    // downloads a list still keeps.
+    final kept = (await loadSmartListAutomationData(
+      _db,
+      onlyIf: (l) => l.definition.autoDownload,
+    )).keptRefs(_clock().toUtc());
+    for (final d in await _downloads.watchAll().first) {
+      if (_disposed) return;
+      if (!d.auto || kept.contains(EpisodeRef(d.feedUrl, d.guid))) continue;
+      final key = 'list_download\n${normalizeFeedUrl(d.feedUrl)}\n${d.guid}';
+      if (!marked.contains(key)) continue;
+      await _downloads.deleteAutomatically(
+        d.feedUrl,
+        d.guid,
+        attemptId: d.attemptId,
+        reason: DeletionReason.listCleanup,
+      );
+    }
   }
 
   @override
@@ -296,6 +404,7 @@ class DriftAutoDownloader implements AutoDownloader {
     _disposed = true;
     await _downloadsSub.cancel();
     await _limitsSub.cancel();
+    await _listsSub.cancel();
     await idle;
   }
 }

@@ -153,9 +153,42 @@ The Library tab (S4). No app-name masthead, no masthead rule and no rings.
 - **Continue listening:** the most recent item is a *hero card*: 128 px square cover with the `tile` radius, title in display Medium 18 up to two lines, podcast name, a thin (3 px) linear progress bar, time left and a `FilledButton` with a play icon, the only amber control of the screen. The rest (up to nine) are smaller cards in a horizontal row: 120 px cover (`tile` radius), the same thin progress bar right under the cover, a two-line display title (14) and time left. No ring and no ⋯ button over covers; the menu (Mark played, Archive) opens on long press and is also exposed as custom semantics actions.
 - **Progress bar:** `LinearProgressIndicator`, 3 px, fill in amber (`primary`), track in the ring-track token (`--muted` at 40%). Shown only when the episode length is known.
 - **Time left:** "1 h 56 min", "2 h", "12 min", "< 1 min" (rounded down; ICU key `libraryTimeLeft`). Unknown length: "Listened m:ss".
+- **Lists:** between Continue listening and Subscriptions, the header "Lists" and a horizontal row of cards (164 px wide, hairline outline, `card` radius, 12 px padding): the list name in display Medium 15 (up to two lines) with its colour marker before it, and below it a muted `bodySmall` line "12 episodes · 8 h 40 min" (ICU keys `queueSummary` / `queueSummaryCount`, the total is the full length of the episodes, `+` when some have no length). The last card is "New list" (a plus icon and the label), always there, with or without lists. See Smart lists.
 - **Subscriptions:** section header with the count, then a 3-column grid (24 px edge, 12 px gap): `tile`-radius cover and the title below in display Medium 14, one line with ellipsis.
 - **New-episode dot:** 10 px dot on the cover's top corner, in `--text` with a 1.5 px ring in the page background for contrast. Not amber and not a glow: it marks neither progress nor the primary action (accent rule), and `--text` is the color the rule gives to selection and status. Shown when the newest episode was published in the last 7 days and is not played, not started and not archived.
 - **Ring:** the orbit ring appears only in the player.
+
+## Smart lists
+
+Saved episode filters (S4). Same anatomy as the rest of the app: no new component, no new accent.
+
+### Colour markers
+
+A list has one of six colours, shown only as a small dot (10 px on cards, 12 px on the list screen, 24 px swatches in the editor, selected with a 1.5 px ring in `--text`). Each marker is the theme's `--muted` token turned to a hue at a low saturation (`BhcListMarkers.tones`, `BhcColors.listMarker`), so it keeps the muted lightness of the theme and reads in dark and light, and stays quiet next to text. The colour is never used for text, fills or backgrounds. None is amber: the closest hue (sand) is at 60° with 30% saturation, far from the amber 35°.
+
+| Name | Hue | Saturation |
+| --- | --- | --- |
+| `mist` | 220° | 12% |
+| `sky` | 205° | 55% |
+| `sage` | 140° | 40% |
+| `sand` | 60° | 30% |
+| `rose` | 345° | 55% |
+| `violet` | 265° | 50% |
+
+The marker always has a semantic label with the colour name (en, es, ca).
+
+### List screen
+
+An app bar with the back arrow, **Edit** (an icon button) and a **⋯** menu with **Delete list**. Then the header: the colour marker and the name in display Medium (`displayMedium` at 28, up to two lines), the muted line "12 episodes · 8 h 40 min", and **Play all**, a `FilledButton` with a play icon: the one amber control of the screen (disabled when the list is empty). Then the rows: the podcast screen's `EpisodeRow` (thumbnail, stripped title, meta line, progress, one play control, long-press menu) with the podcast name on a muted line above the meta line, since a list mixes podcasts. A swipe archives (with Undo), except in a list that includes archived episodes. An empty list says "No episodes match this list right now.".
+
+- **Play all** loads the list into Up Next in order and plays the first episode. When Up Next has items, a dialog asks "Replace Up Next with this list?" (body: how many queued episodes will be removed; Cancel / Replace). Cancel changes nothing.
+- **Delete list** asks first (Cancel / Delete), then removes the list on every device and goes back. No episode is touched.
+
+### Editor
+
+A full screen: Cancel on the left of the app bar, the title ("New list" / "Edit list") and Save on the right. One scrolling form, in this order: name (up to 80 characters) and the six colour swatches; **Podcasts** (chips All podcasts / Choose podcasts; the second shows how many are chosen, a filled search field and a checkbox row per subscription); **State** (filter chips Unplayed, In progress, Played; at least one); switches Downloaded only and Include archived; **Duration** (minimum and maximum minutes); **Published within** (a switch, "Any time" when off, a days field when on); **Title includes any of** and **Title includes none of** (words as chips: type and press Done to add, the chip's close icon removes); **Sort** (choice chips Newest, Oldest, Shortest, Longest); **Limit** (a switch, "No limit" when off, an episodes field when on); **Automation**: Auto-download and Notify of new episodes, shown but disabled, each with "Coming soon", until they work.
+
+A bar pinned under the form shows the problems of the list (in the error colour, from the same checks the server makes: name, no podcast, no state, minutes, days, words, limit, and "This list is too large to sync. Remove some podcasts or words.") and, under them, the live preview "Matches 12 episodes" (what the list would hold now). The name's message only shows once the name has text or Save was pressed; Save with any problem stays on the screen and stores nothing. **Unsaved changes:** Cancel, the system back and the back gesture ask "Discard changes?" (Keep editing / Discard) when anything differs from what was opened; without changes they leave at once. Switches and chips stay in `--text` (accent rule).
 
 ## Podcast screen
 

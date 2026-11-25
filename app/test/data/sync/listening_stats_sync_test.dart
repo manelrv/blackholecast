@@ -267,6 +267,29 @@ void main() {
     expect(server.allListeningStats('u1'), hasLength(1));
   });
 
+  test('feed URLs Go url.Parse refuses are never sent; valid escapes are '
+      '(verifier)', () async {
+    const escaped = 'https://a.example.com/a%20b/feed';
+    for (final bad in [
+      'https://a%2Fb.test/rss',
+      'https://a%20b.test/rss',
+      'https://a%40b.test/rss',
+      'https://a.example.com/f%zz',
+      'https://a.example.com/f%2',
+    ]) {
+      await localRow(a, day, bad, aId, at: a.now);
+      await a.db.enqueueSync(SyncKind.listeningStats, statsKey(day, bad, aId));
+    }
+    await localRow(a, day, escaped, aId, at: a.now);
+    await a.db.enqueueSync(
+      SyncKind.listeningStats,
+      statsKey(day, escaped, aId),
+    );
+    await a.sync();
+    expect(sent().map((i) => i['feed_url']), [escaped]);
+    expect(await a.outbox(), isEmpty);
+  });
+
   test('a queued key of another device or without a row is dropped', () async {
     await localRow(a, day, feed, 'dev-x', at: DateTime.utc(2026, 5, 1));
     await a.db.enqueueSync(

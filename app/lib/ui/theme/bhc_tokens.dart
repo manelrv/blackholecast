@@ -117,6 +117,25 @@ abstract final class BhcRadius {
   static const double small = 6;
 }
 
+/// Smart list colour markers (S4): each of the six names is the muted text
+/// token turned to a hue, at a low saturation, so a marker stays in the
+/// muted lightness of the theme (readable in dark and light) and quiet next to
+/// the text. None is near amber (hue 30 to 45).
+abstract final class BhcListMarkers {
+  /// Hue in degrees and saturation (0..1) by colour name.
+  static const Map<String, ({double hue, double saturation})> tones = {
+    'mist': (hue: 220, saturation: 0.12),
+    'sky': (hue: 205, saturation: 0.55),
+    'sage': (hue: 140, saturation: 0.40),
+    'sand': (hue: 60, saturation: 0.30),
+    'rose': (hue: 345, saturation: 0.55),
+    'violet': (hue: 265, saturation: 0.50),
+  };
+
+  /// Diameter of the marker dot.
+  static const double size = 10;
+}
+
 /// Stroke widths.
 abstract final class BhcStroke {
   /// 1 px hairline rule.

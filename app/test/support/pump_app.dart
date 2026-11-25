@@ -13,6 +13,7 @@ import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
 import 'package:blackholecast/domain/appearance_mode.dart';
 import 'package:blackholecast/domain/recent_searches.dart';
+import 'package:blackholecast/domain/smart_list.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart' show ShellTab;
@@ -38,6 +39,7 @@ import 'fake_podcast_playback_settings_repository.dart';
 import 'fake_podcast_repository.dart';
 import 'fake_queue_repository.dart';
 import 'fake_recent_searches_repository.dart';
+import 'fake_smart_list_repository.dart';
 import 'fake_sync_controller.dart';
 
 Future<void> pumpApp(
@@ -60,6 +62,7 @@ Future<void> pumpApp(
   FakeSyncController? sync,
   RecentSearchesRepository? recentSearches,
   AppearanceRepository? appearance,
+  SmartListRepository? smartLists,
   List<Override> overrides = const [],
 }) async {
   // The shell's bottom bar (and the mini player) take height the screens used
@@ -111,6 +114,9 @@ Future<void> pumpApp(
         ),
         appearanceRepositoryProvider.overrideWithValue(
           appearance ?? FakeAppearanceRepository(),
+        ),
+        smartListRepositoryProvider.overrideWithValue(
+          smartLists ?? FakeSmartListRepository(),
         ),
         ...overrides,
         if (onEpisodeTap != null)

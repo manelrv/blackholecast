@@ -231,6 +231,36 @@ class FakeSyncServer implements SyncTransport {
     String guid,
   ) => _user(userId).archive['$feedUrl\n$guid']?.json;
 
+  /// Seeds a smart list item as another device stored it. [definition] is
+  /// stored as given (a newer app may add keys); the fake server refuses
+  /// unknown keys only in requests, like the real one.
+  void seedSmartList(
+    String userId, {
+    required String id,
+    String name = 'Seeded',
+    String colour = 'sky',
+    required Map<String, Object?> definition,
+    bool removed = false,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'smart_list': [
+      {
+        'id': id,
+        'name': name,
+        'colour': colour,
+        'definition': definition,
+        'removed': removed,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// A smart list item as stored, null when the server has none.
+  Map<String, Object?>? smartList(String userId, String id) =>
+      _user(userId).smartLists[id]?.json;
+
   void seedHistory(
     String userId, {
     required String feedUrl,
@@ -295,6 +325,7 @@ class FakeSyncServer implements SyncTransport {
       'history',
       'listening_stats',
       'episode_archive',
+      'smart_list',
     ]) {
       count += ((changes[k] as List?) ?? const []).length;
     }
@@ -310,6 +341,11 @@ class FakeSyncServer implements SyncTransport {
         throw const SyncException(SyncFailureKind.invalidCursor);
       }
       from = parsed;
+    }
+    for (final raw in (changes['smart_list'] as List?) ?? const []) {
+      if (!_validSmartList(raw)) {
+        throw const SyncException(SyncFailureKind.invalidRequest);
+      }
     }
     _store(userId, changes);
 
@@ -329,6 +365,8 @@ class FakeSyncServer implements SyncTransport {
         if (e.seq > from) (e.seq, 'listening_stats', e.json),
       for (final e in user.archive.values)
         if (e.seq > from) (e.seq, 'episode_archive', e.json),
+      for (final e in user.smartLists.values)
+        if (e.seq > from) (e.seq, 'smart_list', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final page = items.take(pageSize).toList();
     final out = <String, Object?>{
@@ -340,6 +378,7 @@ class FakeSyncServer implements SyncTransport {
       'history': <Object?>[],
       'listening_stats': <Object?>[],
       'episode_archive': <Object?>[],
+      'smart_list': <Object?>[],
     };
     for (final (_, kind, json) in page) {
       if (kind == 'queue') {
@@ -437,6 +476,55 @@ class FakeSyncServer implements SyncTransport {
       final stored = put(item, user.archive[key]);
       if (stored != null) user.archive[key] = stored;
     }
+    for (final raw in (changes['smart_list'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final stored = put(item, user.smartLists[item['id']! as String]);
+      if (stored != null) user.smartLists[item['id']! as String] = stored;
+    }
+  }
+
+  static const _smartListKeys = {
+    'podcasts',
+    'states',
+    'downloaded_only',
+    'include_archived',
+    'min_minutes',
+    'max_minutes',
+    'published_within_days',
+    'include_words',
+    'exclude_words',
+    'sort',
+    'limit',
+    'auto_download',
+    'keep',
+    'notify_new',
+  };
+
+  /// The strict part of the real server's check: exactly the 14 keys, a
+  /// lower-case UUID, a name of 1 to 80 characters, a known colour.
+  static bool _validSmartList(Object? raw) {
+    if (raw is! Map) return false;
+    final definition = raw['definition'];
+    final id = raw['id'];
+    final name = raw['name'];
+    return definition is Map &&
+        definition.length == _smartListKeys.length &&
+        definition.keys.every(_smartListKeys.contains) &&
+        id is String &&
+        RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+        ).hasMatch(id) &&
+        name is String &&
+        name.runes.isNotEmpty &&
+        name.runes.length <= 80 &&
+        const {
+          'mist',
+          'sky',
+          'sage',
+          'sand',
+          'rose',
+          'violet',
+        }.contains(raw['colour']);
   }
 }
 
@@ -456,5 +544,6 @@ class _User {
   final history = <String, _Item>{};
   final stats = <String, _Item>{};
   final archive = <String, _Item>{};
+  final smartLists = <String, _Item>{};
   _Item? queue;
 }

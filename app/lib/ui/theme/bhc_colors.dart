@@ -2,6 +2,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/smart_list.dart' show SmartListColour;
 import 'bhc_tokens.dart';
 
 /// Non-Material tokens, read with `Theme.of(context).extension<BhcColors>()`
@@ -64,6 +65,16 @@ class BhcColors extends ThemeExtension<BhcColors> {
 
   /// Content on an amber fill (play button).
   final Color onRing;
+
+  /// The marker colour of a smart list: [muted] turned to the hue of the
+  /// colour name (see [BhcListMarkers]); never amber.
+  Color listMarker(SmartListColour colour) {
+    final tone = BhcListMarkers.tones[colour.name]!;
+    return HSLColor.fromColor(muted)
+        .withHue(tone.hue)
+        .withSaturation(tone.saturation)
+        .toColor();
+  }
 
   @override
   BhcColors copyWith({
