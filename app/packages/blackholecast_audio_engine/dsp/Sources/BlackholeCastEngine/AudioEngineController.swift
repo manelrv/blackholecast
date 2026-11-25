@@ -32,6 +32,18 @@ public protocol EngineEventSink: AnyObject {
     func failure(code: String, message: String)
 }
 
+/// Why the audio route changed, as far as the engine cares.
+public enum RouteChangeReason: Equatable {
+    /// The output in use disappeared (headphones unplugged, Bluetooth gone).
+    case oldDeviceUnavailable
+    /// Anything else (a device appeared, a category change, a call ended...).
+    case other
+
+    /// Whether playback may go on after the graph is rebuilt: never when the
+    /// old output is gone, or it would come out of the speaker.
+    public var allowsResume: Bool { self != .oldDeviceUnavailable }
+}
+
 /// How the engine is tuned.
 enum Tuning {
     /// Output kept scheduled ahead of the playhead; the silence detector runs
@@ -76,6 +88,8 @@ enum Tuning {
 /// now playing info. A route change (`AVAudioEngineConfigurationChange`)
 /// rebuilds the schedule at the same source position and goes on.
 public final class AudioEngineController: @unchecked Sendable {
+    public typealias Completion<T> = (Result<T, EngineFailure>) -> Void
+
     private let queue = DispatchQueue(label: "com.blackholecast.audio-engine")
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
@@ -90,6 +104,7 @@ public final class AudioEngineController: @unchecked Sendable {
     private var offlineEnabled = false
     private var graphAttached = false
     private var configObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
     private var timer: DispatchSourceTimer?
     private var disposed = false
 
@@ -115,6 +130,10 @@ public final class AudioEngineController: @unchecked Sendable {
     /// Ticks in a row with everything scheduled already played.
     private var drainedTicks = 0
     private var wantsPlay = false
+    /// The output in use disappeared since the last play; see `handleRouteChange`.
+    private var outputLost = false
+    /// A failure stopped the current epoch.
+    private var failed = false
     private var completed = false
     private var cutIndex = CutIndex()
     /// The trim level the current planner runs under; its cuts only count for
@@ -149,67 +168,116 @@ public final class AudioEngineController: @unchecked Sendable {
             ) { [weak self] _ in
                 self?.queue.async { self?.handleConfigurationChange() }
             }
+            #if os(iOS)
+            routeObserver = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
+            ) { [weak self] note in
+                let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+                let reason: RouteChangeReason =
+                    raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue ? .oldDeviceUnavailable : .other
+                self?.queue.async { self?.handleRouteChange(reason) }
+            }
+            #endif
         }
     }
 
     // MARK: Commands
 
-    /// Opens the local file, positioned at `startMs`, paused. Returns the
-    /// source duration in ms.
-    public func load(path: String, startMs: Int64) async throws -> Int64? {
-        try await run { try self.loadLocked(path: path, startMs: startMs) }
+    // Every command is put on the serial queue SYNCHRONOUSLY, in the order the
+    // caller makes them, and answers through `completion` (called on the
+    // queue). The plugin adapter calls the completion-style methods straight
+    // from the platform thread, so a pause can never overtake the play before
+    // it. The `async` variants below are the same commands for callers that
+    // do not care about arrival order (tests, one-off use).
+
+    /// Opens the local file, positioned at `startMs`, paused. Completes with
+    /// the source duration in ms.
+    public func load(path: String, startMs: Int64, completion: @escaping Completion<Int64?>) {
+        submit({ try self.loadLocked(path: path, startMs: startMs) }, completion)
     }
 
-    public func play() async throws { try await run { try self.playLocked() } }
+    public func play(completion: @escaping Completion<Void>) {
+        submit({ try self.playLocked() }, completion)
+    }
 
-    public func pause() async throws { try await run { self.pauseLocked() } }
+    public func pause(completion: @escaping Completion<Void>) {
+        submit({ self.pauseLocked() }, completion)
+    }
 
     /// Completes when the engine is at the new position.
-    public func seek(positionMs: Int64) async throws {
-        try await run { try self.seekLocked(positionMs: positionMs) }
+    public func seek(positionMs: Int64, completion: @escaping Completion<Void>) {
+        submit({ try self.seekLocked(positionMs: positionMs) }, completion)
     }
 
-    public func setSpeed(_ value: Double) async throws {
-        await runIgnoringFailure {
+    public func setSpeed(_ value: Double, completion: @escaping Completion<Void>) {
+        submitIgnoringDisposal({
             self.speed = min(max(value, Tuning.speedRange.lowerBound), Tuning.speedRange.upperBound)
             self.timePitch.rate = Float(self.speed)
             // At normal speed the unit is skipped: no processing, no artefacts.
             self.timePitch.bypass = self.speed == 1
-        }
+        }, completion)
     }
 
     /// Changes the trim level live; the lookahead is rebuilt from the current
     /// source position (what was scheduled under the old level is dropped).
-    public func setTrimLevel(_ level: TrimLevel) async throws {
-        try await run { try self.setTrimLevelLocked(level) }
+    public func setTrimLevel(_ level: TrimLevel, completion: @escaping Completion<Void>) {
+        submit({ try self.setTrimLevelLocked(level) }, completion)
     }
 
-    public func setBoost(_ enabled: Bool) async throws {
-        await runIgnoringFailure { self.dynamics.bypass = !enabled }
+    public func setBoost(_ enabled: Bool, completion: @escaping Completion<Void>) {
+        submitIgnoringDisposal({ self.dynamics.bypass = !enabled }, completion)
     }
 
     /// Stops everything and frees the engine; later commands fail.
-    public func dispose() async throws {
-        await runIgnoringFailure { self.disposeLocked() }
+    public func dispose(completion: @escaping Completion<Void>) {
+        submitIgnoringDisposal({ self.disposeLocked() }, completion)
     }
 
-    private func run<T>(_ work: @escaping () throws -> T) async throws -> T {
+    public func load(path: String, startMs: Int64) async throws -> Int64? {
+        try await wait { load(path: path, startMs: startMs, completion: $0) }
+    }
+
+    public func play() async throws { try await wait { play(completion: $0) } }
+
+    public func pause() async throws { try await wait { pause(completion: $0) } }
+
+    public func seek(positionMs: Int64) async throws {
+        try await wait { seek(positionMs: positionMs, completion: $0) }
+    }
+
+    public func setSpeed(_ value: Double) async throws { try await wait { setSpeed(value, completion: $0) } }
+
+    public func setTrimLevel(_ level: TrimLevel) async throws {
+        try await wait { setTrimLevel(level, completion: $0) }
+    }
+
+    public func setBoost(_ enabled: Bool) async throws { try await wait { setBoost(enabled, completion: $0) } }
+
+    public func dispose() async throws { try await wait { dispose(completion: $0) } }
+
+    private func wait<T>(_ start: (@escaping Completion<T>) -> Void) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
-            queue.async {
-                continuation.resume(with: Result {
-                    if self.disposed { throw EngineFailure("disposed", "The audio engine was disposed.") }
-                    return try work()
-                })
+            start { continuation.resume(with: $0) }
+        }
+    }
+
+    private func submit<T>(_ work: @escaping () throws -> T, _ completion: @escaping Completion<T>) {
+        queue.async {
+            do {
+                if self.disposed { throw EngineFailure("disposed", "The audio engine was disposed.") }
+                completion(.success(try work()))
+            } catch let failure as EngineFailure {
+                completion(.failure(failure))
+            } catch {
+                completion(.failure(EngineFailure("engine_error", error.localizedDescription)))
             }
         }
     }
 
-    private func runIgnoringFailure(_ work: @escaping () -> Void) async {
-        await withCheckedContinuation { continuation in
-            queue.async {
-                if !self.disposed { work() }
-                continuation.resume()
-            }
+    private func submitIgnoringDisposal(_ work: @escaping () -> Void, _ completion: @escaping Completion<Void>) {
+        queue.async {
+            if !self.disposed { work() }
+            completion(.success(()))
         }
     }
 
@@ -251,6 +319,7 @@ public final class AudioEngineController: @unchecked Sendable {
         trimmedReported = 0
         cutIndex.removeAll()
         wantsPlay = false
+        outputLost = false
         completed = false
         sink?.phase(.loading)
         do {
@@ -283,6 +352,7 @@ public final class AudioEngineController: @unchecked Sendable {
             sink?.position(ms: 0)
         }
         wantsPlay = true
+        outputLost = false
         do {
             try startEngine()
         } catch {
@@ -315,7 +385,9 @@ public final class AudioEngineController: @unchecked Sendable {
             // Past the end: the episode ends here.
             let wasPlaying = wantsPlay
             completed = false
-            restart(at: totalFrames - 1, resume: false)
+            // Rebuilt at the very end: nothing left to schedule, so a play
+            // from here completes at once without a stray frame.
+            restart(at: totalFrames, resume: false)
             if wasPlaying {
                 finishPlayback()
             } else {
@@ -343,6 +415,8 @@ public final class AudioEngineController: @unchecked Sendable {
         silence()
         if let observer = configObserver { NotificationCenter.default.removeObserver(observer) }
         configObserver = nil
+        if let observer = routeObserver { NotificationCenter.default.removeObserver(observer) }
+        routeObserver = nil
         reader = nil
         playback = nil
         planner = nil
@@ -359,7 +433,24 @@ public final class AudioEngineController: @unchecked Sendable {
         stopTimer()
         engine.stop()
         if let format { try? connectGraph(format) }
-        restart(at: frame, resume: wantsPlay)
+        // Never resume across the loss of the output in use: the audio would
+        // come out of the speaker. Rebuild at the same position and stay paused.
+        let resume = wantsPlay && !outputLost
+        let wasPlaying = wantsPlay
+        if wasPlaying && !resume { wantsPlay = false }
+        restart(at: frame, resume: resume)
+        if wasPlaying && !resume {
+            sink?.position(ms: milliseconds(frame))
+            sink?.phase(.paused)
+        }
+    }
+
+    /// The route changed. When the output in use disappeared, playback stops
+    /// at once, and nothing resumes it until the app asks to play again.
+    func handleRouteChange(_ reason: RouteChangeReason) {
+        guard !disposed, !reason.allowsResume else { return }
+        outputLost = true
+        if wantsPlay { pauseLocked() }
     }
 
     // MARK: Epochs and scheduling
@@ -368,10 +459,13 @@ public final class AudioEngineController: @unchecked Sendable {
     /// what the previous one scheduled. Keeps playing when `resume`.
     private func restart(at frame: Int64, resume: Bool) {
         recordCuts()
+        // What the old epoch trimmed up to the playhead counts, reported or
+        // not yet; the new epoch starts counting from there.
+        creditTrimmedAtPlayhead()
         trimmedBase = trimmedReported
         stopTimer()
         beginEpoch(at: frame)
-        guard resume else { return }
+        guard resume, !failed else { return }
         wantsPlay = true
         do {
             try startEngine()
@@ -391,6 +485,7 @@ public final class AudioEngineController: @unchecked Sendable {
 
     private func beginEpoch(at frame: Int64) {
         epoch += 1
+        failed = false
         plannerTrim = trim
         player.stop()
         scheduledFrames = 0
@@ -416,7 +511,7 @@ public final class AudioEngineController: @unchecked Sendable {
             chunks += 1
             if reader.framePosition >= totalFrames {
                 reachedEnd = true
-                schedule(planner.finish())
+                if !schedule(planner.finish()) { return }
                 break
             }
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else {
@@ -431,32 +526,35 @@ public final class AudioEngineController: @unchecked Sendable {
             }
             if buffer.frameLength == 0 {
                 reachedEnd = true
-                schedule(planner.finish())
+                if !schedule(planner.finish()) { return }
                 break
             }
-            schedule(planner.process(Self.mono(buffer)))
+            // A failed schedule has been reported: stop reading.
+            if !schedule(planner.process(Self.mono(buffer))) { return }
         }
         completeIfDone()
     }
 
     /// Reads each run again from the file, fades its cut edges and schedules
     /// it on the player node.
-    private func schedule(_ runs: [PlayRun]) {
-        guard let playback, let format else { return }
+    /// Returns false after reporting a failure.
+    private func schedule(_ runs: [PlayRun]) -> Bool {
+        guard let playback, let format else { return true }
         let token = epoch
         let fadeFrames = Fade.frames(sampleRate: sampleRate, milliseconds: Tuning.fadeMilliseconds)
         for run in runs {
             let count = AVAudioFrameCount(run.source.count)
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count) else {
                 fail(code: "out_of_memory", message: "Could not allocate an audio buffer.")
-                return
+                return false
             }
             do {
+                if failScheduling { throw EngineFailure("read_failed", "injected") }
                 playback.framePosition = run.source.lowerBound
                 try playback.read(into: buffer, frameCount: count)
             } catch {
                 fail(code: "read_failed", message: error.localizedDescription)
-                return
+                return false
             }
             guard buffer.frameLength > 0 else { continue }
             if run.fadeIn || run.fadeOut, let data = buffer.floatChannelData {
@@ -477,6 +575,7 @@ public final class AudioEngineController: @unchecked Sendable {
                 }
             }
         }
+        return true
     }
 
     private func completeIfDone() {
@@ -502,6 +601,7 @@ public final class AudioEngineController: @unchecked Sendable {
     /// Takes the playhead from the player node.
     private func updatePlayed() {
         guard let nodeTime = player.lastRenderTime,
+            nodeTime.isSampleTimeValid || nodeTime.isHostTimeValid,
             let time = player.playerTime(forNodeTime: nodeTime), time.isSampleTimeValid
         else { return }
         playedFrames = max(playedFrames, time.sampleTime)
@@ -517,6 +617,13 @@ public final class AudioEngineController: @unchecked Sendable {
         guard frames > trimmedReported else { return }
         trimmedReported = frames
         sink?.trimmed(ms: milliseconds(frames))
+    }
+
+    /// Reports the trimmed time the playhead has passed in the current epoch.
+    private func creditTrimmedAtPlayhead() {
+        guard let planner else { return }
+        updatePlayed()
+        reportTrimmed(trimmedBase + planner.trimmedFrames(beforeSource: currentSourceFrame()))
     }
 
     /// Reports trimmed time, then the position that includes it.
@@ -549,6 +656,7 @@ public final class AudioEngineController: @unchecked Sendable {
     }
 
     private func fail(code: String, message: String) {
+        failed = true
         if loading {
             loadFailure = EngineFailure(code, message)
             return
@@ -650,4 +758,10 @@ public final class AudioEngineController: @unchecked Sendable {
     /// What the system's route-change notification triggers (the notification
     /// needs real hardware, so tests call this).
     func simulateConfigurationChange() { queue.sync { handleConfigurationChange() } }
+
+    /// What the system's route-change notification triggers (tests).
+    func simulateRouteChange(_ reason: RouteChangeReason) { queue.sync { handleRouteChange(reason) } }
+
+    /// Test seam: make every `schedule` fail as a read error would.
+    var failScheduling = false
 }

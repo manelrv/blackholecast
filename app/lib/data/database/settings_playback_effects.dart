@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../../domain/playback_effects.dart';
 import 'app_database.dart';
 import 'sync_keys.dart';
@@ -11,7 +13,12 @@ import 'sync_keys.dart';
 /// Like the appearance, only this class writes the keys, so the value is
 /// read once at start-up and kept in memory; changes are announced here.
 class SettingsPlaybackEffects implements PlaybackEffectsStore {
-  SettingsPlaybackEffects(this._db, this._current);
+  SettingsPlaybackEffects(
+    this._db,
+    this._current, {
+    @visibleForTesting Future<void> Function(String key, String value)? write,
+  }) : _stored = _current,
+       _writer = write;
 
   /// Reads the stored choice once (bootstrap, before the first play).
   static Future<SettingsPlaybackEffects> load(AppDatabase db) async {
@@ -34,6 +41,15 @@ class SettingsPlaybackEffects implements PlaybackEffectsStore {
 
   final AppDatabase _db;
   PlaybackEffects _current;
+
+  /// What the database holds (the last write that succeeded, per field).
+  PlaybackEffects _stored;
+  final Future<void> Function(String key, String value)? _writer;
+
+  /// Numbers each write of a field; a failed write rolls the choice back only
+  /// while no newer write of that field has started.
+  var _trimWrites = 0;
+  var _boostWrites = 0;
   final _changes = StreamController<PlaybackEffects>.broadcast();
 
   @override
@@ -51,26 +67,36 @@ class SettingsPlaybackEffects implements PlaybackEffectsStore {
       _store(_current.copyWith(boost: enabled));
 
   /// Applies [next] at once and persists what changed. When a write fails
-  /// the field goes back to its previous value (announced like any change) and
-  /// the error reaches the caller.
+  /// the field goes back to what the database holds (announced like any
+  /// change) and the error reaches the caller. A failed write that a newer
+  /// choice of the same field has overtaken changes nothing: the newer choice
+  /// owns the value.
   Future<void> _store(PlaybackEffects next) async {
     final previous = _current;
     if (next == previous) return;
     _current = next;
     _changes.add(next);
     if (next.trim != previous.trim) {
+      final mine = ++_trimWrites;
       try {
         await _write(LocalSettings.trimLevel, next.trim.name);
+        _stored = _stored.copyWith(trim: next.trim);
       } catch (_) {
-        _rollback(_current.copyWith(trim: previous.trim));
+        if (mine == _trimWrites) {
+          _rollback(_current.copyWith(trim: _stored.trim));
+        }
         rethrow;
       }
     }
     if (next.boost != previous.boost) {
+      final mine = ++_boostWrites;
       try {
         await _write(LocalSettings.voiceBoost, next.boost.toString());
+        _stored = _stored.copyWith(boost: next.boost);
       } catch (_) {
-        _rollback(_current.copyWith(boost: previous.boost));
+        if (mine == _boostWrites) {
+          _rollback(_current.copyWith(boost: _stored.boost));
+        }
         rethrow;
       }
     }
@@ -82,7 +108,11 @@ class SettingsPlaybackEffects implements PlaybackEffectsStore {
     _changes.add(value);
   }
 
-  Future<void> _write(String key, String value) => _db
-      .into(_db.settings)
-      .insertOnConflictUpdate(SettingsCompanion.insert(key: key, value: value));
+  Future<void> _write(String key, String value) =>
+      _writer?.call(key, value) ??
+      _db
+          .into(_db.settings)
+          .insertOnConflictUpdate(
+            SettingsCompanion.insert(key: key, value: value),
+          );
 }

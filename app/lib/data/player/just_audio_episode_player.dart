@@ -308,6 +308,21 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _subscribe();
   }
 
+  /// The effects engine failed outside playback (a live change of effects it
+  /// could not apply): the standard engine takes the episode over at the
+  /// current position, still playing if it was, and the state says so
+  /// ([PlaybackState.effectsUnavailable]).
+  Future<void> fallBackToStandardEngine() {
+    if (_disposed ||
+        identical(_engine, _standard) ||
+        _state.episode == null ||
+        _state.completed) {
+      return Future.value();
+    }
+    _update((s) => s.copyWith(clearError: true, effectsUnavailable: true));
+    return handOver(_standard);
+  }
+
   /// Moves the loaded episode to [next] at its current source position,
   /// without the player's state noticing a restart: [PlaybackState.loadId],
   /// `skipped`, `seekCount`, `speed`, the chapters and whether it plays all

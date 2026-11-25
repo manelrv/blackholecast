@@ -413,4 +413,110 @@ final class AudioEngineControllerTests: XCTestCase {
         XCTAssertFalse(sink.phases.contains(.error), "a failed load is an error of the command, not an event")
         XCTAssertFalse(sink.phases.contains(.ready))
     }
+
+    // MARK: Route changes
+
+    func testUnpluggingTheOutputPausesAndAConfigurationChangeNeverResumesIt() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        let out = controller.renderOffline(frames: 4_096)
+        XCTAssertTrue(out.allSatisfy { $0 == 0 }, "nothing plays out loud")
+        XCTAssertFalse(sink.completed)
+    }
+
+    func testAConfigurationChangeBeforeTheRouteChangeNotificationStillEndsPaused() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        XCTAssertEqual(sink.phases.last, .paused)
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+    }
+
+    func testPlayAfterAnUnplugResumesFromTheSamePosition() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        controller.simulateConfigurationChange()
+        let at = sink.positions.last!
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.filter { $0 >= at }.count, 1)
+    }
+
+    func testOnlyAVanishedOutputBlocksResume() {
+        XCTAssertFalse(RouteChangeReason.oldDeviceUnavailable.allowsResume)
+        XCTAssertTrue(RouteChangeReason.other.allowsResume)
+    }
+
+    func testAnotherRouteChangeKeepsPlaying() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateRouteChange(.other)
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .playing)
+    }
+
+    // MARK: Command order
+
+    func testPlayThenPauseIssuedBackToBackEndsPaused() async throws {
+        try await load(speech)
+        for _ in 0..<300 {
+            let done = expectation(description: "both")
+            done.expectedFulfillmentCount = 2
+            controller.play { _ in done.fulfill() }
+            controller.pause { _ in done.fulfill() }
+            await fulfillment(of: [done], timeout: 5)
+            XCTAssertEqual(sink.phases.last, .paused)
+        }
+    }
+
+    // MARK: Failures while scheduling
+
+    func testAScheduleFailureStopsFillingAndReportsOneError() async throws {
+        try await load(tone(8))
+        controller.failScheduling = true
+        try await controller.play()
+        controller.flush()
+        _ = controller.renderOffline(frames: 1_024)
+        controller.tick()
+        controller.flush()
+        let failures = sink.events.filter { if case .failure = $0 { return true } else { return false } }
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(sink.phases.last, .error)
+    }
+
+    // MARK: Seek to the end
+
+    func testSeekToTheEndWhilePausedThenPlayCompletesAtOnceWithoutAStrayFrame() async throws {
+        try await load(speech)
+        try await controller.seek(positionMs: 99_000)
+        XCTAssertEqual(sink.positions.last, 5_300)
+        try await controller.play()
+        XCTAssertTrue(sink.completed, "completes at once")
+        XCTAssertTrue(controller.renderOffline(frames: 2_048).allSatisfy { $0 == 0 })
+        XCTAssertEqual(sink.positions.last, 5_300)
+    }
+
+    // MARK: Trim accounting across a rebuild
+
+    func testACutCrossedJustBeforeALevelChangeIsStillCredited() async throws {
+        try await controller.setTrimLevel(.strong)
+        try await load(speech)
+        try await controller.play()
+        // Past the first silence, with no tick in between to report it.
+        for _ in 0..<35 { _ = controller.renderOffline(frames: 1_024) }
+        try await controller.setTrimLevel(.off)
+        XCTAssertGreaterThan(sink.lastTrimmed, 1_000)
+        _ = render()
+        XCTAssertGreaterThan(sink.lastTrimmed, 1_000)
+    }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/settings_playback_effects.dart';
 import 'package:blackholecast/data/database/sync_keys.dart';
@@ -76,6 +78,52 @@ void main() {
       expect(store.current, const PlaybackEffects(boost: true));
     },
   );
+
+  group('a failed older write', () {
+    late List<Completer<void>> writes;
+    late SettingsPlaybackEffects store;
+
+    setUp(() {
+      writes = [];
+      store = SettingsPlaybackEffects(
+        db,
+        PlaybackEffects.none,
+        write: (key, value) {
+          final c = Completer<void>();
+          writes.add(c);
+          return c.future;
+        },
+      );
+    });
+
+    test('never overwrites a newer successful choice', () async {
+      final seen = <PlaybackEffects>[];
+      store.changes.listen(seen.add);
+      final first = store.setTrim(TrimLevel.light);
+      final second = store.setTrim(TrimLevel.strong);
+      await pumpEventQueue();
+      writes[1].complete();
+      await second;
+      writes[0].completeError(Exception('disk'));
+      await expectLater(first, throwsA(anything));
+      expect(store.current.trim, TrimLevel.strong);
+      await pumpEventQueue();
+      expect(seen.last.trim, TrimLevel.strong);
+    });
+
+    test('when the newer one fails too, the choice goes back to what is '
+        'stored', () async {
+      final first = store.setTrim(TrimLevel.light);
+      final second = store.setTrim(TrimLevel.strong);
+      await pumpEventQueue();
+      writes[0].completeError(Exception('disk'));
+      await expectLater(first, throwsA(anything));
+      expect(store.current.trim, TrimLevel.strong);
+      writes[1].completeError(Exception('disk'));
+      await expectLater(second, throwsA(anything));
+      expect(store.current.trim, TrimLevel.off);
+    });
+  });
 
   test('a choice that changes nothing is not announced', () async {
     final store = await SettingsPlaybackEffects.load(db);

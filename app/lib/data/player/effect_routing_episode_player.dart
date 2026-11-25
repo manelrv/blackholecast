@@ -140,10 +140,25 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
     final wanted = _engineFor(_local, _key(s.podcast, s.episode));
     if (identical(wanted, _core.engine)) {
       // Same engine: the live file takes the new effects without a reload.
-      if (wanted is LiveEffectsEngine) unawaited(wanted.applyEffects());
+      if (wanted is LiveEffectsEngine) unawaited(_applyLive(wanted));
       return;
     }
     unawaited(_core.handOver(wanted));
+  }
+
+  /// Pushes the new effects to the live engine. When it cannot take them the
+  /// episode goes on at the standard engine, like any other effects failure.
+  Future<void> _applyLive(LiveEffectsEngine engine) async {
+    try {
+      await engine.applyEffects();
+    } catch (_) {
+      if (_disposed || !identical(_core.engine, engine)) return;
+      try {
+        await _core.fallBackToStandardEngine();
+      } catch (_) {
+        // The core reports its own failures through the state.
+      }
+    }
   }
 
   @override

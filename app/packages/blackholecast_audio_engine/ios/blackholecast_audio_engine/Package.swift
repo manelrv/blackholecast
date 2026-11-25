@@ -30,7 +30,11 @@ let package = Package(
                 "BlackholeCastDSP",
                 "BlackholeCastEngine",
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
-            ]
+            ],
+            // Async calls into the adapter stay on the caller's actor (no
+            // executor hop), which keeps commands in arrival order; see
+            // NativeAudioEngine.
+            swiftSettings: [.enableUpcomingFeature("NonisolatedNonsendingByDefault")]
         ),
     ]
 )

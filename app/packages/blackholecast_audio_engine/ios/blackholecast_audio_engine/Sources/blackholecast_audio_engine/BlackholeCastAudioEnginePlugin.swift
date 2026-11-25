@@ -15,6 +15,13 @@ public final class BlackholeCastAudioEnginePlugin: NSObject, FlutterPlugin {
 
 /// Host API: forwards each command to the controller, turning its failures
 /// into the `PlatformException` the app sees.
+///
+/// ORDER: Pigeon starts each command in a `@MainActor` Task, in arrival order.
+/// This target is built with `NonisolatedNonsendingByDefault` (Package.swift),
+/// so an `async` call here runs on the caller's actor without a hop and the
+/// body below reaches the controller's synchronous enqueue (`play(completion:)`
+/// and friends) before its first suspension: commands land on the controller
+/// queue in the order they arrived, and only the reply is awaited.
 final class NativeAudioEngine: AudioEngineHostApi {
     private let controller: AudioEngineController
 
@@ -23,19 +30,19 @@ final class NativeAudioEngine: AudioEngineHostApi {
     }
 
     func load(localPath: String, startMs: Int64) async throws -> Int64? {
-        try await wrap { try await self.controller.load(path: localPath, startMs: startMs) }
+        try await wait { controller.load(path: localPath, startMs: startMs, completion: $0) }
     }
 
-    func play() async throws { try await wrap { try await self.controller.play() } }
+    func play() async throws { try await wait { controller.play(completion: $0) } }
 
-    func pause() async throws { try await wrap { try await self.controller.pause() } }
+    func pause() async throws { try await wait { controller.pause(completion: $0) } }
 
     func seek(positionMs: Int64) async throws {
-        try await wrap { try await self.controller.seek(positionMs: positionMs) }
+        try await wait { controller.seek(positionMs: positionMs, completion: $0) }
     }
 
     func setSpeed(speed: Double) async throws {
-        try await wrap { try await self.controller.setSpeed(speed) }
+        try await wait { controller.setSpeed(speed, completion: $0) }
     }
 
     func setTrimLevel(level: EngineTrimLevel) async throws {
@@ -46,20 +53,25 @@ final class NativeAudioEngine: AudioEngineHostApi {
         case .medium: mapped = .medium
         case .strong: mapped = .strong
         }
-        try await wrap { try await self.controller.setTrimLevel(mapped) }
+        try await wait { controller.setTrimLevel(mapped, completion: $0) }
     }
 
     func setBoost(enabled: Bool) async throws {
-        try await wrap { try await self.controller.setBoost(enabled) }
+        try await wait { controller.setBoost(enabled, completion: $0) }
     }
 
-    func dispose() async throws { try await wrap { try await self.controller.dispose() } }
+    func dispose() async throws { try await wait { controller.dispose(completion: $0) } }
 
-    private func wrap<T>(_ work: () async throws -> T) async throws -> T {
-        do {
-            return try await work()
-        } catch let failure as EngineFailure {
-            throw PigeonError(code: failure.code, message: failure.message, details: nil)
+    /// Starts the command (synchronously) and waits for its reply.
+    private func wait<T>(_ start: (@escaping AudioEngineController.Completion<T>) -> Void) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            start { result in
+                switch result {
+                case .success(let value): continuation.resume(returning: value)
+                case .failure(let failure):
+                    continuation.resume(throwing: PigeonError(code: failure.code, message: failure.message, details: nil))
+                }
+            }
         }
     }
 }

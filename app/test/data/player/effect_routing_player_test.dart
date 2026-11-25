@@ -202,6 +202,34 @@ void main() {
   );
 
   group('fallback from the effects engine', () {
+    test('a live effects change the engine cannot apply falls back to the '
+        'standard engine at the current position, still playing', () async {
+      final live = _LiveFake('effects');
+      effects = live;
+      source.set(trim);
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      await live.startedPlaying();
+      live.positionCtl.add(const Duration(seconds: 40));
+      await settle();
+      live.applyError = Exception('native failed');
+      source.set(boost);
+      await settle();
+      expect(live.applyCalls, 1);
+      expect(core.engine, same(standard));
+      expect(standard.loads, [('file', file, const Duration(seconds: 40))]);
+      expect(standard.playCalls, 1);
+      expect(r.state.effectsUnavailable, isTrue);
+      expect(r.state.error, isNull);
+      expect(r.state.loadId, 1);
+      // And it stops retrying for this episode.
+      source.set(trim);
+      await settle();
+      expect(live.applyCalls, 1);
+      expect(standard.loads, hasLength(1));
+    });
+
     Episode two() => Episode(
       guid: 'two',
       title: 'two',
@@ -568,4 +596,18 @@ void main() {
       expect(channel.calls, ['setTrimLevel(medium)', 'setBoost(false)']);
     });
   });
+}
+
+class _LiveFake extends FakePlaybackEngine implements LiveEffectsEngine {
+  _LiveFake(super.name);
+
+  Object? applyError;
+  var applyCalls = 0;
+
+  @override
+  Future<void> applyEffects() async {
+    applyCalls++;
+    final error = applyError;
+    if (error != null) throw error;
+  }
 }
