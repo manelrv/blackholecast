@@ -2,6 +2,7 @@ import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/sync_keys.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_sync_server.dart';
@@ -249,5 +250,37 @@ void main() {
 
     expect(sentHistory(), isEmpty);
     expect(await a.outbox(), isEmpty, reason: 'dropped, so it never blocks');
+  });
+
+  test('dropped rows are counted by kind and logged once, no values', () async {
+    await a.history.record(podcast, episode('e1'));
+    await (a.db.update(a.db.listeningHistory)).write(
+      const ListeningHistoryCompanion(
+        enclosureUrl: Value('https://a.example.com/a b.mp3'),
+      ),
+    );
+    await a.db
+        .into(a.db.syncOutbox)
+        .insert(
+          SyncOutboxCompanion.insert(
+            kind: SyncKind.smartList,
+            itemKey: 'secret-gone-id',
+            enqueuedAt: 999,
+          ),
+        );
+    final lines = <String>[];
+    final old = debugPrint;
+    debugPrint = (message, {wrapWidth}) => lines.add(message ?? '');
+    addTearDown(() => debugPrint = old);
+
+    await a.sync();
+    await a.sync();
+
+    expect(a.engine.lastDroppedCounts, isEmpty, reason: 'second run: none');
+    expect(lines.where((l) => l.startsWith('sync: dropped')), [
+      'sync: dropped 1 history, 1 smart_list',
+    ]);
+    expect(lines.join(), isNot(contains('secret-gone-id')));
+    expect(lines.join(), isNot(contains('a b.mp3')));
   });
 }

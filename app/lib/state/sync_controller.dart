@@ -38,7 +38,9 @@ class SyncController {
       Duration(minutes: 10),
     ],
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+    Duration Function()? monotonic,
+  }) : _now = now ?? DateTime.now,
+       _monotonic = monotonic ?? _defaultMonotonic();
 
   final Duration debounce;
   final Duration maxWait;
@@ -49,8 +51,24 @@ class SyncController {
   final bool Function() _isForeground;
   final DateTime Function() _now;
 
-  /// While the server asked for a pause: no run starts before this.
-  DateTime? _waitUntil;
+  /// Elapsed monotonic time (a [Stopwatch]): the rate-limit wait is measured
+  /// with it, so changing the device clock neither shortens nor extends it.
+  /// The wait is in memory only (a restart forgets it), so no wall-clock
+  /// fallback is needed.
+  final Duration Function() _monotonic;
+
+  static Duration Function() _defaultMonotonic() {
+    final watch = Stopwatch()..start();
+    return () => watch.elapsed;
+  }
+
+  /// While the server asked for a pause: no run starts before this monotonic
+  /// time.
+  Duration? _waitUntil;
+
+  /// The wall-clock time of the end of the wait, only for [SyncStatus.retryAt]
+  /// (what the Account section shows).
+  DateTime? _waitShownUntil;
 
   final _statuses = StreamController<SyncStatus>.broadcast();
   SyncStatus _status = const SyncStatus();
@@ -122,7 +140,7 @@ class SyncController {
 
   bool get _waiting {
     final until = _waitUntil;
-    return until != null && _now().isBefore(until);
+    return until != null && _monotonic() < until;
   }
 
   void _onAccount(AccountState state) {
@@ -137,6 +155,7 @@ class SyncController {
         _again = false;
         _step = 0;
         _waitUntil = null;
+        _waitShownUntil = null;
         _cancelTimers();
         _set(const SyncStatus());
         unawaited(_resetWhenIdle());
@@ -248,6 +267,7 @@ class SyncController {
       } catch (_) {}
       _step = 0;
       _waitUntil = null;
+      _waitShownUntil = null;
       var partial = false;
       try {
         partial = await _runner.queueNotFullySynced();
@@ -261,15 +281,17 @@ class SyncController {
       return true;
     }
     _waitUntil = null;
+    _waitShownUntil = null;
     final delay = failure.retryable ? _retryDelay(failure) : null;
     if (delay != null && failure.retryAfter != null) {
-      _waitUntil = _now().add(delay);
+      _waitUntil = _monotonic() + delay;
+      _waitShownUntil = _now().add(delay);
     }
     _set(
       SyncStatus(
         lastSyncedAt: _status.lastSyncedAt,
         failure: failure.kind,
-        retryAt: _waitUntil,
+        retryAt: _waitShownUntil,
       ),
     );
     if (delay != null) _scheduleRetry(delay);
@@ -288,6 +310,7 @@ class SyncController {
     _retryTimer?.cancel();
     _retryTimer = Timer(delay, () {
       _waitUntil = null;
+      _waitShownUntil = null;
       unawaited(_sync());
     });
   }

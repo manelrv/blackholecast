@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../../domain/account_repository.dart';
 import '../../domain/playback_settings.dart';
@@ -431,6 +431,7 @@ class SyncEngine implements SyncRunner {
     await _pruneRetained();
     final built = <_Built>[];
     final dropped = <_Sent>[];
+    final droppedKinds = <String, int>{};
     for (final row in rows) {
       final item = switch (row.kind) {
         SyncKind.subscription => await _subscriptionOf(row.itemKey),
@@ -448,13 +449,30 @@ class SyncEngine implements SyncRunner {
         // A missing row, or an item the server would refuse: it can never be
         // sent, and one such item would fail every request.
         dropped.add(_Sent(row));
+        droppedKinds.update(row.kind, (n) => n + 1, ifAbsent: () => 1);
       } else {
         built.add(_Built(row, item));
       }
     }
     await _deleteRows(dropped);
+    _reportDropped(droppedKinds);
     return _chunks(built);
   });
+
+  /// How many outbox rows the last run's plan dropped, by kind (never values).
+  Map<String, int> get lastDroppedCounts => Map.unmodifiable(_dropped);
+  Map<String, int> _dropped = const {};
+
+  /// Once per run: `sync: dropped 2 history, 1 smart_list` (kinds sorted by
+  /// wire name; counts only: no URL, title or id).
+  void _reportDropped(Map<String, int> counts) {
+    _dropped = counts;
+    if (counts.isEmpty) return;
+    final kinds = counts.keys.toList()..sort();
+    debugPrint(
+      'sync: dropped ${[for (final k in kinds) '${counts[k]} $k'].join(', ')}',
+    );
+  }
 
   List<_Chunk> _chunks(List<_Built> built) {
     const order = [
