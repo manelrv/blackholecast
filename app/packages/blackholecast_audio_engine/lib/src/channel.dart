@@ -1,0 +1,129 @@
+import 'dart:async';
+
+import 'messages.g.dart';
+
+/// Something the native engine reported.
+sealed class AudioEngineEvent {
+  const AudioEngineEvent();
+}
+
+class StateEvent extends AudioEngineEvent {
+  const StateEvent(this.state);
+  final EngineState state;
+}
+
+/// Source position.
+class PositionEvent extends AudioEngineEvent {
+  const PositionEvent(this.position);
+  final Duration position;
+}
+
+/// Source duration.
+class DurationEvent extends AudioEngineEvent {
+  const DurationEvent(this.duration);
+  final Duration duration;
+}
+
+/// Source time removed by trimming since the last load; cumulative.
+class TrimmedEvent extends AudioEngineEvent {
+  const TrimmedEvent(this.trimmed);
+  final Duration trimmed;
+}
+
+class ErrorEvent extends AudioEngineEvent {
+  const ErrorEvent(this.code, this.message);
+  final String code;
+  final String message;
+}
+
+/// The native engine as Dart sees it: commands and one event stream. All
+/// times are source time. A failing command throws a `PlatformException`
+/// whose code is the engine error code (`unsupported` for the iOS stub).
+abstract interface class AudioEngineChannel {
+  Stream<AudioEngineEvent> get events;
+
+  /// Loads the local file; completes when ready, with the duration if known.
+  Future<Duration?> load(String localPath, Duration start);
+
+  Future<void> play();
+  Future<void> pause();
+  Future<void> seek(Duration position);
+  Future<void> setSpeed(double speed);
+  Future<void> setTrimLevel(EngineTrimLevel level);
+  Future<void> setBoost(bool enabled);
+  Future<void> dispose();
+}
+
+/// [AudioEngineChannel] over the Pigeon channels. There is one native engine
+/// per app: create a single instance. Creating it registers the event
+/// handler, so build it only where the engine is used.
+class PigeonAudioEngineChannel implements AudioEngineChannel {
+  PigeonAudioEngineChannel({AudioEngineHostApi? host})
+    : _host = host ?? AudioEngineHostApi() {
+    AudioEngineEvents.setUp(_Events(_events));
+  }
+
+  final AudioEngineHostApi _host;
+  final _events = StreamController<AudioEngineEvent>.broadcast(sync: true);
+
+  @override
+  Stream<AudioEngineEvent> get events => _events.stream;
+
+  @override
+  Future<Duration?> load(String localPath, Duration start) async {
+    final ms = await _host.load(localPath, start.inMilliseconds);
+    return ms == null ? null : Duration(milliseconds: ms);
+  }
+
+  @override
+  Future<void> play() => _host.play();
+
+  @override
+  Future<void> pause() => _host.pause();
+
+  @override
+  Future<void> seek(Duration position) => _host.seek(position.inMilliseconds);
+
+  @override
+  Future<void> setSpeed(double speed) => _host.setSpeed(speed);
+
+  @override
+  Future<void> setTrimLevel(EngineTrimLevel level) => _host.setTrimLevel(level);
+
+  @override
+  Future<void> setBoost(bool enabled) => _host.setBoost(enabled);
+
+  @override
+  Future<void> dispose() async {
+    await _host.dispose();
+    AudioEngineEvents.setUp(null);
+    await _events.close();
+  }
+}
+
+class _Events implements AudioEngineEvents {
+  _Events(this._out);
+  final StreamController<AudioEngineEvent> _out;
+
+  void _add(AudioEngineEvent e) {
+    if (!_out.isClosed) _out.add(e);
+  }
+
+  @override
+  void onState(EngineState state) => _add(StateEvent(state));
+
+  @override
+  void onPositionMs(int positionMs) =>
+      _add(PositionEvent(Duration(milliseconds: positionMs)));
+
+  @override
+  void onDurationMs(int durationMs) =>
+      _add(DurationEvent(Duration(milliseconds: durationMs)));
+
+  @override
+  void onTrimmedMs(int trimmedMs) =>
+      _add(TrimmedEvent(Duration(milliseconds: trimmedMs)));
+
+  @override
+  void onError(String code, String message) => _add(ErrorEvent(code, message));
+}
