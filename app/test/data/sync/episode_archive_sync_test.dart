@@ -21,10 +21,6 @@ void main() {
     b = SyncDevice(server);
   });
 
-  test('the full pull level is 3', () {
-    expect(SyncKeys.fullPullLevel, '3');
-  });
-
   test('a device that finished the level-2 full pull pulls everything once '
       'more and sees an archive it missed', () async {
     await a.sync();
@@ -43,7 +39,7 @@ void main() {
 
     expect(server.requests[before]['cursor'], isNull, reason: 'full pull');
     expect((await a.states.get(feed, 'g1')).archived, isTrue);
-    expect(await a.setting(SyncKeys.historyPulled), '3');
+    expect(await a.setting(SyncKeys.historyPulled), SyncKeys.fullPullLevel);
     await a.sync();
     expect(server.requests.last['cursor'], isNotNull, reason: 'only once');
   });

@@ -6,6 +6,7 @@ import 'package:blackholecast/data/database/drift_playback_settings_repository.d
 import 'package:blackholecast/data/database/drift_podcast_playback_settings_repository.dart';
 import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:blackholecast/data/database/drift_queue_repository.dart';
+import 'package:blackholecast/data/database/drift_smart_list_repository.dart';
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/data/sync/sync_engine.dart';
 import 'package:blackholecast/domain/account_repository.dart';
@@ -71,6 +72,7 @@ class SyncDevice {
     );
     history = DriftHistoryRepository(db, clock: () => now);
     stats = DriftListeningStatsRepository(db, clock: () => now);
+    smartLists = DriftSmartListRepository(db, clock: () => now);
     engine = engineWith();
   }
 
@@ -144,6 +146,7 @@ class SyncDevice {
   late final DriftPodcastPlaybackSettingsRepository podcastSettings;
   late final DriftHistoryRepository history;
   late final DriftListeningStatsRepository stats;
+  late final DriftSmartListRepository smartLists;
   late final SyncEngine engine;
 
   /// Feeds the engine asked to refresh, and those it asked to clean up.

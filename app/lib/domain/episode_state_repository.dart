@@ -84,6 +84,11 @@ abstract interface class EpisodeStateRepository {
   /// current map first, then again after each write to that feed.
   Stream<Map<String, EpisodeState>> watchPodcast(Uri feedUrl);
 
+  /// The states of every touched or archived episode of every feed (archived
+  /// included, see [EpisodeState.archived]); emits the current map first, then
+  /// again after each write. For evaluating smart lists.
+  Stream<Map<EpisodeRef, EpisodeState>> watchAll();
+
   /// Stores [position] (negative values count as zero). Does not change the
   /// played flag.
   Future<void> savePosition(Uri feedUrl, String guid, Duration position);

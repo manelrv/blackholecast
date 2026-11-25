@@ -11,9 +11,12 @@ import '../../domain/listening_stats.dart' show parseStatsDay;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart';
+import '../../domain/smart_list.dart';
 import '../../domain/sync.dart';
 import '../api/generated/exports.dart';
 import '../database/app_database.dart';
+import '../database/drift_smart_list_repository.dart'
+    show DriftSmartListRepository;
 import '../database/sync_keys.dart';
 import 'queue_projection.dart';
 import 'sync_transport.dart';
@@ -202,6 +205,11 @@ class SyncEngine implements SyncRunner {
     )..where((a) => a.deviceId.equals(own))).get()) {
       if (_archiveOf(a) != null) see(a.updatedAt);
     }
+    for (final l in await (_db.select(
+      _db.smartLists,
+    )..where((l) => l.deviceId.equals(own))).get()) {
+      if (_smartListOf(l) != null) see(l.updatedAt);
+    }
     if (newest < last) await _db.setLastStamp(newest);
   }
 
@@ -320,6 +328,8 @@ class SyncEngine implements SyncRunner {
         (SyncKind.history, episodeStateKey(h.feedUrl, h.guid)),
       for (final a in await _db.select(_db.episodeArchive).get())
         (SyncKind.episodeArchive, episodeStateKey(a.feedUrl, a.guid)),
+      for (final l in await _db.select(_db.smartLists).get())
+        (SyncKind.smartList, l.id),
       // Only this device's counters: the others' rows belong to their device.
       for (final r in await (_db.select(
         _db.listeningStats,
@@ -431,6 +441,7 @@ class SyncEngine implements SyncRunner {
         SyncKind.history => await _historyItemOf(row.itemKey),
         SyncKind.listeningStats => await _statsItemOf(row.itemKey, deviceId),
         SyncKind.episodeArchive => await _archiveItemOf(row.itemKey),
+        SyncKind.smartList => await _smartListItemOf(row.itemKey),
         _ => null,
       };
       if (item == null) {
@@ -455,6 +466,7 @@ class SyncEngine implements SyncRunner {
       SyncKind.history,
       SyncKind.listeningStats,
       SyncKind.episodeArchive,
+      SyncKind.smartList,
     ];
     final sorted = [
       for (final kind in order) ...built.where((b) => b.kind == kind),
@@ -680,6 +692,44 @@ class SyncEngine implements SyncRunner {
       guid: row.guid,
       archived: row.archived,
       updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
+      deviceId: row.deviceId,
+    );
+  }
+
+  Future<Object?> _smartListItemOf(String itemKey) async {
+    final row = await (_db.select(
+      _db.smartLists,
+    )..where((l) => l.id.equals(itemKey))).getSingleOrNull();
+    return row == null ? null : _smartListOf(row);
+  }
+
+  /// The most the server takes of a definition as sent.
+  static const _maxSmartListDefinitionBytes = 65536;
+
+  /// The item of a list row, null when the server would refuse it (the same
+  /// checks: a refused item fails the whole request, so it is never sent).
+  static SyncSmartList? _smartListOf(SmartListRow row) {
+    final list = DriftSmartListRepository.fromRow(row);
+    if (list == null || list.issues.isNotEmpty) return null;
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    if (row.deviceId.isEmpty ||
+        row.deviceId.runes.length > 64 ||
+        _forbidden.hasMatch(row.deviceId) ||
+        stamp < 0) {
+      return null;
+    }
+    final definition = list.definition.toJson();
+    if (utf8.encode(jsonEncode(definition)).length >
+        _maxSmartListDefinitionBytes) {
+      return null;
+    }
+    return SyncSmartList(
+      id: list.id,
+      name: list.name,
+      colour: SyncSmartListColour.fromJson(list.colour.name),
+      definition: SyncSmartListDefinition.fromJson(definition),
+      removed: list.removed,
+      updatedAt: stamp,
       deviceId: row.deviceId,
     );
   }
@@ -932,6 +982,10 @@ class SyncEngine implements SyncRunner {
       // A server from before this kind sends no key: none.
       for (final a in changes.episodeArchive ?? const <SyncEpisodeArchive>[]) {
         await _applyArchive(a, adopt);
+      }
+      // A server from before this kind sends no key: none.
+      for (final l in changes.smartList ?? const <SyncSmartList>[]) {
+        await _applySmartList(l, adopt);
       }
       await _put(SyncKeys.cursor, response.cursor);
       await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
@@ -1368,6 +1422,56 @@ class SyncEngine implements SyncRunner {
         );
   }
 
+  /// Never queued: a pulled item is already on the server. A definition key
+  /// this build does not know (a newer app added it) is ignored; an item whose
+  /// values are outside the limits is ignored whole.
+  Future<void> _applySmartList(
+    SyncSmartList l,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final colour = SmartListColour.fromToken(l.colour.value);
+    final definition = SmartListDefinition.fromJson(l.definition.toJson());
+    if (colour == null || definition == null) return;
+    final list = SmartList(
+      id: l.id,
+      name: l.name,
+      colour: colour,
+      definition: definition,
+      removed: l.removed,
+    );
+    if (list.issues.isNotEmpty ||
+        l.deviceId.isEmpty ||
+        l.deviceId.runes.length > 64 ||
+        _forbidden.hasMatch(l.deviceId)) {
+      return;
+    }
+    final local = await (_db.select(
+      _db.smartLists,
+    )..where((r) => r.id.equals(l.id))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.smartList, l.id, l.deviceId),
+      l.updatedAt,
+      l.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    await _db
+        .into(_db.smartLists)
+        .insertOnConflictUpdate(
+          SmartListsCompanion.insert(
+            id: l.id,
+            name: l.name,
+            colour: colour.name,
+            definitionJson: jsonEncode(definition.toJson()),
+            removed: Value(l.removed),
+            updatedAt: _time(l.updatedAt),
+            deviceId: l.deviceId,
+          ),
+        );
+  }
+
   /// A counters row of any device. Only the owning device writes a row, so
   /// the stamp rule decides between the copies of one row; a row of another
   /// device is never edited here, only replaced by a newer copy of itself.
@@ -1480,6 +1584,7 @@ class _Built extends _Sent {
       final SyncHistory h => h.toJson(),
       final SyncListeningStat r => r.toJson(),
       final SyncEpisodeArchive a => a.toJson(),
+      final SyncSmartList l => l.toJson(),
       _ => const <String, Object?>{},
     };
     return utf8.encode(jsonEncode(json)).length;
@@ -1498,6 +1603,7 @@ class _Chunk {
   final history = <SyncHistory>[];
   final listeningStats = <SyncListeningStat>[];
   final episodeArchive = <SyncEpisodeArchive>[];
+  final smartLists = <SyncSmartList>[];
   final rows = <_Sent>[];
 
   /// What was sent: kind and key to the generation of the row.
@@ -1524,6 +1630,8 @@ class _Chunk {
         listeningStats.add(r);
       case final SyncEpisodeArchive a:
         episodeArchive.add(a);
+      case final SyncSmartList l:
+        smartLists.add(l);
     }
     rows.add(built);
     generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
@@ -1543,6 +1651,7 @@ class _Chunk {
           history: history,
           listeningStats: listeningStats,
           episodeArchive: episodeArchive,
+          smartList: smartLists,
         );
 }
 

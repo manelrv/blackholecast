@@ -116,6 +116,28 @@ class EpisodeArchive extends Table {
   Set<Column> get primaryKey => {feedUrl, guid};
 }
 
+/// Smart lists (S2, S3, v11), synced as the `smart_list` kind (whole item
+/// last-writer-wins). One row per list, keyed by its UUID. [definitionJson] is
+/// the definition in the wire shape (`SmartListDefinition.toJson`); the
+/// evaluation is local and nothing about the episodes is stored here.
+/// [removed] is the tombstone of a deleted list; rows are never deleted.
+/// [updatedAt] and [deviceId] are the item's stamp.
+@DataClassName('SmartListRow')
+class SmartLists extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+
+  /// A colour token (`SmartListColour.name`).
+  TextColumn get colour => text()();
+  TextColumn get definitionJson => text()();
+  BoolColumn get removed => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Key/value store; holds `device_id`.
 @DataClassName('SettingRow')
 class Settings extends Table {

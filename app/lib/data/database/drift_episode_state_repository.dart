@@ -79,6 +79,34 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   @override
+  Stream<Map<EpisodeRef, EpisodeState>> watchAll() {
+    Future<Map<EpisodeRef, EpisodeState>> load() async {
+      final states = await _db.select(_db.episodeStates).get();
+      final archived = await (_db.select(
+        _db.episodeArchive,
+      )..where((a) => a.archived.equals(true))).get();
+      final byRef = {
+        for (final s in states) EpisodeRef(Uri.parse(s.feedUrl), s.guid): s,
+      };
+      final archivedRefs = {
+        for (final a in archived) EpisodeRef(Uri.parse(a.feedUrl), a.guid),
+      };
+      return {
+        for (final ref in {...byRef.keys, ...archivedRefs})
+          ref: _state(byRef[ref], archivedRefs.contains(ref)),
+      };
+    }
+
+    return _db
+        .customSelect(
+          'SELECT 1',
+          readsFrom: {_db.episodeStates, _db.episodeArchive},
+        )
+        .watch()
+        .asyncMap((_) => load());
+  }
+
+  @override
   Future<void> savePosition(Uri feedUrl, String guid, Duration position) async {
     final ms = position.isNegative ? 0 : position.inMilliseconds;
     final deviceId = await _db.deviceId();

@@ -33,6 +33,7 @@ import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
+import '../data/database/drift_smart_list_repository.dart';
 import '../data/database/sync_keys.dart' show LocalSettings;
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_auto_downloader.dart';
@@ -853,3 +854,109 @@ class _SettingsRecentSearches implements RecentSearchesRepository {
   @override
   Future<void> clear() => _write(const []);
 }
+
+// --- smart lists (S2, S3) -------------------------------------------------------
+
+/// The smart lists, synced (S18).
+final smartListRepositoryProvider = Provider<SmartListRepository>(
+  (ref) => DriftSmartListRepository(ref.watch(databaseProvider)),
+);
+
+/// The lists that were not deleted, by name.
+final smartListsProvider = StreamProvider<List<SmartList>>(
+  (ref) => ref.watch(smartListRepositoryProvider).watchAll(),
+);
+
+/// The state of every episode (archived included), for evaluating lists.
+final allEpisodeStatesProvider = StreamProvider<Map<EpisodeRef, EpisodeState>>(
+  (ref) => ref.watch(episodeStateRepositoryProvider).watchAll(),
+);
+
+/// The clock lists are evaluated against (`published_within_days`); tests
+/// override it.
+final smartListClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
+
+/// What an evaluation needs: the subscribed podcasts' episodes, their states
+/// and the downloads. Loading until every source has emitted once.
+typedef _SmartListInputs = ({
+  List<SmartListEpisode> episodes,
+  Map<EpisodeRef, EpisodeState> states,
+  List<EpisodeDownload> downloads,
+});
+
+final _smartListInputsProvider = Provider<AsyncValue<_SmartListInputs>>((ref) {
+  final podcasts = ref.watch(subscriptionsProvider);
+  final states = ref.watch(allEpisodeStatesProvider);
+  final downloads = ref.watch(downloadsProvider);
+  for (final source in [podcasts, states, downloads]) {
+    if (source.hasError && !source.hasValue) {
+      return AsyncError(source.error!, source.stackTrace!);
+    }
+  }
+  final p = podcasts.value;
+  final s = states.value;
+  final d = downloads.value;
+  if (p == null || s == null || d == null) return const AsyncLoading();
+  return AsyncData((
+    episodes: [
+      for (final podcast in p)
+        for (final episode in podcast.episodes)
+          SmartListEpisode(podcast, episode),
+    ],
+    states: s,
+    downloads: d,
+  ));
+});
+
+List<SmartListEpisode> _evaluate(
+  SmartList list,
+  _SmartListInputs inputs,
+  DateTime now,
+) => evaluateSmartList(
+  list.definition,
+  episodes: inputs.episodes,
+  states: inputs.states,
+  archived: {
+    for (final e in inputs.states.entries)
+      if (e.value.archived) e.key,
+  },
+  downloads: inputs.downloads,
+  now: now,
+);
+
+/// The episodes of one list in order, live: re-evaluated when the list, the
+/// podcasts' episodes, any episode state or archive flag, or a download
+/// changes. An unknown or deleted id has none. Loading until the sources have
+/// emitted.
+final smartListEpisodesProvider =
+    Provider.family<AsyncValue<List<SmartListEpisode>>, String>((ref, id) {
+      final lists = ref.watch(smartListsProvider);
+      final inputs = ref.watch(_smartListInputsProvider);
+      final now = ref.watch(smartListClockProvider)();
+      if (lists.hasError && !lists.hasValue) {
+        return AsyncError(lists.error!, lists.stackTrace!);
+      }
+      final all = lists.value;
+      if (all == null) return const AsyncLoading();
+      final list = all.where((l) => l.id == id).firstOrNull;
+      if (list == null) return const AsyncData([]);
+      return inputs.whenData((i) => _evaluate(list, i, now));
+    });
+
+/// How many episodes each list has now, by list id.
+final smartListCountsProvider = Provider<AsyncValue<Map<String, int>>>((ref) {
+  final lists = ref.watch(smartListsProvider);
+  final inputs = ref.watch(_smartListInputsProvider);
+  final now = ref.watch(smartListClockProvider)();
+  if (lists.hasError && !lists.hasValue) {
+    return AsyncError(lists.error!, lists.stackTrace!);
+  }
+  final all = lists.value;
+  if (all == null) return const AsyncLoading();
+  if (all.isEmpty) return const AsyncData({});
+  return inputs.whenData(
+    (i) => {for (final l in all) l.id: _evaluate(l, i, now).length},
+  );
+});
