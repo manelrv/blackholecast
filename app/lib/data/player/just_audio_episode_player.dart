@@ -131,6 +131,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   Duration? _lastResumeAt;
   var _lastExactStart = false;
 
+  /// The latest playback intent: a load starts audio only if this still holds
+  /// when it settles, so a pause issued while loading wins.
+  var _wantPlaying = true;
+
   /// True once the latest load has its source in the engine.
   var _sourceLoadedOnce = false;
 
@@ -321,6 +325,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _sourceLoadedOnce = false;
     // A hand-over goes on with the state of the episode it moves.
     final wasPlaying = _state.playing;
+    _wantPlaying = handOver ? wasPlaying : true;
     final carried = _state;
     _trimBase = handOver ? carried.trimmed : Duration.zero;
     _pin(podcast, episode);
@@ -399,7 +404,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         if (generation != _generation) return;
       }
       if (_outroReached || _state.completed) return;
-      if (!handOver || wasPlaying) _startPlayback();
+      if (_wantPlaying) _startPlayback();
     } catch (e, st) {
       if (generation != _generation) return;
       _fail(e, st);
@@ -547,7 +552,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   @override
-  Future<void> pause() => _guard(_engine.pause);
+  Future<void> pause() {
+    _wantPlaying = false;
+    if (_state.loading) _update((s) => s.copyWith(playing: false));
+    return _guard(_engine.pause);
+  }
 
   @override
   Future<void> resume() {
@@ -573,6 +582,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       }
       if (_state.error != null) return play(podcast, episode);
     }
+    _wantPlaying = true;
     _startPlayback();
     return Future.value();
   }

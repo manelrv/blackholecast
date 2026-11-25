@@ -24,6 +24,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   var pauseCalls = 0;
   var disposed = false;
 
+  /// When set, loads wait for it to complete.
+  Future<void>? loadGate;
+
   @override
   Stream<EngineStatus> get statuses => statusCtl.stream;
   @override
@@ -38,6 +41,7 @@ class FakePlaybackEngine implements PlaybackEngine {
   @override
   Future<Duration?> loadFile(String path, {Duration? start}) async {
     loads.add(('file', path, start));
+    await loadGate;
     return duration;
   }
 
@@ -48,6 +52,7 @@ class FakePlaybackEngine implements PlaybackEngine {
     Duration? start,
   }) async {
     loads.add(('url', url, start));
+    await loadGate;
     return duration;
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/data/player/effect_routing_episode_player.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/data/player/playback_engine.dart';
@@ -244,6 +246,19 @@ void main() {
         expect(r.state.playing, isTrue);
       },
     );
+
+    test('a pause during the replacement load wins', () async {
+      final r = await playing();
+      final gate = Completer<void>();
+      effects.loadGate = gate.future;
+      source.set(trim);
+      await settle();
+      await r.pause();
+      gate.complete();
+      await settle();
+      expect(effects.playCalls, 0);
+      expect(r.state.playing, isFalse);
+    });
 
     test('a paused episode stays paused', () async {
       final r = await playing();
