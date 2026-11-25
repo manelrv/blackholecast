@@ -95,16 +95,16 @@ DateTime? fromOf(FakeListeningStatsRepository r) => r.watched.last.$1.from;
 DateTime? toOf(FakeListeningStatsRepository r) => r.watched.last.$1.to;
 
 void main() {
-  testWidgets('the library app bar opens the statistics', (tester) async {
+  testWidgets('the You tab opens the statistics', (tester) async {
     final repo = FakeListeningStatsRepository();
     await pumpApp(
       tester,
       FakePodcastRepository(),
       overrides: [listeningStatsRepositoryProvider.overrideWithValue(repo)],
     );
-    expect(find.widgetWithIcon(IconButton, Icons.bar_chart), findsOneWidget);
-    await tester.tap(find.byTooltip(en.statsTitle));
-    await settle(tester);
+    await openTab(tester, ShellTab.you);
+    expect(find.byIcon(Icons.bar_chart), findsOneWidget);
+    await openYouEntry(tester, en.statsTitle);
     expect(find.widgetWithText(AppBar, en.statsTitle), findsOneWidget);
     expect(find.text(en.statsEmpty), findsOneWidget);
   });

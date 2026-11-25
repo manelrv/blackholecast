@@ -47,7 +47,7 @@ Future<FakeEpisodePlayer> openPlayer(
     player: player,
     locale: locale,
   );
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
   player.emit(state);
   await tester.pumpAndSettle();

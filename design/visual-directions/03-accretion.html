@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>BlackholeCast — 03 Accretion</title>
+<style>
+:root{
+  --deep:#0a0716;--glass:rgba(255,255,255,.09);--edge:rgba(255,255,255,.2);
+  --text:#f6f3ff;--mute:#c4bddc;--plasma:#ff8a5b;--magenta:#ec5aa8;--violet:#8f63f6;--cyan:#52d4ff;
+  --sans:-apple-system,"SF Pro Display","SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+  --round:ui-rounded,"SF Pro Rounded","Hiragino Maru Gothic ProN",Quicksand,Nunito,system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#06040f;color:var(--text);font-family:var(--sans)}
+body{width:1440px;height:1100px;overflow:hidden;display:grid;grid-template-columns:860px 1fr;
+  background:radial-gradient(50% 60% at 30% 40%,rgba(143,99,246,.22),transparent 70%),radial-gradient(40% 50% at 90% 90%,rgba(236,90,168,.16),transparent 70%),#06040f}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+h1,h2,h3,p{margin:0}
+.stage{display:flex;gap:40px;justify-content:center;align-items:center;padding-left:40px}
+.cap{font:600 11px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--mute);margin:0 0 10px 6px}
+.phone{width:390px;height:844px;border-radius:46px;border:1px solid rgba(255,255,255,.22);background:var(--deep);position:relative;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.sb{height:46px;display:flex;justify-content:space-between;align-items:center;padding:6px 28px 0;font-size:14px;font-weight:600;position:relative;z-index:3}
+.sb svg{width:58px;height:12px}
+.home{position:absolute;bottom:8px;left:50%;width:128px;height:5px;margin-left:-64px;border-radius:3px;background:#fff;opacity:.75;z-index:6}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:50%}
+.art{display:block;width:100%;height:100%}
+.glass{background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4)}
+.back{position:absolute;inset:-60px;filter:blur(46px) saturate(1.5);opacity:.85;z-index:0}
+.back svg{width:100%;height:100%}
+.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,7,22,.1),rgba(10,7,22,.55) 55%,rgba(10,7,22,.92));z-index:1}
+.layer{position:relative;z-index:2}
+/* player */
+.top{display:flex;justify-content:space-between;align-items:center;padding:0 12px;height:48px}
+.top span{font:600 12px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.deck{position:relative;height:236px;margin-top:6px}
+.deck .cover{position:absolute;left:87px;top:10px;width:216px;height:216px;border-radius:30px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.18)}
+.deck svg.o{position:absolute;left:0;top:48px;width:390px;height:140px;overflow:visible}
+.o-back{z-index:1}.deck .cover{z-index:2}.o-front{z-index:3}
+.o-comet{animation:pulse 3.2s ease-in-out infinite;transform-origin:324px 103px}
+@keyframes pulse{50%{transform:scale(1.35)}}
+.tm{display:flex;justify-content:space-between;align-items:baseline;padding:0 28px;margin-top:2px;font:12px var(--mono);color:var(--mute)}
+.tm b{font:600 12px var(--sans);color:var(--text);letter-spacing:.01em}
+.meta{padding:12px 28px 0;text-align:center}
+.meta h1{font:700 25px/1.15 var(--round);letter-spacing:-.01em}
+.meta p{margin-top:6px;font-size:14px;color:var(--mute)}
+.ctl{display:flex;justify-content:center;align-items:center;gap:30px;margin-top:14px}
+.skip{position:relative;min-width:56px;min-height:56px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+.skip svg{width:34px;height:34px}
+.skip em{position:absolute;font:700 10px var(--mono);font-style:normal;top:21px}
+.play{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--plasma),var(--magenta) 60%,var(--violet));color:#fff;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 10px 40px rgba(236,90,168,.5)}
+.play svg{width:34px;height:34px;fill:#1a0a1c;stroke:none}
+.tiles{position:absolute;left:12px;right:12px;bottom:26px;top:610px;border-radius:30px;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;z-index:3}
+.tile{border-radius:20px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);padding:10px 12px;min-height:44px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.tile small{font:600 10px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);display:flex;align-items:center;gap:6px}
+.tile small svg{width:16px;height:16px}
+.tile b{font:600 15px var(--round)}
+.tile span{font-size:12px;color:var(--mute)}
+.tile[aria-pressed=true]{border-color:rgba(82,212,255,.7);background:rgba(82,212,255,.12)}
+/* library */
+.libbg{position:absolute;inset:0;background:radial-gradient(70% 38% at 85% 8%,rgba(236,90,168,.4),transparent 70%),radial-gradient(70% 36% at 5% 28%,rgba(143,99,246,.42),transparent 70%),radial-gradient(60% 30% at 70% 62%,rgba(255,138,91,.2),transparent 70%),var(--deep)}
+.appbar{display:flex;justify-content:space-between;align-items:center;padding:0 12px 0 22px;height:60px}
+.appbar h1{font:700 30px var(--round);letter-spacing:-.01em}
+.sh{display:flex;justify-content:space-between;align-items:baseline;padding:10px 22px 10px}
+.sh h2{font:700 16px var(--round)}
+.sh a{font-size:13px;color:var(--cyan);text-decoration:none}
+.cont{display:flex;gap:12px;padding:0 22px;overflow:hidden}
+.cc{flex:0 0 262px;height:148px;border-radius:26px;position:relative;overflow:hidden;padding:14px;display:flex;flex-direction:column;justify-content:space-between}
+.cc .bg{position:absolute;inset:-30px;filter:blur(26px) saturate(1.5);opacity:.55;z-index:0}
+.cc .bg svg{width:100%;height:100%}
+.cc>*:not(.bg){position:relative;z-index:1}
+.cc .r{display:flex;gap:12px;align-items:center}
+.cc .th{width:62px;height:62px;border-radius:16px;overflow:hidden;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.cc h3{font:700 15px/1.2 var(--round)}
+.cc p{font-size:12px;color:#e6e0f7;margin-top:2px}
+.cc svg.arc{width:100%;height:30px;overflow:visible}
+.cc .tm2{display:flex;justify-content:space-between;font:11px var(--mono);color:#ece7fa;margin-top:-4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 22px}
+.pc{border-radius:22px;padding:8px;display:flex;gap:10px;align-items:center;min-height:68px;position:relative}
+.pc .th{width:52px;height:52px;border-radius:14px;overflow:hidden;flex:none}
+.pc h3{font:700 13.5px/1.2 var(--round)}
+.pc p{font-size:11px;color:var(--mute);margin-top:2px}
+.pc .n{position:absolute;top:-5px;right:-3px;min-width:22px;height:22px;border-radius:11px;background:linear-gradient(135deg,var(--plasma),var(--magenta));color:#1a0a1c;font:700 11px/22px var(--mono);text-align:center}
+.mini{position:absolute;left:12px;right:12px;bottom:92px;height:64px;border-radius:24px;display:flex;align-items:center;gap:12px;padding:0 6px 0 10px;z-index:4}
+.mini .th{width:44px;height:44px;border-radius:12px;overflow:hidden;flex:none}
+.mini .tx{flex:1;min-width:0}
+.mini h3{font:700 13px var(--round);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini p{font-size:11px;color:var(--mute)}
+.tabs{position:absolute;left:12px;right:12px;bottom:18px;height:64px;border-radius:32px;display:flex;justify-content:space-around;align-items:center;z-index:4;padding:0 6px}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:68px;min-height:48px;border-radius:24px;font-size:10.5px;color:var(--mute);text-decoration:none}
+.tab svg{width:22px;height:22px}
+.tab[aria-current=page]{color:#fff;background:rgba(255,255,255,.14)}
+/* token sheet */
+.tokens{padding:30px 34px 0 20px;display:grid;grid-template-columns:1fr;gap:10px;align-content:start;overflow:hidden}
+.tokens>header h1{font:700 30px/1.1 var(--round);background:linear-gradient(90deg,var(--plasma),var(--magenta),var(--violet),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tokens>header p{margin-top:8px;font-size:13px;line-height:1.5;color:var(--mute)}
+.pan{border-radius:22px;padding:12px 16px}
+.pan h2{font:600 10.5px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--mute);margin-bottom:8px}
+.sws{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 10px}
+.sw{font-size:11px;line-height:1.35}
+.sw i{display:block;height:28px;border-radius:10px;border:1px solid rgba(255,255,255,.25);margin-bottom:3px}
+.sw b{display:block;font-weight:600;font-size:11.5px}
+.sw span{font:10.5px var(--mono);color:var(--mute)}
+.ts div{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0}
+.ts small{font:10.5px var(--mono);color:var(--mute);text-align:right}
+.notes{font-size:12px;line-height:1.5;color:var(--mute)}
+.notes b{color:var(--text);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sp{display:flex;gap:8px;align-items:flex-end;font:10.5px var(--mono);color:var(--mute)}
+.sp u{display:block;height:10px;background:linear-gradient(90deg,var(--plasma),var(--magenta));border-radius:5px;text-decoration:none}
+@media (prefers-reduced-motion:reduce){.o-comet{animation:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b1d8f"/><stop offset=".55" stop-color="#d4458f"/><stop offset="1" stop-color="#ffb066"/></linearGradient>
+<linearGradient id="g2" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0d3b66"/><stop offset="1" stop-color="#5ee6d0"/></linearGradient>
+<linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a1b4d"/><stop offset="1" stop-color="#ffb199"/></linearGradient>
+<linearGradient id="g4" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c4a2e"/><stop offset="1" stop-color="#d4f07a"/></linearGradient>
+<linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16206e"/><stop offset="1" stop-color="#7cc4ff"/></linearGradient>
+<linearGradient id="g6" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4b1d6e"/><stop offset="1" stop-color="#f0b4ff"/></linearGradient>
+<symbol id="a1" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g1)"/><circle cx="50" cy="52" r="20" fill="#0a0716"/><ellipse cx="50" cy="52" rx="42" ry="11" fill="none" stroke="#ffe3c2" stroke-width="2.4" transform="rotate(-18 50 52)"/><circle cx="18" cy="20" r="1.4" fill="#fff"/><circle cx="84" cy="26" r="1" fill="#fff"/></symbol>
+<symbol id="a2" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g2)"/><circle cx="50" cy="50" r="10" fill="#e8fffb"/><circle cx="50" cy="50" r="24" fill="none" stroke="#e8fffb" stroke-width="1.5" opacity=".7"/><circle cx="50" cy="50" r="38" fill="none" stroke="#e8fffb" stroke-width="1" opacity=".4"/></symbol>
+<symbol id="a3" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g3)"/><path d="M0 70 Q50 30 100 70 V100 H0Z" fill="#6a1b4d" opacity=".7"/><circle cx="68" cy="34" r="12" fill="#fff4ee"/></symbol>
+<symbol id="a4" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g4)"/><path d="M10 88 Q30 20 50 60 T90 24" fill="none" stroke="#1c4a2e" stroke-width="4" stroke-linecap="round"/></symbol>
+<symbol id="a5" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g5)"/><rect x="26" y="26" width="48" height="48" rx="14" fill="none" stroke="#e8f3ff" stroke-width="2.4"/><circle cx="50" cy="50" r="9" fill="#e8f3ff"/></symbol>
+<symbol id="a6" viewBox="0 0 100 100"><rect width="100" height="100" fill="url(#g6)"/><circle cx="38" cy="50" r="24" fill="#4b1d6e" opacity=".8"/><circle cx="62" cy="50" r="24" fill="#fff" opacity=".35"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4v4h4"/></symbol>
+<symbol id="i-fwd" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19 4v4h-4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 7h12M4 12h12M4 17h7M18 14v6M15 17h6" /></symbol>
+<symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-lib" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 58 12"><rect x="0" y="7" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="5" width="3" height="7" rx="1" fill="currentColor"/><rect x="10" y="2" width="3" height="10" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/><rect x="28" y="1" width="26" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".6"/><rect x="30" y="3" width="17" height="7" rx="2" fill="currentColor"/></symbol>
+</defs></svg>
+<main class="stage">
+<section aria-label="Player">
+<p class="cap">Player</p>
+<div class="phone">
+  <div class="back" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><use href="#a1"/></svg></div>
+  <div class="shade"></div>
+  <div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div>
+  <header class="top layer">
+    <button class="ico" aria-label="Collapse player"><svg class="i"><use href="#i-down"/></svg></button>
+    <span>Now playing</span>
+    <button class="ico" aria-label="More options"><svg class="i"><use href="#i-more"/></svg></button>
+  </header>
+  <div class="deck layer">
+    <svg class="o o-back" viewBox="0 0 390 140" aria-hidden="true">
+      <path d="M23 70A172 50 0 0 1 367 70" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>
+      <circle cx="351.2" cy="49" r="3.5" fill="#fff" fill-opacity=".6"/><circle cx="137.6" cy="22.9" r="3.5" fill="#fff" fill-opacity=".6"/>
+    </svg>
+    <div class="cover"><svg class="art" viewBox="0 0 100 100" role="img" aria-label="Episode artwork: a dark sphere crossed by a glowing ring"><use href="#a1"/></svg></div>
+    <svg class="o o-front" viewBox="0 0 390 140" aria-hidden="true">
+      <defs><linearGradient id="orb" gradientUnits="userSpaceOnUse" x1="23" y1="0" x2="367" y2="0"><stop offset="0" stop-color="#ffb066"/><stop offset=".6" stop-color="#ec5aa8"/><stop offset="1" stop-color="#8f63f6"/></linearGradient></defs>
+      <path d="M23 70A172 50 0 0 0 367 70" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="2.5"/>
+      <path d="M23 70A172 50 0 0 0 367 70" pathLength="50" fill="none" stroke="url(#orb)" stroke-width="4" stroke-linecap="round" stroke-dasharray="38.5 50"/>
+      <circle cx="75" cy="105.8" r="3.5" fill="#fff"/><circle cx="244.7" cy="117.9" r="3.5" fill="#fff"/>
+      <circle class="o-comet" cx="324" cy="103" r="10" fill="#ff8a5b" fill-opacity=".35"/><circle cx="324" cy="103" r="6.5" fill="#fff"/>
+    </svg>
+    <div role="slider" tabindex="0" aria-label="Playback position, orbit" aria-valuemin="0" aria-valuemax="2916" aria-valuenow="1122" aria-valuetext="18 minutes 42 seconds of 48 minutes 36 seconds, chapter 3 of 5" style="position:absolute;left:0;right:0;top:40px;height:110px;z-index:4;border-radius:55px"></div>
+  </div>
+  <div class="tm layer"><span>18:42</span><b>3 · Listening for the dark</b><span>−30:54</span></div>
+  <div class="meta layer"><h1>The Silence Between Stars</h1><p>Deep Field · Ep. 112 · Marta Okafor</p></div>
+  <div class="ctl layer">
+    <button class="skip" aria-label="Back 15 seconds"><svg class="i"><use href="#i-back"/></svg><em>15</em></button>
+    <button class="play" aria-label="Pause"><svg viewBox="0 0 24 24"><use href="#i-pause"/></svg></button>
+    <button class="skip" aria-label="Forward 30 seconds"><svg class="i"><use href="#i-fwd"/></svg><em>30</em></button>
+  </div>
+  <div class="tiles glass">
+    <button class="tile" aria-label="Playback speed 1.25 times"><small>Speed</small><b>1.25×</b><span>Trim silence on</span></button>
+    <button class="tile" aria-pressed="true" aria-label="Sleep timer, 20 minutes left"><small><svg class="i"><use href="#i-moon"/></svg>Sleep</small><b>20 min</b><span>Fades out at 19:02</span></button>
+    <button class="tile" aria-label="Transcript"><small><svg class="i"><use href="#i-text"/></svg>Transcript</small><b>Follow along</b><span>English · auto</span></button>
+    <button class="tile" aria-label="Queue, 4 episodes, next is Fog Coast"><small><svg class="i"><use href="#i-queue"/></svg>Up next · 4</small><b>Fog Coast</b><span>Slow Atlas · 41 min</span></button>
+  </div>
+  <div class="home"></div>
+</div>
+</section>
+<section aria-label="Library">
+<p class="cap">Library</p>
+<div class="phone">
+  <div class="libbg"></div>
+  <div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div>
+  <header class="appbar layer">
+    <h1>Library</h1>
+    <span><button class="ico" aria-label="Search"><svg class="i"><use href="#i-search"/></svg></button><button class="ico" aria-label="Add podcast"><svg class="i"><use href="#i-plus"/></svg></button></span>
+  </header>
+  <div class="sh layer"><h2>Continue listening</h2><a href="#">See all</a></div>
+  <div class="cont layer">
+    <button class="cc glass" aria-label="The Silence Between Stars, Deep Field, 31 minutes left">
+      <div class="bg" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><use href="#a1"/></svg></div>
+      <div class="r"><div class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></div><div><h3>The Silence Between Stars</h3><p>Deep Field</p></div></div>
+      <div><svg class="arc" viewBox="0 0 234 30" aria-hidden="true"><path d="M2 26Q117 -14 232 26" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/><path d="M2 26Q117 -14 232 26" pathLength="100" fill="none" stroke="#ffb066" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="38 100"/></svg><div class="tm2"><span>18:42</span><span>31 min left</span></div></div>
+    </button>
+    <button class="cc glass" aria-label="Carrier Wave Diaries, The Long Signal, 14 minutes left">
+      <div class="bg" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><use href="#a2"/></svg></div>
+      <div class="r"><div class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a2"/></svg></div><div><h3>Carrier Wave Diaries</h3><p>The Long Signal</p></div></div>
+      <div><svg class="arc" viewBox="0 0 234 30" aria-hidden="true"><path d="M2 26Q117 -14 232 26" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/><path d="M2 26Q117 -14 232 26" pathLength="100" fill="none" stroke="#5ee6d0" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="72 100"/></svg><div class="tm2"><span>36:10</span><span>14 min left</span></div></div>
+    </button>
+    <button class="cc glass" aria-label="Why Ledgers Lie, Salt and Ledger, 52 minutes left">
+      <div class="bg" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><use href="#a3"/></svg></div>
+      <div class="r"><div class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a3"/></svg></div><div><h3>Why Ledgers Lie</h3><p>Salt &amp; Ledger</p></div></div>
+      <div><svg class="arc" viewBox="0 0 234 30" aria-hidden="true"><path d="M2 26Q117 -14 232 26" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/><path d="M2 26Q117 -14 232 26" pathLength="100" fill="none" stroke="#ffb199" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="15 100"/></svg><div class="tm2"><span>9:20</span><span>52 min left</span></div></div>
+    </button>
+  </div>
+  <div class="sh layer" style="padding-top:18px"><h2>Your podcasts</h2><a href="#">24 · Recent</a></div>
+  <div class="grid layer">
+    <button class="pc glass" aria-label="Deep Field, 2 new episodes"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></span><span><h3>Deep Field</h3><p>Weekly</p></span><span class="n">2</span></button>
+    <button class="pc glass" aria-label="The Long Signal, 1 new episode"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a2"/></svg></span><span><h3>The Long Signal</h3><p>Fortnightly</p></span><span class="n">1</span></button>
+    <button class="pc glass" aria-label="Quiet Machines"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a5"/></svg></span><span><h3>Quiet Machines</h3><p>Weekly</p></span></button>
+    <button class="pc glass" aria-label="Salt and Ledger, 5 new episodes"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a3"/></svg></span><span><h3>Salt &amp; Ledger</h3><p>Weekly</p></span><span class="n">5</span></button>
+    <button class="pc glass" aria-label="Slow Atlas"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a4"/></svg></span><span><h3>Slow Atlas</h3><p>Monthly</p></span></button>
+    <button class="pc glass" aria-label="Paper Lanterns"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a6"/></svg></span><span><h3>Paper Lanterns</h3><p>Serial</p></span></button>
+  </div>
+  <div class="mini glass">
+    <span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></span>
+    <div class="tx"><h3>The Silence Between Stars</h3><p>Deep Field · 18:42</p></div>
+    <button class="ico" aria-label="Pause"><svg class="i" style="fill:currentColor;stroke:none"><use href="#i-pause"/></svg></button>
+  </div>
+  <nav class="tabs glass" aria-label="Main">
+    <a class="tab" href="#"><svg class="i"><use href="#i-home"/></svg>Home</a>
+    <a class="tab" href="#" aria-current="page"><svg class="i"><use href="#i-lib"/></svg>Library</a>
+    <a class="tab" href="#"><svg class="i"><use href="#i-search"/></svg>Discover</a>
+    <a class="tab" href="#"><svg class="i"><use href="#i-set"/></svg>Settings</a>
+  </nav>
+  <div class="home"></div>
+</div>
+</section>
+</main>
+<aside class="tokens" aria-label="Token sheet — Accretion">
+  <header><h1>03 · Accretion</h1><p>Layered depth. Artwork colour floods a blurred backdrop, controls sit on frosted glass, and progress travels along an orbit path that passes behind and in front of the cover.</p></header>
+  <section class="pan glass"><h2>Palette · dark (default)</h2>
+  <div class="sws">
+    <div class="sw"><i style="background:#0a0716"></i><b>Deep</b><span>#0A0716</span></div>
+    <div class="sw"><i style="background:#f6f3ff"></i><b>Photon</b><span>#F6F3FF</span></div>
+    <div class="sw"><i style="background:#c4bddc"></i><b>Haze</b><span>#C4BDDC</span></div>
+    <div class="sw"><i style="background:rgba(255,255,255,.09)"></i><b>Glass</b><span>#FFF @ 9%</span></div>
+    <div class="sw"><i style="background:#ff8a5b"></i><b>Plasma</b><span>#FF8A5B</span></div>
+    <div class="sw"><i style="background:#ec5aa8"></i><b>Magenta</b><span>#EC5AA8</span></div>
+    <div class="sw"><i style="background:#8f63f6"></i><b>Violet</b><span>#8F63F6</span></div>
+    <div class="sw"><i style="background:#52d4ff"></i><b>Cyan</b><span>#52D4FF</span></div>
+  </div></section>
+  <section class="pan glass"><h2>Palette · light variant</h2>
+  <div class="sws">
+    <div class="sw"><i style="background:#f3f0fa"></i><b>Mist</b><span>#F3F0FA</span></div>
+    <div class="sw"><i style="background:rgba(255,255,255,.7)"></i><b>Glass</b><span>#FFF @ 70%</span></div>
+    <div class="sw"><i style="background:#1b1630"></i><b>Ink</b><span>#1B1630</span></div>
+    <div class="sw"><i style="background:#5d5578"></i><b>Haze</b><span>#5D5578</span></div>
+    <div class="sw"><i style="background:#b3265f"></i><b>Plasma</b><span>#B3265F</span></div>
+    <div class="sw"><i style="background:#5b32c8"></i><b>Violet</b><span>#5B32C8</span></div>
+    <div class="sw"><i style="background:#0b6f94"></i><b>Cyan</b><span>#0B6F94</span></div>
+    <div class="sw"><i style="background:linear-gradient(135deg,#ffb066,#ec5aa8,#8f63f6)"></i><b>Wash</b><span>from cover</span></div>
+  </div></section>
+  <section class="pan glass"><h2>Type</h2>
+  <div class="ts">
+    <div><span style="font:700 25px/1.15 var(--round)">Title 25/700 rounded</span><small>ui-rounded, SF Pro Rounded,<br>Nunito, system-ui</small></div>
+    <div><span style="font:700 16px var(--round)">Section 16/700 · Card 13.5/700</span><small>headings</small></div>
+    <div><span style="font:400 14px var(--sans)">Body 14/400 · Caption 12</span><small>-apple-system, SF Pro, Segoe UI,<br>Roboto</small></div>
+    <div><span style="font:12px var(--mono)">18:42 · −30:54</span><small>ui-monospace, SF Mono, Menlo</small></div>
+  </div></section>
+  <div class="two">
+    <section class="pan glass"><h2>Spacing</h2><div class="sp"><span><u style="width:8px"></u>4</span><span><u style="width:16px"></u>8</span><span><u style="width:24px"></u>12</span><span><u style="width:32px"></u>16</span><span><u style="width:44px"></u>22</span></div><p class="notes" style="margin-top:6px">Edge 22 · gaps 10–12 · touch ≥ 44</p></section>
+    <section class="pan glass"><h2>Radius</h2><p class="notes"><b>14–16</b> thumbs · <b>22–26</b> cards · <b>30</b> sheets · <b>full</b> play, tab bar</p></section>
+  </div>
+  <section class="pan glass"><h2>Depth &amp; motion</h2>
+  <p class="notes"><b>3 layers:</b> blurred cover backdrop (46 px blur) → dark shade → glass panels (22 px blur, 9% white, 1 px edge). <b>Orbit:</b> the comet pulses on a 3.2 s loop; on seek it glides along the path 200 ms. <b>Track change:</b> backdrop cross-fades 600 ms. <b>prefers-reduced-motion</b> stops the pulse and uses instant fades. <b>Fallback:</b> without backdrop-filter, panels become 70% opaque Deep.</p></section>
+</aside>
+</body>
+</html>

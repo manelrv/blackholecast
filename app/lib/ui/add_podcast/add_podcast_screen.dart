@@ -16,9 +16,13 @@ import '../widgets/feed_error_message.dart';
 
 /// One screen to find a podcast: text that looks like a URL subscribes to that
 /// feed (with optional credentials); any other text searches (debounced).
-/// Pops with the subscribed `Podcast` on success.
+/// Pops with the subscribed `Podcast` on success, or, when it is a tab root
+/// (nothing to pop), calls [onSubscribed] instead.
 class AddPodcastScreen extends ConsumerStatefulWidget {
-  const AddPodcastScreen({super.key});
+  const AddPodcastScreen({super.key, this.onSubscribed});
+
+  /// Called with the subscribed podcast instead of popping the screen.
+  final void Function(Podcast podcast)? onSubscribed;
 
   @override
   ConsumerState<AddPodcastScreen> createState() => _AddPodcastScreenState();
@@ -38,6 +42,21 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   int _searchId = 0;
   _SearchState _search = const _Idle();
   Uri? _subscribing; // normalized feed URL of the row being subscribed
+
+  /// Finishes a subscription: pops with [podcast], or hands it to
+  /// [AddPodcastScreen.onSubscribed] and leaves the screen ready for the next.
+  void _done(Podcast podcast) {
+    final callback = widget.onSubscribed;
+    if (callback == null) {
+      Navigator.of(context).pop(podcast);
+      return;
+    }
+    setState(() {
+      _working = false;
+      _subscribing = null;
+    });
+    callback(podcast);
+  }
 
   @override
   void dispose() {
@@ -96,7 +115,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       final podcast = await ref
           .read(podcastRepositoryProvider)
           .subscribe(result.feedUrl);
-      if (mounted) Navigator.of(context).pop(podcast);
+      if (mounted) _done(podcast);
     } on FeedFetchException catch (e) {
       if (mounted) {
         setState(() {
@@ -118,7 +137,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     final podcast = await navigator.push<Podcast>(
       MaterialPageRoute(builder: (_) => PodcastPreviewScreen(result: result)),
     );
-    if (podcast != null && mounted) navigator.pop(podcast);
+    if (podcast != null && mounted) _done(podcast);
   }
 
   void _onSubmitted(String text) {
@@ -166,7 +185,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
               )
             : null,
       );
-      if (mounted) Navigator.of(context).pop(podcast);
+      if (mounted) _done(podcast);
     } on FeedFetchException catch (e) {
       if (mounted) {
         setState(() {

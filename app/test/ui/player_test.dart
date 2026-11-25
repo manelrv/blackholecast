@@ -27,7 +27,7 @@ Future<FakeEpisodePlayer> openLibrary(WidgetTester tester) async {
 
 Future<FakeEpisodePlayer> openPodcast(WidgetTester tester) async {
   final player = await openLibrary(tester);
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
   return player;
 }
@@ -76,7 +76,7 @@ void main() {
     expect(find.byTooltip(l10n.playerPlay), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
 
-    await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.tap(libraryPodcast('Alpha'));
     await tester.pumpAndSettle();
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.byTooltip(l10n.playerPlay), findsNothing);
@@ -277,7 +277,7 @@ void main() {
         player: player,
         episodeStates: states,
       );
-      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       player.emit(playingAt(const Duration(minutes: 2)));
       await tester.pumpAndSettle();

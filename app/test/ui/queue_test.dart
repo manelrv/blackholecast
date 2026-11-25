@@ -79,7 +79,7 @@ Future<Setup> openLibrary(
 }
 
 Future<void> openAlpha(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
 }
 
@@ -112,21 +112,11 @@ List<String> queueTitles(WidgetTester tester) => tester
 
 void main() {
   group('episode menu (podcast screen)', () {
-    testWidgets('every episode has a ⋮ menu with Play next and Add to end', (
-      tester,
-    ) async {
+    testWidgets('rows have no ⋯ button; a long press opens the menu with '
+        'Play next and Add to end', (tester) async {
       await openLibrary(tester, queued: const []);
       await openAlpha(tester);
-      expect(find.byTooltip(l10n.episodeOptions), findsNWidgets(5));
-      await tester.tap(find.byTooltip(l10n.episodeOptions).first);
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.episodeMenuPlayNext), findsOneWidget);
-      expect(find.text(l10n.episodeMenuAddLast), findsOneWidget);
-    });
-
-    testWidgets('long press opens the same menu', (tester) async {
-      await openLibrary(tester, queued: const []);
-      await openAlpha(tester);
+      expect(find.byTooltip(l10n.episodeOptions), findsNothing);
       await tester.longPress(row('Q3'));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuPlayNext), findsOneWidget);
@@ -158,12 +148,7 @@ void main() {
     ) async {
       final s = await openLibrary(tester);
       await openAlpha(tester);
-      await tester.tap(
-        find.descendant(
-          of: row('Free'),
-          matching: find.byTooltip(l10n.episodeOptions),
-        ),
-      );
+      await tester.longPress(row('Free'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.episodeMenuAddLast));
       await tester.pumpAndSettle();
@@ -198,21 +183,23 @@ void main() {
     ) async {
       final s = await openLibrary(tester, playing: true, queued: const []);
       await openAlpha(tester);
-      // "Now" is the playing episode: no menu button, no long-press menu.
-      expect(
-        find.descendant(
-          of: row('Now'),
-          matching: find.byTooltip(l10n.episodeOptions),
-        ),
-        findsNothing,
-      );
+      // "Now" is the playing episode: its long-press menu has no queue
+      // entries (the other entries stay).
       await tester.longPress(row('Now'));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuPlayNext), findsNothing);
       expect(find.text(l10n.episodeMenuAddLast), findsNothing);
+      expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
       expect(s.queue.current, isEmpty);
-      // Every other episode still has it.
-      expect(find.byTooltip(l10n.episodeOptions), findsNWidgets(4));
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+      // Every other episode still has them.
+      await tester.ensureVisible(row('Free'));
+      await tester.pumpAndSettle();
+      await tester.longPress(row('Free'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuPlayNext), findsOneWidget);
+      expect(find.text(l10n.episodeMenuAddLast), findsOneWidget);
     });
 
     testWidgets('the menu returns when another episode plays', (tester) async {
@@ -222,20 +209,14 @@ void main() {
         PlaybackState(podcast: alpha, episode: ep('Free'), playing: true),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: row('Now'),
-          matching: find.byTooltip(l10n.episodeOptions),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: row('Free'),
-          matching: find.byTooltip(l10n.episodeOptions),
-        ),
-        findsNothing,
-      );
+      await tester.longPress(row('Now'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuPlayNext), findsOneWidget);
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+      await tester.longPress(row('Free'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuPlayNext), findsNothing);
     });
 
     testWidgets('only queued episodes of this podcast show the marker', (
@@ -503,11 +484,7 @@ void main() {
       tester,
     ) async {
       final s = await openLibrary(tester);
-      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-      navigator.push(
-        MaterialPageRoute<void>(builder: (_) => const QueueScreen()),
-      );
-      await tester.pumpAndSettle();
+      await openTab(tester, ShellTab.upNext);
       expect(find.text(l10n.playerNowPlaying), findsNothing);
       expect(queueTitles(tester), ['Q1', 'Q2', 'B1']);
       expect(s.queue.current, hasLength(3));

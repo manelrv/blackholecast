@@ -93,7 +93,7 @@ Future<Opened> openPlayer(
     locale: locale,
     overrides: [deviceLanguageProvider.overrideWithValue(deviceLanguage)],
   );
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
   final opened = Opened(player, fake, podcast);
   player.emit(opened.at(Duration.zero));
@@ -353,7 +353,14 @@ void main() {
         await openPlayer(tester, [vtt], transcripts: fake, locale: locale);
         expect(find.byTooltip(title), findsOneWidget);
         await openTranscript(tester, title);
-        expect(find.text(title), findsOneWidget);
+        // The entry card on the player shows the title too: count the sheet's.
+        expect(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text(title),
+          ),
+          findsOneWidget,
+        );
         final loc = lookupAppLocalizations(Locale(locale));
         expect(loc.playerTranscript, title);
         for (final text in [

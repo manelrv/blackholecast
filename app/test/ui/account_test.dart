@@ -37,8 +37,7 @@ Future<void> openSettings(
       accountsAvailableProvider.overrideWithValue(available),
     ],
   );
-  await tester.tap(find.byTooltip(l10nOf(locale).settingsTitle));
-  await tester.pumpAndSettle();
+  await openYouEntry(tester, l10nOf(locale).settingsTitle);
 }
 
 Future<void> tapSignIn(WidgetTester tester, [String locale = 'en']) async {

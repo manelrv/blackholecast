@@ -12,9 +12,13 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../queue/queue_screen.dart';
-import '../widgets/cover_image.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/hairline_rule.dart';
 import 'chapters_sheet.dart';
 import 'mini_player.dart' show PlayPauseButton;
+import 'player_cover.dart';
+import 'player_scrubber.dart';
 import 'sleep_timer_sheet.dart';
 import 'speed_sheet.dart';
 import 'transcript_sheet.dart';
@@ -48,9 +52,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
     final shownMs = (_dragging ?? state.position.inMilliseconds.toDouble())
         .clamp(0.0, totalMs);
+    final colors = BhcColors.of(context);
+    final progress = totalMs > 0 ? (shownMs / totalMs).clamp(0.0, 1.0) : 0.0;
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.playerNowPlaying),
+        title: Text(
+          l10n.playerNowPlaying,
+          style: theme.textTheme.titleMedium?.copyWith(
+            letterSpacing: 0.4,
+            color: colors.muted,
+          ),
+        ),
         actions: [
           if (episode != null && state.podcast != null)
             _ArchiveMenu(podcast: state.podcast!, episode: episode),
@@ -65,145 +77,276 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       ),
       body: episode == null
           ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
+          : PlayerGlow(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: BhcSpacing.edge,
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Center(
+                        // Scales down when a chapter row leaves less room.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: PlayerCover(
+                            url: episode.imageUrl ?? state.podcast?.imageUrl,
+                            progress: progress,
+                            position: state.position,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      episode.title,
+                      style: theme.textTheme.headlineMedium,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (state.podcast != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          state.podcast!.title,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ),
+                    if (state.chapters.isNotEmpty)
+                      _ChapterBar(state: state, player: player),
+                    if (state.error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          l10n.playerError,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                    PlayerScrubber(
+                      chapters: state.chapters,
+                      duration: duration,
+                      currentIndex: state.chapterIndex,
+                      slider: Slider(
+                        // A different widget per interactivity: a slider that
+                        // goes from usable to disabled (unknown duration)
+                        // while a modal sheet is open must not update its
+                        // semantics in place.
+                        key: ValueKey(totalMs > 0),
+                        semanticFormatterCallback: (_) => l10n.playerSeek,
+                        value: shownMs,
+                        max: totalMs > 0 ? totalMs : 1,
+                        onChanged: totalMs > 0
+                            ? (v) => setState(() => _dragging = v)
+                            : null,
+                        onChangeEnd: (v) {
+                          setState(() => _dragging = null);
+                          player.seek(Duration(milliseconds: v.round()));
+                        },
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          formatDuration(
+                            Duration(milliseconds: shownMs.round()),
+                          ),
+                          style: _timeStyle(theme, colors),
+                        ),
+                        Text(
+                          duration == null ? '--:--' : formatDuration(duration),
+                          style: _timeStyle(theme, colors),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: BhcSpacing.sm),
+                    _controls(l10n, state, player, settings, hasNext),
+                    if (hasReadableTranscript(episode)) const _TranscriptCard(),
+                    const SizedBox(height: BhcSpacing.sm),
+                    const HairlineRule(),
+                    _SecondaryRow(speed: state.speed, sleep: sleep),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  TextStyle? _timeStyle(ThemeData theme, BhcColors colors) =>
+      theme.textTheme.bodySmall?.copyWith(
+        fontFamily: BhcType.display,
+        fontFeatures: const [FontFeature.tabularFigures()],
+        color: colors.muted,
+      );
+
+  Widget _controls(
+    AppLocalizations l10n,
+    PlaybackState state,
+    EpisodePlayer player,
+    PlaybackSettings settings,
+    bool hasNext,
+  ) {
+    final duration = state.duration;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        // Mirrors "Next episode" so play/pause stays centred.
+        IconButton(
+          iconSize: 30,
+          tooltip: l10n.playerRestartEpisode,
+          icon: const Icon(Icons.skip_previous),
+          onPressed: () => player.seek(Duration.zero),
+        ),
+        _SkipButton(
+          tooltip: l10n.playerBack(settings.skipBack),
+          seconds: settings.skipBack,
+          forward: false,
+          onPressed: () => player.seek(
+            skipBy(state.position, -settings.skipBackDuration, duration),
+          ),
+        ),
+        PlayPauseButton(state: state, player: player, primary: true),
+        _SkipButton(
+          tooltip: l10n.playerForward(settings.skipForward),
+          seconds: settings.skipForward,
+          forward: true,
+          onPressed: () => player.seek(
+            skipBy(state.position, settings.skipForwardDuration, duration),
+          ),
+        ),
+        IconButton(
+          iconSize: 30,
+          tooltip: l10n.playerNextEpisode,
+          icon: const Icon(Icons.skip_next),
+          onPressed: hasNext
+              ? () => unawaited(ref.read(queueAdvancerProvider).playNext())
+              : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// Transcript affordance: the pull-quote card; opens the transcript sheet.
+class _TranscriptCard extends StatelessWidget {
+  const _TranscriptCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = BhcColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: BhcSpacing.sm),
+      child: Tooltip(
+        message: l10n.playerTranscript,
+        child: Material(
+          key: const ValueKey('transcript-card'),
+          color: colors.text.withValues(alpha: 0.03),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BhcRadius.card),
+            side: BorderSide(color: colors.hairline),
+          ),
+          child: InkWell(
+            customBorder: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(BhcRadius.card),
+            ),
+            onTap: () => showTranscriptSheet(context),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: BhcSpacing.md + 2,
+                vertical: BhcSpacing.md,
+              ),
+              child: Row(
                 children: [
                   Expanded(
-                    child: Center(
-                      // Scales down when a chapter row leaves less room.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: CoverImage(
-                          url: episode.imageUrl ?? state.podcast?.imageUrl,
-                          size: 240,
-                        ),
-                      ),
+                    child: Text(
+                      l10n.playerTranscript,
+                      style: text.titleLarge?.copyWith(fontSize: 14.5),
                     ),
                   ),
-                  Text(
-                    episode.title,
-                    style: theme.textTheme.titleLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  if (state.podcast != null)
-                    Text(state.podcast!.title, textAlign: TextAlign.center),
-                  if (state.chapters.isNotEmpty)
-                    _ChapterBar(state: state, player: player),
-                  if (state.error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        l10n.playerError,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                    ),
-                  Slider(
-                    // A different widget per interactivity: a slider that goes
-                    // from usable to disabled (unknown duration) while a modal
-                    // sheet is open must not update its semantics in place.
-                    key: ValueKey(totalMs > 0),
-                    semanticFormatterCallback: (_) => l10n.playerSeek,
-                    value: shownMs,
-                    max: totalMs > 0 ? totalMs : 1,
-                    onChanged: totalMs > 0
-                        ? (v) => setState(() => _dragging = v)
-                        : null,
-                    onChangeEnd: (v) {
-                      setState(() => _dragging = null);
-                      player.seek(Duration(milliseconds: v.round()));
-                    },
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        formatDuration(Duration(milliseconds: shownMs.round())),
-                      ),
-                      Text(
-                        duration == null ? '--:--' : formatDuration(duration),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Mirrors "Next episode" so play/pause stays centred.
-                      IconButton(
-                        iconSize: 36,
-                        tooltip: l10n.playerRestartEpisode,
-                        icon: const Icon(Icons.skip_previous),
-                        onPressed: () => player.seek(Duration.zero),
-                      ),
-                      _SkipButton(
-                        tooltip: l10n.playerBack(settings.skipBack),
-                        seconds: settings.skipBack,
-                        forward: false,
-                        onPressed: () => player.seek(
-                          skipBy(
-                            state.position,
-                            -settings.skipBackDuration,
-                            duration,
-                          ),
-                        ),
-                      ),
-                      PlayPauseButton(state: state, player: player, size: 48),
-                      _SkipButton(
-                        tooltip: l10n.playerForward(settings.skipForward),
-                        seconds: settings.skipForward,
-                        forward: true,
-                        onPressed: () => player.seek(
-                          skipBy(
-                            state.position,
-                            settings.skipForwardDuration,
-                            duration,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        iconSize: 36,
-                        tooltip: l10n.playerNextEpisode,
-                        icon: const Icon(Icons.skip_next),
-                        onPressed: hasNext
-                            ? () => unawaited(
-                                ref.read(queueAdvancerProvider).playNext(),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _SpeedButton(speed: state.speed),
-                      IconButton(
-                        tooltip: l10n.playerSleepTimer,
-                        icon: Icon(
-                          sleep is SleepTimerOff
-                              ? Icons.bedtime_outlined
-                              : Icons.bedtime,
-                        ),
-                        onPressed: () => showSleepTimerSheet(context),
-                      ),
-                      if (hasReadableTranscript(episode))
-                        IconButton(
-                          tooltip: l10n.playerTranscript,
-                          icon: const Icon(Icons.subtitles_outlined),
-                          onPressed: () => showTranscriptSheet(context),
-                        ),
-                    ],
-                  ),
-                  if (sleep is! SleepTimerOff)
-                    Text(switch (sleep) {
-                      SleepTimerCountdown(:final remaining) =>
-                        l10n.sleepTimerRemaining(formatDuration(remaining)),
-                      _ => l10n.sleepTimerEndOfEpisodeActive,
-                    }, style: theme.textTheme.bodySmall),
+                  Icon(Icons.chevron_right, size: 18, color: colors.muted),
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Speed and sleep timer as quiet text buttons between hairlines.
+class _SecondaryRow extends StatelessWidget {
+  const _SecondaryRow({required this.speed, required this.sleep});
+
+  final double speed;
+  final SleepTimerState sleep;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = BhcColors.of(context);
+    final style = TextButton.styleFrom(
+      foregroundColor: colors.text,
+      minimumSize: const Size(0, 46),
+      shape: const RoundedRectangleBorder(),
+    );
+    final remaining = switch (sleep) {
+      SleepTimerOff() => null,
+      SleepTimerCountdown(:final remaining) => l10n.sleepTimerRemaining(
+        formatDuration(remaining),
+      ),
+      _ => l10n.sleepTimerEndOfEpisodeActive,
+    };
+    return Row(
+      children: [
+        Expanded(
+          child: Tooltip(
+            message: l10n.playerSpeed,
+            child: TextButton(
+              style: style,
+              onPressed: () => showSpeedSheet(context),
+              // Normal speed shows no value, only the icon.
+              child: speed == 1.0
+                  ? const Icon(Icons.speed, size: 18)
+                  : Text(
+                      l10n.playerSpeedValue(speed),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 24,
+          child: VerticalDivider(width: 1, color: colors.hairline),
+        ),
+        Expanded(
+          child: Tooltip(
+            message: l10n.playerSleepTimer,
+            child: TextButton.icon(
+              style: style,
+              icon: Icon(
+                remaining == null ? Icons.bedtime_outlined : Icons.bedtime,
+                size: 18,
+              ),
+              label: remaining == null
+                  ? const SizedBox.shrink()
+                  : Text(
+                      remaining,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              onPressed: () => showSleepTimerSheet(context),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -248,6 +391,8 @@ class _ChapterBar extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontSize: 15),
                     ),
                   ),
                 ],
@@ -265,7 +410,8 @@ class _ChapterBar extends StatelessWidget {
   }
 }
 
-/// A skip button: a replay/forward arrow with the seconds on it.
+/// A skip button: a plain replay/forward arrow with the seconds as a small
+/// label under it (the number no longer sits on top of the arrow).
 class _SkipButton extends StatelessWidget {
   const _SkipButton({
     required this.tooltip,
@@ -285,47 +431,22 @@ class _SkipButton extends StatelessWidget {
       iconSize: 36,
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Stack(
-        alignment: Alignment.center,
+      icon: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Transform.flip(
             flipX: forward,
-            child: const Icon(Icons.replay, size: 36),
+            child: const Icon(Icons.replay, size: 32),
           ),
           ExcludeSemantics(
             child: Text(
               '$seconds',
-              style: Theme.of(context).textTheme.labelSmall,
+              key: const ValueKey('skip-seconds'),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(fontSize: 11, height: 1, letterSpacing: 0),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Opens the speed sheet; shows the speed next to the icon when it is not 1.0.
-class _SpeedButton extends StatelessWidget {
-  const _SpeedButton({required this.speed});
-
-  final double speed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    if (speed == 1.0) {
-      return IconButton(
-        tooltip: l10n.playerSpeed,
-        icon: const Icon(Icons.speed),
-        onPressed: () => showSpeedSheet(context),
-      );
-    }
-    return Tooltip(
-      message: l10n.playerSpeed,
-      child: TextButton.icon(
-        icon: const Icon(Icons.speed),
-        label: Text(l10n.playerSpeedValue(speed)),
-        onPressed: () => showSpeedSheet(context),
       ),
     );
   }

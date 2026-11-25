@@ -32,7 +32,7 @@ void main() {
       podcastPlayback: repo,
       settings: FakePlaybackSettingsRepository(global),
     );
-    await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.tap(libraryPodcast('Alpha'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(l(locale).moreOptions));
     await tester.pumpAndSettle();
@@ -52,7 +52,7 @@ void main() {
     testWidgets('the menu entry is "Podcast settings" and opens Playback '
         'then Downloads', (tester) async {
       await pumpApp(tester, FakePodcastRepository([alpha]));
-      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(en.moreOptions));
       await tester.pumpAndSettle();
@@ -158,7 +158,7 @@ void main() {
         podcastPlayback: repo,
         settings: global,
       );
-      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(en.moreOptions));
       await tester.pumpAndSettle();

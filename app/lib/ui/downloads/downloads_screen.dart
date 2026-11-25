@@ -8,7 +8,6 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../player/mini_player.dart';
 import '../settings/settings_screen.dart';
 import '../widgets/download_control.dart';
 import '../widgets/format_bytes.dart';
@@ -130,7 +129,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             ),
         ],
       ),
-      bottomNavigationBar: const MiniPlayer(),
       body: groups.isEmpty && count == 0
           ? Center(
               child: Padding(

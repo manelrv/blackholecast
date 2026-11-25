@@ -18,8 +18,7 @@ final l10n = lookupAppLocalizations(const Locale('en'));
 const debounce = Duration(milliseconds: 400);
 
 Future<void> openSearch(WidgetTester tester) async {
-  await tester.tap(find.byType(FloatingActionButton));
-  await tester.pumpAndSettle();
+  await openTab(tester, ShellTab.search);
 }
 
 Future<void> type(WidgetTester tester, String text) => tester.enterText(
@@ -48,15 +47,17 @@ FeedFetcher fetcherReturning(
 ) => FeedFetcher(client: MockClient(handler), userAgent: 'test');
 
 void main() {
-  testWidgets('the FAB and the title read "Search or paste URL"', (
+  testWidgets('the Search tab and the title read "Search or paste URL"', (
     tester,
   ) async {
     await pumpApp(tester, FakePodcastRepository());
+    expect(find.byType(FloatingActionButton), findsNothing);
     expect(
-      tester
-          .widget<FloatingActionButton>(find.byType(FloatingActionButton))
-          .tooltip,
-      'Search or paste URL',
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Search'),
+      ),
+      findsOneWidget,
     );
     await openSearch(tester);
     expect(

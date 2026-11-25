@@ -19,7 +19,9 @@ void main() {
       testWidgets('shows the empty-library text in $code', (tester) async {
         await pumpApp(tester, FakePodcastRepository(), locale: code);
 
-        expect(find.text('BlackholeCast'), findsOneWidget);
+        // The library is titled "Library" in the redesign (S4), localized.
+        final l10n = lookupAppLocalizations(Locale(code));
+        expect(find.text(l10n.libraryTitle), findsWidgets);
         expect(find.text(text), findsOneWidget);
       });
     }

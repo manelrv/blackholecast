@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/listening_stats.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../player/mini_player.dart';
 import '../widgets/cover_image.dart';
 
 /// How many podcasts the top list shows.
@@ -110,7 +109,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.statsTitle)),
-      bottomNavigationBar: const MiniPlayer(),
       // A few dozen rows at most: a column, so every part is built.
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),

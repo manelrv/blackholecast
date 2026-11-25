@@ -21,25 +21,25 @@ Future<FakePlaybackSettingsRepository> openSettings(
     settings: settings,
     locale: locale,
   );
-  await tester.tap(
-    find.byTooltip(lookupAppLocalizations(Locale(locale)).settingsTitle),
+  await openYouEntry(
+    tester,
+    lookupAppLocalizations(Locale(locale)).settingsTitle,
   );
-  await tester.pumpAndSettle();
   return settings;
 }
 
 void main() {
-  testWidgets('the library app bar has a gear that opens the settings', (
+  testWidgets('the You tab has a settings entry that opens the settings', (
     tester,
   ) async {
     await pumpApp(tester, FakePodcastRepository());
+    await openTab(tester, ShellTab.you);
     expect(find.byIcon(Icons.settings), findsOneWidget);
-    await tester.tap(find.byTooltip(l10n.settingsTitle));
-    await tester.pumpAndSettle();
+    await openYouEntry(tester, l10n.settingsTitle);
     expect(find.widgetWithText(AppBar, l10n.settingsTitle), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text(l10n.homeEmptyLibrary), findsOneWidget);
+    expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
   });
 
   testWidgets('shows the Playback section with the defaults', (tester) async {

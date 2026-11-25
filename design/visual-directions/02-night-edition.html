@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>BlackholeCast — 02 Night edition</title>
+<style>
+:root{
+  --paper:#14110d;--sheet:#1c1813;--rule:#3a3227;--ink:#f1e9db;--mute:#b3a791;--ember:#e39563;--tint:200,120,70;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#0d0b08;color:var(--ink);font-family:var(--sans)}
+body{width:1440px;height:1100px;overflow:hidden;display:grid;grid-template-columns:1fr 520px}
+:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+h1,h2,h3,p{margin:0}
+a{color:inherit}
+/* stage */
+.stage{display:flex;gap:44px;justify-content:center;align-items:center;background:#0d0b08}
+.cap{font:600 11px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--mute);margin:0 0 10px 4px}
+.phone{width:390px;height:844px;border-radius:46px;border:1px solid #3a3227;background:var(--paper);position:relative;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.65)}
+.sb{height:46px;display:flex;justify-content:space-between;align-items:center;padding:6px 28px 0;font-size:14px;font-weight:600;position:relative;z-index:2}
+.sb svg{width:58px;height:12px}
+.home{position:absolute;bottom:8px;left:50%;width:128px;height:5px;margin-left:-64px;border-radius:3px;background:var(--ink);opacity:.7;z-index:5}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.art{display:block;width:100%;height:100%}
+.kick{font:600 11px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--ember)}
+/* player */
+.player{background:linear-gradient(180deg,rgba(var(--tint),.22),rgba(var(--tint),.05) 38%,transparent 60%),var(--paper)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:0 10px 0 14px;height:48px}
+.top span{font:italic 15px var(--serif);color:var(--mute)}
+.head{padding:8px 24px 0}
+.head h1{margin-top:8px;font:400 35px/1.08 var(--serif);letter-spacing:-.015em}
+.by{margin-top:10px;font-size:13px;color:var(--mute)}
+.by b{color:var(--ink);font-weight:600}
+.plate{margin:16px 24px 0;height:168px;border:1px solid var(--rule);position:relative;overflow:hidden}
+.plate .art{height:100%}
+.plate figcaption{position:absolute;right:8px;bottom:6px;font:italic 11px var(--serif);color:#fff;text-shadow:0 1px 3px #000}
+.prog{padding:20px 24px 0}
+.bar{position:relative;height:26px}
+.bar .track{position:absolute;left:0;right:0;top:12px;height:1px;background:var(--rule)}
+.bar .fill{position:absolute;left:0;top:11px;height:3px;width:38.5%;background:var(--ink)}
+.bar .tick{position:absolute;top:6px;width:1px;height:14px;background:var(--mute)}
+.bar .knob{position:absolute;top:5px;left:38.5%;width:2px;height:16px;background:var(--ember);box-shadow:0 0 0 4px rgba(227,149,99,.18)}
+.times{display:flex;justify-content:space-between;font:13px var(--serif);font-variant-numeric:tabular-nums;color:var(--mute)}
+.chapters{display:flex;justify-content:space-between;margin-top:8px;font:600 10px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.chapters .on{color:var(--ember)}
+.ctl{display:flex;justify-content:space-between;align-items:center;padding:14px 38px 0}
+.skip{position:relative;min-width:56px;min-height:56px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.skip svg{width:32px;height:32px}
+.skip em{font:600 11px var(--serif);font-style:italic;color:var(--mute);margin-top:-2px}
+.play{width:72px;height:72px;border-radius:50%;background:var(--ink);color:var(--paper);display:inline-flex;align-items:center;justify-content:center}
+.play svg{width:30px;height:30px;fill:currentColor;stroke:none}
+.trans{margin:14px 24px 0;border-top:1px solid var(--rule);padding-top:10px}
+.trans .l{display:flex;justify-content:space-between;align-items:center}
+.trans q{display:block;margin-top:4px;font:italic 15px/1.4 var(--serif);color:var(--ink);quotes:"“" "”"}
+.trans q mark{background:rgba(227,149,99,.22);color:var(--ink)}
+.sec{display:flex;margin:8px 24px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.sec button{flex:1;min-height:48px;display:flex;align-items:center;gap:8px;font-size:13px;border-right:1px solid var(--rule);padding:0 12px}
+.sec button:first-child{padding-left:0}
+.sec button:last-child{border-right:0}
+.sec svg{width:20px;height:20px}
+.sec small{color:var(--mute);font-size:12px}
+/* library */
+.mast{padding:6px 24px 0}
+.mast .d{display:flex;justify-content:space-between;align-items:center}
+.mast .d span{font:600 11px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+.mast h1{font:400 40px/1.05 var(--serif);letter-spacing:-.02em;margin-top:2px}
+.mast .rl{height:4px;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);margin-top:10px}
+.sh{display:flex;justify-content:space-between;align-items:baseline;padding:14px 24px 8px}
+.sh h2{font:italic 18px var(--serif)}
+.sh a{font-size:12px;color:var(--ember);text-decoration:none}
+.cont{display:flex;padding:0 0 0 24px;overflow:hidden}
+.cc{flex:0 0 236px;padding-right:16px;margin-right:16px;border-right:1px solid var(--rule)}
+.cc .r{display:flex;gap:12px}
+.cc .th{width:68px;height:68px;flex:none;overflow:hidden;border:1px solid var(--rule)}
+.cc h3{font:400 16px/1.2 var(--serif)}
+.cc p{font-size:11.5px;color:var(--mute);margin-top:3px}
+.cc .pb{height:2px;background:var(--rule);margin-top:10px;position:relative}
+.cc .pb i{position:absolute;left:0;top:0;bottom:0;background:var(--ember)}
+.cc .tm{display:flex;justify-content:space-between;font:11px var(--serif);color:var(--mute);margin-top:4px}
+.list{margin:0 24px;padding:0;list-style:none;border-top:1px solid var(--rule)}
+.list li{border-bottom:1px solid var(--rule)}
+.list button{width:100%;display:flex;gap:14px;align-items:center;padding:9px 0;min-height:64px}
+.list .th{width:48px;height:48px;overflow:hidden;flex:none;border:1px solid var(--rule)}
+.list h3{font:400 17px/1.15 var(--serif)}
+.list p{font-size:12px;color:var(--mute);margin-top:2px}
+.list .nw{margin-left:auto;font:600 10px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ember);text-align:right;white-space:nowrap}
+.mini{position:absolute;left:0;right:0;bottom:84px;height:60px;background:var(--sheet);border-top:1px solid var(--ink);display:flex;align-items:center;gap:12px;padding:0 8px 0 24px}
+.mini .th{width:38px;height:38px;overflow:hidden;flex:none}
+.mini .tx{flex:1;min-width:0}
+.mini h3{font:400 15px var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini p{font-size:11px;color:var(--mute)}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:84px;background:var(--paper);border-top:1px solid var(--rule);display:flex;padding:0 12px}
+.tab{flex:1;display:flex;justify-content:center;padding-top:14px;font:15px var(--serif);color:var(--mute);text-decoration:none;border-top:2px solid transparent;margin-top:-1px;min-height:48px}
+.tab[aria-current=page]{color:var(--ink);border-top-color:var(--ember);font-style:italic}
+/* token sheet */
+.tokens{padding:34px 36px;border-left:1px solid var(--rule);background:var(--sheet);overflow:hidden}
+.tokens h1{font:italic 400 30px/1.1 var(--serif)}
+.tokens .lede{margin:8px 0 6px;font-size:13px;line-height:1.5;color:var(--mute)}
+.tokens h2{font:600 10.5px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--ember);margin:16px 0 8px;padding-top:8px;border-top:1px solid var(--rule)}
+.sws{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 10px}
+.sw{font-size:11px;line-height:1.35}
+.sw i{display:block;height:30px;border:1px solid rgba(255,255,255,.18);margin-bottom:4px}
+.sw b{display:block;font:600 12px var(--serif);font-style:italic;color:var(--ink)}
+.sw span{font:10.5px ui-monospace,Menlo,monospace;color:var(--mute)}
+.light .sw i{border-color:rgba(255,255,255,.28)}
+.ts div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--rule);padding:4px 0}
+.ts small{font:10.5px ui-monospace,Menlo,monospace;color:var(--mute);text-align:right}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.notes{font-size:12px;line-height:1.5;color:var(--mute)}
+.notes b{color:var(--ink);font-weight:600}
+.sp{display:flex;gap:8px;align-items:flex-end;font:10.5px ui-monospace,Menlo,monospace;color:var(--mute)}
+.sp u{display:block;height:8px;background:var(--ember);text-decoration:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<defs>
+<symbol id="a1" viewBox="0 0 100 100"><rect width="100" height="100" fill="#2e2147"/><circle cx="50" cy="50" r="30" fill="#e39563"/><circle cx="62" cy="46" r="26" fill="#2e2147"/><circle cx="22" cy="24" r="1.5" fill="#f1e9db"/><circle cx="80" cy="76" r="1.2" fill="#f1e9db"/></symbol>
+<symbol id="a2" viewBox="0 0 100 100"><rect width="100" height="100" fill="#173a40"/><g fill="none" stroke="#e8dcc0" stroke-width="2"><path d="M10 50h20l6-22 10 44 10-34 6 12h28"/></g></symbol>
+<symbol id="a3" viewBox="0 0 100 100"><rect width="100" height="100" fill="#d9c7a4"/><rect x="18" y="18" width="64" height="12" fill="#5b2a2a"/><rect x="18" y="38" width="64" height="12" fill="#5b2a2a" opacity=".75"/><rect x="18" y="58" width="40" height="12" fill="#5b2a2a" opacity=".5"/></symbol>
+<symbol id="a4" viewBox="0 0 100 100"><rect width="100" height="100" fill="#2f4a2c"/><path d="M0 70 L30 40 L52 62 L74 30 L100 58 V100 H0Z" fill="#cfd8a0"/><circle cx="74" cy="18" r="7" fill="#f1e9db"/></symbol>
+<symbol id="a5" viewBox="0 0 100 100"><rect width="100" height="100" fill="#26364f"/><rect x="22" y="22" width="56" height="56" fill="none" stroke="#bcd0f0" stroke-width="2"/><rect x="36" y="36" width="28" height="28" fill="#bcd0f0"/></symbol>
+<symbol id="a6" viewBox="0 0 100 100"><rect width="100" height="100" fill="#5a2f45"/><circle cx="50" cy="42" r="20" fill="#f3c9a6"/><path d="M50 62v26" stroke="#f3c9a6" stroke-width="3"/><path d="M34 88h32" stroke="#f3c9a6" stroke-width="3"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4v4h4"/></symbol>
+<symbol id="i-fwd" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19 4v4h-4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 7h12M4 12h12M4 17h7M18 14v6M15 17h6" /></symbol>
+<symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-lib" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 58 12"><rect x="0" y="7" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="5" width="3" height="7" rx="1" fill="currentColor"/><rect x="10" y="2" width="3" height="10" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/><rect x="28" y="1" width="26" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".6"/><rect x="30" y="3" width="17" height="7" rx="2" fill="currentColor"/></symbol>
+</defs></svg>
+<main class="stage">
+<section aria-label="Player">
+<p class="cap">Player</p>
+<div class="phone player">
+  <div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div>
+  <header class="top">
+    <button class="ico" aria-label="Collapse player"><svg class="i"><use href="#i-down"/></svg></button>
+    <span>Now playing</span>
+    <button class="ico" aria-label="More options"><svg class="i"><use href="#i-more"/></svg></button>
+  </header>
+  <div class="head">
+    <p class="kick">Deep Field · Episode 112</p>
+    <h1>The Silence Between Stars</h1>
+    <p class="by">Narrated by <b>Marta Okafor</b> · 48 min · 12 Nov</p>
+  </div>
+  <figure class="plate" style="margin-bottom:0"><svg class="art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Episode artwork: an amber crescent on deep violet"><use href="#a1"/></svg><figcaption>Cover art</figcaption></figure>
+  <div class="prog">
+    <div class="bar" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="2916" aria-valuenow="1122" aria-valuetext="18 minutes 42 seconds of 48 minutes 36 seconds, chapter 3 of 5">
+      <div class="track"></div><div class="fill"></div>
+      <i class="tick" style="left:12.7%"></i><i class="tick" style="left:29.7%"></i><i class="tick" style="left:56.9%"></i><i class="tick" style="left:80.4%"></i>
+      <div class="knob"></div>
+    </div>
+    <div class="times"><span>18:42</span><span>−30:54</span></div>
+    <div class="chapters" aria-label="Chapters"><span>I</span><span>II</span><span class="on" aria-current="true">III · Listening for the dark</span><span>IV</span><span>V</span></div>
+  </div>
+  <div class="ctl">
+    <button class="skip" aria-label="Back 15 seconds"><svg class="i"><use href="#i-back"/></svg><em>15</em></button>
+    <button class="play" aria-label="Pause"><svg viewBox="0 0 24 24"><use href="#i-pause"/></svg></button>
+    <button class="skip" aria-label="Forward 30 seconds"><svg class="i"><use href="#i-fwd"/></svg><em>30</em></button>
+  </div>
+  <div class="trans">
+    <button class="l" style="width:100%;min-height:44px;align-items:center" aria-label="Open transcript"><span class="kick">Transcript</span><svg class="i" style="width:18px;height:18px;transform:rotate(-90deg)"><use href="#i-down"/></svg></button>
+    <q>…the quiet isn’t empty. <mark>It is the loudest thing we have ever measured.</mark></q>
+  </div>
+  <div class="sec">
+    <button aria-label="Playback speed 1.25 times"><b style="font:italic 16px var(--serif)">1.25×</b></button>
+    <button aria-label="Sleep timer, 20 minutes left"><svg class="i"><use href="#i-moon"/></svg><span>20 min</span></button>
+    <button aria-label="Queue, 4 episodes"><svg class="i"><use href="#i-queue"/></svg><span>Up next <small>4</small></span></button>
+  </div>
+  <div class="home"></div>
+</div>
+</section>
+<section aria-label="Library">
+<p class="cap">Library</p>
+<div class="phone">
+  <div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div>
+  <header class="mast">
+    <div class="d"><span>Tuesday 24 November</span><span><button class="ico" aria-label="Search" style="margin:-10px 0"><svg class="i"><use href="#i-search"/></svg></button><button class="ico" aria-label="Add podcast" style="margin:-10px -10px -10px 0"><svg class="i"><use href="#i-plus"/></svg></button></span></div>
+    <h1>Library</h1><div class="rl"></div>
+  </header>
+  <div class="sh"><h2>Continue listening</h2><a href="#">All 7</a></div>
+  <div class="cont">
+    <button class="cc" aria-label="The Silence Between Stars, Deep Field, 31 minutes left"><div class="r"><div class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></div><div><h3>The Silence Between Stars</h3><p>Deep Field</p></div></div><div class="pb"><i style="width:38%"></i></div><div class="tm"><span>18:42</span><span>31 min left</span></div></button>
+    <button class="cc" aria-label="Carrier Wave Diaries, The Long Signal, 14 minutes left"><div class="r"><div class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a2"/></svg></div><div><h3>Carrier Wave Diaries</h3><p>The Long Signal</p></div></div><div class="pb"><i style="width:72%"></i></div><div class="tm"><span>36:10</span><span>14 min left</span></div></button>
+    <button class="cc" aria-label="Why Ledgers Lie, Salt and Ledger, 52 minutes left"><div class="r"><div class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a3"/></svg></div><div><h3>Why Ledgers Lie</h3><p>Salt &amp; Ledger</p></div></div><div class="pb"><i style="width:15%"></i></div><div class="tm"><span>9:20</span><span>52 min left</span></div></button>
+  </div>
+  <div class="sh" style="padding-top:20px"><h2>Subscriptions</h2><a href="#">A–Z</a></div>
+  <ul class="list">
+    <li><button aria-label="Deep Field, Marta Okafor, 2 new episodes"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></span><span><h3>Deep Field</h3><p>Marta Okafor · weekly</p></span><span class="nw">2 new</span></button></li>
+    <li><button aria-label="The Long Signal, Idris Vale, 1 new episode"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a2"/></svg></span><span><h3>The Long Signal</h3><p>Idris Vale · fortnightly</p></span><span class="nw">1 new</span></button></li>
+    <li><button aria-label="Quiet Machines, Lena Brandt"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a5"/></svg></span><span><h3>Quiet Machines</h3><p>Lena Brandt · weekly</p></span></button></li>
+    <li><button aria-label="Slow Atlas, Tomás Reyes"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a4"/></svg></span><span><h3>Slow Atlas</h3><p>Tomás Reyes · monthly</p></span></button></li>
+    <li><button aria-label="Paper Lanterns, Hui Zhang, 3 new episodes"><span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a6"/></svg></span><span><h3>Paper Lanterns</h3><p>Hui Zhang · serial</p></span><span class="nw">3 new</span></button></li>
+  </ul>
+  <div class="mini">
+    <span class="th"><svg class="art" viewBox="0 0 100 100" aria-hidden="true"><use href="#a1"/></svg></span>
+    <div class="tx"><h3>The Silence Between Stars</h3><p>Deep Field · 18:42</p></div>
+    <button class="ico" aria-label="Pause"><svg class="i" style="fill:currentColor;stroke:none"><use href="#i-pause"/></svg></button>
+  </div>
+  <nav class="tabs" aria-label="Main"><a class="tab" href="#">Today</a><a class="tab" href="#" aria-current="page">Library</a><a class="tab" href="#">Discover</a><a class="tab" href="#">Settings</a></nav>
+  <div class="home"></div>
+</div>
+</section>
+</main>
+<aside class="tokens" aria-label="Token sheet — Night edition">
+  <p class="kick">02 · Night edition</p>
+  <h1>A late-night magazine for audio.</h1>
+  <p class="lede">Warm near-black paper, large serif headlines, hairline rules and columns. One restrained ember accent. Artwork tints the page only as a faint wash from the top; the player reads like an article.</p>
+  <h2>Palette · dark (default)</h2>
+  <div class="sws">
+    <div class="sw"><i style="background:#14110d"></i><b>Night paper</b><span>#14110D</span></div>
+    <div class="sw"><i style="background:#1c1813"></i><b>Sheet</b><span>#1C1813</span></div>
+    <div class="sw"><i style="background:#3a3227"></i><b>Rule</b><span>#3A3227</span></div>
+    <div class="sw"><i style="background:#f1e9db"></i><b>Ink</b><span>#F1E9DB</span></div>
+    <div class="sw"><i style="background:#b3a791"></i><b>Pencil</b><span>#B3A791</span></div>
+    <div class="sw"><i style="background:#e39563"></i><b>Ember</b><span>#E39563</span></div>
+    <div class="sw"><i style="background:#2e2147"></i><b>Wash (art)</b><span>from cover</span></div>
+    <div class="sw"><i style="background:#0d0b08"></i><b>Desk</b><span>#0D0B08</span></div>
+  </div>
+  <h2>Palette · light variant</h2>
+  <div class="sws light">
+    <div class="sw"><i style="background:#f4ecdf"></i><b>Day paper</b><span>#F4ECDF</span></div>
+    <div class="sw"><i style="background:#fbf6ec"></i><b>Sheet</b><span>#FBF6EC</span></div>
+    <div class="sw"><i style="background:#d8ccb8"></i><b>Rule</b><span>#D8CCB8</span></div>
+    <div class="sw"><i style="background:#1c1813"></i><b>Ink</b><span>#1C1813</span></div>
+    <div class="sw"><i style="background:#6b604f"></i><b>Pencil</b><span>#6B604F</span></div>
+    <div class="sw"><i style="background:#a4501f"></i><b>Ember</b><span>#A4501F</span></div>
+  </div>
+  <h2>Type</h2>
+  <div class="ts">
+    <div><span style="font:400 35px/1.05 var(--serif);letter-spacing:-.015em">Display 35/400</span><small>Iowan Old Style, Palatino,<br>Georgia, serif</small></div>
+    <div><span style="font:400 17px var(--serif)">Headline 17 · Body serif 15</span><small>lists, quotes (italic)</small></div>
+    <div><span style="font:400 13px var(--sans)">UI 13/400 · Byline 12</span><small>-apple-system, Segoe UI,<br>Roboto, system-ui</small></div>
+    <div><span style="font:600 11px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--ember)">Kicker 11 caps +.2em</span><small>labels, counts</small></div>
+  </div>
+  <div class="two">
+    <div><h2>Spacing</h2><div class="sp"><span><u style="width:8px"></u>4</span><span><u style="width:16px"></u>8</span><span><u style="width:24px"></u>12</span><span><u style="width:32px"></u>16</span><span><u style="width:48px"></u>24</span></div><p class="notes" style="margin-top:6px">Margins 24 · rules 1 px · touch ≥ 44</p></div>
+    <div><h2>Radius</h2><p class="notes"><b>0</b> artwork, cards, rules. <b>Full</b> only on the play button. Edges stay square on purpose: print, not bubbles.</p></div>
+  </div>
+  <h2>Motion</h2>
+  <p class="notes"><b>Calm.</b> Page-turn slide 320 ms, ease-in-out, 24 px. Chapter change: label cross-fades 200 ms and the ember marker steps. Tint wash fades 600 ms on episode change. No looping animation; <b>prefers-reduced-motion</b> swaps slides for instant cuts.</p>
+</aside>
+</body>
+</html>

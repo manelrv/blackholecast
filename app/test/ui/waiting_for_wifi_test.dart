@@ -74,9 +74,9 @@ Future<Opened> open(
   final l10n = l10nOf(locale);
   switch (screen) {
     case Screen.podcast:
-      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
     case Screen.downloads:
-      await tester.tap(find.byTooltip(l10n.downloadsTitle));
+      await openYouEntry(tester, l10n.downloadsTitle);
   }
   await settle(tester);
   return Opened(manager, network, settings);
@@ -415,6 +415,9 @@ void main() {
           o.manager.seed(dl(DownloadStatus.queued));
           await settle(tester);
 
+          // The taller header can push the row below the fold.
+          await tester.ensureVisible(find.text(l.episodeDownloadOpenSettings));
+          await tester.pump();
           await tester.tap(find.text(l.episodeDownloadOpenSettings));
           await settle(tester);
           expect(tester.takeException(), isNull);

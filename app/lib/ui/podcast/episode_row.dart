@@ -1,0 +1,406 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/download.dart';
+import '../../domain/episode_list.dart';
+import '../../domain/episode_state_repository.dart';
+import '../../domain/new_episode.dart';
+import '../../domain/podcast.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../l10n/generated/app_localizations.dart';
+import '../../state/providers.dart';
+import '../settings/settings_screen.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/cover_image.dart';
+import '../widgets/download_control.dart';
+import '../widgets/format_bytes.dart';
+import '../widgets/format_duration.dart';
+
+enum _EpisodeAction {
+  download,
+  markPlayed,
+  playNext,
+  addLast,
+  deleteDownload,
+  archive,
+  unarchive,
+}
+
+/// "1 h 11 min" / "35 min" / "< 1 min" (the library's formatter).
+String episodeLength(AppLocalizations l10n, Duration d) {
+  final parts = remainingParts(d);
+  return l10n.libraryTimeLeft(parts.hours, parts.minutes);
+}
+
+/// The meta line of a row: "22 Nov 2026 · 1 h 11 min"; once started,
+/// "… · 1 h 8 min left" (or what was listened when the length is unknown).
+String episodeMetaLine(
+  AppLocalizations l10n,
+  Episode episode,
+  EpisodeState state,
+) {
+  final date = episode.publishedAt;
+  final duration = episode.duration;
+  final known = duration != null && duration > Duration.zero;
+  final started = !state.played && state.position > Duration.zero;
+  final String? length;
+  if (started && known) {
+    length = l10n.episodeTimeLeft(
+      episodeLength(l10n, duration - state.position),
+    );
+  } else if (started) {
+    length = l10n.episodeListened(formatDuration(state.position));
+  } else {
+    length = known ? episodeLength(l10n, duration) : null;
+  }
+  return [if (date != null) l10n.episodeDate(date), ?length].join(' · ');
+}
+
+/// One episode of the podcast screen: thumbnail, stripped title, meta line,
+/// progress when started, one play control. The long-press menu holds
+/// download, mark played, queue and archive.
+class EpisodeRow extends ConsumerWidget {
+  const EpisodeRow({
+    super.key,
+    required this.podcast,
+    required this.episode,
+    required this.state,
+    required this.queued,
+    required this.download,
+    required this.onTap,
+  });
+
+  final Podcast podcast;
+  final Episode episode;
+  final EpisodeState state;
+  final bool queued;
+
+  /// Null when the episode is not downloaded.
+  final EpisodeDownload? download;
+  final VoidCallback onTap;
+
+  Future<void> _onAction(
+    BuildContext context,
+    WidgetRef ref,
+    _EpisodeAction action,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final feed = podcast.feedUrl;
+    final states = ref.read(episodeStateRepositoryProvider);
+    switch (action) {
+      case _EpisodeAction.download:
+        await ref.read(downloadManagerProvider).enqueue(podcast, episode);
+      case _EpisodeAction.deleteDownload:
+        await ref.read(downloadManagerProvider).delete(feed, episode.guid);
+      case _EpisodeAction.markPlayed:
+        await states.markPlayed(feed, episode.guid);
+      case _EpisodeAction.archive:
+        await states.archive(feed, episode.guid);
+      case _EpisodeAction.unarchive:
+        await states.unarchive(feed, episode.guid);
+      case _EpisodeAction.playNext || _EpisodeAction.addLast:
+        final queue = ref.read(queueRepositoryProvider);
+        final next = action == _EpisodeAction.playNext;
+        await (next
+            ? queue.playNext(podcast, episode)
+            : queue.addLast(podcast, episode));
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(next ? l10n.queueAddedNext : l10n.queueAddedLast),
+            ),
+          );
+    }
+  }
+
+  Future<void> _showMenu(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool isCurrent,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final action = await showMenu<_EpisodeAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        origin & box.size,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        if (download == null)
+          PopupMenuItem(
+            value: _EpisodeAction.download,
+            child: Text(l10n.episodeDownload),
+          ),
+        if (download?.status == DownloadStatus.downloaded)
+          PopupMenuItem(
+            value: _EpisodeAction.deleteDownload,
+            child: Text(l10n.episodeMenuDeleteDownload),
+          ),
+        if (!state.played)
+          PopupMenuItem(
+            value: _EpisodeAction.markPlayed,
+            child: Text(l10n.episodeMenuMarkPlayed),
+          ),
+        // S3: the episode that plays is not in the queue, and cannot be queued.
+        if (!isCurrent) ...[
+          PopupMenuItem(
+            value: _EpisodeAction.playNext,
+            child: Text(l10n.episodeMenuPlayNext),
+          ),
+          PopupMenuItem(
+            value: _EpisodeAction.addLast,
+            child: Text(l10n.episodeMenuAddLast),
+          ),
+        ],
+        if (state.archived)
+          PopupMenuItem(
+            value: _EpisodeAction.unarchive,
+            child: Text(l10n.episodeMenuUnarchive),
+          )
+        else
+          PopupMenuItem(
+            value: _EpisodeAction.archive,
+            child: Text(l10n.episodeMenuArchive),
+          ),
+      ],
+    );
+    if (action != null && context.mounted) {
+      await _onAction(context, ref, action);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    final playback = ref.watch(playbackStateProvider).value;
+    final network = ref.watch(networkTypeProvider).value;
+    final wait = downloadWait(download, network);
+    final isCurrent =
+        playback?.episode?.guid == episode.guid &&
+        playback?.podcast != null &&
+        normalizeFeedUrl(playback!.podcast!.feedUrl) ==
+            normalizeFeedUrl(podcast.feedUrl);
+    final playing = isCurrent && playback.playing;
+    final played = state.played;
+    final muted = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
+    final status = downloadsOverMobile(download, network)
+        ? l10n.episodeDownloadUsingMobileData
+        : downloadStatusText(l10n, download, wait: wait);
+    final inFlight =
+        download != null && download!.status != DownloadStatus.downloaded;
+    final label = _label(l10n, episode);
+    final meta = episodeMetaLine(l10n, episode, state);
+    final fraction = _fraction(episode, state);
+    final manager = ref.read(downloadManagerProvider);
+    return ListTile(
+      contentPadding: const EdgeInsetsDirectional.only(
+        start: BhcSpacing.edge,
+        end: BhcSpacing.sm,
+        top: BhcSpacing.xs,
+        bottom: BhcSpacing.xs,
+      ),
+      leading: CoverImage(
+        url: episode.imageUrl ?? podcast.imageUrl,
+        size: 56,
+        radius: BhcRadius.row,
+      ),
+      title: Text(
+        displayEpisodeTitle(podcast.title, episode.title),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontFamily: BhcType.display,
+          fontWeight: BhcType.medium,
+          fontSize: 15,
+          height: 1.25,
+          color: played ? colors.muted : colors.text,
+        ),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (label != null) Text(label, style: muted),
+          Wrap(
+            spacing: BhcSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (meta.isNotEmpty) Text(meta, style: muted),
+              if (played)
+                Icon(
+                  Icons.check_circle,
+                  size: 14,
+                  color: colors.muted,
+                  semanticLabel: l10n.episodePlayed,
+                ),
+              if (download?.status == DownloadStatus.downloaded)
+                Icon(
+                  Icons.download_done,
+                  size: 14,
+                  color: colors.muted,
+                  semanticLabel: l10n.episodeDownloadedSize(
+                    formatBytes(
+                      download!.bytes,
+                      Localizations.localeOf(context).toString(),
+                    ),
+                  ),
+                ),
+              if (queued && !isCurrent)
+                Icon(
+                  Icons.queue_music,
+                  size: 14,
+                  color: colors.muted,
+                  semanticLabel: l10n.episodeQueued,
+                ),
+            ],
+          ),
+          if (fraction != null)
+            Padding(
+              padding: const EdgeInsets.only(top: BhcSpacing.xs),
+              child: LinearProgressIndicator(
+                value: fraction,
+                minHeight: 3,
+                borderRadius: BorderRadius.circular(2),
+                color: theme.colorScheme.primary,
+                backgroundColor: colors.ringTrack,
+                semanticsLabel: l10n.episodeProgress,
+              ),
+            ),
+          if (status != null)
+            Text(
+              status,
+              style: download?.status == DownloadStatus.failed
+                  ? muted?.copyWith(color: theme.colorScheme.error)
+                  : muted,
+            ),
+          // Automatic downloads are Wi-Fi only by design: the mobile data
+          // switch is not what they wait for, so no warning about it.
+          if (wait == DownloadWait.wifi && !(download?.auto ?? false))
+            MobileDataOffNotice(
+              onOpenSettings: () => openSettingsAtDownloads(context),
+            ),
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Only a download that is on its way (or failed) shows a control:
+          // it is the way to cancel or retry. Starting one is in the menu.
+          if (inFlight)
+            DownloadControl(
+              download: download,
+              wait: wait,
+              onDownload: () {},
+              onCancel: () =>
+                  unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
+              onRetry: () =>
+                  unawaited(manager.retry(podcast.feedUrl, episode.guid)),
+            ),
+          PlayControl(
+            key: ValueKey('play-${episode.guid}'),
+            playing: playing,
+            onPressed: playing
+                ? () => unawaited(ref.read(episodePlayerProvider).pause())
+                : onTap,
+          ),
+        ],
+      ),
+      onTap: onTap,
+      onLongPress: () =>
+          unawaited(_showMenu(context, ref, isCurrent: isCurrent)),
+    );
+  }
+
+  /// Progress of a started episode of known length; null otherwise.
+  static double? _fraction(Episode episode, EpisodeState state) {
+    final duration = episode.duration;
+    if (state.played ||
+        state.position <= Duration.zero ||
+        duration == null ||
+        duration <= Duration.zero) {
+      return null;
+    }
+    return (state.position.inMilliseconds / duration.inMilliseconds).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
+  static String? _label(AppLocalizations l10n, Episode episode) {
+    final display = episode.numberDisplay;
+    if (display != null && display.isNotEmpty) return display;
+    final season = episode.season;
+    final number = episode.number;
+    final text = number == null ? null : _formatNumber(number);
+    if (season != null && text != null) {
+      return l10n.episodeSeasonNumber(season, text);
+    }
+    if (text != null) return l10n.episodeNumber(text);
+    if (season != null) return l10n.episodeSeason(season);
+    return null;
+  }
+
+  static String _formatNumber(double n) =>
+      n == n.truncateToDouble() ? n.toInt().toString() : n.toString();
+}
+
+/// The one play control of a row: an outlined circle in the text colour;
+/// amber fill and a pause glyph only for the episode that is playing.
+class PlayControl extends StatelessWidget {
+  const PlayControl({
+    super.key,
+    required this.playing,
+    required this.onPressed,
+  });
+
+  final bool playing;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = BhcColors.of(context);
+    return Semantics(
+      button: true,
+      label: playing ? l10n.playerPause : l10n.playerPlay,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: playing ? colors.ring : null,
+                border: playing
+                    ? null
+                    : Border.all(color: colors.text, width: 1.5),
+              ),
+              child: Icon(
+                playing ? Icons.pause : Icons.play_arrow,
+                size: 20,
+                color: playing ? colors.onRing : colors.text,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

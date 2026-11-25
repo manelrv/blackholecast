@@ -26,7 +26,7 @@ Future<FakePodcastDownloadSettingsRepository> openDownloadSettings(
     locale: locale,
     downloadSettings: repo,
   );
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
   await tester.tap(find.byTooltip(l(locale).moreOptions));
   await tester.pumpAndSettle();
@@ -132,7 +132,7 @@ void main() {
     testWidgets('regression: the menu still unsubscribes', (tester) async {
       final repository = FakePodcastRepository([alpha]);
       await pumpApp(tester, repository);
-      await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(en.moreOptions));
       await tester.pumpAndSettle();
@@ -171,8 +171,7 @@ void main() {
         settings: settings,
         locale: locale,
       );
-      await tester.tap(find.byTooltip(l(locale).settingsTitle));
-      await tester.pumpAndSettle();
+      await openYouEntry(tester, l(locale).settingsTitle);
       return settings;
     }
 

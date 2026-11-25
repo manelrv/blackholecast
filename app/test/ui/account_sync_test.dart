@@ -38,8 +38,7 @@ void main() {
         accountsAvailableProvider.overrideWithValue(true),
       ],
     );
-    await tester.tap(find.byTooltip(l10nOf(locale).settingsTitle));
-    await tester.pumpAndSettle();
+    await openYouEntry(tester, l10nOf(locale).settingsTitle);
   }
 
   const signedIn = SignedIn(email: 'ana@example.com');

@@ -8,7 +8,6 @@ import '../../domain/listening_history.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../player/mini_player.dart';
 import '../widgets/cover_image.dart';
 
 /// The listening history (S2, S3): every episode listened to, across all
@@ -180,7 +179,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
         ],
       ),
-      bottomNavigationBar: const MiniPlayer(),
       body: entries.isEmpty
           ? Center(
               child: Padding(

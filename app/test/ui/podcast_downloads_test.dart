@@ -47,7 +47,7 @@ Future<FakeDownloadManager> open(
     queue: queue,
     episodeStates: states,
   );
-  await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+  await tester.tap(libraryPodcast('Alpha'));
   await settle(tester);
   return manager;
 }
@@ -65,20 +65,36 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
+/// Opens the row menu (a long press; rows have no ⋯ or download button).
+Future<void> openMenu(WidgetTester tester, String title) async {
+  await tester.longPress(row(title));
+  await settle(tester);
+}
+
+/// Played episodes are not in the default Unplayed tab.
+Future<void> showAll(WidgetTester tester) async {
+  // The tabs scroll sideways on a narrow screen.
+  await tester.ensureVisible(find.byKey(const ValueKey('tab-all')));
+  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('tab-all')));
+  await settle(tester);
+}
+
 /// The ring of a row, if any.
 Finder ring(String title) =>
     inRow(title, find.byType(CircularProgressIndicator));
 
 void main() {
   group('not downloaded', () {
-    testWidgets('shows a download button that requests the download', (
+    testWidgets('the menu requests the download; the row has no button', (
       tester,
     ) async {
       final manager = await open(tester);
-      expect(inRow('E1', find.byTooltip(l10n.episodeDownload)), findsOneWidget);
-      expect(inRow('E2', find.byTooltip(l10n.episodeDownload)), findsOneWidget);
+      expect(inRow('E1', find.byTooltip(l10n.episodeDownload)), findsNothing);
+      expect(inRow('E2', find.byTooltip(l10n.episodeDownload)), findsNothing);
 
-      await tester.tap(inRow('E1', find.byTooltip(l10n.episodeDownload)));
+      await openMenu(tester, 'E1');
+      await tester.tap(find.text(l10n.episodeDownload));
       await settle(tester);
 
       expect(manager.enqueueCalls, hasLength(1));
@@ -89,13 +105,12 @@ void main() {
         inRow('E1', find.byTooltip(l10n.episodeDownloadCancel)),
         findsOneWidget,
       );
-      expect(inRow('E2', find.byTooltip(l10n.episodeDownload)), findsOneWidget);
+      expect(ring('E2'), findsNothing);
     });
 
     testWidgets('the menu has no delete entry', (tester) async {
       await open(tester);
-      await tester.tap(inRow('E1', find.byTooltip(l10n.episodeOptions)));
-      await settle(tester);
+      await openMenu(tester, 'E1');
       expect(find.text(l10n.episodeMenuAddLast), findsOneWidget);
       expect(find.text(l10n.episodeMenuDeleteDownload), findsNothing);
     });
@@ -115,7 +130,10 @@ void main() {
       await settle(tester);
       expect(manager.cancelCalls.single.$2, 'E1');
       expect(ring('E1'), findsNothing);
-      expect(inRow('E1', find.byTooltip(l10n.episodeDownload)), findsOneWidget);
+      // Back to "not downloaded": no control on the row, Download in the menu.
+      expect(inRow('E1', find.byTooltip(l10n.episodeDownload)), findsNothing);
+      await openMenu(tester, 'E1');
+      expect(find.text(l10n.episodeDownload), findsOneWidget);
     });
 
     testWidgets('downloading: the ring shows the share, and cancels', (
@@ -224,14 +242,14 @@ void main() {
           download('E1', DownloadStatus.downloaded, bytes: 10, total: 10),
         ],
       );
-      await tester.tap(inRow('E1', find.byTooltip(l10n.episodeOptions)));
-      await settle(tester);
+      await openMenu(tester, 'E1');
       await tester.tap(find.text(l10n.episodeMenuDeleteDownload));
       await settle(tester);
 
       expect(manager.deleteCalls.single.$2, 'E1');
       expect(inRow('E1', find.byIcon(Icons.download_done)), findsNothing);
-      expect(inRow('E1', find.byTooltip(l10n.episodeDownload)), findsOneWidget);
+      await openMenu(tester, 'E1');
+      expect(find.text(l10n.episodeDownload), findsOneWidget);
     });
 
     testWidgets('a long press opens the menu with the delete entry', (
@@ -333,10 +351,8 @@ void main() {
           inRow('E1', find.byTooltip(loc.episodeDownloadRetry)),
           findsOneWidget,
         );
-        expect(
-          inRow('E2', find.byTooltip(loc.episodeDownload)),
-          findsOneWidget,
-        );
+        await openMenu(tester, 'E2');
+        expect(find.text(loc.episodeDownload), findsOneWidget);
         expect(loc.episodeDownload, isNot(l10n.episodeDownload));
         expect(
           loc.episodeMenuDeleteDownload,
@@ -401,17 +417,17 @@ void main() {
             ),
           }),
         );
-        await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+        await tester.tap(libraryPodcast('Alpha'));
         await settle(tester);
 
         expect(tester.takeException(), isNull);
-        // Queue marker, download control and menu are all on screen.
+        // Queue marker and play control are on screen (a started row is
+        // still in the Unplayed tab).
         expect(find.byIcon(Icons.queue_music), findsOneWidget);
-        expect(find.byTooltip(l10n.episodeOptions), findsOneWidget);
         final tile = tester.getRect(find.byType(ListTile));
         expect(tile.right, lessThanOrEqualTo(320));
-        final menu = tester.getRect(find.byTooltip(l10n.episodeOptions));
-        expect(menu.right, lessThanOrEqualTo(320));
+        final play = tester.getRect(find.byKey(const ValueKey('play-E1')));
+        expect(play.right, lessThanOrEqualTo(320));
       });
     }
 
@@ -429,6 +445,7 @@ void main() {
           ),
         }),
       );
+      await showAll(tester);
       expect(tester.takeException(), isNull);
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       expect(find.byIcon(Icons.download_done), findsOneWidget);
