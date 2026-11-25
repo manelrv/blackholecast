@@ -33,6 +33,7 @@ import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
+import '../data/database/drift_bookmark_repository.dart';
 import '../data/database/drift_smart_list_repository.dart';
 import '../data/database/sync_keys.dart' show LocalSettings;
 import '../data/downloads/background_downloader.dart';
@@ -868,6 +869,56 @@ class _SettingsRecentSearches implements RecentSearchesRepository {
   @override
   Future<void> clear() => _write(const []);
 }
+
+// --- bookmarks (S4) ---------------------------------------------------------------
+
+/// The bookmarks, synced (S18).
+final bookmarkRepositoryProvider = Provider<BookmarkRepository>(
+  (ref) => DriftBookmarkRepository(ref.watch(databaseProvider)),
+);
+
+/// The bookmarks of one episode (feed URL, GUID) by position.
+final episodeBookmarksProvider =
+    StreamProvider.family<List<Bookmark>, (Uri, String)>(
+      (ref, episode) => ref
+          .watch(bookmarkRepositoryProvider)
+          .watchForEpisode(episode.$1, episode.$2),
+    );
+
+/// Every bookmark, newest first; the argument is the search text for the
+/// notes ('' for all).
+final allBookmarksProvider = StreamProvider.family<List<Bookmark>, String>(
+  (ref, query) => ref.watch(bookmarkRepositoryProvider).watchAll(query: query),
+);
+
+/// Bookmarks the playing moment (the player button and the system control).
+/// Null when nothing is loaded; throws [InvalidBookmarkException] for a value
+/// the server refuses.
+final bookmarkNowProvider = Provider<Future<Bookmark?> Function()>((ref) {
+  final player = ref.watch(episodePlayerProvider);
+  final repository = ref.watch(bookmarkRepositoryProvider);
+  return () => bookmarkNow(player, repository);
+});
+
+/// Plays [episode] from a bookmarked moment: seeks when it is the loaded
+/// episode, else plays it from there (the path of the times in the notes).
+final playMomentProvider = Provider<void Function(Podcast, Episode, Duration)>((
+  ref,
+) {
+  final playFrom = ref.watch(episodePlayFromProvider);
+  return (podcast, episode, position) {
+    final loaded = ref.read(playbackStateProvider).value;
+    final loadedPodcast = loaded?.podcast;
+    if (loaded?.episode?.guid == episode.guid &&
+        loadedPodcast != null &&
+        normalizeFeedUrl(loadedPodcast.feedUrl) ==
+            normalizeFeedUrl(podcast.feedUrl)) {
+      unawaited(ref.read(episodePlayerProvider).seek(position));
+    } else {
+      playFrom(podcast, episode, position);
+    }
+  };
+});
 
 // --- smart lists (S2, S3) -------------------------------------------------------
 

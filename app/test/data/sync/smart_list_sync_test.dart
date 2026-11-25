@@ -60,10 +60,6 @@ void main() {
     await d.db.enqueueSync(SyncKind.smartList, id);
   }
 
-  test('the full pull level is 4', () {
-    expect(SyncKeys.fullPullLevel, '4');
-  });
-
   test('a device at the level-3 full pull pulls everything once more and '
       'sees a list it missed', () async {
     await a.sync();
@@ -80,7 +76,7 @@ void main() {
 
     expect(server.requests[before]['cursor'], isNull, reason: 'full pull');
     expect(await a.smartLists.get(list.id), isNotNull);
-    expect(await a.setting(SyncKeys.historyPulled), '4');
+    expect(await a.setting(SyncKeys.historyPulled), SyncKeys.fullPullLevel);
     await a.sync();
     expect(server.requests.last['cursor'], isNotNull, reason: 'only once');
   });

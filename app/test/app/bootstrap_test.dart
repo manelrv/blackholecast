@@ -67,6 +67,7 @@ void main() {
     initService,
     Future<void> Function(EpisodePlayer)? setUpSession,
     bool? nextTrackControl,
+    bool? bookmarkControl,
     BackgroundRefreshScheduler? scheduler,
     Duration? initTimeout,
   }) => bootstrapAudio(
@@ -80,6 +81,7 @@ void main() {
     initService: initService,
     setUpSession: setUpSession ?? (_) async => sessions++,
     nextTrackControl: nextTrackControl,
+    bookmarkControl: bookmarkControl,
     refreshScheduler: scheduler ?? FakeBackgroundRefreshScheduler(),
     initTimeout: initTimeout,
   );
@@ -318,6 +320,8 @@ void main() {
             ? (builder) async => builder()
             : (_) async => throw StateError('no service'),
         nextTrackControl: nextTrackControl,
+        // Tests run as Android by default; these cases are about the queue.
+        bookmarkControl: false,
       );
       final container = ProviderContainer(overrides: overrides);
       addTearDown(container.dispose);
@@ -389,6 +393,55 @@ void main() {
         ),
       );
     });
+
+    test(
+      'the bookmark control saves a bookmark in the device database',
+      () async {
+        final overrides = await boot(
+          initService: (builder) async => builder(),
+          bookmarkControl: true,
+        );
+        final container = ProviderContainer(overrides: overrides);
+        addTearDown(container.dispose);
+        await player.play(alpha, alpha.episodes[0]);
+        player.emit(
+          player.state.copyWith(position: const Duration(seconds: 75)),
+        );
+        await pumpEventQueue();
+        final handler = container.read(audioHandlerProvider);
+        expect(
+          handler.playbackState.value.controls.last.customAction?.name,
+          bookmarkActionName,
+        );
+        await handler.customAction(bookmarkActionName);
+        final saved = await container
+            .read(bookmarkRepositoryProvider)
+            .watchAll()
+            .first;
+        expect(saved.single.guid, alpha.episodes[0].guid);
+        expect(saved.single.position, const Duration(seconds: 75));
+        expect(saved.single.note, '');
+        expect((await db.select(db.bookmarks).get()), hasLength(1));
+      },
+    );
+
+    test(
+      'without bookmarkControl (iOS) there is no bookmark control',
+      () async {
+        final container = await bootWithQueue();
+        await player.play(bravo, bravo.episodes[1]);
+        await pumpEventQueue();
+        expect(
+          container
+              .read(audioHandlerProvider)
+              .playbackState
+              .value
+              .controls
+              .any((c) => c.customAction?.name == bookmarkActionName),
+          isFalse,
+        );
+      },
+    );
 
     test('and not for the default (iOS) controls', () async {
       final container = await bootWithQueue(nextTrackControl: false);

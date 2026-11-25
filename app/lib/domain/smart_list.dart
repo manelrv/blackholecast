@@ -453,6 +453,9 @@ final _control = RegExp(r'[\u0000-\u001f\u007f-\u009f]');
 // Space and control characters the server refuses in a feed URL.
 final _urlForbidden = RegExp(r'[\s\u0000-\u001f\u007f-\u009f]');
 
+// The plain `validFeedURL` of the server: ASCII space, C0, DEL and C1 only.
+final _urlForbiddenAscii = RegExp(r'[\u0000-\u0020\u007f-\u009f]');
+
 /// A new random UUID v4, lower case.
 String newSmartListId([Random? random]) {
   final r = random ?? Random.secure();
@@ -467,10 +470,15 @@ String newSmartListId([Random? random]) {
 
 /// Whether the server accepts [url] as a feed URL of a list: http or https,
 /// a host, no credentials (not even an empty `@`), no white space or control
-/// character, no malformed percent escape and no percent sign in the host
-/// (Go's `url.Parse` refuses both), at most 2048 bytes.
-bool isSyncableFeedUrl(String url) {
-  if (url.isEmpty || _utf8Length(url) > 2048 || _urlForbidden.hasMatch(url)) {
+/// character, no percent escape Go's `url.Parse` refuses, at most 2048 bytes.
+/// That is the server's `validHistoryURL` (history, statistics, smart lists).
+/// With [plain] it is the server's `validFeedURL` (the other kinds): only the
+/// ASCII space and the C0, DEL and C1 controls are refused, so a non-breaking
+/// space is fine.
+bool isSyncableFeedUrl(String url, {bool plain = false}) {
+  if (url.isEmpty ||
+      _utf8Length(url) > 2048 ||
+      (plain ? _urlForbiddenAscii : _urlForbidden).hasMatch(url)) {
     return false;
   }
   if (!hasGoValidEscapes(url)) return false;
@@ -484,8 +492,8 @@ bool isSyncableFeedUrl(String url) {
 }
 
 /// Whether [url] passes the percent-escape rules of Go's `url.Parse`: every
-/// `%` is followed by two hex digits, and the host has no `%` at all (a
-/// bracketed IPv6 zone excepted).
+/// `%` is followed by two hex digits, and in the host only `%25` and escapes
+/// of bytes from 0x80 on (UTF-8) are allowed (a bracketed IPv6 zone excepted).
 bool hasGoValidEscapes(String url) {
   // Go's url.Parse checks escapes in the host, path and fragment but keeps
   // the raw query as it is, so the query is left out of the check.
@@ -496,8 +504,15 @@ bool hasGoValidEscapes(String url) {
       : url.substring(0, q) + (h > q ? url.substring(h) : '');
   if (_badEscape.hasMatch(checked)) return false;
   final host = RegExp(r'^[^:/?#]+://([^/?#]*)').firstMatch(url)?.group(1);
-  if (host != null && host.contains('%') && !host.startsWith('[')) {
-    return false;
+  if (host != null && !host.startsWith('[')) {
+    // Go: an escape in the host whose first hex digit is below 8 is refused,
+    // except "%25".
+    for (final m in RegExp(r'%([0-9a-fA-F])([0-9a-fA-F])').allMatches(host)) {
+      if (int.parse(m.group(1)!, radix: 16) < 8 &&
+          m.group(0)!.toLowerCase() != '%25') {
+        return false;
+      }
+    }
   }
   return true;
 }

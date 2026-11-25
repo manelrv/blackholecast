@@ -184,6 +184,8 @@ void main() {
         'https://a.test/a%20b/rss',
         'https://a.test/f?x=%26%2f',
         'https://a.test:8080/%E2%82%AC',
+        'https://%C3%A9.example/rss',
+        'https://a%25b.test/rss',
       ]) {
         expect(isSyncableFeedUrl(good), isTrue, reason: good);
       }

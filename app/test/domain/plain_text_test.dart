@@ -1,4 +1,5 @@
 import 'package:blackholecast/domain/plain_text.dart';
+import 'package:blackholecast/domain/timestamps.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -57,7 +58,7 @@ void main() {
   });
 
   test('paragraphs and line breaks become line breaks', () {
-    expect(plainTextFromHtml('<p>One</p><p>Two</p>'), 'One\nTwo');
+    expect(plainTextFromHtml('<p>One</p><p>Two</p>'), 'One\n\nTwo');
     expect(plainTextFromHtml('One<br/>Two<br>Three'), 'One\nTwo\nThree');
   });
 
@@ -77,5 +78,66 @@ void main() {
     expect(plainTextFromHtml('Just text'), 'Just text');
     expect(plainTextFromHtml(''), '');
     expect(plainTextFromHtml('<p></p>'), '');
+  });
+
+  group('plainTextFromHtml paragraphs', () {
+    test('paragraphs that run together in a real feed get a blank line', () {
+      const html =
+          '<p>Una cuenta de TikTok.</p><p>Durante semanas...</p>'
+          '<p>Protagonizadas por menores.</p>Montes explica';
+      expect(
+        plainTextFromHtml(html),
+        'Una cuenta de TikTok.\n\nDurante semanas...\n\n'
+        'Protagonizadas por menores.\n\nMontes explica',
+      );
+    });
+
+    test('an opening <p> without a closing one still breaks', () {
+      expect(
+        plainTextFromHtml('Intro<p>First<p class="x">Second'),
+        'Intro\n\nFirst\n\nSecond',
+      );
+    });
+
+    test('<br> is a line break, <br><br> a blank line', () {
+      expect(plainTextFromHtml('a<br>b<br><br>c<BR />d'), 'a\nb\n\nc\nd');
+    });
+
+    test('divs and headings end the line', () {
+      expect(
+        plainTextFromHtml('<h2>Links</h2><div>one</div><div>two</div>tail'),
+        'Links\n\none\ntwo\ntail',
+      );
+    });
+
+    test('list items become bullets, one per line', () {
+      expect(
+        plainTextFromHtml(
+          '<p>Index</p><ul><li>One</li><li>Two <b>x</b></li></ul>after',
+        ),
+        'Index\n\n• One\n• Two x\n\nafter',
+      );
+    });
+
+    test('many breaks collapse to one blank line and the ends are trimmed', () {
+      expect(
+        plainTextFromHtml('<p>a</p><p></p><p>&nbsp;</p><br><br><br><p>b</p>'),
+        'a\n\nb',
+      );
+    });
+
+    test('timestamp offsets match the text across paragraphs', () {
+      final text = plainTextFromHtml(
+        '<p>Intro</p><ul><li>0:00 Start</li><li>12:34 Middle</li></ul>'
+        '<p>Later at 1:02:03</p>',
+      );
+      final matches = findTimestamps(text);
+      expect(matches.map((m) => text.substring(m.start, m.end)), [
+        '0:00',
+        '12:34',
+        '1:02:03',
+      ]);
+      expect(matches[1].time, const Duration(minutes: 12, seconds: 34));
+    });
   });
 }
