@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * BlackholeCast patch: silence skipping with adjustable strength.
@@ -23,47 +24,64 @@ import java.nio.ByteBuffer;
  *
  * Parameters apply to the player at the next flush of its audio pipeline (a
  * seek, or a new source); they are shared by every player (the app has one).
+ *
+ * Locking: no code holds one monitor while taking another. Parameters are an
+ * immutable snapshot in an AtomicReference and the registered chain is
+ * volatile, so the method channel (platform thread) never waits for the audio
+ * thread, which holds the processor monitor.
  */
 final class SilenceSkipping {
     static final String CHANNEL = "com.blackholecast.just_audio.silence";
 
-    private static long minimumSilenceDurationUs =
-            SilenceSkippingAudioProcessor.DEFAULT_MINIMUM_SILENCE_DURATION_US;
-    private static float silenceRetentionRatio =
-            SilenceSkippingAudioProcessor.DEFAULT_SILENCE_RETENTION_RATIO;
-    private static long maxSilenceToKeepDurationUs =
-            SilenceSkippingAudioProcessor.DEFAULT_MAX_SILENCE_TO_KEEP_DURATION_US;
-    private static Chain current;
+    private static final class Params {
+        final long minimumUs;
+        final float ratio;
+        final long maxKeepUs;
+
+        Params(long minimumUs, float ratio, long maxKeepUs) {
+            this.minimumUs = minimumUs;
+            this.ratio = ratio;
+            this.maxKeepUs = maxKeepUs;
+        }
+    }
+
+    private static final AtomicReference<Params> params =
+            new AtomicReference<>(
+                    new Params(
+                            SilenceSkippingAudioProcessor.DEFAULT_MINIMUM_SILENCE_DURATION_US,
+                            SilenceSkippingAudioProcessor.DEFAULT_SILENCE_RETENTION_RATIO,
+                            SilenceSkippingAudioProcessor.DEFAULT_MAX_SILENCE_TO_KEEP_DURATION_US));
+    private static volatile Chain current;
 
     private SilenceSkipping() {}
 
-    static synchronized SilenceSkippingAudioProcessor newProcessor() {
+    static SilenceSkippingAudioProcessor newProcessor() {
+        Params p = params.get();
         return new SilenceSkippingAudioProcessor(
-                minimumSilenceDurationUs,
-                silenceRetentionRatio,
-                maxSilenceToKeepDurationUs,
+                p.minimumUs,
+                p.ratio,
+                p.maxKeepUs,
                 SilenceSkippingAudioProcessor.DEFAULT_MIN_VOLUME_TO_KEEP_PERCENTAGE,
                 SilenceSkippingAudioProcessor.DEFAULT_SILENCE_THRESHOLD_LEVEL);
     }
 
-    static synchronized void setParameters(long minimumUs, float ratio, long maxKeepUs) {
+    static void setParameters(long minimumUs, float ratio, long maxKeepUs) {
         // The processor rejects values outside these ranges.
         if (minimumUs < 0 || maxKeepUs < 0 || ratio < 0f || ratio > 1f) {
             throw new IllegalArgumentException("Invalid skip silence parameters");
         }
-        minimumSilenceDurationUs = minimumUs;
-        silenceRetentionRatio = ratio;
-        maxSilenceToKeepDurationUs = maxKeepUs;
-        if (current != null) {
-            current.silence.parametersChanged();
+        params.set(new Params(minimumUs, ratio, maxKeepUs));
+        Chain chain = current;
+        if (chain != null) {
+            chain.silence.parametersChanged();
         }
     }
 
-    static synchronized void register(Chain chain) {
+    static void register(Chain chain) {
         current = chain;
     }
 
-    static synchronized void unregister(Chain chain) {
+    static void unregister(Chain chain) {
         if (current == chain) {
             current = null;
         }
@@ -99,9 +117,8 @@ final class SilenceSkipping {
             }
             break;
         case "getSkippedSilenceUs":
-            synchronized (SilenceSkipping.class) {
-                result.success(current == null ? 0L : current.silence.skippedUs());
-            }
+            Chain chain = current;
+            result.success(chain == null ? 0L : chain.silence.skippedUs());
             break;
         default:
             result.notImplemented();
@@ -141,24 +158,27 @@ final class SilenceSkipping {
 
         @Override
         public long getSkippedOutputFrameCount() {
-            return silence.skippedFrames();
+            return silence.skippedSinceFlush();
         }
     }
 
     /**
      * Delegates to a [SilenceSkippingAudioProcessor] (whose parameters are
-     * final) and builds a new one with the current parameters whenever the
-     * pipeline is flushed after they changed. Counts the frames removed over
-     * its whole life: the inner processor forgets them at every flush.
+     * final) and builds a new one with the latest parameters whenever the
+     * pipeline is flushed after they changed. The inner processor forgets its
+     * count at every flush, so the time removed over the whole life is kept
+     * in microseconds, converted at retirement with the format then in force.
+     * The counters are readable without the monitor (statistics channel).
      */
     static final class SwappableSilenceProcessor implements AudioProcessor {
-        private SilenceSkippingAudioProcessor inner = newProcessor();
-        private boolean stale;
+        private volatile SilenceSkippingAudioProcessor inner = newProcessor();
+        private volatile boolean stale;
+        private volatile int sampleRate;
+        private volatile long retiredUs;
         private boolean enabled;
         private AudioFormat format = AudioFormat.NOT_SET;
-        private long retiredFrames;
 
-        synchronized void parametersChanged() {
+        void parametersChanged() {
             stale = true;
         }
 
@@ -167,13 +187,18 @@ final class SilenceSkipping {
             inner.setEnabled(enabled);
         }
 
-        synchronized long skippedFrames() {
-            return retiredFrames + inner.getSkippedFrames();
+        /** Frames removed since the last flush (the media3 chain contract). */
+        long skippedSinceFlush() {
+            return inner.getSkippedFrames();
         }
 
-        synchronized long skippedUs() {
-            int rate = format.sampleRate;
-            return rate > 0 ? skippedFrames() * 1000000L / rate : 0L;
+        long skippedUs() {
+            return retiredUs + toUs(inner.getSkippedFrames());
+        }
+
+        private long toUs(long frames) {
+            int rate = sampleRate;
+            return rate > 0 ? frames * 1000000L / rate : 0L;
         }
 
         @Override
@@ -181,6 +206,7 @@ final class SilenceSkipping {
                 throws UnhandledAudioFormatException {
             AudioFormat out = inner.configure(inputAudioFormat);
             format = inputAudioFormat;
+            sampleRate = inputAudioFormat.sampleRate;
             return out;
         }
 
@@ -211,7 +237,7 @@ final class SilenceSkipping {
 
         @Override
         public synchronized void flush() {
-            retiredFrames += inner.getSkippedFrames();
+            long retiring = toUs(inner.getSkippedFrames());
             if (stale) {
                 stale = false;
                 inner.reset();
@@ -226,13 +252,16 @@ final class SilenceSkipping {
                 }
             }
             inner.flush();
+            retiredUs += retiring;
         }
 
         @Override
         public synchronized void reset() {
-            retiredFrames += inner.getSkippedFrames();
+            long retiring = toUs(inner.getSkippedFrames());
             inner.reset();
+            retiredUs += retiring;
             format = AudioFormat.NOT_SET;
+            sampleRate = 0;
         }
     }
 }
