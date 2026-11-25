@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/appearance_mode.dart';
 import '../../domain/playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -151,6 +152,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const AccountSection(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text(
+                l10n.settingsAppearance,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SegmentedButton<AppearanceMode>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: AppearanceMode.system,
+                    label: Text(l10n.appearanceSystem),
+                  ),
+                  ButtonSegment(
+                    value: AppearanceMode.dark,
+                    label: Text(l10n.appearanceDark),
+                  ),
+                  ButtonSegment(
+                    value: AppearanceMode.light,
+                    label: Text(l10n.appearanceLight),
+                  ),
+                ],
+                selected: {
+                  ref.watch(appearanceProvider).value ?? AppearanceMode.system,
+                },
+                onSelectionChanged: (s) =>
+                    ref.read(appearanceRepositoryProvider).set(s.first),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
               child: Text(

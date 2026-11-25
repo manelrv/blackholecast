@@ -2,6 +2,8 @@ import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/stats/stats_screen.dart';
+import 'package:blackholecast/ui/theme/bhc_colors.dart';
+import 'package:blackholecast/ui/theme/bhc_tokens.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -91,6 +93,45 @@ Finder bars() => find.byType(StatsBar);
 IconButton arrow(WidgetTester tester, IconData icon) =>
     tester.widget<IconButton>(find.widgetWithIcon(IconButton, icon));
 
+BhcColors colorsOf(WidgetTester tester) =>
+    BhcColors.of(tester.element(find.byType(StatsScreen)));
+
+Color amberOf(WidgetTester tester) =>
+    Theme.of(tester.element(find.byType(StatsScreen))).colorScheme.primary;
+
+List<Color> barColors(WidgetTester tester) => [
+  for (final b in tester.widgetList<StatsBar>(bars())) b.color,
+];
+
+/// Every colour the screen paints with (text, icons, boxes) is not amber.
+void expectNoAmber(WidgetTester tester) {
+  final amber = amberOf(tester);
+  final root = find.byType(StatsScreen);
+  for (final t in tester.widgetList<Text>(
+    find.descendant(of: root, matching: find.byType(Text)),
+  )) {
+    expect(t.style?.color, isNot(amber), reason: 'text ${t.data}');
+  }
+  for (final i in tester.widgetList<Icon>(
+    find.descendant(of: root, matching: find.byType(Icon)),
+  )) {
+    expect(i.color, isNot(amber));
+  }
+  for (final d in tester.widgetList<DecoratedBox>(
+    find.descendant(of: root, matching: find.byType(DecoratedBox)),
+  )) {
+    final deco = d.decoration;
+    if (deco is BoxDecoration) expect(deco.color, isNot(amber));
+  }
+  for (final c in barColors(tester)) {
+    expect(c, isNot(amber));
+  }
+  expect(
+    find.descendant(of: root, matching: find.byType(LinearProgressIndicator)),
+    findsNothing,
+  );
+}
+
 DateTime? fromOf(FakeListeningStatsRepository r) => r.watched.last.$1.from;
 DateTime? toOf(FakeListeningStatsRepository r) => r.watched.last.$1.to;
 
@@ -105,7 +146,7 @@ void main() {
     await openTab(tester, ShellTab.you);
     expect(find.byIcon(Icons.bar_chart), findsOneWidget);
     await openYouEntry(tester, en.statsTitle);
-    expect(find.widgetWithText(AppBar, en.statsTitle), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-title')), findsOneWidget);
     expect(find.text(en.statsEmpty), findsOneWidget);
   });
 
@@ -261,4 +302,158 @@ void main() {
       expect(find.byTooltip(en.statsPrevious), findsOneWidget);
     },
   );
+
+  testWidgets('the hero is the total in display type with the period label', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      statsFor: (r, b) => ListeningStats(
+        total: StatsTotals(listened: min(12 * 60 + 40)),
+        buckets: bucketsOf(r, b),
+      ),
+    );
+    final hero = find.byKey(const ValueKey('stats-hero'));
+    expect(tester.widget<Text>(hero).data, '12 h 40 min');
+    final style = tester.widget<Text>(hero).style!;
+    expect(style.fontSize, greaterThanOrEqualTo(40));
+    expect(style.fontFamily, BhcType.display);
+    expect(style.color, colorsOf(tester).text);
+    // The period label is right above it.
+    expect(find.text('May 10 – May 16, 2026'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('May 10 – May 16, 2026')).dy,
+      lessThan(tester.getTopLeft(hero).dy),
+    );
+  });
+
+  testWidgets(
+    'durations use the shared formatter: whole hours, minutes, none',
+    (tester) async {
+      await open(
+        tester,
+        statsFor: (r, b) => ListeningStats(
+          total: StatsTotals(listened: min(120)),
+          buckets: bucketsOf(r, b),
+          episodesFinished: 1,
+        ),
+      );
+      expect(find.text('2 h'), findsOneWidget);
+      expect(find.text('Faster playback: 0 min'), findsOneWidget);
+    },
+  );
+
+  testWidgets('the period tabs: selected in the text colour, others muted', (
+    tester,
+  ) async {
+    await open(tester);
+    final colors = colorsOf(tester);
+    Color? colorOf(String label) =>
+        tester.widget<Text>(find.text(label)).style?.color;
+    expect(colorOf(en.statsWeek), colors.text);
+    expect(colorOf(en.statsMonth), colors.muted);
+    expect(colorOf(en.statsYear), colors.muted);
+    expect(colorOf(en.statsAllTime), colors.muted);
+    await tester.tap(find.text(en.statsYear));
+    await settle(tester);
+    expect(colorOf(en.statsYear), colors.text);
+    expect(colorOf(en.statsWeek), colors.muted);
+    expect(find.byType(SegmentedButton<Object?>), findsNothing);
+  });
+
+  testWidgets('the current day bar is in the text colour, the rest muted', (
+    tester,
+  ) async {
+    await open(tester);
+    final colors = colorsOf(tester);
+    final c = barColors(tester);
+    expect(c, hasLength(7));
+    // Wednesday 2026-05-13 is the fourth day of a Sunday-first week.
+    expect(c[3], colors.text);
+    for (final i in [0, 1, 2, 4, 5, 6]) {
+      expect(c[i], colors.ringTrack, reason: 'bar $i');
+    }
+    expectNoAmber(tester);
+
+    await tester.tap(find.byTooltip(en.statsPrevious));
+    await settle(tester);
+    expect(barColors(tester).toSet(), {colors.ringTrack});
+
+    await tester.tap(find.byTooltip(en.statsNext));
+    await tester.tap(find.text(en.statsMonth));
+    await settle(tester);
+    expect(barColors(tester).indexOf(colors.text), 12);
+    expect(barColors(tester).where((x) => x == colors.text), hasLength(1));
+
+    await tester.tap(find.text(en.statsYear));
+    await settle(tester);
+    expect(barColors(tester).indexOf(colors.text), 4);
+
+    await tester.tap(find.text(en.statsAllTime));
+    await settle(tester);
+    expect(barColors(tester), [colors.ringTrack, colors.text]);
+    expectNoAmber(tester);
+  });
+
+  testWidgets('the tiles: time saved with its split, episodes finished', (
+    tester,
+  ) async {
+    await open(tester);
+    final saved = find.byKey(const ValueKey('stats-saved-tile'));
+    final finished = find.byKey(const ValueKey('stats-finished-tile'));
+    expect(
+      find.descendant(of: saved, matching: find.text(en.statsSavedTitle)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: saved, matching: find.text('25 min')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: saved,
+        matching: find.text('Faster playback: 20 min'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: finished, matching: find.text('7 episodes finished')),
+      findsOneWidget,
+    );
+    // One row: side by side.
+    expect(tester.getTopLeft(saved).dy, tester.getTopLeft(finished).dy);
+    expect(
+      tester.getTopLeft(finished).dx,
+      greaterThan(tester.getTopLeft(saved).dx),
+    );
+  });
+
+  testWidgets('top podcasts: share bars proportional to the time', (
+    tester,
+  ) async {
+    await open(tester);
+    double width(String show) => tester
+        .getSize(
+          find.byKey(
+            ValueKey(
+              'stats-share-https://${show.toLowerCase()}.example.com/feed',
+            ),
+          ),
+        )
+        .width;
+    final alpha = width('Alpha');
+    expect(alpha, greaterThan(0));
+    expect(width('Bravo') / alpha, closeTo(70 / 130, 0.01));
+    expect(width('Charlie') / alpha, closeTo(28 / 130, 0.01));
+    final bar = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('stats-share-https://alpha.example.com/feed')),
+    );
+    expect((bar.decoration as BoxDecoration).color, colorsOf(tester).muted);
+  });
+
+  testWidgets('the empty state has no amber and no chart', (tester) async {
+    await open(tester, statsFor: null);
+    expect(find.byType(StatsBar), findsNothing);
+    expectNoAmber(tester);
+  });
 }

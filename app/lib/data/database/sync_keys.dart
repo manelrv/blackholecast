@@ -106,6 +106,10 @@ abstract final class LocalSettings {
   /// recent first, at most five. Never holds a URL (a private feed URL can
   /// carry a token) and is never in [SyncedSettings.keys].
   static const recentSearches = 'recent_searches';
+
+  /// The appearance (S9): `system`, `dark` or `light`; anything else reads as
+  /// `system`. A device preference, never in [SyncedSettings.keys].
+  static const themeMode = 'theme_mode';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

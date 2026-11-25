@@ -2,9 +2,12 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/appearance_mode.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../state/providers.dart';
 import '../ui/shell/app_shell.dart';
 import '../ui/theme/bhc_theme.dart';
 import 'download_automation.dart';
@@ -13,14 +16,16 @@ import 'refresh_on_resume.dart';
 import 'sync_automation.dart';
 
 /// Root widget: theme, localization and the first screen.
-class BlackholeCastApp extends StatelessWidget {
+class BlackholeCastApp extends ConsumerWidget {
   const BlackholeCastApp({super.key, this.locale});
 
   /// Forces a locale (tests, settings). Null follows the device language.
   final Locale? locale;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance =
+        ref.watch(appearanceProvider).value ?? AppearanceMode.system;
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       locale: locale,
@@ -36,7 +41,11 @@ class BlackholeCastApp extends StatelessWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       theme: BhcTheme.light(),
       darkTheme: BhcTheme.dark(),
-      themeMode: bhcThemeMode,
+      themeMode: switch (appearance) {
+        AppearanceMode.system => bhcThemeMode,
+        AppearanceMode.dark => ThemeMode.dark,
+        AppearanceMode.light => ThemeMode.light,
+      },
       builder: (context, child) => SyncAutomation(
         child: RefreshOnResume(
           child: DownloadAutomation(child: LifecycleFlush(child: child!)),

@@ -11,6 +11,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_download_settings.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
+import 'package:blackholecast/domain/appearance_mode.dart';
 import 'package:blackholecast/domain/recent_searches.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -22,6 +23,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_appearance_repository.dart';
 import 'fake_auto_downloader.dart';
 import 'fake_download_manager.dart';
 import 'fake_episode_chapters.dart';
@@ -57,6 +59,7 @@ Future<void> pumpApp(
   PodcastPlaybackSettingsRepository? podcastPlayback,
   FakeSyncController? sync,
   RecentSearchesRepository? recentSearches,
+  AppearanceRepository? appearance,
   List<Override> overrides = const [],
 }) async {
   // The shell's bottom bar (and the mini player) take height the screens used
@@ -105,6 +108,9 @@ Future<void> pumpApp(
         syncControllerProvider.overrideWithValue(sync ?? FakeSyncController()),
         recentSearchesRepositoryProvider.overrideWithValue(
           recentSearches ?? FakeRecentSearchesRepository(),
+        ),
+        appearanceRepositoryProvider.overrideWithValue(
+          appearance ?? FakeAppearanceRepository(),
         ),
         ...overrides,
         if (onEpisodeTap != null)

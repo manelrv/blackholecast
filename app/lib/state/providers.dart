@@ -65,6 +65,7 @@ import '../domain/podcast.dart';
 import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
 import '../domain/queue_advancer.dart';
+import '../domain/appearance_mode.dart';
 import '../domain/recent_searches.dart';
 import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
@@ -534,6 +535,21 @@ final listeningStatsAccumulatorProvider = Provider<ListeningStatsAccumulator>((
   return accumulator;
 });
 
+/// The appearance mode (device only, never synced).
+///
+/// The app root watches it, so by default it never opens the database: it is
+/// always System until bootstrap overrides it with the stored setting
+/// ([SettingsAppearanceRepository]). A failed start-up and tests that build
+/// the app without a database get System.
+final appearanceRepositoryProvider = Provider<AppearanceRepository>(
+  (ref) => const _SystemAppearance(),
+);
+
+/// The appearance mode (system until the first value arrives).
+final appearanceProvider = StreamProvider<AppearanceMode>(
+  (ref) => ref.watch(appearanceRepositoryProvider).watch(),
+);
+
 /// The recent searches of the Search tab (device only, never synced).
 final recentSearchesRepositoryProvider = Provider<RecentSearchesRepository>(
   (ref) => _SettingsRecentSearches(ref.watch(databaseProvider)),
@@ -708,6 +724,68 @@ class _LazyListeningStatsRepository implements ListeningStatsRepository {
     StatsRange range, {
     StatsBucket bucket = StatsBucket.day,
   }) => _repository.watch(range, bucket: bucket);
+}
+
+/// [AppearanceRepository] in the local `settings` table under
+/// [LocalSettings.themeMode] (not in `SyncedSettings.keys`: never synced).
+class _SystemAppearance implements AppearanceRepository {
+  const _SystemAppearance();
+
+  @override
+  Stream<AppearanceMode> watch() => Stream.value(AppearanceMode.system);
+
+  @override
+  Future<void> set(AppearanceMode mode) async {}
+}
+
+/// The appearance stored in the device's settings table (`theme_mode`).
+class SettingsAppearanceRepository implements AppearanceRepository {
+  SettingsAppearanceRepository(this._db, this._current);
+
+  /// Reads the stored mode once (bootstrap, before the first frame).
+  static Future<SettingsAppearanceRepository> load(AppDatabase db) async {
+    final row = await (db.select(
+      db.settings,
+    )..where((s) => s.key.equals(LocalSettings.themeMode))).getSingleOrNull();
+    return SettingsAppearanceRepository(db, AppearanceMode.parse(row?.value));
+  }
+
+  final AppDatabase _db;
+
+  /// Only this repository writes the key (it never syncs and the
+  /// background worker never touches it), so the value is kept in memory
+  /// and changes are announced here: the app root watches this from the
+  /// first frame without any database query.
+  AppearanceMode _current;
+  final _changes = StreamController<AppearanceMode>.broadcast();
+
+  @override
+  Stream<AppearanceMode> watch() {
+    late final StreamController<AppearanceMode> out;
+    StreamSubscription<AppearanceMode>? sub;
+    out = StreamController<AppearanceMode>(
+      onListen: () {
+        out.add(_current);
+        sub = _changes.stream.listen(out.add);
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return out.stream;
+  }
+
+  @override
+  Future<void> set(AppearanceMode mode) async {
+    _current = mode;
+    _changes.add(mode);
+    await _db
+        .into(_db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(
+            key: LocalSettings.themeMode,
+            value: mode.name,
+          ),
+        );
+  }
 }
 
 /// [RecentSearchesRepository] in the local `settings` table, as a JSON list

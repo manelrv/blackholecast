@@ -1,12 +1,17 @@
 import 'package:blackholecast/domain/listening_history.dart';
+import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/history/history_screen.dart';
+import 'package:blackholecast/ui/stats/stats_screen.dart';
+import 'package:blackholecast/ui/theme/bhc_colors.dart';
+import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_episode_player.dart';
 import '../support/fake_history_repository.dart';
+import '../support/fake_listening_stats_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
 
@@ -37,17 +42,33 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
+/// Lets the Undo snackbar time out (4 s plus its exit animation).
+Future<void> snackBarGone(WidgetTester tester) async {
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
+}
+
 Future<({FakeHistoryRepository history, FakeEpisodePlayer player})> open(
   WidgetTester tester,
-  List<HistoryEntry> entries,
-) async {
+  List<HistoryEntry> entries, {
+  Duration weekListened = Duration.zero,
+}) async {
   final history = FakeHistoryRepository(entries);
   final player = FakeEpisodePlayer();
+  final stats = FakeListeningStatsRepository()
+    ..statsFor = (_, _) => ListeningStats(
+      total: StatsTotals(listened: weekListened),
+      episodesFinished: weekListened == Duration.zero ? 0 : 1,
+    );
   await pumpApp(
     tester,
     FakePodcastRepository(),
     player: player,
-    overrides: [historyRepositoryProvider.overrideWithValue(history)],
+    overrides: [
+      historyRepositoryProvider.overrideWithValue(history),
+      listeningStatsRepositoryProvider.overrideWithValue(stats),
+    ],
   );
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   navigator.push<void>(
@@ -72,7 +93,7 @@ void main() {
     expect(find.widgetWithText(ListTile, l10n.historyTitle), findsOneWidget);
     expect(find.byIcon(Icons.history), findsOneWidget);
     await openYouEntry(tester, l10n.historyTitle);
-    expect(find.widgetWithText(AppBar, l10n.historyTitle), findsOneWidget);
+    expect(find.byKey(const ValueKey('history-title')), findsOneWidget);
     expect(find.text(l10n.historyEmpty), findsOneWidget);
     expect(find.text(l10n.historyEmptyHint), findsOneWidget);
   });
@@ -128,14 +149,14 @@ void main() {
       entry('Bravo', 'b1', DateTime(2026, 5, 10, 8)),
     ]);
 
-    await tester.tap(find.byTooltip(l10n.historyFilterPodcast));
+    await tester.tap(find.byTooltip(l10n.historyOptions));
     await settle(tester);
     await tester.tap(find.text('Bravo').last);
     await settle(tester);
     expect(find.text('Episode b1'), findsOneWidget);
     expect(find.text('Episode a1'), findsNothing);
 
-    await tester.tap(find.byTooltip(l10n.historyFilterPodcast));
+    await tester.tap(find.byTooltip(l10n.historyOptions));
     await settle(tester);
     await tester.tap(find.text(l10n.historyAllPodcasts));
     await settle(tester);
@@ -153,21 +174,55 @@ void main() {
 
     expect(find.text('Episode a1'), findsNothing);
     expect(find.text('Episode a2'), findsOneWidget);
+    // The removal is final once the Undo snackbar is gone.
+    expect(find.text(l10n.historyUndo), findsOneWidget);
+    await snackBarGone(tester);
+    await settle(tester);
     expect(env.history.removed, [
       (Uri.parse('https://alpha.example.com/feed'), 'a1'),
     ]);
     expect(env.player.playCalls, isEmpty);
   });
 
-  testWidgets('the row menu removes one entry', (tester) async {
+  testWidgets('Undo after a swipe keeps the entry', (tester) async {
     final env = await open(tester, [
       entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
     ]);
 
-    await tester.tap(find.byTooltip(l10n.episodeOptions));
+    await tester.drag(find.text('Episode a1'), const Offset(-600, 0));
+    await settle(tester);
+    expect(find.text('Episode a1'), findsNothing);
+    await tester.tap(find.text(l10n.historyUndo));
+    await settle(tester);
+    await snackBarGone(tester);
+    expect(find.text('Episode a1'), findsOneWidget);
+    expect(env.history.removed, isEmpty);
+  });
+
+  testWidgets('leaving the screen finishes a pending removal', (tester) async {
+    final env = await open(tester, [
+      entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+    ]);
+    await tester.drag(find.text('Episode a1'), const Offset(-600, 0));
+    await settle(tester);
+    expect(env.history.removed, isEmpty);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await settle(tester);
+    expect(env.history.removed, hasLength(1));
+  });
+
+  testWidgets('a long press on a row opens the menu that removes it', (
+    tester,
+  ) async {
+    final env = await open(tester, [
+      entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+    ]);
+
+    await tester.longPress(find.text('Episode a1'));
     await settle(tester);
     await tester.tap(find.text(l10n.historyRemove));
     await settle(tester);
+    await snackBarGone(tester);
 
     expect(env.history.removed, hasLength(1));
     expect(find.text(l10n.historyEmpty), findsOneWidget);
@@ -181,7 +236,9 @@ void main() {
       entry('Bravo', 'b1', DateTime(2026, 5, 10, 8)),
     ]);
 
-    await tester.tap(find.byTooltip(l10n.historyClear));
+    await tester.tap(find.byTooltip(l10n.historyOptions));
+    await settle(tester);
+    await tester.tap(find.text(l10n.historyClear));
     await settle(tester);
     expect(find.text(l10n.historyClearTitle), findsOneWidget);
     expect(find.text(l10n.historyClearBody(2)), findsOneWidget);
@@ -190,7 +247,9 @@ void main() {
     expect(env.history.clearCalls, 0);
     expect(find.text('Episode a1'), findsOneWidget);
 
-    await tester.tap(find.byTooltip(l10n.historyClear));
+    await tester.tap(find.byTooltip(l10n.historyOptions));
+    await settle(tester);
+    await tester.tap(find.text(l10n.historyClear));
     await settle(tester);
     await tester.tap(find.widgetWithText(TextButton, l10n.historyClear));
     await settle(tester);
@@ -213,6 +272,123 @@ void main() {
     expect(
       episode.enclosure.url,
       Uri.parse('https://alpha.example.com/a1.mp3'),
+    );
+  });
+
+  testWidgets('the summary card shows this week and opens the statistics', (
+    tester,
+  ) async {
+    await open(tester, [
+      entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+    ], weekListened: const Duration(hours: 12, minutes: 40));
+
+    expect(find.text(l10n.historyThisWeek('12 h 40 min')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('history-summary')));
+    await settle(tester);
+    expect(find.byType(StatsScreen), findsOneWidget);
+  });
+
+  testWidgets('the summary card asks for the current calendar week only', (
+    tester,
+  ) async {
+    final stats = FakeListeningStatsRepository()
+      ..statsFor = (_, _) => const ListeningStats(
+        total: StatsTotals(listened: Duration(hours: 1)),
+      );
+    await pumpApp(
+      tester,
+      FakePodcastRepository(),
+      overrides: [
+        historyRepositoryProvider.overrideWithValue(
+          FakeHistoryRepository([entry('A', 'a', DateTime(2026, 5, 10, 9))]),
+        ),
+        listeningStatsRepositoryProvider.overrideWithValue(stats),
+      ],
+    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push<void>(
+          MaterialPageRoute(builder: (_) => HistoryScreen(clock: () => now)),
+        );
+    await settle(tester);
+    expect(stats.watched.last.$1.from, DateTime(2026, 5, 10));
+    expect(stats.watched.last.$1.to, DateTime(2026, 5, 17));
+  });
+
+  testWidgets('the summary card is hidden when the week has no time', (
+    tester,
+  ) async {
+    await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
+    expect(find.byKey(const ValueKey('history-summary')), findsNothing);
+    expect(find.textContaining('This week'), findsNothing);
+  });
+
+  testWidgets('a row shows thumbnail, stripped title, podcast and time', (
+    tester,
+  ) async {
+    await open(tester, [
+      HistoryEntry(
+        feedUrl: Uri.parse('https://alpha.example.com/feed'),
+        guid: 'a1',
+        listenedAt: DateTime(2026, 5, 10, 9).toUtc(),
+        episodeTitle: 'Alpha - 12 Caf&eacute; talk',
+        podcastTitle: 'Alpha',
+        enclosureUrl: Uri.parse('https://alpha.example.com/a1.mp3'),
+        imageUrl: Uri.parse('https://alpha.example.com/a1.jpg'),
+      ),
+    ]);
+    expect(find.text('12 Café talk'), findsOneWidget);
+    expect(find.text('Alpha - 12 Caf&eacute; talk'), findsNothing);
+    expect(find.textContaining('Alpha · 9:00'), findsOneWidget);
+    final cover = tester.widget<CoverImage>(find.byType(CoverImage));
+    expect(cover.url, Uri.parse('https://alpha.example.com/a1.jpg'));
+    expect(cover.size, 56);
+  });
+
+  testWidgets('the search field is the filled field and has no outline', (
+    tester,
+  ) async {
+    await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.decoration?.filled, isTrue);
+    expect(field.decoration?.prefixIcon, isNotNull);
+  });
+
+  testWidgets('the menu lists the podcasts and Clear history', (tester) async {
+    await open(tester, [
+      entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+      entry('Bravo', 'b1', DateTime(2026, 5, 10, 8)),
+    ]);
+    await tester.tap(find.byTooltip(l10n.historyOptions));
+    await settle(tester);
+    expect(find.text(l10n.historyAllPodcasts), findsOneWidget);
+    expect(find.text('Alpha'), findsWidgets);
+    expect(find.text(l10n.historyClear), findsOneWidget);
+  });
+
+  testWidgets('with one podcast the menu only has Clear history', (
+    tester,
+  ) async {
+    await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
+    await tester.tap(find.byTooltip(l10n.historyOptions));
+    await settle(tester);
+    expect(find.text(l10n.historyAllPodcasts), findsNothing);
+    expect(find.text(l10n.historyClear), findsOneWidget);
+  });
+
+  testWidgets('no amber on the history', (tester) async {
+    await open(tester, [
+      entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+    ], weekListened: const Duration(hours: 5));
+    final amber = Theme.of(tester.element(find.byType(HistoryScreen)))
+        .colorScheme
+        .primary;
+    for (final t in tester.widgetList<Text>(find.byType(Text))) {
+      expect(t.style?.color, isNot(amber), reason: '${t.data}');
+    }
+    expect(
+      BhcColors.of(tester.element(find.byType(HistoryScreen))).text,
+      isNot(amber),
     );
   });
 

@@ -297,6 +297,22 @@
   "@settingsTitle": {
     "description": "Title of the settings screen and tooltip of the gear button on the library."
   },
+  "settingsAppearance": "Appearance",
+  "@settingsAppearance": {
+    "description": "Heading of the appearance section of the settings screen."
+  },
+  "appearanceSystem": "System",
+  "@appearanceSystem": {
+    "description": "Appearance choice: follow the device's light or dark setting."
+  },
+  "appearanceDark": "Dark",
+  "@appearanceDark": {
+    "description": "Appearance choice: always dark."
+  },
+  "appearanceLight": "Light",
+  "@appearanceLight": {
+    "description": "Appearance choice: always light."
+  },
   "settingsPlayback": "Playback",
   "@settingsPlayback": {
     "description": "Heading of the playback section of the settings screen."
@@ -1422,6 +1438,32 @@
   "@historyRemove": {
     "description": "Row menu action that removes one entry from the history."
   },
+  "historyThisWeek": "This week · {duration}",
+  "@historyThisWeek": {
+    "description": "Summary card at the top of the history: time listened this calendar week, already formatted (e.g. 5 h 12 min). Opens the statistics.",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "historyOptions": "History options",
+  "@historyOptions": {
+    "description": "Tooltip of the menu button of the history (filter by podcast, clear history)."
+  },
+  "historyRemoved": "Removed “{title}” from history",
+  "@historyRemoved": {
+    "description": "Snackbar after swiping an entry out of the history; title is the episode title.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "historyUndo": "Undo",
+  "@historyUndo": {
+    "description": "Snackbar action that keeps a swiped-away history entry."
+  },
   "statsTitle": "Statistics",
   "@statsTitle": {
     "description": "Title of the statistics screen and tooltip of its button in the library."
@@ -1453,18 +1495,6 @@
   "statsListened": "Time listened",
   "@statsListened": {
     "description": "Label above the total time listened in the period."
-  },
-  "statsDurationHm": "{hours} h {minutes} min",
-  "@statsDurationHm": {
-    "description": "A duration with hours and minutes, e.g. 3 h 25 min.",
-    "placeholders": {
-      "hours": {
-        "type": "int"
-      },
-      "minutes": {
-        "type": "int"
-      }
-    }
   },
   "statsDurationM": "{minutes} min",
   "@statsDurationM": {
