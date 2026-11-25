@@ -36,6 +36,7 @@ void main() {
     PlaybackEffects global = PlaybackEffects.none,
     PodcastPlaybackSettings? own,
     bool unavailable = false,
+    bool applied = true,
     FakeDownloadManager? downloads,
   }) async {
     settings = FakePodcastPlaybackSettingsRepository();
@@ -62,6 +63,7 @@ void main() {
         playing: true,
         duration: episode.duration,
         effectsUnavailable: unavailable,
+        effectsApplied: applied,
       ),
     );
     await tester.pumpAndSettle();
@@ -200,6 +202,7 @@ void main() {
         await open(
           tester,
           global: const PlaybackEffects(trim: TrimLevel.light),
+          applied: false,
         );
         expect(chip, findsNothing);
       } finally {
@@ -240,4 +243,34 @@ void main() {
       expect(t.playerEffectsTrim('X'), isNot(en.playerEffectsTrim('X')));
     });
   }
+
+  testWidgets('iOS stream stays unprocessed after download completes', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final downloads = FakeDownloadManager();
+      await open(
+        tester,
+        global: const PlaybackEffects(boost: true),
+        applied: false,
+        downloads: downloads,
+      );
+      expect(chip, findsNothing);
+      final load = player.state.loadId;
+      downloads.seed(
+        EpisodeDownload(
+          feedUrl: podcast.feedUrl,
+          guid: episode.guid,
+          status: DownloadStatus.downloaded,
+          createdAt: DateTime(2026),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(player.state.loadId, load);
+      expect(chip, findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

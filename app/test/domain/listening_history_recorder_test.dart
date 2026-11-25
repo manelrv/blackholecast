@@ -283,4 +283,18 @@ void main() {
       expect(history.recorded, hasLength(1));
     });
   });
+
+  test(
+    'pre-position trim at 2x delays history to 30 s of kept media',
+    () async {
+      await player.setSpeed(2);
+      await start(a);
+      await playTo(29);
+      player.emit(player.state.copyWith(trimmed: s(5)));
+      await playTo(34);
+      expect(history.recorded, isEmpty);
+      await playTo(35);
+      expect(history.recorded, hasLength(1));
+    },
+  );
 }

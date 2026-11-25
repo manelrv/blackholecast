@@ -10,6 +10,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   final String name;
   Duration? duration;
 
+  @override
+  bool appliesEffects = false;
+
   final statusCtl = StreamController<EngineStatus>.broadcast();
   final positionCtl = StreamController<Duration>.broadcast();
   final durationCtl = StreamController<Duration?>.broadcast();

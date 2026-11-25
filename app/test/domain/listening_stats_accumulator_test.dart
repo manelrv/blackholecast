@@ -535,4 +535,19 @@ void main() {
       expect(written(), [0, 0, 0]);
     });
   });
+
+  test('source time partitions into all four counters', () async {
+    await player.setSpeed(2);
+    await start(podcast, a);
+    player.emit(
+      player.state.copyWith(position: s(5), skipped: s(5), loading: true),
+    );
+    player.emit(player.state.copyWith(loading: false));
+    player.emit(player.state.copyWith(trimmed: s(7)));
+    await step(21, wall: 7);
+    await player.pause();
+    await pumpEventQueue();
+    await stats.flush();
+    expect([...written(), trimWritten()], [7000, 7000, 5000, 7000]);
+  });
 }

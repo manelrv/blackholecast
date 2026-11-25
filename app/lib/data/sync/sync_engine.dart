@@ -365,12 +365,15 @@ class SyncEngine implements SyncRunner {
     // build may have moved the account cursor past history items it could
     // not store (L10). Merging is idempotent. The flag is stored with the
     // first applied page (see _applyPage): from then on the stored cursor
-    // continues that full pull, even after a failure between pages.
+    // continues that full pull, even after a failure between pages. The
+    // pull is a replay (see _wins) until it reaches its last page: a marker
+    // stored with each page but the last keeps the resumed passes in replay.
     final fullPull =
         await _get(SyncKeys.historyPulled) != SyncKeys.fullPullLevel;
+    final replay = fullPull || await _get(SyncKeys.fullPullInProgress) != null;
     String? cursor = fullPull ? null : await _get(SyncKeys.cursor);
     for (final chunk in await _plan()) {
-      cursor = await _exchange(accessToken, chunk, cursor);
+      cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
       await _clearSent(chunk.rows);
     }
   }
@@ -378,11 +381,16 @@ class SyncEngine implements SyncRunner {
   /// Sends [changes] with [cursor], then pulls page after page until `more`
   /// is false; every page is applied and its cursor stored in one transaction.
   /// Returns the last cursor.
+  ///
+  /// [replay] marks the full pull that a sync level bump triggered: rows of
+  /// the kinds that gained fields at that level are re-read with the same
+  /// stamp, so they may fill the new fields (see [_wins]).
   Future<String?> _exchange(
     String accessToken,
     _Chunk chunk,
-    String? cursor,
-  ) async {
+    String? cursor, {
+    bool replay = false,
+  }) async {
     var sending = chunk.changes;
     while (true) {
       final sentAt = _clock();
@@ -392,7 +400,7 @@ class SyncEngine implements SyncRunner {
       );
       final receivedAt = _clock();
       await _recordClock(response.serverTime, sentAt, receivedAt);
-      await _applyPage(response, chunk);
+      await _applyPage(response, chunk, replay);
       cursor = response.cursor;
       if (!response.more) return cursor;
       sending = null;
@@ -1015,7 +1023,11 @@ class SyncEngine implements SyncRunner {
 
   // --- applying ---------------------------------------------------------------
 
-  Future<void> _applyPage(SyncResponse response, _Chunk chunk) async {
+  Future<void> _applyPage(
+    SyncResponse response,
+    _Chunk chunk,
+    bool replay,
+  ) async {
     final sent = chunk.generations;
     final effects = await _write(() async {
       final own = _deviceId;
@@ -1052,13 +1064,13 @@ class SyncEngine implements SyncRunner {
       // A server from before this kind sends no key: none.
       for (final s
           in changes.podcastSettings ?? const <SyncPodcastSettings>[]) {
-        await _applyPodcastSettings(s, adopt);
+        await _applyPodcastSettings(s, adopt, replay);
       }
       for (final h in changes.history ?? const <SyncHistory>[]) {
         await _applyHistory(h, adopt);
       }
       for (final r in changes.listeningStats ?? const <SyncListeningStat>[]) {
-        await _applyStat(r, adopt);
+        await _applyStat(r, adopt, replay);
       }
       // A server from before this kind sends no key: none.
       for (final a in changes.episodeArchive ?? const <SyncEpisodeArchive>[]) {
@@ -1074,6 +1086,13 @@ class SyncEngine implements SyncRunner {
       }
       await _put(SyncKeys.cursor, response.cursor);
       await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
+      if (replay) {
+        if (response.more) {
+          await _put(SyncKeys.fullPullInProgress, '1');
+        } else {
+          await _delete(SyncKeys.fullPullInProgress);
+        }
+      }
       return effects;
     });
     _toFetch.addAll(effects.fetch);
@@ -1099,8 +1118,17 @@ class SyncEngine implements SyncRunner {
     int updatedAt,
     String deviceId,
     DateTime? localAt,
-    String? localDevice,
-  ) {
+    String? localDevice, {
+    bool replay = false,
+  }) {
+    // During the replay of a level bump the very same stamp may fill the
+    // fields the older level did not carry; older stamps never win.
+    if (replay &&
+        localAt != null &&
+        localAt.toUtc().millisecondsSinceEpoch == updatedAt &&
+        localDevice == deviceId) {
+      return true;
+    }
     if (!adopted) return _beats(updatedAt, deviceId, localAt, localDevice);
     // Adopting our own item back: anything but the very same stamp.
     return localAt == null ||
@@ -1387,6 +1415,7 @@ class SyncEngine implements SyncRunner {
   Future<void> _applyPodcastSettings(
     SyncPodcastSettings s,
     bool Function(String, String, String) adopt,
+    bool replay,
   ) async {
     final feedUrl = _normalizedFeed(s.feedUrl);
     if (feedUrl == null ||
@@ -1404,6 +1433,7 @@ class SyncEngine implements SyncRunner {
       s.deviceId,
       local?.updatedAt,
       local?.deviceId,
+      replay: replay,
     )) {
       return;
     }
@@ -1619,6 +1649,7 @@ class SyncEngine implements SyncRunner {
   Future<void> _applyStat(
     SyncListeningStat r,
     bool Function(String, String, String) adopt,
+    bool replay,
   ) async {
     final feedUrl = _normalizedFeed(r.feedUrl);
     if (feedUrl == null ||
@@ -1651,6 +1682,7 @@ class SyncEngine implements SyncRunner {
       r.deviceId,
       local?.updatedAt,
       local?.deviceId,
+      replay: replay,
     )) {
       return;
     }

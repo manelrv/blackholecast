@@ -314,6 +314,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _engine = next;
     _sourceLoading = false;
     _subscribe();
+    if (_state.effectsApplied != next.appliesEffects) {
+      _update((s) => s.copyWith(effectsApplied: next.appliesEffects));
+    }
   }
 
   /// The effects engine failed outside playback (a live change of effects it
@@ -409,6 +412,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
               playing: true,
               loading: true,
               duration: episode.duration,
+              effectsApplied: _engine.appliesEffects,
             ),
     );
     try {

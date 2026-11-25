@@ -1,8 +1,7 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../domain/download.dart';
+import '../../domain/episode_player.dart';
 import '../../domain/playback_effects.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -17,8 +16,10 @@ import '../theme/bhc_tokens.dart';
 /// opens the effects options of the episode's podcast. Nothing shows when no
 /// effect is on.
 ///
-/// The effects are the podcast's own choice, else the general one. On iOS the
-/// effects process downloaded episodes only, so a streamed one shows nothing.
+/// The effects are the podcast's own choice, else the general one. It shows
+/// only while the source playing goes through an engine that applies them
+/// ([PlaybackState.effectsApplied]): on iOS the effects process downloaded
+/// episodes only, so a streamed one shows nothing.
 class EffectsChip extends ConsumerWidget {
   const EffectsChip({super.key});
 
@@ -30,18 +31,12 @@ class EffectsChip extends ConsumerWidget {
     final feed = state?.podcast?.feedUrl;
     if (episode == null || feed == null) return const SizedBox.shrink();
     final chosen = ref.watch(episodeEffectsProvider);
-    final downloaded =
-        ref
-            .watch(podcastDownloadsProvider(feed))
-            .value?[episode.guid]
-            ?.status ==
-        DownloadStatus.downloaded;
     final String label;
     if (!chosen.active) {
       return const SizedBox.shrink();
     } else if (state!.effectsUnavailable) {
       label = l10n.playerEffectsPaused;
-    } else if (defaultTargetPlatform == TargetPlatform.iOS && !downloaded) {
+    } else if (!state.effectsApplied) {
       return const SizedBox.shrink();
     } else {
       label = [

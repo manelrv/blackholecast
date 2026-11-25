@@ -106,6 +106,11 @@ abstract final class SyncKeys {
 
   /// The level this build needs (see [historyPulled]).
   static const fullPullLevel = '6';
+
+  /// Set while the full pull that a level bump started has not reached its
+  /// last page: every pass until then applies in replay mode, even when it
+  /// resumes from the stored cursor after a failure between pages.
+  static const fullPullInProgress = 'sync_full_pull_in_progress';
 }
 
 /// `settings` keys that never sync and belong to no other feature: they

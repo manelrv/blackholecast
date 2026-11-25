@@ -56,7 +56,7 @@ void main() {
 
   setUp(() {
     standard = FakePlaybackEngine('standard');
-    effects = FakePlaybackEngine('effects');
+    effects = FakePlaybackEngine('effects')..appliesEffects = true;
     files = FakeLocalEpisodeFiles({
       (podcast.feedUrl, 'one'): file,
       (podcast.feedUrl, 'two'): '/f/two.mp3',
@@ -146,6 +146,7 @@ void main() {
               used.loads.single.$1,
               downloaded && expectEffects ? 'file' : isNotNull,
             );
+            expect(r.state.effectsApplied, expectEffects);
           });
         }
       }
@@ -168,6 +169,21 @@ void main() {
       await settle();
       expect(effects.loads, [('file', file, const Duration(seconds: 7))]);
       expect(standard.loads, isEmpty);
+    });
+
+    test('effectsApplied follows a hand-over between engines', () async {
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(r.state.effectsApplied, isFalse);
+      source.set(trim);
+      await settle();
+      expect(core.engine, same(effects));
+      expect(r.state.effectsApplied, isTrue);
+      source.set(PlaybackEffects.none);
+      await settle();
+      expect(core.engine, same(standard));
+      expect(r.state.effectsApplied, isFalse);
     });
 
     test('the engine left behind is paused when the choice changes', () async {
@@ -223,6 +239,7 @@ void main() {
       expect(standard.loads, [('file', file, const Duration(seconds: 40))]);
       expect(standard.playCalls, 1);
       expect(r.state.effectsUnavailable, isTrue);
+      expect(r.state.effectsApplied, isFalse);
       expect(r.state.error, isNull);
       expect(r.state.loadId, 1);
       // And it stops retrying for this episode.
