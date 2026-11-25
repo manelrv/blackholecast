@@ -3,6 +3,7 @@
 // cancelled during the keychain write and a sign-out whose keychain delete
 // fails.
 import 'dart:async';
+import 'dart:io' show HttpDate;
 
 import 'package:blackholecast/data/api/generated/exports.dart';
 import 'package:blackholecast/domain/account_repository.dart';
@@ -74,6 +75,42 @@ void main() {
         ),
       );
       expect((await syncFailure(h)).retryAfter, const Duration(hours: 1));
+    });
+
+    test('zero-padded, padded and HTTP-date values parse (RFC 9110)', () async {
+      final soon = HttpDate.format(
+        DateTime.now().toUtc().add(const Duration(seconds: 120)),
+      );
+      final past = HttpDate.format(
+        DateTime.now().toUtc().subtract(const Duration(hours: 1)),
+      );
+      final far = HttpDate.format(
+        DateTime.now().toUtc().add(const Duration(days: 2)),
+      );
+      final cases = <String, Matcher>{
+        '0030': equals(const Duration(seconds: 30)),
+        '0000000000030': equals(const Duration(seconds: 30)),
+        '  45 ': equals(const Duration(seconds: 45)),
+        '\t7\t': equals(const Duration(seconds: 7)),
+        soon: allOf(
+          greaterThan(const Duration(seconds: 100)),
+          lessThanOrEqualTo(const Duration(seconds: 121)),
+        ),
+        past: equals(const Duration(seconds: 60)),
+        far: equals(const Duration(hours: 1)),
+        '-5': equals(const Duration(seconds: 60)),
+        '1.5': equals(const Duration(seconds: 60)),
+        'Thu, 99 Foo 2026': equals(const Duration(seconds: 60)),
+      };
+      for (final e in cases.entries) {
+        final h = Harness(
+          MockClient(
+            (_) async =>
+                errorResponse(429, 'x', headers: {'retry-after': e.key}),
+          ),
+        );
+        expect((await syncFailure(h)).retryAfter, e.value, reason: e.key);
+      }
     });
 
     test('other failures carry no delay', () async {

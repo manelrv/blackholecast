@@ -4,6 +4,8 @@ import 'package:workmanager/workmanager.dart';
 
 import '../../app/app_info.dart';
 import '../../app/background_refresh.dart';
+import '../../domain/episode_state_repository.dart' show EpisodeRef;
+import '../../domain/feed_refresh.dart' show NewEpisode;
 import '../credentials/secure_credential_store.dart';
 import '../database/app_database.dart';
 import '../database/device_database.dart';
@@ -76,4 +78,28 @@ Future<bool> _run(AppDatabase database, http.Client client) =>
       // worker never syncs and never downloads (those wait for the app).
       smartListCounts: (recent) =>
           smartListNewCountsFromDatabase(database, recent, DateTime.now()),
+      archivedRefs: (recent) => archivedRefsFromDatabase(database, recent),
     );
+
+/// Which of the [recent] episodes are archived as stored now, whether
+/// archived here or applied from another device by an earlier sync.
+///
+/// Bounded: only archived rows whose guid is one of the recent guids are read
+/// (the feed URL is then matched by the caller). A stored feed URL that does
+/// not parse is skipped, it does not fail the whole set.
+Future<Set<EpisodeRef>> archivedRefsFromDatabase(
+  AppDatabase database,
+  List<NewEpisode> recent,
+) async {
+  final guids = {for (final r in recent) r.episode.guid};
+  if (guids.isEmpty) return {};
+  final rows =
+      await (database.select(database.episodeArchive)
+            ..where((a) => a.archived.equals(true))
+            ..where((a) => a.guid.isIn(guids)))
+          .get();
+  return {
+    for (final a in rows)
+      if (Uri.tryParse(a.feedUrl) case final url?) EpisodeRef(url, a.guid),
+  };
+}

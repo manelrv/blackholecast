@@ -113,8 +113,10 @@ abstract interface class EpisodeStateRepository {
   /// not archived.
   Future<void> unarchive(Uri feedUrl, String guid);
 
-  /// The started episodes of every feed (position above zero, not played, not
-  /// archived), the most recently changed state first; emits the current list
-  /// first, then again after each write.
+  /// The started episodes (position above zero, not played, not archived) of
+  /// the subscribed podcasts that still have the episode stored, the most
+  /// recently changed state first, at most ten (the
+  /// library row never shows more); emits the current list first, then again
+  /// after each write.
   Stream<List<StartedEpisode>> watchStarted();
 }

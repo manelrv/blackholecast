@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/app/background_refresh.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -49,6 +50,7 @@ void main() {
     Future<List<SmartListNewCount>> Function(List<NewEpisode> recent)?
     smartListCounts,
     Duration? listTimeout,
+    Future<Set<EpisodeRef>> Function(List<NewEpisode> recent)? archivedRefs,
   }) => runBackgroundRefresh(
     repository: repository,
     settings: settings,
@@ -57,6 +59,7 @@ void main() {
     locale: () => locale,
     smartListCounts: smartListCounts,
     smartListTimeout: listTimeout ?? const Duration(seconds: 5),
+    archivedRefs: archivedRefs,
   );
 
   void found(List<NewEpisode> episodes, {int failed = 0, int attempted = 0}) {
@@ -66,6 +69,122 @@ void main() {
       attempted: attempted,
     );
   }
+
+  group('archived episodes', () {
+    EpisodeRef ref(String podcast, String guid) =>
+        EpisodeRef(Uri.parse('https://example.com/$podcast.xml'), guid);
+
+    test('are not counted in the title nor named in the body', () async {
+      found([
+        _episode('Alpha', 'a1'),
+        _episode('Alpha', 'a2'),
+        _episode('Bravo', 'b1'),
+      ]);
+      await run(
+        archivedRefs: (_) async => {ref('Alpha', 'a1'), ref('Bravo', 'b1')},
+      );
+      expect(notifier.shown.single.title, '1 new episode');
+      expect(notifier.shown.single.body, 'Alpha');
+    });
+
+    test(
+      'all archived: nothing is posted and the run still succeeds',
+      () async {
+        found([_episode('Alpha', 'a1')]);
+        expect(
+          await run(archivedRefs: (_) async => {ref('Alpha', 'a1')}),
+          isTrue,
+        );
+        expect(notifier.shown, isEmpty);
+      },
+    );
+
+    test('the same guid in another feed still counts', () async {
+      found([_episode('Alpha', 'x'), _episode('Bravo', 'x')]);
+      await run(archivedRefs: (_) async => {ref('Alpha', 'x')});
+      expect(notifier.shown.single.title, '1 new episode');
+      expect(notifier.shown.single.body, 'Bravo');
+    });
+
+    test('the lists only see the episodes that count', () async {
+      found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+      List<NewEpisode>? seen;
+      await run(
+        archivedRefs: (_) async => {ref('Alpha', 'a1')},
+        smartListCounts: (recent) async {
+          seen = recent;
+          return const [];
+        },
+      );
+      expect([for (final e in seen!) e.episode.guid], ['a2']);
+    });
+
+    test('a failure reading them leaves the unfiltered notification', () async {
+      found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+      expect(
+        await run(archivedRefs: (_) async => throw StateError('db')),
+        isTrue,
+      );
+      expect(notifier.shown.single.title, '2 new episodes');
+    });
+
+    test('a read that never ends times out to the unfiltered '
+        'notification', () async {
+      found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+      expect(
+        await run(
+          listTimeout: const Duration(milliseconds: 10),
+          archivedRefs: (_) => Completer<Set<EpisodeRef>>().future,
+        ),
+        isTrue,
+      );
+      expect(notifier.shown.single.title, '2 new episodes');
+    });
+
+    test('the archive read and the list read share one deadline', () async {
+      found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+      await run(
+        listTimeout: const Duration(milliseconds: 100),
+        archivedRefs: (_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 70));
+          return {ref('Alpha', 'a1')};
+        },
+        smartListCounts: (_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 70));
+          return [const SmartListNewCount('Morning', 1)];
+        },
+      );
+      expect(notifier.shown.single.title, '1 new episode');
+      expect(notifier.shown.single.body, 'Alpha');
+    });
+
+    test('no time left after the archive read skips the list read', () async {
+      found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+      var asked = false;
+      await run(
+        listTimeout: const Duration(milliseconds: 10),
+        archivedRefs: (_) => Completer<Set<EpisodeRef>>().future,
+        smartListCounts: (_) async {
+          asked = true;
+          return [const SmartListNewCount('Morning', 1)];
+        },
+      );
+      expect(asked, isFalse);
+      expect(notifier.shown.single.body, 'Alpha');
+    });
+
+    test('the read gets the recent episodes to look up', () async {
+      found([_episode('Alpha', 'a1'), _episode('Bravo', 'b1')]);
+      List<NewEpisode>? asked;
+      await run(
+        archivedRefs: (recent) async {
+          asked = recent;
+          return {};
+        },
+      );
+      expect([for (final e in asked!) e.episode.guid], ['a1', 'b1']);
+    });
+  });
 
   test('refreshes every feed once and succeeds', () async {
     expect(await run(), isTrue);

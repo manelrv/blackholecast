@@ -2,6 +2,7 @@ import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/sync_keys.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_sync_server.dart';
@@ -115,6 +116,35 @@ void main() {
     await b.sync();
     expect(await shown(b), isEmpty);
     expect(await shown(a), isEmpty);
+  });
+
+  test('a scrubbed tombstone is still a valid item and reaches the other '
+      'device scrubbed', () async {
+    await a.history.record(podcast, episode('e1'));
+    await a.sync();
+    await b.sync();
+    a.now = a.now.add(const Duration(minutes: 1));
+    await a.history.remove(feed, 'e1');
+    await a.sync();
+
+    final sent = sentHistory().last;
+    expect(sent, containsPair('removed', true));
+    expect(sent, containsPair('guid', 'e1'));
+    expect(sent['enclosure_url'], isA<String>());
+    expect(Uri.parse(sent['enclosure_url'] as String).hasScheme, isTrue);
+    expect(await a.outbox(), isEmpty, reason: 'the server accepted it');
+
+    b.now = a.now;
+    await b.sync();
+    final row = await (b.db.select(
+      b.db.listeningHistory,
+    )..where((r) => r.guid.equals('e1'))).getSingle();
+    expect(row.removed, isTrue);
+    expect(row.episodeTitle, '');
+    expect(row.podcastTitle, '');
+    expect(row.imageUrl, '');
+    expect(row.durationMs, 0);
+    expect(await shown(b), isEmpty);
   });
 
   test('an older version pushed after a removal loses the merge', () async {
@@ -249,5 +279,37 @@ void main() {
 
     expect(sentHistory(), isEmpty);
     expect(await a.outbox(), isEmpty, reason: 'dropped, so it never blocks');
+  });
+
+  test('dropped rows are counted by kind and logged once, no values', () async {
+    await a.history.record(podcast, episode('e1'));
+    await (a.db.update(a.db.listeningHistory)).write(
+      const ListeningHistoryCompanion(
+        enclosureUrl: Value('https://a.example.com/a b.mp3'),
+      ),
+    );
+    await a.db
+        .into(a.db.syncOutbox)
+        .insert(
+          SyncOutboxCompanion.insert(
+            kind: SyncKind.smartList,
+            itemKey: 'secret-gone-id',
+            enqueuedAt: 999,
+          ),
+        );
+    final lines = <String>[];
+    final old = debugPrint;
+    debugPrint = (message, {wrapWidth}) => lines.add(message ?? '');
+    addTearDown(() => debugPrint = old);
+
+    await a.sync();
+    await a.sync();
+
+    expect(a.engine.lastDroppedCounts, isEmpty, reason: 'second run: none');
+    expect(lines.where((l) => l.startsWith('sync: dropped')), [
+      'sync: dropped 1 history, 1 smart_list',
+    ]);
+    expect(lines.join(), isNot(contains('secret-gone-id')));
+    expect(lines.join(), isNot(contains('a b.mp3')));
   });
 }

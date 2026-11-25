@@ -20,7 +20,12 @@ void main() {
 
   const signedIn = SignedIn(email: 'ana@example.com');
 
+  var wall = DateTime(2026, 1, 1, 12);
+  var mono = Duration.zero;
+
   void build(FakeAsync async, {AccountState? initial}) {
+    wall = DateTime(2026, 1, 1, 12);
+    mono = Duration.zero;
     runner = FakeSyncRunner();
     account = StreamController<AccountState>.broadcast(sync: true);
     foreground = true;
@@ -28,6 +33,8 @@ void main() {
       runner: runner,
       account: account.stream,
       isForeground: () => foreground,
+      now: () => wall,
+      monotonic: () => mono,
     );
     statuses = [];
     controller.statuses.listen(statuses.add);
@@ -540,6 +547,34 @@ void main() {
       });
     });
 
+    test('the wait follows monotonic time, not the wall clock', () {
+      run((async) {
+        runner.failures.add(
+          const SyncException(
+            SyncFailureKind.rateLimited,
+            retryAfter: Duration(minutes: 5),
+          ),
+        );
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(runner.runs, 1);
+
+        // The device clock jumps a day ahead: the wait is not shortened.
+        wall = wall.add(const Duration(days: 1));
+        mono = const Duration(minutes: 1);
+        unawaited(controller.syncNow());
+        async.flushMicrotasks();
+        expect(runner.runs, 1);
+
+        // The clock goes a day back: the wait is not extended.
+        wall = wall.subtract(const Duration(days: 2));
+        mono = const Duration(minutes: 5, seconds: 1);
+        unawaited(controller.syncNow());
+        async.flushMicrotasks();
+        expect(runner.runs, 2);
+      });
+    });
+
     test('a shorter Retry-After keeps the backoff step', () {
       run((async) {
         runner.failures.add(
@@ -559,7 +594,7 @@ void main() {
 
     test('the status shows the wait', () {
       run((async) {
-        final start = DateTime.now();
+        final start = wall;
         runner.failures.add(
           const SyncException(
             SyncFailureKind.rateLimited,

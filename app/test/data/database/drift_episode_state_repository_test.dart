@@ -1,6 +1,7 @@
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,6 +19,32 @@ void main() {
   tearDown(() => db.close());
 
   Future<List<EpisodeStateRow>> rows() => db.select(db.episodeStates).get();
+
+  Future<void> subscribe(Uri url, {bool removed = false}) => db
+      .into(db.podcasts)
+      .insert(
+        PodcastsCompanion.insert(
+          feedUrl: url.toString(),
+          title: 'P',
+          type: 'episodic',
+          addedAt: now,
+          removed: Value(removed),
+          updatedAt: now,
+          deviceId: 'dev',
+        ),
+      );
+  Future<void> stored(Uri url, String guid) => db
+      .into(db.episodes)
+      .insert(
+        EpisodesCompanion.insert(
+          feedUrl: url.toString(),
+          guid: guid,
+          feedIndex: 0,
+          title: guid,
+          enclosureUrl: 'https://cdn.example.com/$guid.mp3',
+          type: 'full',
+        ),
+      );
 
   test(
     'an untouched episode has the default state and writes nothing',
@@ -403,6 +430,12 @@ void main() {
     test('lists started, unplayed, unarchived episodes of every feed, '
         'latest state change first, and follows writes', () async {
       final other = Uri.parse('https://b.example.com/feed');
+      await subscribe(feed);
+      await subscribe(other);
+      for (final g in ['old', 'new', 'zero', 'done', 'gone']) {
+        await stored(feed, g);
+      }
+      await stored(other, 'mid');
       await repository.savePosition(feed, 'old', const Duration(seconds: 5));
       now = DateTime.utc(2026, 1, 1, 11);
       await repository.savePosition(other, 'mid', const Duration(seconds: 6));
@@ -428,6 +461,45 @@ void main() {
       await repository.archive(feed, 'new');
       await pumpEventQueue();
       expect(emissions.last.map((s) => s.ref.guid), ['mid', 'old']);
+    });
+  });
+
+  group('watchStarted bounds', () {
+    Future<List<StartedEpisode>> started() => repository.watchStarted().first;
+
+    test('at most ten, the most recently changed first, even with many '
+        'started episodes', () async {
+      await subscribe(feed);
+      for (var i = 0; i < 15; i++) {
+        await stored(feed, 'g$i');
+        now = DateTime.utc(2026, 1, 1, 10, i);
+        await repository.savePosition(feed, 'g$i', const Duration(seconds: 5));
+      }
+      expect((await started()).map((s) => s.ref.guid), [
+        for (var i = 14; i >= 5; i--) 'g$i',
+      ]);
+    });
+
+    test('unsubscribed feeds, unknown feeds and episodes no longer stored '
+        'are left out and do not use up the limit', () async {
+      final gone = Uri.parse('https://gone.example.com/feed');
+      final unknown = Uri.parse('https://unknown.example.com/feed');
+      await subscribe(feed);
+      await subscribe(gone, removed: true);
+      await stored(gone, 'x');
+      await stored(unknown, 'y');
+      await stored(feed, 'kept');
+      // Newest states first: the ones that must not show come first.
+      await repository.savePosition(feed, 'kept', const Duration(seconds: 1));
+      now = DateTime.utc(2026, 1, 1, 11);
+      await repository.savePosition(
+        feed,
+        'unstored',
+        const Duration(seconds: 1),
+      );
+      await repository.savePosition(gone, 'x', const Duration(seconds: 1));
+      await repository.savePosition(unknown, 'y', const Duration(seconds: 1));
+      expect((await started()).map((s) => s.ref.guid), ['kept']);
     });
   });
 }

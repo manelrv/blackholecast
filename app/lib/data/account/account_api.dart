@@ -288,14 +288,27 @@ class AccountApi implements SyncTransport {
   /// integer is capped too.
   static Duration _syncRetryAfter(http.Response response) {
     final raw = response.headers['retry-after']?.trim() ?? '';
-    if (RegExp(r'^[0-9]{10,}$').hasMatch(raw)) return maxSyncRetryAfter;
+    if (RegExp(r'^0*[1-9][0-9]{9,}$').hasMatch(raw)) return maxSyncRetryAfter;
     final asked = _retryAfter(response);
     return asked > maxSyncRetryAfter ? maxSyncRetryAfter : asked;
   }
 
+  /// `Retry-After` (RFC 9110): whole seconds (zero-padded and surrounding
+  /// whitespace accepted) or an HTTP-date, which is the wait from now (a date
+  /// is wall-clock by nature: only this one-time conversion uses it). Anything
+  /// else, zero, or a date already past is [defaultRetryAfter].
   static Duration _retryAfter(http.Response response) {
-    final seconds = int.tryParse(response.headers['retry-after']?.trim() ?? '');
-    if (seconds == null || seconds < 1) return defaultRetryAfter;
-    return Duration(seconds: seconds);
+    final raw = response.headers['retry-after']?.trim() ?? '';
+    final seconds = int.tryParse(raw);
+    if (seconds != null) {
+      return seconds < 1 ? defaultRetryAfter : Duration(seconds: seconds);
+    }
+    try {
+      final wait = HttpDate.parse(raw).difference(DateTime.now());
+      final whole = Duration(seconds: (wait.inMilliseconds / 1000).ceil());
+      return whole < const Duration(seconds: 1) ? defaultRetryAfter : whole;
+    } catch (_) {
+      return defaultRetryAfter;
+    }
   }
 }

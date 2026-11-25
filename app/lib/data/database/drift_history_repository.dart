@@ -123,6 +123,23 @@ class DriftHistoryRepository implements HistoryRepository {
     });
   }
 
+  /// What a removed entry keeps: the key (untouched), the listen time and the
+  /// stamp the sync item carries. The snapshot is scrubbed: nothing of what
+  /// the user listened to stays on the device once they removed it. The sync
+  /// item of a scrubbed row sends an empty snapshot (see `SyncEngine`).
+  static ListeningHistoryCompanion _tombstone(DateTime at, String deviceId) =>
+      ListeningHistoryCompanion(
+        removed: const Value(true),
+        episodeTitle: const Value(''),
+        podcastTitle: const Value(''),
+        imageUrl: const Value(''),
+        enclosureUrl: const Value(''),
+        durationMs: const Value(0),
+        publishedAt: const Value(null),
+        updatedAt: Value(at),
+        deviceId: Value(deviceId),
+      );
+
   @override
   Future<void> remove(Uri feedUrl, String guid) async {
     final key = _key(feedUrl);
@@ -138,15 +155,9 @@ class DriftHistoryRepository implements HistoryRepository {
               .getSingleOrNull();
       if (row == null) return;
       final at = await _db.allocateStamp(_clock());
-      await (_db.update(
-        _db.listeningHistory,
-      )..where((r) => r.feedUrl.equals(key) & r.guid.equals(guid))).write(
-        ListeningHistoryCompanion(
-          removed: const Value(true),
-          updatedAt: Value(at),
-          deviceId: Value(deviceId),
-        ),
-      );
+      await (_db.update(_db.listeningHistory)
+            ..where((r) => r.feedUrl.equals(key) & r.guid.equals(guid)))
+          .write(_tombstone(at, deviceId));
       await _db.enqueueSync(SyncKind.history, episodeStateKey(key, guid));
     });
   }
@@ -164,13 +175,7 @@ class DriftHistoryRepository implements HistoryRepository {
       final at = await _db.allocateStamp(_clock());
       await (_db.update(
         _db.listeningHistory,
-      )..where((r) => r.removed.equals(false))).write(
-        ListeningHistoryCompanion(
-          removed: const Value(true),
-          updatedAt: Value(at),
-          deviceId: Value(deviceId),
-        ),
-      );
+      )..where((r) => r.removed.equals(false))).write(_tombstone(at, deviceId));
       final first = await _db.allocateOutboxGenerations(rows.length);
       await _db.batch((batch) {
         batch.insertAll(_db.syncOutbox, [

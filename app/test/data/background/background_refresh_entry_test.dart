@@ -1,5 +1,9 @@
 import 'package:blackholecast/data/background/background_refresh_entry.dart';
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/feed_refresh.dart';
+import 'package:blackholecast/domain/podcast.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -128,4 +132,75 @@ void main() {
     );
     expect(client.closeCalls, 1);
   });
+
+  Future<void> archive(
+    AppDatabase db,
+    String feed,
+    String guid, {
+    bool archived = true,
+  }) => db
+      .into(db.episodeArchive)
+      .insert(
+        EpisodeArchiveCompanion.insert(
+          feedUrl: feed,
+          guid: guid,
+          archived: Value(archived),
+          updatedAt: DateTime.utc(2026, 5, 1),
+          deviceId: 'other-device',
+        ),
+      );
+
+  NewEpisode recent(String guid, {String feed = 'https://example.com/feed'}) =>
+      NewEpisode(
+        feedUrl: Uri.parse(feed),
+        podcastTitle: 'Podcast',
+        episode: Episode(
+          guid: guid,
+          title: guid,
+          enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/$guid')),
+        ),
+      );
+
+  test('archivedRefsFromDatabase lists the archived episodes only', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await archive(db, 'https://example.com/feed', 'a');
+    await archive(db, 'https://example.com/feed', 'b', archived: false);
+    await archive(db, 'https://example.com/feed', 'c');
+    expect(
+      await archivedRefsFromDatabase(db, [
+        recent('a'),
+        recent('b'),
+        recent('c'),
+      ]),
+      {
+        EpisodeRef(Uri.parse('https://example.com/feed'), 'a'),
+        EpisodeRef(Uri.parse('https://example.com/feed'), 'c'),
+      },
+    );
+  });
+
+  test('archivedRefsFromDatabase only returns the recent guids', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await archive(db, 'https://example.com/feed', 'a');
+    await archive(db, 'https://example.com/feed', 'old');
+    expect(await archivedRefsFromDatabase(db, [recent('a')]), {
+      EpisodeRef(Uri.parse('https://example.com/feed'), 'a'),
+    });
+    expect(await archivedRefsFromDatabase(db, const []), isEmpty);
+  });
+
+  test(
+    'archivedRefsFromDatabase skips a stored URL that does not parse',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await archive(db, 'http://[bad', 'a');
+      await archive(db, 'https://example.com/feed', 'b');
+      expect(await archivedRefsFromDatabase(db, [recent('a'), recent('b')]), {
+        EpisodeRef(Uri.parse('https://example.com/feed'), 'b'),
+      });
+    },
+  );
 }

@@ -3,6 +3,7 @@ import 'dart:ui' show Locale;
 import 'package:flutter/foundation.dart';
 
 import '../domain/background_refresh.dart';
+import '../domain/episode_state_repository.dart' show EpisodeRef;
 import '../domain/feed_refresh.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast_repository.dart';
@@ -29,6 +30,14 @@ const notifyWindow = Duration(days: 14);
 /// that notifies; the answer is folded into the body. It is optional extra:
 /// a failure there, or an answer later than [smartListTimeout], leaves the
 /// plain notification.
+///
+/// [archivedRefs], when given, is asked (with the episodes that would count)
+/// which of them are archived (the archive table also holds what other devices
+/// archived and sync applied before this run); those are left out of the
+/// count, the body and the list counts. A failure there leaves the episodes
+/// unfiltered. The archive read and the smart list read share one deadline:
+/// together they get at most [smartListTimeout]; when the archive read used it
+/// all, the list read is skipped and the plain notification is posted.
 Future<bool> runBackgroundRefresh({
   required PodcastRepository repository,
   required PlaybackSettingsRepository settings,
@@ -38,17 +47,23 @@ Future<bool> runBackgroundRefresh({
   Future<List<SmartListNewCount>> Function(List<NewEpisode> recent)?
   smartListCounts,
   Duration smartListTimeout = const Duration(seconds: 5),
+  Future<Set<EpisodeRef>> Function(List<NewEpisode> recent)? archivedRefs,
 }) async {
   try {
     final summary = await repository.refreshAll();
     final notify = (await settings.watch().first).notifyNewEpisodes;
     if (notify) {
-      final recent = _recent(summary.newEpisodes, now());
+      final clock = Stopwatch()..start();
+      var recent = _recent(summary.newEpisodes, now());
+      if (recent.isNotEmpty && archivedRefs != null) {
+        recent = await _withoutArchived(recent, archivedRefs, smartListTimeout);
+      }
       if (recent.isNotEmpty) {
         var lists = const <SmartListNewCount>[];
-        if (smartListCounts != null) {
+        final remaining = smartListTimeout - clock.elapsed;
+        if (smartListCounts != null && remaining > Duration.zero) {
           try {
-            lists = await smartListCounts(recent).timeout(smartListTimeout);
+            lists = await smartListCounts(recent).timeout(remaining);
           } catch (e) {
             debugPrint('Smart list counts failed (${e.runtimeType}).');
           }
@@ -63,6 +78,33 @@ Future<bool> runBackgroundRefresh({
     debugPrint('Background refresh failed (${e.runtimeType}).');
     return false;
   }
+}
+
+/// Leaves out the episodes archived (here or on another device, as stored
+/// now) before anything is counted. When the archive cannot be read in time
+/// the episodes are kept: a notification that is too big beats a missing one.
+Future<List<NewEpisode>> _withoutArchived(
+  List<NewEpisode> episodes,
+  Future<Set<EpisodeRef>> Function(List<NewEpisode> recent) archivedRefs,
+  Duration timeout,
+) async {
+  final Set<EpisodeRef> archived;
+  try {
+    archived = {
+      for (final r in await archivedRefs(episodes).timeout(timeout))
+        EpisodeRef(normalizeFeedUrl(r.feedUrl), r.guid),
+    };
+  } catch (e) {
+    debugPrint('Reading the archive failed (${e.runtimeType}).');
+    return episodes;
+  }
+  return [
+    for (final item in episodes)
+      if (!archived.contains(
+        EpisodeRef(normalizeFeedUrl(item.feedUrl), item.episode.guid),
+      ))
+        item,
+  ];
 }
 
 List<NewEpisode> _recent(List<NewEpisode> found, DateTime now) {
