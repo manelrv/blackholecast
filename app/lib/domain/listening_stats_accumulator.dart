@@ -27,6 +27,10 @@ const statsFlushInterval = Duration(seconds: 30);
 /// podcast, D16) within a load, playing or not. The step is counted on the
 /// local day of the clock when the state arrives.
 ///
+/// Positions are source time, so a step first loses the increase of
+/// `PlaybackState.trimmed` (silence the engine removed): `advance` above is the
+/// position advance minus it. The removed time accumulates in [trimSaved].
+///
 /// Counted time is kept in memory (microseconds, so rounding never loses
 /// time: whole milliseconds are written and the rest waits) and written at
 /// most [flushInterval] after it was first counted, and at once when playback
@@ -94,7 +98,11 @@ class ListeningStatsAccumulator {
         !s.loading &&
         s.error == null &&
         s.seekCount == previous.seekCount;
-    final advance = s.position - previous.position;
+    // Position is source time: what trimming removed is not playback.
+    final trimmed = s.trimmed - previous.trimmed;
+    if (trimmed > Duration.zero) _trimSaved += trimmed.inMicroseconds;
+    var advance = s.position - previous.position;
+    if (trimmed > Duration.zero) advance -= trimmed;
     if (playedThrough && advance > Duration.zero) {
       final speed = previous.speed > 0 ? previous.speed : 1.0;
       wall = Duration(microseconds: (advance.inMicroseconds / speed).round());
@@ -119,6 +127,12 @@ class ListeningStatsAccumulator {
       flush();
     }
   }
+
+  /// Source time silence trimming removed since this accumulator started,
+  /// summed over loads. Memory only: it is not written (E10 adds the stored
+  /// field).
+  Duration get trimSaved => Duration(microseconds: _trimSaved);
+  var _trimSaved = 0;
 
   /// Writes what is counted so far; completes when the writes queued so far
   /// are done. Never throws: a failed write keeps its time for the next one.

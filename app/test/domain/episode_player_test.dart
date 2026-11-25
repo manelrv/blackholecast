@@ -2,6 +2,13 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('trimmed starts at zero and copyWith sets and keeps it', () {
+    expect(PlaybackState.idle.trimmed, Duration.zero);
+    final s = PlaybackState.idle.copyWith(trimmed: const Duration(seconds: 4));
+    expect(s.trimmed, const Duration(seconds: 4));
+    expect(s.copyWith(speed: 1.5).trimmed, const Duration(seconds: 4));
+  });
+
   test('idle state has no episode and is not playing or loading', () {
     const s = PlaybackState.idle;
     expect(s.podcast, isNull);

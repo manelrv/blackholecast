@@ -374,4 +374,79 @@ void main() {
       });
     });
   });
+
+  group('silence trimming', () {
+    /// Playback advances by [media] seconds of source time, of which [trim]
+    /// seconds were removed by trimming; the clock passes what was played.
+    Future<void> trimStep(int media, int trim) async {
+      final speed = player.state.speed;
+      clock = clock.add(
+        Duration(milliseconds: (((media - trim) / speed) * 1000).round()),
+      );
+      player.emit(
+        player.state.copyWith(
+          position: player.state.position + s(media),
+          trimmed: player.state.trimmed + s(trim),
+        ),
+      );
+      await pumpEventQueue();
+    }
+
+    test('the trimmed time is not listened nor speed-saved', () async {
+      await start(podcast, a);
+      // 30 s of source, 6 s removed: 24 s were played.
+      for (var i = 0; i < 6; i++) {
+        await trimStep(5, 1);
+      }
+      await stats.flush();
+      expect(written(), [24000, 0, 0]);
+    });
+
+    test('at 2x the speed saving is computed on the played time', () async {
+      await player.setSpeed(2);
+      await start(podcast, a);
+      for (var i = 0; i < 6; i++) {
+        await trimStep(5, 1);
+      }
+      await stats.flush();
+      // 24 s played at 2x: 12 s listened, 12 s saved.
+      expect(written(), [12000, 12000, 0]);
+    });
+
+    test('trimSaved keeps the removed time in memory only', () async {
+      await start(podcast, a);
+      expect(stats.trimSaved, Duration.zero);
+      for (var i = 0; i < 6; i++) {
+        await trimStep(5, 1);
+      }
+      await stats.flush();
+      expect(stats.trimSaved, s(6));
+      expect(repo.batches.expand((b) => b).length, greaterThan(0));
+      // Nothing about trimming reaches the repository.
+      expect(written(), [24000, 0, 0]);
+    });
+
+    test('a step that trims everything counts no playback', () async {
+      await start(podcast, a);
+      await trimStep(5, 5);
+      await stats.flush();
+      expect(written(), [0, 0, 0]);
+      expect(stats.trimSaved, s(5));
+    });
+
+    test('without trimming nothing changes', () async {
+      await start(podcast, a);
+      await playFor(30);
+      expect(written(), [30000, 0, 0]);
+      expect(stats.trimSaved, Duration.zero);
+    });
+
+    test('trimmed time of another load counts from its own start', () async {
+      await start(podcast, a);
+      await trimStep(5, 2);
+      await start(podcast, b);
+      await trimStep(5, 1);
+      expect(stats.trimSaved, s(3));
+    });
+  });
 }

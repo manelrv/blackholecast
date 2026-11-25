@@ -446,6 +446,10 @@ final subscriptionsProvider = StreamProvider<List<Podcast>>(
 );
 
 /// Foreground audio player, disposed with the container.
+///
+/// Production overrides this with the player `bootstrapAudio` builds (just_audio
+/// interruptions off: `AudioSessionController` owns them). This default, with
+/// just_audio's own handling, only serves tests and callers without bootstrap.
 final Provider<EpisodePlayer> episodePlayerProvider = Provider<EpisodePlayer>((
   ref,
 ) {

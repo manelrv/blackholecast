@@ -1,0 +1,142 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../domain/download_manager.dart';
+import '../../domain/episode_player.dart';
+import '../../domain/playback_effects.dart';
+import '../../domain/podcast.dart';
+import 'just_audio_episode_player.dart';
+import 'playback_engine.dart';
+
+/// [EpisodePlayer] that picks the audio engine per episode.
+///
+/// The effects engine plays an episode when the platform is iOS (the only
+/// one whose standard engine cannot process audio), the episode is downloaded
+/// (a local file) and an effect is on (a trim level, or boost). Everything
+/// else plays on the standard engine, exactly as without this class.
+///
+/// All playback logic (intro and outro, speed, chapters, start position)
+/// stays in one [JustAudioEpisodePlayer] core, which is built over the
+/// standard engine and runs on whichever engine is chosen. When the effects
+/// change while an episode plays, the core hands the episode over to the other
+/// engine at the current source position: the load, skip, seek and speed
+/// counters carry on, so the history and the statistics see no restart.
+///
+/// This class owns [core] and [effects]: [dispose] closes both.
+class EffectRoutingEpisodePlayer implements EpisodePlayer {
+  EffectRoutingEpisodePlayer({
+    required JustAudioEpisodePlayer core,
+    required this._effects,
+    required PlaybackEffectsSource effectsSource,
+    this._localFiles,
+    bool Function()? isIos,
+  }) : _core = core,
+       _standard = core.engine,
+       _source = effectsSource,
+       _isIos = isIos ?? (() => defaultTargetPlatform == TargetPlatform.iOS) {
+    _sub = _source.changes.listen(_onEffects);
+  }
+
+  final JustAudioEpisodePlayer _core;
+  final PlaybackEngine _standard;
+  final PlaybackEngine _effects;
+  final PlaybackEffectsSource _source;
+  final LocalEpisodeFiles? _localFiles;
+  final bool Function() _isIos;
+  late final StreamSubscription<PlaybackEffects> _sub;
+  var _disposed = false;
+
+  /// Identifies the latest request that chooses an engine; older ones give
+  /// up.
+  var _request = 0;
+
+  /// True while a request is looking up the file.
+  var _choosing = false;
+
+  /// Whether the loaded episode plays from a local file.
+  var _local = false;
+
+  @override
+  PlaybackState get state => _core.state;
+
+  @override
+  Stream<PlaybackState> get states => _core.states;
+
+  bool _wantsEffects(bool local) => _isIos() && local && _source.current.active;
+
+  PlaybackEngine _engineFor(bool local) =>
+      _wantsEffects(local) ? _effects : _standard;
+
+  Future<bool> _isDownloaded(Podcast podcast, Episode episode) async {
+    final files = _localFiles;
+    if (files == null) return false;
+    try {
+      return await files.localPath(podcast.feedUrl, episode.guid) != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Chooses the engine for [episode]; false when a newer request replaced
+  /// this one meanwhile (nothing must start then).
+  Future<bool> _choose(Podcast podcast, Episode episode) async {
+    final request = ++_request;
+    _choosing = true;
+    final local = await _isDownloaded(podcast, episode);
+    if (request != _request || _disposed) return false;
+    _choosing = false;
+    _local = local;
+    _core.selectEngine(_engineFor(local));
+    return true;
+  }
+
+  @override
+  Future<void> play(
+    Podcast podcast,
+    Episode episode, {
+    bool exactStart = false,
+  }) async {
+    if (!await _choose(podcast, episode)) return;
+    await _core.play(podcast, episode, exactStart: exactStart);
+  }
+
+  /// Starts [episode] at [at] (source time), on the engine the rule picks.
+  Future<void> startAt(Podcast podcast, Episode episode, Duration at) async {
+    if (!await _choose(podcast, episode)) return;
+    await _core.startAt(podcast, episode, at);
+  }
+
+  void _onEffects(PlaybackEffects _) {
+    final s = _core.state;
+    // Nothing playable, or the next play chooses anyway.
+    if (_disposed || _choosing || s.episode == null || s.completed) return;
+    final wanted = _engineFor(_local);
+    if (identical(wanted, _core.engine)) return;
+    unawaited(_core.handOver(wanted));
+  }
+
+  @override
+  Future<void> pause() => _core.pause();
+
+  @override
+  Future<void> resume() => _core.resume();
+
+  @override
+  Future<void> seek(Duration position) => _core.seek(position);
+
+  @override
+  Future<void> setSpeed(double speed) => _core.setSpeed(speed);
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    _request++;
+    await _sub.cancel();
+    // The core disposes the engine it runs on; the other one is ours.
+    final other = identical(_core.engine, _standard) ? _effects : _standard;
+    await _core.dispose();
+    await other.dispose();
+  }
+}

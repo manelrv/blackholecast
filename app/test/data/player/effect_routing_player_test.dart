@@ -1,0 +1,358 @@
+import 'package:blackholecast/data/player/effect_routing_episode_player.dart';
+import 'package:blackholecast/data/player/just_audio_episode_player.dart';
+import 'package:blackholecast/data/player/playback_engine.dart';
+import 'package:blackholecast/domain/download_manager.dart';
+import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/playback_effects.dart';
+import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_playback_settings.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/fake_episode_state_repository.dart';
+import '../../support/fake_local_episode_files.dart';
+import '../../support/fake_playback_engine.dart';
+import '../../support/fake_podcast_playback_settings_repository.dart';
+
+/// `startAt` and the per-episode choice of audio engine (listen-better, E2).
+void main() {
+  final podcast = Podcast(
+    feedUrl: Uri.parse('https://a.test/feed'),
+    title: 'A',
+  );
+  final ep = Episode(
+    guid: 'one',
+    title: 'one',
+    enclosure: Enclosure(url: Uri.parse('https://cdn.test/one.mp3')),
+  );
+  const file = '/files/one.mp3';
+  const trim = PlaybackEffects(trim: TrimLevel.light);
+  const boost = PlaybackEffects(boost: true);
+
+  late FakePlaybackEngine standard;
+  late FakePlaybackEngine effects;
+  late FakeLocalEpisodeFiles files;
+  late FakeEpisodeStateRepository states;
+  late FakePodcastPlaybackSettingsRepository settings;
+  late InMemoryPlaybackEffects source;
+  late JustAudioEpisodePlayer core;
+
+  JustAudioEpisodePlayer makeCore(LocalEpisodeFiles local) =>
+      JustAudioEpisodePlayer(
+        engine: standard,
+        states: states,
+        localFiles: local,
+        podcastSettings: settings,
+      );
+
+  setUp(() {
+    standard = FakePlaybackEngine('standard');
+    effects = FakePlaybackEngine('effects');
+    files = FakeLocalEpisodeFiles({
+      (podcast.feedUrl, 'one'): file,
+      (podcast.feedUrl, 'two'): '/f/two.mp3',
+    });
+    states = FakeEpisodeStateRepository();
+    settings = FakePodcastPlaybackSettingsRepository();
+    source = InMemoryPlaybackEffects();
+    core = makeCore(files);
+  });
+
+  EffectRoutingEpisodePlayer router({
+    bool ios = true,
+    LocalEpisodeFiles? local,
+  }) {
+    final local2 = local ?? files;
+    final r = EffectRoutingEpisodePlayer(
+      core: local == null ? core : makeCore(local2),
+      effects: effects,
+      effectsSource: source,
+      localFiles: local2,
+      isIos: () => ios,
+    );
+    addTearDown(r.dispose);
+    return r;
+  }
+
+  Future<void> settle() => pumpEventQueue();
+
+  group('startAt', () {
+    test(
+      'starts at the given position, without intro or saved state',
+      () async {
+        settings.seed(
+          podcast.feedUrl,
+          const PodcastPlaybackSettings(skipIntroSeconds: 30),
+        );
+        states.seed(
+          podcast.feedUrl,
+          'one',
+          const EpisodeState(position: Duration(seconds: 100)),
+        );
+        await core.startAt(podcast, ep, const Duration(seconds: 50));
+        await settle();
+        expect(standard.loads, [('file', file, const Duration(seconds: 50))]);
+        expect(standard.seeks, isEmpty);
+        expect(core.state.position, const Duration(seconds: 50));
+        expect(core.state.skipped, Duration.zero);
+        expect(standard.playCalls, 1);
+      },
+    );
+
+    test('at zero starts from the beginning: no intro skip', () async {
+      settings.seed(
+        podcast.feedUrl,
+        const PodcastPlaybackSettings(skipIntroSeconds: 30),
+      );
+      await core.startAt(podcast, ep, Duration.zero);
+      await settle();
+      expect(standard.loads.single.$3, isNull);
+      expect(standard.seeks, isEmpty);
+      expect(core.state.skipped, Duration.zero);
+    });
+  });
+
+  group('engine choice', () {
+    // iOS, downloaded, effects on -> effects engine; anything else -> standard.
+    for (final ios in [true, false]) {
+      for (final downloaded in [true, false]) {
+        for (final fx in [PlaybackEffects.none, trim, boost]) {
+          final expectEffects = ios && downloaded && fx.active;
+          test('ios=$ios downloaded=$downloaded $fx -> '
+              '${expectEffects ? 'effects' : 'standard'}', () async {
+            source.set(fx);
+            final r = router(
+              ios: ios,
+              local: downloaded ? files : FakeLocalEpisodeFiles(),
+            );
+            await r.play(podcast, ep);
+            await settle();
+            final used = expectEffects ? effects : standard;
+            final other = expectEffects ? standard : effects;
+            expect(used.loads, hasLength(1));
+            expect(other.loads, isEmpty);
+            expect(
+              used.loads.single.$1,
+              downloaded && expectEffects ? 'file' : isNotNull,
+            );
+          });
+        }
+      }
+    }
+
+    test('a failing file lookup uses the standard engine', () async {
+      source.set(trim);
+      files.error = StateError('disk');
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(effects.loads, isEmpty);
+      expect(standard.loads, hasLength(1));
+    });
+
+    test('startAt chooses the engine by the same rule', () async {
+      source.set(boost);
+      final r = router();
+      await r.startAt(podcast, ep, const Duration(seconds: 7));
+      await settle();
+      expect(effects.loads, [('file', file, const Duration(seconds: 7))]);
+      expect(standard.loads, isEmpty);
+    });
+
+    test('the engine left behind is paused when the choice changes', () async {
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      final before = standard.pauseCalls;
+      source.set(trim);
+      final other = Episode(
+        guid: 'two',
+        title: 'two',
+        enclosure: Enclosure(url: Uri.parse('https://cdn.test/two.mp3')),
+      );
+      await r.play(podcast, other);
+      await settle();
+      expect(standard.pauseCalls, greaterThan(before));
+    });
+  });
+
+  group('hand-over when the effects change mid-episode', () {
+    Future<EffectRoutingEpisodePlayer> playing() async {
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      await standard.startedPlaying();
+      standard.positionCtl.add(const Duration(seconds: 120));
+      await settle();
+      return r;
+    }
+
+    test('continues on the effects engine at the source position', () async {
+      final r = await playing();
+      source.set(trim);
+      await settle();
+      expect(effects.loads, [('file', file, const Duration(seconds: 120))]);
+      expect(standard.pauseCalls, greaterThan(0));
+      expect(effects.playCalls, 1);
+      expect(r.state.position, const Duration(seconds: 120));
+      // Events of the engine left behind no longer reach the state.
+      standard.positionCtl.add(const Duration(seconds: 999));
+      await settle();
+      expect(r.state.position, const Duration(seconds: 120));
+    });
+
+    test(
+      'keeps loadId, skipped, seekCount and speed; no restart seen',
+      () async {
+        settings.seed(
+          podcast.feedUrl,
+          const PodcastPlaybackSettings(skipIntroSeconds: 30),
+        );
+        final r = router();
+        await r.play(podcast, ep);
+        await settle();
+        await standard.startedPlaying();
+        await r.setSpeed(1.5);
+        await r.seek(const Duration(seconds: 200));
+        await settle();
+        final before = r.state;
+        expect(before.skipped, const Duration(seconds: 30));
+        expect(before.seekCount, 1);
+
+        final seen = <PlaybackState>[];
+        final sub = r.states.listen(seen.add);
+        addTearDown(sub.cancel);
+        source.set(boost);
+        await settle();
+        await effects.startedPlaying();
+
+        expect(seen, isNotEmpty);
+        for (final s in [...seen, r.state]) {
+          expect(s.loadId, before.loadId);
+          expect(s.skipped, before.skipped);
+          expect(s.seekCount, before.seekCount);
+          expect(s.speed, 1.5);
+          expect(s.episode, same(ep));
+          expect(s.position, const Duration(seconds: 200));
+          expect(s.completed, isFalse);
+          expect(s.error, isNull);
+        }
+        // The effects engine got the speed and no intro seek.
+        expect(effects.speeds, [1.5]);
+        expect(effects.seeks, isEmpty);
+        expect(r.state.loading, isFalse);
+        expect(r.state.playing, isTrue);
+      },
+    );
+
+    test('a paused episode stays paused', () async {
+      final r = await playing();
+      standard.statusCtl.add(const EngineStatus(playing: false));
+      await settle();
+      source.set(trim);
+      await settle();
+      expect(effects.loads, hasLength(1));
+      expect(effects.playCalls, 0);
+      expect(r.state.playing, isFalse);
+    });
+
+    test('and back to the standard engine when effects go off', () async {
+      final r = await playing();
+      source.set(trim);
+      await settle();
+      effects.positionCtl.add(const Duration(seconds: 300));
+      await settle();
+      source.set(PlaybackEffects.none);
+      await settle();
+      expect(standard.loads.last, ('file', file, const Duration(seconds: 300)));
+      expect(effects.pauseCalls, greaterThan(0));
+      expect(r.state.loadId, 1);
+    });
+
+    test('a change that keeps the engine does nothing', () async {
+      final r = await playing();
+      source.set(trim);
+      await settle();
+      source.set(boost);
+      await settle();
+      expect(effects.loads, hasLength(1));
+      expect(r.state.loadId, 1);
+    });
+
+    test('streaming episodes never hand over', () async {
+      final r = router(local: FakeLocalEpisodeFiles());
+      await r.play(podcast, ep);
+      await settle();
+      source.set(trim);
+      await settle();
+      expect(effects.loads, isEmpty);
+      expect(standard.loads, hasLength(1));
+    });
+
+    test('nothing loaded: the change only applies to the next play', () async {
+      final r = router();
+      source.set(trim);
+      await settle();
+      expect(effects.loads, isEmpty);
+      await r.play(podcast, ep);
+      await settle();
+      expect(effects.loads, hasLength(1));
+    });
+  });
+
+  test('dispose releases both engines and the effects subscription', () async {
+    final r = router();
+    await r.dispose();
+    expect(standard.disposed, isTrue);
+    expect(effects.disposed, isTrue);
+    expect(standard.statusCtl.hasListener, isFalse);
+    source.set(trim); // must not throw or load
+    await settle();
+    expect(effects.loads, isEmpty);
+  });
+
+  group('trimmed', () {
+    test(
+      'follows the engine, only grows, and restarts with a new load',
+      () async {
+        final r = router();
+        await r.play(podcast, ep);
+        await settle();
+        await standard.startedPlaying();
+        expect(r.state.trimmed, Duration.zero);
+        standard.trimmedCtl.add(const Duration(seconds: 3));
+        await settle();
+        expect(r.state.trimmed, const Duration(seconds: 3));
+        standard.trimmedCtl.add(const Duration(seconds: 1));
+        await settle();
+        expect(r.state.trimmed, const Duration(seconds: 3));
+        await r.play(podcast, ep);
+        await settle();
+        expect(r.state.trimmed, Duration.zero);
+      },
+    );
+
+    test('carries over a hand-over: the new engine adds to it', () async {
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      await standard.startedPlaying();
+      standard.positionCtl.add(const Duration(seconds: 60));
+      standard.trimmedCtl.add(const Duration(seconds: 4));
+      await settle();
+      source.set(trim);
+      await settle();
+      await effects.startedPlaying();
+      expect(r.state.trimmed, const Duration(seconds: 4));
+      // The effects engine counts from its own load.
+      effects.trimmedCtl.add(const Duration(seconds: 2));
+      await settle();
+      expect(r.state.trimmed, const Duration(seconds: 6));
+      // And back: still cumulative.
+      source.set(PlaybackEffects.none);
+      await settle();
+      expect(r.state.trimmed, const Duration(seconds: 6));
+      expect(r.state.loadId, 1);
+    });
+  });
+}

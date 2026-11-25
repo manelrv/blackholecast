@@ -23,6 +23,7 @@ class PlaybackState {
     this.speed = 1.0,
     this.chapters = const [],
     this.skipped = Duration.zero,
+    this.trimmed = Duration.zero,
   });
 
   /// Nothing loaded.
@@ -66,6 +67,14 @@ class PlaybackState {
   /// statistics (S3) count its increases.
   final Duration skipped;
 
+  /// Source time that silence trimming removed in this load (listen-better,
+  /// S2): `position` and `duration` are source time, so while trimming the
+  /// position advances by more than was played; the played time is that
+  /// advance minus the increase of this. Only grows within a load
+  /// ([loadId]), also across a hand-over between engines. The statistics
+  /// count its increases as time saved by trimming.
+  final Duration trimmed;
+
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
   /// before the first one.
   int get chapterIndex => chapterIndexAt(chapters, position);
@@ -91,6 +100,7 @@ class PlaybackState {
     double? speed,
     List<Chapter>? chapters,
     Duration? skipped,
+    Duration? trimmed,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -106,6 +116,7 @@ class PlaybackState {
     speed: speed ?? this.speed,
     chapters: chapters ?? this.chapters,
     skipped: skipped ?? this.skipped,
+    trimmed: trimmed ?? this.trimmed,
   );
 }
 
