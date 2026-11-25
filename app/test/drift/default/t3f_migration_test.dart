@@ -5,12 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'generated/schema.dart';
 
 void main() {
-  test('populated v12 to v13 retains every table and old column', () async {
-    final verifier = SchemaVerifier(GeneratedHelper());
-    final schema = await verifier.schemaAt(12);
-    final raw = schema.rawDatabase;
-    const feedA = 'https://a.example.com/feed';
-    raw.execute(''' 
+  test(
+    'populated v12 to the latest schema retains every table and old column',
+    () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final schema = await verifier.schemaAt(12);
+      final raw = schema.rawDatabase;
+      const feedA = 'https://a.example.com/feed';
+      raw.execute(''' 
       INSERT INTO podcasts (feed_url, title, type, added_at, updated_at,
         device_id, revision, uses_credentials)
       VALUES ('$feedA','Alpha','episodic','2026-01-02T03:04:05.000Z',
@@ -53,41 +55,45 @@ void main() {
         '$feedA','g1',61000,'keep me','2026-03-01T00:00:00.000Z',
         '2026-03-01T00:00:00.000Z','dev-1');
     ''');
-    const tableQuery =
-        "SELECT name FROM sqlite_master WHERE type='table' "
-        "AND name NOT LIKE 'sqlite_%' ORDER BY name";
-    final names = raw
-        .select(tableQuery)
-        .map((row) => row['name'] as String)
-        .toList();
-    expect(names, hasLength(18));
-    final columns = {
-      for (final t in names)
-        t: raw.select('PRAGMA table_info($t)').map((r) => r['name']).join(', '),
-    };
-    final before = {
-      for (final t in names)
-        t: raw
-            .select('SELECT ${columns[t]} FROM $t ORDER BY rowid')
-            .map((r) => Map<String, Object?>.of(r))
-            .toList(),
-    };
-    final db = AppDatabase(schema.newConnection());
-    addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 13);
-    expect(
-      (await db.customSelect(tableQuery).get()).map((r) => r.data['name']),
-      names,
-    );
-    for (final t in names) {
-      expect(before[t], isNotEmpty, reason: t);
-      final after = await db
-          .customSelect('SELECT ${columns[t]} FROM $t ORDER BY rowid')
-          .get();
-      expect(after.map((r) => r.data), before[t], reason: t);
-    }
-    expect((await db.select(db.listeningStats).getSingle()).trimSavedMs, 0);
-    final settings = await db.select(db.podcastPlaybackSettings).getSingle();
-    expect([settings.trimLevel, settings.voiceBoost], [null, null]);
-  });
+      const tableQuery =
+          "SELECT name FROM sqlite_master WHERE type='table' "
+          "AND name NOT LIKE 'sqlite_%' ORDER BY name";
+      final names = raw
+          .select(tableQuery)
+          .map((row) => row['name'] as String)
+          .toList();
+      expect(names, hasLength(18));
+      final columns = {
+        for (final t in names)
+          t: raw
+              .select('PRAGMA table_info($t)')
+              .map((r) => r['name'])
+              .join(', '),
+      };
+      final before = {
+        for (final t in names)
+          t: raw
+              .select('SELECT ${columns[t]} FROM $t ORDER BY rowid')
+              .map((r) => Map<String, Object?>.of(r))
+              .toList(),
+      };
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 14);
+      expect(
+        (await db.customSelect(tableQuery).get()).map((r) => r.data['name']),
+        ([...names, 'folders', 'podcast_folders']..sort()),
+      );
+      for (final t in names) {
+        expect(before[t], isNotEmpty, reason: t);
+        final after = await db
+            .customSelect('SELECT ${columns[t]} FROM $t ORDER BY rowid')
+            .get();
+        expect(after.map((r) => r.data), before[t], reason: t);
+      }
+      expect((await db.select(db.listeningStats).getSingle()).trimSavedMs, 0);
+      final settings = await db.select(db.podcastPlaybackSettings).getSingle();
+      expect([settings.trimLevel, settings.voiceBoost], [null, null]);
+    },
+  );
 }

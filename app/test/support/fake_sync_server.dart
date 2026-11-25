@@ -372,6 +372,8 @@ class FakeSyncServer implements SyncTransport {
       'episode_archive',
       'smart_list',
       'bookmark',
+      'folder',
+      'podcast_folder',
     ]) {
       count += ((changes[k] as List?) ?? const []).length;
     }
@@ -398,6 +400,16 @@ class FakeSyncServer implements SyncTransport {
         throw const SyncException(SyncFailureKind.invalidRequest);
       }
     }
+    for (final raw in (changes['folder'] as List?) ?? const []) {
+      if (!_validFolder(raw)) {
+        throw const SyncException(SyncFailureKind.invalidRequest);
+      }
+    }
+    for (final raw in (changes['podcast_folder'] as List?) ?? const []) {
+      if (!_validPodcastFolder(raw)) {
+        throw const SyncException(SyncFailureKind.invalidRequest);
+      }
+    }
     _store(userId, changes);
 
     final items = <(int seq, String kind, Map<String, Object?> json)>[
@@ -420,6 +432,10 @@ class FakeSyncServer implements SyncTransport {
         if (e.seq > from) (e.seq, 'smart_list', e.json),
       for (final e in user.bookmarks.values)
         if (e.seq > from) (e.seq, 'bookmark', e.json),
+      for (final e in user.folders.values)
+        if (e.seq > from) (e.seq, 'folder', e.json),
+      for (final e in user.podcastFolders.values)
+        if (e.seq > from) (e.seq, 'podcast_folder', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final page = items.take(pageSize).toList();
     final out = <String, Object?>{
@@ -433,6 +449,8 @@ class FakeSyncServer implements SyncTransport {
       'episode_archive': <Object?>[],
       'smart_list': <Object?>[],
       'bookmark': <Object?>[],
+      'folder': <Object?>[],
+      'podcast_folder': <Object?>[],
     };
     for (final (_, kind, json) in page) {
       if (kind == 'queue') {
@@ -540,7 +558,134 @@ class FakeSyncServer implements SyncTransport {
       final stored = put(item, user.bookmarks[item['id']! as String]);
       if (stored != null) user.bookmarks[item['id']! as String] = stored;
     }
+    for (final raw in (changes['folder'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final stored = put(item, user.folders[item['id']! as String]);
+      if (stored != null) user.folders[item['id']! as String] = stored;
+    }
+    for (final raw in (changes['podcast_folder'] as List?) ?? const []) {
+      final item = Map<String, Object?>.of(raw as Map<String, Object?>);
+      // The server always sends the key: an omitted one is null.
+      item.putIfAbsent('folder_id', () => null);
+      final key = item['feed_url']! as String;
+      final stored = put(item, user.podcastFolders[key]);
+      if (stored != null) user.podcastFolders[key] = stored;
+    }
   }
+
+  static final _uuidPattern = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+
+  /// The strict part of the real server's check of a folder: a lower-case
+  /// UUID, a name of 1 to 40 characters without control characters, a known
+  /// colour and icon, a position from 0 to 2^53-1.
+  static bool _validFolder(Object? raw) {
+    if (raw is! Map) return false;
+    final id = raw['id'];
+    final name = raw['name'];
+    final position = raw['position'];
+    return id is String &&
+        _uuidPattern.hasMatch(id) &&
+        name is String &&
+        name.runes.isNotEmpty &&
+        name.runes.length <= 40 &&
+        !RegExp(r'[\u0000-\u001f\u007f-\u009f]').hasMatch(name) &&
+        const {
+          'mist',
+          'sky',
+          'sage',
+          'sand',
+          'rose',
+          'violet',
+        }.contains(raw['colour']) &&
+        const {
+          'folder',
+          'star',
+          'heart',
+          'news',
+          'tech',
+          'sports',
+          'music',
+          'kids',
+          'learn',
+          'comedy',
+        }.contains(raw['icon']) &&
+        position is int &&
+        position >= 0 &&
+        position <= 9007199254740991 &&
+        raw['removed'] is bool &&
+        raw['updated_at'] is int &&
+        raw['device_id'] is String &&
+        (raw['device_id']! as String).isNotEmpty;
+  }
+
+  /// The strict part of the real server's check of a membership: an http(s)
+  /// feed URL without credentials and a lower-case UUID or null (or absent).
+  static bool _validPodcastFolder(Object? raw) {
+    if (raw is! Map) return false;
+    final feed = raw['feed_url'];
+    final folder = raw['folder_id'];
+    return feed is String &&
+        RegExp(r'^https?://[^\s@]+$').hasMatch(feed) &&
+        (folder == null ||
+            (folder is String && _uuidPattern.hasMatch(folder))) &&
+        raw['updated_at'] is int &&
+        raw['device_id'] is String &&
+        (raw['device_id']! as String).isNotEmpty;
+  }
+
+  /// Seeds a folder item as another device stored it.
+  void seedFolder(
+    String userId, {
+    required String id,
+    String name = 'Seeded',
+    String colour = 'sky',
+    String icon = 'folder',
+    int position = 0,
+    bool removed = false,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'folder': [
+      {
+        'id': id,
+        'name': name,
+        'colour': colour,
+        'icon': icon,
+        'position': position,
+        'removed': removed,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// A folder item as stored, null when the server has none.
+  Map<String, Object?>? folder(String userId, String id) =>
+      _user(userId).folders[id]?.json;
+
+  /// Seeds a membership item as another device stored it.
+  void seedPodcastFolder(
+    String userId, {
+    required String feedUrl,
+    String? folderId,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'podcast_folder': [
+      {
+        'feed_url': feedUrl,
+        'folder_id': folderId,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// A membership item as stored, null when the server has none.
+  Map<String, Object?>? podcastFolder(String userId, String feedUrl) =>
+      _user(userId).podcastFolders[feedUrl]?.json;
 
   /// The strict part of the real server's check: a lower-case UUID, an http(s)
   /// feed URL, a note of at most 1000 characters with no control character but
@@ -591,16 +736,29 @@ class FakeSyncServer implements SyncTransport {
     'notify_new',
   };
 
-  /// The strict part of the real server's check: exactly the 14 keys, a
+  /// The strict part of the real server's check: the 14 keys (and `folders`
+  /// when present: 1 to 50 distinct UUIDs), a
   /// lower-case UUID, a name of 1 to 80 characters, a known colour.
   static bool _validSmartList(Object? raw) {
     if (raw is! Map) return false;
     final definition = raw['definition'];
     final id = raw['id'];
     final name = raw['name'];
+    final folders = definition is Map ? definition['folders'] : null;
+    final withFolders = definition is Map && definition.containsKey('folders');
     return definition is Map &&
-        definition.length == _smartListKeys.length &&
-        definition.keys.every(_smartListKeys.contains) &&
+        definition.length == _smartListKeys.length + (withFolders ? 1 : 0) &&
+        definition.keys.every(
+          (k) => _smartListKeys.contains(k) || k == 'folders',
+        ) &&
+        (!withFolders ||
+            (folders is List &&
+                folders.isNotEmpty &&
+                folders.length <= 50 &&
+                folders.toSet().length == folders.length &&
+                folders.every(
+                  (f) => f is String && _uuidPattern.hasMatch(f),
+                ))) &&
         id is String &&
         RegExp(
           r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
@@ -637,5 +795,7 @@ class _User {
   final archive = <String, _Item>{};
   final smartLists = <String, _Item>{};
   final bookmarks = <String, _Item>{};
+  final folders = <String, _Item>{};
+  final podcastFolders = <String, _Item>{};
   _Item? queue;
 }

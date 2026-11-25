@@ -21,6 +21,7 @@ List<SmartListEpisode> smartListAutoDownloadPicks(
   Map<EpisodeRef, EpisodeState> states = const {},
   Set<EpisodeRef> archived = const {},
   Iterable<EpisodeDownload> downloads = const [],
+  Map<String, String> folderOf = const {},
   required DateTime now,
 }) {
   final keep = list.definition.keep;
@@ -33,6 +34,7 @@ List<SmartListEpisode> smartListAutoDownloadPicks(
     states: states,
     archived: archived,
     downloads: downloads,
+    folderOf: folderOf,
     now: now,
   );
   final picks = <SmartListEpisode>[];
@@ -55,6 +57,7 @@ Set<EpisodeRef> smartListKeptRefs(
   Map<EpisodeRef, EpisodeState> states = const {},
   Set<EpisodeRef> archived = const {},
   Iterable<EpisodeDownload> downloads = const [],
+  Map<String, String> folderOf = const {},
   required DateTime now,
 }) {
   final candidates = episodes.toList();
@@ -66,6 +69,7 @@ Set<EpisodeRef> smartListKeptRefs(
         states: states,
         archived: archived,
         downloads: downloads,
+        folderOf: folderOf,
         now: now,
       ))
         item.ref,
@@ -100,6 +104,7 @@ List<SmartListNewCount> smartListNewCounts(
   Map<EpisodeRef, EpisodeState> states = const {},
   Set<EpisodeRef> archived = const {},
   Iterable<EpisodeDownload> downloads = const [],
+  Map<String, String> folderOf = const {},
   required DateTime now,
 }) {
   if (newRefs.isEmpty) return const [];
@@ -113,6 +118,7 @@ List<SmartListNewCount> smartListNewCounts(
       states: states,
       archived: archived,
       downloads: downloads,
+      folderOf: folderOf,
       now: now,
     );
     final count = matches.where((m) => newRefs.contains(m.ref)).length;

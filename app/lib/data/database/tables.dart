@@ -162,6 +162,46 @@ class Bookmarks extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Folders (D24, v14), synced as the `folder` kind (whole item
+/// last-writer-wins). One row per folder, keyed by its client-made UUID.
+/// [colour] is a smart list colour token and [icon] a `FolderIcon` token;
+/// [position] is the place in the manual order (ties: name, id). [removed] is
+/// the tombstone of a deleted folder; rows are never deleted. [updatedAt] and
+/// [deviceId] are the item's stamp. Which podcasts are in a folder lives in
+/// [PodcastFolders], so moving a podcast never rewrites the folder.
+@DataClassName('FolderRow')
+class Folders extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get colour => text()();
+  TextColumn get icon => text()();
+  IntColumn get position => integer()();
+  BoolColumn get removed => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Which folder a podcast is in (D24, v14), synced as the `podcast_folder`
+/// kind (whole item last-writer-wins). One row per normalized feed URL, so a
+/// podcast is in one folder at most; no foreign key to either side (a row
+/// survives unsubscribing and may name a folder this device has not received
+/// or that was deleted: that reads as loose). [folderId] null is a podcast
+/// outside any folder; there is no tombstone, rows are never deleted.
+/// [updatedAt] and [deviceId] are the item's stamp.
+@DataClassName('PodcastFolderRow')
+class PodcastFolders extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get folderId => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl};
+}
+
 /// Key/value store; holds `device_id`.
 @DataClassName('SettingRow')
 class Settings extends Table {

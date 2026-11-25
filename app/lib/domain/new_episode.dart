@@ -34,6 +34,27 @@ bool hasNewEpisode(
   return !state.played && state.position == Duration.zero && !state.archived;
 }
 
+/// How many episodes of [podcast] are new at [now] (the number on a folder
+/// card): published at most [newEpisodeWindow] ago (episodes without a date
+/// are ignored) and not played, not started and not archived. Unlike
+/// [hasNewEpisode], every such episode counts, not only the newest.
+int newEpisodeCount(
+  Podcast podcast,
+  Map<String, EpisodeState> states,
+  DateTime now,
+) {
+  var count = 0;
+  for (final e in podcast.episodes) {
+    final at = e.publishedAt;
+    if (at == null || now.difference(at) > newEpisodeWindow) continue;
+    final state = states[e.guid] ?? const EpisodeState();
+    if (!state.played && state.position == Duration.zero && !state.archived) {
+      count++;
+    }
+  }
+  return count;
+}
+
 /// A remaining time split for display: whole [hours] and [minutes] 0..59,
 /// rounded down; both zero means less than a minute.
 ({int hours, int minutes}) remainingParts(Duration left) {

@@ -6,6 +6,7 @@ import 'package:blackholecast/domain/chapter.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/folder.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -29,6 +30,7 @@ import 'fake_appearance_repository.dart';
 import 'fake_auto_downloader.dart';
 import 'fake_bookmark_repository.dart';
 import 'fake_download_manager.dart';
+import 'fake_folder_repository.dart';
 import 'fake_episode_chapters.dart';
 import 'fake_episode_player.dart';
 import 'fake_episode_transcripts.dart';
@@ -66,6 +68,7 @@ Future<void> pumpApp(
   AppearanceRepository? appearance,
   SmartListRepository? smartLists,
   BookmarkRepository? bookmarks,
+  FolderRepository? folders,
   List<Override> overrides = const [],
 }) async {
   // The shell's bottom bar (and the mini player) take height the screens used
@@ -123,6 +126,9 @@ Future<void> pumpApp(
         ),
         bookmarkRepositoryProvider.overrideWithValue(
           bookmarks ?? FakeBookmarkRepository(),
+        ),
+        folderRepositoryProvider.overrideWithValue(
+          folders ?? FakeFolderRepository(),
         ),
         ...overrides,
         if (onEpisodeTap != null)

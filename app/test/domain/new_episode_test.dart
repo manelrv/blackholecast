@@ -77,4 +77,41 @@ void main() {
     expect(remainingParts(const Duration(hours: 2)), (hours: 2, minutes: 0));
     expect(remainingParts(const Duration(seconds: -5)), (hours: 0, minutes: 0));
   });
+
+  group('newEpisodeCount (the folder card)', () {
+    test('counts every untouched episode inside the window', () {
+      final p = _pod([
+        _ep('a', _now.subtract(const Duration(days: 1))),
+        _ep('b', _now.subtract(const Duration(days: 3))),
+        _ep('old', _now.subtract(const Duration(days: 8))),
+        _ep('undated', null),
+      ]);
+      expect(newEpisodeCount(p, const {}, _now), 2);
+    });
+
+    test('played, started and archived episodes do not count', () {
+      final p = _pod([
+        _ep('played', _now.subtract(const Duration(hours: 1))),
+        _ep('started', _now.subtract(const Duration(hours: 2))),
+        _ep('archived', _now.subtract(const Duration(hours: 3))),
+        _ep('fresh', _now.subtract(const Duration(hours: 4))),
+      ]);
+      expect(
+        newEpisodeCount(p, {
+          'played': const EpisodeState(played: true),
+          'started': const EpisodeState(position: Duration(seconds: 5)),
+          'archived': const EpisodeState(archived: true),
+        }, _now),
+        1,
+      );
+    });
+
+    test('exactly 7 days old counts, one second more does not', () {
+      final p = _pod([
+        _ep('edge', _now.subtract(const Duration(days: 7))),
+        _ep('past', _now.subtract(const Duration(days: 7, seconds: 1))),
+      ]);
+      expect(newEpisodeCount(p, const {}, _now), 1);
+    });
+  });
 }

@@ -1,4 +1,5 @@
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_folder_repository.dart';
 import 'package:blackholecast/data/database/drift_smart_list_repository.dart';
 import 'package:blackholecast/data/database/smart_list_automation_data.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
@@ -114,6 +115,45 @@ void main() {
     expect(
       await smartListNewCountsFromDatabase(db, [_new(_feedB, 'b1')], _now),
       isEmpty,
+    );
+  });
+
+  test('a list with a folder filter counts the podcasts in that folder, '
+      'not those in a deleted one', () async {
+    await store(_feedA, 'a1');
+    await store(_feedB, 'b1');
+    final folders = DriftFolderRepository(db, clock: () => _now);
+    final kept = await folders.create(
+      name: 'Kept',
+      colour: SmartListColour.sky,
+      icon: FolderIcon.news,
+    );
+    final gone = await folders.create(
+      name: 'Gone',
+      colour: SmartListColour.sky,
+      icon: FolderIcon.news,
+    );
+    await folders.setFolder(_feedA, kept.id);
+    await folders.setFolder(_feedB, gone.id);
+    await list(
+      'Folders',
+      SmartListDefinition(folders: [kept.id, gone.id], notifyNew: true),
+    );
+    final recent = [_new(_feedA, 'a1'), _new(_feedB, 'b1')];
+    expect(
+      [
+        for (final c in await smartListNewCountsFromDatabase(db, recent, _now))
+          (c.name, c.count),
+      ],
+      [('Folders', 2)],
+    );
+    await folders.delete(gone.id);
+    expect(
+      [
+        for (final c in await smartListNewCountsFromDatabase(db, recent, _now))
+          (c.name, c.count),
+      ],
+      [('Folders', 1)],
     );
   });
 }
