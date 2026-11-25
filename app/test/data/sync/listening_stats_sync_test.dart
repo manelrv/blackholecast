@@ -35,12 +35,14 @@ void main() {
     String forDay = day,
     String forFeed = feed,
     int saved = 0,
+    int trim = 0,
   }) => d.stats.add([
     StatsIncrement(
       day: forDay,
       feedUrl: Uri.parse(forFeed),
       listened: s(seconds),
       speedSaved: s(saved),
+      trimSaved: s(trim),
     ),
   ]);
 
@@ -113,6 +115,52 @@ void main() {
     expect(item['updated_at'], ms(a.now));
     expect(await a.outbox(), isEmpty, reason: 'acknowledged');
     expect(server.listeningStat('u1', day, feed, aId), isNotNull);
+  });
+
+  test('the full pull level is 6 and a level-5 device pulls once more '
+      'and sees the trim time it missed', () async {
+    expect(SyncKeys.fullPullLevel, '6');
+    await a.sync();
+    await (a.db.update(a.db.settings)
+          ..where((r) => r.key.equals(SyncKeys.historyPulled)))
+        .write(const SettingsCompanion(value: Value('5')));
+    server.seedListeningStat(
+      'u1',
+      day: day,
+      feedUrl: feed,
+      deviceId: 'dev-x',
+      listenedMs: 9000,
+      trimSavedMs: 4000,
+      updatedAt: ms(a.now),
+    );
+    final before = server.requests.length;
+    await a.sync();
+    expect(server.requests[before]['cursor'], isNull, reason: 'full pull');
+    expect((await totals(a)).total.trimSaved, s(4));
+    expect(await a.setting(SyncKeys.historyPulled), '6');
+    await a.sync();
+    expect(server.requests.last['cursor'], isNotNull, reason: 'only once');
+  });
+
+  test('trim time is sent and arrives on the other device', () async {
+    await listen(a, 90, trim: 12);
+    await a.sync();
+    expect(sent().single, containsPair('trim_saved_ms', 12000));
+    await b.sync();
+    expect((await totals(b)).total.trimSaved, s(12));
+  });
+
+  test('an item without trim_saved_ms (older app) reads as 0', () async {
+    server.seedListeningStat(
+      'u1',
+      day: day,
+      feedUrl: feed,
+      deviceId: 'dev-x',
+      listenedMs: 5000,
+      updatedAt: ms(a.now),
+    );
+    await a.sync();
+    expect((await rows(a)).single.trimSavedMs, 0);
   });
 
   test('both devices\' counters are visible on each', () async {

@@ -38,6 +38,19 @@ class FakeListeningStatsRepository implements ListeningStatsRepository {
     return out;
   }
 
+  /// Everything added so far as trim saved, per `(day, feed URL)` in ms.
+  Map<(String, Uri), int> get trimTotals {
+    final out = <(String, Uri), int>{};
+    for (final i in batches.expand((b) => b)) {
+      out.update(
+        (i.day, i.feedUrl),
+        (v) => v + i.trimSaved.inMilliseconds,
+        ifAbsent: () => i.trimSaved.inMilliseconds,
+      );
+    }
+    return out;
+  }
+
   @override
   Future<void> add(Iterable<StatsIncrement> increments) async {
     addCalls++;

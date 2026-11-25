@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
@@ -13,6 +14,8 @@ class FakePodcastPlaybackSettingsRepository
   final speedCalls = <(Uri, double?)>[];
   final skipIntroCalls = <(Uri, int)>[];
   final skipOutroCalls = <(Uri, int)>[];
+  final trimCalls = <(Uri, TrimLevel?)>[];
+  final boostCalls = <(Uri, bool?)>[];
 
   /// Number of [watch] streams currently listened to.
   int get activeWatchers => _watchers;
@@ -59,6 +62,8 @@ class FakePodcastPlaybackSettingsRepository
         speed: speed == null ? null : normalizeSpeed(speed),
         skipIntroSeconds: old.skipIntroSeconds,
         skipOutroSeconds: old.skipOutroSeconds,
+        trimLevel: old.trimLevel,
+        voiceBoost: old.voiceBoost,
       ),
     );
   }
@@ -74,6 +79,8 @@ class FakePodcastPlaybackSettingsRepository
         speed: old.speed,
         skipIntroSeconds: seconds,
         skipOutroSeconds: old.skipOutroSeconds,
+        trimLevel: old.trimLevel,
+        voiceBoost: old.voiceBoost,
       ),
     );
   }
@@ -89,6 +96,40 @@ class FakePodcastPlaybackSettingsRepository
         speed: old.speed,
         skipIntroSeconds: old.skipIntroSeconds,
         skipOutroSeconds: seconds,
+        trimLevel: old.trimLevel,
+        voiceBoost: old.voiceBoost,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setTrimLevel(Uri feedUrl, TrimLevel? level) async {
+    trimCalls.add((feedUrl, level));
+    final old = of(feedUrl);
+    seed(
+      feedUrl,
+      PodcastPlaybackSettings(
+        speed: old.speed,
+        skipIntroSeconds: old.skipIntroSeconds,
+        skipOutroSeconds: old.skipOutroSeconds,
+        trimLevel: level,
+        voiceBoost: old.voiceBoost,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setVoiceBoost(Uri feedUrl, bool? enabled) async {
+    boostCalls.add((feedUrl, enabled));
+    final old = of(feedUrl);
+    seed(
+      feedUrl,
+      PodcastPlaybackSettings(
+        speed: old.speed,
+        skipIntroSeconds: old.skipIntroSeconds,
+        skipOutroSeconds: old.skipOutroSeconds,
+        trimLevel: old.trimLevel,
+        voiceBoost: enabled,
       ),
     );
   }

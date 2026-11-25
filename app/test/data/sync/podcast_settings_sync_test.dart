@@ -4,6 +4,7 @@ import 'package:blackholecast/data/api/generated/exports.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/sync_keys.dart';
 import 'package:blackholecast/data/sync/sync_transport.dart';
+import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:drift/drift.dart' show Value;
@@ -59,6 +60,7 @@ void main() {
 
       await a.sync();
 
+      // trim_level and voice_boost are omitted when null (follow global).
       expect(sent(a), [
         {
           'feed_url': feedKey,
@@ -74,6 +76,47 @@ void main() {
       ]);
       expect(await a.outbox(), isEmpty, reason: 'acknowledged');
       expect(server.podcastSettings('u1', feedKey), isNotNull);
+    });
+
+    test(
+      'trim level and boost go as a name and a bool; null stays null',
+      () async {
+        await a.podcastSettings.setTrimLevel(feed, TrimLevel.strong);
+        await a.podcastSettings.setVoiceBoost(feed, false);
+        await a.sync();
+        expect(sent(a).single['trim_level'], 'strong');
+        expect(sent(a).single['voice_boost'], false);
+        expect(server.podcastSettings('u1', feedKey)?['trim_level'], 'strong');
+      },
+    );
+
+    test('a remote item with trim and boost is applied; null follows '
+        'global', () async {
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: feedKey,
+        trimLevel: 'light',
+        voiceBoost: true,
+        updatedAt: t0 + 1000,
+      );
+      await a.sync();
+      var r = (await row(a))!;
+      expect([r.trimLevel, r.voiceBoost], ['light', true]);
+      server.seedPodcastSettings('u1', feedUrl: feedKey, updatedAt: t0 + 2000);
+      await a.sync();
+      r = (await row(a))!;
+      expect([r.trimLevel, r.voiceBoost], [null, null]);
+    });
+
+    test('a remote item with an unknown trim level is refused', () async {
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: feedKey,
+        trimLevel: 'extreme',
+        updatedAt: t0 + 1000,
+      );
+      await a.sync();
+      expect(await row(a), isNull);
     });
 
     test('a speed goes as a number', () async {

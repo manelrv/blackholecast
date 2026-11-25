@@ -62,6 +62,10 @@ void main() {
   List<int> written([String d = day, Uri? f]) =>
       repo.totals[(d, f ?? feed)] ?? [0, 0, 0];
 
+  /// The trim time written for a day and feed, in ms.
+  int trimWritten([String d = day, Uri? f]) =>
+      repo.trimTotals[(d, f ?? feed)] ?? 0;
+
   setUp(() {
     clock = DateTime(2026, 5, 1, 10);
     player = FakeEpisodePlayer();
@@ -413,7 +417,7 @@ void main() {
       expect(written(), [12000, 12000, 0]);
     });
 
-    test('trimSaved keeps the removed time in memory only', () async {
+    test('the removed time is written as trim_saved with the day', () async {
       await start(podcast, a);
       expect(stats.trimSaved, Duration.zero);
       for (var i = 0; i < 6; i++) {
@@ -421,9 +425,18 @@ void main() {
       }
       await stats.flush();
       expect(stats.trimSaved, s(6));
-      expect(repo.batches.expand((b) => b).length, greaterThan(0));
-      // Nothing about trimming reaches the repository.
+      expect(trimWritten(), 6000);
       expect(written(), [24000, 0, 0]);
+    });
+
+    test('trim saved of another podcast goes to its own row', () async {
+      await start(podcast, a);
+      await trimStep(5, 2);
+      await start(other, b);
+      await trimStep(5, 1);
+      await stats.flush();
+      expect(trimWritten(day, feed), 2000);
+      expect(trimWritten(day, otherFeed), 1000);
     });
 
     test('a step that trims everything counts no playback', () async {
@@ -431,6 +444,7 @@ void main() {
       await trimStep(5, 5);
       await stats.flush();
       expect(written(), [0, 0, 0]);
+      expect(trimWritten(), 5000);
       expect(stats.trimSaved, s(5));
     });
 

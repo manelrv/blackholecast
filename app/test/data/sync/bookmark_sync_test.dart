@@ -54,10 +54,6 @@ void main() {
     await d.db.enqueueSync(SyncKind.bookmark, id);
   }
 
-  test('the full pull level is 5', () {
-    expect(SyncKeys.fullPullLevel, '5');
-  });
-
   test('a device at the level-4 full pull pulls everything once more and '
       'sees a bookmark it missed', () async {
     await a.sync();
@@ -72,7 +68,7 @@ void main() {
 
     expect(server.requests[before]['cursor'], isNull, reason: 'full pull');
     expect(await a.bookmarks.watchAll().first, [bookmark]);
-    expect(await a.setting(SyncKeys.historyPulled), '5');
+    expect(await a.setting(SyncKeys.historyPulled), SyncKeys.fullPullLevel);
     await a.sync();
     expect(server.requests.last['cursor'], isNotNull, reason: 'only once');
   });

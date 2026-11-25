@@ -43,6 +43,7 @@ void main() {
     int listened = 0,
     int speed = 0,
     int skip = 0,
+    int trim = 0,
   }) => db
       .into(db.listeningStats)
       .insert(
@@ -53,6 +54,7 @@ void main() {
           listenedMs: Value(listened),
           speedSavedMs: Value(speed),
           skipSavedMs: Value(skip),
+          trimSavedMs: Value(trim),
           updatedAt: DateTime.utc(2026, 5, 1),
         ),
       );
@@ -71,6 +73,7 @@ void main() {
           listened: s(30),
           speedSaved: s(10),
           skipSaved: s(5),
+          trimSaved: s(7),
         ),
       ]);
       final r = (await rows()).single;
@@ -78,8 +81,8 @@ void main() {
       expect(r.feedUrl, feedA);
       expect(r.deviceId, me);
       expect(
-        [r.listenedMs, r.speedSavedMs, r.skipSavedMs],
-        [30000, 10000, 5000],
+        [r.listenedMs, r.speedSavedMs, r.skipSavedMs, r.trimSavedMs],
+        [30000, 10000, 5000, 7000],
       );
       expect(r.updatedAt.isAtSameMomentAs(now), isTrue);
       expect(await outbox(), {
@@ -101,6 +104,36 @@ void main() {
       final r = (await rows()).single;
       expect(r.listenedMs, 42000);
       expect(r.updatedAt.isAtSameMomentAs(now), isTrue);
+    });
+
+    test('trim time alone is written and adds up', () async {
+      Future<void> add(int sec) => stats.add([
+        StatsIncrement(
+          day: '2026-05-01',
+          feedUrl: Uri.parse(feedA),
+          trimSaved: s(sec),
+        ),
+      ]);
+      await add(4);
+      await add(3);
+      final r = (await rows()).single;
+      expect([r.listenedMs, r.trimSavedMs], [0, 7000]);
+    });
+
+    test('a negative trim increment is refused and writes nothing', () async {
+      await expectLater(
+        stats.add([
+          StatsIncrement(
+            day: '2026-05-01',
+            feedUrl: Uri.parse(feedA),
+            listened: s(5),
+            trimSaved: const Duration(seconds: -1),
+          ),
+        ]),
+        throwsArgumentError,
+      );
+      expect(await rows(), isEmpty);
+      expect(await outbox(), isEmpty);
     });
 
     test('other days and feeds are other rows, in one transaction', () async {
@@ -205,6 +238,7 @@ void main() {
           listened: s(100),
           speedSaved: s(20),
           skipSaved: s(5),
+          trimSaved: s(4),
         ),
       ]);
       await other(
@@ -213,13 +247,15 @@ void main() {
         listened: 50000,
         speed: 7000,
         skip: 3000,
+        trim: 2000,
       );
       await other('2026-05-02', feedB, device: 'dev-3', listened: 10000);
       final r = await read(StatsRange.all);
       expect(r.total.listened, s(160));
       expect(r.total.speedSaved, s(27));
       expect(r.total.skipSaved, s(8));
-      expect(r.total.saved, s(35));
+      expect(r.total.trimSaved, s(6));
+      expect(r.total.saved, s(41));
       expect(r.isEmpty, isFalse);
     });
 

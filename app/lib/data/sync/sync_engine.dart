@@ -649,6 +649,8 @@ class SyncEngine implements SyncRunner {
       speed: row.speed,
       skipIntroSeconds: row.skipIntroSeconds,
       skipOutroSeconds: row.skipOutroSeconds,
+      trimLevel: _trimLevelOf(row.trimLevel),
+      voiceBoost: row.voiceBoost,
       updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
       deviceId: row.deviceId,
     );
@@ -843,6 +845,7 @@ class SyncEngine implements SyncRunner {
       row.listenedMs,
       row.speedSavedMs,
       row.skipSavedMs,
+      row.trimSavedMs,
     )) {
       return null;
     }
@@ -855,6 +858,7 @@ class SyncEngine implements SyncRunner {
       listenedMs: row.listenedMs,
       speedSavedMs: row.speedSavedMs,
       skipSavedMs: row.skipSavedMs,
+      trimSavedMs: row.trimSavedMs,
       updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
     );
   }
@@ -872,6 +876,7 @@ class SyncEngine implements SyncRunner {
     int listenedMs,
     int speedSavedMs,
     int skipSavedMs,
+    int trimSavedMs,
   ) {
     final date = parseStatsDay(day);
     return date != null &&
@@ -884,6 +889,7 @@ class SyncEngine implements SyncRunner {
           listenedMs,
           speedSavedMs,
           skipSavedMs,
+          trimSavedMs,
         ].every((v) => v >= 0 && v <= _maxStatMs);
   }
 
@@ -891,7 +897,15 @@ class SyncEngine implements SyncRunner {
   static bool _podcastSettingsValid(PodcastPlaybackSettingsRow row) =>
       _podcastSpeed(row.speed) &&
       isSkipSeconds(row.skipIntroSeconds) &&
-      isSkipSeconds(row.skipOutroSeconds);
+      isSkipSeconds(row.skipOutroSeconds) &&
+      (row.trimLevel == null || _trimLevelOf(row.trimLevel) != null);
+
+  static SyncPodcastSettingsTrimLevel? _trimLevelOf(String? name) {
+    for (final level in SyncPodcastSettingsTrimLevel.values) {
+      if (level.value == name) return level;
+    }
+    return null;
+  }
 
   /// Whether [speed] is null (the global speed) or 0.5 to 3.0 in 0.1 steps.
   static bool _podcastSpeed(num? speed) {
@@ -1404,6 +1418,8 @@ class SyncEngine implements SyncRunner {
             ),
             skipIntroSeconds: Value(s.skipIntroSeconds),
             skipOutroSeconds: Value(s.skipOutroSeconds),
+            trimLevel: Value(s.trimLevel?.value),
+            voiceBoost: Value(s.voiceBoost),
             updatedAt: _time(s.updatedAt),
             deviceId: s.deviceId,
           ),
@@ -1613,6 +1629,7 @@ class SyncEngine implements SyncRunner {
           r.listenedMs,
           r.speedSavedMs,
           r.skipSavedMs,
+          r.trimSavedMs,
         )) {
       return;
     }
@@ -1647,6 +1664,7 @@ class SyncEngine implements SyncRunner {
             listenedMs: Value(r.listenedMs),
             speedSavedMs: Value(r.speedSavedMs),
             skipSavedMs: Value(r.skipSavedMs),
+            trimSavedMs: Value(r.trimSavedMs),
             updatedAt: _time(r.updatedAt),
           ),
         );

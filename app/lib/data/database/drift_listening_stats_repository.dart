@@ -29,18 +29,20 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
       }
       if (i.listened.isNegative ||
           i.speedSaved.isNegative ||
-          i.skipSaved.isNegative) {
+          i.skipSaved.isNegative ||
+          i.trimSaved.isNegative) {
         throw ArgumentError('Counters only grow: a negative increment');
       }
       final ms = [
         i.listened.inMilliseconds,
         i.speedSaved.inMilliseconds,
         i.skipSaved.inMilliseconds,
+        i.trimSaved.inMilliseconds,
       ];
       if (ms.every((v) => v == 0)) continue;
       final key = (i.day, normalizeFeedUrl(i.feedUrl).toString());
-      final sum = merged.putIfAbsent(key, () => [0, 0, 0]);
-      for (var n = 0; n < 3; n++) {
+      final sum = merged.putIfAbsent(key, () => [0, 0, 0, 0]);
+      for (var n = 0; n < 4; n++) {
         sum[n] += ms[n];
       }
     }
@@ -70,6 +72,7 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
                 listenedMs: Value((old?.listenedMs ?? 0) + add[0]),
                 speedSavedMs: Value((old?.speedSavedMs ?? 0) + add[1]),
                 skipSavedMs: Value((old?.skipSavedMs ?? 0) + add[2]),
+                trimSavedMs: Value((old?.trimSavedMs ?? 0) + add[3]),
                 updatedAt: at,
               ),
             );
@@ -124,6 +127,7 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
         listened: Duration(milliseconds: r.listenedMs),
         speedSaved: Duration(milliseconds: r.speedSavedMs),
         skipSaved: Duration(milliseconds: r.skipSavedMs),
+        trimSaved: Duration(milliseconds: r.trimSavedMs),
       );
       total += value;
       perBucket.update(
@@ -153,6 +157,7 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
         listened: t.listened,
         speedSaved: t.speedSaved,
         skipSaved: t.skipSaved,
+        trimSaved: t.trimSaved,
       );
 
   static DateTime _bucketStart(DateTime day, StatsBucket bucket) =>
@@ -244,6 +249,7 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
               listened: t.listened,
               speedSaved: t.speedSaved,
               skipSaved: t.skipSaved,
+              trimSaved: t.trimSaved,
             );
           }(),
     ];
