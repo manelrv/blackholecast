@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
+	"log/slog"
 	"math/big"
 	"strings"
 	"unicode"
@@ -123,7 +124,17 @@ func smartListWords(raw json.RawMessage) ([]string, bool) {
 // case-sensitively, none missing, none extra), each of the right type and
 // within its bounds. Keys that may be null still have to be present.
 func parseSmartListDefinition(raw json.RawMessage) (json.RawMessage, bool) {
-	if len(raw) == 0 || len(raw) > maxSmartListDefinition {
+	if len(raw) > maxSmartListDefinition {
+		return nil, false
+	}
+	return canonicalizeSmartListDefinition(raw)
+}
+
+// canonicalizeSmartListDefinition is parseSmartListDefinition without the size
+// limit of a request: the limit is on the definition as sent, and a stored
+// one (jsonb adds whitespace) may be larger.
+func canonicalizeSmartListDefinition(raw json.RawMessage) (json.RawMessage, bool) {
+	if len(raw) == 0 || hasDuplicateMemberNames(raw) {
 		return nil, false
 	}
 	var m map[string]json.RawMessage
@@ -226,10 +237,54 @@ func parseSmartListDefinition(raw json.RawMessage) (json.RawMessage, bool) {
 
 // canonicalSmartListDefinition writes a stored definition in the canonical key
 // order (jsonb does not keep it). A stored value that does not parse, which
-// the API never writes, is returned as it is.
-func canonicalSmartListDefinition(raw json.RawMessage) json.RawMessage {
-	if out, ok := parseSmartListDefinition(raw); ok {
+// the API never writes, is returned as it is, and only the operation is logged
+// (never a value).
+func canonicalSmartListDefinition(raw json.RawMessage, logger *slog.Logger) json.RawMessage {
+	if out, ok := canonicalizeSmartListDefinition(raw); ok {
 		return out
 	}
+	logger.Error("stored value failed validation", "op", "smart_list_definition")
 	return raw
+}
+
+// hasDuplicateMemberNames reports whether any JSON object in raw repeats a
+// member name (at any depth). Malformed input reports false: the decoder that
+// follows rejects it.
+func hasDuplicateMemberNames(raw []byte) bool {
+	type frame struct {
+		names      map[string]bool // nil for an array
+		expectName bool
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var stack []*frame
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if n := len(stack); n > 0 && stack[n-1].names != nil && stack[n-1].expectName {
+			if name, ok := tok.(string); ok { // else the closing brace of the object
+				if stack[n-1].names[name] {
+					return true
+				}
+				stack[n-1].names[name] = true
+				stack[n-1].expectName = false
+				continue
+			}
+		}
+		if d, ok := tok.(json.Delim); ok && (d == '}' || d == ']') {
+			stack = stack[:len(stack)-1]
+		}
+		// The token is a value (or ends one): the enclosing object wants a name next.
+		if n := len(stack); n > 0 {
+			stack[n-1].expectName = stack[n-1].names != nil
+		}
+		if d, ok := tok.(json.Delim); ok && (d == '{' || d == '[') {
+			f := &frame{}
+			if d == '{' {
+				f.names, f.expectName = map[string]bool{}, true
+			}
+			stack = append(stack, f)
+		}
+	}
 }

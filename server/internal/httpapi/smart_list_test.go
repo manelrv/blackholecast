@@ -477,3 +477,26 @@ func TestSmartListDoesNotChangeOtherKinds(t *testing.T) {
 		t.Errorf("response lacks the empty list: %s", rec.Body)
 	}
 }
+
+// A repeated key is rejected whichever occurrence is valid: decoding into a map would keep the last one.
+func TestSmartListRejectsDuplicateDefinitionKeys(t *testing.T) {
+	const tail = `"states":["played"],"downloaded_only":false,"include_archived":false,"min_minutes":null,"max_minutes":null,` +
+		`"published_within_days":null,"include_words":[],"exclude_words":[],"limit":null,"auto_download":false,"keep":null,"notify_new":false`
+	e := newEnv(t)
+	tok := e.signIn("a@example.com", "d").AccessToken
+	for name, def := range map[string]string{
+		"invalid first":   `{"podcasts":null,"sort":"bogus","sort":"newest",` + tail + `}`,
+		"valid first":     `{"podcasts":null,"sort":"newest","sort":"bogus",` + tail + `}`,
+		"both valid":      `{"podcasts":null,"sort":"newest","sort":"oldest",` + tail + `}`,
+		"extra duplicate": `{"podcasts":null,"sort":"newest","podcasts":null,` + tail + `}`,
+	} {
+		body := fmt.Sprintf(`{"changes":{"smart_list":[{"id":%q,"name":"n","colour":"sky","definition":%s,"removed":false,"updated_at":1,"device_id":"d"}]}}`, slID, def)
+		rec := e.syncCall(tok, body)
+		if rec.Code != 400 || errorCode(t, rec) != "invalid_request" {
+			t.Errorf("%s: = %d %s, want 400 invalid_request", name, rec.Code, rec.Body)
+		}
+	}
+	if r := e.syncOK(tok, req(nil, nil)); r.Cursor != "0" || len(r.Changes.SmartList) != 0 {
+		t.Errorf("applied: %+v", r)
+	}
+}

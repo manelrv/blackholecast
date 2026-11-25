@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -309,7 +310,7 @@ func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session)
 	case err != nil:
 		a.internal(w, r, "sync")
 	default:
-		writeNoStore(w, http.StatusOK, toSyncResponse(res, now.UnixMilli()))
+		writeNoStore(w, http.StatusOK, toSyncResponse(res, now.UnixMilli(), a.cfg.logger))
 	}
 }
 
@@ -332,7 +333,7 @@ func parseCursor(s string) (int64, bool) {
 	return n, err == nil
 }
 
-func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
+func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger) syncResponse {
 	out := syncResponse{
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
@@ -385,7 +386,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64) syncResponse {
 		case c.SmartList != nil:
 			x := c.SmartList
 			out.Changes.SmartList = append(out.Changes.SmartList, syncSmartListOut{
-				ID: x.ID, Name: x.Name, Colour: x.Colour, Definition: canonicalSmartListDefinition(x.Definition), Removed: x.Removed,
+				ID: x.ID, Name: x.Name, Colour: x.Colour, Definition: canonicalSmartListDefinition(x.Definition, logger), Removed: x.Removed,
 				UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		}
 	}

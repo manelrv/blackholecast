@@ -167,3 +167,39 @@ func TestSmartListOnPostgres(t *testing.T) {
 		t.Fatalf("older edit applied: %+v", r)
 	}
 }
+
+// Postgres jsonb adds whitespace after separators, so a definition just under
+// 64 KiB compact is larger when stored: it still comes back canonical (the
+// size rule applies to requests only).
+func TestSmartListNearSizeLimitComesBackCanonicalOnPostgres(t *testing.T) {
+	const open = `{"podcasts":[`
+	const close = `],"states":["played"],"downloaded_only":false,"include_archived":false,"min_minutes":null,"max_minutes":null,` +
+		`"published_within_days":null,"include_words":[],"exclude_words":[],"sort":"newest","limit":null,"auto_download":false,"keep":null,"notify_new":false}`
+	var urls []string
+	size := len(open) + len(close)
+	for i := 0; i < 500; i++ {
+		u := fmt.Sprintf("https://feeds.example.com/%04d/", i) + strings.Repeat("a", 100)
+		if size+len(u)+3+1 > 65536 {
+			break
+		}
+		urls = append(urls, `"`+u+`"`)
+		size += len(u) + 3
+	}
+	def := open + strings.Join(urls, ",") + close
+	if len(def) > 65536 || len(def) < 65536-400 || len(urls) < 400 {
+		t.Fatalf("definition = %d bytes with %d urls", len(def), len(urls))
+	}
+	e := pgEnv(t)
+	tok := e.signIn("a@example.com", "d").AccessToken
+	body := fmt.Sprintf(`{"changes":{"smart_list":[{"id":%q,"name":"n","colour":"sky","definition":%s,"removed":false,"updated_at":1,"device_id":"d"}]}}`, slID, def)
+	if rec := e.syncCall(tok, body); rec.Code != 200 {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	rec := e.syncCall(tok, req(nil, nil))
+	if rec.Code != 200 {
+		t.Fatalf("pull = %d %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), `"definition":`+def+`,"removed"`) {
+		t.Errorf("definition not returned canonical (body %d bytes)", rec.Body.Len())
+	}
+}
