@@ -169,7 +169,20 @@ Future<void> openTab(WidgetTester tester, ShellTab tab) async {
 /// Settings) by its localized title.
 Future<void> openYouEntry(WidgetTester tester, String title) async {
   await openTab(tester, ShellTab.you);
-  await tester.tap(find.widgetWithText(ListTile, title));
+  final entry = find.widgetWithText(ListTile, title);
+  // The You list is longer than a small screen (and builds its rows lazily).
+  await tester.scrollUntilVisible(
+    entry,
+    100,
+    scrollable: find
+        .ancestor(
+          of: find.byKey(const ValueKey('you-title')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.pump();
+  await tester.tap(entry);
   // Bounded: some screens (downloads) animate for as long as they are shown.
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 200));

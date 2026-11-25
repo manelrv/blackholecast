@@ -214,3 +214,19 @@ Screens S8 of `odd/tasks/ui-redesign.md`: `app/lib/ui/history/`, `app/lib/ui/sta
 - **Top podcasts:** section head "Top podcasts"; rows with a 48 px cover (`row` radius), the title in display Medium 15, the time listened in `--muted`, and a thin 3 px share bar (`--muted` fill on a `--hair` track) whose width is the podcast's time over the top podcast's.
 - **Empty state:** a muted chart icon, "No statistics yet" and "Statistics count from this version on…"; the tabs and arrows stay.
 - **Accent use:** none.
+
+## You and Settings
+
+Screens S10 of `odd/tasks/ui-redesign.md`: `app/lib/ui/you/`, `app/lib/ui/settings/`. Both use the display header (`ScreenHeader`: back arrow when pushed, display title at 30) and no app bar. Group labels are `GroupLabel` (label small, +1.2 px tracking, `--muted`) with a hairline (indented 24) between groups. No amber anywhere on these screens: switches (`--text` track when on, hairline outline), the segmented Appearance choice and any selection stay in the text colour; the only amber control that can appear is the `FilledButton` of the sign-in form inside the account details, as the primary action.
+
+### You
+
+- **Account card:** under the title, a rounded (`card` radius) card on `surfaceContainerHigh`. Signed in: the email (display Medium 16), the sync status line in muted small text ("Synced 2 minutes ago", "Syncing…", a failure or rate-limit line; same strings as the account details, `syncStatusText`), a quiet text button *Sync now* (disabled while syncing) and a chevron; the card opens the account details (`AccountScreen`). Signed out: the one-line optional-sync text and an outlined *Sign in* button (straight to the sign-in form). Keychain unreadable: its muted line; the card opens the details, where Try again lives. Accounts unavailable in this build: a muted line.
+- **This week strip:** between hairlines, "This week · 5 h 12 min" (display Medium 16) and a chevron; the listening time of the current calendar week from the statistics, hidden when there is none; opens Statistics.
+- **Groups:** *Listening* (History, Statistics), *Library* (Downloads, subtitle "Space used: 12.5 MB"; Import / export OPML, which opens a bottom sheet with the two flows) and *App* (Settings, About). Rows are list tiles with a muted outlined icon.
+
+### Settings
+
+- Groups in order: Appearance (System · Dark · Light), Playback (speed, skip back, skip forward, autoplay queue, continue with the podcast, headset buttons), Downloads (mobile data, delete after listening), Notifications, Account (one link row to the account details: sign in or email, sync status and Sync now, Sign out, Delete account), About.
+- **About:** the version, an "Open-source licenses" row that opens Flutter's licenses page (it lists the bundled Space Grotesk OFL text) and a muted privacy line ("No ads, no trackers, no analytics…"). The same rows are the body of the About screen opened from You.
+- The OPML import and export are no longer in Settings: they live in You > Library.
