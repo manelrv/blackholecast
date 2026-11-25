@@ -192,3 +192,25 @@ Screen S7 of `odd/tasks/ui-redesign.md`: `app/lib/ui/add_podcast/`. The tab root
 - **URL mode:** one card (hairline border, `card` radius): "Add this feed", the URL, the Private feed switch (username and password) and a `FilledButton` "Add" (the one primary action).
 - **States:** loading = five static placeholder rows (`raised` fill, no shimmer or pulse, so reduced motion needs no special case; one "Searching…" screen reader label); empty = a centered muted "No podcasts found for “query”"; error = a muted line with Retry, which says "You're offline…" when the device has no connection; the field and recents stay.
 - **Accent use:** none besides the Add button as `FilledButton`.
+
+## History and Statistics
+
+Screens S8 of `odd/tasks/ui-redesign.md`: `app/lib/ui/history/`, `app/lib/ui/stats/`. Both are pushed from the You tab: no app bar, a back arrow and a display title at 30 (like Library, Up Next and Search). No amber on either screen.
+
+### History
+
+- **Summary card:** under the title, a rounded (`card` radius) card on `surfaceContainerHigh` with "This week · 5 h 12 min" (display Medium 16, text colour) and a muted chevron; it is the listening time of the current calendar week (locale week start) and opens Statistics. Hidden while the week has no time.
+- **Search and menu:** the filled search field of the Search tab (`FilledSearchField`: `card` radius, `surfaceContainerHigh`, no border, search icon, clear button). A quiet filter icon button at the end of the title row opens the menu: *All podcasts* and one checkable item per podcast (only with several podcasts), a divider, *Clear history* (asks for confirmation).
+- **Day groups:** small letter-spaced section labels (label small, +1.2 px tracking, `--muted`): Today, Yesterday, then the localized date.
+- **Row anatomy:** 56 px thumbnail (`row` radius, the snapshot image), title in display Medium 15 up to two lines without the repeated podcast name (`displayEpisodeTitle`, entities decoded), a muted line "Podcast · 9:00 AM". No per-row ⋯ and no play button: a tap plays; a swipe toward the end removes with an Undo snackbar (the removal is written when the snackbar goes); a long press opens *Remove from history*.
+- **Empty state:** a muted history icon, "Nothing in your history yet" and its hint; no search field or menu.
+
+### Statistics
+
+- **Period tabs:** text tabs in the podcast screen's style (Week · Month · Year · All time): selected = `--text` with a 2 px underline in `--text`, others `--muted`, a hairline below. Under them, the period label ("May 10 – May 16, 2026") in muted label style between the previous and next arrows (next disabled on the current period; none for All time).
+- **Hero number:** the total time listened in display Medium 48, `--text`, under a muted "Time listened" label. Durations everywhere use one ICU formatter: "12 h 40 min", "2 h", "25 min", "< 1 min" ("0 min" for none).
+- **Chart:** one bar per day (week, month), month (year) or year (all time); the bar of the current day, month or year in `--text`, every other bar in the ring-track token (`--muted` at 40%), small muted labels (the current one in `--text`). Amber is never used in the chart.
+- **Tiles:** a row of two rounded tiles on `surfaceContainerHigh`: *Time saved* (total in display Medium 24, with the faster playback and skipped intros and outros split in muted small text) and *Episodes finished* (check glyph in `--muted`, display Medium 16).
+- **Top podcasts:** section head "Top podcasts"; rows with a 48 px cover (`row` radius), the title in display Medium 15, the time listened in `--muted`, and a thin 3 px share bar (`--muted` fill on a `--hair` track) whose width is the podcast's time over the top podcast's.
+- **Empty state:** a muted chart icon, "No statistics yet" and "Statistics count from this version on…"; the tabs and arrows stay.
+- **Accent use:** none.

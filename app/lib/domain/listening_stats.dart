@@ -166,3 +166,22 @@ abstract interface class ListeningStatsRepository {
     StatsBucket bucket = StatsBucket.day,
   });
 }
+
+/// The local calendar week [back] weeks before the one containing [today]:
+/// its first day (inclusive) and the first day after it (exclusive).
+/// [firstWeekday] is the first day of the week with Sunday as 0, like
+/// `MaterialLocalizations.firstDayOfWeekIndex`.
+(DateTime, DateTime) statsWeekBounds(
+  DateTime today,
+  int firstWeekday, {
+  int back = 0,
+}) {
+  final offset = (today.weekday % 7 - firstWeekday + 7) % 7;
+  // Calendar arithmetic, not 24 hours: a day can be 23 or 25 hours long.
+  final start = DateTime(
+    today.year,
+    today.month,
+    today.day - offset - 7 * back,
+  );
+  return (start, DateTime(start.year, start.month, start.day + 7));
+}

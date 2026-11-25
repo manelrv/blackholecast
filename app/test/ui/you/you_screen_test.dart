@@ -68,7 +68,12 @@ void main() {
       await pump(tester);
       await openYouEntry(tester, title);
       expect(find.byType(screen), findsOneWidget);
-      expect(find.widgetWithText(AppBar, title), findsOneWidget);
+      // The title is an app bar title or, in the redesigned screens, the
+      // screen's own header.
+      expect(
+        find.descendant(of: find.byType(screen), matching: find.text(title)),
+        findsOneWidget,
+      );
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
