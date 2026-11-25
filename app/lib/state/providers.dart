@@ -571,6 +571,21 @@ final playbackEffectsProvider = StreamProvider<PlaybackEffects>((ref) async* {
   yield* store.changes;
 });
 
+/// The effects chosen for the playing episode: its podcast's own trim level
+/// and voice boost, else the general ones (see `PodcastEffects`, which does
+/// the same for the audio engines). Without a playing episode, the general
+/// effects.
+final episodeEffectsProvider = Provider<PlaybackEffects>((ref) {
+  final store = ref.watch(playbackEffectsStoreProvider);
+  final global = ref.watch(playbackEffectsProvider).value ?? store.current;
+  final feed = ref.watch(
+    playbackStateProvider.select((s) => s.value?.podcast?.feedUrl),
+  );
+  if (feed == null) return global;
+  final own = ref.watch(podcastPlaybackSettingsProvider(feed)).value;
+  return (own ?? const PodcastPlaybackSettings()).effectiveEffects(global);
+});
+
 /// The recent searches of the Search tab (device only, never synced).
 final recentSearchesRepositoryProvider = Provider<RecentSearchesRepository>(
   (ref) => _SettingsRecentSearches(ref.watch(databaseProvider)),

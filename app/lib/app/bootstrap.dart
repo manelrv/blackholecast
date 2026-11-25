@@ -43,6 +43,7 @@ import '../domain/episode_state_repository.dart';
 import '../domain/listening_history_recorder.dart';
 import '../domain/listening_stats_accumulator.dart';
 import '../domain/playback_effects.dart';
+import '../domain/podcast_effects.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
@@ -78,8 +79,14 @@ EpisodePlayer _createPlayer(
   LocalEpisodeFiles localFiles,
   PodcastPlaybackSettingsRepository podcastSettings,
   EpisodeChapters chapters,
-  PlaybackEffectsStore effects,
+  PlaybackEffectsStore globalEffects,
 ) {
+  // The effects of the playing episode: its podcast's own, else the global
+  // ones (the playback code tells it which podcast plays).
+  final effects = PodcastEffects(
+    global: globalEffects,
+    settings: podcastSettings,
+  );
   // Android: the standard engine applies the effects itself (ExoPlayer
   // silence skipping with levels, loudness enhancer), streamed or downloaded.
   final androidEffects = defaultTargetPlatform == TargetPlatform.android
@@ -98,6 +105,7 @@ EpisodePlayer _createPlayer(
     localFiles: localFiles,
     podcastSettings: podcastSettings,
     chapters: chapters,
+    effectsFollower: effects,
   );
   if (defaultTargetPlatform != TargetPlatform.iOS) return core;
   return EffectRoutingEpisodePlayer(
@@ -108,6 +116,7 @@ EpisodePlayer _createPlayer(
     ),
     effectsSource: effects,
     localFiles: localFiles,
+    follower: effects,
   );
 }
 

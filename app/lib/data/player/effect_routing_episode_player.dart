@@ -6,6 +6,7 @@ import '../../domain/download_manager.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/playback_effects.dart';
 import '../../domain/podcast.dart';
+import '../../domain/podcast_effects.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import 'just_audio_episode_player.dart';
 import 'playback_engine.dart';
@@ -37,6 +38,7 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
     required this._effects,
     required PlaybackEffectsSource effectsSource,
     this._localFiles,
+    this._follower,
     bool Function()? isIos,
   }) : _core = core,
        _standard = core.engine,
@@ -51,6 +53,9 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   final PlaybackEngine _effects;
   final PlaybackEffectsSource _source;
   final LocalEpisodeFiles? _localFiles;
+
+  /// Told which podcast is chosen for, so [_source] has its own effects.
+  final PodcastEffectsFollower? _follower;
   final bool Function() _isIos;
   late final StreamSubscription<PlaybackEffects> _sub;
   late final StreamSubscription<PlaybackState> _stateSub;
@@ -107,6 +112,7 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   Future<bool> _choose(Podcast podcast, Episode episode) async {
     final request = ++_request;
     _choosing = true;
+    await _follower?.follow(podcast.feedUrl);
     final local = await _isDownloaded(podcast, episode);
     if (request != _request || _disposed) return false;
     _choosing = false;

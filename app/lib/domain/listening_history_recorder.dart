@@ -17,7 +17,11 @@ import 'podcast_repository.dart' show normalizeFeedUrl;
 /// still adds the stretch before it). A seek (`PlaybackState.seekCount`) never counts, nor does the
 /// jump it makes; a load that starts from a saved position counts from there
 /// (the start position is reported while loading, so it is free). Media time,
-/// not wall time: at 2x, 30 s of wall clock is 60 s of the episode.
+/// not wall time: at 2x, 30 s of wall clock is 60 s of the episode. Silence
+/// that trimming removed (the increase of `PlaybackState.trimmed`) is not
+/// listened to, so each step first loses it, like the statistics do; trimmed
+/// time that arrives before or after the position advance that includes it is
+/// taken from the next advance.
 ///
 /// A load is recorded once. Loading the same episode again (a new
 /// `PlaybackState.loadId`) starts counting from zero and moves the entry to
@@ -47,6 +51,9 @@ class ListeningHistoryRecorder {
   var _listened = Duration.zero;
   var _recorded = false;
 
+  /// Removed silence that no position advance took yet.
+  var _carriedTrim = Duration.zero;
+
   /// Keeps writes in order; failures are dropped.
   Future<void> _writes = Future.value();
 
@@ -67,9 +74,13 @@ class ListeningHistoryRecorder {
     if (!_sameLoad(previous, s)) {
       _listened = Duration.zero;
       _recorded = false;
+      _carriedTrim = Duration.zero;
       return;
     }
     if (_recorded) return;
+    if (s.seekCount != previous.seekCount) _carriedTrim = Duration.zero;
+    final trimmed = s.trimmed - previous.trimmed;
+    if (trimmed > Duration.zero) _carriedTrim += trimmed;
     // The step counts when playback was running at its start and the new
     // state is not loading: the update that reports a pause may also carry the
     // last stretch played before it. A position reported while loading (the
@@ -81,8 +92,13 @@ class ListeningHistoryRecorder {
         s.error == null &&
         s.seekCount == previous.seekCount;
     if (!playedThrough) return;
-    final advance = s.position - previous.position;
+    var advance = s.position - previous.position;
     if (advance <= Duration.zero) return;
+    if (_carriedTrim > Duration.zero) {
+      final absorbed = _carriedTrim < advance ? _carriedTrim : advance;
+      advance -= absorbed;
+      _carriedTrim -= absorbed;
+    }
     _listened += advance;
     if (_listened < threshold) return;
     _recorded = true;

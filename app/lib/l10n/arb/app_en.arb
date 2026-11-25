@@ -1595,6 +1595,60 @@
       }
     }
   },
+  "statsSavedTrim": "Trimmed silences: {duration}",
+  "@statsSavedTrim": {
+    "description": "Part of the time saved that comes from silence trimming; duration is already formatted.",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastEffectsHeader": "Audio effects",
+  "@podcastEffectsHeader": {
+    "description": "Heading of the silence trimming and voice boost choices of one podcast."
+  },
+  "podcastEffectFollowGeneral": "Follow general settings",
+  "@podcastEffectFollowGeneral": {
+    "description": "Choice for a podcast: use the general silence trimming or voice boost setting."
+  },
+  "podcastEffectOn": "On",
+  "@podcastEffectOn": {
+    "description": "Choice for a podcast: voice boost is on for this podcast whatever the general setting."
+  },
+  "podcastEffectOff": "Off",
+  "@podcastEffectOff": {
+    "description": "Choice for a podcast: voice boost is off for this podcast whatever the general setting."
+  },
+  "podcastEffectsNote": "A choice here replaces the general setting for this podcast and applies to its episode that is playing.",
+  "@podcastEffectsNote": {
+    "description": "Note under the per-podcast silence trimming and voice boost choices."
+  },
+  "playerEffectsTrim": "Trim: {level}",
+  "@playerEffectsTrim": {
+    "description": "Player indicator: silence trimming is on; level is its strength (Light, Medium, Strong).",
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "playerEffectsBoost": "Voice boost",
+  "@playerEffectsBoost": {
+    "description": "Player indicator: voice boost is on."
+  },
+  "playerEffectsPaused": "Effects paused for this episode",
+  "@playerEffectsPaused": {
+    "description": "Player indicator: silence trimming and voice boost could not be applied to this episode and are off for it."
+  },
+  "playerEffectsTitle": "Audio effects",
+  "@playerEffectsTitle": {
+    "description": "Title of the sheet opened from the player's effects indicator."
+  },
+  "playerEffectsPodcastHint": "These choices apply to this podcast.",
+  "@playerEffectsPodcastHint": {
+    "description": "Line in the player's effects sheet: the choices are saved for the playing episode's podcast."
+  },
   "statsEpisodesFinished": "{count, plural, =1{1 episode finished} other{{count} episodes finished}}",
   "@statsEpisodesFinished": {
     "description": "Number of episodes marked played in the period.",

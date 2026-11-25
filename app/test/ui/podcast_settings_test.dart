@@ -1,3 +1,4 @@
+import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -252,6 +253,162 @@ void main() {
       await reveal(tester, find.text(en.podcastSkipNote));
       expect(find.text(en.podcastSkipNote), findsOneWidget);
     });
+  });
+
+  group('audio effects (S2, S3)', () {
+    Finder trimTile() => find.widgetWithText(ListTile, en.settingsTrimSilences);
+    Finder boostTile() => find.widgetWithText(ListTile, en.settingsVoiceBoost);
+    Finder option(String label) => find.descendant(
+      of: find.byType(SimpleDialog),
+      matching: find.text(label),
+    );
+
+    testWidgets('trim and boost follow the general settings by default', (
+      tester,
+    ) async {
+      await open(tester);
+      await reveal(tester, trimTile());
+      expect(
+        find.descendant(
+          of: trimTile(),
+          matching: find.text('Follow general settings'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: boostTile(),
+          matching: find.text('Follow general settings'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the tiles show the podcast choice', (tester) async {
+      await open(
+        tester,
+        initial: const PodcastPlaybackSettings(
+          trimLevel: TrimLevel.medium,
+          voiceBoost: false,
+        ),
+      );
+      await reveal(tester, trimTile());
+      expect(
+        find.descendant(of: trimTile(), matching: find.text('Medium')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: boostTile(), matching: find.text('Off')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the trim dialog offers five choices and stores the pick', (
+      tester,
+    ) async {
+      final repo = await open(tester);
+      await reveal(tester, trimTile());
+      await tester.tap(trimTile());
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Follow general settings',
+        'Off',
+        'Light',
+        'Medium',
+        'Strong',
+      ]) {
+        expect(option(label), findsOneWidget, reason: label);
+      }
+      await tester.tap(option('Strong'));
+      await tester.pumpAndSettle();
+      expect(repo.trimCalls, [(alpha.feedUrl, TrimLevel.strong)]);
+      expect(repo.of(alpha.feedUrl).trimLevel, TrimLevel.strong);
+    });
+
+    testWidgets('Follow general stores null and off stores off', (
+      tester,
+    ) async {
+      final repo = await open(
+        tester,
+        initial: const PodcastPlaybackSettings(trimLevel: TrimLevel.light),
+      );
+      await reveal(tester, trimTile());
+      await tester.tap(trimTile());
+      await tester.pumpAndSettle();
+      await tester.tap(option('Follow general settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(trimTile());
+      await tester.pumpAndSettle();
+      await tester.tap(option('Off'));
+      await tester.pumpAndSettle();
+      expect(repo.trimCalls, [
+        (alpha.feedUrl, null),
+        (alpha.feedUrl, TrimLevel.off),
+      ]);
+    });
+
+    testWidgets('the boost dialog offers three choices and stores the pick', (
+      tester,
+    ) async {
+      final repo = await open(tester);
+      await reveal(tester, boostTile());
+      await tester.tap(boostTile());
+      await tester.pumpAndSettle();
+      for (final label in ['Follow general settings', 'On', 'Off']) {
+        expect(option(label), findsOneWidget, reason: label);
+      }
+      await tester.tap(option('On'));
+      await tester.pumpAndSettle();
+      await tester.tap(boostTile());
+      await tester.pumpAndSettle();
+      await tester.tap(option('Follow general settings'));
+      await tester.pumpAndSettle();
+      expect(repo.boostCalls, [(alpha.feedUrl, true), (alpha.feedUrl, null)]);
+    });
+
+    testWidgets('dismissing a dialog stores nothing', (tester) async {
+      final repo = await open(tester);
+      await reveal(tester, trimTile());
+      await tester.tap(trimTile());
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(repo.trimCalls, isEmpty);
+      expect(repo.boostCalls, isEmpty);
+    });
+
+    testWidgets('speed and skips are not touched', (tester) async {
+      final repo = await open(
+        tester,
+        initial: const PodcastPlaybackSettings(
+          speed: 1.5,
+          skipIntroSeconds: 30,
+        ),
+      );
+      await reveal(tester, trimTile());
+      await tester.tap(trimTile());
+      await tester.pumpAndSettle();
+      await tester.tap(option('Light'));
+      await tester.pumpAndSettle();
+      final now = repo.of(alpha.feedUrl);
+      expect([now.speed, now.skipIntroSeconds], [1.5, 30]);
+      expect(repo.speedCalls, isEmpty);
+    });
+
+    for (final locale in ['es', 'ca']) {
+      testWidgets('$locale: the choices are translated', (tester) async {
+        await open(tester, locale: locale);
+        final t = l(locale);
+        await reveal(tester, find.text(t.settingsTrimSilences));
+        expect(find.text(t.podcastEffectFollowGeneral), findsWidgets);
+        expect(
+          t.podcastEffectFollowGeneral,
+          isNot(en.podcastEffectFollowGeneral),
+        );
+        expect(t.podcastEffectOn, isNot(en.podcastEffectOn));
+        expect(t.podcastEffectsNote, isNot(en.podcastEffectsNote));
+      });
+    }
   });
 
   group('strings', () {

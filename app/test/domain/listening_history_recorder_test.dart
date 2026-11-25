@@ -201,4 +201,86 @@ void main() {
     await playFor(60);
     expect(history.recorded, isEmpty);
   });
+
+  group('silence trimming (listen-better)', () {
+    /// Playback moves [media] seconds of source time, [trim] of them removed.
+    Future<void> trimStep(int media, int trim) async {
+      player.emit(
+        player.state.copyWith(
+          position: player.state.position + s(media),
+          trimmed: player.state.trimmed + s(trim),
+        ),
+      );
+      await pumpEventQueue();
+    }
+
+    test('trimmed time is not listened: 30 s of source with 12 s removed '
+        'records nothing', () async {
+      await start(a);
+      for (var i = 0; i < 6; i++) {
+        await trimStep(5, 2); // 6 x (5 s of source, 2 s removed)
+      }
+      // 30 s of source, 12 s removed: 18 s listened.
+      expect(player.state.position, s(30));
+      expect(history.recorded, isEmpty);
+    });
+
+    test('it records once 30 s were really played', () async {
+      await start(a);
+      for (var i = 0; i < 6; i++) {
+        await trimStep(5, 2);
+      }
+      expect(history.recorded, isEmpty);
+      // 18 s listened so far: 12 s more of plain playback records it.
+      await playFor(11);
+      expect(history.recorded, isEmpty);
+      await playFor(1);
+      expect(history.recorded, hasLength(1));
+    });
+
+    test('a step that trims everything counts nothing', () async {
+      await start(a);
+      for (var i = 0; i < 10; i++) {
+        await trimStep(5, 5);
+      }
+      expect(history.recorded, isEmpty);
+    });
+
+    test('trimmed arriving before its position advance is carried', () async {
+      await start(a);
+      player.emit(player.state.copyWith(trimmed: s(20)));
+      await pumpEventQueue();
+      await playTo(40); // 40 s of source, 20 s of it removed
+      expect(history.recorded, isEmpty);
+      await playTo(50);
+      expect(history.recorded, hasLength(1));
+    });
+
+    test('trimmed arriving after its advance takes the next advance', () async {
+      await start(a);
+      await playTo(25); // counted as 25 s listened
+      player.emit(player.state.copyWith(trimmed: s(10)));
+      await pumpEventQueue();
+      await playTo(35); // 10 s of source minus the 10 s that were removed
+      expect(history.recorded, isEmpty);
+      await playTo(40);
+      expect(history.recorded, hasLength(1));
+    });
+
+    test('trimmed time does not carry into another load', () async {
+      await start(a);
+      player.emit(player.state.copyWith(trimmed: s(20)));
+      await pumpEventQueue();
+      await start(b);
+      await playFor(30);
+      expect(history.recorded, hasLength(1));
+      expect(history.recorded.single.$2.guid, 'B');
+    });
+
+    test('without trimming 30 s still records', () async {
+      await start(a);
+      await trimStep(30, 0);
+      expect(history.recorded, hasLength(1));
+    });
+  });
 }

@@ -18,6 +18,9 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   /// ('file' | 'url', path or url, start).
   final loads = <(String, String, Duration?)>[];
+
+  /// Called at the start of every load.
+  void Function()? onLoad;
   final speeds = <double>[];
   final seeks = <Duration>[];
   var playCalls = 0;
@@ -43,6 +46,7 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<Duration?> loadFile(String path, {Duration? start}) async {
+    onLoad?.call();
     loads.add(('file', path, start));
     await loadGate;
     final error = loadFileError;
@@ -56,6 +60,7 @@ class FakePlaybackEngine implements PlaybackEngine {
     Map<String, String>? headers,
     Duration? start,
   }) async {
+    onLoad?.call();
     loads.add(('url', url, start));
     await loadGate;
     return duration;

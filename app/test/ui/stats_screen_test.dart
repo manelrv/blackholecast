@@ -53,6 +53,7 @@ ListeningStats full(StatsRange range, StatsBucket bucket) => ListeningStats(
     listened: min(205),
     speedSaved: min(20),
     skipSaved: min(5),
+    trimSaved: min(4),
   ),
   buckets: range.from == null
       ? [
@@ -170,6 +171,16 @@ void main() {
     expect(bars(), findsNWidgets(7));
   });
 
+  testWidgets('time saved by trimming is listed in Spanish', (tester) async {
+    await open(tester, locale: 'es');
+    expect(find.text('Silencios recortados: 4 min'), findsOneWidget);
+  });
+
+  testWidgets('time saved by trimming is listed in Catalan', (tester) async {
+    await open(tester, locale: 'ca');
+    expect(find.text('Silencis retallats: 4 min'), findsOneWidget);
+  });
+
   testWidgets('month: calendar month with a bar per day', (tester) async {
     final repo = await open(tester);
     await tester.tap(find.text(en.statsMonth));
@@ -250,9 +261,10 @@ void main() {
     expect(find.text(en.statsListened), findsOneWidget);
     expect(find.text('3 h 25 min'), findsOneWidget);
     expect(find.text(en.statsSavedTitle), findsOneWidget);
-    expect(find.text('25 min'), findsOneWidget);
+    expect(find.text('29 min'), findsOneWidget);
     expect(find.text('Faster playback: 20 min'), findsOneWidget);
     expect(find.text('Skipped intros and outros: 5 min'), findsOneWidget);
+    expect(find.text('Trimmed silences: 4 min'), findsOneWidget);
     expect(find.text('7 episodes finished'), findsOneWidget);
     expect(find.text(en.statsTopPodcasts), findsOneWidget);
     double top(String t) => tester.getTopLeft(find.text(t)).dy;
@@ -260,7 +272,7 @@ void main() {
     expect(top('Bravo'), lessThan(top('Charlie')));
     expect(find.text('2 h 10 min'), findsOneWidget);
     expect(find.text('1 h 10 min'), findsOneWidget);
-    expect(find.text('28 min'), findsOneWidget);
+    expect(find.text('29 min'), findsOneWidget);
     expect(find.byType(CoverImage), findsNWidgets(3));
     expect(find.text(en.statsEmpty), findsNothing);
   });
@@ -340,6 +352,7 @@ void main() {
       );
       expect(find.text('2 h'), findsOneWidget);
       expect(find.text('Faster playback: 0 min'), findsOneWidget);
+      expect(find.text('Trimmed silences: 0 min'), findsOneWidget);
     },
   );
 
@@ -406,7 +419,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: saved, matching: find.text('25 min')),
+      find.descendant(of: saved, matching: find.text('29 min')),
       findsOneWidget,
     );
     expect(
