@@ -21,7 +21,7 @@ import (
 // any of them is a 400 invalid_request and nothing is applied.
 const (
 	maxSyncBody          = 1 << 20
-	maxSyncItems         = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + bookmarks + (queue ? 1 : 0)
+	maxSyncItems         = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + bookmarks + folders + podcast folders + (queue ? 1 : 0)
 	maxFeedURLBytes      = 2048
 	maxGUIDBytes         = 1024
 	maxEpisodeKeyBytes   = 2500 // feed URL + GUID: the primary key must fit a btree row
@@ -51,6 +51,8 @@ type syncChanges struct {
 	EpisodeArchive  []syncEpisodeArchiveIn  `json:"episode_archive"`
 	SmartList       []syncSmartListIn       `json:"smart_list"`
 	Bookmark        []syncBookmarkIn        `json:"bookmark"`
+	Folder          []syncFolderIn          `json:"folder"`
+	PodcastFolder   []syncPodcastFolderIn   `json:"podcast_folder"`
 }
 
 type syncSubscriptionIn struct {
@@ -172,6 +174,27 @@ type syncBookmarkIn struct {
 	DeviceID   *string `json:"device_id"`
 }
 
+// syncFolderIn is a folder (D24), or its tombstone. The key is id.
+type syncFolderIn struct {
+	ID        *string `json:"id"`
+	Name      *string `json:"name"`
+	Colour    *string `json:"colour"`
+	Icon      *string `json:"icon"`
+	Position  *int64  `json:"position"`
+	Removed   *bool   `json:"removed"`
+	UpdatedAt *int64  `json:"updated_at"`
+	DeviceID  *string `json:"device_id"`
+}
+
+// syncPodcastFolderIn is the folder a podcast is in (D24). The key is feed_url;
+// a folder_id that is null or omitted means no folder.
+type syncPodcastFolderIn struct {
+	FeedURL   *string `json:"feed_url"`
+	FolderID  *string `json:"folder_id"`
+	UpdatedAt *int64  `json:"updated_at"`
+	DeviceID  *string `json:"device_id"`
+}
+
 // optionalNumber is a JSON value that may be an explicit null: Present tells
 // the key was there, Raw is its text ("null" for null).
 type optionalNumber struct {
@@ -207,6 +230,8 @@ type syncChangesJSON struct {
 	EpisodeArchive  []syncEpisodeArchiveOut  `json:"episode_archive"`
 	SmartList       []syncSmartListOut       `json:"smart_list"`
 	Bookmark        []syncBookmarkOut        `json:"bookmark"`
+	Folder          []syncFolderOut          `json:"folder"`
+	PodcastFolder   []syncPodcastFolderOut   `json:"podcast_folder"`
 }
 
 type syncSubscriptionOut struct {
@@ -313,6 +338,24 @@ type syncBookmarkOut struct {
 	DeviceID   string `json:"device_id"`
 }
 
+type syncFolderOut struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Colour    string `json:"colour"`
+	Icon      string `json:"icon"`
+	Position  int64  `json:"position"`
+	Removed   bool   `json:"removed"`
+	UpdatedAt int64  `json:"updated_at"`
+	DeviceID  string `json:"device_id"`
+}
+
+type syncPodcastFolderOut struct {
+	FeedURL   string  `json:"feed_url"`
+	FolderID  *string `json:"folder_id"`
+	UpdatedAt int64   `json:"updated_at"`
+	DeviceID  string  `json:"device_id"`
+}
+
 // ---- handler ----
 
 func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session) {
@@ -376,7 +419,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -431,6 +474,14 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			out.Changes.Bookmark = append(out.Changes.Bookmark, syncBookmarkOut{
 				ID: x.ID, FeedURL: x.FeedURL, GUID: x.GUID, PositionMS: x.PositionMS, Note: x.Note, CreatedAt: x.CreatedAt,
 				Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.Folder != nil:
+			x := c.Folder
+			out.Changes.Folder = append(out.Changes.Folder, syncFolderOut{
+				ID: x.ID, Name: x.Name, Colour: x.Colour, Icon: x.Icon, Position: x.Position, Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.PodcastFolder != nil:
+			x := c.PodcastFolder
+			out.Changes.PodcastFolder = append(out.Changes.PodcastFolder, syncPodcastFolderOut{
+				FeedURL: x.FeedURL, FolderID: x.FolderID, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		}
 	}
 	return out
@@ -444,7 +495,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark) + len(c.Folder) + len(c.PodcastFolder)
 	if c.Queue != nil {
 		total++
 	}
@@ -728,6 +779,57 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		out.Bookmark = append(out.Bookmark, store.SyncBookmark{
 			ID: *b.ID, FeedURL: *b.FeedURL, GUID: *b.GUID, PositionMS: *b.PositionMS, Note: *b.Note, CreatedAt: *b.CreatedAt, Removed: *b.Removed,
 			SyncStamp: store.SyncStamp{UpdatedAt: *b.UpdatedAt, DeviceID: *b.DeviceID}})
+	}
+	for i, f := range c.Folder {
+		at := fmt.Sprintf("changes.folder[%d]", i)
+		if f.ID == nil || f.Name == nil || f.Colour == nil || f.Icon == nil || f.Position == nil || f.Removed == nil || f.UpdatedAt == nil || f.DeviceID == nil {
+			return out, at + " needs id, name, colour, icon, position, removed, updated_at and device_id"
+		}
+		if !validSmartListID(*f.ID) {
+			return out, at + ".id must be a UUID in lower-case canonical form"
+		}
+		if !validFolderName(*f.Name) {
+			return out, at + ".name must be 1 to 40 characters without control characters"
+		}
+		if !smartListColours[*f.Colour] {
+			return out, at + ".colour must be one of mist, sky, sage, sand, rose, violet"
+		}
+		if !folderIcons[*f.Icon] {
+			return out, at + ".icon must be one of folder, star, heart, news, tech, sports, music, kids, learn, comedy"
+		}
+		if *f.Position < 0 || *f.Position > maxStatCounter {
+			return out, at + ".position must be an integer from 0 to 9007199254740991"
+		}
+		if *f.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*f.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.Folder = append(out.Folder, store.SyncFolder{
+			ID: *f.ID, Name: *f.Name, Colour: *f.Colour, Icon: *f.Icon, Position: *f.Position, Removed: *f.Removed,
+			SyncStamp: store.SyncStamp{UpdatedAt: *f.UpdatedAt, DeviceID: *f.DeviceID}})
+	}
+	for i, f := range c.PodcastFolder {
+		at := fmt.Sprintf("changes.podcast_folder[%d]", i)
+		if f.FeedURL == nil || f.UpdatedAt == nil || f.DeviceID == nil {
+			return out, at + " needs feed_url, updated_at and device_id"
+		}
+		if !validFeedURL(*f.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if f.FolderID != nil && !validSmartListID(*f.FolderID) {
+			return out, at + ".folder_id must be null or a UUID in lower-case canonical form"
+		}
+		if *f.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*f.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.PodcastFolder = append(out.PodcastFolder, store.SyncPodcastFolder{
+			FeedURL: *f.FeedURL, FolderID: f.FolderID,
+			SyncStamp: store.SyncStamp{UpdatedAt: *f.UpdatedAt, DeviceID: *f.DeviceID}})
 	}
 	return out, ""
 }

@@ -20,6 +20,8 @@ type syncData struct {
 	arch   map[[2]string]seqd[store.SyncEpisodeArchive]
 	lists  map[string]seqd[store.SyncSmartList]
 	marks  map[string]seqd[store.SyncBookmark]
+	flds   map[string]seqd[store.SyncFolder]
+	pfs    map[string]seqd[store.SyncPodcastFolder]
 }
 
 type seqd[T any] struct {
@@ -44,7 +46,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}, flds: map[string]seqd[store.SyncFolder]{}, pfs: map[string]seqd[store.SyncPodcastFolder]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -138,6 +140,22 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 
+	for _, x := range p.Changes.Folder {
+		x.UpdatedAt = store.ClampUpdatedAt(x.UpdatedAt, p.Now)
+		if old, ok := d.flds[x.ID]; !ok || x.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.flds[x.ID] = seqd[store.SyncFolder]{d.last, x}
+		}
+	}
+
+	for _, x := range p.Changes.PodcastFolder {
+		x.UpdatedAt = store.ClampUpdatedAt(x.UpdatedAt, p.Now)
+		if old, ok := d.pfs[x.FeedURL]; !ok || x.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.pfs[x.FeedURL] = seqd[store.SyncPodcastFolder]{d.last, x}
+		}
+	}
+
 	var all []store.SyncChange
 	for _, v := range d.subs {
 		if v.seq > p.Cursor {
@@ -200,6 +218,18 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		if v.seq > p.Cursor {
 			b := v.item
 			all = append(all, store.SyncChange{Seq: v.seq, Bookmark: &b})
+		}
+	}
+	for _, v := range d.flds {
+		if v.seq > p.Cursor {
+			x := v.item
+			all = append(all, store.SyncChange{Seq: v.seq, Folder: &x})
+		}
+	}
+	for _, v := range d.pfs {
+		if v.seq > p.Cursor {
+			x := v.item
+			all = append(all, store.SyncChange{Seq: v.seq, PodcastFolder: &x})
 		}
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })

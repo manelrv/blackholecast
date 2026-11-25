@@ -139,6 +139,22 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		for _, f := range in.Changes.Folder {
+			f.UpdatedAt = ClampUpdatedAt(f.UpdatedAt, in.Now)
+			if err := next(upsertFolder, func(seq int64) []any {
+				return []any{in.UserID, f.ID, f.Name, f.Colour, f.Icon, f.Position, f.Removed, f.UpdatedAt, f.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
+		for _, f := range in.Changes.PodcastFolder {
+			f.UpdatedAt = ClampUpdatedAt(f.UpdatedAt, in.Now)
+			if err := next(upsertPodcastFolder, func(seq int64) []any {
+				return []any{in.UserID, f.FeedURL, f.FolderID, f.UpdatedAt, f.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)
 		}
@@ -228,6 +244,18 @@ ON CONFLICT (user_id, id) DO UPDATE SET feed_url = EXCLUDED.feed_url, guid = EXC
   note = EXCLUDED.note, created_at = EXCLUDED.created_at, removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at,
   device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertFolder = `
+INSERT INTO sync_folders AS t (user_id, id, name, colour, icon, position, removed, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (user_id, id) DO UPDATE SET name = EXCLUDED.name, colour = EXCLUDED.colour, icon = EXCLUDED.icon, position = EXCLUDED.position,
+  removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertPodcastFolder = `
+INSERT INTO sync_podcast_folders AS t (user_id, feed_url, folder_id, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (user_id, feed_url) DO UPDATE SET folder_id = EXCLUDED.folder_id, updated_at = EXCLUDED.updated_at,
+  device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertSetting = `
 INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
 VALUES ($1, $2, $3::jsonb, $4, $5, $6)
@@ -250,7 +278,7 @@ func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
 }
 
 // readSyncChanges returns up to limit items with seq > cursor, ordered by seq
-// across the ten kinds: each kind's first limit items by seq, merged.
+// across the twelve kinds: each kind's first limit items by seq, merged.
 func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
 	var out []SyncChange
 
@@ -460,6 +488,46 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 			return nil, fail("sync", err)
 		}
 		c.Bookmark = &b
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, id::text, name, colour, icon, position, removed, updated_at, device_id
+		FROM sync_folders WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var f SyncFolder
+		if err := rows.Scan(&c.Seq, &f.ID, &f.Name, &f.Colour, &f.Icon, &f.Position, &f.Removed, &f.UpdatedAt, &f.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.Folder = &f
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, feed_url, folder_id::text, updated_at, device_id
+		FROM sync_podcast_folders WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var f SyncPodcastFolder
+		if err := rows.Scan(&c.Seq, &f.FeedURL, &f.FolderID, &f.UpdatedAt, &f.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.PodcastFolder = &f
 		out = append(out, c)
 	}
 	rows.Close()

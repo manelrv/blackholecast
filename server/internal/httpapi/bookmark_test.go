@@ -29,7 +29,7 @@ func TestBookmarkRoundTrips(t *testing.T) {
 	}
 	rec := e.syncCall(tablet, req(nil, nil))
 	want := fmt.Sprintf(`"bookmark":[{"id":%q,"feed_url":%q,"guid":"ep1","position_ms":61000,"note":"line one\nline two — café 🎧","created_at":%d,"removed":false,"updated_at":%d,"device_id":"phone"},`+
-		`{"id":%q,"feed_url":%q,"guid":"ep1","position_ms":0,"note":"","created_at":%d,"removed":false,"updated_at":%d,"device_id":"phone"}]}}`,
+		`{"id":%q,"feed_url":%q,"guid":"ep1","position_ms":0,"note":"","created_at":%d,"removed":false,"updated_at":%d,"device_id":"phone"}],"folder":[],"podcast_folder":[]}}`,
 		bmID, feed, nowMS-5000, nowMS, bmID2, feed, nowMS-4000, nowMS)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("pull = %d %s\nwant it to contain %s", rec.Code, rec.Body, want)

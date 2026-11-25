@@ -32,7 +32,8 @@ var smartListSorts = map[string]bool{"newest": true, "oldest": true, "shortest":
 var smartListStates = map[string]bool{"unplayed": true, "in_progress": true, "played": true}
 
 // smartListDefinition is the canonical form of a definition: its keys in this
-// order, nulls explicit, empty word lists as [].
+// order, nulls explicit, empty word lists as []; the optional `folders` comes
+// last and is left out when the definition had none.
 type smartListDefinition struct {
 	Podcasts            []string `json:"podcasts"`
 	States              []string `json:"states"`
@@ -48,6 +49,7 @@ type smartListDefinition struct {
 	AutoDownload        bool     `json:"auto_download"`
 	Keep                *int     `json:"keep"`
 	NotifyNew           bool     `json:"notify_new"`
+	Folders             []string `json:"folders,omitempty"` // optional (D24): left out when absent
 }
 
 // validSmartListID accepts the lowercase canonical form of a UUID only
@@ -121,8 +123,9 @@ func smartListWords(raw json.RawMessage) ([]string, bool) {
 
 // parseSmartListDefinition checks a definition strictly and returns it in
 // canonical form: a JSON object with exactly the 14 known keys (matched
-// case-sensitively, none missing, none extra), each of the right type and
-// within its bounds. Keys that may be null still have to be present.
+// case-sensitively, none missing, none extra) plus the optional `folders`, each
+// of the right type and within its bounds. Keys that may be null still have to
+// be present.
 func parseSmartListDefinition(raw json.RawMessage) (json.RawMessage, bool) {
 	if len(raw) > maxSmartListDefinition {
 		return nil, false
@@ -138,11 +141,15 @@ func canonicalizeSmartListDefinition(raw json.RawMessage) (json.RawMessage, bool
 		return nil, false
 	}
 	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) != nil || m == nil || len(m) != smartListDefinitionKeys {
+	if json.Unmarshal(raw, &m) != nil || m == nil {
 		return nil, false
 	}
-	// The map has exactly 14 keys and each of the 14 known keys is required
-	// below, so there is no unknown (or case-variant) key.
+	// The map has 14 keys, or 15 with `folders`, and each of the 14 known keys
+	// is required below, so there is no unknown (or case-variant) key.
+	_, hasFolders := m["folders"]
+	if len(m) != smartListDefinitionKeys+boolInt(hasFolders) {
+		return nil, false
+	}
 	need := func(k string) json.RawMessage { return m[k] }
 	var d smartListDefinition
 	var ok bool
@@ -231,8 +238,41 @@ func canonicalizeSmartListDefinition(raw json.RawMessage) (json.RawMessage, bool
 		return nil, false
 	}
 
+	if hasFolders {
+		if d.Folders, ok = smartListFolders(m["folders"]); !ok {
+			return nil, false
+		}
+	}
+
 	out, err := json.Marshal(d)
 	return out, err == nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// smartListFolders reads the optional folders filter: 1 to 50 distinct folder
+// ids in lower-case canonical form (never null, never empty).
+func smartListFolders(raw json.RawMessage) ([]string, bool) {
+	if string(bytes.TrimSpace(raw)) == "null" {
+		return nil, false
+	}
+	var ids []string
+	if json.Unmarshal(raw, &ids) != nil || len(ids) < 1 || len(ids) > maxSmartListFolders {
+		return nil, false
+	}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if !validSmartListID(id) || seen[id] {
+			return nil, false
+		}
+		seen[id] = true
+	}
+	return ids, true
 }
 
 // canonicalSmartListDefinition writes a stored definition in the canonical key

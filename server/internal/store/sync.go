@@ -179,6 +179,28 @@ type SyncBookmark struct {
 	SyncStamp
 }
 
+// SyncFolder is a group of podcasts of the Library (D24), keyed by ID (a
+// lowercase UUID), or its tombstone when Removed. Name, Colour and Icon are
+// already validated by the caller; Position is the place in the manual order.
+type SyncFolder struct {
+	ID       string
+	Name     string
+	Colour   string
+	Icon     string
+	Position int64
+	Removed  bool
+	SyncStamp
+}
+
+// SyncPodcastFolder is the folder a podcast is in (D24), keyed by FeedURL.
+// FolderID is a lowercase UUID, or nil for a podcast outside any folder. It is
+// not checked against the folder items: the two kinds are independent facts.
+type SyncPodcastFolder struct {
+	FeedURL  string
+	FolderID *string
+	SyncStamp
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -192,6 +214,8 @@ type SyncChanges struct {
 	EpisodeArchive  []SyncEpisodeArchive
 	SmartList       []SyncSmartList
 	Bookmark        []SyncBookmark
+	Folder          []SyncFolder
+	PodcastFolder   []SyncPodcastFolder
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -219,6 +243,8 @@ type SyncChange struct {
 	EpisodeArchive  *SyncEpisodeArchive
 	SmartList       *SyncSmartList
 	Bookmark        *SyncBookmark
+	Folder          *SyncFolder
+	PodcastFolder   *SyncPodcastFolder
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the

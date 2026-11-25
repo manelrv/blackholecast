@@ -626,7 +626,7 @@ paths:
 
 
         Response: up to 500 items with a sequence number above the request
-        cursor, ordered by sequence number across the ten kinds. That includes
+        cursor, ordered by sequence number across the twelve kinds. That includes
         the caller's own accepted items and the winners over the caller's lost
         items, so the device converges, but only those whose sequence number is
         above the request cursor: a winner older than the cursor was already
@@ -645,7 +645,7 @@ paths:
 
         Limits (`400 invalid_request` beyond them): body at most 1 MiB; at most
         1000 items in total (every subscription, episode state, setting,
-        podcast settings, history, listening stats, episode archive and smart list item counts one, the queue counts one); `feed_url` is an http or https URL
+        podcast settings, history, listening stats, episode archive, smart list, bookmark, folder and podcast folder item counts one, the queue counts one); `feed_url` is an http or https URL
         of at most 2048 bytes; `guid` 1 to 1024 bytes, and `feed_url` plus
         `guid` of an episode state at most 2500 bytes together; `title` at most
         512 characters; `device_id` 1 to 64 characters; `position_ms` at least
@@ -780,13 +780,44 @@ paths:
         smart list items.
 
 
+        Folders (`folder`, D24): a group of podcasts of the Library, one item
+        per `id`, merged as a whole item like the other kinds (last write wins
+        by `updated_at`, then `device_id`); a deleted folder is a tombstone
+        (`removed: true`, kept so the change reaches other devices). `id` is a
+        client-made UUID in lower-case canonical form (as for smart lists).
+        `name` is 1 to 40 characters (not bytes) without control characters
+        (the text rules of a smart list name). `colour` is one of the smart
+        list tokens `mist`, `sky`, `sage`, `sand`, `rose`, `violet`. `icon` is
+        one of `folder`, `star`, `heart`, `news`, `tech`, `sports`, `music`,
+        `kids`, `learn`, `comedy`. `position` is an integer from 0 to
+        9007199254740991, the place of the folder in the manual order (equal
+        positions are allowed; clients break ties themselves). A tombstone
+        carries the full item too. `updated_at` and `device_id` as above. The
+        server never deletes these items except with the account. Folder items
+        are applied after bookmark items.
+
+
+        Podcast folders (`podcast_folder`, D24): which folder a podcast is in,
+        one item per `feed_url` (so a podcast is in one folder at most and
+        moving it never rewrites the folder). `feed_url` follows the rules of
+        an episode archive item. `folder_id` is a lower-case canonical UUID or
+        `null` (a podcast outside any folder; an omitted `folder_id` is
+        `null`). There is no tombstone and no `removed`: a podcast taken out of
+        its folder is the item with `folder_id: null`. The server does not
+        check `folder_id` against the folder items: the two kinds are
+        independent facts, and a membership that names a deleted or unknown
+        folder is read by clients as a podcast outside any folder. Merged as a
+        whole item (last write wins by `updated_at`, then `device_id`).
+        Podcast folder items are applied after folder items.
+
+
         JSON shape: object keys match exactly, case-sensitively, at every
         level; a key the server does not know (including a case variant such as
         `TITLE`) is ignored and never mapped onto a known field. An omitted
         field means "none". Only `cursor`, `queue`, `played_at`,
         `published_at` and `speed` of podcast settings may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list` or `bookmark`, is `400 invalid_request`.
+        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder` or `podcast_folder`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -895,6 +926,20 @@ paths:
                     removed: false
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
+                folder:
+                  - id: 8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64
+                    name: News
+                    colour: sky
+                    icon: news
+                    position: 0
+                    removed: false
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
+                podcast_folder:
+                  - feed_url: https://feeds.example.com/batman-university
+                    folder_id: 8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
       responses:
         "200":
           description: The page of changes after the request cursor.
@@ -935,6 +980,8 @@ paths:
                   episode_archive: []
                   smart_list: []
                   bookmark: []
+                  folder: []
+                  podcast_folder: []
         "400":
           description: >
             `invalid_request`: malformed body or a value beyond the limits
@@ -1202,10 +1249,18 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncBookmark"
+        folder:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncFolder"
+        podcast_folder:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncPodcastFolder"
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All ten keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list` and `bookmark` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+      description: The items of a response. All twelve keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder` and `podcast_folder` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -1254,6 +1309,16 @@ components:
           description: Omitted means none (the server always sends it).
           items:
             $ref: "#/components/schemas/SyncBookmark"
+        folder:
+          type: array
+          description: Omitted means none (the server always sends it).
+          items:
+            $ref: "#/components/schemas/SyncFolder"
+        podcast_folder:
+          type: array
+          description: Omitted means none (the server always sends it).
+          items:
+            $ref: "#/components/schemas/SyncPodcastFolder"
     SyncSubscription:
       type: object
       additionalProperties: true
@@ -1653,14 +1718,84 @@ components:
           type: string
           minLength: 1
           maxLength: 64
+    SyncFolder:
+      type: object
+      additionalProperties: true
+      required: [id, name, colour, icon, position, removed, updated_at, device_id]
+      description: >
+        A group of podcasts of the Library (D24), or its tombstone when
+        `removed`. Merged whole by (`updated_at`, `device_id`).
+      properties:
+        id:
+          type: string
+          pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          description: UUID made by the client, in lower-case canonical form. The key.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 1 to 40 characters (not bytes), no control characters.
+        colour:
+          type: string
+          enum: [mist, sky, sage, sand, rose, violet]
+        icon:
+          type: string
+          enum: [folder, star, heart, news, tech, sports, music, kids, learn, comedy]
+        position:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Place in the manual order of the folders; equal values are allowed.
+        removed:
+          type: boolean
+          description: "`true` is the tombstone of a deleted folder."
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncPodcastFolder:
+      type: object
+      additionalProperties: true
+      required: [feed_url, folder_id, updated_at, device_id]
+      description: >
+        The folder a podcast is in (D24), one item per feed URL. Merged whole
+        by (`updated_at`, `device_id`). The server does not check `folder_id`
+        against the folder items; a membership naming a deleted or unknown
+        folder is read by clients as a podcast outside any folder.
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Normalized feed URL (http or https) of the podcast. A URL with
+            credentials (userinfo) is refused.
+        folder_id:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          description: Lower-case canonical UUID of a folder, or `null` for a podcast outside any folder (an omitted key is `null`; the server always sends the key).
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
     SyncSmartListDefinition:
       type: object
       additionalProperties: true
       required: [podcasts, states, downloaded_only, include_archived, min_minutes, max_minutes, published_within_days, include_words, exclude_words, sort, limit, auto_download, keep, notify_new]
       description: >
         The filter, sort, limit and automation of a smart list. Every key is
-        required (a nullable one as an explicit `null`); the server refuses
-        unknown keys, so the definition is at most 65536 bytes as sent.
+        required (a nullable one as an explicit `null`) except `folders`,
+        which may be omitted; the server refuses unknown keys, so the
+        definition is at most 65536 bytes as sent. The server returns it
+        without `folders` when it was not sent.
       properties:
         podcasts:
           type: [array, "null"]
@@ -1727,6 +1862,19 @@ components:
           description: Required (not `null`) when `auto_download` is `true`.
         notify_new:
           type: boolean
+        folders:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          description: >
+            Optional (D24). Only the podcasts in these folders match; ids of
+            folders that do not exist are ignored by clients. 1 to 50
+            lower-case canonical UUIDs, no repeat. Omit it for no folder
+            filter; `null` and an empty array are refused.
+          items:
+            type: string
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     ErrorResponse:
       type: object
       additionalProperties: true

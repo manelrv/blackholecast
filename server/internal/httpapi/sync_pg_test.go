@@ -153,7 +153,7 @@ func TestSmartListOnPostgres(t *testing.T) {
 	rec := e.syncCall(tablet, req(nil, nil))
 	want := fmt.Sprintf(`"smart_list":[{"id":%q,"name":"Commute","colour":"sky","definition":{"podcasts":[%q],"states":["unplayed","in_progress"],`+
 		`"downloaded_only":false,"include_archived":false,"min_minutes":5,"max_minutes":null,"published_within_days":null,"include_words":["Café"],`+
-		`"exclude_words":[],"sort":"newest","limit":10,"auto_download":true,"keep":2,"notify_new":false},"removed":false,"updated_at":%d,"device_id":"phone"}],"bookmark":[]}`, slID, feed, nowMS)
+		`"exclude_words":[],"sort":"newest","limit":10,"auto_download":true,"keep":2,"notify_new":false},"removed":false,"updated_at":%d,"device_id":"phone"}],"bookmark":[],"folder":[],"podcast_folder":[]}`, slID, feed, nowMS)
 	if !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("pull = %s\nwant it to contain %s", rec.Body, want)
 	}
