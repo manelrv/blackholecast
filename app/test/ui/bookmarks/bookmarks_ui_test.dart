@@ -267,7 +267,7 @@ void main() {
         _bookmark(3, _alpha, 'bare', 9, note: 'other episode'),
       ]);
       await openSheet(tester, o);
-      expect(inSheet(find.text(l10n.bookmarksTitle)), findsOneWidget);
+      expect(inSheet(find.text(l10n.bookmarksCount(2))), findsOneWidget);
       final times = [
         for (final t in tester.widgetList<Text>(
           inSheet(find.byKey(const ValueKey('bookmark-time'))),
@@ -279,10 +279,75 @@ void main() {
       expect(inSheet(find.text('other episode')), findsNothing);
     });
 
+    testWidgets('the section sits above the notes, under the header', (
+      tester,
+    ) async {
+      final o = await _pump(tester, [
+        _bookmark(1, _alpha, 'pilot', 5, note: 'early'),
+        _bookmark(2, _alpha, 'pilot', 9, note: 'second'),
+      ]);
+      await openSheet(tester, o);
+      final section = tester.getTopLeft(
+        find.byKey(const ValueKey('episode-notes-bookmarks')),
+      );
+      final play = tester.getTopLeft(
+        find.byKey(const ValueKey('episode-notes-play')),
+      );
+      final notes = tester.getTopLeft(
+        find.byKey(const ValueKey('episode-notes-text')),
+      );
+      expect(section.dy, greaterThan(play.dy));
+      expect(section.dy, lessThan(notes.dy));
+      expect(inSheet(find.text(l10n.bookmarksCount(2))), findsOneWidget);
+      expect(inSheet(find.text(l10n.episodeNotes)), findsOneWidget);
+    });
+
+    testWidgets('shows three rows and Show all expands in place', (
+      tester,
+    ) async {
+      final o = await _pump(tester, [
+        for (var i = 1; i <= 5; i++)
+          _bookmark(i, _alpha, 'pilot', i * 10, note: 'note $i'),
+      ]);
+      await openSheet(tester, o);
+      expect(inSheet(find.text(l10n.bookmarksCount(5))), findsOneWidget);
+      expect(
+        inSheet(find.byKey(const ValueKey('bookmark-time'))),
+        findsNWidgets(3),
+      );
+      expect(inSheet(find.text('note 4')), findsNothing);
+      await tester.tap(inSheet(find.text(l10n.bookmarksShowAll)));
+      await tester.pumpAndSettle();
+      expect(
+        inSheet(find.byKey(const ValueKey('bookmark-time'))),
+        findsNWidgets(5),
+      );
+      expect(inSheet(find.text(l10n.bookmarksShowAll)), findsNothing);
+      expect(inSheet(find.text(l10n.episodeNotes)), findsOneWidget);
+    });
+
+    testWidgets('three bookmarks: no Show all row', (tester) async {
+      final o = await _pump(tester, [
+        for (var i = 1; i <= 3; i++)
+          _bookmark(i, _alpha, 'pilot', i * 10, note: 'note $i'),
+      ]);
+      await openSheet(tester, o);
+      expect(
+        inSheet(find.byKey(const ValueKey('bookmark-time'))),
+        findsNWidgets(3),
+      );
+      expect(inSheet(find.text(l10n.bookmarksShowAll)), findsNothing);
+    });
+
     testWidgets('no bookmarks: no section', (tester) async {
       final o = await _pump(tester);
       await openSheet(tester, o);
       expect(inSheet(find.text(l10n.bookmarksTitle)), findsNothing);
+      expect(
+        find.byKey(const ValueKey('episode-notes-bookmarks')),
+        findsNothing,
+      );
+      expect(inSheet(find.text(l10n.episodeNotes)), findsNothing);
     });
 
     testWidgets('a tap seeks when the episode is loaded', (tester) async {

@@ -1,10 +1,21 @@
 /// Turns the HTML a feed puts in a description into plain text for display.
 library;
 
-final _breaks = RegExp(
-  r'<\s*(br\s*/?|/p|/div|/li|/h[1-6])\s*>',
+/// Paragraph boundaries: `<p>` and `</p>`, headings, lists, quotes.
+final _paragraphs = RegExp(
+  r'<\s*/?\s*(p|h[1-6]|[uo]l|blockquote)(\s[^>]*)?/?>',
   caseSensitive: false,
 );
+
+/// Line boundaries: `<br>`, the end of a `<div>` or of a list item.
+final _lines = RegExp(
+  r'<\s*(br(\s[^>]*)?/?|/div|/li)\s*>',
+  caseSensitive: false,
+);
+
+/// A list item starts; it becomes a bullet once the tags are gone.
+final _item = RegExp(r'<\s*li(\s[^>]*)?>', caseSensitive: false);
+const _bullet = '\uE000';
 final _tags = RegExp(r'<[^>]*>');
 final _entity = RegExp(r'&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);');
 
@@ -85,17 +96,24 @@ String decodeHtmlEntities(String text) => text.replaceAllMapped(_entity, (m) {
   return _named[body] ?? m[0]!;
 });
 
-/// [html] without tags: block ends and `<br>` become line breaks, entities
-/// are decoded, runs of spaces collapse and blank lines shrink to
-/// one. Not a sanitizer: the result is shown as text, never as markup.
+/// [html] without tags: paragraphs and headings are separated by a blank
+/// line, `<br>`, `<div>` and list items end the line (items start with a
+/// bullet), entities are decoded, runs of spaces collapse and blank lines
+/// shrink to one. Not a sanitizer: the result is shown as text, never as
+/// markup.
 String plainTextFromHtml(String html) {
-  var text = html.replaceAll(_breaks, '\n').replaceAll(_tags, '');
+  var text = html
+      .replaceAll(_paragraphs, '\n\n')
+      .replaceAll(_lines, '\n')
+      .replaceAll(_item, _bullet)
+      .replaceAll(_tags, '');
   text = decodeHtmlEntities(text);
   return text
-      .replaceAll(RegExp(r'[ \t ]+'), ' ')
+      .replaceAll(RegExp(r'[ \t ]+'), ' ')
       .split('\n')
       .map((l) => l.trim())
       .join('\n')
       .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-      .trim();
+      .trim()
+      .replaceAll(_bullet, '• ');
 }

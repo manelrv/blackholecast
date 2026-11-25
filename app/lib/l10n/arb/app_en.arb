@@ -2274,6 +2274,20 @@
   "@bookmarksTitle": {
     "description": "Title of the bookmarks screen, its entry in You and the bookmarks section of the episode notes."
   },
+  "bookmarksCount": "{count, plural, =1{Bookmarks · 1} other{Bookmarks · {count}}}",
+  "@bookmarksCount": {
+    "description": "Header of the bookmarks section of the episode notes, with how many bookmarks the episode has.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "bookmarksShowAll": "Show all",
+  "@bookmarksShowAll": {
+    "description": "Row that expands the bookmarks section of the episode notes to show every bookmark."
+  },
   "bookmarksEmpty": "No bookmarks yet. Tap the bookmark button in the player to save a moment.",
   "@bookmarksEmpty": {
     "description": "Empty state of the bookmarks screen."

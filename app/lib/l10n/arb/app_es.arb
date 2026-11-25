@@ -489,6 +489,20 @@
   "@bookmarksTitle": {
     "description": "Title of the bookmarks screen, its entry in You and the bookmarks section of the episode notes."
   },
+  "bookmarksCount": "{count, plural, =1{Marcadores · 1} other{Marcadores · {count}}}",
+  "@bookmarksCount": {
+    "description": "Header of the bookmarks section of the episode notes, with how many bookmarks the episode has.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "bookmarksShowAll": "Mostrar todos",
+  "@bookmarksShowAll": {
+    "description": "Row that expands the bookmarks section of the episode notes to show every bookmark."
+  },
   "bookmarksEmpty": "Aún no hay marcadores. Toca el botón de marcador del reproductor para guardar un momento.",
   "@bookmarksEmpty": {
     "description": "Empty state of the bookmarks screen."

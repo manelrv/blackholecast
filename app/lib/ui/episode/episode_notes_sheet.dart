@@ -20,6 +20,9 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/episode_parts.dart' show episodeLength;
 
+/// Bookmarks listed before "Show all".
+const _collapsedBookmarks = 3;
+
 /// Whether [episode] has notes worth a "Notes" button.
 bool hasEpisodeNotes(Episode episode) =>
     (episode.description ?? '').trim().isNotEmpty;
@@ -41,7 +44,8 @@ Future<void> showEpisodeNotesSheet(
 /// the description (HTML stripped, entities decoded) and a Play / Resume
 /// button. A time in the text (see [findTimestamps]) is a link: it seeks when
 /// this episode is the loaded one, otherwise plays the episode from there.
-/// A Bookmarks section lists the bookmarks of the episode (S4): a tap plays
+/// A Bookmarks section right under the header lists the bookmarks of the
+/// episode (S4), three at first and the rest after "Show all": a tap plays
 /// from that moment the same way; edit note and delete (with Undo) are in the
 /// menu of each one.
 class EpisodeNotesSheet extends ConsumerStatefulWidget {
@@ -67,6 +71,9 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
   /// snack bar would hide behind this sheet).
   String? _undoId;
   Timer? _undoTimer;
+
+  /// "Show all" was tapped.
+  bool _expanded = false;
 
   @override
   void initState() {
@@ -127,21 +134,25 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
     BhcColors colors,
     List<Bookmark> bookmarks,
   ) {
+    final shown = _expanded
+        ? bookmarks
+        : bookmarks.take(_collapsedBookmarks).toList();
     return Column(
       key: const ValueKey('episode-notes-bookmarks'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(
-            top: BhcSpacing.lg,
-            bottom: BhcSpacing.xs,
+        if (bookmarks.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: BhcSpacing.xs),
+            child: Semantics(
+              header: true,
+              child: Text(
+                l10n.bookmarksCount(bookmarks.length),
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
           ),
-          child: Semantics(
-            header: true,
-            child: Text(l10n.bookmarksTitle, style: theme.textTheme.titleLarge),
-          ),
-        ),
-        for (final b in bookmarks)
+        for (final b in shown)
           BookmarkTile(
             key: ValueKey(b.id),
             bookmark: b,
@@ -149,6 +160,15 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
             onTap: () => _playFrom(b.position),
             onEdit: () => unawaited(showBookmarkNoteSheet(context, b)),
             onDelete: () => _deleteBookmark(b),
+          ),
+        if (bookmarks.length > shown.length)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const ValueKey('bookmarks-show-all'),
+              onPressed: () => setState(() => _expanded = true),
+              child: Text(l10n.bookmarksShowAll),
+            ),
           ),
         if (_undoId != null)
           Row(
@@ -255,6 +275,7 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
       label = started ? l10n.episodeNotesResume : l10n.playerPlay;
       onPressed = () => ref.read(episodeTapProvider)(podcast, episode);
     }
+    final hasBookmarks = bookmarks.isNotEmpty || _undoId != null;
     return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.fromSTEB(
         BhcSpacing.edge,
@@ -289,6 +310,21 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
               child: Text(label),
             ),
           ),
+          if (hasBookmarks) _bookmarks(l10n, theme, colors, bookmarks),
+          if (hasBookmarks)
+            Padding(
+              padding: const EdgeInsets.only(
+                top: BhcSpacing.md,
+                bottom: BhcSpacing.xs,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  l10n.episodeNotes,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+            ),
           if (_notes.isEmpty)
             Text(
               l10n.episodeNotesEmpty,
@@ -303,8 +339,6 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
               ),
               key: const ValueKey('episode-notes-text'),
             ),
-          if (bookmarks.isNotEmpty || _undoId != null)
-            _bookmarks(l10n, theme, colors, bookmarks),
         ],
       ),
     );
