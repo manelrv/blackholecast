@@ -14,6 +14,9 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   final _states = <(Uri, String), EpisodeState>{};
+
+  /// When set, [savePosition] and [markUnplayed] throw it.
+  Object? error;
   final savePositionCalls = <(Uri, String, Duration)>[];
   final markPlayedCalls = <(Uri, String)>[];
   final markUnplayedCalls = <(Uri, String)>[];
@@ -80,6 +83,7 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
 
   @override
   Future<void> savePosition(Uri feedUrl, String guid, Duration position) async {
+    if (error != null) throw error!;
     savePositionCalls.add((feedUrl, guid, position));
     final key = (normalizeFeedUrl(feedUrl), guid);
     final old = _states[key] ?? const EpisodeState();
@@ -110,6 +114,7 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
 
   @override
   Future<void> markUnplayed(Uri feedUrl, String guid) async {
+    if (error != null) throw error!;
     markUnplayedCalls.add((feedUrl, guid));
     final key = (normalizeFeedUrl(feedUrl), guid);
     _states[key] = EpisodeState(archived: _states[key]?.archived ?? false);

@@ -214,6 +214,29 @@ class QueueAdvancer {
     await _player.play(podcast, episode);
   }
 
+  /// Plays [episode] now, starting at [position] (a time link of the notes).
+  /// The player starts where the saved state says, so the position is saved
+  /// first; a played episode is marked unplayed first, or the player would
+  /// start it at zero. If the state cannot be written the episode still plays
+  /// (from where it was).
+  Future<void> playFrom(
+    Podcast podcast,
+    Episode episode,
+    Duration position,
+  ) async {
+    try {
+      final states = _states();
+      final saved = await states.get(podcast.feedUrl, episode.guid);
+      if (saved.played) {
+        await states.markUnplayed(podcast.feedUrl, episode.guid);
+      }
+      await states.savePosition(podcast.feedUrl, episode.guid, position);
+    } catch (_) {
+      // Not worth blocking playback.
+    }
+    await playNow(podcast, episode);
+  }
+
   Future<void> dispose() async {
     _disposed = true;
     await _playerSub.cancel();

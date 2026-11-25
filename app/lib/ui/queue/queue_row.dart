@@ -10,10 +10,11 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../episode/episode_notes_sheet.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 
-enum _RowAction { playNext, moveToEnd, remove, markPlayed, archive }
+enum _RowAction { notes, playNext, moveToEnd, remove, markPlayed, archive }
 
 /// One queued episode (S6): drag handle, thumbnail, title without the
 /// repeated podcast name, podcast, meta line, progress when started. A tap
@@ -66,6 +67,7 @@ class QueueRow extends ConsumerWidget {
           value: _RowAction.archive,
           child: Text(l10n.episodeMenuArchive),
         ),
+        PopupMenuItem(value: _RowAction.notes, child: Text(l10n.episodeNotes)),
       ],
     );
     if (action == null || !context.mounted) return;
@@ -84,6 +86,8 @@ class QueueRow extends ConsumerWidget {
         await states.markPlayed(feed, guid);
       case _RowAction.archive:
         await states.archive(feed, guid);
+      case _RowAction.notes:
+        await showEpisodeNotesSheet(context, entry.podcast, entry.episode);
     }
   }
 

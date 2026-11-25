@@ -687,6 +687,20 @@ final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
   return (podcast, episode) => unawaited(advancer.playNow(podcast, episode));
 });
 
+/// Called when the user taps a time in the episode notes and that episode is
+/// not the loaded one: plays it starting at that time (see
+/// [QueueAdvancer.playFrom]).
+final episodePlayFromProvider =
+    Provider<void Function(Podcast, Episode, Duration)>((ref) {
+      ref.watch(listeningProgressProvider);
+      ref.watch(listeningHistoryRecorderProvider);
+      ref.watch(listeningStatsAccumulatorProvider);
+      ref.watch(playbackSettingsSyncProvider);
+      final advancer = ref.watch(queueAdvancerProvider);
+      return (podcast, episode, position) =>
+          unawaited(advancer.playFrom(podcast, episode, position));
+    });
+
 /// A [HistoryRepository] that resolves the real one on first use.
 class _LazyHistoryRepository implements HistoryRepository {
   _LazyHistoryRepository(this._resolve);

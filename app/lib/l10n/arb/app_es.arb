@@ -434,5 +434,9 @@
   "selectionMarkedPlayed": "{count, plural, =1{1 episodio marcado como reproducido} other{{count} episodios marcados como reproducidos}}",
   "selectionMarkedUnplayed": "{count, plural, =1{1 episodio marcado como no reproducido} other{{count} episodios marcados como no reproducidos}}",
   "selectionQueuedNext": "{count, plural, =1{1 episodio se reproducirá a continuación} other{{count} episodios se reproducirán a continuación}}",
-  "selectionQueuedLast": "{count, plural, =1{1 episodio añadido al final de la cola} other{{count} episodios añadidos al final de la cola}}"
+  "selectionQueuedLast": "{count, plural, =1{1 episodio añadido al final de la cola} other{{count} episodios añadidos al final de la cola}}",
+  "episodeNotes": "Notas",
+  "episodeNotesEmpty": "Este episodio no tiene notas.",
+  "episodeNotesPlayFrom": "Reproducir desde {time}",
+  "episodeNotesResume": "Continuar"
 }

@@ -10,6 +10,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_notes_sheet.dart';
 import '../settings/settings_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -20,6 +21,7 @@ import '../widgets/episode_selection.dart' show SelectionCheck;
 import '../widgets/format_bytes.dart';
 
 enum _EpisodeAction {
+  notes,
   download,
   markPlayed,
   markUnplayed,
@@ -105,6 +107,8 @@ class EpisodeRow extends ConsumerWidget {
         await states.markUnplayed(feed, episode.guid);
       case _EpisodeAction.select:
         onSelect?.call();
+      case _EpisodeAction.notes:
+        await showEpisodeNotesSheet(context, podcast, episode);
       case _EpisodeAction.archive:
         await states.archive(feed, episode.guid);
       case _EpisodeAction.unarchive:
@@ -183,6 +187,10 @@ class EpisodeRow extends ConsumerWidget {
             value: _EpisodeAction.archive,
             child: Text(l10n.episodeMenuArchive),
           ),
+        PopupMenuItem(
+          value: _EpisodeAction.notes,
+          child: Text(l10n.episodeNotes),
+        ),
         if (onSelect != null)
           PopupMenuItem(
             value: _EpisodeAction.select,

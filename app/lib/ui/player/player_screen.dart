@@ -22,6 +22,7 @@ import 'player_cover.dart';
 import 'player_scrubber.dart';
 import 'sleep_timer_sheet.dart';
 import 'speed_sheet.dart';
+import '../episode/episode_notes_sheet.dart';
 import 'transcript_sheet.dart';
 
 /// Full player: cover, titles, seek bar and transport controls.
@@ -169,7 +170,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     ),
                     const SizedBox(height: BhcSpacing.sm),
                     _controls(l10n, state, player, settings, hasNext),
-                    if (hasReadableTranscript(episode)) const _TranscriptCard(),
+                    if (hasEpisodeNotes(episode))
+                      _SheetCard(
+                        key: const ValueKey('notes-card'),
+                        label: l10n.episodeNotes,
+                        onTap: () => showEpisodeNotesSheet(
+                          context,
+                          state.podcast!,
+                          episode,
+                        ),
+                      ),
+                    if (hasReadableTranscript(episode))
+                      _SheetCard(
+                        key: const ValueKey('transcript-card'),
+                        label: l10n.playerTranscript,
+                        onTap: () => showTranscriptSheet(context),
+                      ),
                     const SizedBox(height: BhcSpacing.sm),
                     const HairlineRule(),
                     _SecondaryRow(speed: state.speed, sleep: sleep),
@@ -235,21 +251,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   }
 }
 
-/// Transcript affordance: the pull-quote card; opens the transcript sheet.
-class _TranscriptCard extends StatelessWidget {
-  const _TranscriptCard();
+/// Affordance of a sheet (notes, transcript): a quiet card that opens it.
+class _SheetCard extends StatelessWidget {
+  const _SheetCard({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final colors = BhcColors.of(context);
     final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(top: BhcSpacing.sm),
       child: Tooltip(
-        message: l10n.playerTranscript,
+        message: label,
         child: Material(
-          key: const ValueKey('transcript-card'),
           color: colors.text.withValues(alpha: 0.03),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(BhcRadius.card),
@@ -259,7 +276,7 @@ class _TranscriptCard extends StatelessWidget {
             customBorder: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(BhcRadius.card),
             ),
-            onTap: () => showTranscriptSheet(context),
+            onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: BhcSpacing.md + 2,
@@ -269,7 +286,7 @@ class _TranscriptCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      l10n.playerTranscript,
+                      label,
                       style: text.titleLarge?.copyWith(fontSize: 14.5),
                     ),
                   ),

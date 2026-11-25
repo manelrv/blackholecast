@@ -1,0 +1,52 @@
+import 'package:blackholecast/domain/timestamps.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+List<String> times(String text, {Duration? within}) => [
+  for (final m in findTimestamps(text, within: within))
+    text.substring(m.start, m.end),
+];
+
+void main() {
+  test('finds m:ss, mm:ss, h:mm:ss and hh:mm:ss with positions', () {
+    final text = 'a 0:45 b 12:34 c 1:02:03 d 10:00:01';
+    expect(findTimestamps(text), [
+      const TimestampMatch(2, 6, Duration(seconds: 45)),
+      const TimestampMatch(9, 14, Duration(minutes: 12, seconds: 34)),
+      const TimestampMatch(17, 24, Duration(hours: 1, minutes: 2, seconds: 3)),
+      const TimestampMatch(27, 35, Duration(hours: 10, seconds: 1)),
+    ]);
+  });
+
+  test('matches next to punctuation and brackets', () {
+    expect(times('(12:34) 1:02:03. [5:09], 7:00-8:15'), [
+      '12:34',
+      '1:02:03',
+      '5:09',
+      '7:00',
+      '8:15',
+    ]);
+  });
+
+  test('1:2 and 1:234 are not times', () {
+    expect(times('ratio 1:2 and 1:234 and 12:3'), isEmpty);
+  });
+
+  test('12:34:56:78 and dates or ratios with a slash are not matched', () {
+    expect(times('12:34:56:78'), isEmpty);
+    expect(times('on 12:30/2024 and 3/12:30'), isEmpty);
+  });
+
+  test('seconds above 59 and minutes above 59 with hours are not times', () {
+    expect(times('12:60 1:75:00 1:02:60'), isEmpty);
+    expect(times('99:59'), ['99:59']);
+  });
+
+  test('a time beyond the episode length is dropped; equal is kept', () {
+    const within = Duration(minutes: 30);
+    expect(times('10:00 30:00 30:01 1:00:00', within: within), [
+      '10:00',
+      '30:00',
+    ]);
+    expect(times('1:00:00'), ['1:00:00']);
+  });
+}

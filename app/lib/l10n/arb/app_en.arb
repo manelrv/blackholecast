@@ -2195,5 +2195,26 @@
         "format": "decimalPattern"
       }
     }
+  },
+  "episodeNotes": "Notes",
+  "@episodeNotes": {
+    "description": "Menu entry of an episode and player button that open the episode notes."
+  },
+  "episodeNotesEmpty": "This episode has no notes.",
+  "@episodeNotesEmpty": {
+    "description": "Shown in the episode notes sheet when the feed gives no description."
+  },
+  "episodeNotesPlayFrom": "Play from {time}",
+  "@episodeNotesPlayFrom": {
+    "description": "Semantics label of a time in the notes that starts playback there.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "episodeNotesResume": "Resume",
+  "@episodeNotesResume": {
+    "description": "Button of the episode notes sheet that continues an episode already started."
   }
 }
