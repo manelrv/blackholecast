@@ -89,6 +89,30 @@ void main() {
     expect(await db.lastStamp(), 0);
   });
 
+  test('create refuses a definition over the server size limit (review '
+      'R1-001): nothing stored or queued', () async {
+    final urls = [
+      for (var i = 0; i < 400; i++)
+        'https://feeds.example.com/${'p' * 150}/show-$i.xml',
+    ];
+    await expectLater(
+      lists.create(
+        name: 'Big',
+        colour: SmartListColour.mist,
+        definition: SmartListDefinition(podcasts: urls),
+      ),
+      throwsA(
+        isA<InvalidSmartListException>().having(
+          (e) => e.issues,
+          'issues',
+          contains(SmartListIssue.tooLarge),
+        ),
+      ),
+    );
+    expect(await db.select(db.smartLists).get(), isEmpty);
+    expect(await outbox(), isEmpty);
+  });
+
   test('lists come by name, case-insensitive, then id', () async {
     await make('beta');
     await make('Alpha');

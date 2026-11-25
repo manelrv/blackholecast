@@ -7,6 +7,8 @@
 /// `data/sync/`.
 library;
 
+import 'dart:convert';
+
 import 'dart:math';
 
 import 'download.dart';
@@ -101,7 +103,14 @@ enum SmartListIssue {
 
   /// Outside 1 to 100, or missing while auto-download is on.
   keep,
+
+  /// The definition encoded as JSON is over [maxSmartListDefinitionBytes]
+  /// (the server's limit): it could never sync.
+  tooLarge,
 }
+
+/// The most the server takes of a definition as sent (UTF-8 JSON bytes).
+const maxSmartListDefinitionBytes = 65536;
 
 const maxSmartListNameLength = 80;
 const maxSmartListPodcasts = 500;
@@ -256,6 +265,10 @@ class SmartListDefinition {
         );
     if (!wordsOk(includeWords) || !wordsOk(excludeWords)) {
       found.add(SmartListIssue.words);
+    }
+    if (utf8.encode(jsonEncode(toJson())).length >
+        maxSmartListDefinitionBytes) {
+      found.add(SmartListIssue.tooLarge);
     }
     final cap = limit;
     if (cap != null && (cap < 1 || cap > maxSmartListLimit)) {

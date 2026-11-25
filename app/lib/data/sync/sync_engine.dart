@@ -703,9 +703,6 @@ class SyncEngine implements SyncRunner {
     return row == null ? null : _smartListOf(row);
   }
 
-  /// The most the server takes of a definition as sent.
-  static const _maxSmartListDefinitionBytes = 65536;
-
   /// The item of a list row, null when the server would refuse it (the same
   /// checks: a refused item fails the whole request, so it is never sent).
   static SyncSmartList? _smartListOf(SmartListRow row) {
@@ -718,11 +715,8 @@ class SyncEngine implements SyncRunner {
         stamp < 0) {
       return null;
     }
+    // The size is one of the issues checked above (tooLarge).
     final definition = list.definition.toJson();
-    if (utf8.encode(jsonEncode(definition)).length >
-        _maxSmartListDefinitionBytes) {
-      return null;
-    }
     return SyncSmartList(
       id: list.id,
       name: list.name,
