@@ -141,6 +141,8 @@ Future<List<Override>> bootstrapAudio({
   Duration? initTimeout,
 }) async {
   final db = database ?? openDeviceDatabase();
+  // Read before the first frame, so the theme starts as stored.
+  final appearance = await SettingsAppearanceRepository.load(db);
   final settings = DriftPlaybackSettingsRepository(db);
   final downloads = DriftDownloadManager(
     db,
@@ -224,6 +226,7 @@ Future<List<Override>> bootstrapAudio({
 
   return [
     databaseProvider.overrideWithValue(db),
+    appearanceRepositoryProvider.overrideWithValue(appearance),
     downloadManagerProvider.overrideWithValue(downloads),
     episodeChaptersProvider.overrideWithValue(chapters),
     episodeStateRepositoryProvider.overrideWithValue(states),

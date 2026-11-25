@@ -297,6 +297,22 @@
   "@settingsTitle": {
     "description": "Title of the settings screen and tooltip of the gear button on the library."
   },
+  "settingsAppearance": "Appearance",
+  "@settingsAppearance": {
+    "description": "Heading of the appearance section of the settings screen."
+  },
+  "appearanceSystem": "System",
+  "@appearanceSystem": {
+    "description": "Appearance choice: follow the device's light or dark setting."
+  },
+  "appearanceDark": "Dark",
+  "@appearanceDark": {
+    "description": "Appearance choice: always dark."
+  },
+  "appearanceLight": "Light",
+  "@appearanceLight": {
+    "description": "Appearance choice: always light."
+  },
   "settingsPlayback": "Playback",
   "@settingsPlayback": {
     "description": "Heading of the playback section of the settings screen."

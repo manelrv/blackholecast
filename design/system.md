@@ -1,6 +1,6 @@
 # BlackholeCast design system — Event edition
 
-Source of truth for the UI. Derived from `design/visual-directions/04-event-edition.html` (token sheet) and implemented in `app/lib/ui/theme/`. Dark is the designed default; light is a variant on warm paper. The app uses `ThemeMode.system` with both themes defined.
+Source of truth for the UI. Derived from `design/visual-directions/04-event-edition.html` (token sheet) and implemented in `app/lib/ui/theme/`. Dark is the designed default; light is a variant on warm paper. The app uses `ThemeMode.system` by default with both themes defined; Settings > Appearance (System · Dark · Light, device-local) can force one.
 
 Flutter tokens: `app/lib/ui/theme/bhc_tokens.dart` (values), `bhc_colors.dart` (`BhcColors`, `BhcMotion` theme extensions), `bhc_theme.dart` (`ThemeData`).
 
