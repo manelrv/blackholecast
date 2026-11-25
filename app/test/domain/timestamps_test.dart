@@ -72,4 +72,14 @@ void main() {
       '8:15',
     ]);
   });
+
+  test('h:mm:ss ranges link both ends; a -hh:mm offset is not a time '
+      '(native review R3-002)', () {
+    expect(findTimestamps('1:00:00-2:00:00').map((m) => m.time), [
+      const Duration(hours: 1),
+      const Duration(hours: 2),
+    ]);
+    expect(findTimestamps('at 12:34:56-05:00 UTC'), isEmpty);
+    expect(findTimestamps('at 12:34:56+01:00'), isEmpty);
+  });
 }

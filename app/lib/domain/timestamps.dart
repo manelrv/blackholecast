@@ -25,14 +25,16 @@ class TimestampMatch {
 
 // h:mm:ss (minutes always two digits) or m:ss, one or two digits before the
 // first colon. Not preceded by a digit, a colon, a slash, a plus or a T (the
-// time of an ISO date-time), nor by h:mm:ss and a dash (a "-05:00" offset);
+// time of an ISO date-time); an m:ss right after h:mm:ss and a sign is a
+// "-05:00" / "+01:00" offset, not a time;
 // not followed by a digit or a colon (so 12:34:56:78 is nothing); and not part of a date or ratio written with a slash (12:30/2024)
 // or of an ISO date-time ("12:34:56Z", "12:34:56+01:00", "12:34:56-05:00",
-// "12:34:56.789"). A "-" and a digit after an m:ss time is a range (7:00-8:15).
+// "12:34:56.789"). A "-" and another time is a range (7:00-8:15,
+// 1:00:00-2:00:00): an offset is a sign and exactly hh:mm.
 final _timestamp = RegExp(
-  r'(?<![\d:/T+])(?<!\d:\d\d:\d\d-)(?:'
-  r'(\d{1,2}):(\d{2}):(\d{2})(?![\d:Z+]|/\d|-\d|\.\d)'
-  r'|(\d{1,2}):(\d{2})(?![\d:Z+]|/\d|\.\d)'
+  r'(?<![\d:/T+])(?:'
+  r'(\d{1,2}):(\d{2}):(\d{2})(?![\d:Z]|/\d|\.\d|[+-]\d{2}:\d{2}(?!:?\d))'
+  r'|(?<!\d:\d\d:\d\d[+-])(\d{1,2}):(\d{2})(?![\d:Z+]|/\d|\.\d)'
   r')',
 );
 
