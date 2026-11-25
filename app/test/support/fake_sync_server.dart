@@ -261,6 +261,45 @@ class FakeSyncServer implements SyncTransport {
   Map<String, Object?>? smartList(String userId, String id) =>
       _user(userId).smartLists[id]?.json;
 
+  /// Seeds a bookmark item as another device stored it.
+  void seedBookmark(
+    String userId, {
+    required String id,
+    String feedUrl = 'https://a.example.com/feed',
+    String guid = 'ep-1',
+    int positionMs = 1000,
+    String note = '',
+    int createdAt = 0,
+    bool removed = false,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'bookmark': [
+      {
+        'id': id,
+        'feed_url': feedUrl,
+        'guid': guid,
+        'position_ms': positionMs,
+        'note': note,
+        'created_at': createdAt,
+        'removed': removed,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// Seeds a bookmark item as given, with no check (a newer app may store
+  /// values this build refuses).
+  void seedBookmarkRaw(String userId, Map<String, Object?> item) =>
+      _store(userId, {
+        'bookmark': [item],
+      });
+
+  /// A bookmark item as stored, null when the server has none.
+  Map<String, Object?>? bookmark(String userId, String id) =>
+      _user(userId).bookmarks[id]?.json;
+
   void seedHistory(
     String userId, {
     required String feedUrl,
@@ -326,6 +365,7 @@ class FakeSyncServer implements SyncTransport {
       'listening_stats',
       'episode_archive',
       'smart_list',
+      'bookmark',
     ]) {
       count += ((changes[k] as List?) ?? const []).length;
     }
@@ -344,6 +384,11 @@ class FakeSyncServer implements SyncTransport {
     }
     for (final raw in (changes['smart_list'] as List?) ?? const []) {
       if (!_validSmartList(raw)) {
+        throw const SyncException(SyncFailureKind.invalidRequest);
+      }
+    }
+    for (final raw in (changes['bookmark'] as List?) ?? const []) {
+      if (!_validBookmark(raw)) {
         throw const SyncException(SyncFailureKind.invalidRequest);
       }
     }
@@ -367,6 +412,8 @@ class FakeSyncServer implements SyncTransport {
         if (e.seq > from) (e.seq, 'episode_archive', e.json),
       for (final e in user.smartLists.values)
         if (e.seq > from) (e.seq, 'smart_list', e.json),
+      for (final e in user.bookmarks.values)
+        if (e.seq > from) (e.seq, 'bookmark', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final page = items.take(pageSize).toList();
     final out = <String, Object?>{
@@ -379,6 +426,7 @@ class FakeSyncServer implements SyncTransport {
       'listening_stats': <Object?>[],
       'episode_archive': <Object?>[],
       'smart_list': <Object?>[],
+      'bookmark': <Object?>[],
     };
     for (final (_, kind, json) in page) {
       if (kind == 'queue') {
@@ -481,6 +529,43 @@ class FakeSyncServer implements SyncTransport {
       final stored = put(item, user.smartLists[item['id']! as String]);
       if (stored != null) user.smartLists[item['id']! as String] = stored;
     }
+    for (final raw in (changes['bookmark'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final stored = put(item, user.bookmarks[item['id']! as String]);
+      if (stored != null) user.bookmarks[item['id']! as String] = stored;
+    }
+  }
+
+  /// The strict part of the real server's check: a lower-case UUID, an http(s)
+  /// feed URL, a note of at most 1000 characters with no control character but
+  /// LF, CR and tab, a position from 0 to 2^53-1, a non-empty device id.
+  static bool _validBookmark(Object? raw) {
+    if (raw is! Map) return false;
+    final id = raw['id'];
+    final note = raw['note'];
+    final position = raw['position_ms'];
+    final feed = raw['feed_url'];
+    final device = raw['device_id'];
+    return id is String &&
+        RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+        ).hasMatch(id) &&
+        feed is String &&
+        RegExp(r'^https?://[^\s@]+$').hasMatch(feed) &&
+        raw['guid'] is String &&
+        (raw['guid']! as String).isNotEmpty &&
+        position is int &&
+        position >= 0 &&
+        position <= 9007199254740991 &&
+        note is String &&
+        note.runes.length <= 1000 &&
+        !RegExp(r'[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]')
+            .hasMatch(note) &&
+        raw['created_at'] is int &&
+        raw['removed'] is bool &&
+        raw['updated_at'] is int &&
+        device is String &&
+        device.isNotEmpty;
   }
 
   static const _smartListKeys = {
@@ -545,5 +630,6 @@ class _User {
   final stats = <String, _Item>{};
   final archive = <String, _Item>{};
   final smartLists = <String, _Item>{};
+  final bookmarks = <String, _Item>{};
   _Item? queue;
 }

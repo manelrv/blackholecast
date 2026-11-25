@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../../domain/account_repository.dart';
 import '../../domain/playback_settings.dart';
+import '../../domain/bookmark.dart';
 import '../../domain/listening_stats.dart' show parseStatsDay;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_playback_settings.dart';
@@ -210,6 +211,11 @@ class SyncEngine implements SyncRunner {
     )..where((l) => l.deviceId.equals(own))).get()) {
       if (_smartListOf(l) != null) see(l.updatedAt);
     }
+    for (final k in await (_db.select(
+      _db.bookmarks,
+    )..where((k) => k.deviceId.equals(own))).get()) {
+      if (_bookmarkOf(k) != null) see(k.updatedAt);
+    }
     if (newest < last) await _db.setLastStamp(newest);
   }
 
@@ -330,6 +336,8 @@ class SyncEngine implements SyncRunner {
         (SyncKind.episodeArchive, episodeStateKey(a.feedUrl, a.guid)),
       for (final l in await _db.select(_db.smartLists).get())
         (SyncKind.smartList, l.id),
+      for (final k in await _db.select(_db.bookmarks).get())
+        (SyncKind.bookmark, k.id),
       // Only this device's counters: the others' rows belong to their device.
       for (final r in await (_db.select(
         _db.listeningStats,
@@ -443,6 +451,7 @@ class SyncEngine implements SyncRunner {
         SyncKind.listeningStats => await _statsItemOf(row.itemKey, deviceId),
         SyncKind.episodeArchive => await _archiveItemOf(row.itemKey),
         SyncKind.smartList => await _smartListItemOf(row.itemKey),
+        SyncKind.bookmark => await _bookmarkItemOf(row.itemKey),
         _ => null,
       };
       if (item == null) {
@@ -485,6 +494,7 @@ class SyncEngine implements SyncRunner {
       SyncKind.listeningStats,
       SyncKind.episodeArchive,
       SyncKind.smartList,
+      SyncKind.bookmark,
     ];
     final sorted = [
       for (final kind in order) ...built.where((b) => b.kind == kind),
@@ -751,6 +761,63 @@ class SyncEngine implements SyncRunner {
     );
   }
 
+  Future<Object?> _bookmarkItemOf(String itemKey) async {
+    final row = await (_db.select(
+      _db.bookmarks,
+    )..where((k) => k.id.equals(itemKey))).getSingleOrNull();
+    return row == null ? null : _bookmarkOf(row);
+  }
+
+  /// The item of a bookmark row, null when the server would refuse it (the
+  /// same checks: a refused item fails the whole request, so it is never sent).
+  static SyncBookmark? _bookmarkOf(BookmarkRow row) {
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    final created = row.createdAt.toUtc().millisecondsSinceEpoch;
+    if (!_bookmarkValues(
+          id: row.id,
+          feedUrl: row.feedUrl,
+          guid: row.guid,
+          positionMs: row.positionMs,
+          note: row.note,
+          deviceId: row.deviceId,
+        ) ||
+        stamp < 0 ||
+        created < 0) {
+      return null;
+    }
+    return SyncBookmark(
+      id: row.id,
+      feedUrl: row.feedUrl,
+      guid: row.guid,
+      positionMs: row.positionMs,
+      note: row.note,
+      createdAt: created,
+      removed: row.removed,
+      updatedAt: stamp,
+      deviceId: row.deviceId,
+    );
+  }
+
+  /// Whether the server accepts these bookmark values.
+  static bool _bookmarkValues({
+    required String id,
+    required String feedUrl,
+    required String guid,
+    required int positionMs,
+    required String note,
+    required String deviceId,
+  }) =>
+      bookmarkIssues(
+        id: id,
+        feedUrl: feedUrl,
+        guid: guid,
+        positionMs: positionMs,
+        note: note,
+      ).isEmpty &&
+      deviceId.isNotEmpty &&
+      deviceId.runes.length <= 64 &&
+      !_forbidden.hasMatch(deviceId);
+
   Future<Object?> _statsItemOf(String itemKey, String deviceId) async {
     final parts = parseStatsKey(itemKey);
     // Only this device's counters are ever sent.
@@ -1004,6 +1071,10 @@ class SyncEngine implements SyncRunner {
       // A server from before this kind sends no key: none.
       for (final l in changes.smartList ?? const <SyncSmartList>[]) {
         await _applySmartList(l, adopt);
+      }
+      // Likewise for a server from before bookmarks.
+      for (final k in changes.bookmark ?? const <SyncBookmark>[]) {
+        await _applyBookmark(k, adopt);
       }
       await _put(SyncKeys.cursor, response.cursor);
       await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
@@ -1493,6 +1564,53 @@ class SyncEngine implements SyncRunner {
         );
   }
 
+  /// Never queued: a pulled item is already on the server. An item whose
+  /// values are outside the limits is ignored whole.
+  Future<void> _applyBookmark(
+    SyncBookmark k,
+    bool Function(String, String, String) adopt,
+  ) async {
+    if (!_bookmarkValues(
+          id: k.id,
+          feedUrl: k.feedUrl,
+          guid: k.guid,
+          positionMs: k.positionMs,
+          note: k.note,
+          deviceId: k.deviceId,
+        ) ||
+        k.updatedAt < 0 ||
+        k.createdAt < 0) {
+      return;
+    }
+    final local = await (_db.select(
+      _db.bookmarks,
+    )..where((r) => r.id.equals(k.id))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.bookmark, k.id, k.deviceId),
+      k.updatedAt,
+      k.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    await _db
+        .into(_db.bookmarks)
+        .insertOnConflictUpdate(
+          BookmarksCompanion.insert(
+            id: k.id,
+            feedUrl: k.feedUrl,
+            guid: k.guid,
+            positionMs: k.positionMs,
+            note: Value(k.note),
+            createdAt: _time(k.createdAt),
+            removed: Value(k.removed),
+            updatedAt: _time(k.updatedAt),
+            deviceId: k.deviceId,
+          ),
+        );
+  }
+
   /// A counters row of any device. Only the owning device writes a row, so
   /// the stamp rule decides between the copies of one row; a row of another
   /// device is never edited here, only replaced by a newer copy of itself.
@@ -1606,6 +1724,7 @@ class _Built extends _Sent {
       final SyncListeningStat r => r.toJson(),
       final SyncEpisodeArchive a => a.toJson(),
       final SyncSmartList l => l.toJson(),
+      final SyncBookmark k => k.toJson(),
       _ => const <String, Object?>{},
     };
     return utf8.encode(jsonEncode(json)).length;
@@ -1625,6 +1744,7 @@ class _Chunk {
   final listeningStats = <SyncListeningStat>[];
   final episodeArchive = <SyncEpisodeArchive>[];
   final smartLists = <SyncSmartList>[];
+  final bookmarks = <SyncBookmark>[];
   final rows = <_Sent>[];
 
   /// What was sent: kind and key to the generation of the row.
@@ -1653,6 +1773,8 @@ class _Chunk {
         episodeArchive.add(a);
       case final SyncSmartList l:
         smartLists.add(l);
+      case final SyncBookmark k:
+        bookmarks.add(k);
     }
     rows.add(built);
     generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
@@ -1673,6 +1795,7 @@ class _Chunk {
           listeningStats: listeningStats,
           episodeArchive: episodeArchive,
           smartList: smartLists,
+          bookmark: bookmarks,
         );
 }
 

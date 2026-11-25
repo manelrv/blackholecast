@@ -138,6 +138,30 @@ class SmartLists extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Bookmarks (S4, v12), synced as the `bookmark` kind (whole item
+/// last-writer-wins). One row per bookmark, keyed by its client-made UUID. The
+/// episode is named by the normalized [feedUrl] and [guid] with no foreign
+/// key, so a bookmark survives unsubscribing and exists on a device that never
+/// stored the episode. [positionMs] is the moment, [note] may be empty and is
+/// at most 1000 characters. [createdAt] is when it was made. [removed] is the
+/// tombstone of a deleted bookmark; rows are never deleted. [updatedAt] and
+/// [deviceId] are the item's stamp.
+@DataClassName('BookmarkRow')
+class Bookmarks extends Table {
+  TextColumn get id => text()();
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+  IntColumn get positionMs => integer()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  DateTimeColumn get createdAt => dateTime()();
+  BoolColumn get removed => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Key/value store; holds `device_id`.
 @DataClassName('SettingRow')
 class Settings extends Table {
