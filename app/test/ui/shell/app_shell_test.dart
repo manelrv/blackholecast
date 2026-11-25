@@ -55,7 +55,13 @@ void main() {
     await pumpApp(tester, FakePodcastRepository());
     await openTab(tester, ShellTab.upNext);
     expect(find.byType(QueueScreen), findsOneWidget);
-    expect(find.widgetWithText(AppBar, l10n.queueTitle), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(QueueScreen),
+        matching: find.text(l10n.queueTitle),
+      ),
+      findsOneWidget,
+    );
     await openTab(tester, ShellTab.search);
     expect(
       find.widgetWithText(TextField, l10n.searchOrPasteUrl),

@@ -1,14 +1,19 @@
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
+import 'package:blackholecast/ui/podcast/episode_row.dart' show PlayControl;
+import 'package:blackholecast/ui/queue/queue_now_playing.dart';
 import 'package:blackholecast/ui/queue/queue_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
+import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_queue_repository.dart';
 import '../support/pump_app.dart';
@@ -31,6 +36,14 @@ final bravo = podcastOf(
   episodes: [episodeOf('B1', duration: const Duration(minutes: 20))],
 );
 
+final charlie = podcastOf(
+  'Charlie',
+  episodes: [
+    episodeOf('Charlie - Big news', duration: const Duration(minutes: 30)),
+    episodeOf('Charlie', duration: const Duration(minutes: 10)),
+  ],
+);
+
 Episode ep(String guid) => alpha.episodes.firstWhere(
   (e) => e.guid == guid,
   orElse: () => bravo.episodes.single,
@@ -50,6 +63,8 @@ Future<Setup> openLibrary(
   List<(Podcast, Episode)>? queued,
   bool playing = false,
   String locale = 'en',
+  List<Podcast>? podcasts,
+  PlaybackSettings? settings,
 }) async {
   final player = FakeEpisodePlayer();
   final queue = FakeQueueRepository(
@@ -58,10 +73,13 @@ Future<Setup> openLibrary(
   final states = FakeEpisodeStateRepository();
   await pumpApp(
     tester,
-    FakePodcastRepository([alpha, bravo]),
+    FakePodcastRepository(podcasts ?? [alpha, bravo]),
     player: player,
     queue: queue,
     episodeStates: states,
+    settings: settings == null
+        ? null
+        : FakePlaybackSettingsRepository(settings),
     locale: locale,
   );
   if (playing) {
@@ -99,6 +117,12 @@ Finder iconLabeled(String label) => find.byWidgetPredicate(
 );
 
 Finder row(String title) => find.widgetWithText(ListTile, title);
+
+/// The "Now playing" card of the queue screen.
+Finder get nowCard => find.byType(QueueNowPlaying);
+
+/// The queue screen's meta line ("4 episodes · 1 h 27 min").
+Finder get metaLine => find.byKey(const ValueKey('queue-meta'));
 
 List<String> queueTitles(WidgetTester tester) => tester
     .widgetList<ListTile>(
@@ -289,7 +313,13 @@ void main() {
       await openLibrary(tester, playing: true);
       await openQueueFromMini(tester);
       expect(find.byType(QueueScreen), findsOneWidget);
-      expect(find.widgetWithText(AppBar, l10n.queueTitle), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(QueueScreen),
+          matching: find.text(l10n.queueTitle),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('opens from the player screen', (tester) async {
@@ -307,12 +337,15 @@ void main() {
       await openLibrary(tester, playing: true);
       await openQueueFromMini(tester);
       expect(find.text(l10n.playerNowPlaying), findsOneWidget);
-      expect(row('Now'), findsOneWidget);
       expect(
-        find.descendant(of: row('Now'), matching: find.text('Alpha')),
+        find.descendant(of: nowCard, matching: find.text('Now')),
         findsOneWidget,
       );
-      expect(find.text(l10n.queueUpNext(3)), findsOneWidget);
+      expect(
+        find.descendant(of: nowCard, matching: find.text('Alpha')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.queueSummary(3, '1 h 27 min')), findsOneWidget);
       expect(queueTitles(tester), ['Q1', 'Q2', 'B1']);
       expect(
         find.descendant(of: row('Q1'), matching: find.text('Alpha')),
@@ -337,16 +370,16 @@ void main() {
       expect(
         find.descendant(
           of: row('Q1'),
-          matching: find.text(l10n.episodeRemaining(4)),
+          matching: find.text(l10n.episodeTimeLeft('3 min')),
         ),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: row('Q2'), matching: find.text('1:02:03')),
+        find.descendant(of: row('Q2'), matching: find.text('1 h 2 min')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: row('B1'), matching: find.text('20:00')),
+        find.descendant(of: row('B1'), matching: find.text('20 min')),
         findsOneWidget,
       );
     });
@@ -365,10 +398,14 @@ void main() {
       await openQueueFromMini(tester);
       expect(find.text(l10n.queueEmpty), findsOneWidget);
       expect(find.text(l10n.queueEmptyHint), findsOneWidget);
-      expect(row('Now'), findsOneWidget);
+      expect(
+        find.descendant(of: nowCard, matching: find.text('Now')),
+        findsOneWidget,
+      );
       expect(find.byType(ReorderableListView), findsNothing);
-      final clear = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.clear_all),
+      expect(metaLine, findsNothing);
+      final clear = tester.widget<TextButton>(
+        find.byKey(const ValueKey('queue-clear')),
       );
       expect(clear.onPressed, isNull);
     });
@@ -381,7 +418,7 @@ void main() {
       await s.queue.takeFirst();
       await tester.pumpAndSettle();
       expect(queueTitles(tester), ['Q2', 'B1']);
-      expect(find.text(l10n.queueUpNext(2)), findsOneWidget);
+      expect(find.text(l10n.queueSummary(2, '1 h 22 min')), findsOneWidget);
       await s.queue.addLast(alpha, ep('Q3'));
       await tester.pumpAndSettle();
       expect(queueTitles(tester), ['Q2', 'B1', 'Q3']);
@@ -473,11 +510,19 @@ void main() {
       await openQueueFromMini(tester);
       await tester.tap(find.byTooltip(l10n.queueClear));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.queueClearConfirm));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(l10n.queueClearConfirm),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(s.queue.current, isEmpty);
       expect(find.text(l10n.queueEmpty), findsOneWidget);
-      expect(row('Now'), findsOneWidget);
+      expect(
+        find.descendant(of: nowCard, matching: find.text('Now')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('nothing playing: the queue still shows, no Now playing', (
@@ -488,6 +533,436 @@ void main() {
       expect(find.text(l10n.playerNowPlaying), findsNothing);
       expect(queueTitles(tester), ['Q1', 'Q2', 'B1']);
       expect(s.queue.current, hasLength(3));
+    });
+  });
+
+  group('up next screen (S6)', () {
+    Finder inScreen(Finder f) =>
+        find.descendant(of: find.byType(QueueScreen), matching: f);
+
+    group('meta line', () {
+      testWidgets('count and total time left of known lengths', (tester) async {
+        await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        // 5:09 + 1:02:03 + 20:00 = 1 h 27 min 12 s, rounded down.
+        expect(tester.widget<Text>(metaLine).data, '3 episodes · 1 h 27 min');
+      });
+
+      testWidgets('uses the time left of started episodes', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        s.states.seed(
+          alpha.feedUrl,
+          'Q1',
+          const EpisodeState(position: Duration(minutes: 2)),
+        );
+        await openQueueFromMini(tester);
+        // 3:09 + 1:02:03 + 20:00 = 1 h 25 min 12 s.
+        expect(tester.widget<Text>(metaLine).data, '3 episodes · 1 h 25 min');
+      });
+
+      testWidgets('a + marks unknown lengths, which add nothing', (
+        tester,
+      ) async {
+        await openLibrary(
+          tester,
+          playing: true,
+          queued: [(alpha, ep('Q1')), (alpha, ep('Q3'))],
+        );
+        await openQueueFromMini(tester);
+        expect(tester.widget<Text>(metaLine).data, '2 episodes · 5 min+');
+      });
+
+      testWidgets('only unknown lengths: just the count', (tester) async {
+        await openLibrary(tester, playing: true, queued: [(alpha, ep('Q3'))]);
+        await openQueueFromMini(tester);
+        expect(tester.widget<Text>(metaLine).data, '1 episode');
+      });
+
+      testWidgets('follows the queue', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        await s.queue.addLast(alpha, ep('Q3'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(metaLine).data, '4 episodes · 1 h 27 min+');
+      });
+
+      for (final (locale, one, many) in [
+        ('en', '1 episode · 5 min', '2 episodes · 1 h 7 min'),
+        ('es', '1 episodio · 5 min', '2 episodios · 1 h 7 min'),
+        ('ca', '1 episodi · 5 min', '2 episodis · 1 h 7 min'),
+      ]) {
+        testWidgets('$locale: plural forms', (tester) async {
+          final s = await openLibrary(
+            tester,
+            playing: true,
+            queued: [(alpha, ep('Q1'))],
+            locale: locale,
+          );
+          await tester.tap(
+            find.descendant(
+              of: find.byType(MiniPlayer),
+              matching: find.byTooltip(
+                lookupAppLocalizations(Locale(locale)).queueOpen,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.widget<Text>(metaLine).data, one);
+          await s.queue.addLast(alpha, ep('Q2'));
+          await tester.pumpAndSettle();
+          expect(tester.widget<Text>(metaLine).data, many);
+        });
+      }
+    });
+
+    group('now playing card', () {
+      testWidgets('only when something is loaded', (tester) async {
+        final s = await openLibrary(tester);
+        await openTab(tester, ShellTab.upNext);
+        expect(nowCard, findsNothing);
+        s.player.emit(
+          PlaybackState(
+            podcast: alpha,
+            episode: ep('Now'),
+            playing: true,
+            position: const Duration(minutes: 10),
+            duration: ep('Now').duration,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(nowCard, findsOneWidget);
+        expect(
+          find.descendant(of: nowCard, matching: find.text('Now')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: nowCard, matching: find.text('Alpha')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: nowCard, matching: find.text('20 min left')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: nowCard,
+            matching: find.byType(LinearProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('its play/pause is the only amber control', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        final toggle = find.byKey(const ValueKey('queue-now-playing-toggle'));
+        expect(toggle, findsOneWidget);
+        final amber = Theme.of(tester.element(toggle)).colorScheme.primary;
+        final button = tester.widget<IconButton>(toggle);
+        expect(button.style?.backgroundColor?.resolve({}), isNull);
+        expect(
+          find.descendant(of: toggle, matching: find.byIcon(Icons.pause)),
+          findsOneWidget,
+        );
+        // No other filled or play control on the screen: rows have none.
+        expect(inScreen(find.byType(FilledButton)), findsNothing);
+        expect(inScreen(find.byType(PlayControl)), findsNothing);
+        expect(
+          inScreen(find.byType(IconButton)),
+          findsNWidgets(2), // the toggle and the back button
+        );
+        // The toggle is painted in the accent colour.
+        final material = tester.widget<Material>(
+          find.descendant(of: toggle, matching: find.byType(Material)).first,
+        );
+        expect(material.color, amber);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(s.player.pauseCalls, 1);
+        expect(inScreen(find.byIcon(Icons.play_arrow)), findsOneWidget);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(s.player.resumeCalls, 1);
+      });
+    });
+
+    group('rows', () {
+      testWidgets('anatomy: thumbnail, stripped title, podcast, meta', (
+        tester,
+      ) async {
+        await openLibrary(
+          tester,
+          playing: true,
+          podcasts: [alpha, bravo, charlie],
+          queued: [
+            (charlie, charlie.episodes[0]),
+            (charlie, charlie.episodes[1]),
+          ],
+        );
+        await openQueueFromMini(tester);
+        // The repeated podcast name is dropped; a title equal to it stays.
+        final stripped = row('Big news');
+        expect(stripped, findsOneWidget);
+        expect(find.text('Charlie - Big news'), findsNothing);
+        expect(
+          find.descendant(of: stripped, matching: find.byType(CoverImage)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: stripped, matching: find.text('Charlie')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: stripped, matching: find.text('30 min')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byWidgetPredicate(
+              (w) =>
+                  w is ListTile &&
+                  w.title is Text &&
+                  (w.title! as Text).data == 'Charlie',
+            ),
+            matching: find.text('10 min'),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('a progress bar only for started episodes', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        s.states.seed(
+          alpha.feedUrl,
+          'Q1',
+          const EpisodeState(position: Duration(minutes: 2)),
+        );
+        await openQueueFromMini(tester);
+        Finder bar(String t) => find.descendant(
+          of: row(t),
+          matching: find.byType(LinearProgressIndicator),
+        );
+        expect(bar('Q1'), findsOneWidget);
+        expect(bar('Q2'), findsNothing);
+        expect(bar('B1'), findsNothing);
+      });
+
+      testWidgets('rows have no play button', (tester) async {
+        await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        expect(
+          find.descendant(
+            of: find.byType(ReorderableListView),
+            matching: find.byType(PlayControl),
+          ),
+          findsNothing,
+        );
+      });
+    });
+
+    group('long-press menu', () {
+      Future<void> openMenu(WidgetTester tester, String title) async {
+        await tester.longPress(row(title));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('has the five actions', (tester) async {
+        await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        await openMenu(tester, 'Q2');
+        for (final label in [
+          l10n.episodeMenuPlayNext,
+          l10n.queueMenuMoveToEnd,
+          l10n.queueMenuRemove,
+          l10n.episodeMenuMarkPlayed,
+          l10n.episodeMenuArchive,
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+      });
+
+      testWidgets('Play next moves the episode to the front', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        await openMenu(tester, 'B1');
+        await tester.tap(find.text(l10n.episodeMenuPlayNext));
+        await tester.pumpAndSettle();
+        expect(s.queue.current.map((e) => e.episode.guid), ['B1', 'Q1', 'Q2']);
+        expect(queueTitles(tester), ['B1', 'Q1', 'Q2']);
+        expect(s.player.playCalls, isEmpty);
+      });
+
+      testWidgets('Move to end puts it last', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        await openMenu(tester, 'Q1');
+        await tester.tap(find.text(l10n.queueMenuMoveToEnd));
+        await tester.pumpAndSettle();
+        expect(s.queue.current.map((e) => e.episode.guid), ['Q2', 'B1', 'Q1']);
+        expect(queueTitles(tester), ['Q2', 'B1', 'Q1']);
+      });
+
+      testWidgets('Remove takes it out and offers Undo', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        await openMenu(tester, 'Q2');
+        await tester.tap(find.text(l10n.queueMenuRemove));
+        await tester.pumpAndSettle();
+        expect(s.queue.current.map((e) => e.episode.guid), ['Q1', 'B1']);
+        expect(find.text(l10n.queueRemoved('Q2')), findsOneWidget);
+        await tester.tap(find.text(l10n.queueUndo));
+        await tester.pumpAndSettle();
+        expect(s.queue.current.map((e) => e.episode.guid), ['Q1', 'Q2', 'B1']);
+      });
+
+      testWidgets('Mark as played and Archive write the state', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        await openMenu(tester, 'Q1');
+        await tester.tap(find.text(l10n.episodeMenuMarkPlayed));
+        await tester.pumpAndSettle();
+        expect(s.states.markPlayedCalls, [(alpha.feedUrl, 'Q1')]);
+        await openMenu(tester, 'Q2');
+        await tester.tap(find.text(l10n.episodeMenuArchive));
+        await tester.pumpAndSettle();
+        expect(s.states.archiveCalls, [(alpha.feedUrl, 'Q2')]);
+      });
+    });
+
+    group('Clear', () {
+      testWidgets('a quiet text button, with confirmation', (tester) async {
+        final s = await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        expect(find.text(l10n.queueClearAction), findsOneWidget);
+        expect(find.byTooltip(l10n.queueClear), findsOneWidget);
+        await tester.tap(find.text(l10n.queueClearAction));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.queueClearConfirmTitle), findsOneWidget);
+        expect(s.queue.current, hasLength(3));
+      });
+    });
+
+    group('footer: what plays after the queue', () {
+      final queueQ1 = [(alpha, ep('Q1'))];
+
+      testWidgets('continue with the podcast on and a next episode', (
+        tester,
+      ) async {
+        await openLibrary(tester, playing: true, queued: queueQ1);
+        await openQueueFromMini(tester);
+        // "Now" is the episode after Q1 in publication order.
+        expect(find.text(l10n.queueThenNext('Alpha')), findsOneWidget);
+        expect(find.text(l10n.queueStops), findsNothing);
+      });
+
+      testWidgets('no next episode: playback stops', (tester) async {
+        await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        // The queue ends with B1, the only episode of Bravo.
+        expect(find.text(l10n.queueStops), findsOneWidget);
+        expect(find.textContaining('Then'), findsNothing);
+      });
+
+      testWidgets('continue with the podcast off: playback stops', (
+        tester,
+      ) async {
+        await openLibrary(
+          tester,
+          playing: true,
+          queued: queueQ1,
+          settings: const PlaybackSettings(continueWithPodcast: false),
+        );
+        await openQueueFromMini(tester);
+        expect(find.text(l10n.queueStops), findsOneWidget);
+        expect(find.text(l10n.queueThenNext('Alpha')), findsNothing);
+      });
+
+      testWidgets('automatic queue playback off: no footer', (tester) async {
+        await openLibrary(
+          tester,
+          playing: true,
+          queued: queueQ1,
+          settings: const PlaybackSettings(autoplayQueue: false),
+        );
+        await openQueueFromMini(tester);
+        expect(find.byKey(const ValueKey('queue-footer')), findsNothing);
+      });
+
+      testWidgets('it follows the last queued episode', (tester) async {
+        final s = await openLibrary(tester, playing: true, queued: queueQ1);
+        await openQueueFromMini(tester);
+        expect(find.text(l10n.queueThenNext('Alpha')), findsOneWidget);
+        await s.queue.addLast(bravo, ep('B1'));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.queueStops), findsOneWidget);
+      });
+
+      testWidgets('no footer for an empty queue', (tester) async {
+        await openLibrary(tester, playing: true, queued: const []);
+        await openQueueFromMini(tester);
+        expect(find.byKey(const ValueKey('queue-footer')), findsNothing);
+      });
+
+      for (final locale in ['es', 'ca']) {
+        testWidgets('$locale: footer and menu strings', (tester) async {
+          final t = lookupAppLocalizations(Locale(locale));
+          await openLibrary(
+            tester,
+            playing: true,
+            queued: queueQ1,
+            locale: locale,
+          );
+          await tester.tap(
+            find.descendant(
+              of: find.byType(MiniPlayer),
+              matching: find.byTooltip(t.queueOpen),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(t.queueThenNext('Alpha')), findsOneWidget);
+          expect(find.text(t.queueClearAction), findsOneWidget);
+          await tester.longPress(row('Q1'));
+          await tester.pumpAndSettle();
+          expect(find.text(t.queueMenuMoveToEnd), findsOneWidget);
+          expect(find.text(t.queueMenuRemove), findsOneWidget);
+        });
+      }
+    });
+
+    group('header and empty state', () {
+      testWidgets('the empty state explains how to add episodes', (
+        tester,
+      ) async {
+        await openLibrary(tester, queued: const []);
+        await openTab(tester, ShellTab.upNext);
+        expect(find.text(l10n.queueEmpty), findsOneWidget);
+        expect(
+          find.text(
+            'Long press an episode and choose Play next or Add to end.',
+          ),
+          findsOneWidget,
+        );
+        expect(nowCard, findsNothing);
+        expect(find.byKey(const ValueKey('queue-footer')), findsNothing);
+      });
+
+      testWidgets('as a tab there is no back button; pushed there is', (
+        tester,
+      ) async {
+        await openLibrary(tester, playing: true);
+        await openTab(tester, ShellTab.upNext);
+        expect(inScreen(find.byType(BackButton)), findsNothing);
+        expect(
+          tester.widget<Text>(find.byKey(const ValueKey('queue-title'))).data,
+          'Up Next',
+        );
+        await openTab(tester, ShellTab.library);
+        await openQueueFromMini(tester);
+        expect(inScreen(find.byType(BackButton)), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(QueueScreen), findsNothing);
+      });
     });
   });
 
@@ -514,7 +989,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text(t.queueUpNext(4)), findsOneWidget);
+        expect(find.text(t.queueSummary(4, '1 h 27 min+')), findsOneWidget);
         await s.queue.clear();
         await tester.pumpAndSettle();
         expect(find.text(t.queueEmpty), findsOneWidget);
@@ -525,10 +1000,11 @@ void main() {
     test('plural forms', () {
       for (final code in ['en', 'es', 'ca']) {
         final t = lookupAppLocalizations(Locale(code));
-        expect(t.queueUpNext(1), isNot(contains('1 1')));
-        expect(t.queueUpNext(1), contains('1'));
-        expect(t.queueUpNext(2), contains('2'));
-        expect(t.queueUpNext(1), isNot(t.queueUpNext(2)));
+        expect(t.queueSummary(1, 'x'), isNot(contains('1 1')));
+        expect(t.queueSummary(1, 'x'), contains('1'));
+        expect(t.queueSummary(2, 'x'), contains('2'));
+        expect(t.queueSummary(1, 'x'), isNot(t.queueSummary(2, 'x')));
+        expect(t.queueSummaryCount(1), isNot(t.queueSummaryCount(2)));
         expect(t.queueClearConfirmBody(1), isNot(t.queueClearConfirmBody(2)));
       }
     });

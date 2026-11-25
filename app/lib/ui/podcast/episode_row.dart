@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/download.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_state_repository.dart';
-import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
@@ -16,8 +15,8 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
+import '../widgets/episode_parts.dart';
 import '../widgets/format_bytes.dart';
-import '../widgets/format_duration.dart';
 
 enum _EpisodeAction {
   download,
@@ -29,12 +28,6 @@ enum _EpisodeAction {
   unarchive,
 }
 
-/// "1 h 11 min" / "35 min" / "< 1 min" (the library's formatter).
-String episodeLength(AppLocalizations l10n, Duration d) {
-  final parts = remainingParts(d);
-  return l10n.libraryTimeLeft(parts.hours, parts.minutes);
-}
-
 /// The meta line of a row: "22 Nov 2026 · 1 h 11 min"; once started,
 /// "… · 1 h 8 min left" (or what was listened when the length is unknown).
 String episodeMetaLine(
@@ -43,19 +36,7 @@ String episodeMetaLine(
   EpisodeState state,
 ) {
   final date = episode.publishedAt;
-  final duration = episode.duration;
-  final known = duration != null && duration > Duration.zero;
-  final started = !state.played && state.position > Duration.zero;
-  final String? length;
-  if (started && known) {
-    length = l10n.episodeTimeLeft(
-      episodeLength(l10n, duration - state.position),
-    );
-  } else if (started) {
-    length = l10n.episodeListened(formatDuration(state.position));
-  } else {
-    length = known ? episodeLength(l10n, duration) : null;
-  }
+  final length = episodeLengthText(l10n, episode, state);
   return [if (date != null) l10n.episodeDate(date), ?length].join(' · ');
 }
 
@@ -201,7 +182,7 @@ class EpisodeRow extends ConsumerWidget {
         download != null && download!.status != DownloadStatus.downloaded;
     final label = _label(l10n, episode);
     final meta = episodeMetaLine(l10n, episode, state);
-    final fraction = _fraction(episode, state);
+    final fraction = episodeProgressFraction(episode, state);
     final manager = ref.read(downloadManagerProvider);
     return ListTile(
       contentPadding: const EdgeInsetsDirectional.only(
@@ -267,14 +248,7 @@ class EpisodeRow extends ConsumerWidget {
           if (fraction != null)
             Padding(
               padding: const EdgeInsets.only(top: BhcSpacing.xs),
-              child: LinearProgressIndicator(
-                value: fraction,
-                minHeight: 3,
-                borderRadius: BorderRadius.circular(2),
-                color: theme.colorScheme.primary,
-                backgroundColor: colors.ringTrack,
-                semanticsLabel: l10n.episodeProgress,
-              ),
+              child: EpisodeProgressBar(value: fraction),
             ),
           if (status != null)
             Text(
@@ -318,21 +292,6 @@ class EpisodeRow extends ConsumerWidget {
       onTap: onTap,
       onLongPress: () =>
           unawaited(_showMenu(context, ref, isCurrent: isCurrent)),
-    );
-  }
-
-  /// Progress of a started episode of known length; null otherwise.
-  static double? _fraction(Episode episode, EpisodeState state) {
-    final duration = episode.duration;
-    if (state.played ||
-        state.position <= Duration.zero ||
-        duration == null ||
-        duration <= Duration.zero) {
-      return null;
-    }
-    return (state.position.inMilliseconds / duration.inMilliseconds).clamp(
-      0.0,
-      1.0,
     );
   }
 
