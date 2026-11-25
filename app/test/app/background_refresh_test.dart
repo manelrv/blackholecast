@@ -50,7 +50,7 @@ void main() {
     Future<List<SmartListNewCount>> Function(List<NewEpisode> recent)?
     smartListCounts,
     Duration? listTimeout,
-    Future<Set<EpisodeRef>> Function()? archivedRefs,
+    Future<Set<EpisodeRef>> Function(List<NewEpisode> recent)? archivedRefs,
   }) => runBackgroundRefresh(
     repository: repository,
     settings: settings,
@@ -81,7 +81,7 @@ void main() {
         _episode('Bravo', 'b1'),
       ]);
       await run(
-        archivedRefs: () async => {ref('Alpha', 'a1'), ref('Bravo', 'b1')},
+        archivedRefs: (_) async => {ref('Alpha', 'a1'), ref('Bravo', 'b1')},
       );
       expect(notifier.shown.single.title, '1 new episode');
       expect(notifier.shown.single.body, 'Alpha');
@@ -92,7 +92,7 @@ void main() {
       () async {
         found([_episode('Alpha', 'a1')]);
         expect(
-          await run(archivedRefs: () async => {ref('Alpha', 'a1')}),
+          await run(archivedRefs: (_) async => {ref('Alpha', 'a1')}),
           isTrue,
         );
         expect(notifier.shown, isEmpty);
@@ -101,7 +101,7 @@ void main() {
 
     test('the same guid in another feed still counts', () async {
       found([_episode('Alpha', 'x'), _episode('Bravo', 'x')]);
-      await run(archivedRefs: () async => {ref('Alpha', 'x')});
+      await run(archivedRefs: (_) async => {ref('Alpha', 'x')});
       expect(notifier.shown.single.title, '1 new episode');
       expect(notifier.shown.single.body, 'Bravo');
     });
@@ -110,7 +110,7 @@ void main() {
       found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
       List<NewEpisode>? seen;
       await run(
-        archivedRefs: () async => {ref('Alpha', 'a1')},
+        archivedRefs: (_) async => {ref('Alpha', 'a1')},
         smartListCounts: (recent) async {
           seen = recent;
           return const [];
@@ -122,7 +122,7 @@ void main() {
     test('a failure reading them leaves the unfiltered notification', () async {
       found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
       expect(
-        await run(archivedRefs: () async => throw StateError('db')),
+        await run(archivedRefs: (_) async => throw StateError('db')),
         isTrue,
       );
       expect(notifier.shown.single.title, '2 new episodes');
@@ -134,11 +134,55 @@ void main() {
       expect(
         await run(
           listTimeout: const Duration(milliseconds: 10),
-          archivedRefs: () => Completer<Set<EpisodeRef>>().future,
+          archivedRefs: (_) => Completer<Set<EpisodeRef>>().future,
         ),
         isTrue,
       );
       expect(notifier.shown.single.title, '2 new episodes');
+    });
+
+    test('the archive read and the list read share one deadline', () async {
+      found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+      await run(
+        listTimeout: const Duration(milliseconds: 100),
+        archivedRefs: (_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 70));
+          return {ref('Alpha', 'a1')};
+        },
+        smartListCounts: (_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 70));
+          return [const SmartListNewCount('Morning', 1)];
+        },
+      );
+      expect(notifier.shown.single.title, '1 new episode');
+      expect(notifier.shown.single.body, 'Alpha');
+    });
+
+    test('no time left after the archive read skips the list read', () async {
+      found([_episode('Alpha', 'a1'), _episode('Alpha', 'a2')]);
+      var asked = false;
+      await run(
+        listTimeout: const Duration(milliseconds: 10),
+        archivedRefs: (_) => Completer<Set<EpisodeRef>>().future,
+        smartListCounts: (_) async {
+          asked = true;
+          return [const SmartListNewCount('Morning', 1)];
+        },
+      );
+      expect(asked, isFalse);
+      expect(notifier.shown.single.body, 'Alpha');
+    });
+
+    test('the read gets the recent episodes to look up', () async {
+      found([_episode('Alpha', 'a1'), _episode('Bravo', 'b1')]);
+      List<NewEpisode>? asked;
+      await run(
+        archivedRefs: (recent) async {
+          asked = recent;
+          return {};
+        },
+      );
+      expect([for (final e in asked!) e.episode.guid], ['a1', 'b1']);
     });
   });
 
