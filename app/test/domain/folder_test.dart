@@ -88,11 +88,13 @@ void main() {
       Iterable<Podcast> podcasts, {
       Map<EpisodeRef, EpisodeState> states = const {},
       Set<EpisodeRef> queued = const {},
+      DateTime? now,
     }) => [
       for (final p in folderPlayNewPicks(
         podcasts,
         states: states,
         queued: queued,
+        now: now ?? day.add(const Duration(days: 3)),
       ))
         p.episode.guid,
     ];
@@ -128,13 +130,15 @@ void main() {
       );
     });
 
-    test('undated episodes come after the dated ones in feed order', () {
+    test('undated episodes and ones older than 7 days are left out', () {
       final c = Podcast(
         feedUrl: feedA,
         title: 'C',
-        episodes: [ep('u1', null), ep('d', 1), ep('u2', null)],
+        episodes: [ep('u1', null), ep('d', 1), ep('old', -1), ep('edge', 0)],
       );
-      expect(guids([c]), ['d', 'u1', 'u2']);
+      // 'edge' is exactly 7 days old at day + 7 (counts); 'old' is 8 (no).
+      expect(guids([c], now: day.add(const Duration(days: 7))), ['d', 'edge']);
+      expect(guids([c], now: day.add(const Duration(days: 8))), ['d']);
     });
 
     test('an empty folder has nothing to play', () {

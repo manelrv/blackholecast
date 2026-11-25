@@ -177,6 +177,12 @@ A list has one of six colours, shown only as a small dot (10 px on cards, 12 px 
 
 The marker always has a semantic label with the colour name (en, es, ca).
 
+**Folders (D24)** reuse this palette unchanged: a folder's colour is one of the six tokens (`BhcColors.listMarker`) with the same rules (never text, fill or background; never amber) and the same colour-name labels.
+
+### Folder icons
+
+A folder has one of ten icons (`BhcFolderIcons`, `ui/theme/bhc_folder_icons.dart`): `folder`, `star`, `heart`, `news`, `tech`, `sports`, `music`, `kids`, `learn`, `comedy`, the wire names of `FolderIcon`. Each maps to one Material outlined icon of our own choice, drawn in the folder's marker colour, so it sits quietly next to the text. Every icon has a localized name (en, es, ca) used as tooltip and semantic label.
+
 ### List screen
 
 An app bar with the back arrow, **Edit** (an icon button) and a **⋯** menu with **Delete list**. Then the header: the colour marker and the name in display Medium (`displayMedium` at 28, up to two lines), the muted line "12 episodes · 8 h 40 min", and **Play all**, a `FilledButton` with a play icon: the one amber control of the screen (disabled when the list is empty). Then the rows: the podcast screen's `EpisodeRow` (thumbnail, stripped title, meta line, progress, one play control, long-press menu) with the podcast name on a muted line above the meta line, since a list mixes podcasts. A swipe archives (with Undo), except in a list that includes archived episodes. An empty list says "No episodes match this list right now.".

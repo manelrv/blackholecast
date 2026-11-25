@@ -1045,9 +1045,9 @@ final folderStatesProvider = Provider<Map<EpisodeRef, EpisodeState>>(
   (ref) => ref.watch(_listStatesProvider).value?.map ?? const {},
 );
 
-/// Adds the unplayed, not archived episodes of the folder with the given id
-/// to the end of Up Next (see [folderPlayNewPicks]) and returns how many were
-/// added; an unknown folder adds none.
+/// Adds the new episodes of the folder with the given id (the ones its card
+/// counts: see [folderPlayNewPicks]) to the end of Up Next and returns how
+/// many were added; an unknown folder adds none. Uses [smartListClockProvider].
 final folderPlayNewProvider = Provider<Future<int> Function(String)>((ref) {
   return (id) async {
     final entry = ref
@@ -1069,6 +1069,7 @@ final folderPlayNewProvider = Provider<Future<int> Function(String)>((ref) {
       entry.podcasts,
       states: states,
       queued: queued,
+      now: ref.read(smartListClockProvider)(),
     )) {
       if (await advancer.queueLast(pick.podcast, pick.episode)) added++;
     }

@@ -33,6 +33,8 @@ void main() {
   final a = show('a', [ep('a1', daysAgo: 3), ep('a2', daysAgo: 1)]);
   final b = show('b', [ep('b1')]);
   final c = show('c', [ep('c1')]);
+  // One episode exactly 7 days old counts as new, 8 days old does not.
+  final d = show('d', [ep('d8', daysAgo: 8), ep('d7', daysAgo: 7)]);
 
   late AppDatabase db;
   late FakeEpisodeStateRepository states;
@@ -47,7 +49,7 @@ void main() {
       overrides: [
         databaseProvider.overrideWithValue(db),
         podcastRepositoryProvider.overrideWithValue(
-          FakePodcastRepository([a, b, c]),
+          FakePodcastRepository([a, b, c, d]),
         ),
         episodeStateRepositoryProvider.overrideWithValue(states),
         queueRepositoryProvider.overrideWithValue(queue),
@@ -96,24 +98,24 @@ void main() {
     await repo().setFolder(c.feedUrl, two.id);
     final layout = await until(
       libraryLayoutProvider,
-      (l) => l.folders.length == 2 && l.loose.length == 1,
+      (l) => l.folders.length == 2 && l.loose.length == 2,
     );
     expect([for (final f in layout.folders) f.folder.id], [one.id, two.id]);
     expect(titles(layout.folders[0].podcasts), isEmpty);
     expect(titles(layout.folders[1].podcasts), ['B', 'C']);
-    expect(titles(layout.loose), ['A']);
+    expect(titles(layout.loose), ['A', 'D']);
   });
 
   test('a deleted folder releases its podcasts into the loose ones', () async {
     final one = await folder('One');
     await repo().setFolder(a.feedUrl, one.id);
-    await until(libraryLayoutProvider, (l) => l.loose.length == 2);
+    await until(libraryLayoutProvider, (l) => l.loose.length == 3);
     await repo().delete(one.id);
     final layout = await until(
       libraryLayoutProvider,
-      (l) => l.folders.isEmpty && l.loose.length == 3,
+      (l) => l.folders.isEmpty && l.loose.length == 4,
     );
-    expect(titles(layout.loose), ['A', 'B', 'C']);
+    expect(titles(layout.loose), ['A', 'B', 'C', 'D']);
   });
 
   test('with no folders every podcast is loose', () async {
@@ -122,7 +124,7 @@ void main() {
       (l) => l.loose.isNotEmpty,
     );
     expect(layout.folders, isEmpty);
-    expect(titles(layout.loose), ['A', 'B', 'C']);
+    expect(titles(layout.loose), ['A', 'B', 'C', 'D']);
   });
 
   test('a list with a folder filter follows the folder membership', () async {
@@ -187,6 +189,17 @@ void main() {
       expect(queued(), ['b1', 'a2']);
       expect(await playNew(f.id), 0);
       expect(queued(), ['b1', 'a2']);
+    });
+
+    test('queues only what the card counts as new (7 days)', () async {
+      final f = await filled();
+      await repo().setFolder(d.feedUrl, f.id);
+      await until(
+        libraryLayoutProvider,
+        (l) => l.folders.first.podcasts.length == 3,
+      );
+      expect(await playNew(f.id), 4);
+      expect(queued(), ['a2', 'a1', 'b1', 'd7']);
     });
 
     test('an unknown folder queues nothing', () async {

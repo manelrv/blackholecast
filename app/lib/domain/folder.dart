@@ -10,6 +10,7 @@ library;
 import 'dart:math';
 
 import 'episode_state_repository.dart';
+import 'new_episode.dart';
 import 'podcast.dart';
 import 'smart_list.dart'
     show
@@ -209,12 +210,14 @@ abstract interface class FolderRepository {
 typedef FolderPick = ({Podcast podcast, Episode episode});
 
 /// The episodes "Play new" adds to the end of Up Next for a folder: for each
-/// of [podcasts], in the order given, its episodes that are unplayed (not
-/// played and not started) and not archived, newest first (episodes without a
-/// date after the dated ones, in feed order), leaving out those in [queued].
-/// [states] holds the listening state by episode (no entry: untouched).
+/// of [podcasts], in the order given, the episodes the folder card counts as
+/// new at [now] (`newEpisodeCount`: published at most `newEpisodeWindow` ago,
+/// so undated ones never; not played, not started, not archived), newest
+/// first, leaving out those in [queued]. [states] holds the listening state by
+/// episode (no entry: untouched).
 List<FolderPick> folderPlayNewPicks(
   Iterable<Podcast> podcasts, {
+  required DateTime now,
   Map<EpisodeRef, EpisodeState> states = const {},
   Set<EpisodeRef> queued = const {},
 }) {
@@ -222,6 +225,8 @@ List<FolderPick> folderPlayNewPicks(
   for (final podcast in podcasts) {
     final fresh = <Episode>[];
     for (final episode in podcast.episodes) {
+      final at = episode.publishedAt;
+      if (at == null || now.difference(at) > newEpisodeWindow) continue;
       final ref = EpisodeRef(podcast.feedUrl, episode.guid);
       final state = states[ref] ?? const EpisodeState();
       if (state.played ||
