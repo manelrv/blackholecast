@@ -20,15 +20,16 @@ import (
 // Limits of POST /v1/sync (contract: server/api/openapi.yaml). A request over
 // any of them is a 400 invalid_request and nothing is applied.
 const (
-	maxSyncBody        = 1 << 20
-	maxSyncItems       = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + (queue ? 1 : 0)
-	maxFeedURLBytes    = 2048
-	maxGUIDBytes       = 1024
-	maxEpisodeKeyBytes = 2500 // feed URL + GUID: the primary key must fit a btree row
-	maxTitleRunes      = 512
-	maxSyncDeviceRunes = 64
-	maxQueueEntries    = 500
-	maxStatCounter     = 1<<53 - 1 // the largest integer every JSON client reads exactly
+	maxSyncBody          = 1 << 20
+	maxSyncItems         = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + bookmarks + (queue ? 1 : 0)
+	maxFeedURLBytes      = 2048
+	maxGUIDBytes         = 1024
+	maxEpisodeKeyBytes   = 2500 // feed URL + GUID: the primary key must fit a btree row
+	maxTitleRunes        = 512
+	maxSyncDeviceRunes   = 64
+	maxQueueEntries      = 500
+	maxBookmarkNoteRunes = 1000
+	maxStatCounter       = 1<<53 - 1 // the largest integer every JSON client reads exactly
 )
 
 // ---- request ----
@@ -49,6 +50,7 @@ type syncChanges struct {
 	ListeningStats  []syncListeningStatIn   `json:"listening_stats"`
 	EpisodeArchive  []syncEpisodeArchiveIn  `json:"episode_archive"`
 	SmartList       []syncSmartListIn       `json:"smart_list"`
+	Bookmark        []syncBookmarkIn        `json:"bookmark"`
 }
 
 type syncSubscriptionIn struct {
@@ -150,6 +152,20 @@ type syncSmartListIn struct {
 	DeviceID   *string         `json:"device_id"`
 }
 
+// syncBookmarkIn is a bookmark (S4), or its tombstone. The key is id. The note
+// may be an empty string but never null.
+type syncBookmarkIn struct {
+	ID         *string `json:"id"`
+	FeedURL    *string `json:"feed_url"`
+	GUID       *string `json:"guid"`
+	PositionMS *int64  `json:"position_ms"`
+	Note       *string `json:"note"`
+	CreatedAt  *int64  `json:"created_at"`
+	Removed    *bool   `json:"removed"`
+	UpdatedAt  *int64  `json:"updated_at"`
+	DeviceID   *string `json:"device_id"`
+}
+
 // optionalNumber is a JSON value that may be an explicit null: Present tells
 // the key was there, Raw is its text ("null" for null).
 type optionalNumber struct {
@@ -184,6 +200,7 @@ type syncChangesJSON struct {
 	ListeningStats  []syncListeningStatOut   `json:"listening_stats"`
 	EpisodeArchive  []syncEpisodeArchiveOut  `json:"episode_archive"`
 	SmartList       []syncSmartListOut       `json:"smart_list"`
+	Bookmark        []syncBookmarkOut        `json:"bookmark"`
 }
 
 type syncSubscriptionOut struct {
@@ -275,6 +292,18 @@ type syncSmartListOut struct {
 	DeviceID   string          `json:"device_id"`
 }
 
+type syncBookmarkOut struct {
+	ID         string `json:"id"`
+	FeedURL    string `json:"feed_url"`
+	GUID       string `json:"guid"`
+	PositionMS int64  `json:"position_ms"`
+	Note       string `json:"note"`
+	CreatedAt  int64  `json:"created_at"`
+	Removed    bool   `json:"removed"`
+	UpdatedAt  int64  `json:"updated_at"`
+	DeviceID   string `json:"device_id"`
+}
+
 // ---- handler ----
 
 func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session) {
@@ -338,7 +367,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -388,6 +417,11 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			out.Changes.SmartList = append(out.Changes.SmartList, syncSmartListOut{
 				ID: x.ID, Name: x.Name, Colour: x.Colour, Definition: canonicalSmartListDefinition(x.Definition, logger), Removed: x.Removed,
 				UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.Bookmark != nil:
+			x := c.Bookmark
+			out.Changes.Bookmark = append(out.Changes.Bookmark, syncBookmarkOut{
+				ID: x.ID, FeedURL: x.FeedURL, GUID: x.GUID, PositionMS: x.PositionMS, Note: x.Note, CreatedAt: x.CreatedAt,
+				Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		}
 	}
 	return out
@@ -401,7 +435,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark)
 	if c.Queue != nil {
 		total++
 	}
@@ -642,7 +676,55 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 			ID: *l.ID, Name: *l.Name, Colour: *l.Colour, Definition: def, Removed: *l.Removed,
 			SyncStamp: store.SyncStamp{UpdatedAt: *l.UpdatedAt, DeviceID: *l.DeviceID}})
 	}
+	for i, b := range c.Bookmark {
+		at := fmt.Sprintf("changes.bookmark[%d]", i)
+		if b.ID == nil || b.FeedURL == nil || b.GUID == nil || b.PositionMS == nil || b.Note == nil || b.CreatedAt == nil || b.Removed == nil || b.UpdatedAt == nil || b.DeviceID == nil {
+			return out, at + " needs id, feed_url, guid, position_ms, note, created_at, removed, updated_at and device_id"
+		}
+		if !validSmartListID(*b.ID) {
+			return out, at + ".id must be a UUID in lower-case canonical form"
+		}
+		if !validFeedURL(*b.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if !validGUID(*b.GUID) {
+			return out, at + ".guid must be 1 to 1024 bytes without NUL"
+		}
+		if len(*b.FeedURL)+len(*b.GUID) > maxEpisodeKeyBytes {
+			return out, at + ": feed_url and guid together must be at most 2500 bytes"
+		}
+		if *b.PositionMS < 0 || *b.PositionMS > maxStatCounter {
+			return out, at + ".position_ms must be an integer from 0 to 9007199254740991"
+		}
+		if !validBookmarkNote(*b.Note) {
+			return out, at + ".note must be at most 1000 characters without control characters other than line feed, carriage return and tab"
+		}
+		if *b.CreatedAt < 0 || *b.UpdatedAt < 0 {
+			return out, at + " times must not be negative"
+		}
+		if !validDeviceID(*b.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.Bookmark = append(out.Bookmark, store.SyncBookmark{
+			ID: *b.ID, FeedURL: *b.FeedURL, GUID: *b.GUID, PositionMS: *b.PositionMS, Note: *b.Note, CreatedAt: *b.CreatedAt, Removed: *b.Removed,
+			SyncStamp: store.SyncStamp{UpdatedAt: *b.UpdatedAt, DeviceID: *b.DeviceID}})
+	}
 	return out, ""
+}
+
+// validBookmarkNote is 0 to 1000 characters (not bytes) of valid UTF-8. The note
+// is free text the user types, so line feed, carriage return and tab are
+// allowed; every other control character (NUL included) is refused.
+func validBookmarkNote(s string) bool {
+	if utf8.RuneCountInString(s) > maxBookmarkNoteRunes || !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' {
+			return false
+		}
+	}
+	return true
 }
 
 // validStatDay accepts exactly YYYY-MM-DD with ASCII digits, a real calendar

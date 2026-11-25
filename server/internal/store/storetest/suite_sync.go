@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 	gosync "sync"
 	"testing"
 	"time"
@@ -103,6 +104,23 @@ var syncKinds = []struct {
 			n, _ := strconv.ParseInt(c.SmartList.Name, 10, 64)
 			return n, true
 		}},
+	{"bookmark",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{Bookmark: []store.SyncBookmark{bookmarkEntry(bookmarkID, n, "note", st)}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.Bookmark == nil {
+				return 0, false
+			}
+			return c.Bookmark.PositionMS, true
+		}},
+}
+
+const bookmarkID = "5d1c0a7e-9b3f-4e21-8c64-7a2f1d9e0b35"
+
+// bookmarkEntry is a bookmark at the given position with the given note.
+func bookmarkEntry(id string, pos int64, note string, st store.SyncStamp) store.SyncBookmark {
+	return store.SyncBookmark{ID: id, FeedURL: "https://f.example/rss", GUID: "g1", PositionMS: pos, Note: note, CreatedAt: 1000 + pos, SyncStamp: st}
 }
 
 const smartListID = "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10"
@@ -152,6 +170,8 @@ func changeID(c store.SyncChange) string {
 		return "history:" + c.History.FeedURL + "|" + c.History.GUID
 	case c.SmartList != nil:
 		return "smartlist:" + c.SmartList.ID
+	case c.Bookmark != nil:
+		return "bookmark:" + c.Bookmark.ID
 	case c.EpisodeArchive != nil:
 		return "archive:" + c.EpisodeArchive.FeedURL + "|" + c.EpisodeArchive.GUID
 	case c.ListeningStat != nil:
@@ -947,6 +967,96 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 			t.Fatalf("b = %+v", r)
 		}
 		if got := pull(t, s, a); len(got) != 1 || got[0].SmartList.Name != "a" {
+			t.Fatalf("a = %+v", got)
+		}
+	})
+	sub("bookmarks are keyed by id, round trip their fields and never touch the other kinds", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		sync(t, s, u, 0, store.SyncChanges{EpisodeStates: []store.SyncEpisodeState{{FeedURL: "https://f.example/rss", GUID: "g1", PositionMS: 5, SyncStamp: stamp(base, "d1")}}}, 500)
+		other := "11111111-2222-4333-8444-555555555555"
+		long := strings.Repeat("🎧", 1000) // 1000 characters, 4000 bytes
+		a := bookmarkEntry(bookmarkID, 61000, "line one\nline two", stamp(base+5, "d2"))
+		b := bookmarkEntry(other, 61000, "", stamp(base, "d1")) // same episode and position as a: a separate item
+		b.Removed = true
+		c := bookmarkEntry("22222222-2222-4333-8444-555555555555", 0, long, stamp(base, "d1"))
+		c.CreatedAt = 0
+		d := bookmarkEntry("33333333-2222-4333-8444-555555555555", 1<<53-1, "x", stamp(base, "d1"))
+		d.CreatedAt = 5
+		r := sync(t, s, u, 1, store.SyncChanges{Bookmark: []store.SyncBookmark{a, b, c, d}}, 500)
+		if len(r.Changes) != 4 || r.Cursor != 5 {
+			t.Fatalf("cursor %d, %d changes", r.Cursor, len(r.Changes))
+		}
+		for i, w := range []store.SyncBookmark{a, b, c, d} {
+			if got := r.Changes[i].Bookmark; got == nil || *got != w || r.Changes[i].Seq != int64(i+2) {
+				t.Errorf("item %d = %+v seq %d, want %+v seq %d", i, got, r.Changes[i].Seq, w, i+2)
+			}
+		}
+		if changeID(r.Changes[0]) != "bookmark:"+bookmarkID {
+			t.Errorf("changeID = %s", changeID(r.Changes[0]))
+		}
+		all := pull(t, s, u)
+		if len(all) != 5 || all[0].EpisodeState == nil || all[0].Seq != 1 || all[0].EpisodeState.PositionMS != 5 || all[0].EpisodeState.DeviceID != "d1" {
+			t.Errorf("episode state changed: %+v", all[0])
+		}
+	})
+
+	sub("last writer wins for a bookmark, whole item, the tombstone included", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		put := func(pos int64, note string, removed bool, st store.SyncStamp) {
+			e := bookmarkEntry(bookmarkID, pos, note, st)
+			e.Removed = removed
+			sync(t, s, u, 0, store.SyncChanges{Bookmark: []store.SyncBookmark{e}}, 500)
+		}
+		stored := func() (int64, string, bool, int64) {
+			ch := pull(t, s, u)
+			if len(ch) != 1 || ch[0].Bookmark == nil {
+				t.Fatalf("changes = %+v", ch)
+			}
+			return ch[0].Bookmark.PositionMS, ch[0].Bookmark.Note, ch[0].Bookmark.Removed, ch[0].Seq
+		}
+		put(1, "first", false, stamp(base, "b"))
+		put(2, "old", false, stamp(base-1, "z")) // older loses, takes no seq
+		put(3, "equal", true, stamp(base, "b"))  // equal changes nothing
+		put(4, "small", true, stamp(base, "A"))  // same time, smaller device id loses
+		if p, n, rm, seq := stored(); p != 1 || n != "first" || rm || seq != 1 {
+			t.Fatalf("losers applied: %d %s %v seq %d", p, n, rm, seq)
+		}
+		put(5, "second", true, stamp(base, "c")) // same time, greater device id wins
+		if p, n, rm, seq := stored(); p != 5 || n != "second" || !rm || seq != 2 {
+			t.Fatalf("greater device id: %d %s %v seq %d", p, n, rm, seq)
+		}
+		put(6, "", false, stamp(base+1, "a")) // newer wins, resurrecting it with the note cleared
+		if p, n, rm, seq := stored(); p != 6 || n != "" || rm || seq != 3 {
+			t.Fatalf("newer: %d %q %v seq %d", p, n, rm, seq)
+		}
+	})
+
+	sub("bookmark updated_at and created_at are clamped to the server clock plus two minutes", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		e := bookmarkEntry(bookmarkID, 1, "n", stamp(base+time.Hour.Milliseconds(), "d"))
+		e.CreatedAt = base + time.Hour.Milliseconds()
+		okAt := bookmarkEntry("11111111-2222-4333-8444-555555555555", 1, "n", stamp(base+store.SyncClockSkew.Milliseconds(), "d"))
+		okAt.CreatedAt = base + store.SyncClockSkew.Milliseconds()
+		r := sync(t, s, u, 0, store.SyncChanges{Bookmark: []store.SyncBookmark{e, okAt}}, 500)
+		if len(r.Changes) != 2 {
+			t.Fatalf("changes = %+v", r.Changes)
+		}
+		if g := r.Changes[0].Bookmark; g.UpdatedAt != t0.UnixMilli() || g.CreatedAt != base+store.SyncClockSkew.Milliseconds() {
+			t.Errorf("clamped = updated %d created %d, want %d and %d", g.UpdatedAt, g.CreatedAt, t0.UnixMilli(), base+store.SyncClockSkew.Milliseconds())
+		}
+		if g := r.Changes[1].Bookmark; g.UpdatedAt != okAt.UpdatedAt || g.CreatedAt != okAt.CreatedAt {
+			t.Errorf("at the limit changed: %+v", g)
+		}
+	})
+
+	sub("bookmarks of one account are invisible to another", func(t *testing.T, s store.Store) {
+		a, b := user(t, s, "a@example.com"), user(t, s, "b@example.com")
+		sync(t, s, a, 0, store.SyncChanges{Bookmark: []store.SyncBookmark{bookmarkEntry(bookmarkID, 1, "a", stamp(base, "d"))}}, 500)
+		r := sync(t, s, b, 0, store.SyncChanges{Bookmark: []store.SyncBookmark{bookmarkEntry(bookmarkID, 2, "b", stamp(base-10, "d"))}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].Bookmark.Note != "b" || r.Cursor != 1 {
+			t.Fatalf("b = %+v", r)
+		}
+		if got := pull(t, s, a); len(got) != 1 || got[0].Bookmark.Note != "a" {
 			t.Fatalf("a = %+v", got)
 		}
 	})

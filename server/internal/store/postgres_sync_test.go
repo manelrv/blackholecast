@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists", "sync_bookmarks"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -48,6 +48,7 @@ func fullSync(p *Postgres, user string) SyncParams {
 		ListeningStats:  []SyncListeningStat{{Day: "2026-11-24", FeedURL: "https://f.example/rss", ListenedMS: 5, SyncStamp: st}},
 		EpisodeArchive:  []SyncEpisodeArchive{{FeedURL: "https://f.example/rss", GUID: "g", Archived: true, SyncStamp: st}},
 		SmartList:       []SyncSmartList{{ID: "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10", Name: "n", Colour: "sky", Definition: []byte(`{"sort":"newest"}`), SyncStamp: st}},
+		Bookmark:        []SyncBookmark{{ID: "5d1c0a7e-9b3f-4e21-8c64-7a2f1d9e0b35", FeedURL: "https://f.example/rss", GUID: "g", PositionMS: 7, Note: "n", CreatedAt: 3, SyncStamp: st}},
 	}}
 }
 
@@ -499,6 +500,83 @@ func TestSmartListsTableConstraints(t *testing.T) {
 		"definition array":  {u, "11111111-2222-4333-8444-555555555555", "ok", "sky", `[]`},
 		"definition scalar": {u, "11111111-2222-4333-8444-555555555555", "ok", "sky", `1`},
 		"duplicate id":      {u, id, "ok", "sky", `{}`},
+	} {
+		if _, err := p.pool.Exec(ctx, ins, args...); err == nil {
+			t.Errorf("%s: row accepted", name)
+		}
+	}
+}
+
+// sync_bookmarks has the shape migration 0012 documents.
+func TestBookmarksTableShape(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	var pk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_bookmarks'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, id)" {
+		t.Errorf("primary key = %q, %v", pk, err)
+	}
+	var fk string
+	if err := p.pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'sync_bookmarks'::regclass AND contype = 'f'`).Scan(&fk); err != nil || !strings.Contains(fk, "ON DELETE CASCADE") {
+		t.Errorf("foreign key = %q, %v", fk, err)
+	}
+	rows, err := p.pool.Query(ctx, `SELECT pg_get_indexdef(indexrelid) FROM pg_index
+		WHERE indrelid = 'sync_bookmarks'::regclass AND NOT indisprimary ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idx []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		idx = append(idx, d)
+	}
+	rows.Close()
+	if len(idx) != 1 || !strings.HasSuffix(idx[0], "(user_id, seq)") {
+		t.Errorf("indexes = %v", idx)
+	}
+	crow, err := p.pool.Query(ctx, `SELECT column_name, data_type, is_nullable, coalesce(collation_name, '') FROM information_schema.columns
+		WHERE table_name = 'sync_bookmarks' AND table_schema = current_schema() ORDER BY ordinal_position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer crow.Close()
+	var got []string
+	for crow.Next() {
+		var name, typ, null, coll string
+		if err := crow.Scan(&name, &typ, &null, &coll); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, name+"/"+typ+"/"+null+"/"+coll)
+	}
+	want := "[user_id/uuid/NO/ id/uuid/NO/ feed_url/text/NO/ guid/text/NO/ position_ms/bigint/NO/ note/text/NO/ created_at/bigint/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]"
+	if fmt.Sprint(got) != want {
+		t.Errorf("columns = %v, want %s", got, want)
+	}
+}
+
+// The database refuses a stored bookmark that is not a valid row (defence in depth: the API validates first).
+func TestBookmarksTableConstraints(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	ctx := context.Background()
+	const ins = `INSERT INTO sync_bookmarks (user_id, id, feed_url, guid, position_ms, note, created_at, removed, updated_at, device_id, seq)
+		VALUES ($1, $2, 'https://f.example/rss', 'g', $3, $4, 1, false, 1, 'd', 1)`
+	const id = "0b9d6f1e-4c2a-4f6e-9a57-3d1c8e2b7a10"
+	const other = "11111111-2222-4333-8444-555555555555"
+	if _, err := p.pool.Exec(ctx, ins, u, id, int64(0), ""); err != nil {
+		t.Fatalf("valid row (empty note, position 0): %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, ins, u, "22222222-2222-4333-8444-555555555555", int64(1)<<53, strings.Repeat("🎧", 1000)); err != nil {
+		t.Fatalf("valid row (1000 characters, large position): %v", err)
+	}
+	for name, args := range map[string][]any{
+		"negative position": {u, other, int64(-1), "ok"},
+		"note over 1000":    {u, other, int64(1), strings.Repeat("é", 1001)},
+		"duplicate id":      {u, id, int64(1), "ok"},
 	} {
 		if _, err := p.pool.Exec(ctx, ins, args...); err == nil {
 			t.Errorf("%s: row accepted", name)
