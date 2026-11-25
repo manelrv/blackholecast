@@ -138,6 +138,50 @@ void main() {
     });
   });
 
+  group('a removed entry keeps only what the tombstone needs', () {
+    Future<void> expectScrubbed(String guid) async {
+      final r = await (db.select(
+        db.listeningHistory,
+      )..where((r) => r.guid.equals(guid))).getSingle();
+      expect(r.removed, isTrue);
+      expect(r.episodeTitle, '');
+      expect(r.podcastTitle, '');
+      expect(r.imageUrl, '');
+      expect(r.enclosureUrl, '');
+      expect(r.durationMs, 0);
+      expect(r.publishedAt, isNull);
+      // Key, stamp and device stay (and the listen time the item carries).
+      expect(r.feedUrl, feedKey);
+      expect(r.guid, guid);
+      expect(r.updatedAt, now);
+      expect(r.deviceId, await db.deviceId());
+      expect(r.listenedAt, isNotNull);
+    }
+
+    test('remove scrubs the snapshot of that entry only', () async {
+      await history.record(podcast, episode('g1'));
+      await history.record(podcast, episode('g2'));
+      now = now.add(const Duration(minutes: 1));
+      await history.remove(feed, 'g1');
+      await expectScrubbed('g1');
+      final kept = await (db.select(
+        db.listeningHistory,
+      )..where((r) => r.guid.equals('g2'))).getSingle();
+      expect(kept.episodeTitle, 'Episode g2');
+      expect((await entries()).map((e) => e.guid), ['g2']);
+    });
+
+    test('clear scrubs every entry it tombstones', () async {
+      await history.record(podcast, episode('g1'));
+      await history.record(podcast, episode('g3'));
+      now = now.add(const Duration(minutes: 1));
+      await history.clear();
+      await expectScrubbed('g1');
+      await expectScrubbed('g3');
+      expect(await entries(), isEmpty);
+    });
+  });
+
   test('removing an unknown or removed entry changes nothing', () async {
     await history.remove(feed, 'nope');
     await history.record(podcast, episode('g1'));

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/drift.dart';
 
+import '../../domain/continue_listening.dart' show continueListeningLimit;
 import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
@@ -254,15 +255,29 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     });
   }
 
+  /// Started episodes of subscribed podcasts that still have the episode
+  /// stored: exactly what the library's row can show (see
+  /// `continueListening`), so the filter and the LIMIT run in SQL and the
+  /// stream never carries more than [continueListeningLimit] rows.
   @override
   Stream<List<StartedEpisode>> watchStarted() {
     final s = _db.episodeStates;
     final a = _db.episodeArchive;
+    final p = _db.podcasts;
+    final e = _db.episodes;
     final query =
         _db.select(s).join([
             leftOuterJoin(
               a,
               a.feedUrl.equalsExp(s.feedUrl) & a.guid.equalsExp(s.guid),
+            ),
+            innerJoin(
+              p,
+              p.feedUrl.equalsExp(s.feedUrl) & p.removed.equals(false),
+            ),
+            innerJoin(
+              e,
+              e.feedUrl.equalsExp(s.feedUrl) & e.guid.equalsExp(s.guid),
             ),
           ])
           ..where(
@@ -274,7 +289,8 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
             OrderingTerm.desc(s.updatedAt),
             OrderingTerm.asc(s.feedUrl),
             OrderingTerm.asc(s.guid),
-          ]);
+          ])
+          ..limit(continueListeningLimit);
     return query.watch().map(
       (rows) => [
         for (final r in rows)

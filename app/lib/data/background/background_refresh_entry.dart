@@ -4,6 +4,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../../app/app_info.dart';
 import '../../app/background_refresh.dart';
+import '../../domain/episode_state_repository.dart' show EpisodeRef;
 import '../credentials/secure_credential_store.dart';
 import '../database/app_database.dart';
 import '../database/device_database.dart';
@@ -76,4 +77,15 @@ Future<bool> _run(AppDatabase database, http.Client client) =>
       // worker never syncs and never downloads (those wait for the app).
       smartListCounts: (recent) =>
           smartListNewCountsFromDatabase(database, recent, DateTime.now()),
+      archivedRefs: () => archivedRefsFromDatabase(database),
     );
+
+/// The archived episodes as stored now, whether archived here or applied from
+/// another device by an earlier sync.
+Future<Set<EpisodeRef>> archivedRefsFromDatabase(AppDatabase database) async =>
+    {
+      for (final a in await (database.select(
+        database.episodeArchive,
+      )..where((a) => a.archived.equals(true))).get())
+        EpisodeRef(Uri.parse(a.feedUrl), a.guid),
+    };

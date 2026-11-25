@@ -118,6 +118,35 @@ void main() {
     expect(await shown(a), isEmpty);
   });
 
+  test('a scrubbed tombstone is still a valid item and reaches the other '
+      'device scrubbed', () async {
+    await a.history.record(podcast, episode('e1'));
+    await a.sync();
+    await b.sync();
+    a.now = a.now.add(const Duration(minutes: 1));
+    await a.history.remove(feed, 'e1');
+    await a.sync();
+
+    final sent = sentHistory().last;
+    expect(sent, containsPair('removed', true));
+    expect(sent, containsPair('guid', 'e1'));
+    expect(sent['enclosure_url'], isA<String>());
+    expect(Uri.parse(sent['enclosure_url'] as String).hasScheme, isTrue);
+    expect(await a.outbox(), isEmpty, reason: 'the server accepted it');
+
+    b.now = a.now;
+    await b.sync();
+    final row = await (b.db.select(
+      b.db.listeningHistory,
+    )..where((r) => r.guid.equals('e1'))).getSingle();
+    expect(row.removed, isTrue);
+    expect(row.episodeTitle, '');
+    expect(row.podcastTitle, '');
+    expect(row.imageUrl, '');
+    expect(row.durationMs, 0);
+    expect(await shown(b), isEmpty);
+  });
+
   test('an older version pushed after a removal loses the merge', () async {
     await b.history.record(podcast, episode('e1'));
     a.now = a.now.add(const Duration(minutes: 5));

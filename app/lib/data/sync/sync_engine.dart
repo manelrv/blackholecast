@@ -657,9 +657,14 @@ class SyncEngine implements SyncRunner {
 
   /// The item of a history row, null when the server would refuse it.
   static SyncHistory? _historyOf(ListeningHistoryRow row) {
+    // A removed entry is scrubbed locally (no enclosure): the server still
+    // requires a URL there, so the tombstone sends its feed URL.
+    final enclosure = row.removed && row.enclosureUrl.isEmpty
+        ? row.feedUrl
+        : row.enclosureUrl;
     if (!_validFeedUrl(row.feedUrl) ||
         !_validGuid(row.feedUrl, row.guid) ||
-        !_validFeedUrl(row.enclosureUrl) ||
+        !_validFeedUrl(enclosure) ||
         (row.imageUrl.isNotEmpty && !_validFeedUrl(row.imageUrl))) {
       return null;
     }
@@ -670,7 +675,7 @@ class SyncEngine implements SyncRunner {
       episodeTitle: _title(row.episodeTitle),
       podcastTitle: _title(row.podcastTitle),
       imageUrl: row.imageUrl,
-      enclosureUrl: row.enclosureUrl,
+      enclosureUrl: enclosure,
       durationMs: max(0, row.durationMs),
       publishedAt: row.publishedAt == null
           ? null
@@ -1385,12 +1390,15 @@ class SyncEngine implements SyncRunner {
             feedUrl: feedUrl,
             guid: h.guid,
             listenedAt: _time(h.listenedAt),
-            episodeTitle: h.episodeTitle,
-            podcastTitle: h.podcastTitle,
-            imageUrl: Value(h.imageUrl),
-            enclosureUrl: h.enclosureUrl,
-            durationMs: Value(max(0, h.durationMs)),
-            publishedAt: Value(publishedAt == null ? null : _time(publishedAt)),
+            // A removed entry keeps no snapshot, whoever removed it.
+            episodeTitle: h.removed ? '' : h.episodeTitle,
+            podcastTitle: h.removed ? '' : h.podcastTitle,
+            imageUrl: Value(h.removed ? '' : h.imageUrl),
+            enclosureUrl: h.removed ? '' : h.enclosureUrl,
+            durationMs: Value(h.removed ? 0 : max(0, h.durationMs)),
+            publishedAt: Value(
+              publishedAt == null || h.removed ? null : _time(publishedAt),
+            ),
             removed: Value(h.removed),
             updatedAt: _time(h.updatedAt),
             deviceId: h.deviceId,

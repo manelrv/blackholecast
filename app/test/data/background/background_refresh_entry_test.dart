@@ -1,5 +1,7 @@
 import 'package:blackholecast/data/background/background_refresh_entry.dart';
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -127,5 +129,28 @@ void main() {
       isFalse,
     );
     expect(client.closeCalls, 1);
+  });
+
+  test('archivedRefsFromDatabase lists the archived episodes only', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final at = DateTime.utc(2026, 5, 1);
+    for (final (guid, archived) in [('a', true), ('b', false), ('c', true)]) {
+      await db
+          .into(db.episodeArchive)
+          .insert(
+            EpisodeArchiveCompanion.insert(
+              feedUrl: 'https://example.com/feed',
+              guid: guid,
+              archived: Value(archived),
+              updatedAt: at,
+              deviceId: 'other-device',
+            ),
+          );
+    }
+    expect(await archivedRefsFromDatabase(db), {
+      EpisodeRef(Uri.parse('https://example.com/feed'), 'a'),
+      EpisodeRef(Uri.parse('https://example.com/feed'), 'c'),
+    });
   });
 }
