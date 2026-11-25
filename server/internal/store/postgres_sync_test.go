@@ -584,7 +584,7 @@ func TestBookmarksTableConstraints(t *testing.T) {
 	}
 }
 
-// Migration 0013 is additive: the old column lists still insert (a previous
+// Migrations 0013 and 0014 are additive: the old column lists still insert (a previous
 // server binary keeps working), the new columns take their defaults, and the
 // database refuses values the API never lets through (defence in depth).
 func TestEffectsColumnsDefaultsAndConstraints(t *testing.T) {

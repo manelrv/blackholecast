@@ -629,10 +629,13 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if l.TrimSavedMS != nil {
 			trim = *l.TrimSavedMS
 		}
-		for _, n := range []int64{*l.ListenedMS, *l.SpeedSavedMS, *l.SkipSavedMS, trim} {
+		for _, n := range []int64{*l.ListenedMS, *l.SpeedSavedMS, *l.SkipSavedMS} {
 			if n < 0 || n > maxStatCounter {
-				return out, at + ": listened_ms, speed_saved_ms, skip_saved_ms and trim_saved_ms must be integers from 0 to 9007199254740991"
+				return out, at + ": listened_ms, speed_saved_ms and skip_saved_ms must be integers from 0 to 9007199254740991"
 			}
+		}
+		if trim < 0 || trim > maxStatCounter {
+			return out, at + ".trim_saved_ms must be an integer from 0 to 9007199254740991"
 		}
 		if *l.UpdatedAt < 0 {
 			return out, at + ".updated_at must not be negative"

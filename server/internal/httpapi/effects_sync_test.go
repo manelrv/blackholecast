@@ -252,3 +252,28 @@ func TestEffectsSyncOnPostgres(t *testing.T) {
 		t.Fatalf("older applied: %+v", r.Changes.ListeningStats)
 	}
 }
+
+// A bad existing counter keeps its exact previous message (trim_saved_ms or
+// not in the request); a bad trim_saved_ms has its own.
+func TestListeningStatsCounterMessages(t *testing.T) {
+	e := newEnv(t)
+	tok := e.signIn("a@example.com", "d").AccessToken
+	base := stat(feed, "2026-11-24", "d", 1, 1)
+	for name, c := range map[string]struct {
+		it   syncItem
+		want string
+	}{
+		"listened_ms":   {statWith(base, "listened_ms", -1), "changes.listening_stats[0]: listened_ms, speed_saved_ms and skip_saved_ms must be integers from 0 to 9007199254740991"},
+		"speed_saved":   {statWith(base, "speed_saved_ms", -1), "changes.listening_stats[0]: listened_ms, speed_saved_ms and skip_saved_ms must be integers from 0 to 9007199254740991"},
+		"skip_saved":    {statWith(base, "skip_saved_ms", -1), "changes.listening_stats[0]: listened_ms, speed_saved_ms and skip_saved_ms must be integers from 0 to 9007199254740991"},
+		"trim_saved_ms": {statWith(base, "trim_saved_ms", -1), "changes.listening_stats[0].trim_saved_ms must be an integer from 0 to 9007199254740991"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := e.syncCall(tok, req(nil, map[string]any{"listening_stats": []syncItem{c.it}}))
+			e.wantError(rec, 400, "invalid_request")
+			if !strings.Contains(rec.Body.String(), c.want) {
+				t.Errorf("message = %s, want %q", rec.Body, c.want)
+			}
+		})
+	}
+}
