@@ -145,8 +145,9 @@ enum _Bulk {
 
 /// The bottom bar of selection mode. Every action applies to [items] (the
 /// selected episodes that are shown, in the shown order), then calls [onDone]
-/// (which leaves selection mode) and, where there is an undo, shows a
-/// SnackBar with it. An action that does not apply to any of the items is
+/// (which leaves selection mode) and shows a SnackBar saying what happened,
+/// with Undo for mark played / unplayed and archive / unarchive (queue adds
+/// and downloads have none). An action that does not apply to any of the items is
 /// disabled.
 class SelectionActionBar extends ConsumerStatefulWidget {
   const SelectionActionBar({
@@ -198,9 +199,7 @@ class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
     try {
       switch (action) {
         case _Bulk.playNext || _Bulk.addLast:
-          // Episodes already in Up Next are left where they are, so Undo
-          // (which removes what this action added) never removes one that
-          // was queued before.
+          // Episodes already in Up Next are left where they are.
           final before = await ref.read(queueProvider.future);
           final queueable = [
             for (final i in snapshot)
@@ -220,13 +219,6 @@ class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
             }
             message = l10n.selectionQueuedLast(queueable.length);
           }
-          // Removes only what this action added (a no-op for an entry that
-          // already left the queue).
-          undo = () async {
-            for (final i in queueable) {
-              await queue.remove(i.podcast, i.episode);
-            }
-          };
         case _Bulk.download:
           for (final i in snapshot.where((i) => i.download == null)) {
             await downloads.enqueue(i.podcast, i.episode);
@@ -293,17 +285,19 @@ class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
 
     if (!mounted) return;
     onDone();
-    if (message == null || undo == null) return;
+    if (message == null) return;
     final undoAction = undo;
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(message),
-          action: SnackBarAction(
-            label: l10n.episodeArchivedUndo,
-            onPressed: () => unawaited(undoAction()),
-          ),
+          action: undoAction == null
+              ? null
+              : SnackBarAction(
+                  label: l10n.episodeArchivedUndo,
+                  onPressed: () => unawaited(undoAction()),
+                ),
         ),
       );
   }
@@ -319,7 +313,10 @@ class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
     final colors = BhcColors.of(context);
     final playing = ref.watch(playbackStateProvider).value;
     final current = _currentRef(playing?.podcast, playing?.episode);
-    final unarchive = items.isNotEmpty && items.every((i) => i.state.archived);
+    // Both show for a mixed selection (a view that includes archived
+    // episodes); Archive alone when nothing is archived or picked.
+    final showUnarchive = items.any((i) => i.state.archived);
+    final showArchive = items.isEmpty || items.any((i) => !i.state.archived);
     Widget button(_Bulk action, IconData icon, String label) => TextButton.icon(
       key: ValueKey('bulk-${action.name}'),
       onPressed: !_running && _enabled(action, current)
@@ -375,13 +372,13 @@ class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
                   Icons.radio_button_unchecked,
                   l10n.selectionMarkUnplayed,
                 ),
-                if (unarchive)
+                if (showUnarchive)
                   button(
                     _Bulk.unarchive,
                     Icons.unarchive_outlined,
                     l10n.episodeMenuUnarchive,
-                  )
-                else
+                  ),
+                if (showArchive)
                   button(
                     _Bulk.archive,
                     Icons.archive_outlined,

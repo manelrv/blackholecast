@@ -329,29 +329,26 @@ void main() {
         expect(find.text('3 selected'), findsOneWidget);
       });
 
-      testWidgets(
-        'Play next keeps the shown order at the front; Undo restores the queue',
-        (tester) async {
-          final o = await screen.open(tester, queued: [c]);
-          await _enter(tester);
-          await _toggle(tester, b);
-          await _toggle(tester, a);
-          await _tapBulk(tester, 'playNext');
+      testWidgets('Play next keeps the shown order at the front; no Undo', (
+        tester,
+      ) async {
+        final o = await screen.open(tester, queued: [c]);
+        await _enter(tester);
+        await _toggle(tester, b);
+        await _toggle(tester, a);
+        await _tapBulk(tester, 'playNext');
 
-          expect(_queue(o), [a, b, c]);
-          expect(
-            find.textContaining('selected'),
-            findsNothing,
-            reason: 'mode is over',
-          );
-          expect(find.text('2 episodes will play next'), findsOneWidget);
+        expect(_queue(o), [a, b, c]);
+        expect(
+          find.textContaining('selected'),
+          findsNothing,
+          reason: 'mode is over',
+        );
+        expect(find.text('2 episodes will play next'), findsOneWidget);
+        expect(find.text('Undo'), findsNothing);
+      });
 
-          await _undo(tester);
-          expect(_queue(o), [c]);
-        },
-      );
-
-      testWidgets('Add to end queues in the shown order; Undo restores', (
+      testWidgets('Add to end queues in the shown order; no Undo', (
         tester,
       ) async {
         final o = await screen.open(tester);
@@ -365,48 +362,22 @@ void main() {
           find.text('2 episodes added to the end of the queue'),
           findsOneWidget,
         );
-        await _undo(tester);
-        expect(_queue(o), isEmpty);
+        expect(find.text('Undo'), findsNothing);
       });
 
-      testWidgets('queue Undo removes only what the action added', (
+      testWidgets('episodes already in Up Next are left where they are', (
         tester,
       ) async {
-        final o = await screen.open(tester, queued: [c]);
-        final started = o.queue.current.single;
-        await _enter(tester);
-        await _toggle(tester, a);
-        await _toggle(tester, b);
-        await _tapBulk(tester, 'addLast');
-        // c starts playing: it leaves the queue.
-        await o.queue.remove(started.podcast, started.episode);
-        await _undo(tester);
-        expect(_queue(o), isEmpty);
-      });
-
-      testWidgets('queue Undo keeps an entry added after the action', (
-        tester,
-      ) async {
-        final o = await screen.open(tester, queued: [c]);
-        final later = o.queue.current.single;
-        await _enter(tester);
-        await _toggle(tester, a);
-        await _tapBulk(tester, 'addLast');
-        await o.queue.remove(later.podcast, later.episode);
-        await o.queue.addLast(later.podcast, later.episode);
-        await _undo(tester);
-        expect(_queue(o), [c]);
-      });
-
-      testWidgets('queue Undo never removes an episode queued before the '
-          'action (review R1-001)', (tester) async {
         final o = await screen.open(tester, queued: [c]);
         await _enter(tester);
         await _toggle(tester, a);
         await _toggle(tester, c);
         await _tapBulk(tester, 'addLast');
-        await _undo(tester);
-        expect(_queue(o), [c]);
+        expect(_queue(o), [c, a]);
+        expect(
+          find.text('1 episode added to the end of the queue'),
+          findsOneWidget,
+        );
       });
 
       testWidgets('a failing repository stops the action, leaves the mode '
@@ -609,5 +580,58 @@ void main() {
       expect(l.selectionArchived(1), isNot(l.selectionArchived(2)));
       expect(l.episodeMenuMarkUnplayed, isNotEmpty);
     }
+  });
+
+  group('a view with archived episodes', () {
+    testWidgets(
+      'a mixed selection offers Archive and Unarchive, each on its own '
+      'episodes, with Undo',
+      (tester) async {
+        final states = FakeEpisodeStateRepository()
+          ..seed(_alpha.feedUrl, 'e2', const EpisodeState(archived: true));
+        await pumpApp(
+          tester,
+          FakePodcastRepository([_alpha]),
+          episodeStates: states,
+          smartLists: FakeSmartListRepository([
+            const SmartList(
+              id: _listId,
+              name: 'Mixed',
+              colour: SmartListColour.sky,
+              definition: SmartListDefinition(
+                states: [SmartListState.unplayed],
+                includeArchived: true,
+              ),
+            ),
+          ]),
+          overrides: [
+            smartListClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 11, 25, 12),
+            ),
+          ],
+        );
+        await tester.tap(find.byKey(const ValueKey('smart-list-$_listId')));
+        await tester.pumpAndSettle();
+        await _enter(tester);
+        await tester.tap(find.text('Select all'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('bulk-archive')), findsOneWidget);
+        expect(find.byKey(const ValueKey('bulk-unarchive')), findsOneWidget);
+
+        await _tapBulk(tester, 'unarchive');
+        expect(states.unarchiveCalls.map((x) => x.$2), ['e2']);
+        expect(states.archiveCalls, isEmpty);
+        await _undo(tester);
+        expect(states.archiveCalls.map((x) => x.$2), ['e2']);
+
+        states.archiveCalls.clear();
+        await tester.pumpAndSettle();
+        await _enter(tester);
+        await tester.tap(find.text('Select all'));
+        await tester.pumpAndSettle();
+        await _tapBulk(tester, 'archive');
+        expect(states.archiveCalls.map((x) => x.$2), ['e1', 'e3']);
+      },
+    );
   });
 }

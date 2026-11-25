@@ -44,7 +44,11 @@ class FakeEpisodePlayer implements EpisodePlayer {
   }
 
   @override
-  Future<void> play(Podcast podcast, Episode episode) async {
+  Future<void> play(
+    Podcast podcast,
+    Episode episode, {
+    bool exactStart = false,
+  }) async {
     playCalls.add((podcast, episode));
     final key = (podcast.feedUrl, episode.guid);
     final old = _held;

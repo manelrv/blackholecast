@@ -49,4 +49,27 @@ void main() {
     ]);
     expect(times('1:00:00'), ['1:00:00']);
   });
+
+  test('with hours the minutes need two digits', () {
+    expect(times('Broken 1:2:03; valid 1:02:03'), ['1:02:03']);
+  });
+
+  test('a time inside an ISO date-time is not a time', () {
+    expect(
+      times(
+        'Published 2026-11-25T12:34:56Z; at 2026-11-25T12:34:56+01:00; '
+        'T12:34; 12:34:56.789; 12:34:56-05:00; chapter 4:07',
+      ),
+      ['4:07'],
+    );
+  });
+
+  test('a dash with spaces, or a range, still matches', () {
+    expect(times('12:34 - 13:45, 7:00-8:15'), [
+      '12:34',
+      '13:45',
+      '7:00',
+      '8:15',
+    ]);
+  });
 }

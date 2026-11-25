@@ -204,14 +204,19 @@ class QueueAdvancer {
 
   /// Plays [episode] now. If it was queued it leaves the queue; the episode
   /// it interrupts is not queued. Playback starts even if the queue cannot
-  /// be written.
-  Future<void> playNow(Podcast podcast, Episode episode) async {
+  /// be written. With [exactStart] the player starts exactly at the saved
+  /// position (see [EpisodePlayer.play]).
+  Future<void> playNow(
+    Podcast podcast,
+    Episode episode, {
+    bool exactStart = false,
+  }) async {
     try {
       await _queue.remove(podcast, episode);
     } catch (_) {
       // Not worth blocking playback.
     }
-    await _player.play(podcast, episode);
+    await _player.play(podcast, episode, exactStart: exactStart);
   }
 
   /// Plays [episode] now, starting at [position] (a time link of the notes).
@@ -234,7 +239,7 @@ class QueueAdvancer {
     } catch (_) {
       // Not worth blocking playback.
     }
-    await playNow(podcast, episode);
+    await playNow(podcast, episode, exactStart: true);
   }
 
   Future<void> dispose() async {

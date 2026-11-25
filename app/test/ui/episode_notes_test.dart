@@ -344,4 +344,30 @@ void main() {
       expect(_links(tester), hasLength(3));
     });
   });
+
+  testWidgets('the meta line shows the length, not the time left', (
+    tester,
+  ) async {
+    final opened = await _pump(tester);
+    opened.states.seed(
+      _alpha.feedUrl,
+      'Pilot',
+      const EpisodeState(position: Duration(minutes: 30)),
+    );
+    await _openPodcast(tester);
+    await _notesFromMenu(tester, 'Pilot');
+    final sheet = find.byType(EpisodeNotesSheet);
+    final texts = tester
+        .widgetList<Text>(
+          find.descendant(of: sheet, matching: find.byType(Text)),
+        )
+        .map((w) => w.data)
+        .whereType<String>();
+    expect(
+      texts.where(
+        (t) => t.startsWith(l10n.episodeDate(DateTime.utc(2026, 11, 24))),
+      ),
+      ['${l10n.episodeDate(DateTime.utc(2026, 11, 24))} · 1 h 30 min'],
+    );
+  });
 }

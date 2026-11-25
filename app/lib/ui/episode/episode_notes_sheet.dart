@@ -13,9 +13,9 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/timestamps.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../podcast/episode_row.dart' show episodeMetaLine;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/episode_parts.dart' show episodeLength;
 
 /// Whether [episode] has notes worth a "Notes" button.
 bool hasEpisodeNotes(Episode episode) =>
@@ -154,7 +154,11 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
     final started = loaded
         ? loadedStarted
         : !saved.played && saved.position > Duration.zero;
-    final meta = episodeMetaLine(l10n, episode, saved);
+    final length = episode.duration;
+    final meta = [
+      if (episode.publishedAt != null) l10n.episodeDate(episode.publishedAt!),
+      if (length != null && length > Duration.zero) episodeLength(l10n, length),
+    ].join(' · ');
     final VoidCallback onPressed;
     final String label;
     if (playing) {
