@@ -182,3 +182,13 @@ Screen S6 of `odd/tasks/ui-redesign.md`: `app/lib/ui/queue/`. Same patterns as t
 - **Empty state:** an icon, "The queue is empty" and "Long press an episode and choose Play next or Add to end."; the Now playing card still shows when something is loaded.
 - **Accent use:** amber only for the progress bars and the Now playing play / pause button.
 
+## Search
+
+Screen S7 of `odd/tasks/ui-redesign.md`: `app/lib/ui/add_podcast/`. The tab root has no app bar.
+
+- **Header and field:** "Search" in the display font at 30 (like Library and Up Next), then a rounded (`card` radius) filled field (`surfaceContainerHigh`, no border) with a search icon, a clear button once it has text and the hint "Podcasts, or paste a feed URL".
+- **Before typing:** two muted help lines (search by name or paste a feed URL; private feeds ask for a username and password), Import OPML as a quiet text button, then the recent searches: a kicker "RECENT SEARCHES" with a quiet Clear, and up to five rows (history glyph, the text, a remove button). Tap re-runs the search. Nothing remote (no trending or suggestions). URLs are never kept (privacy: private feed URLs can carry tokens).
+- **Results:** 56 px cover (`row` radius), title in display Medium 15 up to two lines, the author, one muted line of plain text from the description (tags stripped, entities decoded), and at the trailing edge an outlined "Follow" button or, once followed, a quiet filled "Following" label in muted text. No amber anywhere in the list. The row opens the preview; Follow subscribes and opens the podcast.
+- **URL mode:** one card (hairline border, `card` radius): "Add this feed", the URL, the Private feed switch (username and password) and a `FilledButton` "Add" (the one primary action).
+- **States:** loading = five static placeholder rows (`raised` fill, no shimmer or pulse, so reduced motion needs no special case; one "Searching…" screen reader label); empty = a centered muted "No podcasts found for “query”"; error = a muted line with Retry, which says "You're offline…" when the device has no connection; the field and recents stay.
+- **Accent use:** none besides the Add button as `FilledButton`.

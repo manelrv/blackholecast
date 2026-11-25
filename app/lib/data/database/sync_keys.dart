@@ -98,6 +98,16 @@ abstract final class SyncKeys {
   static const fullPullLevel = '3';
 }
 
+/// `settings` keys that never sync and belong to no other feature: they
+/// describe this device only (see [SyncedSettings], which is the whole list of
+/// what syncs).
+abstract final class LocalSettings {
+  /// The last searches of the Search tab (S7): a JSON list of strings, most
+  /// recent first, at most five. Never holds a URL (a private feed URL can
+  /// carry a token) and is never in [SyncedSettings.keys].
+  static const recentSearches = 'recent_searches';
+}
+
 /// The playback settings that sync (D14): everything else in `settings`
 /// stays on the device.
 abstract final class SyncedSettings {

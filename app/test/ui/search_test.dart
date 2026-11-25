@@ -4,6 +4,7 @@ import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/domain/search_repository.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/ui/add_podcast/search_result_row.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -21,10 +22,8 @@ Future<void> openSearch(WidgetTester tester) async {
   await openTab(tester, ShellTab.search);
 }
 
-Future<void> type(WidgetTester tester, String text) => tester.enterText(
-  find.widgetWithText(TextField, l10n.searchOrPasteUrl),
-  text,
-);
+Future<void> type(WidgetTester tester, String text) =>
+    tester.enterText(find.byKey(const ValueKey('search-field')), text);
 
 Future<void> typeAndSearch(WidgetTester tester, String text) async {
   await type(tester, text);
@@ -33,8 +32,8 @@ Future<void> typeAndSearch(WidgetTester tester, String text) async {
 }
 
 Finder resultSubscribe(String title) => find.descendant(
-  of: find.widgetWithText(ListTile, title),
-  matching: find.text(l10n.subscribeButton),
+  of: find.widgetWithText(SearchResultRow, title),
+  matching: find.text(l10n.searchFollow),
 );
 
 const rss =
@@ -47,7 +46,7 @@ FeedFetcher fetcherReturning(
 ) => FeedFetcher(client: MockClient(handler), userAgent: 'test');
 
 void main() {
-  testWidgets('the Search tab and the title read "Search or paste URL"', (
+  testWidgets('the Search tab opens a screen titled "Search", no app bar', (
     tester,
   ) async {
     await pumpApp(tester, FakePodcastRepository());
@@ -61,12 +60,10 @@ void main() {
     );
     await openSearch(tester);
     expect(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.text('Search or paste URL'),
-      ),
-      findsOneWidget,
+      tester.widget<Text>(find.byKey(const ValueKey('search-title'))).data,
+      'Search',
     );
+    expect(find.byType(AppBar), findsNothing);
   });
 
   group('search', () {
@@ -93,7 +90,7 @@ void main() {
       },
     );
 
-    testWidgets('lists cover, title, author and episode count', (tester) async {
+    testWidgets('lists cover, title and author', (tester) async {
       final search = FakeSearchRepository([
         resultOf('Alpha', author: 'Al', episodeCount: 12),
         resultOf('Beta', episodeCount: 1),
@@ -108,12 +105,10 @@ void main() {
 
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Al'), findsOneWidget);
-      expect(find.text(l10n.episodeCount(12)), findsOneWidget);
-      expect(find.text(l10n.episodeCount(1)), findsOneWidget);
       expect(find.byIcon(Icons.podcasts), findsNWidgets(2));
     });
 
-    testWidgets('shows progress while searching', (tester) async {
+    testWidgets('shows placeholder rows while searching', (tester) async {
       final gate = Completer<void>();
       final search = FakeSearchRepository()..gate = gate.future;
       await pumpApp(
@@ -126,13 +121,13 @@ void main() {
       await tester.pump(debounce);
       await tester.pump();
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(SearchSkeleton), findsOneWidget);
       gate.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(SearchSkeleton), findsNothing);
     });
 
-    testWidgets('no results shows "No podcasts found"', (tester) async {
+    testWidgets('no results names the query', (tester) async {
       await pumpApp(
         tester,
         FakePodcastRepository(),
@@ -143,7 +138,7 @@ void main() {
       await openSearch(tester);
       await typeAndSearch(tester, 'zzz');
 
-      expect(find.text('No podcasts found'), findsOneWidget);
+      expect(find.text(l10n.searchNoResultsFor('zzz')), findsOneWidget);
     });
 
     testWidgets('a failed search shows the offline message and Retry works', (
@@ -160,7 +155,7 @@ void main() {
       await typeAndSearch(tester, 'zzz');
 
       expect(find.text(l10n.searchErrorNetwork), findsOneWidget);
-      expect(find.text('No podcasts found'), findsNothing);
+      expect(find.textContaining('No podcasts found'), findsNothing);
 
       search
         ..error = null
@@ -204,7 +199,7 @@ void main() {
 
       expect(search.queries, ['batman']);
       expect(find.text('Batman'), findsNothing);
-      expect(find.text('No podcasts found'), findsNothing);
+      expect(find.textContaining('No podcasts found'), findsNothing);
     });
 
     testWidgets('text that looks like a URL does not search', (tester) async {
@@ -225,9 +220,7 @@ void main() {
       expect(search.queries, isEmpty);
     });
 
-    testWidgets('a URL still subscribes with the Subscribe button', (
-      tester,
-    ) async {
+    testWidgets('a URL still subscribes with the Add button', (tester) async {
       final repo = FakePodcastRepository();
       await pumpApp(
         tester,
@@ -238,7 +231,7 @@ void main() {
       );
       await openSearch(tester);
       await typeAndSearch(tester, 'example.com/feed.xml');
-      await tester.tap(find.widgetWithText(FilledButton, l10n.subscribeButton));
+      await tester.tap(find.widgetWithText(FilledButton, l10n.searchAddButton));
       await tester.pumpAndSettle();
 
       expect(
@@ -247,36 +240,35 @@ void main() {
       );
     });
 
-    testWidgets(
-      'Subscribe on a result shows progress, then opens the podcast',
-      (tester) async {
-        final gate = Completer<void>();
-        final repo = FakePodcastRepository()
-          ..gate = gate.future
-          ..result = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
-        final search = FakeSearchRepository([resultOf('Alpha')]);
-        await pumpApp(
-          tester,
-          repo,
-          overrides: [searchRepositoryProvider.overrideWithValue(search)],
-        );
-        await openSearch(tester);
-        await typeAndSearch(tester, 'alpha');
-        await tester.tap(resultSubscribe('Alpha'));
-        await tester.pump();
+    testWidgets('Follow on a result shows progress, then opens the podcast', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final repo = FakePodcastRepository()
+        ..gate = gate.future
+        ..result = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
+      final search = FakeSearchRepository([resultOf('Alpha')]);
+      await pumpApp(
+        tester,
+        repo,
+        overrides: [searchRepositoryProvider.overrideWithValue(search)],
+      );
+      await openSearch(tester);
+      await typeAndSearch(tester, 'alpha');
+      await tester.tap(resultSubscribe('Alpha'));
+      await tester.pump();
 
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
-        expect(
-          repo.subscribeCalls.single.feedUrl.toString(),
-          'https://example.com/alpha.xml',
-        );
-        expect(repo.subscribeCalls.single.credentials, isNull);
-        gate.complete();
-        await tester.pumpAndSettle();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        repo.subscribeCalls.single.feedUrl.toString(),
+        'https://example.com/alpha.xml',
+      );
+      expect(repo.subscribeCalls.single.credentials, isNull);
+      gate.complete();
+      await tester.pumpAndSettle();
 
-        expect(find.text('Pilot'), findsOneWidget);
-      },
-    );
+      expect(find.text('Pilot'), findsOneWidget);
+    });
 
     testWidgets('a failed subscribe shows the feed error and keeps the list', (
       tester,
@@ -301,7 +293,7 @@ void main() {
       expect(resultSubscribe('Alpha'), findsOneWidget);
     });
 
-    testWidgets('already-subscribed results show "Subscribed" and no button', (
+    testWidgets('already-followed results show "Following" and no button', (
       tester,
     ) async {
       final repo = FakePodcastRepository([podcastOf('Alpha')]);
@@ -319,8 +311,8 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.widgetWithText(ListTile, 'Alpha'),
-          matching: find.text('Subscribed'),
+          of: find.widgetWithText(SearchResultRow, 'Alpha'),
+          matching: find.text(l10n.searchFollowing),
         ),
         findsOneWidget,
       );
@@ -344,8 +336,8 @@ void main() {
       await openSearch(tester);
       await typeAndSearch(tester, 'alpha');
 
-      expect(find.widgetWithText(ListTile, 'Alpha'), findsOneWidget);
-      expect(find.widgetWithText(ListTile, 'Beta'), findsOneWidget);
+      expect(find.widgetWithText(SearchResultRow, 'Alpha'), findsOneWidget);
+      expect(find.widgetWithText(SearchResultRow, 'Beta'), findsOneWidget);
     });
 
     testWidgets('only the subscribing row shows progress', (tester) async {

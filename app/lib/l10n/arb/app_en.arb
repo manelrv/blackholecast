@@ -30,10 +30,6 @@
   "@searchHint": {
     "description": "Shown under the search field while it is empty."
   },
-  "searchNoResults": "No podcasts found",
-  "@searchNoResults": {
-    "description": "Shown when a search returns nothing."
-  },
   "searchErrorNetwork": "Could not search. Check your connection and try again.",
   "@searchErrorNetwork": {
     "description": "Shown when every search source failed (offline, timeout, server error)."
@@ -46,9 +42,59 @@
   "@searchRetry": {
     "description": "Button that repeats a failed search."
   },
-  "subscribedLabel": "Subscribed",
-  "@subscribedLabel": {
-    "description": "Marker on a search result the user already subscribes to."
+  "searchFieldHint": "Podcasts, or paste a feed URL",
+  "@searchFieldHint": {
+    "description": "Hint of the search field on the Search tab."
+  },
+  "searchHelpPrivate": "Private feeds ask for a username and password.",
+  "@searchHelpPrivate": {
+    "description": "Second help line under the search hint, shown before typing."
+  },
+  "searchRecentTitle": "Recent searches",
+  "@searchRecentTitle": {
+    "description": "Heading of the list of the last searches."
+  },
+  "searchRecentClear": "Clear",
+  "@searchRecentClear": {
+    "description": "Button that removes every recent search."
+  },
+  "searchRecentRemove": "Remove {query}",
+  "@searchRecentRemove": {
+    "description": "Tooltip of the button that removes one recent search.",
+    "placeholders": {
+      "query": {"type": "String"}
+    }
+  },
+  "searchNoResultsFor": "No podcasts found for “{query}”",
+  "@searchNoResultsFor": {
+    "description": "Shown when a search returns nothing.",
+    "placeholders": {
+      "query": {"type": "String"}
+    }
+  },
+  "searchOffline": "You're offline. Connect to the internet to search.",
+  "@searchOffline": {
+    "description": "Shown when a search fails and the device has no connection."
+  },
+  "searchFollow": "Follow",
+  "@searchFollow": {
+    "description": "Control on a search result the user does not follow yet."
+  },
+  "searchFollowing": "Following",
+  "@searchFollowing": {
+    "description": "Marker on a search result the user already follows."
+  },
+  "searchAddFeedTitle": "Add this feed",
+  "@searchAddFeedTitle": {
+    "description": "Title of the card shown when the search text is a feed URL."
+  },
+  "searchAddButton": "Add",
+  "@searchAddButton": {
+    "description": "Button of the feed URL card that subscribes to the feed."
+  },
+  "searchLoading": "Searching…",
+  "@searchLoading": {
+    "description": "Screen reader label of the loading placeholder rows."
   },
   "privateFeedLabel": "Private feed",
   "@privateFeedLabel": {
