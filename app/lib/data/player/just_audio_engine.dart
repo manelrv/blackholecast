@@ -13,13 +13,14 @@ import 'playback_engine.dart';
 /// applied to the player and follow the source live: voice boost and silence
 /// trimming (see `android_effects.dart`). A change of trim level reaches the
 /// episode that is playing with a flush of the audio pipeline (a seek to the
-/// same position, no reload). The time ExoPlayer removes is reported as
+/// same position, no reload; bounded by [flushTimeout]). The time ExoPlayer removes is reported as
 /// [trimmed].
 class JustAudioEngine implements PlaybackEngine {
   JustAudioEngine({
     AudioPlayer? audio,
     AndroidEffects? android,
     PlaybackEffectsSource? effects,
+    this.flushTimeout = const Duration(seconds: 2),
   }) : assert(
          (android == null) == (effects == null),
          'android and effects go together',
@@ -32,6 +33,11 @@ class JustAudioEngine implements PlaybackEngine {
       _effectsSub = effects!.changes.listen((_) => _applyEffects());
     }
   }
+
+  /// How long a change of level waits for the pipeline flush it asks for
+  /// (a seek that only completes once the player is ready again). Past it the
+  /// flush is left to finish on its own and the next setting goes ahead.
+  final Duration flushTimeout;
 
   final AudioPlayer _audio;
   final AndroidEffects? _android;
@@ -47,6 +53,9 @@ class JustAudioEngine implements PlaybackEngine {
   final _trimmed = StreamController<Duration>.broadcast(sync: true);
   Duration _trimBase = Duration.zero;
   Duration _trimReported = Duration.zero;
+  // Bumped by every load; readings that started under an older one are void.
+  var _loadGeneration = 0;
+  var _baselineReady = true;
   var _trimActive = false;
   var _disposed = false;
 
@@ -64,6 +73,7 @@ class JustAudioEngine implements PlaybackEngine {
           _boostApplied = wanted.boost;
         }
         final skip = params != null;
+        final wasActive = _trimActive;
         _trimActive = skip;
         var flush = false;
         if (params != null && params != _paramsApplied) {
@@ -76,8 +86,13 @@ class JustAudioEngine implements PlaybackEngine {
           _skipApplied = skip;
           flush = flush || skip;
         }
+        // Polling stops with trimming: take what is left first.
+        if (wasActive && !skip) await _readTrimmed();
         // New parameters reach the loaded source at the next pipeline flush.
-        if (flush) await android.flushPipeline();
+        // A flush that does not come back must not hold the next setting.
+        if (flush) {
+          await android.flushPipeline().timeout(flushTimeout, onTimeout: () {});
+        }
       } on Object catch (e, st) {
         // An effect that cannot be applied must not stop the playback.
         developer.log(
@@ -93,10 +108,18 @@ class JustAudioEngine implements PlaybackEngine {
   /// Reads the removed silence and reports what is new since the source
   /// loaded.
   Future<void> _pollTrimmed() async {
+    if (!_trimActive) return;
+    await _readTrimmed();
+  }
+
+  Future<void> _readTrimmed() async {
     final android = _android;
-    if (android == null || !_trimActive || _disposed) return;
+    if (android == null || _disposed || !_baselineReady) return;
+    final generation = _loadGeneration;
     try {
-      final total = await android.skippedSilence() - _trimBase;
+      final reading = await android.skippedSilence();
+      if (generation != _loadGeneration || !_baselineReady) return;
+      final total = reading - _trimBase;
       if (total > _trimReported && !_trimmed.isClosed) {
         _trimReported = total;
         _trimmed.add(total);
@@ -109,22 +132,24 @@ class JustAudioEngine implements PlaybackEngine {
   /// Starts a new trimmed count for the source about to load.
   Future<void> _resetTrimmed() async {
     final android = _android;
-    _trimReported = Duration.zero;
     if (android == null) return;
+    final generation = ++_loadGeneration;
+    _trimReported = Duration.zero;
+    _baselineReady = false;
+    Duration base;
     try {
-      _trimBase = await android.skippedSilence();
+      base = await android.skippedSilence();
     } on Object {
-      _trimBase = Duration.zero;
+      base = Duration.zero;
     }
+    // A later load owns the baseline now.
+    if (generation != _loadGeneration) return;
+    _trimBase = base;
+    _baselineReady = true;
   }
 
-  @override
-  Stream<EngineStatus> get statuses => _audio.playerStateStream.asyncMap((
-    s,
-  ) async {
+  static EngineStatus _status(PlayerState s) {
     final completed = s.processingState == ProcessingState.completed;
-    // Silence removed up to a stop is reported before the status that stops.
-    if (!s.playing || completed) await _pollTrimmed();
     return EngineStatus(
       playing: s.playing && !completed,
       completed: completed,
@@ -132,7 +157,19 @@ class JustAudioEngine implements PlaybackEngine {
           s.processingState == ProcessingState.loading ||
           s.processingState == ProcessingState.buffering,
     );
-  });
+  }
+
+  /// Without Android effects this is a plain map. With them, silence removed
+  /// up to a stop is reported before the status that stops.
+  @override
+  Stream<EngineStatus> get statuses => _android == null
+      ? _audio.playerStateStream.map(_status)
+      : _audio.playerStateStream.asyncMap((s) async {
+          if (!s.playing || s.processingState == ProcessingState.completed) {
+            await _pollTrimmed();
+          }
+          return _status(s);
+        });
 
   /// With trimming on, the removed time is read before each position goes
   /// out, so it is reported no later than the position that includes it.
@@ -172,12 +209,17 @@ class JustAudioEngine implements PlaybackEngine {
   }
 
   @override
-  Stream<Duration> get trimmed => _trimmed.stream;
+  Stream<Duration> get trimmed =>
+      _android == null ? const Stream.empty() : _trimmed.stream;
 
   @override
-  Future<Duration?> loadFile(String path, {Duration? start}) async {
-    await _prepareLoad();
-    return _audio.setFilePath(path, initialPosition: start);
+  Future<Duration?> loadFile(String path, {Duration? start}) {
+    if (_android == null) {
+      return _audio.setFilePath(path, initialPosition: start);
+    }
+    return _prepareLoad().then(
+      (_) => _audio.setFilePath(path, initialPosition: start),
+    );
   }
 
   @override
@@ -185,14 +227,17 @@ class JustAudioEngine implements PlaybackEngine {
     String url, {
     Map<String, String>? headers,
     Duration? start,
-  }) async {
-    await _prepareLoad();
-    return _audio.setUrl(url, headers: headers, initialPosition: start);
+  }) {
+    if (_android == null) {
+      return _audio.setUrl(url, headers: headers, initialPosition: start);
+    }
+    return _prepareLoad().then(
+      (_) => _audio.setUrl(url, headers: headers, initialPosition: start),
+    );
   }
 
   /// The effects in force are on the platform before the source loads.
   Future<void> _prepareLoad() async {
-    if (_android == null) return;
     await _applyEffects();
     await _resetTrimmed();
   }

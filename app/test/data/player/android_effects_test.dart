@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blackholecast/data/player/android_effects.dart';
 import 'package:blackholecast/data/player/just_audio_engine.dart';
+import 'package:blackholecast/data/player/playback_engine.dart';
 import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +40,9 @@ class _FakePlayer extends AudioPlayerPlatform {
   final _events = StreamController<PlaybackEventMessage>.broadcast();
   Duration position = Duration.zero;
 
+  /// When set, seeks never complete (a flush that is stuck).
+  static Completer<void>? seekGate;
+
   @override
   Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
 
@@ -74,6 +78,7 @@ class _FakePlayer extends AudioPlayerPlatform {
   @override
   Future<SeekResponse> seek(SeekRequest request) async {
     log.add('seek(${request.position?.inMilliseconds})');
+    await seekGate?.future;
     return SeekResponse();
   }
 
@@ -126,6 +131,7 @@ void main() {
   var started = false;
   late Duration skipped;
   var failChannel = false;
+  Completer<void>? holdBaseline; // holds the next getSkippedSilenceUs
   const channel = MethodChannel(JustAudioAndroidEffects.silenceChannelName);
 
   Future<void> start([PlaybackEffects initial = PlaybackEffects.none]) async {
@@ -136,6 +142,7 @@ void main() {
       audio: android.player,
       android: android,
       effects: effects,
+      flushTimeout: const Duration(milliseconds: 50),
     );
     // The initial application.
     await Future<void>.delayed(Duration.zero);
@@ -147,6 +154,8 @@ void main() {
     JustAudioPlatform.instance = platform;
     skipped = Duration.zero;
     failChannel = false;
+    holdBaseline = null;
+    _FakePlayer.seekGate = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           if (failChannel) throw PlatformException(code: 'boom');
@@ -160,7 +169,13 @@ void main() {
               );
               return null;
             case 'getSkippedSilenceUs':
-              return skipped.inMicroseconds;
+              final value = skipped.inMicroseconds;
+              final hold = holdBaseline;
+              if (hold != null) {
+                holdBaseline = null;
+                await hold.future;
+              }
+              return value;
           }
           return null;
         });
@@ -356,6 +371,69 @@ void main() {
     // just_audio itself sends the initial skip silence state on activation.
     expect(platform.log, ['skipSilence(false)', 'load']);
     expect(seen, isEmpty);
+    await plain.dispose();
+  });
+
+  test('turning trim off preserves the last unreported delta', () async {
+    await start(const PlaybackEffects(trim: TrimLevel.light));
+    await engine.loadFile('/a.mp3');
+    final seen = <Duration>[];
+    final sub = engine.trimmed.listen(seen.add);
+    skipped = const Duration(seconds: 5); // nothing polled it yet
+    await effects.setTrim(TrimLevel.off);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await sub.cancel();
+    expect(seen, const [Duration(seconds: 5)]);
+  });
+
+  test('a late baseline from a previous load is ignored', () async {
+    await start(const PlaybackEffects(trim: TrimLevel.light));
+    skipped = const Duration(seconds: 40);
+    await engine.loadFile('/a.mp3');
+    final seen = <Duration>[];
+    final sub = engine.trimmed.listen(seen.add);
+    final gate = Completer<void>();
+    holdBaseline = gate;
+    final first = engine.loadFile('/b.mp3'); // baseline 40 s, held
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    skipped = const Duration(seconds: 100);
+    final second = engine.loadFile('/c.mp3'); // baseline 100 s
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    gate.complete();
+    await Future.wait([first, second]);
+    skipped = const Duration(seconds: 103);
+    final status = engine.statuses.listen((_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await status.cancel();
+    await sub.cancel();
+    expect(seen, const [Duration(seconds: 3)]);
+  });
+
+  test('a flush that never completes does not block later settings', () async {
+    await start(const PlaybackEffects(trim: TrimLevel.light));
+    await engine.loadFile('/a.mp3', start: const Duration(seconds: 7));
+    await Future<void>.delayed(Duration.zero);
+    platform.log.clear();
+    _FakePlayer.seekGate = Completer<void>();
+    await effects.setTrim(TrimLevel.strong);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(platform.log, contains('seek(7000)')); // the flush is stuck
+    await effects.setBoost(true);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(platform.log, contains('AndroidLoudnessEnhancer.enabled(true)'));
+  });
+
+  test('without Android effects statuses map synchronously and trimmed is '
+      'empty', () async {
+    await start();
+    final plain = JustAudioEngine(audio: AudioPlayer());
+    final seen = <EngineStatus>[];
+    final sub = plain.statuses.listen(seen.add);
+    // One microtask: the plain path is a plain map (an asyncMap takes more).
+    await Future<void>.microtask(() {});
+    expect(seen, hasLength(1));
+    await sub.cancel();
+    expect(await plain.trimmed.isEmpty, isTrue);
     await plain.dispose();
   });
 }

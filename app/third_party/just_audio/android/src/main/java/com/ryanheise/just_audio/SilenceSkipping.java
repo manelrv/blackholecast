@@ -167,14 +167,49 @@ final class SilenceSkipping {
      * final) and builds a new one with the latest parameters whenever the
      * pipeline is flushed after they changed. The inner processor forgets its
      * count at every flush, so the time removed over the whole life is kept
-     * in microseconds, converted at retirement with the format then in force.
-     * The counters are readable without the monitor (statistics channel).
+     * in microseconds, each part converted at the sample rate it was produced
+     * at: the count is retired before the rate changes (configure), before
+     * the inner count is cleared (flush, reset).
+     *
+     * All writes happen on the audio thread under the monitor. Readers take
+     * no lock: everything they need is in one immutable [State], and they
+     * re-read it after the inner count to be sure no retirement happened in
+     * between (a retirement publishes the new State before it clears the
+     * count).
      */
     static final class SwappableSilenceProcessor implements AudioProcessor {
-        private volatile SilenceSkippingAudioProcessor inner = newProcessor();
+        private static final class State {
+            final SilenceSkippingAudioProcessor inner;
+            final int sampleRate;
+            /** Time removed by earlier processors / formats, in microseconds. */
+            final long retiredUs;
+            /** Frames of [inner] already counted in [retiredUs]. */
+            final long countedFrames;
+
+            State(SilenceSkippingAudioProcessor inner, int sampleRate, long retiredUs, long countedFrames) {
+                this.inner = inner;
+                this.sampleRate = sampleRate;
+                this.retiredUs = retiredUs;
+                this.countedFrames = countedFrames;
+            }
+
+            long pendingFrames() {
+                return inner.getSkippedFrames() - countedFrames;
+            }
+
+            long pendingUs() {
+                return sampleRate > 0 ? pendingFrames() * 1000000L / sampleRate : 0L;
+            }
+
+            /** This state with the pending frames moved to retired time. */
+            State retired(SilenceSkippingAudioProcessor next, int rate, boolean carryCount) {
+                long frames = inner.getSkippedFrames();
+                return new State(next, rate, retiredUs + pendingUs(), carryCount ? frames : 0L);
+            }
+        }
+
+        private volatile State state = new State(newProcessor(), 0, 0L, 0L);
         private volatile boolean stale;
-        private volatile int sampleRate;
-        private volatile long retiredUs;
         private boolean enabled;
         private AudioFormat format = AudioFormat.NOT_SET;
 
@@ -184,84 +219,101 @@ final class SilenceSkipping {
 
         synchronized void setEnabled(boolean enabled) {
             this.enabled = enabled;
-            inner.setEnabled(enabled);
+            state.inner.setEnabled(enabled);
         }
 
         /** Frames removed since the last flush (the media3 chain contract). */
         long skippedSinceFlush() {
-            return inner.getSkippedFrames();
+            while (true) {
+                State s = state;
+                long frames = s.pendingFrames();
+                if (s == state) {
+                    return frames;
+                }
+            }
         }
 
+        /** Time removed over the whole life, one coherent snapshot. */
         long skippedUs() {
-            return retiredUs + toUs(inner.getSkippedFrames());
-        }
-
-        private long toUs(long frames) {
-            int rate = sampleRate;
-            return rate > 0 ? frames * 1000000L / rate : 0L;
+            while (true) {
+                State s = state;
+                long us = s.retiredUs + s.pendingUs();
+                if (s == state) {
+                    return us;
+                }
+            }
         }
 
         @Override
         public synchronized AudioFormat configure(AudioFormat inputAudioFormat)
                 throws UnhandledAudioFormatException {
-            AudioFormat out = inner.configure(inputAudioFormat);
+            State s = state;
+            // What was removed so far counts at the rate it was produced at.
+            // The inner count stays until the next flush: mark it as counted.
+            state = s.retired(s.inner, inputAudioFormat.sampleRate, true);
+            AudioFormat out = s.inner.configure(inputAudioFormat);
             format = inputAudioFormat;
-            sampleRate = inputAudioFormat.sampleRate;
             return out;
         }
 
         @Override
         public synchronized boolean isActive() {
-            return inner.isActive();
+            return state.inner.isActive();
         }
 
         @Override
         public synchronized void queueInput(ByteBuffer inputBuffer) {
-            inner.queueInput(inputBuffer);
+            state.inner.queueInput(inputBuffer);
         }
 
         @Override
         public synchronized void queueEndOfStream() {
-            inner.queueEndOfStream();
+            state.inner.queueEndOfStream();
         }
 
         @Override
         public synchronized ByteBuffer getOutput() {
-            return inner.getOutput();
+            return state.inner.getOutput();
         }
 
         @Override
         public synchronized boolean isEnded() {
-            return inner.isEnded();
+            return state.inner.isEnded();
         }
 
+        /**
+         * A flush always continues with a fresh inner processor (built with
+         * the latest parameters) instead of clearing the old one: the new
+         * State, with the old count retired, is published while the old
+         * count is still intact, and a reader never sees a count and a
+         * retired total that disagree.
+         */
         @Override
         public synchronized void flush() {
-            long retiring = toUs(inner.getSkippedFrames());
-            if (stale) {
-                stale = false;
-                inner.reset();
-                inner = newProcessor();
-                inner.setEnabled(enabled);
-                if (!AudioFormat.NOT_SET.equals(format)) {
-                    try {
-                        inner.configure(format);
-                    } catch (UnhandledAudioFormatException e) {
-                        // Same format the previous processor accepted.
-                    }
+            stale = false;
+            State s = state;
+            SilenceSkippingAudioProcessor next = newProcessor();
+            next.setEnabled(enabled);
+            if (!AudioFormat.NOT_SET.equals(format)) {
+                try {
+                    next.configure(format);
+                } catch (UnhandledAudioFormatException e) {
+                    // Same format the previous processor accepted.
                 }
             }
-            inner.flush();
-            retiredUs += retiring;
+            next.flush();
+            state = s.retired(next, s.sampleRate, false);
+            s.inner.reset();
         }
 
         @Override
         public synchronized void reset() {
-            long retiring = toUs(inner.getSkippedFrames());
-            inner.reset();
-            retiredUs += retiring;
+            State s = state;
+            SilenceSkippingAudioProcessor next = newProcessor();
+            next.setEnabled(enabled);
             format = AudioFormat.NOT_SET;
-            sampleRate = 0;
+            state = s.retired(next, 0, false);
+            s.inner.reset();
         }
     }
 }
