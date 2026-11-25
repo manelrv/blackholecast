@@ -145,18 +145,118 @@ void main() {
     expect(d.excludeWords, ['ads']);
   });
 
-  testWidgets('Auto-download and Notify are disabled: Coming soon', (
-    tester,
-  ) async {
+  testWidgets('Auto-download and Notify are enabled switches, off by default, '
+      'with no keep picker until auto-download is on', (tester) async {
     await _newEditor(tester);
 
     for (final key in ['auto-download', 'notify-new']) {
       final tile = tester.widget<SwitchListTile>(find.byKey(ValueKey(key)));
-      expect(tile.onChanged, isNull, reason: key);
+      expect(tile.onChanged, isNotNull, reason: key);
       expect(tile.value, isFalse, reason: key);
     }
-    expect(find.text('Coming soon'), findsNWidgets(2));
+    expect(find.text('Coming soon'), findsNothing);
+    expect(find.byKey(const ValueKey('keep-slider')), findsNothing);
   });
+
+  testWidgets('auto-download on shows the keep picker (1 to 100) and saves '
+      'the chosen keep', (tester) async {
+    final setup = await _newEditor(tester);
+    await _name(tester, 'Auto');
+
+    await tester.tap(find.byKey(const ValueKey('auto-download')));
+    await tester.pump();
+    final slider = tester.widget<Slider>(
+      find.byKey(const ValueKey('keep-slider')),
+    );
+    expect(slider.min, 1);
+    expect(slider.max, 100);
+    expect(find.text('Keep 5 episodes'), findsOneWidget);
+
+    slider.onChanged!(30);
+    await tester.pump();
+    expect(find.text('Keep 30 episodes'), findsOneWidget);
+    tester.widget<Slider>(find.byKey(const ValueKey('keep-slider'))).onChanged!(
+      1,
+    );
+    await tester.pump();
+    expect(find.text('Keep 1 episode'), findsOneWidget);
+    tester.widget<Slider>(find.byKey(const ValueKey('keep-slider'))).onChanged!(
+      30,
+    );
+    await tester.pump();
+
+    final d = (await _save(tester, setup.lists)).definition;
+    expect(d.autoDownload, isTrue);
+    expect(d.keep, 30);
+  });
+
+  testWidgets('turning auto-download off again saves it off with no keep', (
+    tester,
+  ) async {
+    final setup = await _newEditor(tester);
+    await _name(tester, 'Auto');
+    await tester.tap(find.byKey(const ValueKey('auto-download')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('auto-download')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('keep-slider')), findsNothing);
+
+    final d = (await _save(tester, setup.lists)).definition;
+    expect(d.autoDownload, isFalse);
+    expect(d.keep, isNull);
+  });
+
+  testWidgets('Notify persists, and an existing list opens with its '
+      'automation as stored', (tester) async {
+    final setup = await openLibraryWith(
+      tester,
+      size: _tall,
+      lists: [
+        listOf(
+          definition: const SmartListDefinition(
+            autoDownload: true,
+            keep: 12,
+            notifyNew: true,
+          ),
+        ),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('smart-list-$listId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Keep 12 episodes'), findsOneWidget);
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(const ValueKey('notify-new')))
+          .value,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey('notify-new')));
+    await tester.pump();
+
+    final d = (await _save(tester, setup.lists)).definition;
+    expect(d.autoDownload, isTrue);
+    expect(d.keep, 12);
+    expect(d.notifyNew, isFalse);
+  });
+
+  for (final (locale, keep) in [
+    ('es', 'Conservar 5 episodios'),
+    ('ca', 'Conserva 5 episodis'),
+  ]) {
+    testWidgets('the automation strings are translated ($locale)', (
+      tester,
+    ) async {
+      await openLibraryWith(tester, locale: locale, size: _tall);
+      await tester.tap(find.byKey(const ValueKey('smart-list-new')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('auto-download')));
+      await tester.pump();
+      expect(find.text(keep), findsOneWidget);
+    });
+  }
 
   testWidgets('the preview counts what the list would hold, live', (
     tester,

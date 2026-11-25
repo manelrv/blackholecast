@@ -19,11 +19,13 @@ import 'smart_list_words_field.dart';
 const _placeholderId = '00000000-0000-4000-8000-000000000000';
 const _defaultDays = 7;
 const _defaultLimit = 25;
+const _defaultKeep = 5;
 
 /// Creates a smart list or edits [list] (S4): a full screen with Save and
 /// Cancel, one section per filter, a live preview of how many episodes match,
 /// the validation messages of the list, and a guard against losing changes.
-/// Auto-download and Notify are shown but disabled until they work.
+/// Auto-download (with its keep picker, 1 to 100) and Notify new are plain
+/// switches of the definition.
 class SmartListEditorScreen extends ConsumerStatefulWidget {
   const SmartListEditorScreen({super.key, this.list});
 
@@ -579,25 +581,58 @@ class _SmartListEditorScreenState extends ConsumerState<SmartListEditorScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       GroupLabel(l10n.smartListAutomationLabel),
-      // Shown, not working yet: they keep what the list has.
       SwitchListTile(
         key: const ValueKey('auto-download'),
         contentPadding: _pad,
         title: Text(l10n.smartListAutoDownload),
-        subtitle: Text(l10n.smartListComingSoon),
+        subtitle: Text(l10n.smartListAutoDownloadHelp),
         value: _def.autoDownload,
-        onChanged: null,
+        // `keep` is required while auto-download is on and meaningless off.
+        onChanged: (on) => _set(
+          on
+              ? _def.copyWith(
+                  autoDownload: true,
+                  keep: _def.keep ?? _defaultKeep,
+                )
+              : _def.copyWith(autoDownload: false, clearKeep: true),
+        ),
       ),
+      if (_def.autoDownload) _keepPicker(l10n),
       SwitchListTile(
         key: const ValueKey('notify-new'),
         contentPadding: _pad,
         title: Text(l10n.smartListNotifyNew),
-        subtitle: Text(l10n.smartListComingSoon),
+        subtitle: Text(l10n.smartListNotifyNewHelp),
         value: _def.notifyNew,
-        onChanged: null,
+        onChanged: (on) => _set(_def.copyWith(notifyNew: on)),
       ),
     ],
   );
+
+  Widget _keepPicker(AppLocalizations l10n) {
+    final keep = (_def.keep ?? _defaultKeep).clamp(1, maxSmartListKeep);
+    return Padding(
+      padding: _pad,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.smartListKeep(keep),
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          Slider(
+            key: const ValueKey('keep-slider'),
+            min: 1,
+            max: maxSmartListKeep.toDouble(),
+            divisions: maxSmartListKeep - 1,
+            value: keep.toDouble(),
+            label: '$keep',
+            onChanged: (v) => _set(_def.copyWith(keep: v.round())),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The bottom bar: the problems of the list, then how many episodes match.

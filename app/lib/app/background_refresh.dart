@@ -6,6 +6,7 @@ import '../domain/background_refresh.dart';
 import '../domain/feed_refresh.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast_repository.dart';
+import '../domain/smart_list_automation.dart';
 import '../l10n/generated/app_localizations.dart';
 
 /// Episodes older than this never trigger a notification (S9): a feed that
@@ -22,12 +23,19 @@ const notifyWindow = Duration(days: 14);
 ///
 /// [locale] is the device language (the background isolate has no widget
 /// tree); an unsupported language reads as English.
+///
+/// [smartListCounts], when given, is asked (only when a notification is due,
+/// with the episodes that count) how many of them entered each smart list
+/// that notifies; the answer is folded into the body. It is optional extra:
+/// a failure there leaves the plain notification.
 Future<bool> runBackgroundRefresh({
   required PodcastRepository repository,
   required PlaybackSettingsRepository settings,
   required NewEpisodeNotifier notifier,
   required DateTime Function() now,
   required Locale Function() locale,
+  Future<List<SmartListNewCount>> Function(List<NewEpisode> recent)?
+  smartListCounts,
 }) async {
   try {
     final summary = await repository.refreshAll();
@@ -35,7 +43,17 @@ Future<bool> runBackgroundRefresh({
     if (notify) {
       final recent = _recent(summary.newEpisodes, now());
       if (recent.isNotEmpty) {
-        await notifier.show(newEpisodeNotification(recent, locale()));
+        var lists = const <SmartListNewCount>[];
+        if (smartListCounts != null) {
+          try {
+            lists = await smartListCounts(recent);
+          } catch (e) {
+            debugPrint('Smart list counts failed (${e.runtimeType}).');
+          }
+        }
+        await notifier.show(
+          newEpisodeNotification(recent, locale(), lists: lists),
+        );
       }
     }
     return !summary.allFailed;
@@ -59,11 +77,14 @@ List<NewEpisode> _recent(List<NewEpisode> found, DateTime now) {
 }
 
 /// The localized text for [episodes] (at least one): the title counts the
-/// episodes, the body names up to two podcasts and how many others follow.
+/// episodes, the body names up to two podcasts and how many others follow,
+/// then (after " · ") how many new episodes entered each of the [lists] that
+/// notify, named the same way.
 NewEpisodeNotification newEpisodeNotification(
   List<NewEpisode> episodes,
-  Locale locale,
-) {
+  Locale locale, {
+  List<SmartListNewCount> lists = const [],
+}) {
   final l10n = _localizations(locale);
   // One entry per feed, in order of first appearance; two feeds may share a
   // title, so the title is only for display.
@@ -82,9 +103,24 @@ NewEpisodeNotification newEpisodeNotification(
       podcasts.length - 2,
     ),
   };
+  final parts = [
+    for (final l in lists) l10n.newEpisodesNotificationInList(l.count, l.name),
+  ];
+  final listText = switch (parts.length) {
+    0 => '',
+    1 => parts[0],
+    2 => l10n.newEpisodesNotificationBodyTwo(parts[0], parts[1]),
+    _ => l10n.newEpisodesNotificationBodyMore(
+      parts[0],
+      parts[1],
+      parts.length - 2,
+    ),
+  };
   return NewEpisodeNotification(
     title: l10n.newEpisodesNotificationTitle(episodes.length),
-    body: body,
+    body: listText.isEmpty
+        ? body
+        : l10n.newEpisodesNotificationBodyLists(body, listText),
     channelName: l10n.newEpisodesChannelName,
   );
 }

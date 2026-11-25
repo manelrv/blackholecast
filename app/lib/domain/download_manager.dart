@@ -9,19 +9,34 @@ enum DeletionReason {
   /// podcast beyond the CURRENT keep limit (oldest published first).
   keepLimit,
 
+  /// The download was made for a smart list (S5 of the smart lists feature),
+  /// is still automatic, is no longer in the top `keep` of any auto-download
+  /// list and its podcast's own rule does not keep it either.
+  listCleanup,
+
   /// "Delete downloads after listening" is on now and the episode is played.
   afterListening,
 }
 
 /// What an automatic enqueue needs to still hold when the manager writes it.
 class AutoEnqueueGuard {
-  const AutoEnqueueGuard({
-    required this.generation,
-    required this.isForeground,
-  });
+  const AutoEnqueueGuard({required this.generation, required this.isForeground})
+    : smartListId = null;
 
-  /// The generation of the podcast's auto-download setting the caller saw.
+  /// A request made for the smart list [smartListId]: instead of a podcast
+  /// setting, the list must still have auto-download on and the episode must
+  /// still be among the first `keep` of its unplayed, non-archived episodes.
+  const AutoEnqueueGuard.smartList({
+    required String this.smartListId,
+    required this.isForeground,
+  }) : generation = -1;
+
+  /// The generation of the podcast's auto-download setting the caller saw
+  /// (unused for a smart list request).
   final int generation;
+
+  /// The smart list the request is made for; null for a podcast's own rule.
+  final String? smartListId;
 
   /// Read synchronously inside the transaction that accepts the request.
   final bool Function() isForeground;

@@ -1118,6 +1118,30 @@
       }
     }
   },
+  "newEpisodesNotificationInList": "{count, plural, =1{1 in {list}} other{{count} in {list}}}",
+  "@newEpisodesNotificationInList": {
+    "description": "Part of the new-episode notification body: how many of the new episodes entered a smart list that notifies.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "newEpisodesNotificationBodyLists": "{podcasts} · {lists}",
+  "@newEpisodesNotificationBodyLists": {
+    "description": "Notification body: the podcasts with new episodes, then the smart lists they entered.",
+    "placeholders": {
+      "podcasts": {
+        "type": "String"
+      },
+      "lists": {
+        "type": "String"
+      }
+    }
+  },
   "settingsAccount": "Account",
   "@settingsAccount": {
     "description": "Title of the Account section at the top of Settings."
@@ -1993,15 +2017,28 @@
   },
   "smartListAutoDownload": "Auto-download",
   "@smartListAutoDownload": {
-    "description": "Switch (disabled for now)."
+    "description": "Switch in the list editor."
+  },
+  "smartListAutoDownloadHelp": "Downloads the first episodes of the list on Wi-Fi only",
+  "@smartListAutoDownloadHelp": {
+    "description": "Shown under the auto-download switch of a list."
+  },
+  "smartListKeep": "{count, plural, =1{Keep 1 episode} other{Keep {count} episodes}}",
+  "@smartListKeep": {
+    "description": "Label of the keep picker of a list with auto-download: how many of its episodes stay downloaded.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "smartListNotifyNew": "Notify of new episodes",
   "@smartListNotifyNew": {
-    "description": "Switch (disabled for now)."
+    "description": "Switch in the list editor."
   },
-  "smartListComingSoon": "Coming soon",
-  "@smartListComingSoon": {
-    "description": "Shown under a switch that does not work yet."
+  "smartListNotifyNewHelp": "Mentions the list in the new-episode notification",
+  "@smartListNotifyNewHelp": {
+    "description": "Shown under the notify switch of a list."
   },
   "smartListPreview": "{count, plural, =1{Matches 1 episode} other{Matches {count} episodes}}",
   "@smartListPreview": {

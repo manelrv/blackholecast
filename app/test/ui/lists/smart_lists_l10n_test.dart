@@ -27,7 +27,8 @@ void main() {
     expect(find.text('Editar lista'), findsOneWidget);
     expect(find.text('Sin reproducir'), findsOneWidget);
     expect(find.text('Coinciden 3 episodios'), findsOneWidget);
-    expect(find.text('Próximamente'), findsNWidgets(2));
+    expect(find.text('Próximamente'), findsNothing);
+    expect(find.text('Descarga automática'), findsOneWidget);
   });
 
   testWidgets('Catalan: library section, list screen and editor', (
@@ -50,7 +51,8 @@ void main() {
     expect(find.text('Edita la llista'), findsOneWidget);
     expect(find.text('Sense reproduir'), findsOneWidget);
     expect(find.text('Coincideixen 3 episodis'), findsOneWidget);
-    expect(find.text('Aviat'), findsNWidgets(2));
+    expect(find.text('Aviat'), findsNothing);
+    expect(find.text('Descàrrega automàtica'), findsOneWidget);
   });
 
   test('ICU plurals of the lists strings, en, es, ca', () {
