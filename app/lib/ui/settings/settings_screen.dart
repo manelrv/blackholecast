@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/appearance_mode.dart';
+import '../../domain/playback_effects.dart';
 import '../../domain/playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -109,6 +111,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (picked != null) await store(picked);
   }
 
+  Future<void> _pickTrimLevel(
+    BuildContext context, {
+    required TrimLevel selected,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final store = ref.read(playbackEffectsStoreProvider);
+    final picked = await showDialog<TrimLevel>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.settingsTrimSilences),
+        children: [
+          for (final level in TrimLevel.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(level),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_trimLabel(l10n, level))),
+                  if (level == selected) const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) await store.setTrim(picked);
+  }
+
+  static String _trimLabel(AppLocalizations l10n, TrimLevel level) =>
+      switch (level) {
+        TrimLevel.off => l10n.trimLevelOff,
+        TrimLevel.light => l10n.trimLevelLight,
+        TrimLevel.medium => l10n.trimLevelMedium,
+        TrimLevel.strong => l10n.trimLevelStrong,
+      };
+
   static String _headsetLabel(AppLocalizations l10n, HeadsetButtonsMode mode) =>
       switch (mode) {
         HeadsetButtonsMode.skip => l10n.headsetButtonsSkip,
@@ -149,6 +186,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settings =
         ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
     final repository = ref.read(playbackSettingsRepositoryProvider);
+    // Only iOS has an engine that applies them so far (the Android engine
+    // comes with T3c): a setting that does nothing is not shown.
+    final showEffects = defaultTargetPlatform == TargetPlatform.iOS;
+    final effects =
+        ref.watch(playbackEffectsProvider).value ??
+        ref.read(playbackEffectsStoreProvider).current;
     const rule = HairlineRule(indent: BhcSpacing.edge);
     return Scaffold(
       // Every section is built (a lazy list could not scroll to one that is
@@ -225,6 +268,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         store: repository.setSkipForward,
                       ),
                     ),
+                    if (showEffects) ...[
+                      ListTile(
+                        title: Text(l10n.settingsTrimSilences),
+                        subtitle: Text(_trimLabel(l10n, effects.trim)),
+                        onTap: () =>
+                            _pickTrimLevel(context, selected: effects.trim),
+                      ),
+                      SwitchListTile(
+                        title: Text(l10n.settingsVoiceBoost),
+                        subtitle: Text(l10n.settingsVoiceBoostHint),
+                        value: effects.boost,
+                        onChanged: ref
+                            .read(playbackEffectsStoreProvider)
+                            .setBoost,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          BhcSpacing.edge,
+                          0,
+                          BhcSpacing.edge,
+                          8,
+                        ),
+                        child: Text(
+                          l10n.settingsEffectsNote,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                     SwitchListTile(
                       title: Text(l10n.settingsAutoplayQueue),
                       subtitle: Text(l10n.settingsAutoplayQueueHint),

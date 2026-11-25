@@ -118,6 +118,14 @@ abstract final class LocalSettings {
   /// The appearance (S9): `system`, `dark` or `light`; anything else reads as
   /// `system`. A device preference, never in [SyncedSettings.keys].
   static const themeMode = 'theme_mode';
+
+  /// Silence trimming level (listen-better, S2): `off`, `light`, `medium` or
+  /// `strong`; anything else reads as `off`. Device only until T3d syncs it.
+  static const trimLevel = 'trim_level';
+
+  /// Voice boost (S3): `true` or `false`; anything else reads as off. Device
+  /// only until T3d syncs it.
+  static const voiceBoost = 'voice_boost';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

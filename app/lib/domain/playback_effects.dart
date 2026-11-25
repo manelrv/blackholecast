@@ -1,7 +1,9 @@
 /// Audio effects applied while playing: silence trimming and voice boost
 /// (listen-better, S2/S3).
 ///
-/// Pure Dart. Held in memory for now: nothing here is stored or synced.
+/// Pure Dart. The user's choice is stored on the device by
+/// `SettingsPlaybackEffects`; it is not synced yet (T3d adds sync, per-podcast
+/// overrides, the player indicator and the statistics).
 library;
 
 import 'dart:async';
@@ -47,8 +49,15 @@ abstract interface class PlaybackEffectsSource {
   Stream<PlaybackEffects> get changes;
 }
 
-/// [PlaybackEffectsSource] held in memory; [set] changes it.
-class InMemoryPlaybackEffects implements PlaybackEffectsSource {
+/// A [PlaybackEffectsSource] the user can change.
+abstract interface class PlaybackEffectsStore implements PlaybackEffectsSource {
+  Future<void> setTrim(TrimLevel level);
+
+  Future<void> setBoost(bool enabled);
+}
+
+/// [PlaybackEffectsStore] held in memory; [set] changes it.
+class InMemoryPlaybackEffects implements PlaybackEffectsStore {
   InMemoryPlaybackEffects([this._current = PlaybackEffects.none]);
 
   PlaybackEffects _current;
@@ -65,4 +74,12 @@ class InMemoryPlaybackEffects implements PlaybackEffectsSource {
     _current = effects;
     _changes.add(effects);
   }
+
+  @override
+  Future<void> setTrim(TrimLevel level) async =>
+      set(_current.copyWith(trim: level));
+
+  @override
+  Future<void> setBoost(bool enabled) async =>
+      set(_current.copyWith(boost: enabled));
 }

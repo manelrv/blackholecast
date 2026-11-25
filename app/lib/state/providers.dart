@@ -59,6 +59,7 @@ import '../domain/episode_state_repository.dart';
 import '../domain/feed_refresh.dart';
 import '../domain/listening_history_recorder.dart';
 import '../domain/listening_stats_accumulator.dart';
+import '../domain/playback_effects.dart';
 import '../domain/network_status.dart';
 import '../domain/opml_files.dart';
 import '../domain/playback_settings.dart';
@@ -555,6 +556,20 @@ final appearanceRepositoryProvider = Provider<AppearanceRepository>(
 final appearanceProvider = StreamProvider<AppearanceMode>(
   (ref) => ref.watch(appearanceRepositoryProvider).watch(),
 );
+
+/// The silence trimming level and voice boost the user chose (device only for
+/// now). Production overrides this with the stored choice (`bootstrapAudio`);
+/// without it (tests) the effects are held in memory and start off.
+final playbackEffectsStoreProvider = Provider<PlaybackEffectsStore>(
+  (ref) => InMemoryPlaybackEffects(),
+);
+
+/// The effects in force: the current value, then every change.
+final playbackEffectsProvider = StreamProvider<PlaybackEffects>((ref) async* {
+  final store = ref.watch(playbackEffectsStoreProvider);
+  yield store.current;
+  yield* store.changes;
+});
 
 /// The recent searches of the Search tab (device only, never synced).
 final recentSearchesRepositoryProvider = Provider<RecentSearchesRepository>(
