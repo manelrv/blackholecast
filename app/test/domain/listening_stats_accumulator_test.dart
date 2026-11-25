@@ -472,6 +472,45 @@ void main() {
       expect(stats.trimSaved, s(2));
     });
 
+    test('a trim that arrives late, before playback stops, still corrects '
+        'the listened time', () async {
+      await start(podcast, a);
+      await step(8, wall: 8);
+      player.emit(player.state.copyWith(trimmed: s(2)));
+      await pumpEventQueue();
+      await player.pause();
+      await pumpEventQueue();
+      await stats.flush();
+      expect(written(), [6000, 0, 0]);
+      expect(stats.trimSaved, s(2));
+    });
+
+    test('the late-trim correction follows the speed', () async {
+      await player.setSpeed(2);
+      await start(podcast, a);
+      await step(8);
+      player.emit(player.state.copyWith(trimmed: s(2)));
+      await pumpEventQueue();
+      await player.pause();
+      await pumpEventQueue();
+      await stats.flush();
+      // 8 s of media at 2x: 4 s listened, 4 saved; 2 s of it was trimmed.
+      expect(written(), [3000, 3000, 0]);
+    });
+
+    test('a late trim is settled once: playback that goes on absorbs it, '
+        'a later stop does not take it again', () async {
+      await start(podcast, a);
+      await step(8, wall: 8);
+      player.emit(player.state.copyWith(trimmed: s(2)));
+      await pumpEventQueue();
+      await step(2, wall: 0);
+      await player.pause();
+      await pumpEventQueue();
+      await stats.flush();
+      expect(written(), [8000, 0, 0]);
+    });
+
     test('carried trim never makes listened time negative', () async {
       await start(podcast, a);
       player.emit(player.state.copyWith(trimmed: s(5)));

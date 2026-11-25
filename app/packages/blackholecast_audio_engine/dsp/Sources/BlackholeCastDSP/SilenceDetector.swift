@@ -69,7 +69,13 @@ public final class SilenceDetector {
         guard !samples.isEmpty else { return -.infinity }
         var sum = 0.0
         for s in samples { sum += Double(s) * Double(s) }
-        let rms = (sum / Double(samples.count)).squareRoot()
+        return levelDb(sumSquares: sum, count: samples.count)
+    }
+
+    /// The one RMS-to-dB formula: level of `count` samples whose squares add
+    /// up to `sumSquares` (full scale = 0); -infinity for silence.
+    private static func levelDb(sumSquares: Double, count: Int) -> Double {
+        let rms = (sumSquares / Double(count)).squareRoot()
         return rms == 0 ? -.infinity : 20 * log10(rms)
     }
 
@@ -98,8 +104,7 @@ public final class SilenceDetector {
     private func closeWindow(_ out: inout [Range<Int64>]) {
         let end = framesProcessed
         let start = end - Int64(inWindow)
-        let rms = (sumSquares / Double(inWindow)).squareRoot()
-        let db = rms == 0 ? -Double.infinity : 20 * log10(rms)
+        let db = SilenceDetector.levelDb(sumSquares: sumSquares, count: inWindow)
         sumSquares = 0
         inWindow = 0
         if db < thresholdDb {

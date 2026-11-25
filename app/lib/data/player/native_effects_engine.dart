@@ -9,7 +9,7 @@ import 'playback_engine.dart';
 class NativeEngineError implements Exception {
   const NativeEngineError(this.code, this.message);
 
-  /// Engine error code, such as `unsupported`.
+  /// Engine error code, such as `read_failed`.
   final String code;
   final String message;
 
@@ -28,7 +28,8 @@ class NativeEngineError implements Exception {
 /// The seam has no configure call, so the effects are read from [effects]
 /// every time a file is loaded; the router hands the episode over (a new
 /// load) when they change. Positions, durations and trimmed time are source
-/// time, as the engine reports them.
+/// time, as the engine reports them. The speed survives loads (the
+/// [PlaybackEngine] contract): it is re-applied after every load.
 class NativeEffectsEngine implements PlaybackEngine {
   NativeEffectsEngine({required this._channel, required this._effects}) {
     _sub = _channel.events.listen(_onEvent);
@@ -49,7 +50,7 @@ class NativeEffectsEngine implements PlaybackEngine {
   var _speed = 1.0;
   var _disposed = false;
 
-  /// Completes when playback stops; the pending [play].
+  /// Completes when playback stops; every pending [play] waits on it.
   Completer<void>? _stop;
 
   @override
@@ -67,7 +68,9 @@ class NativeEffectsEngine implements PlaybackEngine {
   @override
   Stream<Duration> get trimmed => _trimmed.stream;
 
-  void _stopped() {
+  /// Playback stopped (paused, completed, failed, replaced): drops the
+  /// request to play and completes every pending [play].
+  void _settlePlays() {
     _wantsPlay = false;
     final stop = _stop;
     _stop = null;
@@ -86,13 +89,13 @@ class NativeEffectsEngine implements PlaybackEngine {
             _wantsPlay = true;
             _statuses.add(const EngineStatus(playing: true));
           case EngineState.paused:
-            _stopped();
+            _settlePlays();
             _statuses.add(const EngineStatus(playing: false));
           case EngineState.completed:
-            _stopped();
+            _settlePlays();
             _statuses.add(const EngineStatus(playing: false, completed: true));
           case EngineState.error:
-            _stopped();
+            _settlePlays();
             _statuses.add(const EngineStatus(playing: false));
         }
       case PositionEvent(:final position):
@@ -102,19 +105,20 @@ class NativeEffectsEngine implements PlaybackEngine {
       case TrimmedEvent(:final trimmed):
         _trimmed.add(trimmed);
       case ErrorEvent(:final code, :final message):
-        _stopped();
+        _settlePlays();
         _errors.add(NativeEngineError(code, message));
     }
   }
 
   @override
   Future<Duration?> loadFile(String path, {Duration? start}) async {
-    _stopped();
+    _settlePlays();
     final now = _effects.current;
     await _channel.setTrimLevel(EngineTrimLevel.values.byName(now.trim.name));
     await _channel.setBoost(now.boost);
     final duration = await _channel.load(path, start ?? Duration.zero);
-    // A new source may start at the engine's default speed.
+    // The seam says a speed survives loads: enforced here whatever the native
+    // side does with a new source.
     if (_speed != 1.0) await _channel.setSpeed(_speed);
     return duration;
   }
@@ -133,12 +137,13 @@ class NativeEffectsEngine implements PlaybackEngine {
   @override
   Future<void> play() async {
     _wantsPlay = true;
-    final stop = _stop = Completer<void>();
+    // A repeated play shares the pending completer: all of them finish when
+    // playback stops.
+    final stop = _stop ??= Completer<void>();
     try {
       await _channel.play();
     } catch (_) {
-      _wantsPlay = false;
-      _stop = null;
+      _settlePlays();
       rethrow;
     }
     return stop.future;
@@ -146,7 +151,7 @@ class NativeEffectsEngine implements PlaybackEngine {
 
   @override
   Future<void> pause() {
-    _stopped();
+    _settlePlays();
     return _channel.pause();
   }
 
@@ -163,15 +168,19 @@ class NativeEffectsEngine implements PlaybackEngine {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    _stopped();
-    await _sub.cancel();
-    await _channel.dispose();
-    await Future.wait([
-      _statuses.close(),
-      _positions.close(),
-      _durations.close(),
-      _errors.close(),
-      _trimmed.close(),
-    ]);
+    _settlePlays();
+    try {
+      await _channel.dispose();
+    } finally {
+      // Streams and the subscription close whatever the native side did.
+      await _sub.cancel();
+      await Future.wait([
+        _statuses.close(),
+        _positions.close(),
+        _durations.close(),
+        _errors.close(),
+        _trimmed.close(),
+      ]);
+    }
   }
 }

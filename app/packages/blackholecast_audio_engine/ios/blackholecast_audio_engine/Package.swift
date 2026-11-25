@@ -1,10 +1,12 @@
 // swift-tools-version: 5.9
 // Flutter plugin package (Swift Package Manager integration).
 //
-// BlackholeCastDSP is the pure-Swift DSP; its sources live in ../../dsp, which
-// has its own Package.swift to run `swift test` on macOS, and are reached here
-// through the symlink Sources/BlackholeCastDSP, so the plugin compiles the
-// same files the tests cover.
+// BlackholeCastDSP is the pure-Swift DSP and BlackholeCastEngine the
+// AVAudioEngine controller on top of it; their sources live in ../../dsp,
+// which has its own Package.swift to run `swift test` on macOS, and are
+// reached here through the symlinks Sources/BlackholeCastDSP and
+// Sources/BlackholeCastEngine, so the plugin compiles the same files the
+// tests cover. The plugin target itself is only the Pigeon adapter.
 
 import PackageDescription
 
@@ -21,10 +23,12 @@ let package = Package(
     ],
     targets: [
         .target(name: "BlackholeCastDSP"),
+        .target(name: "BlackholeCastEngine", dependencies: ["BlackholeCastDSP"]),
         .target(
             name: "blackholecast_audio_engine",
             dependencies: [
                 "BlackholeCastDSP",
+                "BlackholeCastEngine",
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
             ]
         ),

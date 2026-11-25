@@ -22,6 +22,10 @@ class FakeLocalEpisodeFiles implements LocalEpisodeFiles {
   Object? error;
   var gated = false;
 
+  /// After this many lookups the files are gone (a download removed
+  /// meanwhile); null keeps them.
+  int? vanishAfterLookups;
+
   @override
   void pin(Uri feedUrl, String guid) {
     pinCalls.add(('pin', feedUrl, guid));
@@ -45,6 +49,8 @@ class FakeLocalEpisodeFiles implements LocalEpisodeFiles {
     }
     final e = error;
     if (e != null) throw e;
+    final vanish = vanishAfterLookups;
+    if (vanish != null && lookups.length > vanish) return null;
     return _files[(normalizeFeedUrl(feedUrl), guid)];
   }
 }

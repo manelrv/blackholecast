@@ -220,6 +220,47 @@ void main() {
     expect(channel.calls.any((c) => c.startsWith('setSpeed')), isFalse);
   });
 
+  test('the speed holds over every later load, not only the first', () async {
+    await engine.setSpeed(2.5);
+    channel.calls.clear();
+    await engine.loadFile('/b.mp3');
+    await engine.loadFile('/c.mp3');
+    expect(channel.calls.where((c) => c == 'setSpeed(2.5)'), hasLength(2));
+    expect(
+      channel.calls.indexOf('setSpeed(2.5)'),
+      greaterThan(channel.calls.indexOf('load(/b.mp3, 0)')),
+    );
+  });
+
+  test(
+    'a repeated play completes every pending future when it stops',
+    () async {
+      final first = engine.play();
+      final second = engine.play();
+      final results = <String>[];
+      unawaited(first.then((_) => results.add('first')));
+      unawaited(second.then((_) => results.add('second')));
+      await Future<void>.delayed(Duration.zero);
+      expect(results, isEmpty);
+      channel.emit(const StateEvent(EngineState.paused));
+      await Future.wait([first, second]);
+      await Future<void>.delayed(Duration.zero);
+      expect(results, unorderedEquals(['first', 'second']));
+    },
+  );
+
+  test('a failed native dispose still ends the streams and the '
+      'subscription, and the error reaches the caller', () async {
+    channel.disposeError = PlatformException(code: 'boom');
+    var ended = false;
+    engine.statuses.listen(null, onDone: () => ended = true);
+    final done = engine.play();
+    await expectLater(engine.dispose(), throwsA(isA<PlatformException>()));
+    await done;
+    expect(ended, isTrue);
+    expect(channel.hasListeners, isFalse);
+  });
+
   test(
     'dispose releases the channel, ends the streams and frees play',
     () async {

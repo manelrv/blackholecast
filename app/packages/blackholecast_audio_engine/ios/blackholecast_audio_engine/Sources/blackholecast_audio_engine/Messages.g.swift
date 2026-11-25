@@ -147,22 +147,29 @@ class MessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
 }
 
 
-/// Commands, Dart to native. A failure is a `PlatformException` whose code is
-/// the engine error code (`unsupported` while the native side is a stub).
+/// Commands, Dart to native. All are `@async`: the native side runs them on
+/// its own queue and never blocks the platform thread. A failure is a
+/// `PlatformException` whose code is the engine error code (`file_not_found`,
+/// `file_open_failed`, `file_empty`, `no_source`, `engine_start_failed`,
+/// `disposed`, ...).
 ///
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol AudioEngineHostApi {
-  /// Loads the local file; completes when it is ready, with the source
-  /// duration in ms (null when unknown).
+  /// Loads the local file, paused at `startMs`; completes when it is ready,
+  /// with the source duration in ms (null when unknown).
   func load(localPath: String, startMs: Int64) async throws -> Int64?
-  func play() throws
-  func pause() throws
-  /// Completes when the engine is at the new position.
+  func play() async throws
+  func pause() async throws
+  /// Completes when the engine is at the new position. A position inside a
+  /// silence the engine already cut lands on the next kept frame.
   func seek(positionMs: Int64) async throws
-  func setSpeed(speed: Double) throws
-  func setTrimLevel(level: EngineTrimLevel) throws
-  func setBoost(enabled: Bool) throws
-  func dispose() throws
+  /// Pitch is preserved. The speed stays in force across loads.
+  func setSpeed(speed: Double) async throws
+  /// Takes effect at once, without a reload: the lookahead is rebuilt from
+  /// the current source position.
+  func setTrimLevel(level: EngineTrimLevel) async throws
+  func setBoost(enabled: Bool) async throws
+  func dispose() async throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -171,8 +178,8 @@ class AudioEngineHostApiSetup {
   /// Sets up an instance of `AudioEngineHostApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: AudioEngineHostApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
-    /// Loads the local file; completes when it is ready, with the source
-    /// duration in ms (null when unknown).
+    /// Loads the local file, paused at `startMs`; completes when it is ready,
+    /// with the source duration in ms (null when unknown).
     let loadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.load\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       loadChannel.setMessageHandler { message, reply in
@@ -194,11 +201,13 @@ class AudioEngineHostApiSetup {
     let playChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.play\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       playChannel.setMessageHandler { _, reply in
-        do {
-          try api.play()
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.play()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -207,17 +216,20 @@ class AudioEngineHostApiSetup {
     let pauseChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.pause\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       pauseChannel.setMessageHandler { _, reply in
-        do {
-          try api.pause()
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.pause()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
       pauseChannel.setMessageHandler(nil)
     }
-    /// Completes when the engine is at the new position.
+    /// Completes when the engine is at the new position. A position inside a
+    /// silence the engine already cut lands on the next kept frame.
     let seekChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.seek\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       seekChannel.setMessageHandler { message, reply in
@@ -235,31 +247,38 @@ class AudioEngineHostApiSetup {
     } else {
       seekChannel.setMessageHandler(nil)
     }
+    /// Pitch is preserved. The speed stays in force across loads.
     let setSpeedChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setSpeed\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       setSpeedChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let speedArg = args[0] as! Double
-        do {
-          try api.setSpeed(speed: speedArg)
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.setSpeed(speed: speedArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
       setSpeedChannel.setMessageHandler(nil)
     }
+    /// Takes effect at once, without a reload: the lookahead is rebuilt from
+    /// the current source position.
     let setTrimLevelChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setTrimLevel\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       setTrimLevelChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let levelArg = args[0] as! EngineTrimLevel
-        do {
-          try api.setTrimLevel(level: levelArg)
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.setTrimLevel(level: levelArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -270,11 +289,13 @@ class AudioEngineHostApiSetup {
       setBoostChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let enabledArg = args[0] as! Bool
-        do {
-          try api.setBoost(enabled: enabledArg)
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.setBoost(enabled: enabledArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -283,11 +304,13 @@ class AudioEngineHostApiSetup {
     let disposeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.dispose\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       disposeChannel.setMessageHandler { _, reply in
-        do {
-          try api.dispose()
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.dispose()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -304,8 +327,11 @@ protocol AudioEngineEventsProtocol {
   /// Source position, about 5 times a second while playing.
   @MainActor func onPositionMs(positionMs positionMsArg: Int64) async throws
   @MainActor func onDurationMs(durationMs durationMsArg: Int64) async throws
-  /// Source time removed by trimming since the last load; cumulative.
+  /// Source time removed by trimming since the last load; cumulative. Sent
+  /// before the position that includes it, and before a state that stops
+  /// playback.
   @MainActor func onTrimmedMs(trimmedMs trimmedMsArg: Int64) async throws
+  /// A failure while playing (a failing command throws instead).
   @MainActor func onError(code codeArg: String, message messageArg: String) async throws
 }
 class AudioEngineEvents: AudioEngineEventsProtocol {
@@ -379,7 +405,9 @@ class AudioEngineEvents: AudioEngineEventsProtocol {
       }
     }
   }
-  /// Source time removed by trimming since the last load; cumulative.
+  /// Source time removed by trimming since the last load; cumulative. Sent
+  /// before the position that includes it, and before a state that stops
+  /// playback.
   @MainActor func onTrimmedMs(trimmedMs trimmedMsArg: Int64) async throws {
     return try await withCheckedThrowingContinuation { continuation in
       let channelName: String = "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineEvents.onTrimmedMs\(messageChannelSuffix)"
@@ -400,6 +428,7 @@ class AudioEngineEvents: AudioEngineEventsProtocol {
       }
     }
   }
+  /// A failure while playing (a failing command throws instead).
   @MainActor func onError(code codeArg: String, message messageArg: String) async throws {
     return try await withCheckedThrowingContinuation { continuation in
       let channelName: String = "dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineEvents.onError\(messageChannelSuffix)"

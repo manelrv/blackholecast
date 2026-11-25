@@ -199,6 +199,80 @@ void main() {
     },
   );
 
+  group('fallback from the effects engine', () {
+    Episode two() => Episode(
+      guid: 'two',
+      title: 'two',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.test/two.mp3')),
+    );
+
+    test('a file that vanished before the load is never streamed on the '
+        'effects engine', () async {
+      source.set(trim);
+      // The router's lookup finds the file; the core's no longer does.
+      files.vanishAfterLookups = 1;
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(effects.loads, isEmpty);
+      expect(standard.loads, [('url', 'https://cdn.test/one.mp3', null)]);
+      expect(core.engine, same(standard));
+      expect(r.state.error, isNull);
+      expect(r.state.effectsUnavailable, isTrue);
+      expect(standard.playCalls, 1);
+    });
+
+    test('a fallback is visible in the state', () async {
+      source.set(trim);
+      effects.loadFileError = Exception('cannot open');
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(r.state.effectsUnavailable, isTrue);
+    });
+
+    test('a normal load is not flagged', () async {
+      source.set(trim);
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(effects.loads, hasLength(1));
+      expect(r.state.effectsUnavailable, isFalse);
+    });
+
+    test('the router stops retrying for that episode: no hand-over when the '
+        'effects change, no effects engine on a replay', () async {
+      source.set(trim);
+      effects.loadFileError = Exception('cannot open');
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      expect(effects.loads, hasLength(1));
+      source.set(boost);
+      await settle();
+      expect(effects.loads, hasLength(1));
+      await r.play(podcast, ep);
+      await settle();
+      expect(effects.loads, hasLength(1));
+      expect(standard.loads, hasLength(2));
+    });
+
+    test('another episode may use the effects engine again, and the flag '
+        'clears with a new load', () async {
+      source.set(trim);
+      effects.loadFileError = Exception('cannot open');
+      final r = router();
+      await r.play(podcast, ep);
+      await settle();
+      effects.loadFileError = null;
+      await r.play(podcast, two());
+      await settle();
+      expect(effects.loads.map((l) => l.$2), [file, '/f/two.mp3']);
+      expect(core.engine, same(effects));
+      expect(r.state.effectsUnavailable, isFalse);
+    });
+  });
+
   group('hand-over when the effects change mid-episode', () {
     Future<EffectRoutingEpisodePlayer> playing() async {
       final r = router();

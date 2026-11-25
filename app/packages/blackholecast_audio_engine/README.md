@@ -5,12 +5,15 @@ voice (listen-better, S2/S3/S5). iOS now; macOS later from the same sources.
 
 - `pigeons/messages.dart`: the API (commands, events) in **source time**.
 - `lib/src/channel.dart`: Dart wrapper, `AudioEngineChannel`.
-- `dsp/`: pure-Swift DSP (`SilenceDetector`, `KeepMap`, `Fade`), no UIKit or
-  Flutter. `swift test` in `dsp/` runs on macOS. The iOS plugin compiles the
-  same files through the symlink
-  `ios/blackholecast_audio_engine/Sources/BlackholeCastDSP`.
+- `dsp/`: pure-Swift DSP (`SilenceDetector`, `KeepMap`, `Fade`,
+  `TrimPlanner`, `CutIndex`), no UIKit or Flutter, and the AVAudioEngine
+  controller on top of it (`BlackholeCastEngine`: AVFoundation only, tested
+  by rendering offline). `swift test` in `dsp/` runs on macOS. The iOS plugin
+  compiles the same files through the symlinks
+  `ios/blackholecast_audio_engine/Sources/BlackholeCastDSP` and
+  `.../BlackholeCastEngine`.
 - `ios/blackholecast_audio_engine/`: Swift Package (Flutter SwiftPM plugin).
-  The host API is a stub that fails with `unsupported`.
+  The plugin target is only the Pigeon adapter over `AudioEngineController`.
 
 ## Regenerate the Pigeon output
 

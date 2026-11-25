@@ -97,8 +97,11 @@ class _PigeonCodec extends StandardMessageCodec {
   }
 }
 
-/// Commands, Dart to native. A failure is a `PlatformException` whose code is
-/// the engine error code (`unsupported` while the native side is a stub).
+/// Commands, Dart to native. All are `@async`: the native side runs them on
+/// its own queue and never blocks the platform thread. A failure is a
+/// `PlatformException` whose code is the engine error code (`file_not_found`,
+/// `file_open_failed`, `file_empty`, `no_source`, `engine_start_failed`,
+/// `disposed`, ...).
 class AudioEngineHostApi {
   /// Constructor for [AudioEngineHostApi]. The [binaryMessenger] named argument is
   /// available for dependency injection. If it is left null, the default
@@ -116,8 +119,8 @@ class AudioEngineHostApi {
   final String pigeonVar_messageChannelSuffix;
 
 
-  /// Loads the local file; completes when it is ready, with the source
-  /// duration in ms (null when unknown).
+  /// Loads the local file, paused at `startMs`; completes when it is ready,
+  /// with the source duration in ms (null when unknown).
   Future<int?> load(String localPath, int startMs) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.load$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -170,7 +173,8 @@ class AudioEngineHostApi {
     ;
   }
 
-  /// Completes when the engine is at the new position.
+  /// Completes when the engine is at the new position. A position inside a
+  /// silence the engine already cut lands on the next kept frame.
   Future<void> seek(int positionMs) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.seek$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -188,6 +192,7 @@ class AudioEngineHostApi {
     ;
   }
 
+  /// Pitch is preserved. The speed stays in force across loads.
   Future<void> setSpeed(double speed) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setSpeed$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -205,6 +210,8 @@ class AudioEngineHostApi {
     ;
   }
 
+  /// Takes effect at once, without a reload: the lookahead is rebuilt from
+  /// the current source position.
   Future<void> setTrimLevel(EngineTrimLevel level) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.blackholecast_audio_engine.AudioEngineHostApi.setTrimLevel$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -268,9 +275,12 @@ abstract class AudioEngineEvents {
 
   void onDurationMs(int durationMs);
 
-  /// Source time removed by trimming since the last load; cumulative.
+  /// Source time removed by trimming since the last load; cumulative. Sent
+  /// before the position that includes it, and before a state that stops
+  /// playback.
   void onTrimmedMs(int trimmedMs);
 
+  /// A failure while playing (a failing command throws instead).
   void onError(String code, String message);
 
   static void setUp(AudioEngineEvents? api, {

@@ -6,6 +6,7 @@ import '../../domain/download_manager.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/playback_effects.dart';
 import '../../domain/podcast.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import 'just_audio_episode_player.dart';
 import 'playback_engine.dart';
 
@@ -23,6 +24,12 @@ import 'playback_engine.dart';
 /// engine at the current source position: the load, skip, seek and speed
 /// counters carry on, so the history and the statistics see no restart.
 ///
+/// When the effects engine cannot play an episode (its file vanished, or it
+/// cannot be opened), the core falls back to the standard engine and says so
+/// in [PlaybackState.effectsUnavailable]. The router then stops choosing the
+/// effects engine for that episode (no hand-over when the effects change, no
+/// retry on a replay) until another episode is chosen.
+///
 /// This class owns [core] and [effects]: [dispose] closes both.
 class EffectRoutingEpisodePlayer implements EpisodePlayer {
   EffectRoutingEpisodePlayer({
@@ -36,6 +43,7 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
        _source = effectsSource,
        _isIos = isIos ?? (() => defaultTargetPlatform == TargetPlatform.iOS) {
     _sub = _source.changes.listen(_onEffects);
+    _stateSub = _core.states.listen(_onState);
   }
 
   final JustAudioEpisodePlayer _core;
@@ -45,7 +53,12 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   final LocalEpisodeFiles? _localFiles;
   final bool Function() _isIos;
   late final StreamSubscription<PlaybackEffects> _sub;
+  late final StreamSubscription<PlaybackState> _stateSub;
   var _disposed = false;
+
+  /// The episode the effects engine failed on; it plays on the standard
+  /// engine until another one is chosen.
+  String? _failedEpisode;
 
   /// Identifies the latest request that chooses an engine; older ones give
   /// up.
@@ -63,10 +76,21 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
   @override
   Stream<PlaybackState> get states => _core.states;
 
-  bool _wantsEffects(bool local) => _isIos() && local && _source.current.active;
+  static String _key(Podcast? podcast, Episode? episode) =>
+      '${podcast == null ? '' : normalizeFeedUrl(podcast.feedUrl)}|'
+      '${episode?.guid}';
 
-  PlaybackEngine _engineFor(bool local) =>
-      _wantsEffects(local) ? _effects : _standard;
+  bool _wantsEffects(bool local, String episode) =>
+      _isIos() && local && _source.current.active && episode != _failedEpisode;
+
+  PlaybackEngine _engineFor(bool local, String episode) =>
+      _wantsEffects(local, episode) ? _effects : _standard;
+
+  void _onState(PlaybackState s) {
+    if (s.effectsUnavailable && s.episode != null) {
+      _failedEpisode = _key(s.podcast, s.episode);
+    }
+  }
 
   Future<bool> _isDownloaded(Podcast podcast, Episode episode) async {
     final files = _localFiles;
@@ -87,7 +111,9 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
     if (request != _request || _disposed) return false;
     _choosing = false;
     _local = local;
-    _core.selectEngine(_engineFor(local));
+    final key = _key(podcast, episode);
+    if (key != _failedEpisode) _failedEpisode = null;
+    _core.selectEngine(_engineFor(local, key));
     return true;
   }
 
@@ -111,7 +137,7 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
     final s = _core.state;
     // Nothing playable, or the next play chooses anyway.
     if (_disposed || _choosing || s.episode == null || s.completed) return;
-    final wanted = _engineFor(_local);
+    final wanted = _engineFor(_local, _key(s.podcast, s.episode));
     if (identical(wanted, _core.engine)) return;
     unawaited(_core.handOver(wanted));
   }
@@ -134,6 +160,7 @@ class EffectRoutingEpisodePlayer implements EpisodePlayer {
     _disposed = true;
     _request++;
     await _sub.cancel();
+    await _stateSub.cancel();
     // The core disposes the engine it runs on; the other one is ours.
     final other = identical(_core.engine, _standard) ? _effects : _standard;
     await _core.dispose();

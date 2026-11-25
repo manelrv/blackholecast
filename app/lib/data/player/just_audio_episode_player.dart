@@ -401,21 +401,24 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         }
       }
 
+      if (local == null && !identical(_engine, _standard)) {
+        // The engine was chosen while the file was there; it is gone now
+        // (the choice and this lookup are two reads). An engine that plays
+        // local files only never streams: the standard one takes over.
+        _fallBackToStandard();
+        await _reconcileSpeed();
+        if (generation != _generation) return;
+        _sourceLoading = true;
+      }
       if (local != null) {
         loaded = await tryFile(local);
         if (generation != _generation) return;
         if (!loaded && !identical(_engine, _standard)) {
           // Never stream on another engine: the standard one takes over at
           // the same position, keeping the playing intent.
-          selectEngine(_standard);
+          _fallBackToStandard();
           _sourceLoading = true;
-          _update(
-            (s) => s.copyWith(
-              clearError: true,
-              loading: true,
-              playing: _wantPlaying,
-            ),
-          );
+          _update((s) => s.copyWith(loading: true, playing: _wantPlaying));
           await _reconcileSpeed();
           if (generation != _generation) return;
           loaded = await tryFile(local);
@@ -448,6 +451,14 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       if (generation != _generation) return;
       _fail(e, st);
     }
+  }
+
+  /// The loaded episode leaves the effects engine for the standard one: the
+  /// state says so ([PlaybackState.effectsUnavailable]) and clears the error
+  /// the failed attempt may have left.
+  void _fallBackToStandard() {
+    selectEngine(_standard);
+    _update((s) => s.copyWith(clearError: true, effectsUnavailable: true));
   }
 
   /// Looks up the chapters of [episode] and adds them to the state, unless

@@ -38,7 +38,7 @@ class ErrorEvent extends AudioEngineEvent {
 
 /// The native engine as Dart sees it: commands and one event stream. All
 /// times are source time. A failing command throws a `PlatformException`
-/// whose code is the engine error code (`unsupported` for the iOS stub).
+/// whose code is the engine error code (`file_open_failed`, `no_source`, ...).
 abstract interface class AudioEngineChannel {
   Stream<AudioEngineEvent> get events;
 
@@ -95,9 +95,13 @@ class PigeonAudioEngineChannel implements AudioEngineChannel {
 
   @override
   Future<void> dispose() async {
-    await _host.dispose();
-    AudioEngineEvents.setUp(null);
-    await _events.close();
+    try {
+      await _host.dispose();
+    } finally {
+      // The handler and the stream go whatever the native side did.
+      AudioEngineEvents.setUp(null);
+      await _events.close();
+    }
   }
 }
 

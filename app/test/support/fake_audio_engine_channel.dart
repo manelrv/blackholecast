@@ -19,7 +19,12 @@ class FakeAudioEngineChannel implements AudioEngineChannel {
   /// Thrown by [play] when set (after recording it).
   Object? playError;
 
+  /// Thrown by [dispose] when set (after recording it).
+  Object? disposeError;
+
   var disposed = false;
+
+  bool get hasListeners => _events.hasListener;
 
   void emit(AudioEngineEvent event) => _events.add(event);
 
@@ -62,5 +67,7 @@ class FakeAudioEngineChannel implements AudioEngineChannel {
   Future<void> dispose() async {
     calls.add('dispose');
     disposed = true;
+    final error = disposeError;
+    if (error != null) throw error;
   }
 }

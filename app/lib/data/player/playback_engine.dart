@@ -44,6 +44,13 @@ abstract interface class PlaybackEngine {
   /// Source time removed by the engine (silence trimming) since the current
   /// source was loaded; cumulative, only grows. Engines without effects never
   /// emit.
+  ///
+  /// Order: an engine reports the removed time **no later than** the
+  /// position that includes it (emit this before the [positions] update that
+  /// passes the cut, and before any status that stops playback). The
+  /// statistics subtract trimmed time from position advances; a trim that
+  /// arrives after its advance was counted is corrected only if playback has
+  /// not stopped yet (see `ListeningStatsAccumulator`).
   Stream<Duration> get trimmed;
 
   /// Loads the local file at [path], positioned at [start]. Returns the
@@ -67,6 +74,12 @@ abstract interface class PlaybackEngine {
   Future<void> seek(Duration position);
 
   /// Sets the playback speed; pitch is preserved.
+  ///
+  /// The speed **survives loads**: once set it stays in force for every
+  /// later [loadFile] and [loadUrl] on this engine, and the caller does not
+  /// repeat it per load (the playback core writes it once per engine). An
+  /// implementation whose platform resets the speed on a new source must
+  /// re-apply it itself.
   Future<void> setSpeed(double speed);
 
   Future<void> dispose();
