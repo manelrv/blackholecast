@@ -15,6 +15,7 @@ import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
 import 'about_screen.dart';
 import 'account_screen.dart';
+import 'effects_choices.dart';
 
 /// Opens [SettingsScreen] scrolled to its Downloads section (the mobile data
 /// switch).
@@ -127,7 +128,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onPressed: () => Navigator.of(context).pop(level),
               child: Row(
                 children: [
-                  Expanded(child: Text(_trimLabel(l10n, level))),
+                  Expanded(child: Text(trimLevelLabel(l10n, level))),
                   if (level == selected) const Icon(Icons.check),
                 ],
               ),
@@ -153,14 +154,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     }
   }
-
-  static String _trimLabel(AppLocalizations l10n, TrimLevel level) =>
-      switch (level) {
-        TrimLevel.off => l10n.trimLevelOff,
-        TrimLevel.light => l10n.trimLevelLight,
-        TrimLevel.medium => l10n.trimLevelMedium,
-        TrimLevel.strong => l10n.trimLevelStrong,
-      };
 
   static String _headsetLabel(AppLocalizations l10n, HeadsetButtonsMode mode) =>
       switch (mode) {
@@ -292,7 +285,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     if (showEffects) ...[
                       ListTile(
                         title: Text(l10n.settingsTrimSilences),
-                        subtitle: Text(_trimLabel(l10n, effects.trim)),
+                        subtitle: Text(trimLevelLabel(l10n, effects.trim)),
                         onTap: () =>
                             _pickTrimLevel(context, selected: effects.trim),
                       ),

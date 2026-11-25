@@ -1,3 +1,7 @@
+import '../../support/fake_podcast_playback_settings_repository.dart';
+
+import 'package:blackholecast/domain/podcast_effects.dart';
+
 import 'dart:async';
 
 import 'package:blackholecast/data/player/effect_routing_episode_player.dart';
@@ -109,4 +113,43 @@ void main() {
       expect(standard.loads, hasLength(2));
     },
   );
+
+  test('iOS applies both overrides on the loaded native engine', () async {
+    final settings = FakePodcastPlaybackSettingsRepository();
+    final fx = PodcastEffects(global: effects, settings: settings);
+    final files = FakeLocalEpisodeFiles({(podcast.feedUrl, 'one'): '/one.mp3'});
+    final native = FakeAudioEngineChannel();
+    final fallback = FakePlaybackEngine('fallback');
+    final router = EffectRoutingEpisodePlayer(
+      core: JustAudioEpisodePlayer(
+        engine: fallback,
+        localFiles: files,
+        podcastSettings: settings,
+        effectsFollower: fx,
+      ),
+      effects: NativeEffectsEngine(channel: native, effects: fx),
+      effectsSource: fx,
+      localFiles: files,
+      follower: fx,
+      isIos: () => true,
+    );
+    addTearDown(() async {
+      await router.dispose();
+      await fx.dispose();
+    });
+    await router.startAt(podcast, episode('one'), position);
+    native.emit(const StateEvent(EngineState.playing));
+    await pumpEventQueue();
+    expect(router.state.playing, isTrue);
+    native.calls.clear();
+    await settings.setVoiceBoost(podcast.feedUrl, false);
+    await settings.setTrimLevel(podcast.feedUrl, TrimLevel.strong);
+    await pumpEventQueue();
+    expect(
+      native.calls,
+      containsAll(['setBoost(false)', 'setTrimLevel(strong)']),
+    );
+    expect(native.calls.where((s) => s.startsWith('load(')), isEmpty);
+    expect(fallback.loads, isEmpty);
+  });
 }

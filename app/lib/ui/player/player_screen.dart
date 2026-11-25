@@ -19,6 +19,7 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
 import 'chapters_sheet.dart';
+import 'effects_chip.dart';
 import 'mini_player.dart' show PlayPauseButton;
 import 'player_cover.dart';
 import 'player_scrubber.dart';
@@ -243,6 +244,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         label: l10n.playerTranscript,
                         onTap: () => showTranscriptSheet(context),
                       ),
+                    const EffectsChip(),
                     const SizedBox(height: BhcSpacing.sm),
                     const HairlineRule(),
                     _SecondaryRow(speed: state.speed, sleep: sleep),

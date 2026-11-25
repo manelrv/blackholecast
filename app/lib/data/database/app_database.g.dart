@@ -5675,6 +5675,31 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _trimLevelMeta = const VerificationMeta(
+    'trimLevel',
+  );
+  @override
+  late final GeneratedColumn<String> trimLevel = GeneratedColumn<String>(
+    'trim_level',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voiceBoostMeta = const VerificationMeta(
+    'voiceBoost',
+  );
+  @override
+  late final GeneratedColumn<bool> voiceBoost = GeneratedColumn<bool>(
+    'voice_boost',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("voice_boost" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -5703,6 +5728,8 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
     speed,
     skipIntroSeconds,
     skipOutroSeconds,
+    trimLevel,
+    voiceBoost,
     updatedAt,
     deviceId,
   ];
@@ -5750,6 +5777,18 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
         ),
       );
     }
+    if (data.containsKey('trim_level')) {
+      context.handle(
+        _trimLevelMeta,
+        trimLevel.isAcceptableOrUnknown(data['trim_level']!, _trimLevelMeta),
+      );
+    }
+    if (data.containsKey('voice_boost')) {
+      context.handle(
+        _voiceBoostMeta,
+        voiceBoost.isAcceptableOrUnknown(data['voice_boost']!, _voiceBoostMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -5794,6 +5833,14 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
         DriftSqlType.int,
         data['${effectivePrefix}skip_outro_seconds'],
       )!,
+      trimLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}trim_level'],
+      ),
+      voiceBoost: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}voice_boost'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -5817,6 +5864,8 @@ class PodcastPlaybackSettingsRow extends DataClass
   final double? speed;
   final int skipIntroSeconds;
   final int skipOutroSeconds;
+  final String? trimLevel;
+  final bool? voiceBoost;
   final DateTime updatedAt;
   final String deviceId;
   const PodcastPlaybackSettingsRow({
@@ -5824,6 +5873,8 @@ class PodcastPlaybackSettingsRow extends DataClass
     this.speed,
     required this.skipIntroSeconds,
     required this.skipOutroSeconds,
+    this.trimLevel,
+    this.voiceBoost,
     required this.updatedAt,
     required this.deviceId,
   });
@@ -5836,6 +5887,12 @@ class PodcastPlaybackSettingsRow extends DataClass
     }
     map['skip_intro_seconds'] = Variable<int>(skipIntroSeconds);
     map['skip_outro_seconds'] = Variable<int>(skipOutroSeconds);
+    if (!nullToAbsent || trimLevel != null) {
+      map['trim_level'] = Variable<String>(trimLevel);
+    }
+    if (!nullToAbsent || voiceBoost != null) {
+      map['voice_boost'] = Variable<bool>(voiceBoost);
+    }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     map['device_id'] = Variable<String>(deviceId);
     return map;
@@ -5849,6 +5906,12 @@ class PodcastPlaybackSettingsRow extends DataClass
           : Value(speed),
       skipIntroSeconds: Value(skipIntroSeconds),
       skipOutroSeconds: Value(skipOutroSeconds),
+      trimLevel: trimLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(trimLevel),
+      voiceBoost: voiceBoost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voiceBoost),
       updatedAt: Value(updatedAt),
       deviceId: Value(deviceId),
     );
@@ -5864,6 +5927,8 @@ class PodcastPlaybackSettingsRow extends DataClass
       speed: serializer.fromJson<double?>(json['speed']),
       skipIntroSeconds: serializer.fromJson<int>(json['skipIntroSeconds']),
       skipOutroSeconds: serializer.fromJson<int>(json['skipOutroSeconds']),
+      trimLevel: serializer.fromJson<String?>(json['trimLevel']),
+      voiceBoost: serializer.fromJson<bool?>(json['voiceBoost']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deviceId: serializer.fromJson<String>(json['deviceId']),
     );
@@ -5876,6 +5941,8 @@ class PodcastPlaybackSettingsRow extends DataClass
       'speed': serializer.toJson<double?>(speed),
       'skipIntroSeconds': serializer.toJson<int>(skipIntroSeconds),
       'skipOutroSeconds': serializer.toJson<int>(skipOutroSeconds),
+      'trimLevel': serializer.toJson<String?>(trimLevel),
+      'voiceBoost': serializer.toJson<bool?>(voiceBoost),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deviceId': serializer.toJson<String>(deviceId),
     };
@@ -5886,6 +5953,8 @@ class PodcastPlaybackSettingsRow extends DataClass
     Value<double?> speed = const Value.absent(),
     int? skipIntroSeconds,
     int? skipOutroSeconds,
+    Value<String?> trimLevel = const Value.absent(),
+    Value<bool?> voiceBoost = const Value.absent(),
     DateTime? updatedAt,
     String? deviceId,
   }) => PodcastPlaybackSettingsRow(
@@ -5893,6 +5962,8 @@ class PodcastPlaybackSettingsRow extends DataClass
     speed: speed.present ? speed.value : this.speed,
     skipIntroSeconds: skipIntroSeconds ?? this.skipIntroSeconds,
     skipOutroSeconds: skipOutroSeconds ?? this.skipOutroSeconds,
+    trimLevel: trimLevel.present ? trimLevel.value : this.trimLevel,
+    voiceBoost: voiceBoost.present ? voiceBoost.value : this.voiceBoost,
     updatedAt: updatedAt ?? this.updatedAt,
     deviceId: deviceId ?? this.deviceId,
   );
@@ -5908,6 +5979,10 @@ class PodcastPlaybackSettingsRow extends DataClass
       skipOutroSeconds: data.skipOutroSeconds.present
           ? data.skipOutroSeconds.value
           : this.skipOutroSeconds,
+      trimLevel: data.trimLevel.present ? data.trimLevel.value : this.trimLevel,
+      voiceBoost: data.voiceBoost.present
+          ? data.voiceBoost.value
+          : this.voiceBoost,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
@@ -5920,6 +5995,8 @@ class PodcastPlaybackSettingsRow extends DataClass
           ..write('speed: $speed, ')
           ..write('skipIntroSeconds: $skipIntroSeconds, ')
           ..write('skipOutroSeconds: $skipOutroSeconds, ')
+          ..write('trimLevel: $trimLevel, ')
+          ..write('voiceBoost: $voiceBoost, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId')
           ..write(')'))
@@ -5932,6 +6009,8 @@ class PodcastPlaybackSettingsRow extends DataClass
     speed,
     skipIntroSeconds,
     skipOutroSeconds,
+    trimLevel,
+    voiceBoost,
     updatedAt,
     deviceId,
   );
@@ -5943,6 +6022,8 @@ class PodcastPlaybackSettingsRow extends DataClass
           other.speed == this.speed &&
           other.skipIntroSeconds == this.skipIntroSeconds &&
           other.skipOutroSeconds == this.skipOutroSeconds &&
+          other.trimLevel == this.trimLevel &&
+          other.voiceBoost == this.voiceBoost &&
           other.updatedAt == this.updatedAt &&
           other.deviceId == this.deviceId);
 }
@@ -5953,6 +6034,8 @@ class PodcastPlaybackSettingsCompanion
   final Value<double?> speed;
   final Value<int> skipIntroSeconds;
   final Value<int> skipOutroSeconds;
+  final Value<String?> trimLevel;
+  final Value<bool?> voiceBoost;
   final Value<DateTime> updatedAt;
   final Value<String> deviceId;
   final Value<int> rowid;
@@ -5961,6 +6044,8 @@ class PodcastPlaybackSettingsCompanion
     this.speed = const Value.absent(),
     this.skipIntroSeconds = const Value.absent(),
     this.skipOutroSeconds = const Value.absent(),
+    this.trimLevel = const Value.absent(),
+    this.voiceBoost = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -5970,6 +6055,8 @@ class PodcastPlaybackSettingsCompanion
     this.speed = const Value.absent(),
     this.skipIntroSeconds = const Value.absent(),
     this.skipOutroSeconds = const Value.absent(),
+    this.trimLevel = const Value.absent(),
+    this.voiceBoost = const Value.absent(),
     required DateTime updatedAt,
     required String deviceId,
     this.rowid = const Value.absent(),
@@ -5981,6 +6068,8 @@ class PodcastPlaybackSettingsCompanion
     Expression<double>? speed,
     Expression<int>? skipIntroSeconds,
     Expression<int>? skipOutroSeconds,
+    Expression<String>? trimLevel,
+    Expression<bool>? voiceBoost,
     Expression<DateTime>? updatedAt,
     Expression<String>? deviceId,
     Expression<int>? rowid,
@@ -5990,6 +6079,8 @@ class PodcastPlaybackSettingsCompanion
       if (speed != null) 'speed': speed,
       if (skipIntroSeconds != null) 'skip_intro_seconds': skipIntroSeconds,
       if (skipOutroSeconds != null) 'skip_outro_seconds': skipOutroSeconds,
+      if (trimLevel != null) 'trim_level': trimLevel,
+      if (voiceBoost != null) 'voice_boost': voiceBoost,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
@@ -6001,6 +6092,8 @@ class PodcastPlaybackSettingsCompanion
     Value<double?>? speed,
     Value<int>? skipIntroSeconds,
     Value<int>? skipOutroSeconds,
+    Value<String?>? trimLevel,
+    Value<bool?>? voiceBoost,
     Value<DateTime>? updatedAt,
     Value<String>? deviceId,
     Value<int>? rowid,
@@ -6010,6 +6103,8 @@ class PodcastPlaybackSettingsCompanion
       speed: speed ?? this.speed,
       skipIntroSeconds: skipIntroSeconds ?? this.skipIntroSeconds,
       skipOutroSeconds: skipOutroSeconds ?? this.skipOutroSeconds,
+      trimLevel: trimLevel ?? this.trimLevel,
+      voiceBoost: voiceBoost ?? this.voiceBoost,
       updatedAt: updatedAt ?? this.updatedAt,
       deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
@@ -6031,6 +6126,12 @@ class PodcastPlaybackSettingsCompanion
     if (skipOutroSeconds.present) {
       map['skip_outro_seconds'] = Variable<int>(skipOutroSeconds.value);
     }
+    if (trimLevel.present) {
+      map['trim_level'] = Variable<String>(trimLevel.value);
+    }
+    if (voiceBoost.present) {
+      map['voice_boost'] = Variable<bool>(voiceBoost.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -6050,6 +6151,8 @@ class PodcastPlaybackSettingsCompanion
           ..write('speed: $speed, ')
           ..write('skipIntroSeconds: $skipIntroSeconds, ')
           ..write('skipOutroSeconds: $skipOutroSeconds, ')
+          ..write('trimLevel: $trimLevel, ')
+          ..write('voiceBoost: $voiceBoost, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
@@ -6865,6 +6968,18 @@ class $ListeningStatsTable extends ListeningStats
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _trimSavedMsMeta = const VerificationMeta(
+    'trimSavedMs',
+  );
+  @override
+  late final GeneratedColumn<int> trimSavedMs = GeneratedColumn<int>(
+    'trim_saved_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -6884,6 +6999,7 @@ class $ListeningStatsTable extends ListeningStats
     listenedMs,
     speedSavedMs,
     skipSavedMs,
+    trimSavedMs,
     updatedAt,
   ];
   @override
@@ -6946,6 +7062,15 @@ class $ListeningStatsTable extends ListeningStats
         ),
       );
     }
+    if (data.containsKey('trim_saved_ms')) {
+      context.handle(
+        _trimSavedMsMeta,
+        trimSavedMs.isAcceptableOrUnknown(
+          data['trim_saved_ms']!,
+          _trimSavedMsMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -6987,6 +7112,10 @@ class $ListeningStatsTable extends ListeningStats
         DriftSqlType.int,
         data['${effectivePrefix}skip_saved_ms'],
       )!,
+      trimSavedMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}trim_saved_ms'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -7008,6 +7137,9 @@ class ListeningStatRow extends DataClass
   final int listenedMs;
   final int speedSavedMs;
   final int skipSavedMs;
+
+  /// The time silence trimming saved (v13), counted like [skipSavedMs].
+  final int trimSavedMs;
   final DateTime updatedAt;
   const ListeningStatRow({
     required this.day,
@@ -7016,6 +7148,7 @@ class ListeningStatRow extends DataClass
     required this.listenedMs,
     required this.speedSavedMs,
     required this.skipSavedMs,
+    required this.trimSavedMs,
     required this.updatedAt,
   });
   @override
@@ -7027,6 +7160,7 @@ class ListeningStatRow extends DataClass
     map['listened_ms'] = Variable<int>(listenedMs);
     map['speed_saved_ms'] = Variable<int>(speedSavedMs);
     map['skip_saved_ms'] = Variable<int>(skipSavedMs);
+    map['trim_saved_ms'] = Variable<int>(trimSavedMs);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -7039,6 +7173,7 @@ class ListeningStatRow extends DataClass
       listenedMs: Value(listenedMs),
       speedSavedMs: Value(speedSavedMs),
       skipSavedMs: Value(skipSavedMs),
+      trimSavedMs: Value(trimSavedMs),
       updatedAt: Value(updatedAt),
     );
   }
@@ -7055,6 +7190,7 @@ class ListeningStatRow extends DataClass
       listenedMs: serializer.fromJson<int>(json['listenedMs']),
       speedSavedMs: serializer.fromJson<int>(json['speedSavedMs']),
       skipSavedMs: serializer.fromJson<int>(json['skipSavedMs']),
+      trimSavedMs: serializer.fromJson<int>(json['trimSavedMs']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -7068,6 +7204,7 @@ class ListeningStatRow extends DataClass
       'listenedMs': serializer.toJson<int>(listenedMs),
       'speedSavedMs': serializer.toJson<int>(speedSavedMs),
       'skipSavedMs': serializer.toJson<int>(skipSavedMs),
+      'trimSavedMs': serializer.toJson<int>(trimSavedMs),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -7079,6 +7216,7 @@ class ListeningStatRow extends DataClass
     int? listenedMs,
     int? speedSavedMs,
     int? skipSavedMs,
+    int? trimSavedMs,
     DateTime? updatedAt,
   }) => ListeningStatRow(
     day: day ?? this.day,
@@ -7087,6 +7225,7 @@ class ListeningStatRow extends DataClass
     listenedMs: listenedMs ?? this.listenedMs,
     speedSavedMs: speedSavedMs ?? this.speedSavedMs,
     skipSavedMs: skipSavedMs ?? this.skipSavedMs,
+    trimSavedMs: trimSavedMs ?? this.trimSavedMs,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   ListeningStatRow copyWithCompanion(ListeningStatsCompanion data) {
@@ -7103,6 +7242,9 @@ class ListeningStatRow extends DataClass
       skipSavedMs: data.skipSavedMs.present
           ? data.skipSavedMs.value
           : this.skipSavedMs,
+      trimSavedMs: data.trimSavedMs.present
+          ? data.trimSavedMs.value
+          : this.trimSavedMs,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -7116,6 +7258,7 @@ class ListeningStatRow extends DataClass
           ..write('listenedMs: $listenedMs, ')
           ..write('speedSavedMs: $speedSavedMs, ')
           ..write('skipSavedMs: $skipSavedMs, ')
+          ..write('trimSavedMs: $trimSavedMs, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -7129,6 +7272,7 @@ class ListeningStatRow extends DataClass
     listenedMs,
     speedSavedMs,
     skipSavedMs,
+    trimSavedMs,
     updatedAt,
   );
   @override
@@ -7141,6 +7285,7 @@ class ListeningStatRow extends DataClass
           other.listenedMs == this.listenedMs &&
           other.speedSavedMs == this.speedSavedMs &&
           other.skipSavedMs == this.skipSavedMs &&
+          other.trimSavedMs == this.trimSavedMs &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -7151,6 +7296,7 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
   final Value<int> listenedMs;
   final Value<int> speedSavedMs;
   final Value<int> skipSavedMs;
+  final Value<int> trimSavedMs;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const ListeningStatsCompanion({
@@ -7160,6 +7306,7 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
     this.listenedMs = const Value.absent(),
     this.speedSavedMs = const Value.absent(),
     this.skipSavedMs = const Value.absent(),
+    this.trimSavedMs = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -7170,6 +7317,7 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
     this.listenedMs = const Value.absent(),
     this.speedSavedMs = const Value.absent(),
     this.skipSavedMs = const Value.absent(),
+    this.trimSavedMs = const Value.absent(),
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
   }) : day = Value(day),
@@ -7183,6 +7331,7 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
     Expression<int>? listenedMs,
     Expression<int>? speedSavedMs,
     Expression<int>? skipSavedMs,
+    Expression<int>? trimSavedMs,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -7193,6 +7342,7 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
       if (listenedMs != null) 'listened_ms': listenedMs,
       if (speedSavedMs != null) 'speed_saved_ms': speedSavedMs,
       if (skipSavedMs != null) 'skip_saved_ms': skipSavedMs,
+      if (trimSavedMs != null) 'trim_saved_ms': trimSavedMs,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -7205,6 +7355,7 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
     Value<int>? listenedMs,
     Value<int>? speedSavedMs,
     Value<int>? skipSavedMs,
+    Value<int>? trimSavedMs,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -7215,6 +7366,7 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
       listenedMs: listenedMs ?? this.listenedMs,
       speedSavedMs: speedSavedMs ?? this.speedSavedMs,
       skipSavedMs: skipSavedMs ?? this.skipSavedMs,
+      trimSavedMs: trimSavedMs ?? this.trimSavedMs,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -7241,6 +7393,9 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
     if (skipSavedMs.present) {
       map['skip_saved_ms'] = Variable<int>(skipSavedMs.value);
     }
+    if (trimSavedMs.present) {
+      map['trim_saved_ms'] = Variable<int>(trimSavedMs.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -7259,6 +7414,7 @@ class ListeningStatsCompanion extends UpdateCompanion<ListeningStatRow> {
           ..write('listenedMs: $listenedMs, ')
           ..write('speedSavedMs: $speedSavedMs, ')
           ..write('skipSavedMs: $skipSavedMs, ')
+          ..write('trimSavedMs: $trimSavedMs, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -11729,6 +11885,8 @@ typedef $$PodcastPlaybackSettingsTableCreateCompanionBuilder =
       Value<double?> speed,
       Value<int> skipIntroSeconds,
       Value<int> skipOutroSeconds,
+      Value<String?> trimLevel,
+      Value<bool?> voiceBoost,
       required DateTime updatedAt,
       required String deviceId,
       Value<int> rowid,
@@ -11739,6 +11897,8 @@ typedef $$PodcastPlaybackSettingsTableUpdateCompanionBuilder =
       Value<double?> speed,
       Value<int> skipIntroSeconds,
       Value<int> skipOutroSeconds,
+      Value<String?> trimLevel,
+      Value<bool?> voiceBoost,
       Value<DateTime> updatedAt,
       Value<String> deviceId,
       Value<int> rowid,
@@ -11770,6 +11930,16 @@ class $$PodcastPlaybackSettingsTableFilterComposer
 
   ColumnFilters<int> get skipOutroSeconds => $composableBuilder(
     column: $table.skipOutroSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get trimLevel => $composableBuilder(
+    column: $table.trimLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get voiceBoost => $composableBuilder(
+    column: $table.voiceBoost,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11813,6 +11983,16 @@ class $$PodcastPlaybackSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get trimLevel => $composableBuilder(
+    column: $table.trimLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get voiceBoost => $composableBuilder(
+    column: $table.voiceBoost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -11846,6 +12026,14 @@ class $$PodcastPlaybackSettingsTableAnnotationComposer
 
   GeneratedColumn<int> get skipOutroSeconds => $composableBuilder(
     column: $table.skipOutroSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get trimLevel =>
+      $composableBuilder(column: $table.trimLevel, builder: (column) => column);
+
+  GeneratedColumn<bool> get voiceBoost => $composableBuilder(
+    column: $table.voiceBoost,
     builder: (column) => column,
   );
 
@@ -11906,6 +12094,8 @@ class $$PodcastPlaybackSettingsTableTableManager
                 Value<double?> speed = const Value.absent(),
                 Value<int> skipIntroSeconds = const Value.absent(),
                 Value<int> skipOutroSeconds = const Value.absent(),
+                Value<String?> trimLevel = const Value.absent(),
+                Value<bool?> voiceBoost = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -11914,6 +12104,8 @@ class $$PodcastPlaybackSettingsTableTableManager
                 speed: speed,
                 skipIntroSeconds: skipIntroSeconds,
                 skipOutroSeconds: skipOutroSeconds,
+                trimLevel: trimLevel,
+                voiceBoost: voiceBoost,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
                 rowid: rowid,
@@ -11924,6 +12116,8 @@ class $$PodcastPlaybackSettingsTableTableManager
                 Value<double?> speed = const Value.absent(),
                 Value<int> skipIntroSeconds = const Value.absent(),
                 Value<int> skipOutroSeconds = const Value.absent(),
+                Value<String?> trimLevel = const Value.absent(),
+                Value<bool?> voiceBoost = const Value.absent(),
                 required DateTime updatedAt,
                 required String deviceId,
                 Value<int> rowid = const Value.absent(),
@@ -11932,6 +12126,8 @@ class $$PodcastPlaybackSettingsTableTableManager
                 speed: speed,
                 skipIntroSeconds: skipIntroSeconds,
                 skipOutroSeconds: skipOutroSeconds,
+                trimLevel: trimLevel,
+                voiceBoost: voiceBoost,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
                 rowid: rowid,
@@ -12351,6 +12547,7 @@ typedef $$ListeningStatsTableCreateCompanionBuilder =
       Value<int> listenedMs,
       Value<int> speedSavedMs,
       Value<int> skipSavedMs,
+      Value<int> trimSavedMs,
       required DateTime updatedAt,
       Value<int> rowid,
     });
@@ -12362,6 +12559,7 @@ typedef $$ListeningStatsTableUpdateCompanionBuilder =
       Value<int> listenedMs,
       Value<int> speedSavedMs,
       Value<int> skipSavedMs,
+      Value<int> trimSavedMs,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -12402,6 +12600,11 @@ class $$ListeningStatsTableFilterComposer
 
   ColumnFilters<int> get skipSavedMs => $composableBuilder(
     column: $table.skipSavedMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get trimSavedMs => $composableBuilder(
+    column: $table.trimSavedMs,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12450,6 +12653,11 @@ class $$ListeningStatsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get trimSavedMs => $composableBuilder(
+    column: $table.trimSavedMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -12486,6 +12694,11 @@ class $$ListeningStatsTableAnnotationComposer
 
   GeneratedColumn<int> get skipSavedMs => $composableBuilder(
     column: $table.skipSavedMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get trimSavedMs => $composableBuilder(
+    column: $table.trimSavedMs,
     builder: (column) => column,
   );
 
@@ -12536,6 +12749,7 @@ class $$ListeningStatsTableTableManager
                 Value<int> listenedMs = const Value.absent(),
                 Value<int> speedSavedMs = const Value.absent(),
                 Value<int> skipSavedMs = const Value.absent(),
+                Value<int> trimSavedMs = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ListeningStatsCompanion(
@@ -12545,6 +12759,7 @@ class $$ListeningStatsTableTableManager
                 listenedMs: listenedMs,
                 speedSavedMs: speedSavedMs,
                 skipSavedMs: skipSavedMs,
+                trimSavedMs: trimSavedMs,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -12556,6 +12771,7 @@ class $$ListeningStatsTableTableManager
                 Value<int> listenedMs = const Value.absent(),
                 Value<int> speedSavedMs = const Value.absent(),
                 Value<int> skipSavedMs = const Value.absent(),
+                Value<int> trimSavedMs = const Value.absent(),
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
               }) => ListeningStatsCompanion.insert(
@@ -12565,6 +12781,7 @@ class $$ListeningStatsTableTableManager
                 listenedMs: listenedMs,
                 speedSavedMs: speedSavedMs,
                 skipSavedMs: skipSavedMs,
+                trimSavedMs: trimSavedMs,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),

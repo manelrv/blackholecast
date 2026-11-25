@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../domain/playback_effects.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart';
@@ -35,6 +36,8 @@ class DriftPodcastPlaybackSettingsRepository
                   speed: _speed(row.speed),
                   skipIntroSeconds: _skip(row.skipIntroSeconds),
                   skipOutroSeconds: _skip(row.skipOutroSeconds),
+                  trimLevel: trimLevelOf(row.trimLevel),
+                  voiceBoost: row.voiceBoost,
                 ),
         )
         .distinct();
@@ -45,6 +48,14 @@ class DriftPodcastPlaybackSettingsRepository
     if (raw == null || !raw.isFinite) return null;
     final normalized = normalizeSpeed(raw);
     return (normalized - raw).abs() < 1e-9 ? normalized : null;
+  }
+
+  /// The level named [raw]; null (follow global) for null or an unknown name.
+  static TrimLevel? trimLevelOf(String? raw) {
+    for (final level in TrimLevel.values) {
+      if (level.name == raw) return level;
+    }
+    return null;
   }
 
   static int _skip(int raw) => isSkipSeconds(raw) ? raw : 0;
@@ -117,6 +128,26 @@ class DriftPodcastPlaybackSettingsRepository
       ),
     );
   }
+
+  @override
+  Future<void> setTrimLevel(Uri feedUrl, TrimLevel? level) => _write(
+    feedUrl,
+    (at, deviceId) => PodcastPlaybackSettingsCompanion(
+      trimLevel: Value(level?.name),
+      updatedAt: Value(at),
+      deviceId: Value(deviceId),
+    ),
+  );
+
+  @override
+  Future<void> setVoiceBoost(Uri feedUrl, bool? enabled) => _write(
+    feedUrl,
+    (at, deviceId) => PodcastPlaybackSettingsCompanion(
+      voiceBoost: Value(enabled),
+      updatedAt: Value(at),
+      deviceId: Value(deviceId),
+    ),
+  );
 
   static void _checkSkip(int seconds) {
     if (!isSkipSeconds(seconds)) {

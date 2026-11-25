@@ -5,6 +5,7 @@
 /// Pure Dart: the drift implementation lives in `data/database/`.
 library;
 
+import 'playback_effects.dart';
 import 'playback_settings.dart';
 
 /// Largest intro or outro, in seconds.
@@ -29,6 +30,8 @@ class PodcastPlaybackSettings {
     this.speed,
     this.skipIntroSeconds = 0,
     this.skipOutroSeconds = 0,
+    this.trimLevel,
+    this.voiceBoost,
   });
 
   /// The podcast's own speed, `0.5..3.0` in 0.1 steps; null uses the global
@@ -42,6 +45,18 @@ class PodcastPlaybackSettings {
   /// 0 is off.
   final int skipOutroSeconds;
 
+  /// The podcast's own silence trimming; null follows the global setting.
+  final TrimLevel? trimLevel;
+
+  /// The podcast's own voice boost; null follows the global setting.
+  final bool? voiceBoost;
+
+  /// The effects to play with, given the global ones.
+  PlaybackEffects effectiveEffects(PlaybackEffects global) => PlaybackEffects(
+    trim: trimLevel ?? global.trim,
+    boost: voiceBoost ?? global.boost,
+  );
+
   /// The speed to play at, given the global one.
   double effectiveSpeed(double global) => speed ?? global;
 
@@ -53,16 +68,25 @@ class PodcastPlaybackSettings {
       other is PodcastPlaybackSettings &&
       other.speed == speed &&
       other.skipIntroSeconds == skipIntroSeconds &&
-      other.skipOutroSeconds == skipOutroSeconds;
+      other.skipOutroSeconds == skipOutroSeconds &&
+      other.trimLevel == trimLevel &&
+      other.voiceBoost == voiceBoost;
 
   @override
-  int get hashCode => Object.hash(speed, skipIntroSeconds, skipOutroSeconds);
+  int get hashCode => Object.hash(
+    speed,
+    skipIntroSeconds,
+    skipOutroSeconds,
+    trimLevel,
+    voiceBoost,
+  );
 
   @override
   String toString() =>
       'PodcastPlaybackSettings(speed: $speed, '
       'skipIntroSeconds: $skipIntroSeconds, '
-      'skipOutroSeconds: $skipOutroSeconds)';
+      'skipOutroSeconds: $skipOutroSeconds, '
+      'trimLevel: $trimLevel, voiceBoost: $voiceBoost)';
 }
 
 abstract interface class PodcastPlaybackSettingsRepository {
@@ -81,4 +105,10 @@ abstract interface class PodcastPlaybackSettingsRepository {
   /// Throws [ArgumentError], changing nothing, when [seconds] is not in
   /// [skipSecondsOptions].
   Future<void> setSkipOutro(Uri feedUrl, int seconds);
+
+  /// Sets the podcast's own silence trimming; null follows the global one.
+  Future<void> setTrimLevel(Uri feedUrl, TrimLevel? level);
+
+  /// Sets the podcast's own voice boost; null follows the global one.
+  Future<void> setVoiceBoost(Uri feedUrl, bool? enabled);
 }

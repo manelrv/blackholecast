@@ -1,7 +1,9 @@
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_podcast_playback_settings_repository.dart';
 import 'package:blackholecast/data/database/sync_keys.dart';
+import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -81,6 +83,82 @@ void main() {
         skipOutroSeconds: 180,
       ),
     );
+  });
+
+  group('effects (S2, S3)', () {
+    test('nothing stored follows the global effects', () async {
+      final settings = await repository.watch(feed).first;
+      expect(settings.trimLevel, isNull);
+      expect(settings.voiceBoost, isNull);
+    });
+
+    test('trim level and boost are stored, stamped and queued', () async {
+      await repository.setTrimLevel(feed, TrimLevel.medium);
+      await repository.setVoiceBoost(feed, true);
+      final settings = await repository.watch(feed).first;
+      expect(settings.trimLevel, TrimLevel.medium);
+      expect(settings.voiceBoost, isTrue);
+      final row = await db.select(db.podcastPlaybackSettings).getSingle();
+      expect(row.trimLevel, 'medium');
+      expect(row.voiceBoost, isTrue);
+      expect(row.updatedAt.isAfter(now), isTrue, reason: 'stamped again');
+      expect(row.deviceId, await db.deviceId());
+      expect(await outbox(), {(SyncKind.podcastSettings, feedKey)});
+    });
+
+    test('off and false are overrides, null goes back to global', () async {
+      await repository.setTrimLevel(feed, TrimLevel.off);
+      await repository.setVoiceBoost(feed, false);
+      var settings = await repository.watch(feed).first;
+      expect(settings.trimLevel, TrimLevel.off);
+      expect(settings.voiceBoost, isFalse);
+      await repository.setTrimLevel(feed, null);
+      await repository.setVoiceBoost(feed, null);
+      settings = await repository.watch(feed).first;
+      expect(settings.trimLevel, isNull);
+      expect(settings.voiceBoost, isNull);
+    });
+
+    test('setting them keeps the speed and the skips', () async {
+      await repository.setSpeed(feed, 1.3);
+      await repository.setSkipIntro(feed, 15);
+      await repository.setTrimLevel(feed, TrimLevel.light);
+      expect(
+        await repository.watch(feed).first,
+        const PodcastPlaybackSettings(
+          speed: 1.3,
+          skipIntroSeconds: 15,
+          trimLevel: TrimLevel.light,
+        ),
+      );
+      await repository.setSpeed(feed, null);
+      expect((await repository.watch(feed).first).trimLevel, TrimLevel.light);
+    });
+
+    test('a stored level that is not known reads as global', () async {
+      await repository.setSpeed(feed, 1.3);
+      await (db.update(db.podcastPlaybackSettings)).write(
+        const PodcastPlaybackSettingsCompanion(trimLevel: Value('extreme')),
+      );
+      expect((await repository.watch(feed).first).trimLevel, isNull);
+    });
+
+    test('effective effects are the override, else the global', () {
+      const global = PlaybackEffects(trim: TrimLevel.strong, boost: true);
+      expect(const PodcastPlaybackSettings().effectiveEffects(global), global);
+      expect(
+        const PodcastPlaybackSettings(trimLevel: TrimLevel.off)
+            .effectiveEffects(global),
+        const PlaybackEffects(boost: true),
+      );
+      expect(
+        const PodcastPlaybackSettings(
+          trimLevel: TrimLevel.light,
+          voiceBoost: false,
+        ).effectiveEffects(global),
+        const PlaybackEffects(trim: TrimLevel.light),
+      );
+    });
   });
 
   test('skips outside 0..180 or not a multiple of 5 are rejected', () async {

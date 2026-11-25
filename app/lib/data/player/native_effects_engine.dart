@@ -31,6 +31,9 @@ class NativeEngineError implements Exception {
 /// time, as the engine reports them. The speed survives loads (the
 /// [PlaybackEngine] contract): it is re-applied after every load.
 class NativeEffectsEngine implements LiveEffectsEngine {
+  @override
+  bool get appliesEffects => true;
+
   NativeEffectsEngine({required this._channel, required this._effects}) {
     _sub = _channel.events.listen(_onEvent);
   }

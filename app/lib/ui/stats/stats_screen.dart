@@ -280,6 +280,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       ),
                       style: small(),
                     ),
+                    Text(
+                      l10n.statsSavedTrim(
+                        formatStatsDuration(l10n, stats.total.trimSaved),
+                      ),
+                      style: small(),
+                    ),
                   ],
                 ),
               ),

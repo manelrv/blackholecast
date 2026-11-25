@@ -29,6 +29,11 @@ class EngineStatus {
 }
 
 abstract interface class PlaybackEngine {
+  /// Whether this engine applies the effects (silence trimming, voice boost)
+  /// to what it plays: the effects engine, and Android's standard engine.
+  /// The standard engine of iOS does not.
+  bool get appliesEffects;
+
   /// Status changes. Stream errors are playback failures.
   Stream<EngineStatus> get statuses;
 

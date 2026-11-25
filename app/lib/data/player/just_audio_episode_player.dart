@@ -8,6 +8,7 @@ import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
+import '../../domain/podcast_effects.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import 'just_audio_engine.dart';
@@ -42,6 +43,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     this._localFiles,
     this._podcastSettings,
     this._chapters,
+    this._effectsFollower,
   }) : _engine = engine ?? JustAudioEngine(audio: audio) {
     _standard = _engine;
     _subscribe();
@@ -88,6 +90,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   final LocalEpisodeFiles? _localFiles;
   final PodcastPlaybackSettingsRepository? _podcastSettings;
   final EpisodeChapters? _chapters;
+
+  /// Told which podcast plays, before its source loads, so the engine's
+  /// effects are the podcast's own (see `PodcastEffects`).
+  final PodcastEffectsFollower? _effectsFollower;
   late List<StreamSubscription<Object?>> _subs;
   final _changes = StreamController<PlaybackState>.broadcast();
   PlaybackState _state = PlaybackState.idle;
@@ -308,6 +314,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _engine = next;
     _sourceLoading = false;
     _subscribe();
+    if (_state.effectsApplied != next.appliesEffects) {
+      _update((s) => s.copyWith(effectsApplied: next.appliesEffects));
+    }
   }
 
   /// The effects engine failed outside playback (a live change of effects it
@@ -403,12 +412,15 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
               playing: true,
               loading: true,
               duration: episode.duration,
+              effectsApplied: _engine.appliesEffects,
             ),
     );
     try {
       final start = resumeAt ?? await _startPosition(podcast, episode);
       if (generation != _generation) return;
       final own = await _watchPodcast(podcast, generation);
+      if (generation != _generation) return;
+      await _effectsFollower?.follow(podcast.feedUrl);
       if (generation != _generation) return;
       _podcast = own;
       await _reconcileSpeed();
