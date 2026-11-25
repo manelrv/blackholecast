@@ -251,7 +251,7 @@ func TestHistoryTableShape(t *testing.T) {
 		idx = append(idx, d)
 	}
 	rows.Close()
-	if len(idx) != 2 || !strings.HasSuffix(idx[0], "(user_id, listened_at)") || !strings.HasSuffix(idx[1], "(user_id, seq)") {
+	if len(idx) != 1 || !strings.HasSuffix(idx[0], "(user_id, seq)") {
 		t.Errorf("indexes = %v", idx)
 	}
 	crow, err := p.pool.Query(ctx, `SELECT column_name, is_nullable, coalesce(collation_name, '') FROM information_schema.columns
@@ -354,15 +354,14 @@ func TestListeningStatsStoreTheLargestKeyTheAPIAllows(t *testing.T) {
 	}
 }
 
-// Migration 0009 keeps sync_episode_states.archived (added by 0008) so a
-// previous server binary still works against the database during a deploy
-// or after a rollback; the store no longer writes it, so it stays false.
-func TestEpisodeStatesKeepTheUnusedArchivedColumn(t *testing.T) {
+// Migration 0011 dropped sync_episode_states.archived (added by 0008, unused
+// since 0009) once no previous server binary could still select it.
+func TestEpisodeStatesDroppedTheArchivedColumn(t *testing.T) {
 	p := openSchema(t)
 	var n int
 	if err := p.pool.QueryRow(context.Background(), `SELECT count(*) FROM information_schema.columns
-		WHERE table_name = 'sync_episode_states' AND column_name = 'archived' AND table_schema = current_schema()`).Scan(&n); err != nil || n != 1 {
-		t.Errorf("archived column count = %d, %v, want 1", n, err)
+		WHERE table_name = 'sync_episode_states' AND column_name = 'archived' AND table_schema = current_schema()`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("archived column count = %d, %v, want 0", n, err)
 	}
 }
 
