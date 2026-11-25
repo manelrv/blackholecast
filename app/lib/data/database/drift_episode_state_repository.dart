@@ -166,6 +166,29 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   @override
+  Future<void> markUnplayed(Uri feedUrl, String guid) async {
+    final deviceId = await _db.deviceId();
+    final key = _key(feedUrl);
+    await _db.transaction(() async {
+      final now = await _db.allocateStamp(_clock());
+      await _db
+          .into(_db.episodeStates)
+          .insertOnConflictUpdate(
+            EpisodeStatesCompanion.insert(
+              feedUrl: key,
+              guid: guid,
+              positionMs: const Value(0),
+              played: const Value(false),
+              playedAt: const Value(null),
+              updatedAt: now,
+              deviceId: deviceId,
+            ),
+          );
+      await _db.enqueueSync(SyncKind.episodeState, episodeStateKey(key, guid));
+    });
+  }
+
+  @override
   Future<void> archive(Uri feedUrl, String guid) =>
       _setArchived(feedUrl, guid, true);
 

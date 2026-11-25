@@ -422,5 +422,17 @@
   "smartListDiscardBody": "Se perderán los cambios de esta lista.",
   "smartListDiscardConfirm": "Descartar",
   "smartListKeepEditing": "Seguir editando",
-  "smartListSaveFailed": "No se pudo guardar la lista."
+  "smartListSaveFailed": "No se pudo guardar la lista.",
+  "episodeMenuMarkUnplayed": "Marcar como no reproducido",
+  "episodeSelect": "Seleccionar",
+  "selectionCount": "{count, plural, =1{1 seleccionado} other{{count} seleccionados}}",
+  "selectionSelectAll": "Seleccionar todo",
+  "selectionMarkPlayed": "Marcar reproducidos",
+  "selectionMarkUnplayed": "Marcar no reproducidos",
+  "selectionArchived": "{count, plural, =1{1 episodio archivado} other{{count} episodios archivados}}",
+  "selectionUnarchived": "{count, plural, =1{1 episodio desarchivado} other{{count} episodios desarchivados}}",
+  "selectionMarkedPlayed": "{count, plural, =1{1 episodio marcado como reproducido} other{{count} episodios marcados como reproducidos}}",
+  "selectionMarkedUnplayed": "{count, plural, =1{1 episodio marcado como no reproducido} other{{count} episodios marcados como no reproducidos}}",
+  "selectionQueuedNext": "{count, plural, =1{1 episodio se reproducirá a continuación} other{{count} episodios se reproducirán a continuación}}",
+  "selectionQueuedLast": "{count, plural, =1{1 episodio añadido al final de la cola} other{{count} episodios añadidos al final de la cola}}"
 }

@@ -16,6 +16,7 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   final _states = <(Uri, String), EpisodeState>{};
   final savePositionCalls = <(Uri, String, Duration)>[];
   final markPlayedCalls = <(Uri, String)>[];
+  final markUnplayedCalls = <(Uri, String)>[];
   final archiveCalls = <(Uri, String)>[];
   final unarchiveCalls = <(Uri, String)>[];
   // Order of the last change of each state, for [watchStarted].
@@ -105,6 +106,15 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
     _changedAt[key] = _tick++;
     _changes.add(null);
     if (wasPlayed != true) _played.add(EpisodeRef(feedUrl, guid));
+  }
+
+  @override
+  Future<void> markUnplayed(Uri feedUrl, String guid) async {
+    markUnplayedCalls.add((feedUrl, guid));
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    _states[key] = EpisodeState(archived: _states[key]?.archived ?? false);
+    _changedAt[key] = _tick++;
+    _changes.add(null);
   }
 
   void _setArchived(Uri feedUrl, String guid, bool archived) {
