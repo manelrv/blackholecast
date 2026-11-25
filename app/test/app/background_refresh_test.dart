@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/app/background_refresh.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
@@ -46,6 +48,7 @@ void main() {
   Future<bool> run({
     Future<List<SmartListNewCount>> Function(List<NewEpisode> recent)?
     smartListCounts,
+    Duration? listTimeout,
   }) => runBackgroundRefresh(
     repository: repository,
     settings: settings,
@@ -53,6 +56,7 @@ void main() {
     now: () => _now,
     locale: () => locale,
     smartListCounts: smartListCounts,
+    smartListTimeout: listTimeout ?? const Duration(seconds: 5),
   );
 
   void found(List<NewEpisode> episodes, {int failed = 0, int attempted = 0}) {
@@ -345,6 +349,18 @@ void main() {
         expect(notifier.shown.single.body, 'Alpha');
       },
     );
+
+    test('a slow list evaluation times out: the plain notification', () async {
+      found([_episode('Alpha', 'a1')]);
+      expect(
+        await run(
+          listTimeout: const Duration(milliseconds: 20),
+          smartListCounts: (_) => Completer<List<SmartListNewCount>>().future,
+        ),
+        isTrue,
+      );
+      expect(notifier.shown.single.body, 'Alpha');
+    });
 
     test('no list matches leave the text as it was', () async {
       found([_episode('Alpha', 'a1')]);

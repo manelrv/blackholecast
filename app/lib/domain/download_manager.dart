@@ -1,5 +1,6 @@
 import 'download.dart';
 import 'episode_companions.dart';
+import 'episode_state_repository.dart' show EpisodeRef;
 import 'podcast.dart';
 
 /// Why an automatic service wants a download deleted. Each is a rule the
@@ -21,13 +22,16 @@ enum DeletionReason {
 /// What an automatic enqueue needs to still hold when the manager writes it.
 class AutoEnqueueGuard {
   const AutoEnqueueGuard({required this.generation, required this.isForeground})
-    : smartListId = null;
+    : smartListId = null,
+      picks = null;
 
   /// A request made for the smart list [smartListId]: instead of a podcast
   /// setting, the list must still have auto-download on and the episode must
-  /// still be among the first `keep` of its unplayed, non-archived episodes.
+  /// be one of [picks], the picks the caller's pass evaluated once for all its
+  /// requests.
   const AutoEnqueueGuard.smartList({
     required String this.smartListId,
+    required Set<EpisodeRef> this.picks,
     required this.isForeground,
   }) : generation = -1;
 
@@ -37,6 +41,9 @@ class AutoEnqueueGuard {
 
   /// The smart list the request is made for; null for a podcast's own rule.
   final String? smartListId;
+
+  /// The episodes the list wants downloaded (smart list requests only).
+  final Set<EpisodeRef>? picks;
 
   /// Read synchronously inside the transaction that accepts the request.
   final bool Function() isForeground;

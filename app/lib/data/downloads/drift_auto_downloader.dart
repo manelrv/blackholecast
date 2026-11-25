@@ -59,10 +59,6 @@ class DriftAutoDownloader implements AutoDownloader {
         .select(_db.smartLists)
         .watch()
         .listen(_onLists, onError: (Object _) {});
-    _archiveSub = _db
-        .select(_db.episodeArchive)
-        .watch()
-        .listen((_) => _onArchive(), onError: (Object _) {});
   }
 
   final AppDatabase _db;
@@ -72,7 +68,6 @@ class DriftAutoDownloader implements AutoDownloader {
   late final StreamSubscription<List<EpisodeDownload>> _downloadsSub;
   late final StreamSubscription<List<PodcastDownloadSettingsRow>> _limitsSub;
   late final StreamSubscription<List<SmartListRow>> _listsSub;
-  late final StreamSubscription<List<EpisodeArchiveRow>> _archiveSub;
   String? _listSignature;
 
   var _disposed = false;
@@ -121,8 +116,8 @@ class DriftAutoDownloader implements AutoDownloader {
       if (_disposed || !_isForeground()) return;
       await _listPass();
     } while (_again);
-    // What changed (a list, the archive, a refresh) may have moved episodes
-    // out of a list: its downloads are looked at again.
+    // What changed (a list, a refresh) may have moved episodes out of a list:
+    // its downloads are looked at again.
     _schedulePrune();
   }
 
@@ -235,11 +230,11 @@ class DriftAutoDownloader implements AutoDownloader {
 
   /// For each list with auto-download on: requests the downloads of the first
   /// `keep` unplayed, non-archived episodes of the list that have no download
-  /// row of any state and no decision (decided once: an episode the user
-  /// deleted has its decision, so it is not requested again). The manager
-  /// accepts each request in one transaction (Wi-Fi only, foreground only,
-  /// the episode still in the list's picks) and writes the decision and the
-  /// list marker with the download row.
+  /// row of any state and no user-deletion marker. Lists ignore the podcast
+  /// decisions. The picks are evaluated once per pass and handed to the
+  /// manager, which accepts each request in one transaction (Wi-Fi only,
+  /// foreground only, the episode among the picks) and writes the list
+  /// marker with the download row.
   Future<void> _listPass() async {
     final SmartListAutomationData data;
     final Set<String> taken;
@@ -252,14 +247,17 @@ class DriftAutoDownloader implements AutoDownloader {
       taken = {
         for (final d in await _db.select(_db.downloads).get())
           '${d.feedUrl}\n${d.guid}',
-        for (final d in await _db.select(_db.autoDownloadDecisions).get())
-          '${d.feedUrl}\n${d.guid}',
+        for (final s in await (_db.select(
+          _db.settings,
+        )..where((s) => s.key.like('list_deleted\n%'))).get())
+          s.key.substring('list_deleted\n'.length),
       };
     } catch (_) {
       return;
     }
     final now = _clock().toUtc();
     for (final list in data.lists) {
+      final picks = {for (final p in data.picks(list, now)) p.ref};
       for (final item in data.picks(list, now)) {
         if (_disposed || !_isForeground()) return;
         final feed = normalizeFeedUrl(item.podcast.feedUrl).toString();
@@ -271,6 +269,7 @@ class DriftAutoDownloader implements AutoDownloader {
             auto: true,
             guard: AutoEnqueueGuard.smartList(
               smartListId: list.id,
+              picks: picks,
               isForeground: _isForeground,
             ),
           );
@@ -340,8 +339,6 @@ class DriftAutoDownloader implements AutoDownloader {
     unawaited(run().then<void>((_) {}, onError: (Object _) {}));
   }
 
-  void _onArchive() => _schedulePrune();
-
   void _schedulePrune() {
     if (_disposed) return;
     _pruneTail = _pruneTail.then((_) => _prune()).catchError((Object _) {});
@@ -408,7 +405,6 @@ class DriftAutoDownloader implements AutoDownloader {
     await _downloadsSub.cancel();
     await _limitsSub.cancel();
     await _listsSub.cancel();
-    await _archiveSub.cancel();
     await idle;
   }
 }

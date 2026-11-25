@@ -17,6 +17,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../database/app_database.dart';
 import '../database/drift_playback_settings_repository.dart';
+import '../database/drift_smart_list_repository.dart';
 import '../database/row_mapping.dart';
 import '../database/smart_list_automation_data.dart';
 import 'deletion_rules.dart';
@@ -708,21 +709,23 @@ class DriftDownloadManager implements DownloadManager {
           }
           await _db.into(_db.downloads).insertOnConflictUpdate(row);
           if (auto && guard != null) {
-            // Accepted and decided together: whatever happens to the download
-            // later, the episode is not requested again.
-            await _db
-                .into(_db.autoDownloadDecisions)
-                .insert(
-                  AutoDownloadDecisionsCompanion.insert(
-                    feedUrl: feed,
-                    guid: episode.guid,
-                    decidedAt: _clock().toUtc(),
-                  ),
-                  mode: InsertMode.insertOrIgnore,
-                );
-            if (guard.smartListId != null) {
-              // Remembers that a smart list made this download, for its
-              // cleanup (the row is automatic like a podcast's).
+            if (guard.smartListId == null) {
+              // Accepted and decided together: whatever happens to the
+              // download later, the episode is not requested again.
+              await _db
+                  .into(_db.autoDownloadDecisions)
+                  .insert(
+                    AutoDownloadDecisionsCompanion.insert(
+                      feedUrl: feed,
+                      guid: episode.guid,
+                      decidedAt: _clock().toUtc(),
+                    ),
+                    mode: InsertMode.insertOrIgnore,
+                  );
+            } else {
+              // Lists do not use the podcast decisions. This only remembers
+              // that a list made the download, for its cleanup (the row is
+              // automatic like a podcast's).
               await _db
                   .into(_db.settings)
                   .insertOnConflictUpdate(
@@ -795,43 +798,79 @@ class DriftDownloadManager implements DownloadManager {
   }
 
   /// The smart list variant of [_mayAccept] (the download row and the
-  /// subscription are already checked): the episode is undecided, still among
-  /// the first `keep` unplayed, non-archived episodes of the list, which must
-  /// exist with auto-download on, and the app is in the foreground.
+  /// subscription are already checked): the episode is one of the picks the
+  /// caller's pass evaluated (once, not per request), the user has not deleted
+  /// it, the list still exists with auto-download on, the episode is still
+  /// unplayed and not archived, and the app is in the foreground.
   Future<bool> _listMayAccept(
     String feed,
     String guid,
     AutoEnqueueGuard guard,
   ) async {
-    final decided =
-        await (_db.select(_db.autoDownloadDecisions)
-              ..where((d) => d.feedUrl.equals(feed) & d.guid.equals(guid)))
+    if (!(guard.picks?.contains(EpisodeRef(Uri.parse(feed), guid)) ?? false)) {
+      return false;
+    }
+    final deleted =
+        await (_db.select(_db.settings)
+              ..where((s) => s.key.equals(_userDeletedKey(feed, guid))))
             .getSingleOrNull();
-    if (decided != null) return false;
-    final data = await loadSmartListAutomationData(
-      _db,
-      onlyIf: (l) => l.id == guard.smartListId && l.definition.autoDownload,
-    );
-    final now = _clock().toUtc();
-    final ref = EpisodeRef(Uri.parse(feed), guid);
-    final inList = [for (final list in data.lists) ...data.picks(list, now)]
-        .any((e) => e.ref == ref);
-    if (!inList) return false;
+    if (deleted != null) return false;
+    final row = await (_db.select(
+      _db.smartLists,
+    )..where((l) => l.id.equals(guard.smartListId!))).getSingleOrNull();
+    final list = row == null ? null : DriftSmartListRepository.fromRow(row);
+    if (list == null || list.removed || !list.definition.autoDownload) {
+      return false;
+    }
+    final state =
+        await (_db.select(_db.episodeStates)
+              ..where((s) => s.feedUrl.equals(feed) & s.guid.equals(guid)))
+            .getSingleOrNull();
+    if (state?.played == true) return false;
+    final archive =
+        await (_db.select(_db.episodeArchive)
+              ..where((a) => a.feedUrl.equals(feed) & a.guid.equals(guid)))
+            .getSingleOrNull();
+    if (archive?.archived == true) return false;
     return guard.isForeground();
   }
 
   /// The episodes kept by the smart lists with auto-download on, as stored
-  /// now.
+  /// now: their picks, plus every list-origin download of an archived episode
+  /// (archiving never removes a download).
   Future<Set<EpisodeRef>> _listKept() async {
     final data = await loadSmartListAutomationData(
       _db,
       onlyIf: (l) => l.definition.autoDownload,
     );
-    return data.keptRefs(_clock().toUtc());
+    final kept = data.keptRefs(_clock().toUtc());
+    const prefix = 'list_download\n';
+    final marked = {
+      for (final s in await (_db.select(
+        _db.settings,
+      )..where((s) => s.key.like('$prefix%'))).get())
+        s.key.substring(prefix.length),
+    };
+    if (marked.isEmpty) return kept;
+    for (final a in await (_db.select(
+      _db.episodeArchive,
+    )..where((a) => a.archived.equals(true))).get()) {
+      if (marked.contains(
+        '${normalizeFeedUrl(Uri.parse(a.feedUrl))}\n${a.guid}',
+      )) {
+        kept.add(EpisodeRef(Uri.parse(a.feedUrl), a.guid));
+      }
+    }
+    return kept;
   }
 
   static String _listMarkerKey(String feed, String guid) =>
       'list_download\n$feed\n$guid';
+
+  /// Set when the user deletes a download (not by an automatic deletion): a
+  /// smart list never picks that episode again.
+  static String _userDeletedKey(String feed, String guid) =>
+      'list_deleted\n$feed\n$guid';
 
   /// Hands the transfer to the downloader; the row becomes queued, or failed
   /// when the downloader cannot schedule it. [wifiOnly] is the network policy
@@ -947,8 +986,11 @@ class DriftDownloadManager implements DownloadManager {
       if (row == null) return null;
       final attempt = _taskId(row);
       final live = <(String, DeletionReason)>{};
+      // The lists' kept set is computed once for this decision.
+      Set<EpisodeRef>? keptCache;
+      Future<Set<EpisodeRef>> kept() async => keptCache ??= await _listKept();
       for (final (id, reason) in reasons) {
-        if (id == attempt && await _holds(reason, row, feed)) {
+        if (id == attempt && await _holds(reason, row, feed, kept)) {
           live.add((id, reason));
         }
       }
@@ -966,32 +1008,42 @@ class DriftDownloadManager implements DownloadManager {
   }
 
   /// Whether [reason] holds for [row] on what is stored now.
-  Future<bool> _holds(DeletionReason reason, DownloadRow row, String feed) {
+  Future<bool> _holds(
+    DeletionReason reason,
+    DownloadRow row,
+    String feed,
+    Future<Set<EpisodeRef>> Function() kept,
+  ) {
     switch (reason) {
       case DeletionReason.afterListening:
         return _afterListeningHolds(row, feed);
       case DeletionReason.keepLimit:
-        return _keepLimitHolds(row, feed);
+        return _keepLimitHolds(row, feed, kept);
       case DeletionReason.listCleanup:
-        return _listCleanupHolds(row, feed);
+        return _listCleanupHolds(row, feed, kept);
     }
   }
 
-  Future<bool> _listCleanupHolds(DownloadRow row, String feed) async {
+  Future<bool> _listCleanupHolds(
+    DownloadRow row,
+    String feed,
+    Future<Set<EpisodeRef>> Function() kept,
+  ) async {
     if (!row.auto) return false;
     final marker =
         await (_db.select(_db.settings)
               ..where((s) => s.key.equals(_listMarkerKey(feed, row.guid))))
             .getSingleOrNull();
     if (marker == null) return false;
-    if ((await _listKept()).contains(EpisodeRef(Uri.parse(feed), row.guid))) {
+    if ((await kept()).contains(EpisodeRef(Uri.parse(feed), row.guid))) {
       return false;
     }
     final podcast = await (_db.select(
       _db.podcastDownloadSettings,
     )..where((s) => s.feedUrl.equals(feed))).getSingleOrNull();
     // Kept by the podcast's own rule while it is on and within its limit.
-    if (podcast?.autoDownload == true && !await _keepLimitHolds(row, feed)) {
+    if (podcast?.autoDownload == true &&
+        !await _keepLimitHolds(row, feed, kept)) {
       return false;
     }
     return true;
@@ -1013,11 +1065,15 @@ class DriftDownloadManager implements DownloadManager {
     return state?.played == true;
   }
 
-  Future<bool> _keepLimitHolds(DownloadRow row, String feed) async {
+  Future<bool> _keepLimitHolds(
+    DownloadRow row,
+    String feed,
+    Future<Set<EpisodeRef>> Function() keptOf,
+  ) async {
     if (!row.auto) return false;
     // What a smart list keeps is not this limit's to delete, and does not
     // count against it.
-    final kept = await _listKept();
+    final kept = await keptOf();
     final ref = EpisodeRef(Uri.parse(feed), row.guid);
     if (kept.contains(ref)) return false;
     final auto = [
@@ -1063,13 +1119,13 @@ class DriftDownloadManager implements DownloadManager {
   Future<void> cancel(Uri feedUrl, String guid) => _run(() async {
     final row = await _row(feedUrl, guid);
     if (row == null || !_toDownload(row).isActive) return;
-    await _remove(row);
+    await _removeRows([row], byUser: true);
   });
 
   @override
   Future<void> delete(Uri feedUrl, String guid) => _run(() async {
     final row = await _row(feedUrl, guid);
-    if (row != null) await _remove(row);
+    if (row != null) await _removeRows([row], byUser: true);
   });
 
   @override
@@ -1081,20 +1137,34 @@ class DriftDownloadManager implements DownloadManager {
   });
 
   @override
-  Future<void> deleteAll() =>
-      _run(() async => _removeRows(await _db.select(_db.downloads).get()));
-
-  Future<void> _remove(DownloadRow row) => _removeRows([row]);
+  Future<void> deleteAll() => _run(
+    () async =>
+        _removeRows(await _db.select(_db.downloads).get(), byUser: true),
+  );
 
   /// Removes downloads. All the rows go first, in one transaction (the whole
   /// selection survives a crash as one decision), then each transfer is
   /// stopped and each file unlinked; start-up reconciliation finishes what a
-  /// crash interrupted.
-  Future<void> _removeRows(List<DownloadRow> rows) async {
+  /// crash interrupted. A deletion [byUser] is remembered (see
+  /// [_userDeletedKey]).
+  Future<void> _removeRows(
+    List<DownloadRow> rows, {
+    bool byUser = false,
+  }) async {
     if (rows.isEmpty) return;
     await _db.transaction(() async {
       for (final row in rows) {
         await _deleteRow(row);
+        if (byUser) {
+          await _db
+              .into(_db.settings)
+              .insertOnConflictUpdate(
+                SettingRow(
+                  key: _userDeletedKey(row.feedUrl, row.guid),
+                  value: '1',
+                ),
+              );
+        }
       }
     });
     for (final row in rows) {

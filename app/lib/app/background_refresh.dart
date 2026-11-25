@@ -27,7 +27,8 @@ const notifyWindow = Duration(days: 14);
 /// [smartListCounts], when given, is asked (only when a notification is due,
 /// with the episodes that count) how many of them entered each smart list
 /// that notifies; the answer is folded into the body. It is optional extra:
-/// a failure there leaves the plain notification.
+/// a failure there, or an answer later than [smartListTimeout], leaves the
+/// plain notification.
 Future<bool> runBackgroundRefresh({
   required PodcastRepository repository,
   required PlaybackSettingsRepository settings,
@@ -36,6 +37,7 @@ Future<bool> runBackgroundRefresh({
   required Locale Function() locale,
   Future<List<SmartListNewCount>> Function(List<NewEpisode> recent)?
   smartListCounts,
+  Duration smartListTimeout = const Duration(seconds: 5),
 }) async {
   try {
     final summary = await repository.refreshAll();
@@ -46,7 +48,7 @@ Future<bool> runBackgroundRefresh({
         var lists = const <SmartListNewCount>[];
         if (smartListCounts != null) {
           try {
-            lists = await smartListCounts(recent);
+            lists = await smartListCounts(recent).timeout(smartListTimeout);
           } catch (e) {
             debugPrint('Smart list counts failed (${e.runtimeType}).');
           }

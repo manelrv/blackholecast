@@ -5,7 +5,9 @@ import 'package:blackholecast/data/database/drift_podcast_download_settings_repo
 import 'package:blackholecast/data/database/drift_smart_list_repository.dart';
 import 'package:blackholecast/data/downloads/drift_auto_downloader.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
+import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/downloader.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
@@ -176,23 +178,52 @@ void main() {
         await storeEpisode(_feedA, 'e$i', i);
       }
       await markPlayed(_feedA, 'e5');
-      await archive(_feedA, 'e4');
       await createList(keep: 2);
       await run();
-      expect(requested(), ['e3', 'e2']);
+      expect(requested(), ['e4', 'e3']);
       for (final r in downloader.requests) {
         expect(r.requiresWifi, isTrue);
       }
       final d = (await manager.get(_feedA, 'e3'))!;
       expect(d.auto, isTrue);
       expect(d.wifiOnly, isTrue);
-      expect(
-        {
-          for (final r in await db.select(db.autoDownloadDecisions).get())
-            r.guid,
-        },
-        {'e3', 'e2'},
+      expect(await db.select(db.autoDownloadDecisions).get(), isEmpty);
+    });
+
+    test('a list ignores the podcast decisions: an episode the podcast rule '
+        'skipped is downloaded', () async {
+      await storeEpisode(_feedA, 'e1', 1);
+      await db
+          .into(db.autoDownloadDecisions)
+          .insert(
+            AutoDownloadDecisionsCompanion.insert(
+              feedUrl: _feedA.toString(),
+              guid: 'e1',
+              decidedAt: _t0,
+            ),
+          );
+      await createList(keep: 1);
+      await run();
+      expect(requested(), ['e1']);
+    });
+
+    test('a request for an episode outside the picks the pass evaluated is '
+        'refused', () async {
+      await storeEpisode(_feedA, 'e1', 1);
+      final list = await createList(keep: 1);
+      await settle();
+      await manager.cancel(_feedA, 'e1');
+      await manager.enqueue(
+        domainPodcast(_feedA),
+        domainEpisode('e2'),
+        auto: true,
+        guard: AutoEnqueueGuard.smartList(
+          smartListId: list.id,
+          picks: {EpisodeRef(_feedA, 'e1')},
+          isForeground: () => true,
+        ),
       );
+      expect(await manager.get(_feedA, 'e2'), isNull);
     });
 
     test('the list order decides: oldest first, across podcasts', () async {
@@ -341,18 +372,50 @@ void main() {
       },
     );
 
-    test('archiving a kept episode removes its download', () async {
+    test('archiving a list download keeps it; the next eligible episode '
+        'takes the freed slot on the next pass', () async {
+      for (var i = 1; i <= 3; i++) {
+        await storeEpisode(_feedA, 'e$i', i);
+      }
+      await createList(keep: 2);
+      await run();
+      await completeAll();
+      expect(await guidsOf(_feedA), {'e3', 'e2'});
+      await archive(_feedA, 'e3');
+      await settle();
+      expect(await guidsOf(_feedA), {'e3', 'e2'}, reason: 'e3 stays');
+      await run();
+      expect(await guidsOf(_feedA), {'e3', 'e2', 'e1'});
+    });
+
+    test('eviction does not block re-picking: Keep 2 to 1 to 2', () async {
       await storeEpisode(_feedA, 'e1', 1);
       await storeEpisode(_feedA, 'e2', 2);
+      final list = await createList(keep: 2);
+      await run();
+      await completeAll();
+      expect(await guidsOf(_feedA), {'e1', 'e2'});
+      await lists.update(
+        list.copyWith(definition: list.definition.copyWith(keep: 1)),
+      );
+      await settle();
+      expect(await guidsOf(_feedA), {'e2'});
+      await lists.update(
+        list.copyWith(definition: list.definition.copyWith(keep: 2)),
+      );
+      await settle();
+      expect(await guidsOf(_feedA), {'e1', 'e2'});
+    });
+
+    test('a download the user deleted is not picked again, even when it '
+        'was made by a list', () async {
+      await storeEpisode(_feedA, 'e1', 1);
       await createList(keep: 1);
       await run();
       await completeAll();
-      expect(await guidsOf(_feedA), {'e2'});
-      await archive(_feedA, 'e2');
-      await settle();
-      expect(await guidsOf(_feedA), isEmpty);
+      await manager.delete(_feedA, 'e1');
       await run();
-      expect(await guidsOf(_feedA), {'e1'}, reason: 'e1 takes the slot');
+      expect(await guidsOf(_feedA), isEmpty);
     });
   });
 }
