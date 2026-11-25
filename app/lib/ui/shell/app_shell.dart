@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,7 +71,9 @@ class _AppShellState extends State<AppShell> {
     if (didPop) return;
     final navigator = _navigator;
     if (navigator != null && navigator.canPop()) {
-      navigator.pop();
+      // maybePop, not pop: the screen on top may guard its back (the list
+      // editor asks before dropping unsaved changes).
+      unawaited(navigator.maybePop());
     } else if (_current != ShellTab.library) {
       setState(() => _current = ShellTab.library);
     }

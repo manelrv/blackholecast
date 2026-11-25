@@ -1765,5 +1765,308 @@
   "aboutPrivacy": "No ads, no trackers, no analytics. Your data stays on this device unless you sign in to sync.",
   "@aboutPrivacy": {
     "description": "Privacy note line in About."
+  },
+  "smartListsHeader": "Lists",
+  "@smartListsHeader": {
+    "description": "Section header of the smart lists in the library."
+  },
+  "smartListNewCard": "New list",
+  "@smartListNewCard": {
+    "description": "Label of the card that creates a smart list."
+  },
+  "smartListColourMist": "Mist",
+  "@smartListColourMist": {
+    "description": "Name of a smart list colour (marker)."
+  },
+  "smartListColourSky": "Sky",
+  "@smartListColourSky": {
+    "description": "Name of a smart list colour (marker)."
+  },
+  "smartListColourSage": "Sage",
+  "@smartListColourSage": {
+    "description": "Name of a smart list colour (marker)."
+  },
+  "smartListColourSand": "Sand",
+  "@smartListColourSand": {
+    "description": "Name of a smart list colour (marker)."
+  },
+  "smartListColourRose": "Rose",
+  "@smartListColourRose": {
+    "description": "Name of a smart list colour (marker)."
+  },
+  "smartListColourViolet": "Violet",
+  "@smartListColourViolet": {
+    "description": "Name of a smart list colour (marker)."
+  },
+  "smartListPlayAll": "Play all",
+  "@smartListPlayAll": {
+    "description": "Primary button of a smart list: loads the list into the queue and plays it."
+  },
+  "smartListEdit": "Edit",
+  "@smartListEdit": {
+    "description": "Button that opens the editor of a smart list."
+  },
+  "smartListDelete": "Delete list",
+  "@smartListDelete": {
+    "description": "Menu item that deletes a smart list."
+  },
+  "smartListDeleteTitle": "Delete this list?",
+  "@smartListDeleteTitle": {
+    "description": "Title of the confirmation before deleting a smart list."
+  },
+  "smartListDeleteBody": "“{name}” will be deleted on all your devices. No episodes are removed.",
+  "@smartListDeleteBody": {
+    "description": "Body of the confirmation before deleting a smart list.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "smartListDeleteConfirm": "Delete",
+  "@smartListDeleteConfirm": {
+    "description": "Confirm button of the smart list deletion."
+  },
+  "smartListReplaceQueueTitle": "Replace Up Next with this list?",
+  "@smartListReplaceQueueTitle": {
+    "description": "Title of the confirmation before Play all replaces a non-empty queue."
+  },
+  "smartListReplaceQueueBody": "{count, plural, =1{1 queued episode will be removed.} other{{count} queued episodes will be removed.}}",
+  "@smartListReplaceQueueBody": {
+    "description": "Body of the Play all confirmation; count is the number of queued episodes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "smartListReplaceQueueConfirm": "Replace",
+  "@smartListReplaceQueueConfirm": {
+    "description": "Confirm button of the Play all confirmation."
+  },
+  "smartListEmpty": "No episodes match this list right now.",
+  "@smartListEmpty": {
+    "description": "Empty state of a smart list screen."
+  },
+  "smartListEditorNewTitle": "New list",
+  "@smartListEditorNewTitle": {
+    "description": "Title of the smart list editor when creating."
+  },
+  "smartListEditorEditTitle": "Edit list",
+  "@smartListEditorEditTitle": {
+    "description": "Title of the smart list editor when editing."
+  },
+  "smartListSave": "Save",
+  "@smartListSave": {
+    "description": "Save button of the smart list editor."
+  },
+  "smartListNameLabel": "Name",
+  "@smartListNameLabel": {
+    "description": "Label of the name field of a smart list."
+  },
+  "smartListColourLabel": "Colour",
+  "@smartListColourLabel": {
+    "description": "Label of the colour choice of a smart list."
+  },
+  "smartListPodcastsLabel": "Podcasts",
+  "@smartListPodcastsLabel": {
+    "description": "Label of the podcast filter of a smart list."
+  },
+  "smartListPodcastsAll": "All podcasts",
+  "@smartListPodcastsAll": {
+    "description": "Option of the podcast filter: every subscribed podcast."
+  },
+  "smartListPodcastsPick": "Choose podcasts",
+  "@smartListPodcastsPick": {
+    "description": "Option of the podcast filter: only the chosen podcasts."
+  },
+  "smartListPodcastsSelected": "{count, plural, =1{1 podcast chosen} other{{count} podcasts chosen}}",
+  "@smartListPodcastsSelected": {
+    "description": "How many podcasts are chosen in the podcast filter.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "smartListPodcastsSearch": "Search podcasts",
+  "@smartListPodcastsSearch": {
+    "description": "Hint of the search field in the podcast filter."
+  },
+  "smartListStateLabel": "State",
+  "@smartListStateLabel": {
+    "description": "Label of the listening state filter."
+  },
+  "smartListStateUnplayed": "Unplayed",
+  "@smartListStateUnplayed": {
+    "description": "Chip of the listening state filter."
+  },
+  "smartListStateInProgress": "In progress",
+  "@smartListStateInProgress": {
+    "description": "Chip of the listening state filter."
+  },
+  "smartListStatePlayed": "Played",
+  "@smartListStatePlayed": {
+    "description": "Chip of the listening state filter."
+  },
+  "smartListDownloadedOnly": "Downloaded only",
+  "@smartListDownloadedOnly": {
+    "description": "Switch: only downloaded episodes."
+  },
+  "smartListIncludeArchived": "Include archived",
+  "@smartListIncludeArchived": {
+    "description": "Switch: include archived episodes."
+  },
+  "smartListDurationLabel": "Duration",
+  "@smartListDurationLabel": {
+    "description": "Label of the duration filter."
+  },
+  "smartListMinMinutes": "Minimum (minutes)",
+  "@smartListMinMinutes": {
+    "description": "Field of the minimum duration."
+  },
+  "smartListMaxMinutes": "Maximum (minutes)",
+  "@smartListMaxMinutes": {
+    "description": "Field of the maximum duration."
+  },
+  "smartListPublishedWithin": "Published within",
+  "@smartListPublishedWithin": {
+    "description": "Label of the publication date filter."
+  },
+  "smartListAnyTime": "Any time",
+  "@smartListAnyTime": {
+    "description": "Switch label when the publication date filter is off."
+  },
+  "smartListDaysField": "Days",
+  "@smartListDaysField": {
+    "description": "Field of the publication date filter."
+  },
+  "smartListTitleIncludes": "Title includes any of",
+  "@smartListTitleIncludes": {
+    "description": "Label of the include words input."
+  },
+  "smartListTitleExcludes": "Title includes none of",
+  "@smartListTitleExcludes": {
+    "description": "Label of the exclude words input."
+  },
+  "smartListWordHint": "Add a word",
+  "@smartListWordHint": {
+    "description": "Hint of the words input."
+  },
+  "smartListSortLabel": "Sort",
+  "@smartListSortLabel": {
+    "description": "Label of the sort choice."
+  },
+  "smartListSortNewest": "Newest",
+  "@smartListSortNewest": {
+    "description": "Sort option."
+  },
+  "smartListSortOldest": "Oldest",
+  "@smartListSortOldest": {
+    "description": "Sort option."
+  },
+  "smartListSortShortest": "Shortest",
+  "@smartListSortShortest": {
+    "description": "Sort option."
+  },
+  "smartListSortLongest": "Longest",
+  "@smartListSortLongest": {
+    "description": "Sort option."
+  },
+  "smartListLimitLabel": "Limit",
+  "@smartListLimitLabel": {
+    "description": "Label of the limit."
+  },
+  "smartListNoLimit": "No limit",
+  "@smartListNoLimit": {
+    "description": "Switch label when the limit is off."
+  },
+  "smartListLimitField": "Episodes",
+  "@smartListLimitField": {
+    "description": "Field of the limit."
+  },
+  "smartListAutomationLabel": "Automation",
+  "@smartListAutomationLabel": {
+    "description": "Label of the automation group."
+  },
+  "smartListAutoDownload": "Auto-download",
+  "@smartListAutoDownload": {
+    "description": "Switch (disabled for now)."
+  },
+  "smartListNotifyNew": "Notify of new episodes",
+  "@smartListNotifyNew": {
+    "description": "Switch (disabled for now)."
+  },
+  "smartListComingSoon": "Coming soon",
+  "@smartListComingSoon": {
+    "description": "Shown under a switch that does not work yet."
+  },
+  "smartListPreview": "{count, plural, =1{Matches 1 episode} other{Matches {count} episodes}}",
+  "@smartListPreview": {
+    "description": "Live preview line in the editor: how many episodes match now.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "smartListIssueName": "Give the list a name of up to 80 characters.",
+  "@smartListIssueName": {
+    "description": "Validation message of the list name."
+  },
+  "smartListIssuePodcasts": "Choose at least one podcast.",
+  "@smartListIssuePodcasts": {
+    "description": "Validation message of the podcast filter."
+  },
+  "smartListIssueStates": "Choose at least one state.",
+  "@smartListIssueStates": {
+    "description": "Validation message of the state filter."
+  },
+  "smartListIssueMinutes": "Minutes must be from 0 to 1440, and the minimum cannot be above the maximum.",
+  "@smartListIssueMinutes": {
+    "description": "Validation message of the duration filter."
+  },
+  "smartListIssueDays": "Days must be from 1 to 3650.",
+  "@smartListIssueDays": {
+    "description": "Validation message of the publication date filter."
+  },
+  "smartListIssueWords": "Use at most 20 words of up to 40 characters in each group.",
+  "@smartListIssueWords": {
+    "description": "Validation message of the words filters."
+  },
+  "smartListIssueLimit": "The limit must be from 1 to 500.",
+  "@smartListIssueLimit": {
+    "description": "Validation message of the limit."
+  },
+  "smartListIssueTooLarge": "This list is too large to sync. Remove some podcasts or words.",
+  "@smartListIssueTooLarge": {
+    "description": "Validation message when the list definition is over the sync size limit."
+  },
+  "smartListIssueOther": "This list cannot be saved.",
+  "@smartListIssueOther": {
+    "description": "Validation message for any other problem of a list."
+  },
+  "smartListDiscardTitle": "Discard changes?",
+  "@smartListDiscardTitle": {
+    "description": "Title of the unsaved changes dialog of the list editor."
+  },
+  "smartListDiscardBody": "Your changes to this list will be lost.",
+  "@smartListDiscardBody": {
+    "description": "Body of the unsaved changes dialog of the list editor."
+  },
+  "smartListDiscardConfirm": "Discard",
+  "@smartListDiscardConfirm": {
+    "description": "Confirm button of the unsaved changes dialog."
+  },
+  "smartListKeepEditing": "Keep editing",
+  "@smartListKeepEditing": {
+    "description": "Cancel button of the unsaved changes dialog."
+  },
+  "smartListSaveFailed": "The list could not be saved.",
+  "@smartListSaveFailed": {
+    "description": "Message when saving a list fails."
   }
 }
