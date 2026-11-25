@@ -92,12 +92,16 @@ type syncSettingIn struct {
 
 // syncPodcastSettingsIn keeps the numbers as raw JSON: they are checked by
 // their exact decimal value (see settingNumber). Speed must be present, as a
-// number or an explicit null (the podcast uses the global speed).
+// number or an explicit null (the podcast uses the global speed). TrimLevel
+// and VoiceBoost are optional: an omitted key and an explicit null both mean
+// "follow the global setting", so an app from before them keeps syncing.
 type syncPodcastSettingsIn struct {
 	FeedURL          *string         `json:"feed_url"`
 	Speed            optionalNumber  `json:"speed"`
 	SkipIntroSeconds json.RawMessage `json:"skip_intro_seconds"`
 	SkipOutroSeconds json.RawMessage `json:"skip_outro_seconds"`
+	TrimLevel        *string         `json:"trim_level"`
+	VoiceBoost       *bool           `json:"voice_boost"`
 	UpdatedAt        *int64          `json:"updated_at"`
 	DeviceID         *string         `json:"device_id"`
 }
@@ -119,7 +123,8 @@ type syncHistoryIn struct {
 }
 
 // syncListeningStatIn is the listening time of one device for one podcast on
-// one local day (S3). The key is day, feed_url and device_id.
+// one local day (S3). The key is day, feed_url and device_id. TrimSavedMS is
+// optional (an omitted key or null is 0), so an app from before it keeps syncing.
 type syncListeningStatIn struct {
 	Day          *string `json:"day"`
 	FeedURL      *string `json:"feed_url"`
@@ -127,6 +132,7 @@ type syncListeningStatIn struct {
 	ListenedMS   *int64  `json:"listened_ms"`
 	SpeedSavedMS *int64  `json:"speed_saved_ms"`
 	SkipSavedMS  *int64  `json:"skip_saved_ms"`
+	TrimSavedMS  *int64  `json:"trim_saved_ms"`
 	UpdatedAt    *int64  `json:"updated_at"`
 }
 
@@ -245,6 +251,8 @@ type syncPodcastSettingsOut struct {
 	Speed            *float64 `json:"speed"`
 	SkipIntroSeconds int      `json:"skip_intro_seconds"`
 	SkipOutroSeconds int      `json:"skip_outro_seconds"`
+	TrimLevel        *string  `json:"trim_level"`
+	VoiceBoost       *bool    `json:"voice_boost"`
 	UpdatedAt        int64    `json:"updated_at"`
 	DeviceID         string   `json:"device_id"`
 }
@@ -271,6 +279,7 @@ type syncListeningStatOut struct {
 	ListenedMS   int64  `json:"listened_ms"`
 	SpeedSavedMS int64  `json:"speed_saved_ms"`
 	SkipSavedMS  int64  `json:"skip_saved_ms"`
+	TrimSavedMS  int64  `json:"trim_saved_ms"`
 	UpdatedAt    int64  `json:"updated_at"`
 }
 
@@ -391,7 +400,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			out.Changes.Settings = append(out.Changes.Settings, syncSettingOut{Name: x.Key, Value: x.Value, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.PodcastSettings != nil:
 			x := c.PodcastSettings
-			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
+			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
 			if x.SpeedTenths != nil {
 				v := float64(*x.SpeedTenths) / 10
 				o.Speed = &v
@@ -407,7 +416,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			x := c.ListeningStat
 			out.Changes.ListeningStats = append(out.Changes.ListeningStats, syncListeningStatOut{
 				Day: x.Day, FeedURL: x.FeedURL, DeviceID: x.DeviceID, ListenedMS: x.ListenedMS, SpeedSavedMS: x.SpeedSavedMS,
-				SkipSavedMS: x.SkipSavedMS, UpdatedAt: x.UpdatedAt})
+				SkipSavedMS: x.SkipSavedMS, TrimSavedMS: x.TrimSavedMS, UpdatedAt: x.UpdatedAt})
 		case c.EpisodeArchive != nil:
 			x := c.EpisodeArchive
 			out.Changes.EpisodeArchive = append(out.Changes.EpisodeArchive, syncEpisodeArchiveOut{
@@ -551,6 +560,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if !ok {
 			return out, at + ".skip_outro_seconds must be a multiple of 5 from 0 to 180"
 		}
+		if p.TrimLevel != nil && !validTrimLevel(*p.TrimLevel) {
+			return out, at + ".trim_level must be null, off, light, medium or strong"
+		}
 		if *p.UpdatedAt < 0 {
 			return out, at + ".updated_at must not be negative"
 		}
@@ -559,6 +571,7 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		out.PodcastSettings = append(out.PodcastSettings, store.SyncPodcastSettings{
 			FeedURL: *p.FeedURL, SpeedTenths: tenths, SkipIntroSeconds: intro, SkipOutroSeconds: outro,
+			TrimLevel: p.TrimLevel, VoiceBoost: p.VoiceBoost,
 			SyncStamp: store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
 	}
 	for i, h := range c.History {
@@ -612,16 +625,23 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		// The key (feed_url 2048 + day 10 + device_id 64 characters of at most 4
 		// bytes) is at most 2314 bytes: it always fits the btree row.
+		var trim int64 // trim_saved_ms is optional: missing means 0
+		if l.TrimSavedMS != nil {
+			trim = *l.TrimSavedMS
+		}
 		for _, n := range []int64{*l.ListenedMS, *l.SpeedSavedMS, *l.SkipSavedMS} {
 			if n < 0 || n > maxStatCounter {
 				return out, at + ": listened_ms, speed_saved_ms and skip_saved_ms must be integers from 0 to 9007199254740991"
 			}
 		}
+		if trim < 0 || trim > maxStatCounter {
+			return out, at + ".trim_saved_ms must be an integer from 0 to 9007199254740991"
+		}
 		if *l.UpdatedAt < 0 {
 			return out, at + ".updated_at must not be negative"
 		}
 		out.ListeningStats = append(out.ListeningStats, store.SyncListeningStat{
-			Day: *l.Day, FeedURL: *l.FeedURL, ListenedMS: *l.ListenedMS, SpeedSavedMS: *l.SpeedSavedMS, SkipSavedMS: *l.SkipSavedMS,
+			Day: *l.Day, FeedURL: *l.FeedURL, ListenedMS: *l.ListenedMS, SpeedSavedMS: *l.SpeedSavedMS, SkipSavedMS: *l.SkipSavedMS, TrimSavedMS: trim,
 			SyncStamp: store.SyncStamp{UpdatedAt: *l.UpdatedAt, DeviceID: *l.DeviceID}})
 	}
 	for i, a := range c.EpisodeArchive {
@@ -813,6 +833,16 @@ func validGUID(s string) bool {
 
 func validTitle(s string) bool {
 	return utf8.RuneCountInString(s) <= maxTitleRunes && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
+}
+
+// validTrimLevel is one of the silence-trimming levels a podcast may force; a
+// podcast that follows the global setting has no level (null), never "".
+func validTrimLevel(s string) bool {
+	switch s {
+	case "off", "light", "medium", "strong":
+		return true
+	}
+	return false
 }
 
 func validDeviceID(s string) bool {

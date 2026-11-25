@@ -26,7 +26,7 @@ func TestListeningStatsRoundTrip(t *testing.T) {
 		t.Fatalf("cursor %q more %v, %v", r.Cursor, r.More, r.Changes.ListeningStats)
 	}
 	rec := e.syncCall(tablet, req(nil, nil))
-	want := fmt.Sprintf(`"listening_stats":[{"day":"2026-11-24","feed_url":%q,"device_id":"phone","listened_ms":1000,"speed_saved_ms":10,"skip_saved_ms":20,"updated_at":%d}`, feed, nowMS)
+	want := fmt.Sprintf(`"listening_stats":[{"day":"2026-11-24","feed_url":%q,"device_id":"phone","listened_ms":1000,"speed_saved_ms":10,"skip_saved_ms":20,"trim_saved_ms":0,"updated_at":%d}`, feed, nowMS)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("= %d, body lacks %s:\n%s", rec.Code, want, rec.Body)
 	}

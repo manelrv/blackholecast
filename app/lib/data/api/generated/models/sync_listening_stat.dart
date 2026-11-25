@@ -29,6 +29,9 @@ class SyncListeningStat {
 
     /// Milliseconds skipped by the per-podcast intro and outro skip.
     required this.skipSavedMs,
+
+    /// Milliseconds saved by silence trimming. Optional on input (omitted or `null` is 0, for apps from before it), always present in responses.
+    this.trimSavedMs = 0,
     required this.updatedAt,
     this.additionalProperties = const {},
   });
@@ -78,6 +81,16 @@ class SyncListeningStat {
   )
   final int skipSavedMs;
 
+  /// Milliseconds saved by silence trimming. Optional on input (omitted or `null` is 0, for apps from before it), always present in responses.
+  @JsonKey(
+    name: "trim_saved_ms",
+    disallowNullValue: true,
+    readValue: SyncListeningStat._presentValue,
+    fromJson: SyncListeningStat._read_trimSavedMs,
+    toJson: SyncListeningStat._write_trimSavedMs,
+  )
+  final int trimSavedMs;
+
   @JsonKey(
     name: "updated_at",
     required: true,
@@ -94,6 +107,7 @@ class SyncListeningStat {
     "listened_ms",
     "speed_saved_ms",
     "skip_saved_ms",
+    "trim_saved_ms",
     "updated_at",
   };
 
@@ -116,9 +130,19 @@ class SyncListeningStat {
 
   static Object? _write_skipSavedMs(int value) => value;
 
+  static int _read_trimSavedMs(Object value) {
+    final data = (value as ({Object? value})).value;
+    return data as int;
+  }
+
+  static Object? _write_trimSavedMs(int value) => value;
+
   static int _read_updatedAt(Object? value) => value as int;
 
   static Object? _write_updatedAt(int value) => value;
+
+  static Object? _presentValue(Map json, String key) =>
+      json.containsKey(key) ? (value: json[key]) : null;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

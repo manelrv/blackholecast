@@ -887,6 +887,65 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	sub("listening stats keep trim_saved_ms, zero by default, at the limit, and merge whole by the stamp", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		const max = int64(1)<<53 - 1
+		const feed = "https://f.example/rss"
+		a := store.SyncListeningStat{Day: "2026-11-24", FeedURL: feed, ListenedMS: 1, SpeedSavedMS: 2, SkipSavedMS: 3, TrimSavedMS: 4, SyncStamp: stamp(base, "d")}
+		z := store.SyncListeningStat{Day: "2026-11-23", FeedURL: feed, ListenedMS: 1, SyncStamp: stamp(base, "d")}
+		m := store.SyncListeningStat{Day: "2026-11-22", FeedURL: feed, TrimSavedMS: max, SyncStamp: stamp(base, "d")}
+		r := sync(t, s, u, 0, store.SyncChanges{ListeningStats: []store.SyncListeningStat{a, z, m}}, 500)
+		if len(r.Changes) != 3 || *r.Changes[0].ListeningStat != a || r.Changes[1].ListeningStat.TrimSavedMS != 0 || *r.Changes[2].ListeningStat != m {
+			t.Fatalf("changes = %+v", r.Changes)
+		}
+		// Same row, last write wins as a whole item: an older stamp changes nothing, a newer one replaces every counter.
+		old := a
+		old.TrimSavedMS, old.SyncStamp = 99, stamp(base-1, "d")
+		if r := sync(t, s, u, 3, store.SyncChanges{ListeningStats: []store.SyncListeningStat{old}}, 500); len(r.Changes) != 0 || r.Cursor != 3 {
+			t.Fatalf("older stamp applied: %+v", r)
+		}
+		newer := a
+		newer.TrimSavedMS, newer.SyncStamp = 0, stamp(base+1, "d")
+		r = sync(t, s, u, 3, store.SyncChanges{ListeningStats: []store.SyncListeningStat{newer}}, 500)
+		if len(r.Changes) != 1 || *r.Changes[0].ListeningStat != newer || r.Cursor != 4 {
+			t.Fatalf("newer stamp: %+v", r)
+		}
+	})
+
+	sub("podcast settings keep trim_level and voice_boost, null by default, replaced whole by the stamp", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		str := func(v string) *string { return &v }
+		flag := func(v bool) *bool { return &v }
+		var items []store.SyncPodcastSettings
+		for i, l := range []*string{nil, str("off"), str("light"), str("medium"), str("strong")} {
+			items = append(items, store.SyncPodcastSettings{FeedURL: fmt.Sprintf("https://p%d.example/rss", i), TrimLevel: l, SyncStamp: stamp(base, "d")})
+		}
+		items = append(items,
+			store.SyncPodcastSettings{FeedURL: "https://boost-on.example/rss", VoiceBoost: flag(true), SyncStamp: stamp(base, "d")},
+			store.SyncPodcastSettings{FeedURL: "https://boost-off.example/rss", VoiceBoost: flag(false), SyncStamp: stamp(base, "d")})
+		r := sync(t, s, u, 0, store.SyncChanges{PodcastSettings: items}, 500)
+		if len(r.Changes) != 7 {
+			t.Fatalf("%d changes", len(r.Changes))
+		}
+		for i, it := range items {
+			got := r.Changes[i].PodcastSettings
+			if got == nil || !reflect.DeepEqual(got.TrimLevel, it.TrimLevel) || !reflect.DeepEqual(got.VoiceBoost, it.VoiceBoost) {
+				t.Errorf("item %d = %+v, want trim %v boost %v", i, got, it.TrimLevel, it.VoiceBoost)
+			}
+		}
+		// Whole item: a newer item with null clears them, an older one is ignored.
+		feed := items[3].FeedURL
+		older := store.SyncPodcastSettings{FeedURL: feed, TrimLevel: str("strong"), VoiceBoost: flag(true), SyncStamp: stamp(base-1, "d")}
+		if r := sync(t, s, u, 7, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{older}}, 500); len(r.Changes) != 0 || r.Cursor != 7 {
+			t.Fatalf("older stamp applied: %+v", r)
+		}
+		newer := store.SyncPodcastSettings{FeedURL: feed, SkipIntroSeconds: 5, SyncStamp: stamp(base+1, "d")}
+		r = sync(t, s, u, 7, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{newer}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].PodcastSettings.TrimLevel != nil || r.Changes[0].PodcastSettings.VoiceBoost != nil || r.Changes[0].PodcastSettings.SkipIntroSeconds != 5 {
+			t.Fatalf("newer stamp: %+v", r.Changes)
+		}
+	})
+
 	sub("smart lists are keyed by id, round trip their fields and never touch the other kinds", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		const feed = "https://a.example/rss"

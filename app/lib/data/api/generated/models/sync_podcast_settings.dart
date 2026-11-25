@@ -2,6 +2,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'sync_podcast_settings_trim_level.dart';
+
 part 'sync_podcast_settings.g.dart';
 
 @JsonSerializable(
@@ -22,6 +24,12 @@ class SyncPodcastSettings {
 
     /// Seconds before the end after which the episode counts as finished; 0 is off.
     required this.skipOutroSeconds,
+
+    /// Silence trimming of this podcast; `null` means it follows the global setting. Optional on input (omitted = `null`), always present in responses.
+    this.trimLevel,
+
+    /// Voice boost of this podcast; `null` means it follows the global setting. Optional on input (omitted = `null`), always present in responses.
+    this.voiceBoost,
     required this.updatedAt,
     required this.deviceId,
     this.additionalProperties = const {},
@@ -58,6 +66,19 @@ class SyncPodcastSettings {
   )
   final int skipOutroSeconds;
 
+  /// Silence trimming of this podcast; `null` means it follows the global setting. Optional on input (omitted = `null`), always present in responses.
+  @JsonKey(
+    name: "trim_level",
+    includeIfNull: false,
+    fromJson: SyncPodcastSettings._read_trimLevel,
+    toJson: SyncPodcastSettings._write_trimLevel,
+  )
+  final SyncPodcastSettingsTrimLevel? trimLevel;
+
+  /// Voice boost of this podcast; `null` means it follows the global setting. Optional on input (omitted = `null`), always present in responses.
+  @JsonKey(name: "voice_boost", includeIfNull: false)
+  final bool? voiceBoost;
+
   @JsonKey(
     name: "updated_at",
     required: true,
@@ -75,6 +96,8 @@ class SyncPodcastSettings {
     "speed",
     "skip_intro_seconds",
     "skip_outro_seconds",
+    "trim_level",
+    "voice_boost",
     "updated_at",
     "device_id",
   };
@@ -93,6 +116,12 @@ class SyncPodcastSettings {
   static int _read_skipOutroSeconds(Object? value) => value as int;
 
   static Object? _write_skipOutroSeconds(int value) => value;
+
+  static SyncPodcastSettingsTrimLevel? _read_trimLevel(Object? value) =>
+      value == null ? null : SyncPodcastSettingsTrimLevel.fromJson(value);
+
+  static Object? _write_trimLevel(SyncPodcastSettingsTrimLevel? value) =>
+      value?.toJson();
 
   static int _read_updatedAt(Object? value) => value as int;
 

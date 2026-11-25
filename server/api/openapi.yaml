@@ -669,7 +669,14 @@ paths:
         required integers from 0 to 180 that are multiples of 5 (0 = off),
         `updated_at` and `device_id` as above. The same exact-decimal check
         applies (`1.2000000000000001` is not 1.2, `180.0000000000000001` is not
-        180). Items survive unsubscribing, like episode states.
+        180). `trim_level` (silence trimming) and `voice_boost` are optional:
+        omitted or `null` means the podcast follows the global setting;
+        otherwise `trim_level` is exactly one of `off`, `light`, `medium`,
+        `strong` (lower case) and `voice_boost` a boolean; any other value or
+        type is `400 invalid_request`. They are always present in responses
+        (`null` when the podcast follows the global setting), so an app from
+        before them keeps syncing and reads them as "follow global". Items
+        survive unsubscribing, like episode states.
 
 
         History (`history`, S3), one entry per (`feed_url`, `guid`) with the
@@ -711,8 +718,12 @@ paths:
         and always fits. `listened_ms`, `speed_saved_ms` and `skip_saved_ms`
         are required integers from 0 to 9007199254740991 (2^53-1, the largest
         integer every JSON client reads exactly); a fraction or a larger value
-        is refused. `updated_at` as above. The server never deletes these items
-        except with the account.
+        is refused. `trim_saved_ms` (time saved by silence trimming) is the
+        same kind of integer but optional: omitted or `null` is 0, so an app
+        from before it keeps syncing; it is always present in responses and is
+        merged with the rest of the item (same row, same last-write-wins).
+        `updated_at` as above. The server never deletes these items except with
+        the account.
 
 
         Episode archive (`episode_archive`, S3, D20): whether the user hid an
@@ -820,6 +831,8 @@ paths:
                     speed: 1.2
                     skip_intro_seconds: 30
                     skip_outro_seconds: 15
+                    trim_level: medium
+                    voice_boost: true
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
                 history:
@@ -842,6 +855,7 @@ paths:
                     listened_ms: 1800000
                     speed_saved_ms: 240000
                     skip_saved_ms: 45000
+                    trim_saved_ms: 12000
                     updated_at: 1763640100000
                 episode_archive:
                   - feed_url: https://feeds.example.com/batman-university
@@ -1386,6 +1400,19 @@ components:
           maximum: 180
           multipleOf: 5
           description: Seconds before the end after which the episode counts as finished; 0 is off.
+        trim_level:
+          type: [string, "null"]
+          enum: [off, light, medium, strong, null]
+          description: >
+            Silence trimming of this podcast; `null` means it follows the global
+            setting. Optional on input (omitted = `null`), always present in
+            responses.
+        voice_boost:
+          type: [boolean, "null"]
+          description: >
+            Voice boost of this podcast; `null` means it follows the global
+            setting. Optional on input (omitted = `null`), always present in
+            responses.
         updated_at:
           type: integer
           format: int64
@@ -1496,6 +1523,16 @@ components:
           minimum: 0
           maximum: 9007199254740991
           description: Milliseconds skipped by the per-podcast intro and outro skip.
+        trim_saved_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          default: 0
+          description: >
+            Milliseconds saved by silence trimming. Optional on input (omitted
+            or `null` is 0, for apps from before it), always present in
+            responses.
         updated_at:
           type: integer
           format: int64

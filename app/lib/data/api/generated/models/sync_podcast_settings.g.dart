@@ -34,6 +34,8 @@ SyncPodcastSettings _$SyncPodcastSettingsFromJson(Map<String, dynamic> json) {
     skipOutroSeconds: SyncPodcastSettings._read_skipOutroSeconds(
       json['skip_outro_seconds'],
     ),
+    trimLevel: SyncPodcastSettings._read_trimLevel(json['trim_level']),
+    voiceBoost: json['voice_boost'] as bool?,
     updatedAt: SyncPodcastSettings._read_updatedAt(json['updated_at']),
     deviceId: json['device_id'] as String,
     additionalProperties:
@@ -56,6 +58,8 @@ Map<String, dynamic> _$SyncPodcastSettingsToJson(
   'skip_outro_seconds': ?SyncPodcastSettings._write_skipOutroSeconds(
     instance.skipOutroSeconds,
   ),
+  'trim_level': ?SyncPodcastSettings._write_trimLevel(instance.trimLevel),
+  'voice_boost': ?instance.voiceBoost,
   'updated_at': ?SyncPodcastSettings._write_updatedAt(instance.updatedAt),
   'device_id': instance.deviceId,
 };
