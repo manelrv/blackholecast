@@ -56,18 +56,19 @@ Episode? nextEpisodeOfPodcast(
   return null;
 }
 
-/// What plays once the queue ends, as the advancer decides it: the next
-/// episode of [stored] (the stored podcast with its episodes) after [last],
-/// the last queued episode, only when queue playback is on ([autoplayQueue])
-/// and so is "continue with the podcast" ([continueWithPodcast]). Null
-/// otherwise: playback stops.
-Episode? thenAfterQueue({
-  required bool autoplayQueue,
+/// What plays once the queue ends when "continue with the podcast"
+/// ([continueWithPodcast]) is on: the next episode of [stored] (the stored
+/// podcast with its episodes) after [last], the last queued episode, with that
+/// podcast. Null when the setting is off, the podcast is not stored or nothing
+/// follows. Whether queue playback is on at all ("play next in queue
+/// automatically") is the caller's gate, as it is the advancer's.
+({Podcast podcast, Episode episode})? thenAfterQueue({
   required bool continueWithPodcast,
   required Podcast? stored,
   required Episode last,
   required Map<String, EpisodeState> states,
 }) {
-  if (!autoplayQueue || !continueWithPodcast || stored == null) return null;
-  return nextEpisodeOfPodcast(stored.episodes, last, states);
+  if (!continueWithPodcast || stored == null) return null;
+  final next = nextEpisodeOfPodcast(stored.episodes, last, states);
+  return next == null ? null : (podcast: stored, episode: next);
 }

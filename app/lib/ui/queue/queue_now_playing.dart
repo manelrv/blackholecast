@@ -11,7 +11,6 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
-import '../widgets/format_duration.dart';
 
 /// The "Now playing" card at the top of the queue (S6): the library hero's
 /// anatomy, smaller. Cover, title, podcast, a thin amber progress bar, the
@@ -33,23 +32,8 @@ class QueueNowPlaying extends ConsumerWidget {
     final episode = playback.episode!;
     final podcast = playback.podcast;
     final duration = playback.duration ?? episode.duration;
-    final known = duration != null && duration > Duration.zero;
-    final fraction = known
-        ? (playback.position.inMilliseconds / duration.inMilliseconds).clamp(
-            0.0,
-            1.0,
-          )
-        : null;
-    final String? time;
-    if (known) {
-      time = l10n.episodeTimeLeft(
-        episodeLength(l10n, duration - playback.position),
-      );
-    } else if (playback.position > Duration.zero) {
-      time = l10n.episodeListened(formatDuration(playback.position));
-    } else {
-      time = null;
-    }
+    final fraction = progressFraction(duration, playback.position);
+    final time = timeLeftText(l10n, duration, playback.position);
     final small = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
     final playing = playback.playing;
     final player = ref.read(episodePlayerProvider);

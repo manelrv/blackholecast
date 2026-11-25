@@ -486,6 +486,36 @@ void main() {
       expect(player.state.playing, isFalse);
     });
 
+    test(
+      'after a queue of one non-newest episode, its next one plays',
+      () async {
+        final p = await subscribed([
+          dated('e3', 3),
+          dated('e2', 2),
+          dated('e1', 1),
+        ]);
+        queue = FakeQueueRepository([(p, dated('e2', 2))]);
+        await rebuild();
+        await player.play(p, dated('e1', 1));
+        await pumpEventQueue();
+        await complete();
+        await complete();
+        expect(played(), ['e1', 'e2', 'e3']);
+      },
+    );
+
+    test('after a queue of the newest episode, playback stops', () async {
+      final p = await subscribed([dated('e2', 2), dated('e1', 1)]);
+      queue = FakeQueueRepository([(p, dated('e2', 2))]);
+      await rebuild();
+      await player.play(p, dated('e1', 1));
+      await pumpEventQueue();
+      await complete();
+      await complete();
+      expect(played(), ['e1', 'e2']);
+      expect(player.state.playing, isFalse);
+    });
+
     test('skips played episodes', () async {
       final p = await subscribed([
         dated('e4', 4),

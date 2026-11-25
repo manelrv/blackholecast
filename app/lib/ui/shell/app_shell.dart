@@ -15,7 +15,8 @@ enum ShellTab { library, upNext, search, you }
 
 /// The navigation shell (S4): a bar of four tabs, each with its own
 /// [Navigator] (so a tab keeps its pushed screens while another is shown),
-/// and the mini player above the bar on every tab.
+/// and the mini player above the bar on every tab (but the Up Next root, whose
+/// Now playing card says the same).
 ///
 /// Android back pops inside the current tab; at a tab root it goes to Library,
 /// and from the Library root it leaves the app.
@@ -86,6 +87,10 @@ class _AppShellState extends State<AppShell> {
     final l10n = AppLocalizations.of(context);
     final atLibraryRoot =
         _current == ShellTab.library && !(_navigator?.canPop() ?? false);
+    // The Up Next root has its own Now playing card: the mini player would
+    // repeat it.
+    final atUpNextRoot =
+        _current == ShellTab.upNext && !(_navigator?.canPop() ?? false);
     final labels = [
       l10n.navLibrary,
       l10n.queueTitle,
@@ -129,11 +134,12 @@ class _AppShellState extends State<AppShell> {
           children: [
             // The navigation bar already keeps clear of the system gesture
             // area; the mini player must not add that padding twice.
-            MediaQuery.removePadding(
-              context: context,
-              removeBottom: true,
-              child: const MiniPlayer(),
-            ),
+            if (!atUpNextRoot)
+              MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: const MiniPlayer(),
+              ),
             NavigationBar(
               selectedIndex: _current.index,
               onDestinationSelected: _select,

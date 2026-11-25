@@ -158,14 +158,15 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     for (final p in ref.watch(subscriptionsProvider).value ?? const []) {
       if (normalizeFeedUrl(p.feedUrl) == key) stored = p;
     }
-    final next = thenAfterQueue(
-      autoplayQueue: settings.autoplayQueue,
+    final then = thenAfterQueue(
       continueWithPodcast: settings.continueWithPodcast,
       stored: stored,
       last: last.episode,
       states: stored == null ? const {} : statesOf(stored),
     );
-    return next == null ? l10n.queueStops : l10n.queueThenNext(stored!.title);
+    return then == null
+        ? l10n.queueStops
+        : l10n.queueThenNext(then.podcast.title);
   }
 
   @override

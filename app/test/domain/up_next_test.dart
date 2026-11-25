@@ -128,25 +128,25 @@ void main() {
   });
 
   group('thenAfterQueue', () {
-    Episode? then({bool autoplay = true, bool cont = true, Podcast? stored}) =>
-        thenAfterQueue(
-          autoplayQueue: autoplay,
-          continueWithPodcast: cont,
-          stored: stored ?? podcast,
-          last: podcast.episodes[2],
-          states: const {},
-        );
+    ({Podcast podcast, Episode episode})? then({
+      bool cont = true,
+      Podcast? stored,
+    }) => thenAfterQueue(
+      continueWithPodcast: cont,
+      stored: stored ?? podcast,
+      last: podcast.episodes[2],
+      states: const {},
+    );
 
-    test('the next episode when both settings are on', () {
-      expect(then()?.guid, 'mid');
+    test('the next episode, with its podcast, when the setting is on', () {
+      expect(then()?.episode.guid, 'mid');
+      expect(then()?.podcast, podcast);
     });
 
-    test('null when either setting is off or the podcast is not stored', () {
+    test('null when the setting is off or the podcast is not stored', () {
       expect(then(cont: false), isNull);
-      expect(then(autoplay: false), isNull);
       expect(
         thenAfterQueue(
-          autoplayQueue: true,
           continueWithPodcast: true,
           stored: null,
           last: podcast.episodes[2],

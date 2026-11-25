@@ -897,6 +897,47 @@ void main() {
         expect(find.text(l10n.queueStops), findsOneWidget);
       });
 
+      group('device case: dated episodes of one podcast', () {
+        final dated = podcastOf(
+          'Dated',
+          episodes: [
+            episodeOf('d3', publishedAt: DateTime.utc(2026, 3, 3)),
+            episodeOf('d2', publishedAt: DateTime.utc(2026, 3, 2)),
+            episodeOf('d1', publishedAt: DateTime.utc(2026, 3, 1)),
+          ],
+        );
+        Episode d(String guid) =>
+            dated.episodes.firstWhere((e) => e.guid == guid);
+
+        testWidgets('queued episode is not the newest: "Then: next"', (
+          tester,
+        ) async {
+          await openLibrary(
+            tester,
+            playing: true,
+            queued: [(dated, d('d2'))],
+            podcasts: [alpha, dated],
+          );
+          await openQueueFromMini(tester);
+          expect(find.text(l10n.queueThenNext('Dated')), findsOneWidget);
+          expect(find.text(l10n.queueStops), findsNothing);
+        });
+
+        testWidgets('queued episode is the newest: playback stops', (
+          tester,
+        ) async {
+          await openLibrary(
+            tester,
+            playing: true,
+            queued: [(dated, d('d3'))],
+            podcasts: [alpha, dated],
+          );
+          await openQueueFromMini(tester);
+          expect(find.text(l10n.queueStops), findsOneWidget);
+          expect(find.textContaining('Then'), findsNothing);
+        });
+      });
+
       testWidgets('no footer for an empty queue', (tester) async {
         await openLibrary(tester, playing: true, queued: const []);
         await openQueueFromMini(tester);

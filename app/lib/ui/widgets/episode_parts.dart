@@ -15,10 +15,28 @@ String episodeLength(AppLocalizations l10n, Duration d) {
   return l10n.libraryTimeLeft(parts.hours, parts.minutes);
 }
 
-/// Whether [episode] has a known length.
-bool hasKnownLength(Episode episode) {
-  final duration = episode.duration;
-  return duration != null && duration > Duration.zero;
+/// Time left text for a [position] in [duration]: "1 h 8 min left", or what
+/// was listened when the length is unknown; null when nothing was listened of
+/// an unknown length.
+String? timeLeftText(
+  AppLocalizations l10n,
+  Duration? duration,
+  Duration position,
+) {
+  if (duration != null && duration > Duration.zero) {
+    return l10n.episodeTimeLeft(episodeLength(l10n, duration - position));
+  }
+  if (position > Duration.zero) {
+    return l10n.episodeListened(formatDuration(position));
+  }
+  return null;
+}
+
+/// Fraction (0 to 1) of [duration] reached at [position]; null when the
+/// length is unknown.
+double? progressFraction(Duration? duration, Duration position) {
+  if (duration == null || duration <= Duration.zero) return null;
+  return (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
 }
 
 /// The length of a row's meta line: "1 h 11 min"; once started (and not
@@ -30,30 +48,16 @@ String? episodeLengthText(
   EpisodeState state,
 ) {
   final duration = episode.duration;
-  final known = hasKnownLength(episode);
+  final length = duration != null && duration > Duration.zero ? duration : null;
   final started = !state.played && state.position > Duration.zero;
-  if (started && known) {
-    return l10n.episodeTimeLeft(
-      episodeLength(l10n, duration! - state.position),
-    );
-  }
-  if (started) return l10n.episodeListened(formatDuration(state.position));
-  return known ? episodeLength(l10n, duration!) : null;
+  if (started) return timeLeftText(l10n, length, state.position);
+  return length == null ? null : episodeLength(l10n, length);
 }
 
 /// Progress of a started episode of known length; null otherwise.
 double? episodeProgressFraction(Episode episode, EpisodeState state) {
-  final duration = episode.duration;
-  if (state.played ||
-      state.position <= Duration.zero ||
-      duration == null ||
-      duration <= Duration.zero) {
-    return null;
-  }
-  return (state.position.inMilliseconds / duration.inMilliseconds).clamp(
-    0.0,
-    1.0,
-  );
+  if (state.played || state.position <= Duration.zero) return null;
+  return progressFraction(episode.duration, state.position);
 }
 
 /// Thin (3 px) amber progress bar on the ring-track token.
