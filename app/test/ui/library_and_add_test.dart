@@ -18,15 +18,12 @@ Future<void> openAdd(WidgetTester tester) async {
 }
 
 Future<void> typeUrl(WidgetTester tester, String url) async {
-  await tester.enterText(
-    find.widgetWithText(TextField, l10n.searchOrPasteUrl),
-    url,
-  );
+  await tester.enterText(find.byKey(const ValueKey('search-field')), url);
   await tester.pump();
 }
 
 Future<void> submit(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(FilledButton, l10n.subscribeButton));
+  await tester.tap(find.widgetWithText(FilledButton, l10n.searchAddButton));
   await tester.pumpAndSettle();
 }
 
@@ -134,7 +131,7 @@ void main() {
       await openAdd(tester);
 
       final field = tester.widget<TextField>(
-        find.widgetWithText(TextField, l10n.searchOrPasteUrl),
+        find.byKey(const ValueKey('search-field')),
       );
       expect(field.autofocus, isTrue);
       // Mostly used to type podcast names: a text keyboard with a Search key
@@ -146,7 +143,7 @@ void main() {
       expect(find.text(l10n.searchHint), findsOneWidget);
       expect(find.text(l10n.privateFeedLabel), findsNothing);
       expect(
-        find.widgetWithText(FilledButton, l10n.subscribeButton),
+        find.widgetWithText(FilledButton, l10n.searchAddButton),
         findsNothing,
       );
 
@@ -170,13 +167,10 @@ void main() {
 
         // Podcast screen on top of the search screen, inside the Search tab.
         expect(find.text('Pilot'), findsOneWidget);
-        expect(find.text(l10n.subscribeButton), findsNothing);
+        expect(find.text(l10n.searchAddButton), findsNothing);
         await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(
-          find.widgetWithText(TextField, l10n.searchOrPasteUrl),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('search-field')), findsOneWidget);
         await openTab(tester, ShellTab.library);
         expect(find.text(l10n.homeEmptyLibraryHint), findsNothing);
         expect(libraryPodcast('Alpha'), findsOneWidget);
@@ -242,7 +236,7 @@ void main() {
       expect(search.queries, ['not a url']);
       expect(find.text(l10n.privateFeedLabel), findsNothing);
       expect(
-        find.widgetWithText(FilledButton, l10n.subscribeButton),
+        find.widgetWithText(FilledButton, l10n.searchAddButton),
         findsNothing,
       );
       expect(find.text(l10n.searchHint), findsNothing);
@@ -301,7 +295,7 @@ void main() {
       await pumpApp(tester, repo);
       await openAdd(tester);
       await typeUrl(tester, 'https://example.com/p.xml');
-      await tester.tap(find.widgetWithText(FilledButton, l10n.subscribeButton));
+      await tester.tap(find.widgetWithText(FilledButton, l10n.searchAddButton));
       await tester.pump();
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -341,7 +335,7 @@ void main() {
         await submit(tester);
 
         expect(find.text(message(l10n)), findsOneWidget);
-        expect(find.text(l10n.subscribeButton), findsOneWidget);
+        expect(find.text(l10n.searchAddButton), findsOneWidget);
         expect(find.byType(CircularProgressIndicator), findsNothing);
       });
     }

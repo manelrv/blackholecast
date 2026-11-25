@@ -29,6 +29,8 @@ SearchResult resultOf(
   String? author,
   int? episodeCount,
   String? feedUrl,
+  String? description,
+  Uri? imageUrl,
 }) => SearchResult(
   feedUrl: Uri.parse(
     feedUrl ?? 'https://example.com/${title.toLowerCase()}.xml',
@@ -36,5 +38,7 @@ SearchResult resultOf(
   title: title,
   author: author,
   episodeCount: episodeCount,
+  description: description,
+  imageUrl: imageUrl,
   source: SearchSource.server,
 );

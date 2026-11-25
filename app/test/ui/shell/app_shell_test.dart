@@ -66,10 +66,7 @@ void main() {
       findsOneWidget,
     );
     await openTab(tester, ShellTab.search);
-    expect(
-      find.widgetWithText(TextField, l10n.searchOrPasteUrl),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('search-field')), findsOneWidget);
     await openTab(tester, ShellTab.you);
     expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
     await openTab(tester, ShellTab.library);

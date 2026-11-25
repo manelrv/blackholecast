@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -32,6 +33,7 @@ import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
+import '../data/database/sync_keys.dart' show LocalSettings;
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_auto_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
@@ -63,6 +65,7 @@ import '../domain/podcast.dart';
 import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
 import '../domain/queue_advancer.dart';
+import '../domain/recent_searches.dart';
 import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
 import '../domain/sleep_timer.dart';
@@ -531,6 +534,16 @@ final listeningStatsAccumulatorProvider = Provider<ListeningStatsAccumulator>((
   return accumulator;
 });
 
+/// The recent searches of the Search tab (device only, never synced).
+final recentSearchesRepositoryProvider = Provider<RecentSearchesRepository>(
+  (ref) => _SettingsRecentSearches(ref.watch(databaseProvider)),
+);
+
+/// The recent searches, most recent first.
+final recentSearchesProvider = StreamProvider<List<String>>(
+  (ref) => ref.watch(recentSearchesRepositoryProvider).watch(),
+);
+
 final playbackSettingsRepositoryProvider = Provider<PlaybackSettingsRepository>(
   (ref) => DriftPlaybackSettingsRepository(ref.watch(databaseProvider)),
 );
@@ -695,4 +708,70 @@ class _LazyListeningStatsRepository implements ListeningStatsRepository {
     StatsRange range, {
     StatsBucket bucket = StatsBucket.day,
   }) => _repository.watch(range, bucket: bucket);
+}
+
+/// [RecentSearchesRepository] in the local `settings` table, as a JSON list
+/// under [LocalSettings.recentSearches]. That key is not in
+/// `SyncedSettings.keys`, so it never leaves the device.
+class _SettingsRecentSearches implements RecentSearchesRepository {
+  _SettingsRecentSearches(this._db);
+
+  final AppDatabase _db;
+
+  @override
+  Stream<List<String>> watch() {
+    final query = _db.select(_db.settings)
+      ..where((s) => s.key.equals(LocalSettings.recentSearches));
+    return query.watchSingleOrNull().map((row) => _decode(row?.value));
+  }
+
+  static List<String> _decode(String? value) {
+    if (value == null) return const [];
+    try {
+      final decoded = jsonDecode(value);
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is String) item,
+      ].take(maxRecentSearches).toList();
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<List<String>> _read() async {
+    final row =
+        await (_db.select(_db.settings)
+              ..where((s) => s.key.equals(LocalSettings.recentSearches)))
+            .getSingleOrNull();
+    return _decode(row?.value);
+  }
+
+  Future<void> _write(List<String> recents) async {
+    if (recents.isEmpty) {
+      await (_db.delete(
+        _db.settings,
+      )..where((s) => s.key.equals(LocalSettings.recentSearches))).go();
+      return;
+    }
+    await _db
+        .into(_db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(
+            key: LocalSettings.recentSearches,
+            value: jsonEncode(recents),
+          ),
+        );
+  }
+
+  @override
+  Future<void> add(String query) async =>
+      _write(withRecentSearch(await _read(), query));
+
+  @override
+  Future<void> remove(String query) async =>
+      _write(withoutRecentSearch(await _read(), query));
+
+  @override
+  Future<void> clear() => _write(const []);
 }

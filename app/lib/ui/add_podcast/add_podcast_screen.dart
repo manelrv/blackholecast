@@ -4,15 +4,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
+import '../../domain/network_status.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../domain/recent_searches.dart';
 import '../../domain/search_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
-import '../widgets/cover_image.dart';
+import '../opml/opml_flows.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
 import '../widgets/feed_error_message.dart';
+import 'search_result_row.dart';
 
 /// One screen to find a podcast: text that looks like a URL subscribes to that
 /// feed (with optional credentials); any other text searches (debounced).
@@ -69,11 +74,38 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
 
   /// True when [input] has a scheme, or looks like `host.tld/path` (a dot, no
   /// spaces); anything else is a search.
-  static bool looksLikeUrl(String input) {
-    final text = input.trim();
-    if (text.isEmpty || text.contains(RegExp(r'\s'))) return false;
-    return RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').hasMatch(text) ||
-        RegExp(r'^[^/.]+(\.[^/.]+)+(/|$)').hasMatch(text);
+  static bool looksLikeUrl(String input) => looksLikeFeedUrl(input);
+
+  /// Remembers [query] as a recent search (never a URL: the repository
+  /// refuses those); a storage failure is not worth showing.
+  void _remember(String query) {
+    unawaited(
+      ref
+          .read(recentSearchesRepositoryProvider)
+          .add(query)
+          .catchError((Object _) {}),
+    );
+  }
+
+  void _runRecent(String query) {
+    _timer?.cancel();
+    _url.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    _remember(query);
+    _runSearch(query);
+  }
+
+  void _clearText() {
+    _timer?.cancel();
+    _searchId++;
+    _url.clear();
+    setState(() {
+      _search = const _Idle();
+      _invalidUrl = false;
+      _error = null;
+    });
   }
 
   void _onChanged(String text) {
@@ -107,6 +139,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   }
 
   Future<void> _subscribeResult(SearchResult result) async {
+    _remember(_url.text);
     setState(() {
       _subscribing = normalizeFeedUrl(result.feedUrl);
       _error = null;
@@ -127,6 +160,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   }
 
   Future<void> _openResult(SearchResult result, Podcast? subscribed) async {
+    _remember(_url.text);
     final navigator = Navigator.of(context);
     if (subscribed != null) {
       await navigator.push<void>(
@@ -145,6 +179,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     final query = text.trim();
     if (query.isNotEmpty && !looksLikeUrl(query)) {
       _timer?.cancel();
+      _remember(query);
       _runSearch(query);
     } else {
       _subscribe();
@@ -196,92 +231,333 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     }
   }
 
-  List<Widget> _resultsSection(BuildContext context, AppLocalizations l10n) {
+  Widget _status(BuildContext context, String message, {bool retry = false}) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: BhcSpacing.edge,
+        vertical: BhcSpacing.xxl,
+      ),
+      child: Column(
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: BhcColors.of(context).muted),
+          ),
+          if (retry)
+            TextButton(
+              onPressed: () => _runSearch(_url.text.trim()),
+              child: Text(l10n.searchRetry),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultsSection(BuildContext context, AppLocalizations l10n) {
     final subscribed = {
       for (final p
           in ref.watch(subscriptionsProvider).value ?? const <Podcast>[])
         normalizeFeedUrl(p.feedUrl): p,
     };
+    final offline = ref.watch(networkTypeProvider).value == NetworkType.none;
     return switch (_search) {
-      _Idle() => const [],
-      _Loading() => const [
-        Padding(
-          padding: EdgeInsets.all(24),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      ],
-      _Empty() => [
-        Padding(
-          padding: const EdgeInsets.all(24),
-          child: Center(child: Text(l10n.searchNoResults)),
-        ),
-      ],
-      _Failed(:final invalid) => [
-        Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              Text(
-                invalid ? l10n.searchErrorInvalid : l10n.searchErrorNetwork,
-                textAlign: TextAlign.center,
+      _Idle() => const SizedBox.shrink(),
+      _Loading() => const SearchSkeleton(key: ValueKey('search-skeleton')),
+      _Empty() => _status(context, l10n.searchNoResultsFor(_url.text.trim())),
+      _Failed(:final invalid) => _status(
+        context,
+        invalid
+            ? l10n.searchErrorInvalid
+            : offline
+            ? l10n.searchOffline
+            : l10n.searchErrorNetwork,
+        retry: !invalid,
+      ),
+      _Results(:final results) => Column(
+        children: [
+          for (final result in results)
+            SearchResultRow(
+              key: ValueKey(result.feedUrl),
+              result: result,
+              following: subscribed[normalizeFeedUrl(result.feedUrl)] != null,
+              busy: _subscribing == normalizeFeedUrl(result.feedUrl),
+              enabled: _subscribing == null,
+              onOpen: () => _openResult(
+                result,
+                subscribed[normalizeFeedUrl(result.feedUrl)],
               ),
-              if (!invalid)
-                TextButton(
-                  onPressed: () => _runSearch(_url.text.trim()),
-                  child: Text(l10n.searchRetry),
-                ),
-            ],
-          ),
-        ),
-      ],
-      _Results(:final results) => [
-        const SizedBox(height: 8),
-        for (final result in results)
-          _resultTile(
-            l10n,
-            result,
-            subscribed[normalizeFeedUrl(result.feedUrl)],
-          ),
-      ],
+              onFollow: () => _subscribeResult(result),
+            ),
+        ],
+      ),
     };
   }
 
-  Widget _resultTile(
-    AppLocalizations l10n,
-    SearchResult result,
-    Podcast? subscribed,
-  ) {
-    final busy = _subscribing == normalizeFeedUrl(result.feedUrl);
-    final Widget trailing;
-    if (subscribed != null) {
-      trailing = Text(l10n.subscribedLabel);
-    } else if (busy) {
-      trailing = const SizedBox.square(
-        dimension: 24,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      );
-    } else {
-      trailing = OutlinedButton(
-        onPressed: _subscribing != null ? null : () => _subscribeResult(result),
-        child: Text(l10n.subscribeButton),
-      );
-    }
-    return ListTile(
-      key: ValueKey(result.feedUrl),
-      leading: CoverImage(url: result.imageUrl, size: 48),
-      title: Text(result.title),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _header(BuildContext context, AppLocalizations l10n) {
+    final canPop = Navigator.of(context).canPop();
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        canPop ? BhcSpacing.sm : BhcSpacing.edge,
+        BhcSpacing.md,
+        BhcSpacing.edge,
+        BhcSpacing.md,
+      ),
+      child: Row(
         children: [
-          if (result.author != null) Text(result.author!),
-          if (result.episodeCount != null)
-            Text(l10n.episodeCount(result.episodeCount!)),
+          if (canPop) const BackButton(),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                l10n.navSearch,
+                key: const ValueKey('search-title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.displayMedium
+                    ?.copyWith(fontSize: 30),
+              ),
+            ),
+          ),
         ],
       ),
-      trailing: trailing,
-      onTap: _subscribing != null
-          ? null
-          : () => _openResult(result, subscribed),
+    );
+  }
+
+  Widget _field(BuildContext context, AppLocalizations l10n) {
+    final colors = BhcColors.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(BhcRadius.card),
+      borderSide: BorderSide.none,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+      child: TextField(
+        key: const ValueKey('search-field'),
+        controller: _url,
+        autofocus: true,
+        // Mostly podcast names: text keyboard with a Search key. No
+        // autocorrect or capitalization, so pasted URLs stay intact.
+        keyboardType: TextInputType.text,
+        autocorrect: false,
+        textCapitalization: TextCapitalization.none,
+        enabled: !_working,
+        textInputAction: TextInputAction.search,
+        onChanged: _onChanged,
+        onSubmitted: _onSubmitted,
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+          hintText: l10n.searchFieldHint,
+          hintStyle: TextStyle(color: colors.muted),
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _url.text.isEmpty
+              ? null
+              : IconButton(
+                  key: const ValueKey('search-clear'),
+                  icon: const Icon(Icons.close),
+                  tooltip: MaterialLocalizations.of(context)
+                      .deleteButtonTooltip,
+                  onPressed: _working ? null : _clearText,
+                ),
+          errorText: _invalidUrl ? l10n.feedUrlInvalid : null,
+          border: border,
+          enabledBorder: border,
+          focusedBorder: border,
+          disabledBorder: border,
+          errorBorder: border,
+          focusedErrorBorder: border,
+        ),
+      ),
+    );
+  }
+
+  /// The card of URL mode (S7): the URL, the private-feed switch with its
+  /// credentials, and Add.
+  Widget _urlCard(BuildContext context, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        BhcSpacing.edge,
+        BhcSpacing.lg,
+        BhcSpacing.edge,
+        0,
+      ),
+      child: Material(
+        key: const ValueKey('search-url-card'),
+        color: theme.colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BhcRadius.card),
+          side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(BhcSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.searchAddFeedTitle,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontFamily: BhcType.display,
+                  fontWeight: BhcType.medium,
+                ),
+              ),
+              const SizedBox(height: BhcSpacing.xs),
+              Text(
+                _url.text.trim(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.privateFeedLabel),
+                value: _private,
+                onChanged: _working
+                    ? null
+                    : (v) => setState(() => _private = v),
+              ),
+              if (_private) ...[
+                TextField(
+                  controller: _username,
+                  enabled: !_working,
+                  autocorrect: false,
+                  decoration: InputDecoration(labelText: l10n.usernameLabel),
+                ),
+                const SizedBox(height: BhcSpacing.md),
+                TextField(
+                  controller: _password,
+                  enabled: !_working,
+                  obscureText: true,
+                  autocorrect: false,
+                  decoration: InputDecoration(labelText: l10n.passwordLabel),
+                ),
+              ],
+              const SizedBox(height: BhcSpacing.lg),
+              FilledButton(
+                onPressed: _working ? null : _subscribe,
+                child: _working
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(l10n.searchAddButton),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Before typing: what to type, the recent searches and the OPML import.
+  Widget _start(BuildContext context, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: BhcColors.of(context).muted,
+    );
+    final recents = ref.watch(recentSearchesProvider).value ?? const [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            BhcSpacing.edge,
+            BhcSpacing.lg,
+            BhcSpacing.edge,
+            0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.searchHint, style: muted),
+              const SizedBox(height: BhcSpacing.xs),
+              Text(l10n.searchHelpPrivate, style: muted),
+              const SizedBox(height: BhcSpacing.sm),
+              TextButton.icon(
+                key: const ValueKey('search-opml'),
+                onPressed: () => startOpmlImport(context, ref),
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text(l10n.opmlImportAction),
+              ),
+            ],
+          ),
+        ),
+        if (recents.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              BhcSpacing.edge,
+              BhcSpacing.lg,
+              BhcSpacing.sm,
+              0,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.searchRecentTitle.toUpperCase(),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: BhcColors.of(context).muted,
+                        letterSpacing: 1.8,
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey('recent-clear'),
+                  onPressed: () => unawaited(
+                    ref.read(recentSearchesRepositoryProvider).clear(),
+                  ),
+                  child: Text(l10n.searchRecentClear),
+                ),
+              ],
+            ),
+          ),
+          for (final query in recents)
+            InkWell(
+              key: ValueKey('recent-$query'),
+              onTap: () => _runRecent(query),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: BhcSpacing.edge,
+                  end: BhcSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.history,
+                      size: 20,
+                      color: BhcColors.of(context).muted,
+                    ),
+                    const SizedBox(width: BhcSpacing.md),
+                    Expanded(
+                      child: Text(
+                        query,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      key: ValueKey('recent-remove-$query'),
+                      icon: const Icon(Icons.close, size: 18),
+                      tooltip: l10n.searchRecentRemove(query),
+                      onPressed: () => unawaited(
+                        ref
+                            .read(recentSearchesRepositoryProvider)
+                            .remove(query),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
     );
   }
 
@@ -292,78 +568,35 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     final blank = _url.text.trim().isEmpty;
     final isUrl = looksLikeUrl(_url.text);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.searchOrPasteUrl)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            controller: _url,
-            autofocus: true,
-            // Mostly podcast names: text keyboard with a Search key. No
-            // autocorrect or capitalization, so pasted URLs stay intact.
-            keyboardType: TextInputType.text,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.none,
-            enabled: !_working,
-            textInputAction: TextInputAction.search,
-            onChanged: _onChanged,
-            onSubmitted: _onSubmitted,
-            decoration: InputDecoration(
-              labelText: l10n.searchOrPasteUrl,
-              errorText: _invalidUrl ? l10n.feedUrlInvalid : null,
-            ),
-          ),
-          if (isUrl) ...[
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(l10n.privateFeedLabel),
-              value: _private,
-              onChanged: _working ? null : (v) => setState(() => _private = v),
-            ),
-            if (_private) ...[
-              TextField(
-                controller: _username,
-                enabled: !_working,
-                autocorrect: false,
-                decoration: InputDecoration(labelText: l10n.usernameLabel),
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: [
+            _header(context, l10n),
+            _field(context, l10n),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  BhcSpacing.edge,
+                  BhcSpacing.md,
+                  BhcSpacing.edge,
+                  0,
+                ),
+                child: Text(
+                  feedErrorMessage(l10n, error),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _password,
-                enabled: !_working,
-                obscureText: true,
-                autocorrect: false,
-                decoration: InputDecoration(labelText: l10n.passwordLabel),
-              ),
-            ],
+            if (blank)
+              _start(context, l10n)
+            else if (isUrl)
+              _urlCard(context, l10n)
+            else
+              _resultsSection(context, l10n),
           ],
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                feedErrorMessage(l10n, error),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          if (isUrl) ...[
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _working ? null : _subscribe,
-              child: _working
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(l10n.subscribeButton),
-            ),
-          ],
-          if (blank)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Text(l10n.searchHint, textAlign: TextAlign.center),
-            ),
-          ..._resultsSection(context, l10n),
-        ],
+        ),
       ),
     );
   }
