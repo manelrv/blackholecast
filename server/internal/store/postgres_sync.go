@@ -130,6 +130,15 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		for _, b := range in.Changes.Bookmark {
+			b.UpdatedAt = ClampUpdatedAt(b.UpdatedAt, in.Now)
+			b.CreatedAt = ClampListenedAt(b.CreatedAt, in.Now)
+			if err := next(upsertBookmark, func(seq int64) []any {
+				return []any{in.UserID, b.ID, b.FeedURL, b.GUID, b.PositionMS, b.Note, b.CreatedAt, b.Removed, b.UpdatedAt, b.DeviceID, seq}
+			}); err != nil {
+				return false, err
+			}
+		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)
 		}
@@ -212,6 +221,13 @@ VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9)
 ON CONFLICT (user_id, id) DO UPDATE SET name = EXCLUDED.name, colour = EXCLUDED.colour, definition = EXCLUDED.definition,
   removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertBookmark = `
+INSERT INTO sync_bookmarks AS t (user_id, id, feed_url, guid, position_ms, note, created_at, removed, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+ON CONFLICT (user_id, id) DO UPDATE SET feed_url = EXCLUDED.feed_url, guid = EXCLUDED.guid, position_ms = EXCLUDED.position_ms,
+  note = EXCLUDED.note, created_at = EXCLUDED.created_at, removed = EXCLUDED.removed, updated_at = EXCLUDED.updated_at,
+  device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertSetting = `
 INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
 VALUES ($1, $2, $3::jsonb, $4, $5, $6)
@@ -234,7 +250,7 @@ func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
 }
 
 // readSyncChanges returns up to limit items with seq > cursor, ordered by seq
-// across the nine kinds: each kind's first limit items by seq, merged.
+// across the ten kinds: each kind's first limit items by seq, merged.
 func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
 	var out []SyncChange
 
@@ -424,6 +440,26 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 		}
 		l.Definition = json.RawMessage(def)
 		c.SmartList = &l
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, id::text, feed_url, guid, position_ms, note, created_at, removed, updated_at, device_id
+		FROM sync_bookmarks WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var b SyncBookmark
+		if err := rows.Scan(&c.Seq, &b.ID, &b.FeedURL, &b.GUID, &b.PositionMS, &b.Note, &b.CreatedAt, &b.Removed, &b.UpdatedAt, &b.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.Bookmark = &b
 		out = append(out, c)
 	}
 	rows.Close()

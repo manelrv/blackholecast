@@ -22,7 +22,7 @@ func TestEpisodeArchiveRoundTrips(t *testing.T) {
 		t.Fatalf("cursor %q more %v, %v", r.Cursor, r.More, r.Changes.EpisodeArchive)
 	}
 	rec := e.syncCall(tablet, req(nil, nil))
-	want := fmt.Sprintf(`"episode_archive":[{"feed_url":%q,"guid":"yes","archived":true,"updated_at":%d,"device_id":"phone"},{"feed_url":%q,"guid":"no","archived":false,"updated_at":%d,"device_id":"phone"}],"smart_list":[]}}`, feed, nowMS, feed, nowMS)
+	want := fmt.Sprintf(`"episode_archive":[{"feed_url":%q,"guid":"yes","archived":true,"updated_at":%d,"device_id":"phone"},{"feed_url":%q,"guid":"no","archived":false,"updated_at":%d,"device_id":"phone"}],"smart_list":[],"bookmark":[]}}`, feed, nowMS, feed, nowMS)
 	if !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("pull = %s\nwant it to contain %s", rec.Body, want)
 	}
@@ -262,7 +262,7 @@ func TestEpisodeArchiveDoesNotChangeOtherKinds(t *testing.T) {
 	}
 	// Clients that never send the key still get it, empty.
 	rec := e.syncCall(tok, req(nil, nil))
-	if !strings.Contains(rec.Body.String(), `"listening_stats":[],"episode_archive":[],"smart_list":[]}}`) {
+	if !strings.Contains(rec.Body.String(), `"listening_stats":[],"episode_archive":[],"smart_list":[],"bookmark":[]}}`) {
 		t.Errorf("response lacks the empty list: %s", rec.Body)
 	}
 }

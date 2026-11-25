@@ -19,6 +19,7 @@ type syncData struct {
 	stats  map[[3]string]seqd[store.SyncListeningStat]
 	arch   map[[2]string]seqd[store.SyncEpisodeArchive]
 	lists  map[string]seqd[store.SyncSmartList]
+	marks  map[string]seqd[store.SyncBookmark]
 }
 
 type seqd[T any] struct {
@@ -43,7 +44,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -127,6 +128,15 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 
+	for _, b := range p.Changes.Bookmark {
+		b.UpdatedAt = store.ClampUpdatedAt(b.UpdatedAt, p.Now)
+		b.CreatedAt = store.ClampListenedAt(b.CreatedAt, p.Now)
+		if old, ok := d.marks[b.ID]; !ok || b.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.marks[b.ID] = seqd[store.SyncBookmark]{d.last, b}
+		}
+	}
+
 	var all []store.SyncChange
 	for _, v := range d.subs {
 		if v.seq > p.Cursor {
@@ -182,6 +192,12 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			l := v.item
 			l.Definition = append([]byte(nil), l.Definition...)
 			all = append(all, store.SyncChange{Seq: v.seq, SmartList: &l})
+		}
+	}
+	for _, v := range d.marks {
+		if v.seq > p.Cursor {
+			b := v.item
+			all = append(all, store.SyncChange{Seq: v.seq, Bookmark: &b})
 		}
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })

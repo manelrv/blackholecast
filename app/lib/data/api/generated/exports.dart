@@ -9,6 +9,7 @@ export 'models/health_status.dart';
 export 'models/podcast_search_result.dart';
 export 'models/refresh_request.dart';
 export 'models/search_response.dart';
+export 'models/sync_bookmark.dart';
 export 'models/sync_changes.dart';
 export 'models/sync_changes_result.dart';
 export 'models/sync_episode_archive.dart';

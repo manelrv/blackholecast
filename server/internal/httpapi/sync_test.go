@@ -32,6 +32,7 @@ type syncResp struct {
 		ListeningStats  []map[string]any `json:"listening_stats"`
 		EpisodeArchive  []map[string]any `json:"episode_archive"`
 		SmartList       []map[string]any `json:"smart_list"`
+		Bookmark        []map[string]any `json:"bookmark"`
 	} `json:"changes"`
 }
 
@@ -170,7 +171,7 @@ func TestSyncEmptyResponseShape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := e.syncCall(tok, body)
-			want := fmt.Sprintf(`{"cursor":"0","server_time":%d,"more":false,"changes":{"subscriptions":[],"episode_states":[],"queue":null,"settings":[],"podcast_settings":[],"history":[],"listening_stats":[],"episode_archive":[],"smart_list":[]}}`+"\n", nowMS)
+			want := fmt.Sprintf(`{"cursor":"0","server_time":%d,"more":false,"changes":{"subscriptions":[],"episode_states":[],"queue":null,"settings":[],"podcast_settings":[],"history":[],"listening_stats":[],"episode_archive":[],"smart_list":[],"bookmark":[]}}`+"\n", nowMS)
 			if rec.Code != 200 || rec.Body.String() != want {
 				t.Errorf("= %d %q\nwant %q", rec.Code, rec.Body, want)
 			}

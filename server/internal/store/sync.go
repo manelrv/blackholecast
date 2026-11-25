@@ -156,6 +156,22 @@ type SyncSmartList struct {
 	SyncStamp
 }
 
+// SyncBookmark is a saved moment of an episode (S4), keyed by ID (a lowercase
+// UUID), or its tombstone when Removed. FeedURL and GUID name the episode,
+// PositionMS is the position in milliseconds, Note is text of at most 1000
+// characters that may be empty, CreatedAt is UTC milliseconds (clamped like
+// ListenedAt, see ClampListenedAt).
+type SyncBookmark struct {
+	ID         string
+	FeedURL    string
+	GUID       string
+	PositionMS int64
+	Note       string
+	CreatedAt  int64
+	Removed    bool
+	SyncStamp
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -168,6 +184,7 @@ type SyncChanges struct {
 	ListeningStats  []SyncListeningStat
 	EpisodeArchive  []SyncEpisodeArchive
 	SmartList       []SyncSmartList
+	Bookmark        []SyncBookmark
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -194,6 +211,7 @@ type SyncChange struct {
 	ListeningStat   *SyncListeningStat
 	EpisodeArchive  *SyncEpisodeArchive
 	SmartList       *SyncSmartList
+	Bookmark        *SyncBookmark
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the
