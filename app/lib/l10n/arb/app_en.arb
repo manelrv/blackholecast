@@ -608,6 +608,42 @@
   "@headsetButtonsEpisode": {
     "description": "Option of the headset buttons setting: next plays the next queued episode, previous restarts the current one."
   },
+  "settingsTrimSilences": "Trim silences",
+  "@settingsTrimSilences": {
+    "description": "Settings item: shortens the pauses in the audio while listening; opens a choice of strength."
+  },
+  "trimLevelOff": "Off",
+  "@trimLevelOff": {
+    "description": "Silence trimming strength: no trimming."
+  },
+  "trimLevelLight": "Light",
+  "@trimLevelLight": {
+    "description": "Silence trimming strength: only long pauses are shortened."
+  },
+  "trimLevelMedium": "Medium",
+  "@trimLevelMedium": {
+    "description": "Silence trimming strength: long and medium pauses are shortened."
+  },
+  "trimLevelStrong": "Strong",
+  "@trimLevelStrong": {
+    "description": "Silence trimming strength: even short pauses are shortened."
+  },
+  "settingsVoiceBoost": "Voice boost",
+  "@settingsVoiceBoost": {
+    "description": "Title of the switch that makes quiet voices louder and evens out the volume."
+  },
+  "settingsVoiceBoostHint": "Makes quiet voices louder and evens out the volume.",
+  "@settingsVoiceBoostHint": {
+    "description": "Subtitle of the voice boost switch."
+  },
+  "settingsEffectsSaveFailed": "Could not save the setting.",
+  "@settingsEffectsSaveFailed": {
+    "description": "Message when saving the silence trimming or voice boost choice fails."
+  },
+  "settingsEffectsNote": "Silence trimming and voice boost only apply to downloaded episodes for now.",
+  "@settingsEffectsNote": {
+    "description": "Note under the silence trimming and voice boost settings."
+  },
   "settingsSubscriptions": "Subscriptions",
   "@settingsSubscriptions": {
     "description": "Section title in settings for importing and exporting subscriptions."

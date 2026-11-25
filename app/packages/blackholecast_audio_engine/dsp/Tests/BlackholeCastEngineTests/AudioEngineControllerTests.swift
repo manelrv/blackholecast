@@ -1,0 +1,615 @@
+import AVFoundation
+import BlackholeCastDSP
+import XCTest
+@testable import BlackholeCastEngine
+
+/// Records what the controller reports.
+final class Recorder: EngineEventSink {
+    enum Event: Equatable {
+        case phase(EnginePhase)
+        case position(Int64)
+        case duration(Int64)
+        case trimmed(Int64)
+        case failure(String)
+    }
+
+    private let lock = NSLock()
+    private var log: [Event] = []
+
+    var events: [Event] { lock.lock(); defer { lock.unlock() }; return log }
+    private func add(_ e: Event) { lock.lock(); log.append(e); lock.unlock() }
+
+    func phase(_ phase: EnginePhase) { add(.phase(phase)) }
+    func position(ms: Int64) { add(.position(ms)) }
+    func duration(ms: Int64) { add(.duration(ms)) }
+    func trimmed(ms: Int64) { add(.trimmed(ms)) }
+    func failure(code: String, message: String) { add(.failure(code)) }
+
+    var completed: Bool { events.contains(.phase(.completed)) }
+    var positions: [Int64] { events.compactMap { if case .position(let p) = $0 { return p } else { return nil } } }
+    var trimmedReports: [Int64] { events.compactMap { if case .trimmed(let t) = $0 { return t } else { return nil } } }
+    var lastTrimmed: Int64 { trimmedReports.last ?? 0 }
+    var phases: [EnginePhase] { events.compactMap { if case .phase(let p) = $0 { return p } else { return nil } } }
+}
+
+final class AudioEngineControllerTests: XCTestCase {
+    private let rate = 16_000.0
+    /// The render loop runs a few ticks past the end before the episode
+    /// completes (about 3 × 1,024 frames).
+    private let slack = 4_096.0
+    private var dir: URL!
+    private var sink: Recorder!
+    private var controller: AudioEngineController!
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("bhc-engine-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        sink = Recorder()
+        controller = AudioEngineController(sink: sink, offline: true)
+    }
+
+    override func tearDownWithError() throws {
+        let c = controller!
+        let done = expectation(description: "dispose")
+        Task { try? await c.dispose(); done.fulfill() }
+        wait(for: [done], timeout: 5)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    // MARK: Fixtures
+
+    private func tone(_ seconds: Double, amplitude: Float = 0.5, hz: Double = 220) -> [Float] {
+        (0..<Int(seconds * rate)).map { amplitude * Float(sin(2 * Double.pi * hz * Double($0) / rate)) }
+    }
+
+    private func gap(_ seconds: Double) -> [Float] { [Float](repeating: 0, count: Int(seconds * rate)) }
+
+    /// 1 s tone, 1.5 s silence, 1 s tone, 0.8 s silence, 1 s tone: 5.3 s.
+    private var speech: [Float] { tone(1) + gap(1.5) + tone(1) + gap(0.8) + tone(1) }
+
+    private func write(_ samples: [Float], name: String = "a.wav") throws -> String {
+        let url = dir.appendingPathComponent(name)
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
+        let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        for (i, s) in samples.enumerated() { buffer.floatChannelData![0][i] = s }
+        try file.write(from: buffer)
+        return url.path
+    }
+
+    /// A stereo file: `left` and `right` channels.
+    private func writeStereo(_ left: [Float], _ right: [Float], name: String) throws -> String {
+        let url = dir.appendingPathComponent(name)
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 2, interleaved: false)!
+        let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(left.count))!
+        buffer.frameLength = AVAudioFrameCount(left.count)
+        for i in 0..<left.count {
+            buffer.floatChannelData![0][i] = left[i]
+            buffer.floatChannelData![1][i] = right[i]
+        }
+        try file.write(from: buffer)
+        return url.path
+    }
+
+    @discardableResult
+    private func load(_ samples: [Float], startMs: Int64 = 0) async throws -> Int64? {
+        try await controller.load(path: try write(samples), startMs: startMs)
+    }
+
+    /// Plays offline until the engine completes, or `seconds` of output.
+    private func render(_ c: AudioEngineController? = nil, _ s: Recorder? = nil, seconds: Double = 30) -> [Float] {
+        let c = c ?? controller!
+        let s = s ?? sink!
+        var out: [Float] = []
+        while !s.completed, Double(out.count) < seconds * rate {
+            out += c.renderOffline(frames: 1_024)
+            c.tick()
+            c.flush()
+        }
+        return out
+    }
+
+    private func rms(_ samples: ArraySlice<Float>) -> Double {
+        guard !samples.isEmpty else { return 0 }
+        return (samples.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(samples.count)).squareRoot()
+    }
+
+    // MARK: Tests
+
+    func testLoadReportsTheSourceDurationAndIsReadyNotPlaying() async throws {
+        let duration = try await load(speech)
+        XCTAssertEqual(duration, 5_300)
+        XCTAssertEqual(sink.events, [.phase(.loading), .duration(5_300), .position(0), .phase(.ready)])
+    }
+
+    func testLoadAtAStartPositionReportsItAsSourceTime() async throws {
+        try await load(speech, startMs: 2_000)
+        XCTAssertEqual(sink.positions, [2_000])
+    }
+
+    func testTrimOffPlaysTheWholeFileAndCompletes() async throws {
+        try await load(speech)
+        try await controller.play()
+        let out = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(Double(out.count), 5.3 * rate, accuracy: slack)
+        XCTAssertEqual(sink.lastTrimmed, 0)
+        XCTAssertEqual(sink.positions.last, 5_300)
+        XCTAssertEqual(sink.phases, [.loading, .ready, .playing, .completed])
+    }
+
+    func testTrimmingShortensTheOutputByTheReportedTrimmedTime() async throws {
+        try await controller.setTrimLevel(.medium)
+        try await load(speech)
+        try await controller.play()
+        let out = render()
+        XCTAssertTrue(sink.completed)
+        let trimmed = sink.lastTrimmed
+        // The two silences (1.5 s and 0.8 s) lose all but ~0.2 s each.
+        XCTAssertEqual(Double(trimmed), 1_900, accuracy: 120)
+        XCTAssertEqual(Double(out.count) / rate * 1000, 5_300 - Double(trimmed), accuracy: 130)
+        XCTAssertEqual(sink.positions.last, 5_300, "the position is source time: it ends at the duration")
+    }
+
+    func testPositionsAreSourceTimeAndNeverGoBack() async throws {
+        try await controller.setTrimLevel(.strong)
+        try await load(speech)
+        try await controller.play()
+        _ = render()
+        let positions = sink.positions
+        XCTAssertEqual(positions, positions.sorted())
+        // A jump over a cut shows as a position step bigger than the 200 ms tick.
+        XCTAssertTrue(zip(positions, positions.dropFirst()).contains { $1 - $0 > 400 })
+    }
+
+    func testTrimmedIsReportedBeforeThePositionThatIncludesIt() async throws {
+        try await controller.setTrimLevel(.medium)
+        try await load(speech)
+        try await controller.play()
+        _ = render()
+        var trimmed: Int64 = 0
+        var previousPosition: Int64 = 0
+        for event in sink.events {
+            switch event {
+            case .trimmed(let t): trimmed = t
+            case .position(let p):
+                // A step over a cut is never ahead of the trimmed report.
+                if p - previousPosition > 400 { XCTAssertGreaterThan(trimmed, 0, "jump to \(p) before any trimmed report") }
+                previousPosition = p
+            default: break
+            }
+        }
+        XCTAssertEqual(sink.trimmedReports, sink.trimmedReports.sorted(), "trimmed only grows")
+        XCTAssertGreaterThan(sink.trimmedReports.count, 0)
+    }
+
+    func testSeekToASourcePositionPlaysFromThere() async throws {
+        try await load(speech)
+        try await controller.seek(positionMs: 4_300)
+        XCTAssertEqual(sink.positions.last, 4_300)
+        try await controller.play()
+        let out = render()
+        XCTAssertEqual(Double(out.count), 1.0 * rate, accuracy: slack)
+        XCTAssertEqual(sink.positions.last, 5_300)
+    }
+
+    func testSeekIntoAKnownCutLandsAtTheNextKeptFrame() async throws {
+        try await controller.setTrimLevel(.medium)
+        try await load(speech)
+        try await controller.play()
+        _ = render()
+        // Played through once: the silence from ~1.1 s to ~2.4 s is a known cut.
+        try await controller.seek(positionMs: 1_800)
+        let landed = sink.positions.last!
+        XCTAssertGreaterThan(landed, 2_200)
+        XCTAssertLessThan(landed, 2_500)
+        // Outside any cut it lands exactly.
+        try await controller.seek(positionMs: 500)
+        XCTAssertEqual(sink.positions.last, 500)
+    }
+
+    func testSeekWhilePlayingKeepsPlaying() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 0.3)
+        try await controller.seek(positionMs: 4_000)
+        let out = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(Double(out.count), 1.3 * rate, accuracy: 4_096)
+    }
+
+    func testSeekPastTheEndCompletes() async throws {
+        try await load(speech)
+        try await controller.play()
+        try await controller.seek(positionMs: 99_000)
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(sink.positions.last, 5_300)
+    }
+
+    func testChangingTheTrimLevelWhilePlayingTakesEffectWithoutReloading() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 0.4)
+        try await controller.setTrimLevel(.strong)
+        let rest = render()
+        XCTAssertTrue(sink.completed)
+        // The rest (~4.9 s of source) loses its silences.
+        XCTAssertLessThan(Double(rest.count), 4.9 * rate - 1.5 * rate)
+        XCTAssertGreaterThan(sink.lastTrimmed, 1_500)
+        XCTAssertEqual(sink.phases.filter { $0 == .loading }.count, 1, "no reload")
+    }
+
+    func testSpeedKeepsPositionsInSourceTime() async throws {
+        try await controller.setSpeed(2)
+        try await load(speech)
+        try await controller.play()
+        let out = render()
+        XCTAssertTrue(sink.completed)
+        // Twice as fast: half the output (time-pitch latency adds a little).
+        XCTAssertEqual(Double(out.count), 5.3 * rate / 2, accuracy: 0.5 * rate)
+        XCTAssertEqual(sink.positions.last, 5_300)
+    }
+
+    func testSpeedSurvivesALoad() async throws {
+        try await controller.setSpeed(3)
+        try await load(speech)
+        try await load(speech)
+        try await controller.play()
+        let out = render()
+        XCTAssertLessThan(Double(out.count), 5.3 * rate / 2)
+    }
+
+    func testBoostLiftsAQuietVoiceAndOffBypasses() async throws {
+        let quiet = tone(2, amplitude: 0.01)
+        try await load(quiet)
+        try await controller.play()
+        let plain = render()
+        XCTAssertEqual(rms(plain[4_000..<24_000]), 0.01 / 2.0.squareRoot(), accuracy: 0.001)
+
+        let again = Recorder()
+        let boosted = AudioEngineController(sink: again, offline: true)
+        try await boosted.setBoost(true)
+        try await boosted.load(path: try write(quiet, name: "q.wav"), startMs: 0)
+        try await boosted.play()
+        let out = render(boosted, again, seconds: 40)
+        XCTAssertGreaterThan(rms(out[8_000..<24_000]), rms(plain[8_000..<24_000]) * 2)
+        try await boosted.dispose()
+    }
+
+    func testPauseStopsAndKeepsThePosition() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        try await controller.pause()
+        XCTAssertEqual(sink.phases.last, .paused)
+        let at = sink.positions.last!
+        XCTAssertGreaterThan(at, 500)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.last!, at)
+    }
+
+    func testARebuiltGraphPlaysOnAtTheSamePositionAfterAnExplicitPlay() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.5)
+        controller.tick()
+        let before = sink.positions.last!
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        try await controller.play()
+        let rest = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(Double(rest.count) / rate * 1000, 5_300 - Double(before), accuracy: 300)
+    }
+
+    func testFailures() async throws {
+        do {
+            _ = try await controller.load(path: dir.appendingPathComponent("none.mp3").path, startMs: 0)
+            XCTFail("expected file_not_found")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "file_not_found") }
+
+        let junk = dir.appendingPathComponent("junk.mp3")
+        try Data("not audio at all".utf8).write(to: junk)
+        do {
+            _ = try await controller.load(path: junk.path, startMs: 0)
+            XCTFail("expected file_open_failed")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "file_open_failed") }
+
+        do {
+            try await controller.play()
+            XCTFail("expected no_source")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "no_source") }
+        // A failing command throws; it reports nothing as an event.
+        XCTAssertTrue(sink.events.isEmpty)
+    }
+
+    func testPlayAfterCompletionStartsOver() async throws {
+        try await load(tone(1))
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        try await controller.play()
+        XCTAssertEqual(sink.phases.last, .playing)
+        XCTAssertEqual(sink.positions.last, 0)
+    }
+
+    func testCommandsFailAfterDispose() async throws {
+        try await controller.dispose()
+        do {
+            _ = try await controller.load(path: try write(speech), startMs: 0)
+            XCTFail("expected disposed")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "disposed") }
+    }
+
+    func testSeekAfterTheTrimLevelDropsAnOldCutIsExact() async throws {
+        try await controller.setTrimLevel(.medium)
+        try await load(speech)
+        try await controller.play()
+        _ = render()
+        // The silence at ~1.1 s to ~2.4 s was cut under medium; off keeps it all.
+        try await controller.setTrimLevel(.off)
+        try await controller.seek(positionMs: 1_800)
+        XCTAssertEqual(sink.positions.last, 1_800)
+    }
+
+    func testSeekWhilePlayingAfterTheTrimLevelDropsAnOldCutIsExact() async throws {
+        try await controller.setTrimLevel(.medium)
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 4)
+        try await controller.setTrimLevel(.off)
+        try await controller.seek(positionMs: 1_800)
+        XCTAssertEqual(sink.positions.last, 1_800)
+    }
+
+    func testOppositePhaseStereoIsNotCutAsSilence() async throws {
+        try await controller.setTrimLevel(.strong)
+        let left = tone(3)
+        try await controller.load(path: try writeStereo(left, left.map { -$0 }, name: "inv.wav"), startMs: 0)
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(sink.lastTrimmed, 0)
+    }
+
+    func testAFailedLoadLeavesNothingLoaded() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 0.5)
+        do {
+            _ = try await controller.load(path: dir.appendingPathComponent("none.wav").path, startMs: 0)
+            XCTFail("expected file_not_found")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "file_not_found") }
+        XCTAssertTrue(controller.renderOffline(frames: 1_024).allSatisfy { $0 == 0 }, "the old source is silent")
+        do {
+            try await controller.play()
+            XCTFail("expected no_source")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "no_source") }
+    }
+
+    func testAFileThatOpensButCannotBeDecodedFailsTheLoad() async throws {
+        // AAC with its audio payload overwritten: the container opens, the decoder fails.
+        let url = dir.appendingPathComponent("bad.m4a")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+        var settings = format.settings
+        settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: settings)
+            let n = 44_100 * 3
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n))!
+            buffer.frameLength = AVAudioFrameCount(n)
+            for i in 0..<n { buffer.floatChannelData![0][i] = 0.5 * Float(sin(2 * Double.pi * 220 * Double(i) / 44_100)) }
+            try file.write(from: buffer)
+        }
+        var data = try Data(contentsOf: url)
+        for i in stride(from: 4_096, to: data.count, by: 1) { data[i] = 0xFF }
+        try data.write(to: url)
+        do {
+            _ = try await controller.load(path: url.path, startMs: 0)
+            XCTFail("expected a failed load")
+        } catch let e as EngineFailure { XCTAssertEqual(e.code, "read_failed") }
+        XCTAssertFalse(sink.phases.contains(.error), "a failed load is an error of the command, not an event")
+        XCTAssertFalse(sink.phases.contains(.ready))
+    }
+
+    // MARK: Route changes
+
+    func testUnpluggingTheOutputPausesAndAConfigurationChangeNeverResumesIt() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        let out = controller.renderOffline(frames: 4_096)
+        XCTAssertTrue(out.allSatisfy { $0 == 0 }, "nothing plays out loud")
+        XCTAssertFalse(sink.completed)
+    }
+
+    func testARouteChangeNotificationBeforeTheConfigurationChangeEndsPaused() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        XCTAssertEqual(sink.phases.last, .paused)
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+    }
+
+    func testPlayAfterAnUnplugResumesFromTheSamePosition() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        controller.simulateConfigurationChange()
+        let at = sink.positions.last!
+        try await controller.play()
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.filter { $0 >= at }.count, 1)
+    }
+
+    func testOnlyAVanishedOutputBlocksResume() {
+        XCTAssertFalse(RouteChangeReason.oldDeviceUnavailable.allowsResume)
+        XCTAssertTrue(RouteChangeReason.other.allowsResume)
+    }
+
+    func testAConfigurationChangeNeverResumesBeforeTheRouteIsKnown() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        // The configuration notification can come first; the reason is not
+        // known yet, so the engine rebuilds and stays paused.
+        controller.simulateConfigurationChange()
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(controller.renderOffline(frames: 4_096).allSatisfy { $0 == 0 })
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(controller.renderOffline(frames: 4_096).allSatisfy { $0 == 0 })
+    }
+
+    func testAConfigurationChangeThenARouteChangeLeavesPausedUntilAnExplicitPlay() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 1.0)
+        controller.simulateConfigurationChange()
+        controller.simulateRouteChange(.other)
+        XCTAssertEqual(sink.phases.last, .paused)
+        let at = sink.positions.last!
+        try await controller.play()
+        XCTAssertEqual(sink.phases.last, .playing)
+        _ = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertGreaterThanOrEqual(sink.positions.first { $0 >= at } ?? -1, at)
+    }
+
+    // MARK: Command order
+
+    func testPlayThenPauseIssuedBackToBackEndsPaused() async throws {
+        try await load(speech)
+        for _ in 0..<300 {
+            let done = expectation(description: "both")
+            done.expectedFulfillmentCount = 2
+            controller.play { _ in done.fulfill() }
+            controller.pause { _ in done.fulfill() }
+            await fulfillment(of: [done], timeout: 5)
+            XCTAssertEqual(sink.phases.last, .paused)
+        }
+    }
+
+    // MARK: Failures while scheduling
+
+    func testAScheduleFailureStopsFillingAndReportsOneError() async throws {
+        try await load(tone(8))
+        controller.failScheduling = true
+        try await controller.play()
+        controller.flush()
+        _ = controller.renderOffline(frames: 1_024)
+        controller.tick()
+        controller.flush()
+        let failures = sink.events.filter { if case .failure = $0 { return true } else { return false } }
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(sink.phases.last, .error)
+    }
+
+    // MARK: Seek to the end
+
+    func testSeekToTheEndWhilePausedThenPlayCompletesAtOnceWithoutAStrayFrame() async throws {
+        try await load(speech)
+        try await controller.seek(positionMs: 99_000)
+        XCTAssertEqual(sink.positions.last, 5_300)
+        try await controller.play()
+        XCTAssertTrue(sink.completed, "completes at once")
+        XCTAssertTrue(controller.renderOffline(frames: 2_048).allSatisfy { $0 == 0 })
+        XCTAssertEqual(sink.positions.last, 5_300)
+    }
+
+    // MARK: Trim accounting across a rebuild
+
+    func testACutCrossedJustBeforeALevelChangeIsStillCredited() async throws {
+        try await controller.setTrimLevel(.strong)
+        try await load(speech)
+        try await controller.play()
+        // Past the first silence, with no tick in between to report it.
+        for _ in 0..<35 { _ = controller.renderOffline(frames: 1_024) }
+        try await controller.setTrimLevel(.off)
+        XCTAssertGreaterThan(sink.lastTrimmed, 1_000)
+        _ = render()
+        XCTAssertGreaterThan(sink.lastTrimmed, 1_000)
+    }
+}
+
+extension AudioEngineControllerTests {
+    func testSeekExactlyToReportedDurationWithPartialMillisecond() async throws {
+        let samples = tone(1) + Array(repeating: Float(0.5), count: 15)
+        let duration = try await load(samples)
+        XCTAssertEqual(duration, 1_000)
+        try await controller.seek(positionMs: XCTUnwrap(duration))
+        XCTAssertEqual(sink.positions.last, duration)
+        XCTAssertFalse(sink.completed, "seeking while paused does not auto-advance")
+        try await controller.play()
+        XCTAssertTrue(sink.completed, "play at the reported duration must complete immediately")
+        XCTAssertTrue(controller.renderOffline(frames: 1_024).allSatisfy { $0 == 0 })
+    }
+
+    func testConfigurationBeforeUnplugPausesAndStaysPaused() async throws {
+        try await load(speech)
+        try await controller.play()
+        _ = render(seconds: 0.75)
+        controller.simulateConfigurationChange()
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        controller.simulateConfigurationChange()
+        controller.simulateRouteChange(.other)
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(controller.renderOffline(frames: 1_024).allSatisfy { $0 == 0 })
+    }
+
+    func testSeekPlayTrimOffWithBoostEnabled() async throws {
+        try await controller.setBoost(true)
+        try await controller.setTrimLevel(.strong)
+        try await load(tone(1) + gap(3) + tone(1))
+        let done = expectation(description: "seek, play and apply trim")
+        done.expectedFulfillmentCount = 3
+        controller.seek(positionMs: 500) { result in
+            XCTAssertNoThrowResult(result)
+            done.fulfill()
+        }
+        controller.play { result in
+            XCTAssertNoThrowResult(result)
+            done.fulfill()
+        }
+        controller.setTrimLevel(.off) { result in
+            XCTAssertNoThrowResult(result)
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 5)
+        XCTAssertEqual(sink.positions.last, 500)
+        XCTAssertEqual(sink.phases, [.loading, .ready, .playing])
+        let out = render()
+        XCTAssertTrue(sink.completed)
+        XCTAssertEqual(sink.lastTrimmed, 0)
+        XCTAssertGreaterThan(out.count, 4 * 16_000)
+        XCTAssertEqual(sink.positions.last, 5_000)
+    }
+}
+
+private func XCTAssertNoThrowResult(_ result: Result<Void, EngineFailure>) {
+    if case .failure(let error) = result { XCTFail("Unexpected command failure: \(error)") }
+}
+
+extension AudioEngineControllerTests {
+    func testUnplugDoesNotRenderBetweenConfigurationAndRouteNotifications() async throws {
+        try await load(tone(4))
+        try await controller.play()
+        _ = render(seconds: 0.5)
+        controller.simulateConfigurationChange()
+        let between = controller.renderOffline(frames: 1_024)
+        controller.simulateRouteChange(.oldDeviceUnavailable)
+        XCTAssertEqual(sink.phases.last, .paused)
+        XCTAssertTrue(between.allSatisfy { $0 == 0 }, "unplug must not leak audio onto the new route")
+    }
+}

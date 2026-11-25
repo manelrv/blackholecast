@@ -109,9 +109,29 @@ jobs:
           # API models from server/api/openapi.yaml, then json_serializable and drift.
           dart run swagger_parser
           dart run build_runner build --delete-conflicting-outputs
+          # Pigeon API of the local audio engine plugin (output is committed).
+          (cd packages/blackholecast_audio_engine && flutter pub get && dart run pigeon --input pigeons/messages.dart)
           # Fails on modified or new (untracked) generated files.
-          changes="$(git status --porcelain -- lib)"
+          changes="$(git status --porcelain -- lib packages)"
           if [ -n "$changes" ]; then echo "$changes"; exit 1; fi
+
+  # Pure-Swift DSP of the audio engine plugin (silence detector, keep-map,
+  # fades). Runs on macOS: the package has no Flutter or UIKit dependency.
+  # Triggered with the app jobs: their filter (app/*) already covers
+  # app/packages/**.
+  audio-dsp:
+    name: Audio DSP (swift test)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app/packages/blackholecast_audio_engine/dsp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test
+        run: swift test
 
   app-checks:
     name: App format and analyze
@@ -137,6 +157,9 @@ jobs:
           restore-keys: |
             pub-${{ runner.os }}-
       - name: Install dependencies (also generates localizations)
+        run: flutter pub get
+      - name: Install audio engine package dependencies (analyzed with the app; pigeons/messages.dart imports pigeon)
+        working-directory: app/packages/blackholecast_audio_engine
         run: flutter pub get
       - name: Format
         run: dart format --output=none --set-exit-if-changed lib test integration_test
@@ -218,7 +241,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, codegen, app-checks, app-tests, server]
+    needs: [changes, codegen, audio-dsp, app-checks, app-tests, server]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

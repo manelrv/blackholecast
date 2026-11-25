@@ -10,6 +10,8 @@ import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import 'just_audio_engine.dart';
+import 'playback_engine.dart';
 import 'playback_mapping.dart';
 
 /// [EpisodePlayer] over just_audio. Foreground playback only.
@@ -31,29 +33,38 @@ import 'playback_mapping.dart';
 /// while it loads and join [PlaybackState.chapters] when found; playback
 /// never waits for them and a failed lookup only means no chapters.
 class JustAudioEpisodePlayer implements EpisodePlayer {
+  /// [engine] is the audio seam; without it [audio] (or a new just_audio
+  /// player) is wrapped in a [JustAudioEngine].
   JustAudioEpisodePlayer({
     AudioPlayer? audio,
+    PlaybackEngine? engine,
     this._states,
     this._localFiles,
     this._podcastSettings,
     this._chapters,
-  }) : _audio = audio ?? AudioPlayer() {
+  }) : _engine = engine ?? JustAudioEngine(audio) {
+    _standard = _engine;
+    _subscribe();
+  }
+
+  void _subscribe() {
+    final engine = _engine;
     _subs = [
-      _audio.playerStateStream.listen(
+      engine.statuses.listen(
         (s) => _audioUpdate(
-          (state) => applyProcessing(
-            state,
-            playing: s.playing,
-            processing: s.processingState,
+          (state) => state.copyWith(
+            playing: s.playing && !s.completed,
+            completed: s.completed,
+            loading: s.loading,
           ),
         ),
         onError: _fail,
       ),
-      _audio.positionStream.listen(
+      engine.positions.listen(
         (p) => _audioUpdate((state) => state.copyWith(position: p)),
         onError: _fail,
       ),
-      _audio.durationStream.listen((d) {
+      engine.durations.listen((d) {
         // Only the audio's own duration confirms the length of this source.
         if (_sourceLoading) _confirm(d);
         _audioUpdate(
@@ -62,18 +73,22 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           ),
         );
       }, onError: _fail),
-      _audio.playbackEventStream.listen((_) {}, onError: _audioFail),
-      // just_audio reports playback failures as data events here.
-      _audio.errorStream.listen(_audioFail, onError: _audioFail),
+      engine.trimmed.listen(_onTrimmed, onError: _fail),
+      // Playback failures reported out of band.
+      engine.errors.listen(_audioFail, onError: _audioFail),
     ];
   }
 
-  final AudioPlayer _audio;
+  PlaybackEngine _engine;
+
+  /// The engine the player was built over: where a failed alternative falls
+  /// back to.
+  late final PlaybackEngine _standard;
   final EpisodeStateRepository? _states;
   final LocalEpisodeFiles? _localFiles;
   final PodcastPlaybackSettingsRepository? _podcastSettings;
   final EpisodeChapters? _chapters;
-  late final List<StreamSubscription<Object?>> _subs;
+  late List<StreamSubscription<Object?>> _subs;
   final _changes = StreamController<PlaybackState>.broadcast();
   PlaybackState _state = PlaybackState.idle;
   var _disposed = false;
@@ -85,8 +100,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// The global speed: used by every episode whose podcast has none of its own.
   var _globalSpeed = defaultSpeed;
 
-  /// The speed the audio player last acknowledged.
+  /// The speed the engine last acknowledged.
   var _appliedSpeed = defaultSpeed;
+
+  /// The speed each engine was last given (a new engine starts at 1.0).
+  final _engineSpeeds = <PlaybackEngine, double>{};
 
   /// Keeps the platform's speed writes one at a time, in order.
   Future<void> _speedWrites = Future.value();
@@ -110,6 +128,25 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   /// Identifies the latest [play] call; older loads are ignored.
   var _generation = 0;
+
+  /// Trimmed time carried over from earlier engines of the same load.
+  var _trimBase = Duration.zero;
+
+  /// How the latest load was asked, to repeat it on another engine.
+  Duration? _lastResumeAt;
+  var _lastExactStart = false;
+
+  /// The latest playback intent: a load starts audio only if this still holds
+  /// when it settles, so a pause issued while loading wins.
+  var _wantPlaying = true;
+
+  /// Identifies the chapter lookup of the latest non-hand-over load: a
+  /// hand-over keeps it valid. [_chaptersStarted] tells it was started.
+  var _chaptersLoad = 0;
+  var _chaptersStarted = false;
+
+  /// True once the latest load has its source in the engine.
+  var _sourceLoadedOnce = false;
 
   /// True once the latest [play] has handed its URL to the audio player. Until
   /// then the audio streams still describe the previous source and are ignored.
@@ -163,6 +200,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     return duration - outro;
   }
 
+  /// The engine reports what it trimmed since its own load; the trimmed time
+  /// of the engines this episode ran on before is [_trimBase]. Only grows.
+  void _onTrimmed(Duration trimmed) {
+    final total = _trimBase + trimmed;
+    _audioUpdate((s) => total > s.trimmed ? s.copyWith(trimmed: total) : s);
+  }
+
   void _confirm(Duration? duration) {
     if (duration != null && duration > Duration.zero) {
       _confirmedDuration = duration;
@@ -198,11 +242,34 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         skipped: left > Duration.zero ? s.skipped + left : null,
       ),
     );
-    unawaited(_audio.pause().catchError((Object _) {}));
+    unawaited(_engine.pause().catchError((Object _) {}));
   }
 
   void _audioFail(Object error, [StackTrace? stack]) {
-    if (_sourceLoading) _fail(error, stack);
+    if (!_sourceLoading) return;
+    // The effects engine failed while it played a loaded source (a route
+    // change it could not restart, a read error): the standard engine takes
+    // the episode over at the current position instead of stopping it.
+    if (_sourceLoadedOnce &&
+        !_disposed &&
+        !identical(_engine, _standard) &&
+        _state.episode != null &&
+        !_state.completed &&
+        _state.error == null) {
+      // The engine's own stop after the failure must not turn the intent to
+      // play off, but a pause that came first (the user's, or the engine's
+      // own after an unplug) stays: the fallback never starts audio then.
+      _update(
+        (s) => s.copyWith(
+          playing: _wantPlaying && s.playing,
+          clearError: true,
+          effectsUnavailable: true,
+        ),
+      );
+      unawaited(handOver(_standard));
+      return;
+    }
+    _fail(error, stack);
   }
 
   void _fail(Object error, [StackTrace? _]) {
@@ -220,6 +287,73 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     bool exactStart = false,
   }) => _load(podcast, episode, exactStart: exactStart);
 
+  /// Starts [episode] at [at] (source time): the intro skip does not apply
+  /// and the saved position is not read (a normal load that continues where
+  /// the caller says).
+  Future<void> startAt(Podcast podcast, Episode episode, Duration at) =>
+      _load(podcast, episode, resumeAt: at);
+
+  /// The engine playback runs on now.
+  PlaybackEngine get engine => _engine;
+
+  /// Makes [next] the engine of the loads to come. The engine left behind is
+  /// paused and no longer reports into the state; the loaded source (if any)
+  /// is not moved: see [handOver].
+  void selectEngine(PlaybackEngine next) {
+    if (_disposed || identical(next, _engine)) return;
+    unawaited(_engine.pause().catchError((Object _) {}));
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
+    _engine = next;
+    _sourceLoading = false;
+    _subscribe();
+  }
+
+  /// The effects engine failed outside playback (a live change of effects it
+  /// could not apply): the standard engine takes the episode over at the
+  /// current position, still playing if it was, and the state says so
+  /// ([PlaybackState.effectsUnavailable]).
+  Future<void> fallBackToStandardEngine() {
+    if (_disposed ||
+        identical(_engine, _standard) ||
+        _state.episode == null ||
+        _state.completed) {
+      return Future.value();
+    }
+    _update((s) => s.copyWith(clearError: true, effectsUnavailable: true));
+    return handOver(_standard);
+  }
+
+  /// Moves the loaded episode to [next] at its current source position,
+  /// without the player's state noticing a restart: [PlaybackState.loadId],
+  /// `skipped`, `seekCount`, `speed`, the chapters and whether it plays all
+  /// carry over, and the intro skip does not apply. Without a playable
+  /// episode (nothing loaded, completed, failed) only the engine changes.
+  Future<void> handOver(PlaybackEngine next) {
+    if (_disposed || identical(next, _engine)) return Future.value();
+    final podcast = _state.podcast;
+    final episode = _state.episode;
+    if (podcast == null ||
+        episode == null ||
+        _state.completed ||
+        _state.error != null) {
+      selectEngine(next);
+      return Future.value();
+    }
+    selectEngine(next);
+    // A load that has not reached its source yet starts again as it was
+    // asked (the saved position is read again), on the new engine.
+    final pending = !_sourceLoadedOnce;
+    return _load(
+      podcast,
+      episode,
+      resumeAt: pending ? _lastResumeAt : _state.position,
+      exactStart: pending && _lastExactStart,
+      handOver: true,
+    );
+  }
+
   /// Loads and starts [episode]. With [resumeAt] it starts there instead of
   /// at the saved position, and never skips the intro (a normal load that
   /// continues where the user is). With [exactStart] the saved position is
@@ -229,10 +363,23 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     Episode episode, {
     Duration? resumeAt,
     bool exactStart = false,
+    bool handOver = false,
   }) async {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
     final generation = ++_generation;
+    if (!handOver) {
+      _chaptersLoad++;
+      _chaptersStarted = false;
+    }
+    _lastResumeAt = resumeAt;
+    _lastExactStart = exactStart;
+    _sourceLoadedOnce = false;
+    // A hand-over goes on with the state of the episode it moves.
+    final wasPlaying = _state.playing;
+    _wantPlaying = handOver ? wasPlaying : true;
+    final carried = _state;
+    _trimBase = handOver ? carried.trimmed : Duration.zero;
     _pin(podcast, episode);
     _sourceLoading = false;
     _outroReached = false;
@@ -240,17 +387,23 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _dropPodcastWatch();
     _podcast = const PodcastPlaybackSettings();
     // The previous episode must not keep playing while the new one is read.
-    unawaited(_audio.pause().catchError((Object _) {}));
+    unawaited(_engine.pause().catchError((Object _) {}));
     _set(
-      PlaybackState(
-        loadId: generation,
-        speed: _appliedSpeed,
-        podcast: podcast,
-        episode: episode,
-        playing: true,
-        loading: true,
-        duration: episode.duration,
-      ),
+      handOver
+          ? carried.copyWith(
+              playing: wasPlaying,
+              loading: true,
+              clearError: true,
+            )
+          : PlaybackState(
+              loadId: generation,
+              speed: _appliedSpeed,
+              podcast: podcast,
+              episode: episode,
+              playing: true,
+              loading: true,
+              duration: episode.duration,
+            ),
     );
     try {
       final start = resumeAt ?? await _startPosition(podcast, episode);
@@ -264,37 +417,63 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       final initial = start > Duration.zero ? start : null;
       final local = await _localPath(podcast, episode);
       if (generation != _generation) return;
-      unawaited(_loadChapters(generation, podcast, episode));
+      if (!_chaptersStarted) {
+        _chaptersStarted = true;
+        unawaited(_loadChapters(_chaptersLoad, podcast, episode));
+      }
       _sourceLoading = true;
       var loaded = false;
       Duration? loadedDuration;
-      if (local != null) {
+      Future<bool> tryFile(String path) async {
         try {
-          loadedDuration = await _audio.setFilePath(
-            local,
-            initialPosition: initial,
-          );
-          loaded = true;
+          loadedDuration = await _engine.loadFile(path, start: initial);
+          return true;
         } catch (_) {
-          // The file cannot be opened: stream the episode instead. What the
-          // failed attempt reported (its duration) is discarded: only the
-          // stream's own confirmation counts from here.
-          if (generation != _generation) return;
+          // The file cannot be opened. What the failed attempt reported (its
+          // duration) is discarded: only the next source's own confirmation
+          // counts from here.
+          if (generation != _generation) return false;
           _confirmedDuration = null;
           _update((s) => s.copyWith(clearError: true));
+          return false;
         }
+      }
+
+      if (local == null && !identical(_engine, _standard)) {
+        // The engine was chosen while the file was there; it is gone now
+        // (the choice and this lookup are two reads). An engine that plays
+        // local files only never streams: the standard one takes over.
+        _fallBackToStandard();
+        await _reconcileSpeed();
         if (generation != _generation) return;
+        _sourceLoading = true;
+      }
+      if (local != null) {
+        loaded = await tryFile(local);
+        if (generation != _generation) return;
+        if (!loaded && !identical(_engine, _standard)) {
+          // Never stream on another engine: the standard one takes over at
+          // the same position, keeping the playing intent.
+          _fallBackToStandard();
+          _sourceLoading = true;
+          _update((s) => s.copyWith(loading: true, playing: _wantPlaying));
+          await _reconcileSpeed();
+          if (generation != _generation) return;
+          loaded = await tryFile(local);
+          if (generation != _generation) return;
+        }
       }
       if (!loaded) {
-        loadedDuration = await _audio.setUrl(
+        loadedDuration = await _engine.loadUrl(
           episode.enclosure.url.toString(),
-          initialPosition: initial,
+          start: initial,
         );
         if (generation != _generation) return;
       }
       // Settle where the load is about to start: the source's own duration,
       // then the outro, before any audio starts. An episode that is already
       // completed (the outro, or the audio's own end) is never started.
+      _sourceLoadedOnce = true;
       _confirm(loadedDuration);
       _checkOutro(position: start, ignoreLoading: true);
       if (_outroReached || _state.completed) return;
@@ -305,25 +484,29 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         if (generation != _generation) return;
       }
       if (_outroReached || _state.completed) return;
-      _startPlayback();
+      if (_wantPlaying) _startPlayback();
     } catch (e, st) {
       if (generation != _generation) return;
       _fail(e, st);
     }
   }
 
+  /// The loaded episode leaves the effects engine for the standard one: the
+  /// state says so ([PlaybackState.effectsUnavailable]) and clears the error
+  /// the failed attempt may have left.
+  void _fallBackToStandard() {
+    selectEngine(_standard);
+    _update((s) => s.copyWith(clearError: true, effectsUnavailable: true));
+  }
+
   /// Looks up the chapters of [episode] and adds them to the state, unless
   /// another episode was loaded meanwhile. Nothing here fails playback.
-  Future<void> _loadChapters(
-    int generation,
-    Podcast podcast,
-    Episode episode,
-  ) async {
+  Future<void> _loadChapters(int load, Podcast podcast, Episode episode) async {
     final finder = _chapters;
     if (finder == null) return;
     try {
       final found = await finder.load(podcast.feedUrl, episode);
-      if (generation != _generation || found.isEmpty) return;
+      if (load != _chaptersLoad || found.isEmpty) return;
       _update((s) => s.copyWith(chapters: found));
     } catch (_) {
       // Chapters are optional.
@@ -392,7 +575,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final duration = loadedDuration ?? _confirmedDuration;
     if (duration != null && intro >= duration - _podcast.skipOutro) return;
     try {
-      await _audio.seek(intro);
+      await _engine.seek(intro);
     } catch (_) {
       return;
     }
@@ -441,7 +624,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   /// Completes when playback stops, so it is not awaited.
-  void _startPlayback() => unawaited(_audio.play().catchError(_fail));
+  void _startPlayback() => unawaited(_engine.play().catchError(_fail));
 
   /// Runs a player command, turning a failure into [PlaybackState.error].
   Future<void> _guard(Future<void> Function() command) async {
@@ -453,7 +636,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   @override
-  Future<void> pause() => _guard(_audio.pause);
+  Future<void> pause() {
+    _wantPlaying = false;
+    if (_state.loading) _update((s) => s.copyWith(playing: false));
+    return _guard(_engine.pause);
+  }
 
   @override
   Future<void> resume() {
@@ -479,6 +666,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       }
       if (_state.error != null) return play(podcast, episode);
     }
+    _wantPlaying = true;
     _startPlayback();
     return Future.value();
   }
@@ -491,7 +679,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final before = _state.position;
     _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
     try {
-      await _audio.seek(position);
+      await _engine.seek(position);
     } catch (_) {
       // The platform never got there: put the position back, as another jump
       // so it is not taken for playback either.
@@ -520,16 +708,19 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final run = _speedWrites.then((_) async {
       while (!_disposed) {
         final wanted = _effectiveSpeed;
-        if (wanted == _appliedSpeed) {
+        final engine = _engine;
+        if (wanted == (_engineSpeeds[engine] ?? defaultSpeed)) {
+          _appliedSpeed = wanted;
           _update((s) => s.speed == wanted ? s : s.copyWith(speed: wanted));
           return;
         }
         try {
-          await _audio.setSpeed(wanted);
+          await engine.setSpeed(wanted);
         } catch (e, st) {
           _fail(e, st);
           return;
         }
+        _engineSpeeds[engine] = wanted;
         _appliedSpeed = wanted;
       }
     });
@@ -548,7 +739,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     for (final sub in _subs) {
       await sub.cancel();
     }
-    await _audio.dispose();
+    await _engine.dispose();
     await _changes.close();
   }
 }

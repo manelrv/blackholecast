@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:blackholecast_audio_engine/blackholecast_audio_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -21,13 +22,16 @@ import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_podcast_playback_settings_repository.dart';
 import '../data/database/drift_queue_repository.dart';
+import '../data/database/settings_playback_effects.dart';
 import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/player/audio_session_controller.dart';
+import '../data/player/effect_routing_episode_player.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
+import '../data/player/native_effects_engine.dart';
 import '../domain/background_refresh.dart';
 import '../domain/chapter.dart' show EpisodeChapters;
 import '../domain/download_manager.dart';
@@ -36,6 +40,7 @@ import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/listening_history_recorder.dart';
 import '../domain/listening_stats_accumulator.dart';
+import '../domain/playback_effects.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
@@ -61,18 +66,36 @@ const _serviceConfig = AudioServiceConfig(
 
 /// The production player. Interruptions belong to [AudioSessionController],
 /// so just_audio's own handling is off.
+///
+/// On iOS (whose standard engine cannot process audio) the player routes
+/// downloaded episodes to the native effects engine while silence trimming or
+/// voice boost is on (listen-better); everything else, and every other
+/// platform, plays on just_audio exactly as before.
 EpisodePlayer _createPlayer(
   EpisodeStateRepository states,
   LocalEpisodeFiles localFiles,
   PodcastPlaybackSettingsRepository podcastSettings,
   EpisodeChapters chapters,
-) => JustAudioEpisodePlayer(
-  audio: AudioPlayer(handleInterruptions: false),
-  states: states,
-  localFiles: localFiles,
-  podcastSettings: podcastSettings,
-  chapters: chapters,
-);
+  PlaybackEffectsStore effects,
+) {
+  final core = JustAudioEpisodePlayer(
+    audio: AudioPlayer(handleInterruptions: false),
+    states: states,
+    localFiles: localFiles,
+    podcastSettings: podcastSettings,
+    chapters: chapters,
+  );
+  if (defaultTargetPlatform != TargetPlatform.iOS) return core;
+  return EffectRoutingEpisodePlayer(
+    core: core,
+    effects: NativeEffectsEngine(
+      channel: PigeonAudioEngineChannel(),
+      effects: effects,
+    ),
+    effectsSource: effects,
+    localFiles: localFiles,
+  );
+}
 
 Future<EpisodeAudioHandler> _initService(
   EpisodeAudioHandler Function() builder,
@@ -149,6 +172,7 @@ Future<List<Override>> bootstrapAudio({
   final db = database ?? openDeviceDatabase();
   // Read before the first frame, so the theme starts as stored.
   final appearance = await SettingsAppearanceRepository.load(db);
+  final effects = await SettingsPlaybackEffects.load(db);
   final settings = DriftPlaybackSettingsRepository(db);
   final downloads = DriftDownloadManager(
     db,
@@ -167,7 +191,7 @@ Future<List<Override>> bootstrapAudio({
   final podcastSettings = DriftPodcastPlaybackSettingsRepository(db);
   final player = createPlayer != null
       ? createPlayer(states, downloads, podcastSettings)
-      : _createPlayer(states, downloads, podcastSettings, chapters);
+      : _createPlayer(states, downloads, podcastSettings, chapters, effects);
   final tracker = ListeningProgressTracker(player, states);
   final history = DriftHistoryRepository(db);
   final historyRecorder = ListeningHistoryRecorder(player, history);
@@ -239,6 +263,7 @@ Future<List<Override>> bootstrapAudio({
   return [
     databaseProvider.overrideWithValue(db),
     appearanceRepositoryProvider.overrideWithValue(appearance),
+    playbackEffectsStoreProvider.overrideWithValue(effects),
     downloadManagerProvider.overrideWithValue(downloads),
     episodeChaptersProvider.overrideWithValue(chapters),
     episodeStateRepositoryProvider.overrideWithValue(states),

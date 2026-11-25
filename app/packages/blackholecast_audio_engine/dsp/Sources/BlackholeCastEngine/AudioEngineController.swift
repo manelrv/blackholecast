@@ -1,0 +1,770 @@
+import AVFoundation
+import BlackholeCastDSP
+
+/// What the engine is doing, as reported to the app.
+public enum EnginePhase: Equatable {
+    case loading, ready, playing, paused, completed, error
+}
+
+/// A command that failed; `code` is the engine error code the app sees.
+public struct EngineFailure: Error, Equatable {
+    public let code: String
+    public let message: String
+
+    public init(_ code: String, _ message: String) {
+        self.code = code
+        self.message = message
+    }
+}
+
+/// Where the controller reports to. Called on the controller's queue, so an
+/// implementation must hand over to its own thread. Positions and durations
+/// are SOURCE time in milliseconds.
+public protocol EngineEventSink: AnyObject {
+    func phase(_ phase: EnginePhase)
+    /// Source position, about 5 times a second while playing.
+    func position(ms: Int64)
+    func duration(ms: Int64)
+    /// Source time removed by trimming since the last load; cumulative. Always
+    /// reported before the position that includes it.
+    func trimmed(ms: Int64)
+    /// A failure while playing (a failing command throws instead).
+    func failure(code: String, message: String)
+}
+
+/// Why the audio route changed, as far as the engine cares.
+public enum RouteChangeReason: Equatable {
+    /// The output in use disappeared (headphones unplugged, Bluetooth gone).
+    case oldDeviceUnavailable
+    /// Anything else (a device appeared, a category change, a call ended...).
+    case other
+
+    /// Whether playback may go on: never when the old output is gone, or it
+    /// would come out of the speaker.
+    public var allowsResume: Bool { self != .oldDeviceUnavailable }
+}
+
+/// How the engine is tuned.
+enum Tuning {
+    /// Output kept scheduled ahead of the playhead; the silence detector runs
+    /// at least this far ahead of what is heard.
+    static let lookaheadSeconds = 3.0
+    /// Source read per analysis step.
+    static let chunkSeconds = 0.5
+    /// Fade at each cut.
+    static let fadeMilliseconds = 5.0
+    /// Position reports, 5 per second.
+    static let tickMilliseconds = 200
+    /// Most chunks one refill reads (a very long silence is read over several
+    /// ticks instead of blocking the queue).
+    static let maxChunksPerFill = 240
+    /// Ticks at the end of the schedule before the episode completes without
+    /// a played-back callback (0.6 s: longer than the output latency).
+    static let drainTicks = 3
+    static let speedRange = 0.5...3.0
+
+    /// Voice boost: `AUDynamicsProcessor` (parameter ids from AudioUnitParameters.h)
+    /// followed by its overall gain. Quiet speech is lifted, loud peaks are
+    /// compressed above the threshold; off is a bypass of the unit.
+    static let boostThresholdDb: Float = -30
+    static let boostHeadRoomDb: Float = 12
+    static let boostAttackSeconds: Float = 0.005
+    static let boostReleaseSeconds: Float = 0.3
+    static let boostGainDb: Float = 10
+}
+
+/// The audio engine: plays a local file through AVAudioEngine with silence
+/// trimming (DSP detector, keep-map and fades from `BlackholeCastDSP`), time
+/// stretching without pitch change and voice boost.
+///
+/// Everything runs on one serial queue. The file is read in chunks that feed
+/// a `TrimPlanner`; the runs it releases are read again, faded at the cuts and
+/// scheduled on an `AVAudioPlayerNode`, keeping ≥ `Tuning.lookaheadSeconds` of
+/// output ahead of the playhead. The playhead (player-node frames) maps back
+/// to SOURCE time through the planner's keep-map: positions, the duration and
+/// the cumulative trimmed time are source time whatever the speed or cuts.
+///
+/// It never touches the audio session (the app sets its category) nor the
+/// now playing info. A route change (`AVAudioEngineConfigurationChange`)
+/// rebuilds the schedule at the same source position and goes on.
+public final class AudioEngineController: @unchecked Sendable {
+    public typealias Completion<T> = (Result<T, EngineFailure>) -> Void
+
+    private let queue = DispatchQueue(label: "com.blackholecast.audio-engine")
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private let timePitch = AVAudioUnitTimePitch()
+    private let dynamics = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+        componentType: kAudioUnitType_Effect,
+        componentSubType: kAudioUnitSubType_DynamicsProcessor,
+        componentManufacturer: kAudioUnitManufacturer_Apple,
+        componentFlags: 0, componentFlagsMask: 0))
+    private var sink: EngineEventSink?
+    private let offline: Bool
+    private var offlineEnabled = false
+    private var graphAttached = false
+    private var configObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
+    private var timer: DispatchSourceTimer?
+    private var disposed = false
+
+    // The loaded source.
+    private var reader: AVAudioFile?
+    private var playback: AVAudioFile?
+    private var format: AVAudioFormat?
+    private var sampleRate = 44_100
+    private var totalFrames: Int64 = 0
+
+    // Settings; they outlive loads.
+    private var trim: TrimLevel = .off
+    private var speed = 1.0
+
+    // The current epoch: one analysis/schedule run from `planner.origin`. A
+    // seek, a trim change or a route change starts a new one.
+    private var planner: TrimPlanner?
+    private var epoch = 0
+    private var scheduledFrames: Int64 = 0
+    private var playedFrames: Int64 = 0
+    private var pendingBuffers = 0
+    private var reachedEnd = false
+    /// Ticks in a row with everything scheduled already played.
+    private var drainedTicks = 0
+    private var wantsPlay = false
+    /// A failure stopped the current epoch.
+    private var failed = false
+    private var completed = false
+    private var cutIndex = CutIndex()
+    /// The trim level the current planner runs under; its cuts only count for
+    /// the index while that is still the level in force.
+    private var plannerTrim: TrimLevel = .off
+    /// Set while a load runs: a failure then fails the load, not the playback.
+    private var loadFailure: EngineFailure?
+    private var loading = false
+    /// Trimmed frames of the epochs before the current one.
+    private var trimmedBase: Int64 = 0
+    private var trimmedReported: Int64 = 0
+
+    /// - Parameter offline: render manually (tests): no hardware, no timer;
+    ///   `renderOffline` and `tick` drive time.
+    public init(sink: EngineEventSink, offline: Bool = false) {
+        self.sink = sink
+        self.offline = offline
+        let unit = dynamics.audioUnit
+        func set(_ id: Int, _ value: Float) {
+            AudioUnitSetParameter(unit, AudioUnitParameterID(id), kAudioUnitScope_Global, 0, value, 0)
+        }
+        set(Int(kDynamicsProcessorParam_Threshold), Tuning.boostThresholdDb)
+        set(Int(kDynamicsProcessorParam_HeadRoom), Tuning.boostHeadRoomDb)
+        set(Int(kDynamicsProcessorParam_AttackTime), Tuning.boostAttackSeconds)
+        set(Int(kDynamicsProcessorParam_ReleaseTime), Tuning.boostReleaseSeconds)
+        set(Int(kDynamicsProcessorParam_OverallGain), Tuning.boostGainDb)
+        dynamics.bypass = true
+        timePitch.bypass = true
+        if !offline {
+            configObserver = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+            ) { [weak self] _ in
+                self?.queue.async { self?.handleConfigurationChange() }
+            }
+            #if os(iOS)
+            routeObserver = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
+            ) { [weak self] note in
+                let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+                let reason: RouteChangeReason =
+                    raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue ? .oldDeviceUnavailable : .other
+                self?.queue.async { self?.handleRouteChange(reason) }
+            }
+            #endif
+        }
+    }
+
+    // MARK: Commands
+
+    // Every command is put on the serial queue SYNCHRONOUSLY, in the order the
+    // caller makes them, and answers through `completion` (called on the
+    // queue). The plugin adapter calls the completion-style methods straight
+    // from the platform thread, so a pause can never overtake the play before
+    // it. The `async` variants below are the same commands for callers that
+    // do not care about arrival order (tests, one-off use).
+
+    /// Opens the local file, positioned at `startMs`, paused. Completes with
+    /// the source duration in ms.
+    public func load(path: String, startMs: Int64, completion: @escaping Completion<Int64?>) {
+        submit({ try self.loadLocked(path: path, startMs: startMs) }, completion)
+    }
+
+    public func play(completion: @escaping Completion<Void>) {
+        submit({ try self.playLocked() }, completion)
+    }
+
+    public func pause(completion: @escaping Completion<Void>) {
+        submit({ self.pauseLocked() }, completion)
+    }
+
+    /// Completes when the engine is at the new position.
+    public func seek(positionMs: Int64, completion: @escaping Completion<Void>) {
+        submit({ try self.seekLocked(positionMs: positionMs) }, completion)
+    }
+
+    public func setSpeed(_ value: Double, completion: @escaping Completion<Void>) {
+        submitIgnoringDisposal({
+            self.speed = min(max(value, Tuning.speedRange.lowerBound), Tuning.speedRange.upperBound)
+            self.timePitch.rate = Float(self.speed)
+            // At normal speed the unit is skipped: no processing, no artefacts.
+            self.timePitch.bypass = self.speed == 1
+        }, completion)
+    }
+
+    /// Changes the trim level live; the lookahead is rebuilt from the current
+    /// source position (what was scheduled under the old level is dropped).
+    public func setTrimLevel(_ level: TrimLevel, completion: @escaping Completion<Void>) {
+        submit({ try self.setTrimLevelLocked(level) }, completion)
+    }
+
+    public func setBoost(_ enabled: Bool, completion: @escaping Completion<Void>) {
+        submitIgnoringDisposal({ self.dynamics.bypass = !enabled }, completion)
+    }
+
+    /// Stops everything and frees the engine; later commands fail.
+    public func dispose(completion: @escaping Completion<Void>) {
+        submitIgnoringDisposal({ self.disposeLocked() }, completion)
+    }
+
+    public func load(path: String, startMs: Int64) async throws -> Int64? {
+        try await wait { load(path: path, startMs: startMs, completion: $0) }
+    }
+
+    public func play() async throws { try await wait { play(completion: $0) } }
+
+    public func pause() async throws { try await wait { pause(completion: $0) } }
+
+    public func seek(positionMs: Int64) async throws {
+        try await wait { seek(positionMs: positionMs, completion: $0) }
+    }
+
+    public func setSpeed(_ value: Double) async throws { try await wait { setSpeed(value, completion: $0) } }
+
+    public func setTrimLevel(_ level: TrimLevel) async throws {
+        try await wait { setTrimLevel(level, completion: $0) }
+    }
+
+    public func setBoost(_ enabled: Bool) async throws { try await wait { setBoost(enabled, completion: $0) } }
+
+    public func dispose() async throws { try await wait { dispose(completion: $0) } }
+
+    private func wait<T>(_ start: (@escaping Completion<T>) -> Void) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            start { continuation.resume(with: $0) }
+        }
+    }
+
+    private func submit<T>(_ work: @escaping () throws -> T, _ completion: @escaping Completion<T>) {
+        queue.async {
+            do {
+                if self.disposed { throw EngineFailure("disposed", "The audio engine was disposed.") }
+                completion(.success(try work()))
+            } catch let failure as EngineFailure {
+                completion(.failure(failure))
+            } catch {
+                completion(.failure(EngineFailure("engine_error", error.localizedDescription)))
+            }
+        }
+    }
+
+    private func submitIgnoringDisposal(_ work: @escaping () -> Void, _ completion: @escaping Completion<Void>) {
+        queue.async {
+            if !self.disposed { work() }
+            completion(.success(()))
+        }
+    }
+
+    // MARK: Load, play, pause, seek
+
+    /// Drops the loaded source: what was scheduled stops, nothing is loaded.
+    private func clearSource() {
+        silence()
+        reader = nil
+        playback = nil
+        planner = nil
+        completed = false
+        cutIndex.removeAll()
+    }
+
+    private func loadLocked(path: String, startMs: Int64) throws -> Int64? {
+        // A failed load leaves nothing loaded, never the previous source.
+        clearSource()
+        guard FileManager.default.fileExists(atPath: path) else {
+            throw EngineFailure("file_not_found", "No file at the given path.")
+        }
+        let url = URL(fileURLWithPath: path)
+        let newReader: AVAudioFile
+        let newPlayback: AVAudioFile
+        do {
+            newReader = try AVAudioFile(forReading: url)
+            newPlayback = try AVAudioFile(forReading: url)
+        } catch {
+            throw EngineFailure("file_open_failed", error.localizedDescription)
+        }
+        guard newReader.length > 0 else { throw EngineFailure("file_empty", "The file has no audio.") }
+
+        reader = newReader
+        playback = newPlayback
+        format = newReader.processingFormat
+        sampleRate = Int(newReader.processingFormat.sampleRate)
+        totalFrames = newReader.length
+        trimmedBase = 0
+        trimmedReported = 0
+        cutIndex.removeAll()
+        wantsPlay = false
+        completed = false
+        sink?.phase(.loading)
+        do {
+            try connectGraph(newReader.processingFormat)
+        } catch {
+            throw EngineFailure("engine_config_failed", error.localizedDescription)
+        }
+        let start = min(max(startMs * Int64(sampleRate) / 1000, 0), totalFrames - 1)
+        loadFailure = nil
+        loading = true
+        beginEpoch(at: start)
+        loading = false
+        if let failure = loadFailure {
+            loadFailure = nil
+            clearSource()
+            throw failure
+        }
+        let duration = milliseconds(totalFrames)
+        sink?.duration(ms: duration)
+        sink?.position(ms: milliseconds(start))
+        sink?.phase(.ready)
+        return duration
+    }
+
+    private func playLocked() throws {
+        guard reader != nil, planner != nil else { throw EngineFailure("no_source", "Nothing is loaded.") }
+        if completed {
+            completed = false
+            restart(at: 0, resume: false)
+            sink?.position(ms: 0)
+        }
+        wantsPlay = true
+        do {
+            try startEngine()
+        } catch {
+            wantsPlay = false
+            throw EngineFailure("engine_start_failed", error.localizedDescription)
+        }
+        player.play()
+        startTimer()
+        sink?.phase(.playing)
+        completeIfDone()
+    }
+
+    private func pauseLocked() {
+        guard reader != nil, !completed else { return }
+        if wantsPlay { publish() }
+        wantsPlay = false
+        stopTimer()
+        player.pause()
+        if engine.isRunning { engine.pause() }
+        sink?.phase(.paused)
+    }
+
+    private func seekLocked(positionMs: Int64) throws {
+        guard reader != nil, planner != nil else { throw EngineFailure("no_source", "Nothing is loaded.") }
+        recordCuts()
+        // Into a known cut: the next kept frame.
+        // At or past the reported duration (whole ms, rounded down) the target
+        // is the end, even when the last partial millisecond holds frames.
+        let wanted = positionMs >= milliseconds(totalFrames)
+            ? totalFrames
+            : min(max(positionMs * Int64(sampleRate) / 1000, 0), totalFrames)
+        let frame = cutIndex.resolve(wanted)
+        if frame >= totalFrames {
+            // Past the end: the episode ends here.
+            let wasPlaying = wantsPlay
+            completed = false
+            // Rebuilt at the very end: nothing left to schedule, so a play
+            // from here completes at once without a stray frame.
+            restart(at: totalFrames, resume: false)
+            if wasPlaying {
+                finishPlayback()
+            } else {
+                sink?.position(ms: milliseconds(totalFrames))
+            }
+            return
+        }
+        completed = false
+        restart(at: frame, resume: wantsPlay)
+        sink?.position(ms: milliseconds(frame))
+    }
+
+    private func setTrimLevelLocked(_ level: TrimLevel) throws {
+        guard level != trim else { return }
+        trim = level
+        // Cuts found under the old level mean nothing under the new one.
+        cutIndex.removeAll()
+        guard reader != nil, planner != nil, !completed else { return }
+        if wantsPlay { updatePlayed() }
+        restart(at: currentSourceFrame(), resume: wantsPlay)
+    }
+
+    private func disposeLocked() {
+        disposed = true
+        silence()
+        if let observer = configObserver { NotificationCenter.default.removeObserver(observer) }
+        configObserver = nil
+        if let observer = routeObserver { NotificationCenter.default.removeObserver(observer) }
+        routeObserver = nil
+        reader = nil
+        playback = nil
+        planner = nil
+        sink = nil
+    }
+
+    /// The system changed the audio configuration (a route change: headphones,
+    /// Bluetooth, a call ended): it has stopped the engine. Rebuild the graph
+    /// and the schedule at the source position reached, and stay paused.
+    ///
+    /// Never resumes: this notification can arrive before the route-change
+    /// one that says why, so resuming here could put audio on the speaker
+    /// right after an unplug. An explicit `play` (the app, or the user)
+    /// resumes.
+    func handleConfigurationChange() {
+        guard !disposed, reader != nil, planner != nil, !completed else { return }
+        let wasPlaying = wantsPlay
+        if wasPlaying { updatePlayed() }
+        let frame = currentSourceFrame()
+        wantsPlay = false
+        stopTimer()
+        player.pause()
+        engine.stop()
+        if let format { try? connectGraph(format) }
+        restart(at: frame, resume: false)
+        if wasPlaying {
+            sink?.position(ms: milliseconds(frame))
+            sink?.phase(.paused)
+        }
+    }
+
+    /// The route changed. When the output in use disappeared, playback stops
+    /// at once, and nothing resumes it until the app asks to play again (a
+    /// configuration change never resumes either).
+    func handleRouteChange(_ reason: RouteChangeReason) {
+        guard !disposed, !reason.allowsResume else { return }
+        if wantsPlay { pauseLocked() }
+    }
+
+    // MARK: Epochs and scheduling
+
+    /// Starts a new analysis and schedule at source frame `frame`, dropping
+    /// what the previous one scheduled. Keeps playing when `resume`.
+    private func restart(at frame: Int64, resume: Bool) {
+        recordCuts()
+        // What the old epoch trimmed up to the playhead counts, reported or
+        // not yet; the new epoch starts counting from there.
+        creditTrimmedAtPlayhead()
+        trimmedBase = trimmedReported
+        stopTimer()
+        beginEpoch(at: frame)
+        guard resume, !failed else { return }
+        wantsPlay = true
+        do {
+            try startEngine()
+        } catch {
+            fail(code: "engine_start_failed", message: error.localizedDescription)
+            return
+        }
+        player.play()
+        startTimer()
+    }
+
+    /// Remembers the cuts the current planner found, unless they were found
+    /// under a level that is no longer in force.
+    private func recordCuts() {
+        if let planner, plannerTrim == trim { cutIndex.add(planner.cuts) }
+    }
+
+    private func beginEpoch(at frame: Int64) {
+        epoch += 1
+        failed = false
+        plannerTrim = trim
+        player.stop()
+        scheduledFrames = 0
+        playedFrames = 0
+        pendingBuffers = 0
+        reachedEnd = false
+        drainedTicks = 0
+        reader?.framePosition = frame
+        planner = TrimPlanner(
+            sampleRate: sampleRate, parameters: trim.parameters, origin: frame,
+            fadeFrames: Fade.frames(sampleRate: sampleRate, milliseconds: Tuning.fadeMilliseconds))
+        fill()
+    }
+
+    /// Reads and analyses the source until `lookaheadSeconds` of output are
+    /// scheduled ahead of the playhead (or the end is reached).
+    private func fill() {
+        guard let planner, let reader, let format, !completed else { return }
+        let ahead = Int64(Tuning.lookaheadSeconds * Double(sampleRate))
+        let chunk = AVAudioFrameCount(max(Tuning.chunkSeconds * Double(sampleRate), 1))
+        var chunks = 0
+        while !reachedEnd, scheduledFrames - playedFrames < ahead, chunks < Tuning.maxChunksPerFill {
+            chunks += 1
+            if reader.framePosition >= totalFrames {
+                reachedEnd = true
+                if !schedule(planner.finish()) { return }
+                break
+            }
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else {
+                fail(code: "out_of_memory", message: "Could not allocate an audio buffer.")
+                return
+            }
+            do {
+                try reader.read(into: buffer, frameCount: chunk)
+            } catch {
+                fail(code: "read_failed", message: error.localizedDescription)
+                return
+            }
+            if buffer.frameLength == 0 {
+                reachedEnd = true
+                if !schedule(planner.finish()) { return }
+                break
+            }
+            // A failed schedule has been reported: stop reading.
+            if !schedule(planner.process(Self.mono(buffer))) { return }
+        }
+        completeIfDone()
+    }
+
+    /// Reads each run again from the file, fades its cut edges and schedules
+    /// it on the player node.
+    /// Returns false after reporting a failure.
+    private func schedule(_ runs: [PlayRun]) -> Bool {
+        guard let playback, let format else { return true }
+        let token = epoch
+        let fadeFrames = Fade.frames(sampleRate: sampleRate, milliseconds: Tuning.fadeMilliseconds)
+        for run in runs {
+            let count = AVAudioFrameCount(run.source.count)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count) else {
+                fail(code: "out_of_memory", message: "Could not allocate an audio buffer.")
+                return false
+            }
+            do {
+                if failScheduling { throw EngineFailure("read_failed", "injected") }
+                playback.framePosition = run.source.lowerBound
+                try playback.read(into: buffer, frameCount: count)
+            } catch {
+                fail(code: "read_failed", message: error.localizedDescription)
+                return false
+            }
+            guard buffer.frameLength > 0 else { continue }
+            if run.fadeIn || run.fadeOut, let data = buffer.floatChannelData {
+                let n = Int(buffer.frameLength)
+                for channel in 0..<Int(format.channelCount) {
+                    var samples = Array(UnsafeBufferPointer(start: data[channel], count: n))
+                    Fade.apply(to: &samples, fadeIn: run.fadeIn, fadeOut: run.fadeOut, fadeFrames: fadeFrames)
+                    samples.withUnsafeBufferPointer { data[channel].update(from: $0.baseAddress!, count: n) }
+                }
+            }
+            scheduledFrames += Int64(buffer.frameLength)
+            pendingBuffers += 1
+            player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                self?.queue.async {
+                    guard let self, self.epoch == token else { return }
+                    self.pendingBuffers -= 1
+                    self.completeIfDone()
+                }
+            }
+        }
+        return true
+    }
+
+    private func completeIfDone() {
+        if reachedEnd, pendingBuffers == 0, wantsPlay, !completed { finishPlayback() }
+    }
+
+    private func finishPlayback() {
+        completed = true
+        wantsPlay = false
+        stopTimer()
+        if let planner {
+            let total = trimmedBase + planner.trimmedFrames
+            reportTrimmed(total)
+        }
+        sink?.position(ms: milliseconds(totalFrames))
+        sink?.phase(.completed)
+        player.stop()
+        if engine.isRunning { engine.pause() }
+    }
+
+    // MARK: Position
+
+    /// Takes the playhead from the player node.
+    private func updatePlayed() {
+        guard let nodeTime = player.lastRenderTime,
+            nodeTime.isSampleTimeValid || nodeTime.isHostTimeValid,
+            let time = player.playerTime(forNodeTime: nodeTime), time.isSampleTimeValid
+        else { return }
+        playedFrames = max(playedFrames, time.sampleTime)
+    }
+
+    /// The source frame at the playhead.
+    private func currentSourceFrame() -> Int64 {
+        guard let planner else { return 0 }
+        return min(planner.sourceFrame(forOutput: playedFrames), totalFrames)
+    }
+
+    private func reportTrimmed(_ frames: Int64) {
+        guard frames > trimmedReported else { return }
+        trimmedReported = frames
+        sink?.trimmed(ms: milliseconds(frames))
+    }
+
+    /// Reports the trimmed time the playhead has passed in the current epoch.
+    private func creditTrimmedAtPlayhead() {
+        guard let planner else { return }
+        updatePlayed()
+        reportTrimmed(trimmedBase + planner.trimmedFrames(beforeSource: currentSourceFrame()))
+    }
+
+    /// Reports trimmed time, then the position that includes it.
+    private func publish() {
+        guard let planner else { return }
+        updatePlayed()
+        let source = currentSourceFrame()
+        reportTrimmed(trimmedBase + planner.trimmedFrames(beforeSource: source))
+        sink?.position(ms: milliseconds(source))
+    }
+
+    /// One 5 Hz step: report, then refill the lookahead.
+    func tick() {
+        queue.sync { tickLocked() }
+    }
+
+    private func tickLocked() {
+        guard !disposed, reader != nil, planner != nil, !completed else { return }
+        publish()
+        fill()
+        // The played-back callbacks normally end the episode (they account
+        // for the output latency). If one is lost, the episode still ends
+        // once the playhead has stayed at the end for `Tuning.drainTicks`.
+        if reachedEnd, playedFrames >= scheduledFrames, wantsPlay, !completed {
+            drainedTicks += 1
+            if drainedTicks >= Tuning.drainTicks { finishPlayback() }
+        } else {
+            drainedTicks = 0
+        }
+    }
+
+    private func fail(code: String, message: String) {
+        failed = true
+        if loading {
+            loadFailure = EngineFailure(code, message)
+            return
+        }
+        wantsPlay = false
+        stopTimer()
+        player.pause()
+        sink?.failure(code: code, message: message)
+        sink?.phase(.error)
+    }
+
+    // MARK: Engine plumbing
+
+    private func connectGraph(_ format: AVAudioFormat) throws {
+        if offline && !offlineEnabled {
+            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
+            offlineEnabled = true
+        }
+        if !graphAttached {
+            engine.attach(player)
+            engine.attach(timePitch)
+            engine.attach(dynamics)
+            graphAttached = true
+        }
+        engine.connect(player, to: timePitch, format: format)
+        engine.connect(timePitch, to: dynamics, format: format)
+        engine.connect(dynamics, to: engine.mainMixerNode, format: format)
+    }
+
+    private func startEngine() throws {
+        if !engine.isRunning {
+            engine.prepare()
+            try engine.start()
+        }
+    }
+
+    /// Everything stops: timer, player, engine. The loaded file stays.
+    private func silence() {
+        stopTimer()
+        epoch += 1
+        wantsPlay = false
+        player.stop()
+        if engine.isRunning { engine.stop() }
+    }
+
+    private func startTimer() {
+        guard !offline, timer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + .milliseconds(Tuning.tickMilliseconds), repeating: .milliseconds(Tuning.tickMilliseconds))
+        t.setEventHandler { [weak self] in self?.tickLocked() }
+        t.resume()
+        timer = t
+    }
+
+    private func stopTimer() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    private func milliseconds(_ frames: Int64) -> Int64 {
+        frames * 1000 / Int64(sampleRate)
+    }
+
+    /// Level signal of a deinterleaved float buffer, for the silence detector:
+    /// per frame, the RMS over the channels. Signed samples are never summed,
+    /// so opposite-phase channels do not cancel into silence.
+    static func mono(_ buffer: AVAudioPCMBuffer) -> [Float] {
+        let n = Int(buffer.frameLength)
+        let channels = Int(buffer.format.channelCount)
+        guard n > 0, channels > 0, let data = buffer.floatChannelData else { return [] }
+        if channels == 1 { return Array(UnsafeBufferPointer(start: data[0], count: n)) }
+        var out = [Float](repeating: 0, count: n)
+        for c in 0..<channels {
+            let p = data[c]
+            for i in 0..<n { out[i] += p[i] * p[i] }
+        }
+        let scale = 1 / Float(channels)
+        for i in 0..<n { out[i] = (out[i] * scale).squareRoot() }
+        return out
+    }
+
+    // MARK: Offline rendering (tests)
+
+    /// Renders `frames` of output with the manual rendering engine; the
+    /// left channel.
+    func renderOffline(frames: AVAudioFrameCount) -> [Float] {
+        queue.sync {
+            guard offlineEnabled,
+                let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: frames)
+            else { return [] }
+            guard (try? engine.renderOffline(frames, to: buffer)) != nil, let data = buffer.floatChannelData else { return [] }
+            return Array(UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength)))
+        }
+    }
+
+    /// Waits for the handlers queued so far.
+    func flush() { queue.sync {} }
+
+    /// What the system's route-change notification triggers (the notification
+    /// needs real hardware, so tests call this).
+    func simulateConfigurationChange() { queue.sync { handleConfigurationChange() } }
+
+    /// What the system's route-change notification triggers (tests).
+    func simulateRouteChange(_ reason: RouteChangeReason) { queue.sync { handleRouteChange(reason) } }
+
+    /// Test seam: make every `schedule` fail as a read error would.
+    var failScheduling = false
+}

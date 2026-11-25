@@ -27,6 +27,20 @@ const statsFlushInterval = Duration(seconds: 30);
 /// podcast, D16) within a load, playing or not. The step is counted on the
 /// local day of the clock when the state arrives.
 ///
+/// Positions are source time, so a step first loses the increase of
+/// `PlaybackState.trimmed` (silence the engine removed): `advance` above is the
+/// position advance minus it. The removed time accumulates in [trimSaved].
+/// The trimmed time and the advance that includes it may arrive in either
+/// order (engines report it first, see `PlaybackEngine.trimmed`): what no
+/// advance absorbed waits for one. A trim that arrives after its advance was
+/// counted is corrected when the next advance absorbs it, and, when playback
+/// stops or the episode changes first, by taking it off the time still
+/// waiting to be written. A seek forgets what waits (the cut it belongs to
+/// is behind the jump). The cases left are a trim that arrives after the
+/// write that followed the stop, or after the load changed: the overcount is
+/// then at most that trim (one removed silence), and it only happens to an
+/// engine that breaks the order above.
+///
 /// Counted time is kept in memory (microseconds, so rounding never loses
 /// time: whole milliseconds are written and the rest waits) and written at
 /// most [flushInterval] after it was first counted, and at once when playback
@@ -81,6 +95,8 @@ class ListeningStatsAccumulator {
     final previous = _previous;
     _previous = s;
     if (!_sameLoad(previous, s)) {
+      _settleLateTrim(previous.speed);
+      _lastCounted = null;
       // Another episode: what the previous one counted goes out now.
       flush();
       return;
@@ -94,7 +110,21 @@ class ListeningStatsAccumulator {
         !s.loading &&
         s.error == null &&
         s.seekCount == previous.seekCount;
-    final advance = s.position - previous.position;
+    // Position is source time: what trimming removed is not playback.
+    final trimmed = s.trimmed - previous.trimmed;
+    if (trimmed > Duration.zero) _trimSaved += trimmed.inMicroseconds;
+    var advance = s.position - previous.position;
+    // Trimmed time and the position advance that includes it may arrive in
+    // different updates: what no advance absorbed yet waits for one.
+    if (s.seekCount != previous.seekCount) _carriedTrim = 0;
+    if (trimmed > Duration.zero) _carriedTrim += trimmed.inMicroseconds;
+    if (advance > Duration.zero && _carriedTrim > 0) {
+      final absorbed = _carriedTrim < advance.inMicroseconds
+          ? _carriedTrim
+          : advance.inMicroseconds;
+      advance -= Duration(microseconds: absorbed);
+      _carriedTrim -= absorbed;
+    }
     if (playedThrough && advance > Duration.zero) {
       final speed = previous.speed > 0 ? previous.speed : 1.0;
       wall = Duration(microseconds: (advance.inMicroseconds / speed).round());
@@ -105,18 +135,54 @@ class ListeningStatsAccumulator {
     }
     final skipped = s.skipped - previous.skipped;
     if (skipped > Duration.zero) counts.skipSaved = skipped.inMicroseconds;
+    if (!s.playing || s.completed) _settleLateTrim(previous.speed);
     if (counts.isEmpty) {
       if (!s.playing && _pending.isNotEmpty) flush();
       return;
     }
     final key = (statsDay(at), normalizeFeedUrl(s.podcast!.feedUrl).toString());
     _pending.update(key, (c) => c..add(counts), ifAbsent: () => counts);
+    _lastCounted = key;
     _dirtySince ??= at.subtract(wall);
     _timer ??= Timer(flushInterval, () => unawaited(flush()));
     if (!s.playing ||
         s.completed ||
         at.difference(_dirtySince!) >= flushInterval) {
       flush();
+    }
+  }
+
+  /// Source time silence trimming removed since this accumulator started,
+  /// summed over loads. Memory only: it is not written (E10 adds the stored
+  /// field).
+  Duration get trimSaved => Duration(microseconds: _trimSaved);
+  var _trimSaved = 0;
+
+  /// Trimmed microseconds of this load that no position advance took yet.
+  var _carriedTrim = 0;
+
+  /// The day and feed of the latest counted step of this load.
+  (String, String)? _lastCounted;
+
+  /// Playback stops (or a seek comes) with trimmed time that no advance
+  /// absorbed: it arrived after the advance it belongs to was counted, so
+  /// that advance is taken back from the time still waiting to be written
+  /// (never below zero), at the speed that advance had.
+  void _settleLateTrim(double previousSpeed) {
+    final late = _carriedTrim;
+    _carriedTrim = 0;
+    final key = _lastCounted;
+    final pending = key == null ? null : _pending[key];
+    if (late <= 0 || pending == null) return;
+    final speed = previousSpeed > 0 ? previousSpeed : 1.0;
+    final played = (late / speed).round();
+    final listened = played < pending.listened ? played : pending.listened;
+    pending.listened -= listened;
+    if (speed > 1) {
+      final saved = late - played;
+      pending.speedSaved -= saved < pending.speedSaved
+          ? saved
+          : pending.speedSaved;
     }
   }
 
