@@ -609,5 +609,6 @@
   "linkGuideIvoox": "En iVoox: abre el podcast → Compartir → Copiar enlace → pégalo en Buscar.",
   "linkGuideWebsite": "En otras webs: copia la dirección de la página del podcast desde tu navegador y pégala en Buscar.",
   "linkGuideFeed": "También puedes pegar la dirección del feed RSS del podcast.",
-  "linkGuideSubmitToIndex": "Cuando añades un podcast que aún no está en el índice abierto de podcasts, BlackholeCast puede añadirlo allí para que otras personas también lo encuentren."
+  "linkGuideSubmitToIndex": "Cuando añades un podcast que aún no está en el índice abierto de podcasts, BlackholeCast puede añadirlo allí para que otras personas también lo encuentren.",
+  "submitThanks": "Gracias: ahora otras personas también pueden encontrar este podcast."
 }

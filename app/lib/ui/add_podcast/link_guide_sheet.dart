@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -7,6 +8,14 @@ import '../theme/bhc_tokens.dart';
 /// Whether adding a podcast also submits it to the open podcast index. The
 /// server side is not shipped yet, so the guide hides its line about it.
 const submitsToIndex = false;
+
+/// Whether the quiet "Thanks" SnackBar shows after a podcast added by link
+/// was submitted to the index. Off together with [submitsToIndex] until the
+/// server has its Podcast Index key; see docs/architecture.md.
+const showSubmitThanks = false;
+
+/// [showSubmitThanks] as a provider, so tests can switch it.
+final submitThanksEnabledProvider = Provider<bool>((ref) => showSubmitThanks);
 
 /// Shows the short guide on adding a podcast from the link of its page.
 Future<void> showLinkGuide(BuildContext context) => showModalBottomSheet<void>(

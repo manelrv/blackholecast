@@ -609,5 +609,6 @@
   "linkGuideIvoox": "A iVoox: obre el pòdcast → Comparteix → Copia l'enllaç → enganxa'l a Cerca.",
   "linkGuideWebsite": "En altres webs: copia l'adreça de la pàgina del pòdcast des del navegador i enganxa-la a Cerca.",
   "linkGuideFeed": "També pots enganxar l'adreça del feed RSS del pòdcast.",
-  "linkGuideSubmitToIndex": "Quan afegeixes un pòdcast que encara no és a l'índex obert de pòdcasts, BlackholeCast pot afegir-lo allà perquè altres persones també el trobin."
+  "linkGuideSubmitToIndex": "Quan afegeixes un pòdcast que encara no és a l'índex obert de pòdcasts, BlackholeCast pot afegir-lo allà perquè altres persones també el trobin.",
+  "submitThanks": "Gràcies: ara altres persones també poden trobar aquest pòdcast."
 }

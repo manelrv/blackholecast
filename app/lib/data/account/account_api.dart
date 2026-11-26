@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../../domain/account_repository.dart';
+import '../../domain/feed_submission.dart';
 import '../../domain/sync.dart';
 import '../api/generated/exports.dart';
 import '../sync/sync_transport.dart';
@@ -156,6 +157,30 @@ class AccountApi implements SyncTransport {
       (>= 500, _) => SyncFailureKind.server,
       _ => SyncFailureKind.unknown,
     });
+  }
+
+  /// `POST /v1/podcasts/submit`: asks the server to add [feedUrl] to Podcast
+  /// Index. Any other answer (503 `submission_unavailable`, 429, ...) is an
+  /// [AccountException]; the URL is never put in one.
+  Future<SubmitResult> submitPodcast(String accessToken, String feedUrl) async {
+    final response = await _send(
+      'POST',
+      '/v1/podcasts/submit',
+      json: SubmitPodcastRequest(feedUrl: feedUrl).toJson(),
+      bearer: accessToken,
+    );
+    if (response.statusCode != 200) throw _failure(response, forBearer: true);
+    try {
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+      return switch (SubmitPodcastResponse.fromJson(
+        json as Map<String, Object?>,
+      ).status) {
+        SubmitPodcastResponseStatus.known => SubmitResult.known,
+        SubmitPodcastResponseStatus.submitted => SubmitResult.submitted,
+      };
+    } catch (_) {
+      throw const AccountException(AccountFailureKind.unknown);
+    }
   }
 
   Future<TokenResponse> _tokens(String path, Map<String, Object?> body) async {
