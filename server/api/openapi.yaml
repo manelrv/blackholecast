@@ -1061,6 +1061,121 @@ paths:
                 error:
                   code: accounts_unavailable
                   message: accounts are not configured on this server
+  /v1/podcasts/submit:
+    post:
+      operationId: submitPodcast
+      summary: Submit a public feed to Podcast Index
+      description: >
+        Asks the server to add a feed the user added by link or RSS URL to
+        Podcast Index, so other people can find it. The server re-checks the
+        feed URL, asks Podcast Index (read key, `podcasts/byfeedurl`) whether
+        the feed is indexed and, if not, adds it (read-write key,
+        `add/byfeedurl`). Answers `known` when the feed was already indexed
+        and `submitted` when it was just added.
+
+
+        Refused with `400 invalid_request` (the app never sends these either):
+        a URL that is not an http or https URL of at most 2048 bytes with a
+        host, one with userinfo (`https://user:password@host/`), or one with a
+        query parameter whose name suggests a secret: `token`, `key`, `auth`,
+        `secret`, `sig`, `signature`, `password`, `pass`, `user`, `uid` or
+        `id_token`, compared case-insensitively.
+
+
+        Limits: at most 20 submissions per user in any rolling 24 hours (`429
+        rate_limited` with `Retry-After`); only submissions that reached the
+        Podcast Index add call count, not `known` answers or repeats. Answers
+        for a feed URL are cached in memory for 24 hours (for every user), so a
+        repeat does not reach Podcast Index again.
+
+
+        Privacy: the server keeps no record of who submitted what. It holds
+        only the per-user submission times (memory only, lost on restart) and
+        the URL cache, which is not tied to any user. Feed URLs are never
+        logged. Upstream failures answer 503, never 502, so Cloudflare does not
+        replace the body.
+      tags: [podcasts]
+      security:
+        - AppToken: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitPodcastRequest"
+            example:
+              feed_url: https://feeds.example.com/show.xml
+      responses:
+        "200":
+          description: The feed is in Podcast Index, already or now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmitPodcastResponse"
+              example:
+                status: submitted
+        "400":
+          description: Malformed JSON, or a `feed_url` the rules above refuse (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_request
+                  message: feed_url must be an http or https URL without credentials
+        "401":
+          description: >
+            Unauthorized (code `unauthorized`): `X-App-Token` is missing or wrong,
+            or the access token is missing, invalid, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid access token
+        "429":
+          description: More than 20 submissions in the last 24 hours (code `rate_limited`). `Retry-After` gives seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: rate_limited
+                  message: too many requests
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: >
+            Submission is not available (code `submission_unavailable`): the server
+            has no `PODCASTINDEX_RW_KEY` / `PODCASTINDEX_RW_SECRET`, or Podcast
+            Index failed or timed out. Code `accounts_unavailable` when the server
+            has no database. The app does nothing and does not retry at once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: submission_unavailable
+                  message: submission is not configured on this server
 components:
   securitySchemes:
     AppToken:
@@ -1885,6 +2000,27 @@ components:
           items:
             type: string
             pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    SubmitPodcastRequest:
+      type: object
+      additionalProperties: true
+      required: [feed_url]
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Public http or https feed URL, without userinfo and without a
+            query parameter whose name suggests a secret.
+          example: https://feeds.example.com/show.xml
+    SubmitPodcastResponse:
+      type: object
+      additionalProperties: true
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [known, submitted]
+          description: "`known`: already in Podcast Index. `submitted`: added now."
     ErrorResponse:
       type: object
       additionalProperties: true

@@ -55,10 +55,11 @@ func WithCodeRateLimits(perEmail, perIP int, window time.Duration) Option {
 type accounts struct {
 	cfg     config
 	ipLimit *rateLimiter
+	subs    *submissions
 }
 
 func registerAccountRoutes(mux *http.ServeMux, cfg config) {
-	a := &accounts{cfg: cfg, ipLimit: newRateLimiter(cfg.codePerIP, cfg.codeRateWin, cfg.now)}
+	a := &accounts{cfg: cfg, ipLimit: newRateLimiter(cfg.codePerIP, cfg.codeRateWin, cfg.now), subs: newSubmissions(maxSubmitUsers)}
 	mux.HandleFunc("POST /v1/auth/code", a.available(a.requestCode))
 	mux.HandleFunc("POST /v1/auth/token", a.available(a.exchangeCode))
 	mux.HandleFunc("POST /v1/auth/refresh", a.available(a.refresh))
@@ -66,6 +67,7 @@ func registerAccountRoutes(mux *http.ServeMux, cfg config) {
 	mux.HandleFunc("GET /v1/account", a.available(a.authed(a.getAccount)))
 	mux.HandleFunc("DELETE /v1/account", a.available(a.authed(a.deleteAccount)))
 	mux.HandleFunc("POST /v1/sync", a.available(a.authed(a.sync)))
+	mux.HandleFunc("POST /v1/podcasts/submit", a.available(a.authed(a.submitPodcast)))
 }
 
 // available answers 503 accounts_unavailable when no database is configured.
