@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
 import '../../domain/feed_discovery.dart';
+import '../../domain/feed_submission.dart';
 import '../../domain/network_status.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
@@ -223,6 +224,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       // A known page shape names its feed: no request for the page itself.
       final known = FeedDiscovery.knownFeed(url);
       final podcast = await _subscribeTo(known ?? url, credentials);
+      _submitToIndex(podcast, withCredentials: credentials != null);
       if (mounted) _done(podcast);
     } on _PageHasNoFeed {
       if (mounted) {
@@ -241,6 +243,29 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         });
       }
     }
+  }
+
+  /// Fire-and-forget (S5): asks the server to submit a feed added by link to
+  /// the open podcast index. Never blocks or fails the subscribe; the thanks
+  /// SnackBar only shows when the feed was just submitted and the switch
+  /// [showSubmitThanks] is on.
+  void _submitToIndex(Podcast podcast, {required bool withCredentials}) {
+    final messenger = ScaffoldMessenger.of(context);
+    final thanks = AppLocalizations.of(context).submitThanks;
+    final enabled = ref.read(submitThanksEnabledProvider);
+    unawaited(
+      ref
+          .read(feedSubmitterProvider)
+          .submit(podcast.feedUrl, withCredentials: withCredentials)
+          .then((result) {
+            if (result == SubmitResult.submitted && enabled) {
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(thanks)));
+            }
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   /// Subscribes to [url] as a feed; when it is a web page instead, finds its

@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:flutter/foundation.dart' show kDebugMode, mapEquals, setEquals;
+import 'package:flutter/foundation.dart'
+    show kDebugMode, debugPrint, mapEquals, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -77,6 +78,7 @@ import '../domain/recent_searches.dart';
 import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
 import '../domain/sleep_timer.dart';
+import '../domain/feed_submission.dart';
 import '../domain/sync.dart';
 import '../domain/transcript.dart';
 import 'chapter_downloads.dart';
@@ -1348,3 +1350,30 @@ final smartListPreviewProvider = Provider.autoDispose
       final hook = ref.watch(smartListEvaluationHookProvider);
       return inputs.whenData((i) => _evaluate(definition, i, now, hook).length);
     });
+
+/// Submits feeds added by link to the open podcast index (S5). Signed out, or
+/// in a build without a server, it never sends anything.
+final feedSubmitterProvider = Provider<FeedSubmitter>((ref) {
+  final api = ref.watch(accountApiProvider);
+  final session = ref.watch(authSessionProvider);
+  final credentials = ref.watch(credentialStoreProvider);
+  return FeedSubmitter(
+    accessToken: () async {
+      if (api == null || session == null) return null;
+      try {
+        return await session.accessToken();
+      } on AccountException {
+        return null;
+      }
+    },
+    hasStoredCredentials: (feedUrl) async {
+      try {
+        return await credentials.read(feedUrl) != null;
+      } on Object {
+        return true;
+      }
+    },
+    send: (token, feedUrl) => api!.submitPodcast(token, feedUrl),
+    log: debugPrint,
+  );
+});
