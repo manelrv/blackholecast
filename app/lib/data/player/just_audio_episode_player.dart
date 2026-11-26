@@ -202,7 +202,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// source is loading.
   void _audioUpdate(PlaybackState Function(PlaybackState) change) {
     if (!_sourceLoading) return;
-    final before = _state;
     _update((state) {
       final next = change(state);
       // Once the outro was reached the episode stays completed, whatever the
@@ -212,7 +211,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           : next;
     });
     _checkOutro();
-    _checkSponsor(before);
+    _checkSponsor();
   }
 
   /// The spans of the sponsor chapters of the loaded episode.
@@ -229,12 +228,17 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     }
   }
 
-  /// Skips the sponsor chapter the playback has just entered, when the
-  /// podcast's setting is on: [before] is the state the latest event
-  /// replaced. Playing into the chapter is the position crossing its start
-  /// (or any position of an episode played from zero without a seek); a span
-  /// already handled is left alone.
-  void _checkSponsor(PlaybackState before) {
+  /// Skips the sponsor chapter the playback is in, when the podcast's setting
+  /// is on and the chapter is not handled yet (see [_sponsorHandled]).
+  ///
+  /// Playing into a chapter is not told apart by the position the previous
+  /// event had: while the engine buffers (or is otherwise not playing) the
+  /// position moves on without a check, and the next event would then look
+  /// like a landing. Every landing (a seek, a chapter tap, a resume, the
+  /// intro skip, turning the setting on) is marked as handled where it
+  /// happens instead, so a chapter that is not handled and holds the
+  /// position was entered by playing.
+  void _checkSponsor() {
     final s = _state;
     if (!_podcast.skipsSponsors ||
         s.episode == null ||
@@ -249,7 +253,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       if (_sponsorHandled.contains(span.start) || !span.contains(s.position)) {
         continue;
       }
-      if (!_fresh && before.position >= span.start) continue;
       _sponsorHandled.add(span.start);
       unawaited(_skipSponsor(span, s.position, _generation));
       return;
@@ -654,7 +657,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       if (load != _chaptersLoad || found.isEmpty) return;
       _update((s) => s.copyWith(chapters: found));
       if (_fresh) {
-        _checkSponsor(_state);
+        _checkSponsor();
       } else {
         // Where playback already is (a resume, a seek) is not an entry.
         _markLanding(_state.position);
