@@ -53,6 +53,27 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
+        <!-- Home-screen widgets (S2): data comes from the Dart WidgetPublisher
+             through home_widget; the buttons send media button intents to
+             audio_service's MediaButtonReceiver. -->
+        <receiver android:name=".widget.CompactWidgetProvider"
+            android:label="@string/widget_label_compact"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_compact_info" />
+        </receiver>
+        <receiver android:name=".widget.LargeWidgetProvider"
+            android:label="@string/widget_label_large"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_large_info" />
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

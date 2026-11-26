@@ -1,0 +1,224 @@
+/// Publishes what the Android home-screen widget shows (S2, S4).
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:home_widget/home_widget.dart';
+
+import '../../domain/episode_player.dart';
+import '../../domain/queue_repository.dart';
+import 'widget_artwork.dart';
+
+export 'widget_artwork.dart' show FileWidgetArtwork, WidgetArtwork;
+
+/// Preference keys shared with the Kotlin widget providers
+/// (`app/android/.../widget/WidgetData.kt`). Only these are ever stored.
+abstract final class WidgetKeys {
+  static const hasEpisode = 'has_episode';
+  static const title = 'title';
+  static const podcast = 'podcast';
+  static const playing = 'playing';
+  static const positionMs = 'position_ms';
+  static const durationMs = 'duration_ms';
+  static const nextTitle = 'next_title';
+  static const skipForwardSeconds = 'skip_forward_s';
+  static const artworkPath = 'artwork_path';
+}
+
+/// Where the widget's data goes.
+abstract interface class WidgetSink {
+  /// Stores [values]; a null value removes the key.
+  Future<void> save(Map<String, Object?> values);
+
+  /// Asks the launcher to redraw the widgets.
+  Future<void> refresh();
+}
+
+/// The widget providers' Kotlin class names (package-qualified).
+const widgetProviders = [
+  'com.blackholecast.app.widget.CompactWidgetProvider',
+  'com.blackholecast.app.widget.LargeWidgetProvider',
+];
+
+/// [WidgetSink] over the `home_widget` plugin.
+class HomeWidgetSink implements WidgetSink {
+  const HomeWidgetSink();
+
+  @override
+  Future<void> save(Map<String, Object?> values) async {
+    for (final entry in values.entries) {
+      await HomeWidget.saveWidgetData<Object?>(entry.key, entry.value);
+    }
+  }
+
+  @override
+  Future<void> refresh() async {
+    for (final name in widgetProviders) {
+      await HomeWidget.updateWidget(qualifiedAndroidName: name);
+    }
+  }
+}
+
+/// How often progress alone is published while playing.
+const widgetProgressInterval = Duration(seconds: 15);
+
+/// Watches the player, the queue head and the skip-forward setting and keeps
+/// the widget's data current.
+///
+/// Published at once: a load, play, pause, seek, a new queue head, a new skip
+/// setting and the empty state. Progress alone goes out at most once per
+/// [progressInterval] and only while playing. Only the title, podcast title,
+/// playing flag, position, duration, next title, skip seconds and the artwork
+/// file path are stored: never a feed, enclosure or image URL, or a token.
+/// Failures of the widget side are ignored.
+class WidgetPublisher {
+  WidgetPublisher({
+    required EpisodePlayer player,
+    required Stream<List<QueueEntry>> queue,
+    required Stream<int> skipForward,
+    required this.sink,
+    required this.artwork,
+    DateTime Function()? now,
+    this.progressInterval = widgetProgressInterval,
+  }) : _now = now ?? DateTime.now {
+    _subs = [
+      queue.listen((entries) {
+        final head = entries.firstOrNull;
+        _nextGuid = head?.episode.guid;
+        _nextTitle = head?.episode.title;
+        _changed();
+      }, onError: (_) {}),
+      skipForward.listen((s) {
+        _skip = s;
+        _changed();
+      }, onError: (_) {}),
+      player.states.listen((s) {
+        _state = s;
+        _changed();
+      }),
+    ];
+    _state = player.state;
+    _changed();
+  }
+
+  final WidgetSink sink;
+  final WidgetArtwork artwork;
+  final DateTime Function() _now;
+  final Duration progressInterval;
+  late final List<StreamSubscription<Object?>> _subs;
+
+  PlaybackState _state = PlaybackState.idle;
+  String? _nextGuid;
+  String? _nextTitle;
+  int? _skip;
+
+  Map<String, Object?>? _published;
+  DateTime? _publishedAt;
+  Uri? _artworkUrl;
+  String? _artworkPath;
+  var _artworkLoad = 0;
+  var _disposed = false;
+  Future<void> _writes = Future.value();
+
+  Uri? get _wantedArtwork {
+    final e = _state.episode;
+    if (e == null) return null;
+    return e.imageUrl ?? _state.podcast?.imageUrl;
+  }
+
+  Map<String, Object?> _content() {
+    final episode = _state.episode;
+    if (episode == null) {
+      return {
+        WidgetKeys.hasEpisode: false,
+        WidgetKeys.title: null,
+        WidgetKeys.podcast: null,
+        WidgetKeys.playing: false,
+        WidgetKeys.positionMs: null,
+        WidgetKeys.durationMs: null,
+        WidgetKeys.nextTitle: null,
+        WidgetKeys.artworkPath: null,
+        if (_skip != null) WidgetKeys.skipForwardSeconds: _skip,
+      };
+    }
+    return {
+      WidgetKeys.hasEpisode: true,
+      WidgetKeys.title: episode.title,
+      WidgetKeys.podcast: _state.podcast?.title,
+      WidgetKeys.playing: _state.playing,
+      WidgetKeys.positionMs: _state.position.inMilliseconds,
+      WidgetKeys.durationMs: _state.duration?.inMilliseconds,
+      WidgetKeys.nextTitle: _nextGuid == episode.guid ? null : _nextTitle,
+      WidgetKeys.skipForwardSeconds: _skip,
+      WidgetKeys.artworkPath: _artworkPath,
+    };
+  }
+
+  /// Everything but the progress: a difference here is published at once.
+  static bool _sameShape(Map<String, Object?> a, Map<String, Object?> b) {
+    for (final key in {...a.keys, ...b.keys}) {
+      if (key == WidgetKeys.positionMs) continue;
+      if (a[key] != b[key]) return false;
+    }
+    return true;
+  }
+
+  void _changed() {
+    if (_disposed) return;
+    final wanted = _wantedArtwork;
+    if (wanted != _artworkUrl) {
+      _artworkUrl = wanted;
+      _artworkPath = null;
+      final load = ++_artworkLoad;
+      if (wanted != null) unawaited(_loadArtwork(wanted, load));
+    }
+    final content = _content();
+    final previous = _published;
+    final seeked = previous != null && _lastSeek != _state.seekCount;
+    _lastSeek = _state.seekCount;
+    final immediate =
+        previous == null || !_sameShape(previous, content) || seeked;
+    if (!immediate) {
+      final due =
+          _state.playing &&
+          _publishedAt != null &&
+          _now().difference(_publishedAt!) >= progressInterval &&
+          previous[WidgetKeys.positionMs] != content[WidgetKeys.positionMs];
+      if (!due) return;
+    }
+    _publish(content);
+  }
+
+  int _lastSeek = 0;
+
+  void _publish(Map<String, Object?> content) {
+    _published = content;
+    _publishedAt = _now();
+    _writes = _writes.then((_) async {
+      try {
+        await sink.save(content);
+        await sink.refresh();
+      } catch (e) {
+        debugPrint('Widget update failed (${e.runtimeType}).');
+      }
+    });
+  }
+
+  Future<void> _loadArtwork(Uri url, int load) async {
+    String? path;
+    try {
+      path = await artwork.fetch(url);
+    } catch (_) {}
+    if (_disposed || load != _artworkLoad) return;
+    _artworkPath = path;
+    if (path != null) _changed();
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    for (final s in _subs) {
+      await s.cancel();
+    }
+  }
+}

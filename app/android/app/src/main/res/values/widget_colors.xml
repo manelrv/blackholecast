@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget colours: light variant of design/system.md. -->
+<resources>
+    <color name="bhc_widget_bg">#FFFFFDF8</color>
+    <color name="bhc_widget_placeholder">#FFD6CCB7</color>
+    <color name="bhc_widget_text">#FF14120F</color>
+    <color name="bhc_widget_muted">#FF5A5345</color>
+    <color name="bhc_widget_track">#FFD6CCB7</color>
+    <color name="bhc_widget_corona">#FF985000</color>
+    <color name="bhc_widget_on_corona">#FFFFFDF8</color>
+</resources>

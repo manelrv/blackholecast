@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
+import 'package:blackholecast/data/widget/widget_publisher.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/download.dart';
@@ -37,6 +38,20 @@ import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/queue_repository_contract.dart'
     show contractAlpha, contractBravo;
+
+class _NoArtwork implements WidgetArtwork {
+  @override
+  Future<String?> fetch(Uri url) async => null;
+}
+
+class _SpySink implements WidgetSink {
+  final saved = <Map<String, Object?>>[];
+  var refreshes = 0;
+  @override
+  Future<void> save(Map<String, Object?> values) async => saved.add(values);
+  @override
+  Future<void> refresh() async => refreshes++;
+}
 
 void main() {
   late AppDatabase db;
@@ -71,6 +86,7 @@ void main() {
     bool? bookmarkControl,
     BackgroundRefreshScheduler? scheduler,
     Duration? initTimeout,
+    WidgetSink? widgetSink,
   }) => bootstrapAudio(
     database: db,
     createPlayer: (_, localFiles, _) {
@@ -85,6 +101,29 @@ void main() {
     bookmarkControl: bookmarkControl,
     refreshScheduler: scheduler ?? FakeBackgroundRefreshScheduler(),
     initTimeout: initTimeout,
+    widgetSink: widgetSink,
+    widgetArtwork: _NoArtwork(),
+  );
+
+  test(
+    'starts the widget publisher: the player state reaches the widget',
+    () async {
+      final sink = _SpySink();
+      await boot(initService: (builder) async => builder(), widgetSink: sink);
+      await pumpEventQueue();
+      expect(sink.saved.first[WidgetKeys.hasEpisode], false);
+      await player.play(
+        Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P'),
+        Episode(
+          guid: 'g',
+          title: 'T',
+          enclosure: Enclosure(url: Uri.parse('https://x.test/a.mp3')),
+        ),
+      );
+      await pumpEventQueue();
+      expect(sink.saved.last[WidgetKeys.title], 'T');
+      expect(sink.refreshes, greaterThan(1));
+    },
   );
 
   test('registers the background refresh once at start', () async {
