@@ -600,5 +600,14 @@
   "playerSponsorSkipped": "Patrocinio omitido",
   "playerSponsorUndo": "Deshacer",
   "podcastSupport": "Apoya este podcast",
-  "podcastSupportOpenFailed": "No se pudo abrir el enlace"
+  "podcastSupportOpenFailed": "No se pudo abrir el enlace",
+  "searchLinkHint": "¿No encuentras el podcast? Si está en iVoox o en otra web, pega aquí el enlace de su página.",
+  "searchLinkHintHow": "¿Cómo?",
+  "searchLinkHintPaste": "Pegar enlace",
+  "searchPasteLinkFirst": "Copia primero el enlace del podcast",
+  "linkGuideTitle": "Añade un podcast desde su enlace",
+  "linkGuideIvoox": "En iVoox: abre el podcast → Compartir → Copiar enlace → pégalo en Buscar.",
+  "linkGuideWebsite": "En otras webs: copia la dirección de la página del podcast desde tu navegador y pégala en Buscar.",
+  "linkGuideFeed": "También puedes pegar la dirección del feed RSS del podcast.",
+  "linkGuideSubmitToIndex": "Cuando añades un podcast que aún no está en el índice abierto de podcasts, BlackholeCast puede añadirlo allí para que otras personas también lo encuentren."
 }

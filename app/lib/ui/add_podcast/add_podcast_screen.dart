@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +19,7 @@ import '../opml/opml_flows.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/feed_error_message.dart';
+import 'link_guide_sheet.dart';
 import 'search_result_row.dart';
 
 /// One screen to find a podcast: text that looks like a URL subscribes to that
@@ -319,6 +321,112 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     );
   }
 
+  /// Adds the podcast whose http(s) link is on the clipboard, through the same
+  /// flow as a pasted URL; otherwise says what to copy.
+  Future<void> _pasteLink() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    if (!mounted) return;
+    final uri = text == null || text.contains(RegExp(r'\s'))
+        ? null
+        : Uri.tryParse(text);
+    final isWebLink =
+        uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+    if (!isWebLink) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).searchPasteLinkFirst),
+          ),
+        );
+      return;
+    }
+    _timer?.cancel();
+    _searchId++;
+    _url.value = TextEditingValue(
+      text: text!,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    setState(() => _search = const _Idle());
+    unawaited(_subscribe());
+  }
+
+  /// Hint card under empty results: where to find a page link, and a shortcut
+  /// to paste it.
+  Widget _linkHintCard(BuildContext context, AppLocalizations l10n) {
+    final colors = BhcColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+      child: Material(
+        key: const ValueKey('search-link-hint'),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BhcRadius.card),
+          side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(BhcSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.searchLinkHint,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: BhcSpacing.md),
+              Row(
+                children: [
+                  FilledButton(
+                    key: const ValueKey('search-link-hint-paste'),
+                    onPressed: _pasteLink,
+                    child: Text(l10n.searchLinkHintPaste),
+                  ),
+                  const SizedBox(width: BhcSpacing.sm),
+                  TextButton(
+                    key: const ValueKey('search-link-hint-how'),
+                    onPressed: () => showLinkGuide(context),
+                    child: Text(l10n.searchLinkHintHow),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The quiet last row under results.
+  Widget _linkHintRow(BuildContext context, AppLocalizations l10n) {
+    return Padding(
+      key: const ValueKey('search-link-hint'),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        BhcSpacing.edge,
+        BhcSpacing.md,
+        BhcSpacing.sm,
+        0,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              l10n.searchLinkHint,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: BhcColors.of(context).muted),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('search-link-hint-how'),
+            onPressed: () => showLinkGuide(context),
+            child: Text(l10n.searchLinkHintHow),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _resultsSection(BuildContext context, AppLocalizations l10n) {
     final subscribed = {
       for (final p
@@ -329,7 +437,12 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     return switch (_search) {
       _Idle() => const SizedBox.shrink(),
       _Loading() => const SearchSkeleton(key: ValueKey('search-skeleton')),
-      _Empty() => _status(context, l10n.searchNoResultsFor(_url.text.trim())),
+      _Empty() => Column(
+        children: [
+          _status(context, l10n.searchNoResultsFor(_url.text.trim())),
+          _linkHintCard(context, l10n),
+        ],
+      ),
       _Failed(:final invalid) => _status(
         context,
         invalid
@@ -354,6 +467,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
               ),
               onFollow: () => _subscribeResult(result),
             ),
+          _linkHintRow(context, l10n),
         ],
       ),
     };
