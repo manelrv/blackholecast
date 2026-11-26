@@ -43,6 +43,36 @@ var (
 	errDecode   = fmt.Errorf("%w: decode error", ErrUpstream)
 )
 
+// statusError is a non-200 answer; its text carries only the status code.
+type statusError struct{ code int }
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("%s: status %d", ErrUpstream.Error(), e.code)
+}
+func (e *statusError) Unwrap() error { return ErrUpstream }
+
+// FailureCategory names a failure for logs: timeout, network, redirect,
+// "status N", decode, or other. It never includes URLs, queries, credentials
+// or transport error text. nil is "none".
+func FailureCategory(err error) string {
+	var se *statusError
+	switch {
+	case err == nil:
+		return "none"
+	case errors.Is(err, errTimeout), errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, errNetwork):
+		return "network"
+	case errors.Is(err, errRedirect):
+		return "redirect"
+	case errors.Is(err, errDecode):
+		return "decode"
+	case errors.As(err, &se):
+		return fmt.Sprintf("status %d", se.code)
+	}
+	return "other"
+}
+
 func isTimeout(err error) bool {
 	var ne net.Error
 	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout())
@@ -207,7 +237,7 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 		return nil, errRedirect
 	case resp.StatusCode != http.StatusOK:
 		resp.Body.Close()
-		return nil, fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
+		return nil, &statusError{code: resp.StatusCode}
 	}
 	return resp, nil
 }

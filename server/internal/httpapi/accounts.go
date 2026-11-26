@@ -59,7 +59,7 @@ type accounts struct {
 }
 
 func registerAccountRoutes(mux *http.ServeMux, cfg config) {
-	a := &accounts{cfg: cfg, ipLimit: newRateLimiter(cfg.codePerIP, cfg.codeRateWin, cfg.now), subs: newSubmissions()}
+	a := &accounts{cfg: cfg, ipLimit: newRateLimiter(cfg.codePerIP, cfg.codeRateWin, cfg.now), subs: newSubmissions(maxSubmitUsers)}
 	mux.HandleFunc("POST /v1/auth/code", a.available(a.requestCode))
 	mux.HandleFunc("POST /v1/auth/token", a.available(a.exchangeCode))
 	mux.HandleFunc("POST /v1/auth/refresh", a.available(a.refresh))

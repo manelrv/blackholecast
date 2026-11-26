@@ -10,9 +10,11 @@ import (
 )
 
 // FeedKnown calls GET /podcasts/byfeedurl?url=<feedURL> and reports whether
-// Podcast Index already indexes the feed. A true status with a feed object is
-// known; a false status, or an empty feed (`[]`, `{}`, null or missing), is
-// not. Anything undecodable is an upstream failure.
+// Podcast Index already indexes the feed. Only two envelopes are understood:
+// a true status with a non-empty feed object (known) and a false status
+// (not found; upstream sends `"feed":[]` and a description). Everything else
+// (a true status without a feed object, a missing or odd status, undecodable
+// JSON) is an upstream failure, so a caller never adds a feed on a guess.
 func (c *Client) FeedKnown(ctx context.Context, feedURL string) (bool, error) {
 	params := url.Values{"url": {feedURL}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/podcasts/byfeedurl?"+params.Encode(), nil)
@@ -32,14 +34,26 @@ func (c *Client) FeedKnown(ctx context.Context, feedURL string) (bool, error) {
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&env); err != nil {
 		return false, errDecode
 	}
-	if !statusIsTrue(env.Status) {
+	switch {
+	case statusIsFalse(env.Status):
 		return false, nil
+	case !statusIsTrue(env.Status):
+		return false, errDecode
 	}
 	var obj map[string]json.RawMessage
-	if len(env.Feed) == 0 || env.Feed[0] != '{' || json.Unmarshal(env.Feed, &obj) != nil {
-		return false, nil // [], null or missing
+	if len(env.Feed) == 0 || env.Feed[0] != '{' || json.Unmarshal(env.Feed, &obj) != nil || len(obj) == 0 {
+		return false, errDecode
 	}
-	return len(obj) > 0, nil
+	return true, nil
+}
+
+// statusIsFalse accepts the documented string "false" and a JSON false.
+func statusIsFalse(raw json.RawMessage) bool {
+	switch string(raw) {
+	case `"false"`, `false`:
+		return true
+	}
+	return false
 }
 
 // AddFeed calls POST /add/byfeedurl?url=<feedURL>, which needs a read-write
