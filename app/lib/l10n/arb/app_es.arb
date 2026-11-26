@@ -462,6 +462,9 @@
   "episodeNotes": "Notas",
   "episodeNotesEmpty": "Este episodio no tiene notas.",
   "episodeNotesPlayFrom": "Reproducir desde {time}",
+  "episodeDetailTitle": "Detalles del episodio",
+  "episodeDetailOpenPodcast": "Abrir {podcast}",
+  "episodeDetailRemoveFromUpNext": "Quitar de Siguiente",
   "episodeNotesResume": "Continuar",
   "bookmarkAdd": "Añadir marcador",
   "@bookmarkAdd": {

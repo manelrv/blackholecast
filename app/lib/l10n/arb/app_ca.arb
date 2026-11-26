@@ -462,6 +462,9 @@
   "episodeNotes": "Notes",
   "episodeNotesEmpty": "Aquest episodi no té notes.",
   "episodeNotesPlayFrom": "Reprodueix des de {time}",
+  "episodeDetailTitle": "Detalls de l'episodi",
+  "episodeDetailOpenPodcast": "Obre {podcast}",
+  "episodeDetailRemoveFromUpNext": "Treu de Següent",
   "episodeNotesResume": "Continua",
   "bookmarkAdd": "Afegeix un marcador",
   "@bookmarkAdd": {

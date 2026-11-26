@@ -1,7 +1,7 @@
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
-import 'package:blackholecast/ui/episode/episode_notes_sheet.dart';
+import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -148,7 +148,7 @@ void main() {
         podcast(fundingUrl: url, text: 'Support the show'),
       );
       final inSheet = find.descendant(
-        of: find.byType(EpisodeNotesSheet),
+        of: find.byType(EpisodeDetailScreen),
         matching: row,
       );
       expect(inSheet, findsOneWidget);
@@ -162,7 +162,7 @@ void main() {
       await sheet(tester, podcast());
       expect(
         find.descendant(
-          of: find.byType(EpisodeNotesSheet),
+          of: find.byType(EpisodeDetailScreen),
           matching: find.text(en.podcastSupport),
         ),
         findsNothing,

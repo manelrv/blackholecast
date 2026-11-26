@@ -33,7 +33,7 @@ Future<FakeEpisodePlayer> openPodcast(WidgetTester tester) async {
 }
 
 Future<void> tapEpisode(WidgetTester tester) async {
-  await tester.tap(find.text('Pilot'));
+  await tester.tap(find.byKey(const ValueKey('play-Pilot')));
   await tester.pumpAndSettle();
 }
 

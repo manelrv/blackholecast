@@ -25,7 +25,8 @@ import 'player_cover.dart';
 import 'player_scrubber.dart';
 import 'sleep_timer_sheet.dart';
 import 'speed_sheet.dart';
-import '../episode/episode_notes_sheet.dart';
+import '../episode/episode_detail_screen.dart';
+import '../episode/episode_notes_parts.dart' show hasEpisodeNotes;
 import 'transcript_sheet.dart';
 
 /// Full player: cover, titles, seek bar and transport controls.
@@ -232,11 +233,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       _SheetCard(
                         key: const ValueKey('notes-card'),
                         label: l10n.episodeNotes,
-                        onTap: () => showEpisodeNotesSheet(
-                          context,
-                          state.podcast!,
-                          episode,
-                        ),
+                        onTap: () =>
+                            openEpisodeDetail(context, state.podcast!, episode),
                       ),
                     if (hasReadableTranscript(episode))
                       _SheetCard(

@@ -10,7 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
-import '../episode/episode_notes_sheet.dart';
+import '../episode/episode_detail_screen.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 
@@ -18,7 +18,7 @@ enum _RowAction { notes, playNext, moveToEnd, remove, markPlayed, archive }
 
 /// One queued episode (S6): drag handle, thumbnail, title without the
 /// repeated podcast name, podcast, meta line, progress when started. A tap
-/// plays it now; the long-press menu has Play next, Move to end, Remove,
+/// opens its detail screen; the long-press menu has Play next, Move to end, Remove,
 /// Mark as played and Archive.
 class QueueRow extends ConsumerWidget {
   const QueueRow({
@@ -87,7 +87,7 @@ class QueueRow extends ConsumerWidget {
       case _RowAction.archive:
         await states.archive(feed, guid);
       case _RowAction.notes:
-        await showEpisodeNotesSheet(context, entry.podcast, entry.episode);
+        await openEpisodeDetail(context, entry.podcast, entry.episode);
     }
   }
 
@@ -159,7 +159,8 @@ class QueueRow extends ConsumerWidget {
             ),
           ),
         ),
-        onTap: () => ref.read(episodeTapProvider).call(entry.podcast, episode),
+        onTap: () =>
+            unawaited(openEpisodeDetail(context, entry.podcast, episode)),
         onLongPress: () => unawaited(_showMenu(context, ref)),
       ),
     );

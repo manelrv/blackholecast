@@ -151,13 +151,15 @@ void main() {
     });
   }
 
-  testWidgets('tapping an episode calls the hook with podcast and episode', (
+  testWidgets('the play control calls the hook with podcast and episode', (
     tester,
   ) async {
     final calls = <(Podcast, Episode)>[];
     final podcast = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
     await openPodcast(tester, podcast, onTap: (p, e) => calls.add((p, e)));
-    await tester.tap(find.text('Pilot'));
+    await tester.tap(
+      find.byKey(ValueKey('play-${podcast.episodes.first.guid}')),
+    );
     await tester.pump();
 
     expect(calls, hasLength(1));

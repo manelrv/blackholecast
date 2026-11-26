@@ -343,7 +343,7 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
               queued: queued.contains(ref),
               download: downloads[ref],
               showPodcast: true,
-              onTap: () => onTap(item.podcast, item.episode),
+              onPlay: () => onTap(item.podcast, item.episode),
               selected: selecting ? _selection.contains(ref) : null,
               onSelect: () => _selection.start(ref),
               onToggle: () => _selection.toggle(ref),
