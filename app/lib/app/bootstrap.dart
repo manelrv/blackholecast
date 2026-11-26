@@ -17,6 +17,7 @@ import '../data/database/device_database.dart';
 import '../data/database/drift_bookmark_repository.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_history_repository.dart';
+import '../data/database/drift_browse_source.dart';
 import '../data/database/drift_listening_stats_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
@@ -29,6 +30,7 @@ import '../data/feed/feed_fetcher.dart';
 import '../data/player/android_effects.dart';
 import '../data/player/audio_session_controller.dart';
 import '../data/player/effect_routing_episode_player.dart';
+import '../data/player/browse_media_items.dart' show browseRootExtras;
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_engine.dart';
 import '../data/player/just_audio_episode_player.dart';
@@ -64,6 +66,8 @@ const _serviceConfig = AudioServiceConfig(
   androidNotificationOngoing: true,
   androidStopForegroundOnPause: true,
   androidNotificationIcon: 'mipmap/ic_launcher',
+  // Android Auto (S2): content style hints and the search button.
+  androidBrowsableRootExtras: browseRootExtras,
   rewindInterval: Duration(seconds: defaultSkipBack),
   fastForwardInterval: Duration(seconds: defaultSkipForward),
 );
@@ -272,6 +276,13 @@ Future<List<Override>> bootstrapAudio({
       onBookmark: () async {
         await bookmarkNow(player, bookmarks);
       },
+      // Android Auto browses the library from the same database (S2).
+      browse: DriftBrowseSource(
+        db: db,
+        podcasts: podcasts,
+        queue: queue,
+        states: states,
+      ),
     );
     // Bounded: on Android a background-refresh engine that attached first
     // can leave audio_service's `configure` unanswered, and the app must

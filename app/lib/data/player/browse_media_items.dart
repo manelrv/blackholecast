@@ -1,0 +1,66 @@
+import 'dart:ui' show Locale;
+
+import 'package:audio_service/audio_service.dart' as audio;
+
+import '../../domain/browse_tree.dart';
+import '../../l10n/generated/app_localizations.dart';
+
+/// `MediaConstants.PLAYBACK_STATUS` of androidx.media (the extra
+/// `android.media.extra.PLAYBACK_STATUS`): 0 not played, 1 partially played,
+/// 2 completed. Android Auto draws a tick or a progress mark from it.
+const playbackStatusExtra = 'android.media.extra.PLAYBACK_STATUS';
+
+/// `DESCRIPTION_EXTRAS_KEY_COMPLETION_PERCENTAGE`: 0.0 to 1.0, the progress
+/// bar under a partially played item.
+const completionPercentageExtra =
+    'androidx.media.MediaItem.Extras.COMPLETION_PERCENTAGE';
+
+/// Root hints for Android Auto (`androidBrowsableRootExtras`): content style
+/// is supported and both nodes and episodes are shown as lists, and the
+/// search button is offered. The root's four children show as tabs.
+const browseRootExtras = <String, dynamic>{
+  'android.media.browse.CONTENT_STYLE_SUPPORTED': true,
+  'android.media.browse.CONTENT_STYLE_BROWSABLE_HINT': 1,
+  'android.media.browse.CONTENT_STYLE_PLAYABLE_HINT': 1,
+  'android.media.browse.SEARCH_SUPPORTED': true,
+};
+
+/// The system media item of [item]. A node is browsable, an episode playable
+/// with its completion status. The art is the http(s) URL the car loads
+/// itself: audio_service hands an `artUri` of a browse item to Android
+/// unchanged, and offers no content provider for `file://` art (only the
+/// notification of the item that plays caches art to a file).
+audio.MediaItem browseMediaItem(BrowseItem item) => audio.MediaItem(
+  id: item.id,
+  title: item.title,
+  artist: item.podcastTitle,
+  album: item.podcastTitle,
+  displaySubtitle: item.subtitle,
+  artUri: item.artUri,
+  duration: item.duration,
+  playable: item.playable,
+  extras: {
+    ?(item.playbackStatus == null ? null : playbackStatusExtra):
+        item.playbackStatus,
+    ?(item.completion == null ? null : completionPercentageExtra):
+        item.completion,
+  },
+);
+
+/// The tree's texts in the language of [locale] (English for a language the
+/// app has no translation for).
+BrowseStrings browseStringsFor(Locale locale) {
+  final supported = AppLocalizations.supportedLocales.any(
+    (l) => l.languageCode == locale.languageCode,
+  );
+  final l10n = lookupAppLocalizations(
+    supported ? Locale(locale.languageCode) : const Locale('en'),
+  );
+  return BrowseStrings(
+    upNext: l10n.queueTitle,
+    continueListening: l10n.continueListeningTitle,
+    library: l10n.libraryTitle,
+    lists: l10n.smartListsHeader,
+    episodeCount: l10n.episodeCount,
+  );
+}

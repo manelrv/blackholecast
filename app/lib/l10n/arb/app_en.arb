@@ -2696,5 +2696,9 @@
   "linkGuideSubmitToIndex": "When you add a podcast that isn't in the open podcast index yet, BlackholeCast can add it there so others can find it too.",
   "@linkGuideSubmitToIndex": {
     "description": "Guide note about submitting to the open podcast index."
+  },
+  "submitThanks": "Thanks — others can now find this podcast too.",
+  "@submitThanks": {
+    "description": "Quiet SnackBar after a podcast added by link was also submitted to the open podcast index."
   }
 }

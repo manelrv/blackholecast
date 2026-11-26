@@ -179,7 +179,9 @@ func openStore(ctx context.Context, getenv func(string) string) (store.Store, fu
 
 // newHandler builds the API handler. Search is enabled only when both
 // PODCASTINDEX_API_KEY and PODCASTINDEX_API_SECRET are set; otherwise the
-// endpoint answers 503 and the rest of the server works. Login code emails
+// endpoint answers 503 and the rest of the server works. Podcast submission
+// (POST /v1/podcasts/submit) needs both PODCASTINDEX_RW_KEY and
+// PODCASTINDEX_RW_SECRET; without them it answers 503 submission_unavailable. Login code emails
 // need RESEND_API_KEY (sender MAIL_FROM); without it code requests answer 503
 // mail_unavailable. Accounts need a store passed in extra (see openStore). The
 // values are never logged.
@@ -205,13 +207,28 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 	}
 	apiKey := getenv("PODCASTINDEX_API_KEY")
 	apiSecret := getenv("PODCASTINDEX_API_SECRET")
+	ua := podcastindex.WithUserAgent("BlackholeCast-server/" + version)
+	var read *podcastindex.Client
 	if apiKey == "" || apiSecret == "" {
 		slog.Warn("search disabled: PODCASTINDEX_API_KEY and PODCASTINDEX_API_SECRET must both be set")
-		return httpapi.NewHandler(opts...)
+	} else {
+		slog.Info("search enabled")
+		read = podcastindex.New(apiKey, apiSecret, ua)
+		opts = append(opts, httpapi.WithSearcher(read))
 	}
-	slog.Info("search enabled")
-	client := podcastindex.New(apiKey, apiSecret, podcastindex.WithUserAgent("BlackholeCast-server/"+version))
-	return httpapi.NewHandler(append(opts, httpapi.WithSearcher(client))...)
+	rwKey := getenv("PODCASTINDEX_RW_KEY")
+	rwSecret := getenv("PODCASTINDEX_RW_SECRET")
+	if rwKey == "" || rwSecret == "" {
+		slog.Warn("submission disabled: PODCASTINDEX_RW_KEY and PODCASTINDEX_RW_SECRET must both be set, podcast submissions answer 503")
+	} else {
+		slog.Info("submission enabled")
+		write := podcastindex.New(rwKey, rwSecret, ua)
+		if read == nil {
+			read = write // a read-write key can also look feeds up
+		}
+		opts = append(opts, httpapi.WithSubmitter(podcastindex.NewSubmitter(read, write)))
+	}
+	return httpapi.NewHandler(opts...)
 }
 
 func envOr(key, fallback string) string {
