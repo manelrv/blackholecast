@@ -35,9 +35,7 @@ void main() {
     );
     await tester.tap(libraryPodcast('Alpha'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(l(locale).moreOptions));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l(locale).podcastMenuSettings));
+    await tester.tap(find.byKey(const ValueKey('podcast-settings')));
     await tester.pumpAndSettle();
     return repo;
   }
@@ -50,16 +48,14 @@ void main() {
       .scrollUntilVisible(f, 100, scrollable: find.byType(Scrollable).first);
 
   group('the screen', () {
-    testWidgets('the menu entry is "Podcast settings" and opens Playback '
+    testWidgets('the gear is "Podcast settings" and opens Playback '
         'then Downloads', (tester) async {
       await pumpApp(tester, FakePodcastRepository([alpha]));
       await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(en.moreOptions));
-      await tester.pumpAndSettle();
       expect(en.podcastMenuSettings, 'Podcast settings');
       expect(find.text('Download settings'), findsNothing);
-      await tester.tap(find.text('Podcast settings'));
+      await tester.tap(find.byTooltip('Podcast settings'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Podcast settings'), findsOneWidget);
       final playback = tester.getTopLeft(find.text(en.podcastSettingsPlayback));
@@ -161,9 +157,7 @@ void main() {
       );
       await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(en.moreOptions));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(en.podcastMenuSettings));
+      await tester.tap(find.byKey(const ValueKey('podcast-settings')));
       await tester.pumpAndSettle();
       await tester.tap(customSpeed(en));
       await tester.pumpAndSettle();

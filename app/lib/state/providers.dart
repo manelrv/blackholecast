@@ -1299,6 +1299,12 @@ final newEpisodeStatesProvider = Provider<Map<EpisodeRef, EpisodeState>?>(
 /// statistics summary); tests override it.
 final homeClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
+/// The clock of the Library tab (date line, new-episode dots, relative dates
+/// of the all-podcasts rows) when the screen has none; tests override it.
+final libraryClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
+
 final _completedDownloadsProvider = Provider<AsyncValue<_CompletedDownloads>>(
   (ref) => ref.watch(downloadsProvider).whenData(_CompletedDownloads.new),
 );

@@ -178,6 +178,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.unsubscribe));
     await tester.pumpAndSettle();
+    // Asks first: nothing is removed until confirmed.
+    expect(find.text(l10n.unsubscribeConfirmTitle('Alpha')), findsOneWidget);
+    expect(repo.unsubscribeCalls, isEmpty);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(l10n.unsubscribe),
+      ),
+    );
+    await tester.pumpAndSettle();
 
     expect(
       repo.unsubscribeCalls.single.toString(),
@@ -185,6 +195,42 @@ void main() {
     );
     expect(find.text(l10n.homeEmptyLibrary), findsOneWidget);
     expect(find.text('Alpha'), findsNothing);
+  });
+
+  testWidgets('cancelling the unsubscribe confirmation keeps the podcast', (
+    tester,
+  ) async {
+    final repo = FakePodcastRepository([podcastOf('Alpha')]);
+    await pumpApp(tester, repo);
+    await tester.tap(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(l10n.moreOptions));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.unsubscribe));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text(
+        MaterialLocalizations.of(tester.element(find.byType(AlertDialog)))
+            .cancelButtonLabel,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repo.unsubscribeCalls, isEmpty);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Alpha'), findsWidgets);
+  });
+
+  testWidgets('the menu has no podcast settings entry (the gear opens them)', (
+    tester,
+  ) async {
+    await pumpApp(tester, FakePodcastRepository([podcastOf('Alpha')]));
+    await tester.tap(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(l10n.moreOptions));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.folderMoveTo), findsOneWidget);
+    expect(find.text(l10n.unsubscribe), findsOneWidget);
+    expect(find.text(l10n.podcastMenuSettings), findsNothing);
   });
 
   group('listening state markers', () {

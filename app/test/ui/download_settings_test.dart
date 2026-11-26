@@ -28,9 +28,7 @@ Future<FakePodcastDownloadSettingsRepository> openDownloadSettings(
   );
   await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip(l(locale).moreOptions));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(l(locale).podcastMenuSettings));
+  await tester.tap(find.byKey(const ValueKey('podcast-settings')));
   await tester.pumpAndSettle();
   // The Downloads section follows Playback: bring it into view.
   await tester.scrollUntilVisible(
@@ -136,8 +134,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(en.moreOptions));
       await tester.pumpAndSettle();
-      expect(find.text(en.podcastMenuSettings), findsOneWidget);
       await tester.tap(find.text(en.unsubscribe));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(en.unsubscribe),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(repository.unsubscribeCalls, hasLength(1));
     });

@@ -2,6 +2,7 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/folder.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/library/library_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_folder_icons.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,6 +122,22 @@ void main() {
         members: _filed({_alpha: _idNews, _bravo: _idNews}),
       );
       expect(_foldersHeader, findsOneWidget);
+      // The view selector already says "Folders": the section does not
+      // repeat it, it only holds the New folder button.
+      expect(
+        find.descendant(
+          of: find.byType(LibraryScreen),
+          matching: find.text(_en.libraryViewFolders),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: _foldersHeader,
+          matching: find.byTooltip(_en.folderNew),
+        ),
+        findsOneWidget,
+      );
       expect(find.text(_en.foldersLooseHeader(2)), findsOneWidget);
       expect(find.text(_en.librarySubscriptionsHeader(4)), findsNothing);
       // Only the loose podcasts are in the grid below the folders.

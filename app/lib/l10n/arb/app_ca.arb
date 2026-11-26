@@ -346,7 +346,6 @@
   "navYou": "Tu",
   "podcastEpisodeCount": "{count, plural, =1{1 episodi} other{{count} episodis}}",
   "podcastDownloadedCount": "{count, plural, =1{1 descarregat} other{{count} descarregats}}",
-  "podcastFollowing": "Seguint",
   "podcastAbout": "Quant a",
   "podcastAboutMore": "Més",
   "podcastAboutLess": "Menys",
@@ -551,7 +550,6 @@
   "@bookmarkNoteTooLong": {
     "description": "Error under the note field when it has more than 1000 characters."
   },
-  "foldersHeader": "Carpetes",
   "foldersLooseHeader": "Sense carpeta · {count}",
   "folderNew": "Carpeta nova",
   "folderNameLabel": "Nom de la carpeta",
@@ -634,5 +632,9 @@
   "homeActivity": "La teva activitat",
   "homeNothingYet": "Res encara",
   "homeBookmarkCount": "{count, plural, =1{1 marcador} other{{count} marcadors}}",
-  "homeStatsWeek": "{duration} aquesta setmana"
+  "homeStatsWeek": "{duration} aquesta setmana",
+  "unsubscribeConfirmTitle": "Vols cancel·lar la subscripció a «{title}»?",
+  "relativeToday": "avui",
+  "relativeYesterday": "ahir",
+  "relativeDaysAgo": "{days, plural, =1{fa 1 dia} other{fa {days} dies}}"
 }

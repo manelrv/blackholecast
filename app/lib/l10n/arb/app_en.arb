@@ -1769,10 +1769,6 @@
       }
     }
   },
-  "podcastFollowing": "Following",
-  "@podcastFollowing": {
-    "description": "Quiet toggle in the podcast header; tapping it unsubscribes."
-  },
   "podcastAbout": "About",
   "@podcastAbout": {
     "description": "Heading of the podcast description on the podcast screen."
@@ -2423,10 +2419,6 @@
   "@bookmarkNoteTooLong": {
     "description": "Error under the note field when it has more than 1000 characters."
   },
-  "foldersHeader": "Folders",
-  "@foldersHeader": {
-    "description": "Section header above the folder cards in the library."
-  },
   "foldersLooseHeader": "Not in a folder · {count}",
   "@foldersLooseHeader": {
     "description": "Section header above the podcasts that are in no folder, with their number.",
@@ -2766,7 +2758,7 @@
   },
   "libraryRowLatest": "Latest episode: {date}",
   "@libraryRowLatest": {
-    "description": "Second line of a row of the all-podcasts list.",
+    "description": "Second line of a row of the all-podcasts list; date is relative within a week (today, yesterday, 3 days ago), then a short date.",
     "placeholders": {
       "date": {
         "type": "String"
@@ -2834,6 +2826,32 @@
     "placeholders": {
       "duration": {
         "type": "String"
+      }
+    }
+  },
+  "unsubscribeConfirmTitle": "Unsubscribe from “{title}”?",
+  "@unsubscribeConfirmTitle": {
+    "description": "Title of the dialog that confirms unsubscribing from a podcast (podcast screen menu); the confirm button reuses Unsubscribe.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "relativeToday": "today",
+  "@relativeToday": {
+    "description": "A date shown relative to now: the same calendar day (lowercase, it follows a label such as “Latest episode:”)."
+  },
+  "relativeYesterday": "yesterday",
+  "@relativeYesterday": {
+    "description": "A date shown relative to now: the previous calendar day (lowercase)."
+  },
+  "relativeDaysAgo": "{days, plural, =1{1 day ago} other{{days} days ago}}",
+  "@relativeDaysAgo": {
+    "description": "A date shown relative to now: 2 to 6 calendar days ago (lowercase).",
+    "placeholders": {
+      "days": {
+        "type": "int"
       }
     }
   }

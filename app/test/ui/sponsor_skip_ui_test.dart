@@ -45,9 +45,7 @@ void main() {
     );
     await tester.tap(libraryPodcast('Alpha'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(l(locale).moreOptions));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l(locale).podcastMenuSettings));
+    await tester.tap(find.byKey(const ValueKey('podcast-settings')));
     await tester.pumpAndSettle();
   }
 
