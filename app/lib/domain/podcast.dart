@@ -47,7 +47,7 @@ class Podcast {
   /// The creator's support link (`podcast:funding` of the channel, D23): an
   /// absolute http(s) URL and its text (at most 128 characters), null when
   /// the feed has none.
-  final Uri? fundingUrl;
+  final String? fundingUrl;
   final String? fundingText;
 
   /// Episodes in feed order.

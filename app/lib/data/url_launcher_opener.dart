@@ -1,4 +1,4 @@
-import 'package:url_launcher/url_launcher.dart';
+import 'package:url_launcher/url_launcher_string.dart';
 
 import '../domain/external_link_opener.dart';
 
@@ -12,12 +12,17 @@ class UrlLauncherOpener implements ExternalLinkOpener {
   const UrlLauncherOpener();
 
   @override
-  Future<bool> open(Uri url) async {
-    if (!(url.isScheme('http') || url.isScheme('https')) || url.host.isEmpty) {
+  Future<bool> open(String url) async {
+    final parsed = Uri.tryParse(url);
+    if (parsed == null ||
+        !(parsed.isScheme('http') || parsed.isScheme('https')) ||
+        parsed.host.isEmpty) {
       return false;
     }
     try {
-      return await launchUrl(url, mode: LaunchMode.externalApplication);
+      // The string goes to the platform untouched (launchUrl would re-spell
+      // it through a Uri).
+      return await launchUrlString(url, mode: LaunchMode.externalApplication);
     } catch (_) {
       return false;
     }

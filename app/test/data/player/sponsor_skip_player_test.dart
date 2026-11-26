@@ -337,6 +337,11 @@ void main() {
         expect(audio.pauseCalls, greaterThan(0));
         expect(audio.seekCalls, isEmpty, reason: 'no seek to the very end');
         expect(player.state.sponsorSkip!.end, tenMinutes);
+        expect(
+          player.state.sponsorSkip!.undoable,
+          isFalse,
+          reason: 'nothing to jump back within this load',
+        );
       },
     );
 

@@ -38,11 +38,12 @@ import 'playback_mapping.dart';
 /// With the podcast's skip-sponsor-chapters setting on (D23, S2), playing
 /// into a chapter whose title is a sponsor word jumps to its end (see
 /// [_checkSponsor]); the jump is in [PlaybackState.sponsorSkip] and
-/// [PlaybackState.skipped]. A seek, a chapter tap or a resume that lands in a
-/// sponsor chapter stays there, and so does an Undo (a seek back to its
-/// start): that chapter is not skipped again in this load. A sponsor chapter
-/// that runs to the end of the episode (or into the outro) ends the episode
-/// like the outro does.
+/// [PlaybackState.skipped] (and counts as skipped time only, never as
+/// listened). A seek, a chapter tap, a resume or the intro skip that lands
+/// inside a sponsor chapter stays there, and so does an Undo (a seek back to
+/// its start): that chapter is not skipped again in this load. A sponsor
+/// chapter that runs to the end of the episode (or into the outro) ends the
+/// episode like the outro does; that jump has no Undo.
 class JustAudioEpisodePlayer implements EpisodePlayer {
   /// [engine] is the audio seam; without it [audio] (or a new just_audio
   /// player) is wrapped in a [JustAudioEngine].
@@ -172,11 +173,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// Counts the sponsor jumps of this player.
   var _sponsorSerial = 0;
 
-  /// A position this close before a sponsor chapter, or inside it, is a
-  /// landing there when it comes from a seek (engines report a seek to a start
-  /// a little early).
-  static const _landingTolerance = Duration(seconds: 1);
-
   /// True once the latest load has its source in the engine.
   var _sourceLoadedOnce = false;
 
@@ -223,14 +219,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   List<SponsorSpan> get _sponsorSpans =>
       sponsorSpans(_state.chapters, _confirmedDuration);
 
-  /// Marks the sponsor spans that [position] lands in (a seek, a resume) as
-  /// not to be skipped in this load.
-  void _markLanding(Duration position, {bool early = true}) {
-    final lead = early ? _landingTolerance : Duration.zero;
+  /// Marks the sponsor spans that [position] lands in (a seek, a resume, a
+  /// chapter tap, the intro skip) as not to be skipped in this load. Only
+  /// inside a span counts: a seek just before one still crosses its start by
+  /// playing.
+  void _markLanding(Duration position) {
     for (final span in _sponsorSpans) {
-      if (position >= span.start - lead && position < span.end) {
-        _sponsorHandled.add(span.start);
-      }
+      if (span.contains(position)) _sponsorHandled.add(span.start);
     }
   }
 
@@ -270,7 +265,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         duration != null &&
         (span.end >= duration || (outro != null && span.end >= outro));
     final serial = ++_sponsorSerial;
-    final skip = SponsorSkip(start: span.start, end: span.end, serial: serial);
+    final skip = SponsorSkip(
+      start: span.start,
+      end: span.end,
+      serial: serial,
+      undoable: !ends,
+    );
     if (ends) {
       _outroReached = true;
       _set(
@@ -278,6 +278,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           completed: true,
           playing: false,
           position: duration,
+          // A jump, not playback: the statistics count the interval as
+          // skipped only.
+          seekCount: _state.seekCount + 1,
           skipped: _state.skipped + (duration - from),
           sponsorSkip: skip,
         ),
@@ -285,21 +288,35 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       unawaited(_engine.pause().catchError((Object _) {}));
       return;
     }
-    try {
-      await _engine.seek(span.end);
-    } catch (_) {
-      _sponsorSerial--;
-      return;
-    }
-    if (load != _generation || _disposed) return;
+    // The jump is published before the platform seek, as [seek] does: the
+    // engine reports the target position while it seeks, and that must not
+    // look like playback (the statistics would count the interval as
+    // listened as well as skipped).
+    final skippedBefore = _state.skipped;
     _update(
       (s) => s.copyWith(
         position: span.end,
         seekCount: s.seekCount + 1,
-        skipped: s.skipped + (span.end - from),
-        sponsorSkip: skip,
+        skipped: skippedBefore + (span.end - from),
       ),
     );
+    try {
+      await _engine.seek(span.end);
+    } catch (_) {
+      _sponsorSerial--;
+      if (load == _generation && !_disposed) {
+        _update(
+          (s) => s.copyWith(
+            position: from,
+            seekCount: s.seekCount + 1,
+            skipped: skippedBefore,
+          ),
+        );
+      }
+      return;
+    }
+    if (load != _generation || _disposed) return;
+    _update((s) => s.copyWith(sponsorSkip: skip));
   }
 
   /// The point from which the loaded episode counts as finished, or null when
@@ -640,7 +657,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         _checkSponsor(_state);
       } else {
         // Where playback already is (a resume, a seek) is not an entry.
-        _markLanding(_state.position, early: false);
+        _markLanding(_state.position);
       }
     } catch (_) {
       // Chapters are optional.
@@ -697,7 +714,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   void _onPodcastSettings(PodcastPlaybackSettings settings) {
     // Turned on inside a sponsor chapter: that is not an entry.
     if (settings.skipsSponsors && !_podcast.skipsSponsors) {
-      _markLanding(_state.position, early: false);
+      _markLanding(_state.position);
     }
     _podcast = settings;
     unawaited(_reconcileSpeed());
@@ -718,6 +735,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       return;
     }
     if (generation != _generation) return;
+    // The intro skip is a seek: landing inside a sponsor chapter is a landing
+    // there, not an entry (also for chapters that arrive later).
+    _fresh = false;
+    _markLanding(intro);
     _update((s) => s.copyWith(position: intro, skipped: s.skipped + intro));
   }
 

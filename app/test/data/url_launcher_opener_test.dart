@@ -29,10 +29,10 @@ void main() {
   });
 
   test('opens an https address in the external browser, as given', () async {
-    final url = Uri.parse('https://example.com/donate?ref=feed#top');
+    const url = 'https://example.com/donate?ref=feed#top';
     expect(await opener.open(url), isTrue);
     expect(platform.launched, hasLength(1));
-    expect(platform.launched.single.$1, url.toString());
+    expect(platform.launched.single.$1, url);
     expect(
       platform.launched.single.$2.mode,
       PreferredLaunchMode.externalApplication,
@@ -40,7 +40,7 @@ void main() {
   });
 
   test('http is allowed too', () async {
-    expect(await opener.open(Uri.parse('http://example.com/d')), isTrue);
+    expect(await opener.open('http://example.com/d'), isTrue);
   });
 
   test('other schemes and hostless addresses are refused untouched', () async {
@@ -51,18 +51,24 @@ void main() {
       'ftp://example.com/x',
       'https:///nohost',
     ]) {
-      expect(await opener.open(Uri.parse(s)), isFalse, reason: s);
+      expect(await opener.open(s), isFalse, reason: s);
     }
     expect(platform.launched, isEmpty);
   });
 
   test('a launcher that says no, or throws, answers false', () async {
-    final url = Uri.parse('https://example.com/');
+    const url = 'https://example.com/';
     platform.result = false;
     expect(await opener.open(url), isFalse);
     platform
       ..result = true
       ..error = StateError('no browser');
     expect(await opener.open(url), isFalse);
+  });
+
+  test('hands the platform the exact string, not a re-spelled Uri', () async {
+    const url = 'https://creator.test/donate?next=%2fmember&sig=AbC123';
+    expect(await opener.open(url), isTrue);
+    expect(platform.launched.single.$1, url);
   });
 }

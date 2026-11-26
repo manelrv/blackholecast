@@ -4,9 +4,10 @@
 library;
 
 abstract interface class ExternalLinkOpener {
-  /// Opens [url] in the system browser, exactly as given. Completes with
+  /// Opens [url] in the system browser, character for character as given (no
+  /// parsing and re-writing that could change its spelling). Completes with
   /// whether it was opened; never throws.
-  Future<bool> open(Uri url);
+  Future<bool> open(String url);
 }
 
 /// Where no opener is wired: nothing opens.
@@ -14,5 +15,5 @@ class UnavailableExternalLinkOpener implements ExternalLinkOpener {
   const UnavailableExternalLinkOpener();
 
   @override
-  Future<bool> open(Uri url) async => false;
+  Future<bool> open(String url) async => false;
 }

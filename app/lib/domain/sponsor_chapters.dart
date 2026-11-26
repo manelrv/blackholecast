@@ -43,18 +43,30 @@ const _accents = {
   'ñ': 'n', 'ç': 'c',
 };
 
-/// [title] lower-cased, accents removed, and cut into runs of letters and
-/// digits.
+/// A word: a run of letters, combining marks and digits of any script, so a
+/// letter of another alphabet next to a sponsor word makes it a different
+/// word ("Sponsorż" is not "Sponsor").
+final _wordRun = RegExp(r'[\p{L}\p{M}\p{N}]+', unicode: true);
+
+/// Combining marks (what a decomposed accent is made of).
+final _marks = RegExp(r'\p{M}', unicode: true);
+
+/// [title] cut into words, lower-cased and without accents. The precomposed
+/// (NFC) and the decomposed (NFD) spelling of an accent give the same word:
+/// precomposed letters are mapped to their base and combining marks dropped.
 List<String> _tokens(String title) {
+  return [
+    for (final run in _wordRun.allMatches(title)) _fold(run[0]!.toLowerCase()),
+  ];
+}
+
+String _fold(String word) {
   final out = StringBuffer();
-  for (final rune in title.toLowerCase().runes) {
+  for (final rune in word.runes) {
     final c = String.fromCharCode(rune);
     out.write(_accents[c] ?? c);
   }
-  return RegExp(r'[a-z0-9]+')
-      .allMatches(out.toString())
-      .map((m) => m[0]!)
-      .toList();
+  return out.toString().replaceAll(_marks, '');
 }
 
 /// Whether [title] contains one of [sponsorWords] as a whole word, ignoring

@@ -51,7 +51,7 @@ class SupportLink extends ConsumerWidget {
     );
   }
 
-  Future<void> _open(BuildContext context, WidgetRef ref, Uri url) async {
+  Future<void> _open(BuildContext context, WidgetRef ref, String url) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final message = AppLocalizations.of(context).podcastSupportOpenFailed;
     var opened = false;

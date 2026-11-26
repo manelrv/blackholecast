@@ -98,11 +98,13 @@ class _ChannelReader {
   }
 
   /// The first `podcast:funding` of the channel with an absolute http(s) URL:
-  /// its URL and its text (trimmed, cut at [_maxFundingText] characters).
-  (Uri, String?)? _readFunding(XmlElement channel) {
+  /// its URL (validated, then kept as the feed wrote it: a parsed [Uri] would
+  /// re-spell it, e.g. `%2f` as `%2F`) and its text (trimmed, cut at
+  /// [_maxFundingText] characters).
+  (String, String?)? _readFunding(XmlElement channel) {
     for (final element in _children(channel, _Ns.podcast, 'funding')) {
-      final text = _nonEmpty(element.getAttribute('url'));
-      final url = text == null ? null : Uri.tryParse(text);
+      final raw = _nonEmpty(element.getAttribute('url'));
+      final url = raw == null ? null : Uri.tryParse(raw);
       if (url == null ||
           !(url.isScheme('http') || url.isScheme('https')) ||
           url.host.isEmpty) {
@@ -110,7 +112,7 @@ class _ChannelReader {
       }
       final label = _nonEmpty(element.innerText);
       return (
-        url,
+        raw!,
         label == null
             ? null
             : String.fromCharCodes(label.runes.take(_maxFundingText)),

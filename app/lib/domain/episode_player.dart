@@ -10,26 +10,33 @@ import 'podcast.dart';
 /// [start] to [end] that was skipped. [serial] counts the jumps of the
 /// player, so an observer shows each one once (a SnackBar with "Undo": seek
 /// back to [start]).
+///
+/// [undoable] is false when the jump ended the episode (the sponsor chapter
+/// ran to the end or into the outro): the queue goes on and there is nothing
+/// to jump back within this load.
 class SponsorSkip {
   const SponsorSkip({
     required this.start,
     required this.end,
     required this.serial,
+    this.undoable = true,
   });
 
   final Duration start;
   final Duration end;
   final int serial;
+  final bool undoable;
 
   @override
   bool operator ==(Object other) =>
       other is SponsorSkip &&
       other.start == start &&
       other.end == end &&
-      other.serial == serial;
+      other.serial == serial &&
+      other.undoable == undoable;
 
   @override
-  int get hashCode => Object.hash(start, end, serial);
+  int get hashCode => Object.hash(start, end, serial, undoable);
 
   @override
   String toString() => 'SponsorSkip($start, $end, #$serial)';

@@ -139,4 +139,38 @@ void main() {
       expect(span.contains(const Duration(seconds: 90)), isFalse);
     });
   });
+
+  group('S2 matcher contract', () {
+    test('S2 literal words, exact tokens and Unicode accents', () {
+      const words =
+          'ad ads advert advertisement sponsor sponsors sponsored sponsorship promo publicidad anuncio anuncios patrocinio patrocinado patrocinador publicitat anunci anuncis patrocini patrocinat';
+      expect(sponsorWords, words.split(' '));
+      for (final word in words.split(' ')) {
+        expect(
+          isSponsorTitle('– [${word.toUpperCase()}]!'),
+          isTrue,
+          reason: word,
+        );
+      }
+      for (final title in [
+        'Adventure',
+        'Bad news',
+        'Adaptation',
+        'Promotional?',
+        'Ad2',
+        '',
+      ]) {
+        expect(isSponsorTitle(title), isFalse, reason: title);
+      }
+      expect(
+        isSponsorTitle('Ánuncio'),
+        isTrue,
+        reason: 'decomposed acute accent',
+      );
+    });
+
+    test('S2 whole word boundaries are not broken by non-ASCII letters', () {
+      expect(isSponsorTitle('Sponsorż'), isFalse);
+    });
+  });
 }

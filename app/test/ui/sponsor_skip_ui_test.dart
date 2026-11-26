@@ -244,7 +244,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('Undo after the episode ended plays it again from there', (
+    testWidgets('a jump that ended the episode shows the notice without Undo', (
       tester,
     ) async {
       await openPlayer(tester);
@@ -252,14 +252,18 @@ void main() {
         player.state.copyWith(
           completed: true,
           playing: false,
-          sponsorSkip: skip(1),
+          sponsorSkip: const SponsorSkip(
+            start: Duration(seconds: 60),
+            end: Duration(seconds: 120),
+            serial: 1,
+            undoable: false,
+          ),
         ),
       );
       await showFrames(tester);
-      await tester.tap(find.text('Undo'));
-      await tester.pumpAndSettle();
-      expect(player.seekCalls, [const Duration(seconds: 60)]);
-      expect(player.resumeCalls, 1);
+      expect(find.text('Sponsor skipped'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+      expect(player.seekCalls, isEmpty);
     });
 
     testWidgets('Undo does nothing once another episode is loaded', (

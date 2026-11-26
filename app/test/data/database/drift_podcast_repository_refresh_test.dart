@@ -91,14 +91,14 @@ void main() {
       '<podcast:funding url="https://x.example.com/give">Give</podcast:funding>',
     );
     final subscribed = await repository.subscribe(feed);
-    expect(subscribed.fundingUrl, Uri.parse('https://x.example.com/give'));
+    expect(subscribed.fundingUrl, 'https://x.example.com/give');
     var row = await podcastRow();
     expect(
       [row.fundingUrl, row.fundingText],
       ['https://x.example.com/give', 'Give'],
     );
     final read = (await repository.watchSubscriptions().first).single;
-    expect(read.fundingUrl, Uri.parse('https://x.example.com/give'));
+    expect(read.fundingUrl, 'https://x.example.com/give');
     expect(read.fundingText, 'Give');
 
     now = now.add(const Duration(minutes: 1));
@@ -117,6 +117,27 @@ void main() {
     await repository.refresh(feed);
     row = await podcastRow();
     expect([row.fundingUrl, row.fundingText], [null, null]);
+  });
+
+  test('the funding link keeps the feed spelling through store and read', () async {
+    const raw = 'https://creator.test/donate?next=%2fmember&sig=AbC123';
+    handler = (_) => http.Response(
+      '<?xml version="1.0"?><rss version="2.0" '
+      'xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>'
+      '<title>F</title><podcast:funding url="${raw.replaceAll('&', '&amp;')}"/>'
+      '<item><title>E</title><guid>g</guid>'
+      '<enclosure url="https://cdn.example.com/g.mp3"/></item>'
+      '</channel></rss>',
+      200,
+      headers: {'content-type': 'application/rss+xml'},
+    );
+    final subscribed = await repository.subscribe(feed);
+    expect(subscribed.fundingUrl, raw);
+    expect((await podcastRow()).fundingUrl, raw);
+    expect(
+      (await repository.watchSubscriptions().first).single.fundingUrl,
+      raw,
+    );
   });
 
   test('same-instant subscribe invalidates in-flight refresh', () async {

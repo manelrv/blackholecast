@@ -6,10 +6,10 @@ class FakeExternalLinkOpener implements ExternalLinkOpener {
 
   /// What [open] answers.
   bool succeeds;
-  final opened = <Uri>[];
+  final opened = <String>[];
 
   @override
-  Future<bool> open(Uri url) async {
+  Future<bool> open(String url) async {
     opened.add(url);
     return succeeds;
   }

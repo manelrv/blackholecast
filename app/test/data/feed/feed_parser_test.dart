@@ -222,13 +222,13 @@ void _fundingTests() {
         '<podcast:funding url="https://example.com/donate">'
         '  Support the show \n</podcast:funding>',
       );
-      expect(p.fundingUrl, Uri.parse('https://example.com/donate'));
+      expect(p.fundingUrl, 'https://example.com/donate');
       expect(p.fundingText, 'Support the show');
     });
 
     test('the text is optional', () {
       final p = read('<podcast:funding url="http://example.com/d"/>');
-      expect(p.fundingUrl, Uri.parse('http://example.com/d'));
+      expect(p.fundingUrl, 'http://example.com/d');
       expect(p.fundingText, isNull);
       expect(
         read('<podcast:funding url="http://example.com/d">  </podcast:funding>')
@@ -247,7 +247,7 @@ void _fundingTests() {
         <podcast:funding url="https://first.example.com/">First</podcast:funding>
         <podcast:funding url="https://second.example.com/">Second</podcast:funding>''',
       );
-      expect(p.fundingUrl, Uri.parse('https://first.example.com/'));
+      expect(p.fundingUrl, 'https://first.example.com/');
       expect(p.fundingText, 'First');
     });
 
@@ -284,7 +284,39 @@ void _fundingTests() {
       final p = read(
         '<podcast:funding url="https://example.com/d?x=1#top">Go</podcast:funding>',
       );
-      expect(p.fundingUrl.toString(), 'https://example.com/d?x=1#top');
+      expect(p.fundingUrl, 'https://example.com/d?x=1#top');
     });
+  });
+
+  group('funding contract', () {
+    test('S3 chooses first valid channel URL and truncates after trim', () {
+      final feed = const FeedParser().parse(
+        '''<rss xmlns:p="https://podcastindex.org/namespace/1.0"><channel>
+    <item><p:funding url="https://item.test/">wrong level</p:funding></item>
+    <p:funding url="//relative.test/"/><p:funding url="https:///no-host"/>
+    <p:funding url="http://creator.test/support?ref=feed&amp;sig=a#here">  ${'🎧' * 129}  </p:funding>
+    <p:funding url="https://later.test/"/>
+    </channel></rss>''',
+        feedUrl: Uri.parse('https://example.test/feed'),
+      );
+      expect(
+        feed.fundingUrl,
+        'http://creator.test/support?ref=feed&sig=a#here',
+      );
+      expect(feed.fundingText, '🎧' * 128);
+    });
+    test(
+      'S3 preserves the feed URL spelling for already-escaped signed URLs',
+      () {
+        const raw = 'https://creator.test/donate?next=%2fmember&sig=AbC123';
+        final feed = const FeedParser().parse(
+          '<rss xmlns:p="https://podcastindex.org/namespace/1.0"><channel>'
+          '<p:funding url="${raw.replaceAll('&', '&amp;')}"/>'
+          '</channel></rss>',
+          feedUrl: Uri.parse('https://example.test/feed'),
+        );
+        expect(feed.fundingUrl, raw);
+      },
+    );
   });
 }

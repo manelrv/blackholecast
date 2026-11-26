@@ -9,10 +9,10 @@ import '../state/providers.dart';
 
 /// Tells the listener that the player jumped over a sponsor chapter (D23,
 /// S2): a SnackBar "Sponsor skipped" with "Undo", which seeks back to the
-/// start of the chapter (the player does not skip it again in this load) and
-/// plays on when the jump had ended the episode. Each jump
-/// ([PlaybackState.sponsorSkip] serial) is shown once; Undo does nothing once
-/// another episode is loaded.
+/// start of the chapter (the player does not skip it again in this load).
+/// A jump that ended the episode ([SponsorSkip.undoable] false) shows the
+/// SnackBar without Undo. Each jump ([PlaybackState.sponsorSkip] serial) is
+/// shown once; Undo does nothing once another episode is loaded.
 ///
 /// Wraps the app's content, under the [MaterialApp]'s messenger.
 class SponsorSkipNotice extends ConsumerStatefulWidget {
@@ -45,10 +45,12 @@ class _SponsorSkipNoticeState extends ConsumerState<SponsorSkipNotice> {
           // With an action a SnackBar would stay until dismissed.
           persist: false,
           duration: const Duration(seconds: 6),
-          action: SnackBarAction(
-            label: l10n.playerSponsorUndo,
-            onPressed: () => unawaited(_undo(skip, loadId)),
-          ),
+          action: skip.undoable
+              ? SnackBarAction(
+                  label: l10n.playerSponsorUndo,
+                  onPressed: () => unawaited(_undo(skip, loadId)),
+                )
+              : null,
         ),
       );
   }
@@ -58,7 +60,6 @@ class _SponsorSkipNoticeState extends ConsumerState<SponsorSkipNotice> {
     final now = player.state;
     if (now.episode == null || now.loadId != loadId) return;
     await player.seek(skip.start);
-    if (player.state.completed) await player.resume();
   }
 
   @override

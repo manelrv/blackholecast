@@ -15,9 +15,9 @@ AppLocalizations l(String locale) => lookupAppLocalizations(Locale(locale));
 /// screen and in the episode notes sheet.
 void main() {
   final en = l('en');
-  final url = Uri.parse('https://example.com/donate?ref=feed');
+  const url = 'https://example.com/donate?ref=feed';
 
-  Podcast podcast({Uri? fundingUrl, String? text}) => Podcast(
+  Podcast podcast({String? fundingUrl, String? text}) => Podcast(
     feedUrl: Uri.parse('https://example.com/alpha.xml'),
     title: 'Alpha',
     fundingUrl: fundingUrl,
@@ -71,6 +71,16 @@ void main() {
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(opener.opened, [url], reason: 'no parameters added');
+    });
+
+    testWidgets('the opener gets the url string exactly as stored', (
+      tester,
+    ) async {
+      const raw = 'https://creator.test/donate?next=%2fmember&sig=AbC123';
+      final opener = await open(tester, podcast(fundingUrl: raw));
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(opener.opened, [raw]);
     });
 
     testWidgets('without text only the title shows', (tester) async {
