@@ -63,6 +63,26 @@ PlaybackState stateWith({
 
 void main() {
   group('mediaItemFor', () {
+    test('the id and the art carry no guid, token or login', () {
+      final item = mediaItemFor(
+        PlaybackState(
+          podcast: Podcast(
+            feedUrl: Uri.parse('https://x.test/feed'),
+            title: 'P',
+            imageUrl: Uri.parse('https://x.test/c.png?X-Amz-Signature=abc'),
+            episodes: const [],
+          ),
+          episode: Episode(
+            guid: 'https://x.test/e?token=SECRET',
+            title: 'E',
+            enclosure: Enclosure(url: Uri.parse('https://x.test/e.mp3')),
+          ),
+        ),
+      )!;
+      expect(item.id, isNot(contains('SECRET')));
+      expect(item.artUri, isNull);
+    });
+
     test('nothing loaded has no media item', () {
       expect(mediaItemFor(PlaybackState.idle), isNull);
     });

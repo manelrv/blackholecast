@@ -203,6 +203,30 @@ void main() {
   group('playFromMediaId', () {
     setUp(setUpHandler);
 
+    test('a token-bearing guid: opaque id, resolved by lookup', () async {
+      const guid = 'https://show.test/ep/9?token=SECRET';
+      final tokened = Podcast(
+        feedUrl: show.feedUrl,
+        title: 'Show',
+        episodes: [ep(guid)],
+      );
+      await setUpHandler(data: BrowseData(subscriptions: [tokened]));
+      final id = idOf(tokened, guid);
+      expect(id, isNot(contains('SECRET')));
+      expect((await handler.getMediaItem(id))?.id, id);
+      final children = await handler.getChildren(browsePodcastId(show.feedUrl));
+      expect([for (final c in children) c.id], [id]);
+      await handler.playFromMediaId(id);
+      expect(player.playCalls.single.$2.guid, guid);
+    });
+
+    test('a stale id is ignored', () async {
+      final stale = idOf(show, 'gone');
+      expect(await handler.getMediaItem(stale), isNull);
+      await handler.playFromMediaId(stale);
+      expect(player.playCalls, isEmpty);
+    });
+
     test(
       'plays through the queue advancer: leaves the queue, no duplicate',
       () async {

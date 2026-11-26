@@ -323,6 +323,34 @@ void main() {
         expect(browseArtUri(bad), isNull, reason: '$bad');
       }
       expect(browseArtUri(null), isNull);
+      for (final secret in [
+        'https://x.test/c.png?token=abc',
+        'https://x.test/c.png?TOKEN=abc',
+        'https://x.test/c.png?api_key=abc',
+        'https://x.test/c.png?auth=1',
+        'https://x.test/c.png?client_secret=1',
+        'https://x.test/c.png?sig=1',
+        'https://x.test/c.png?Signature=1',
+        'https://x.test/c.png?password=1',
+        'https://x.test/c.png?pass=1',
+        'https://x.test/c.png?user=1',
+        'https://x.test/c.png?uid=1',
+        'https://x.test/c.png?id_token=1',
+        'https://x.test/c.png?X-Amz-Signature=1',
+        'https://x.test/c.png?x-amz-credential=1',
+        'https://x.test/c.png?AWSAccessKeyId=1',
+        'https://x.test/c.png?Key-Pair-Id=1',
+        'https://x.test/c.png?Policy=1',
+        'https://x.test/c.png?GoogleAccessId=1',
+        'https://x.test/c.png?X-Goog-Signature=1',
+        'https://x.test/c.png?size=200&key=abc',
+      ]) {
+        expect(browseArtUri(Uri.parse(secret)), isNull, reason: secret);
+      }
+      expect(
+        browseArtUri(Uri.parse('https://x.test/c.png?keyword=a&w=1')),
+        isNotNull,
+      );
       expect(
         browseArtUri(Uri.parse('https://x.test/c.png?size=200')),
         Uri.parse('https://x.test/c.png?size=200'),
@@ -331,9 +359,8 @@ void main() {
   });
 
   group('media ids', () {
-    test('an episode id round-trips, whatever the guid', () {
-      final feed = Uri.parse('https://x.test/feed');
-      for (final guid in [
+    test('an episode id is opaque and resolves through the library', () {
+      final guids = [
         'plain',
         'a:b',
         'with space/and?query=1&x=y#frag',
@@ -341,14 +368,46 @@ void main() {
         '%41%',
         '',
         'episode:podcast:tab:',
-      ]) {
-        final id = browseEpisodeId(feed, guid);
-        final ref = parseBrowseId(id);
-        expect(ref, isA<BrowseEpisodeRef>(), reason: guid);
-        ref as BrowseEpisodeRef;
-        expect(ref.guid, guid);
-        expect(ref.feedKey, browseFeedKey(feed));
+        'https://x.test/ep/1?token=SECRET',
+      ];
+      final p = pod('a', [for (final g in guids) ep(g)]);
+      final tree = treeOf(subscriptions: [p]);
+      final ids = <String>{};
+      for (final guid in guids) {
+        final id = browseEpisodeId(p.feedUrl, guid);
+        expect(parseBrowseId(id), isA<BrowseEpisodeRef>(), reason: guid);
+        expect(id, matches(RegExp(r'^episode:[0-9a-f]{24}:[0-9a-f]{24}$')));
+        expect(ids.add(id), isTrue, reason: 'distinct: $guid');
+        expect(tree.resolve(id)?.$2.guid, guid, reason: guid);
       }
+    });
+
+    test('a token in a guid never reaches an id', () {
+      final feed = Uri.parse('https://x.test/feed');
+      final guid = 'https://x.test/ep/1?token=SECRET&sig=abc';
+      final p = pod('a', [ep(guid)]);
+      final tree = treeOf(subscriptions: [p]);
+      final ids = [
+        browseEpisodeId(p.feedUrl, guid),
+        for (final i in tree.children('podcast:${browseFeedKey(feed)}') ?? [])
+          i.id,
+      ];
+      expect(ids, isNotEmpty);
+      for (final id in ids) {
+        expect(id, isNot(contains('SECRET')));
+        expect(id, isNot(contains('token')));
+        expect(id, isNot(contains('x.test')));
+      }
+    });
+
+    test('an id of an unknown or stale episode resolves to nothing', () {
+      final p = pod('a', [ep('1')]);
+      final tree = treeOf(subscriptions: [p]);
+      final stale = browseEpisodeId(p.feedUrl, 'gone');
+      expect(tree.resolve(stale), isNull);
+      expect(tree.item(stale), isNull);
+      expect(tree.firstOf(stale), isNull);
+      expect(tree.resolve('episode:${'0' * 24}:${'0' * 24}'), isNull);
     });
 
     test('ids never carry the feed URL, its login or its token', () {
@@ -388,7 +447,7 @@ void main() {
         'tab:nope',
         'episode:onlykey',
         'episode:${'0' * 24}:%ZZ',
-        'episode:${'0' * 24}:%FF',
+        'episode:${'0' * 24}:plain',
         'list:%ZZ',
         'episode:abc:guid',
         'https://x.test/e.mp3',

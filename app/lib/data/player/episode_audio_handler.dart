@@ -54,7 +54,8 @@ final bookmarkMediaControl = audio.MediaControl.custom(
 ///
 /// The id is the episode's browse id (`browseEpisodeId`: no URL, so no token
 /// reaches the system), the album the podcast title and the artist the
-/// podcast author. The art is the episode image, else the podcast cover. The
+/// podcast author. The art is the episode image, else the podcast cover
+/// (`browseArtUri`: none when its URL carries a login or a token). The
 /// title is the episode's; while a chapter with a title plays (S8) it is
 /// "Chapter \u2014 Episode". The chapter's own image is not used: the art would
 /// flicker on every chapter.
@@ -72,7 +73,7 @@ audio.MediaItem? mediaItemFor(PlaybackState state) {
         : '${chapter.title} \u2014 ${episode.title}',
     album: podcast?.title,
     artist: podcast?.author,
-    artUri: episode.imageUrl ?? podcast?.imageUrl,
+    artUri: browseArtUri(episode.imageUrl ?? podcast?.imageUrl),
     duration: state.duration,
   );
 }

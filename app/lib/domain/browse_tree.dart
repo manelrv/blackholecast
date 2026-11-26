@@ -19,9 +19,11 @@
 ///
 /// Ids are internal: `podcast:<key>` where the key is a hash of the
 /// normalized feed URL ([browseFeedKey]), and
-/// `episode:<key>:<percent-encoded guid>`. A feed URL can carry a login or a
-/// token, so it never appears in an id (ids are shown to, and logged by, the
-/// car and the system).
+/// `episode:<feed key>:<guid key>`, the guid key being a hash of the feed key
+/// and the guid ([browseGuidKey]). A feed URL can carry a login or a token and
+/// a guid can be a URL with one, so neither appears in an id (ids are shown
+/// to, and logged by, the car and the system). An id is never decoded: it is
+/// looked up among the episodes the library, the queue or the player hold.
 library;
 
 import 'dart:convert';
@@ -193,23 +195,28 @@ class BrowseListRef extends BrowseRef {
 }
 
 class BrowseEpisodeRef extends BrowseRef {
-  const BrowseEpisodeRef(this.feedKey, this.guid);
+  const BrowseEpisodeRef(this.feedKey, this.guidKey);
 
   final String feedKey;
-  final String guid;
+  final String guidKey;
 }
+
+String _hex12(String text) => sha256
+    .convert(utf8.encode(text))
+    .bytes
+    .take(12)
+    .map((b) => b.toRadixString(16).padLeft(2, '0'))
+    .join();
 
 /// A stable, opaque key of a feed: the first 12 bytes of the SHA-256 of the
 /// normalized feed URL without login (`normalizeFeedUrl` drops it), in hex.
-String browseFeedKey(Uri feedUrl) {
-  final digest = sha256.convert(
-    utf8.encode(normalizeFeedUrl(feedUrl).toString()),
-  );
-  return digest.bytes
-      .take(12)
-      .map((b) => b.toRadixString(16).padLeft(2, '0'))
-      .join();
-}
+String browseFeedKey(Uri feedUrl) =>
+    _hex12(normalizeFeedUrl(feedUrl).toString());
+
+/// A stable, opaque key of an episode within a feed: the first 12 bytes (96
+/// bits, so a collision among the episodes of one feed is not a practical
+/// concern) of the SHA-256 of the feed key and the guid, in hex.
+String browseGuidKey(String feedKey, String guid) => _hex12('$feedKey\n$guid');
 
 String browsePodcastId(Uri feedUrl) => 'podcast:${browseFeedKey(feedUrl)}';
 
@@ -217,10 +224,12 @@ String browseListId(String listId) => 'list:${Uri.encodeComponent(listId)}';
 
 String browseTabId(BrowseTab tab) => 'tab:${tab.token}';
 
-/// The id of an episode; the guid is percent-encoded, so it may hold anything
-/// (including `:`) and the id still splits in two.
-String browseEpisodeId(Uri feedUrl, String guid) =>
-    'episode:${browseFeedKey(feedUrl)}:${Uri.encodeComponent(guid)}';
+/// The id of an episode: two hashes, nothing of the guid (it may be a URL
+/// with a token).
+String browseEpisodeId(Uri feedUrl, String guid) {
+  final feedKey = browseFeedKey(feedUrl);
+  return 'episode:$feedKey:${browseGuidKey(feedKey, guid)}';
+}
 
 final _key = RegExp(r'^[0-9a-f]{24}$');
 
@@ -247,11 +256,9 @@ BrowseRef? parseBrowseId(String id) {
         final split = rest.indexOf(':');
         if (split < 0) return null;
         final key = rest.substring(0, split);
-        if (!_key.hasMatch(key)) return null;
-        return BrowseEpisodeRef(
-          key,
-          Uri.decodeComponent(rest.substring(split + 1)),
-        );
+        final guidKey = rest.substring(split + 1);
+        if (!_key.hasMatch(key) || !_key.hasMatch(guidKey)) return null;
+        return BrowseEpisodeRef(key, guidKey);
     }
   } on FormatException {
     return null;
@@ -261,14 +268,69 @@ BrowseRef? parseBrowseId(String id) {
   return null;
 }
 
-/// [url] if the car can load it: an http(s) URL with a host and no login.
-/// `file://` is never loadable by the car (another process), and a URL with
-/// user info is dropped rather than handed to it.
+/// Query parameter names that carry a secret or sign a URL (tokens, keys,
+/// logins, presigned S3, CloudFront and Google Cloud Storage URLs), compared
+/// ignoring case: a name that is one of [secretQueryNames], holds one of
+/// [secretQueryWords] as a word (`api_key`, `client-secret`), or starts with
+/// one of [secretQueryPrefixes].
+const secretQueryNames = {
+  'token',
+  'key',
+  'auth',
+  'secret',
+  'sig',
+  'signature',
+  'password',
+  'pass',
+  'user',
+  'uid',
+  'id_token',
+  'awsaccesskeyid',
+  'key-pair-id',
+  'policy',
+  'googleaccessid',
+};
+const secretQueryWords = {
+  'token',
+  'key',
+  'auth',
+  'secret',
+  'sig',
+  'signature',
+  'password',
+  'pass',
+};
+const secretQueryPrefixes = ['x-amz-', 'x-goog-'];
+
+/// Whether the query parameter [name] looks like a secret or a signature.
+bool isSecretQueryName(String name) {
+  final lower = name.toLowerCase();
+  if (secretQueryNames.contains(lower)) return true;
+  if (secretQueryPrefixes.any(lower.startsWith)) return true;
+  return lower.split(RegExp(r'[^a-z0-9]+')).any(secretQueryWords.contains);
+}
+
+/// [url] if the car can load it: an http(s) URL with a host, no login and no
+/// secret-like or presigned query parameter. `file://` is never loadable by
+/// the car (another process), and a URL with user info or a token is dropped
+/// rather than handed to it (the car and the system may log it).
 Uri? browseArtUri(Uri? url) {
   if (url == null) return null;
   final scheme = url.scheme.toLowerCase();
   if (scheme != 'http' && scheme != 'https') return null;
   if (url.host.isEmpty || url.userInfo.isNotEmpty) return null;
+  if (url.hasQuery) {
+    for (final part in url.query.split('&')) {
+      final name = part.split('=').first;
+      String decoded;
+      try {
+        decoded = Uri.decodeQueryComponent(name);
+      } on ArgumentError {
+        decoded = name;
+      }
+      if (isSecretQueryName(decoded)) return null;
+    }
+  }
   return url;
 }
 
@@ -474,11 +536,14 @@ class BrowseTree {
     final podcast = _byKey[ref.feedKey];
     if (podcast != null) {
       for (final e in podcast.episodes) {
-        if (e.guid == ref.guid) return (podcast, e);
+        if (browseGuidKey(ref.feedKey, e.guid) == ref.guidKey) {
+          return (podcast, e);
+        }
       }
     }
     for (final (p, e) in _upNext) {
-      if (e.guid == ref.guid && browseFeedKey(p.feedUrl) == ref.feedKey) {
+      if (browseFeedKey(p.feedUrl) == ref.feedKey &&
+          browseGuidKey(ref.feedKey, e.guid) == ref.guidKey) {
         return (_stored(p), e);
       }
     }
