@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
+import 'package:blackholecast/domain/browse_tree.dart';
 import 'package:blackholecast/domain/chapter.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
@@ -81,7 +82,7 @@ void main() {
         expect(item.title, 'Interview \u2014 Episode title');
         expect(item.album, 'Podcast title');
         expect(item.artist, 'Podcast author');
-        expect(item.id, 'https://cdn.test/e.mp3');
+        expect(item.id, browseEpisodeId(podcastWith().feedUrl, 'guid-1'));
       });
 
       test('the first chapter counts from the start', () {
@@ -123,7 +124,7 @@ void main() {
           duration: const Duration(minutes: 42),
         ),
       )!;
-      expect(item.id, 'https://cdn.test/e.mp3');
+      expect(item.id, browseEpisodeId(podcastWith().feedUrl, 'guid-1'));
       expect(item.title, 'Episode title');
       expect(item.album, 'Podcast title');
       expect(item.artist, 'Podcast author');
@@ -350,7 +351,10 @@ void main() {
       await player.play(podcast, episode);
       final late = EpisodeAudioHandler(player, flush: () async {});
       addTearDown(late.dispose);
-      expect(late.mediaItem.value!.id, 'https://cdn.test/e.mp3');
+      expect(
+        late.mediaItem.value!.id,
+        browseEpisodeId(podcastWith().feedUrl, 'guid-1'),
+      );
       expect(late.playbackState.value.playing, isTrue);
     });
 

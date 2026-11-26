@@ -1,0 +1,566 @@
+/// The browse tree of the car (Android Auto, S2): what the media browser
+/// shows and how an id maps back to an episode.
+///
+/// Pure Dart, no platform types: `data/player/browse_media_items.dart` turns a
+/// [BrowseItem] into the system's media item.
+///
+/// ```
+/// root
+/// ├─ tab:up_next        the playing episode, then the queue
+/// ├─ tab:continue       started episodes (continue listening)
+/// ├─ tab:library        subscribed podcasts
+/// │   └─ podcast:<key>  its newest 50 episodes, unplayed first
+/// └─ tab:lists          smart lists
+///     └─ list:<id>      the episodes of the list
+/// ```
+///
+/// A node never has more than [browseNodeLimit] items (the car refuses long
+/// lists while driving).
+///
+/// Ids are internal: `podcast:<key>` where the key is a hash of the
+/// normalized feed URL ([browseFeedKey]), and
+/// `episode:<key>:<percent-encoded guid>`. A feed URL can carry a login or a
+/// token, so it never appears in an id (ids are shown to, and logged by, the
+/// car and the system).
+library;
+
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
+import 'continue_listening.dart';
+import 'episode_list.dart' show displayEpisodeTitle;
+import 'episode_order.dart';
+import 'episode_state_repository.dart';
+import 'podcast.dart';
+import 'podcast_repository.dart' show normalizeFeedUrl;
+import 'queue_repository.dart';
+import 'smart_list.dart';
+
+/// The id of the browse root (audio_service's `AudioService.browsableRootId`).
+const browseRootId = 'root';
+
+/// The most items a node returns.
+const browseNodeLimit = 100;
+
+/// The most episodes a podcast node lists.
+const browsePodcastEpisodeLimit = 50;
+
+/// `android.media.extra.PLAYBACK_STATUS` values: how far the listener is.
+const browseNotPlayed = 0;
+const browsePartiallyPlayed = 1;
+const browseCompleted = 2;
+
+/// The four tabs of the root.
+enum BrowseTab {
+  upNext('up_next'),
+  continueListening('continue'),
+  library('library'),
+  lists('lists');
+
+  const BrowseTab(this.token);
+
+  /// The part of the id after `tab:`.
+  final String token;
+}
+
+/// The texts the tree shows, already in the listener's language.
+class BrowseStrings {
+  const BrowseStrings({
+    required this.upNext,
+    required this.continueListening,
+    required this.library,
+    required this.lists,
+    required this.episodeCount,
+  });
+
+  final String upNext;
+  final String continueListening;
+  final String library;
+  final String lists;
+
+  /// "3 episodes" (an ICU plural).
+  final String Function(int count) episodeCount;
+}
+
+/// A smart list with its evaluated episodes, in list order.
+class BrowseList {
+  const BrowseList(this.list, this.episodes);
+
+  final SmartList list;
+  final List<SmartListEpisode> episodes;
+}
+
+/// Everything the tree is built from.
+class BrowseData {
+  const BrowseData({
+    this.subscriptions = const [],
+    this.queue = const [],
+    this.started = const [],
+    this.states = const {},
+    this.smartLists = const [],
+    this.nowPlaying,
+  });
+
+  /// Subscribed podcasts with their episodes.
+  final List<Podcast> subscriptions;
+
+  /// The Up Next queue, first to play first.
+  final List<QueueEntry> queue;
+
+  /// Started episodes, most recently played first (see [continueListening]).
+  final List<StartedEpisode> started;
+
+  /// Listening state by episode, with the archive flag.
+  final Map<EpisodeRef, EpisodeState> states;
+  final List<BrowseList> smartLists;
+
+  /// The loaded episode, if any.
+  final (Podcast, Episode)? nowPlaying;
+
+  /// This data with [nowPlaying] set.
+  BrowseData withNowPlaying((Podcast, Episode)? nowPlaying) => BrowseData(
+    subscriptions: subscriptions,
+    queue: queue,
+    started: started,
+    states: states,
+    smartLists: smartLists,
+    nowPlaying: nowPlaying,
+  );
+}
+
+/// One entry of a node.
+class BrowseItem {
+  const BrowseItem({
+    required this.id,
+    required this.title,
+    this.subtitle,
+    this.podcastTitle,
+    required this.playable,
+    this.artUri,
+    this.duration,
+    this.playbackStatus,
+    this.completion,
+  });
+
+  final String id;
+  final String title;
+  final String? subtitle;
+
+  /// The podcast of an episode.
+  final String? podcastTitle;
+
+  /// An episode (plays) as opposed to a node (opens).
+  final bool playable;
+
+  /// An http(s) URL the car can load; see [browseArtUri].
+  final Uri? artUri;
+  final Duration? duration;
+
+  /// [browseNotPlayed], [browsePartiallyPlayed] or [browseCompleted]; only
+  /// for episodes.
+  final int? playbackStatus;
+
+  /// 0 to 1 once started and the length is known; 1 when completed.
+  final double? completion;
+}
+
+/// What a media id points at.
+sealed class BrowseRef {
+  const BrowseRef();
+}
+
+class BrowseRootRef extends BrowseRef {
+  const BrowseRootRef();
+}
+
+class BrowseTabRef extends BrowseRef {
+  const BrowseTabRef(this.tab);
+
+  final BrowseTab tab;
+}
+
+class BrowsePodcastRef extends BrowseRef {
+  const BrowsePodcastRef(this.feedKey);
+
+  final String feedKey;
+}
+
+class BrowseListRef extends BrowseRef {
+  const BrowseListRef(this.listId);
+
+  final String listId;
+}
+
+class BrowseEpisodeRef extends BrowseRef {
+  const BrowseEpisodeRef(this.feedKey, this.guid);
+
+  final String feedKey;
+  final String guid;
+}
+
+/// A stable, opaque key of a feed: the first 12 bytes of the SHA-256 of the
+/// normalized feed URL without login (`normalizeFeedUrl` drops it), in hex.
+String browseFeedKey(Uri feedUrl) {
+  final digest = sha256.convert(
+    utf8.encode(normalizeFeedUrl(feedUrl).toString()),
+  );
+  return digest.bytes
+      .take(12)
+      .map((b) => b.toRadixString(16).padLeft(2, '0'))
+      .join();
+}
+
+String browsePodcastId(Uri feedUrl) => 'podcast:${browseFeedKey(feedUrl)}';
+
+String browseListId(String listId) => 'list:${Uri.encodeComponent(listId)}';
+
+String browseTabId(BrowseTab tab) => 'tab:${tab.token}';
+
+/// The id of an episode; the guid is percent-encoded, so it may hold anything
+/// (including `:`) and the id still splits in two.
+String browseEpisodeId(Uri feedUrl, String guid) =>
+    'episode:${browseFeedKey(feedUrl)}:${Uri.encodeComponent(guid)}';
+
+final _key = RegExp(r'^[0-9a-f]{24}$');
+
+/// What [id] points at; null when it is not one of ours (an old id, a URL, a
+/// malformed escape).
+BrowseRef? parseBrowseId(String id) {
+  if (id == browseRootId) return const BrowseRootRef();
+  final colon = id.indexOf(':');
+  if (colon < 0) return null;
+  final kind = id.substring(0, colon);
+  final rest = id.substring(colon + 1);
+  try {
+    switch (kind) {
+      case 'tab':
+        for (final t in BrowseTab.values) {
+          if (t.token == rest) return BrowseTabRef(t);
+        }
+        return null;
+      case 'podcast':
+        return _key.hasMatch(rest) ? BrowsePodcastRef(rest) : null;
+      case 'list':
+        return rest.isEmpty ? null : BrowseListRef(Uri.decodeComponent(rest));
+      case 'episode':
+        final split = rest.indexOf(':');
+        if (split < 0) return null;
+        final key = rest.substring(0, split);
+        if (!_key.hasMatch(key)) return null;
+        return BrowseEpisodeRef(
+          key,
+          Uri.decodeComponent(rest.substring(split + 1)),
+        );
+    }
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
+  return null;
+}
+
+/// [url] if the car can load it: an http(s) URL with a host and no login.
+/// `file://` is never loadable by the car (another process), and a URL with
+/// user info is dropped rather than handed to it.
+Uri? browseArtUri(Uri? url) {
+  if (url == null) return null;
+  final scheme = url.scheme.toLowerCase();
+  if (scheme != 'http' && scheme != 'https') return null;
+  if (url.host.isEmpty || url.userInfo.isNotEmpty) return null;
+  return url;
+}
+
+/// The tree for one snapshot of [data].
+class BrowseTree {
+  BrowseTree(this.data, this.strings)
+    : _byKey = {
+        for (final p in data.subscriptions) browseFeedKey(p.feedUrl): p,
+      };
+
+  final BrowseData data;
+  final BrowseStrings strings;
+  final Map<String, Podcast> _byKey;
+
+  EpisodeState _state(Podcast p, Episode e) =>
+      data.states[EpisodeRef(p.feedUrl, e.guid)] ?? const EpisodeState();
+
+  BrowseItem _episode(Podcast p, Episode e, [EpisodeState? override]) {
+    final state = override ?? _state(p, e);
+    final duration = e.duration;
+    final started = !state.played && state.position > Duration.zero;
+    double? completion;
+    if (state.played) {
+      completion = 1.0;
+    } else if (started && duration != null && duration > Duration.zero) {
+      completion = (state.position.inMilliseconds / duration.inMilliseconds)
+          .clamp(0.0, 1.0);
+    }
+    return BrowseItem(
+      id: browseEpisodeId(p.feedUrl, e.guid),
+      title: displayEpisodeTitle(p.title, e.title),
+      subtitle: p.title,
+      podcastTitle: p.title,
+      playable: true,
+      artUri: browseArtUri(e.imageUrl ?? p.imageUrl),
+      duration: duration,
+      playbackStatus: state.played
+          ? browseCompleted
+          : started
+          ? browsePartiallyPlayed
+          : browseNotPlayed,
+      completion: completion,
+    );
+  }
+
+  BrowseItem _podcast(Podcast p) => BrowseItem(
+    id: browsePodcastId(p.feedUrl),
+    title: p.title,
+    subtitle: strings.episodeCount(p.episodes.length),
+    playable: false,
+    artUri: browseArtUri(p.imageUrl),
+  );
+
+  BrowseItem _tab(BrowseTab tab) => BrowseItem(
+    id: browseTabId(tab),
+    title: switch (tab) {
+      BrowseTab.upNext => strings.upNext,
+      BrowseTab.continueListening => strings.continueListening,
+      BrowseTab.library => strings.library,
+      BrowseTab.lists => strings.lists,
+    },
+    playable: false,
+  );
+
+  BrowseItem _list(BrowseList l) => BrowseItem(
+    id: browseListId(l.list.id),
+    title: l.list.name,
+    subtitle: strings.episodeCount(l.episodes.length),
+    playable: false,
+  );
+
+  /// The newest [browsePodcastEpisodeLimit] episodes of [p], not archived,
+  /// the unplayed ones first (each group newest first).
+  List<Episode> _podcastEpisodes(Podcast p) {
+    final listed = [
+      for (final e in sortEpisodes(p.episodes, PodcastType.episodic))
+        if (!_state(p, e).archived) e,
+    ];
+    final unplayed = [
+      for (final e in listed)
+        if (!_state(p, e).played) e,
+    ];
+    final played = [
+      for (final e in listed)
+        if (_state(p, e).played) e,
+    ];
+    return [...unplayed, ...played].take(browsePodcastEpisodeLimit).toList();
+  }
+
+  List<Podcast> get _library {
+    final sorted = [...data.subscriptions]
+      ..sort((a, b) {
+        final byTitle = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        return byTitle != 0
+            ? byTitle
+            : a.feedUrl.toString().compareTo(b.feedUrl.toString());
+      });
+    return sorted;
+  }
+
+  List<BrowseList> get _lists {
+    final valid =
+        [
+          for (final l in data.smartLists)
+            if (!l.list.removed) l,
+        ]..sort((a, b) {
+          final byName = a.list.name.toLowerCase().compareTo(
+            b.list.name.toLowerCase(),
+          );
+          return byName != 0 ? byName : a.list.id.compareTo(b.list.id);
+        });
+    return valid;
+  }
+
+  /// The (podcast, episode) pairs of the Up Next node: the loaded episode
+  /// first, then the queue without it.
+  List<(Podcast, Episode)> get _upNext {
+    final now = data.nowPlaying;
+    bool isNow(Podcast p, Episode e) =>
+        now != null &&
+        now.$2.guid == e.guid &&
+        browseFeedKey(now.$1.feedUrl) == browseFeedKey(p.feedUrl);
+    return [
+      ?now,
+      for (final q in data.queue)
+        if (!isNow(q.podcast, q.episode)) (q.podcast, q.episode),
+    ];
+  }
+
+  /// The items of the node [parentId]; null when there is no such node.
+  List<BrowseItem>? children(String parentId) {
+    final ref = parseBrowseId(parentId);
+    final List<BrowseItem>? items = switch (ref) {
+      BrowseRootRef() => [for (final t in BrowseTab.values) _tab(t)],
+      BrowseTabRef(:final tab) => switch (tab) {
+        BrowseTab.upNext => [for (final (p, e) in _upNext) _episode(p, e)],
+        BrowseTab.continueListening => [
+          for (final c in continueListening(data.started, data.subscriptions))
+            _episode(
+              c.podcast,
+              c.episode,
+              data.states[EpisodeRef(c.podcast.feedUrl, c.episode.guid)] ??
+                  EpisodeState(position: c.position),
+            ),
+        ],
+        BrowseTab.library => [for (final p in _library) _podcast(p)],
+        BrowseTab.lists => [for (final l in _lists) _list(l)],
+      },
+      BrowsePodcastRef(:final feedKey) => switch (_byKey[feedKey]) {
+        final p? => [for (final e in _podcastEpisodes(p)) _episode(p, e)],
+        null => null,
+      },
+      BrowseListRef(:final listId) => _listItems(listId),
+      BrowseEpisodeRef() || null => null,
+    };
+    return items?.take(browseNodeLimit).toList();
+  }
+
+  List<BrowseItem>? _listItems(String listId) {
+    for (final l in _lists) {
+      if (l.list.id == listId) {
+        return [
+          for (final e in l.episodes) _episode(_stored(e.podcast), e.episode),
+        ];
+      }
+    }
+    return null;
+  }
+
+  Podcast _stored(Podcast p) => _byKey[browseFeedKey(p.feedUrl)] ?? p;
+
+  /// The item with [id] (a tab, podcast, list or episode); null when unknown
+  /// and for the root.
+  BrowseItem? item(String id) {
+    switch (parseBrowseId(id)) {
+      case BrowseRootRef():
+        return null;
+      case BrowseTabRef(:final tab):
+        return _tab(tab);
+      case BrowsePodcastRef(:final feedKey):
+        final p = _byKey[feedKey];
+        return p == null ? null : _podcast(p);
+      case BrowseListRef(:final listId):
+        for (final l in _lists) {
+          if (l.list.id == listId) return _list(l);
+        }
+        return null;
+      case BrowseEpisodeRef():
+        final found = resolve(id);
+        return found == null ? null : _episode(found.$1, found.$2);
+      case null:
+        return null;
+    }
+  }
+
+  /// The podcast and episode an episode id points at: from the subscriptions,
+  /// else the queue or the loaded episode (an episode of a podcast that was
+  /// unsubscribed can still be queued). Null for any other id or an unknown
+  /// episode.
+  (Podcast, Episode)? resolve(String id) {
+    final ref = parseBrowseId(id);
+    if (ref is! BrowseEpisodeRef) return null;
+    final podcast = _byKey[ref.feedKey];
+    if (podcast != null) {
+      for (final e in podcast.episodes) {
+        if (e.guid == ref.guid) return (podcast, e);
+      }
+    }
+    for (final (p, e) in _upNext) {
+      if (e.guid == ref.guid && browseFeedKey(p.feedUrl) == ref.feedKey) {
+        return (_stored(p), e);
+      }
+    }
+    return null;
+  }
+
+  /// The first episode of a node that plays when the node itself is chosen
+  /// (a voice command for a podcast, a list): its first listed episode.
+  (Podcast, Episode)? firstOf(String nodeId) {
+    final first = children(nodeId)?.where((i) => i.playable).firstOrNull;
+    return first == null ? null : resolve(first.id);
+  }
+
+  List<(int, BrowseItem)> _matches(String query) {
+    final words = foldForMatching(query).split(RegExp(r'\s+'))
+      ..removeWhere((w) => w.isEmpty);
+    if (words.isEmpty) return const [];
+    final whole = words.join(' ');
+    int score(String title) {
+      final folded = foldForMatching(title).split(RegExp(r'\s+')).join(' ');
+      if (!words.every(folded.contains)) return 0;
+      if (folded == whole) return 3;
+      if (folded.startsWith(whole)) return 2;
+      return 1;
+    }
+
+    final podcasts = <(int, BrowseItem)>[];
+    final episodes = <(int, DateTime, BrowseItem)>[];
+    for (final p in _library) {
+      final s = score(p.title);
+      if (s > 0) podcasts.add((s, _podcast(p)));
+      for (final e in p.episodes) {
+        final es = score(displayEpisodeTitle(p.title, e.title));
+        if (es > 0) {
+          episodes.add((
+            es,
+            e.publishedAt ??
+                DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+            _episode(p, e),
+          ));
+        }
+      }
+    }
+    // Best score first; a podcast before an episode of the same score; the
+    // newest episode first.
+    podcasts.sort((a, b) => b.$1.compareTo(a.$1));
+    episodes.sort((a, b) {
+      final byScore = b.$1.compareTo(a.$1);
+      return byScore != 0 ? byScore : b.$2.compareTo(a.$2);
+    });
+    final merged = <(int, BrowseItem)>[];
+    var pi = 0;
+    var ei = 0;
+    while (pi < podcasts.length || ei < episodes.length) {
+      final takePodcast =
+          pi < podcasts.length &&
+          (ei >= episodes.length || podcasts[pi].$1 >= episodes[ei].$1);
+      if (takePodcast) {
+        merged.add(podcasts[pi++]);
+      } else {
+        merged.add((episodes[ei].$1, episodes[ei].$3));
+        ei++;
+      }
+    }
+    return merged;
+  }
+
+  /// Subscribed podcasts and episodes whose title holds every word of
+  /// [query] (case and accents ignored), best first, at most
+  /// [browseNodeLimit]. Local only; a blank query matches nothing.
+  List<BrowseItem> search(String query) => [
+    for (final (_, item) in _matches(query).take(browseNodeLimit)) item,
+  ];
+
+  /// What a voice request plays: the best match (an exact title, then one that
+  /// starts with the words, then any; a podcast before an episode; the newest
+  /// episode first). A podcast plays its first listed episode ([firstOf]).
+  /// Null when nothing matches.
+  (Podcast, Episode)? bestMatch(String query) {
+    final matches = _matches(query);
+    if (matches.isEmpty) return null;
+    final best = matches.first.$2;
+    return best.playable ? resolve(best.id) : firstOf(best.id);
+  }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto: BlackholeCast is a media app. The car browses it through
+     audio_service's MediaBrowserService (declared in AndroidManifest.xml). -->
+<automotiveApp>
+    <uses name="media"/>
+</automotiveApp>
