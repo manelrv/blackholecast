@@ -176,3 +176,34 @@ func TestHealthcheckHonorsBindHostAndRedirects(t *testing.T) {
 		t.Errorf("redirect to a 200: exit = %d, want 1", got)
 	}
 }
+
+func TestSubmissionWarnsWithoutBothReadWriteKeysAndNeverLogsValues(t *testing.T) {
+	for name, env := range map[string]map[string]string{
+		"none":        {},
+		"key only":    {"PODCASTINDEX_RW_KEY": "rw-key-value"},
+		"secret only": {"PODCASTINDEX_RW_SECRET": "rw-secret-value"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			newHandler(func(k string) string { return env[k] })
+			if !strings.Contains(logs.String(), "submission disabled") || !strings.Contains(logs.String(), "PODCASTINDEX_RW_KEY") {
+				t.Errorf("no warning: %q", logs)
+			}
+			if strings.Contains(logs.String(), "rw-key-value") || strings.Contains(logs.String(), "rw-secret-value") {
+				t.Error("warning leaks a value")
+			}
+		})
+	}
+}
+
+func TestSubmissionEnabledWithBothReadWriteKeys(t *testing.T) {
+	logs := captureLogs(t)
+	env := map[string]string{"PODCASTINDEX_RW_KEY": "rw-key-value", "PODCASTINDEX_RW_SECRET": "rw-secret-value"}
+	newHandler(func(k string) string { return env[k] })
+	if strings.Contains(logs.String(), "submission disabled") {
+		t.Errorf("warned although both keys are set: %q", logs)
+	}
+	if strings.Contains(logs.String(), "rw-key-value") || strings.Contains(logs.String(), "rw-secret-value") {
+		t.Error("log leaks a value")
+	}
+}

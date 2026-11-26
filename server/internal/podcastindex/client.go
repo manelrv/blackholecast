@@ -1,5 +1,5 @@
 // Package podcastindex is a minimal client for the Podcast Index API
-// (https://podcastindex-org.github.io/docs-api/), limited to search/byterm.
+// (https://podcastindex-org.github.io/docs-api/), limited to search/byterm, podcasts/byfeedurl and add/byfeedurl.
 //
 // Errors returned by this package never contain the API secret, the
 // authorization headers or the search text.
@@ -125,33 +125,13 @@ func (c *Client) SearchByTerm(ctx context.Context, q string, limit int) ([]Podca
 	if err != nil {
 		return nil, fmt.Errorf("%w: build request", ErrUpstream)
 	}
-	// Per the docs: X-Auth-Date is the UTC unix time in whole seconds and
-	// Authorization is lowercase hex sha1(key + secret + date).
-	date := strconv.FormatInt(c.now().Unix(), 10)
-	sum := sha1.Sum([]byte(c.apiKey + c.apiSecret + date)) //nolint:gosec
-	req.Header.Set("User-Agent", c.userAgent)
-	req.Header.Set("X-Auth-Key", c.apiKey)
-	req.Header.Set("X-Auth-Date", date)
-	req.Header.Set("Authorization", hex.EncodeToString(sum[:]))
-	req.Header.Set("Accept", "application/json")
+	c.sign(req)
 
-	resp, err := c.http.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		// Transport errors embed URLs (query, redirect targets) and addresses:
-		// never keep their text, only a fixed category.
-		if isTimeout(err) {
-			return nil, errTimeout
-		}
-		return nil, errNetwork
+		return nil, err
 	}
 	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode >= 300 && resp.StatusCode < 400:
-		// Redirects are not followed: they could forward the credentials.
-		return nil, errRedirect
-	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
-	}
 	// Envelope: {"status":"true","feeds":[...]}. Anything else (status not
 	// true, feeds missing, null or not a list) is a failure, never an empty result.
 	var env struct {
@@ -194,6 +174,42 @@ func (c *Client) SearchByTerm(ctx context.Context, q string, limit int) ([]Podca
 		})
 	}
 	return out, nil
+}
+
+// sign sets the documented headers. X-Auth-Date is the UTC unix time in whole
+// seconds and Authorization is lowercase hex sha1(key + secret + date).
+func (c *Client) sign(req *http.Request) {
+	date := strconv.FormatInt(c.now().Unix(), 10)
+	sum := sha1.Sum([]byte(c.apiKey + c.apiSecret + date)) //nolint:gosec
+	req.Header.Set("User-Agent", c.userAgent)
+	req.Header.Set("X-Auth-Key", c.apiKey)
+	req.Header.Set("X-Auth-Date", date)
+	req.Header.Set("Authorization", hex.EncodeToString(sum[:]))
+	req.Header.Set("Accept", "application/json")
+}
+
+// send performs req and maps failures to fixed sanitized errors. A nil error
+// means a 200 response whose body the caller must close.
+func (c *Client) send(req *http.Request) (*http.Response, error) {
+	resp, err := c.http.Do(req)
+	if err != nil {
+		// Transport errors embed URLs (query, redirect targets) and addresses:
+		// never keep their text, only a fixed category.
+		if isTimeout(err) {
+			return nil, errTimeout
+		}
+		return nil, errNetwork
+	}
+	switch {
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		// Redirects are not followed: they could forward the credentials.
+		resp.Body.Close()
+		return nil, errRedirect
+	case resp.StatusCode != http.StatusOK:
+		resp.Body.Close()
+		return nil, fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
+	}
+	return resp, nil
 }
 
 // statusIsTrue accepts the documented string "true" and a JSON true.
