@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
+import 'package:blackholecast/domain/browse_tree.dart';
 import 'package:blackholecast/domain/chapter.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
@@ -62,6 +63,26 @@ PlaybackState stateWith({
 
 void main() {
   group('mediaItemFor', () {
+    test('the id and the art carry no guid, token or login', () {
+      final item = mediaItemFor(
+        PlaybackState(
+          podcast: Podcast(
+            feedUrl: Uri.parse('https://x.test/feed'),
+            title: 'P',
+            imageUrl: Uri.parse('https://x.test/c.png?X-Amz-Signature=abc'),
+            episodes: const [],
+          ),
+          episode: Episode(
+            guid: 'https://x.test/e?token=SECRET',
+            title: 'E',
+            enclosure: Enclosure(url: Uri.parse('https://x.test/e.mp3')),
+          ),
+        ),
+      )!;
+      expect(item.id, isNot(contains('SECRET')));
+      expect(item.artUri, isNull);
+    });
+
     test('nothing loaded has no media item', () {
       expect(mediaItemFor(PlaybackState.idle), isNull);
     });
@@ -81,7 +102,7 @@ void main() {
         expect(item.title, 'Interview \u2014 Episode title');
         expect(item.album, 'Podcast title');
         expect(item.artist, 'Podcast author');
-        expect(item.id, 'https://cdn.test/e.mp3');
+        expect(item.id, browseEpisodeId(podcastWith().feedUrl, 'guid-1'));
       });
 
       test('the first chapter counts from the start', () {
@@ -123,7 +144,7 @@ void main() {
           duration: const Duration(minutes: 42),
         ),
       )!;
-      expect(item.id, 'https://cdn.test/e.mp3');
+      expect(item.id, browseEpisodeId(podcastWith().feedUrl, 'guid-1'));
       expect(item.title, 'Episode title');
       expect(item.album, 'Podcast title');
       expect(item.artist, 'Podcast author');
@@ -350,7 +371,10 @@ void main() {
       await player.play(podcast, episode);
       final late = EpisodeAudioHandler(player, flush: () async {});
       addTearDown(late.dispose);
-      expect(late.mediaItem.value!.id, 'https://cdn.test/e.mp3');
+      expect(
+        late.mediaItem.value!.id,
+        browseEpisodeId(podcastWith().feedUrl, 'guid-1'),
+      );
       expect(late.playbackState.value.playing, isTrue);
     });
 
