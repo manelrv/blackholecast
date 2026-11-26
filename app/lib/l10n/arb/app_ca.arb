@@ -35,6 +35,8 @@
   "feedErrorTooManyRedirects": "La URL redirigeix massa vegades.",
   "feedErrorTooLarge": "El feed és massa gran.",
   "feedErrorNotAFeed": "Aquesta URL no és un feed de podcast.",
+  "feedErrorNoFeedOnPage": "No s'ha trobat cap feed de podcast en aquesta pàgina",
+  "feedChoiceTitle": "Tria un feed",
   "moreOptions": "Més opcions",
   "unsubscribe": "Cancel·la la subscripció",
   "episodeDate": "{date}",
@@ -598,5 +600,14 @@
   "playerSponsorSkipped": "Patrocini omès",
   "playerSponsorUndo": "Desfés",
   "podcastSupport": "Dona suport a aquest podcast",
-  "podcastSupportOpenFailed": "No s'ha pogut obrir l'enllaç"
+  "podcastSupportOpenFailed": "No s'ha pogut obrir l'enllaç",
+  "searchLinkHint": "No trobes el pòdcast? Si és a iVoox o a un altre web, enganxa aquí l'enllaç de la seva pàgina.",
+  "searchLinkHintHow": "Com?",
+  "searchLinkHintPaste": "Enganxa l'enllaç",
+  "searchPasteLinkFirst": "Copia primer l'enllaç del pòdcast",
+  "linkGuideTitle": "Afegeix un pòdcast des del seu enllaç",
+  "linkGuideIvoox": "A iVoox: obre el pòdcast → Comparteix → Copia l'enllaç → enganxa'l a Cerca.",
+  "linkGuideWebsite": "En altres webs: copia l'adreça de la pàgina del pòdcast des del navegador i enganxa-la a Cerca.",
+  "linkGuideFeed": "També pots enganxar l'adreça del feed RSS del pòdcast.",
+  "linkGuideSubmitToIndex": "Quan afegeixes un pòdcast que encara no és a l'índex obert de pòdcasts, BlackholeCast pot afegir-lo allà perquè altres persones també el trobin."
 }

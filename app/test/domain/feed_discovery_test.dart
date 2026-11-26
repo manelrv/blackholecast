@@ -1,0 +1,183 @@
+import 'dart:io';
+
+import 'package:blackholecast/domain/feed_discovery.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+String _fixture(String name) =>
+    File('test/fixtures/pages/$name').readAsStringSync();
+
+final _megalomania = Uri.parse(
+  'https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml',
+);
+
+void main() {
+  group('known iVoox podcast pages', () {
+    for (final (url, id) in [
+      ('https://www.ivoox.com/podcast-example_sq_f11277629_1.html', '1277629'),
+      (
+        'https://www.ivoox.com/en/podcast-example_sq_f11277629_1.html',
+        '1277629',
+      ),
+      (
+        'https://www.ivoox.com/es/podcast-example_sq_f1150250_1.html?utm=x#top',
+        '150250',
+      ),
+      ('http://ivoox.com/podcast-example_sq_f11277629_1.html', '1277629'),
+    ]) {
+      test(url, () {
+        expect(
+          FeedDiscovery.knownFeed(Uri.parse(url)),
+          Uri.parse('https://feeds.ivoox.com/feed_fg_f1${id}_filtro_1.xml'),
+        );
+      });
+    }
+
+    test('other hosts and other iVoox pages are not known', () {
+      expect(
+        FeedDiscovery.knownFeed(
+          Uri.parse('https://example.com/podcast_sq_f11277629_1.html'),
+        ),
+        isNull,
+      );
+      expect(
+        FeedDiscovery.knownFeed(
+          Uri.parse('https://www.ivoox.com/ep_rf_183353233_1.html'),
+        ),
+        isNull,
+      );
+      expect(
+        FeedDiscovery.knownFeed(Uri.parse('https://www.ivoox.com/')),
+        isNull,
+      );
+    });
+  });
+
+  group('iVoox episode pages', () {
+    final page = Uri.parse(
+      'https://www.ivoox.com/episode-362-audios-mp3_rf_183353233_1.html',
+    );
+
+    test('are recognised, with a language prefix too', () {
+      expect(FeedDiscovery.isIvooxEpisode(page), isTrue);
+      expect(
+        FeedDiscovery.isIvooxEpisode(
+          Uri.parse('https://www.ivoox.com/en/e_rf_1_1.html?x=1'),
+        ),
+        isTrue,
+      );
+      expect(
+        FeedDiscovery.isIvooxEpisode(
+          Uri.parse('https://example.com/e_rf_1_1.html'),
+        ),
+        isFalse,
+      );
+    });
+
+    test(
+      "use the episode's own podcast (structured data), not related ones",
+      () {
+        expect(FeedDiscovery.fromHtml(page, _fixture('ivoox_episode.html')), [
+          _megalomania,
+        ]);
+      },
+    );
+
+    test('fall back to the breadcrumb when the episode has no series', () {
+      expect(
+        FeedDiscovery.fromHtml(page, _fixture('ivoox_episode_no_jsonld.html')),
+        [_megalomania],
+      );
+    });
+
+    test(
+      'with no structured data find nothing (never guess a related one)',
+      () {
+        const html =
+            '<a href="/podcast-related_sq_f11178419_1.html">Related</a>';
+        expect(FeedDiscovery.fromHtml(page, html), isEmpty);
+      },
+    );
+
+    test('ignore malformed JSON-LD', () {
+      const html =
+          '<script type="application/ld+json">{oops</script>'
+          '<a href="/p_sq_f11178419_1.html">x</a>';
+      expect(FeedDiscovery.fromHtml(page, html), isEmpty);
+    });
+  });
+
+  group('autodiscovery', () {
+    final page = Uri.parse('https://blog.example.org/posts/hello');
+
+    test(
+      'reads RSS and Atom links, resolves relative hrefs, skips comments',
+      () {
+        expect(
+          FeedDiscovery.fromHtml(page, _fixture('blog_autodiscovery.html')),
+          [
+            Uri.parse('https://blog.example.org/feed.xml'),
+            Uri.parse('https://blog.example.org/atom.xml'),
+          ],
+        );
+      },
+    );
+
+    test('a single feed gives one URL', () {
+      const html =
+          '<link rel="alternate" type="application/rss+xml" href="../rss">';
+      expect(FeedDiscovery.fromHtml(page, html), [
+        Uri.parse('https://blog.example.org/rss'),
+      ]);
+    });
+
+    test('accepts rel tokens, upper case and a type with parameters', () {
+      const html =
+          '<LINK REL="Alternate home" TYPE="application/RSS+xml; charset=utf-8" '
+          'HREF="//cdn.example.net/f.xml?a=1&amp;b=2">';
+      expect(FeedDiscovery.fromHtml(page, html), [
+        Uri.parse('https://cdn.example.net/f.xml?a=1&b=2'),
+      ]);
+    });
+
+    test('keeps a comments feed when it is the only one', () {
+      const html =
+          '<link rel="alternate" type="application/rss+xml" href="/comments.xml">';
+      expect(FeedDiscovery.fromHtml(page, html), [
+        Uri.parse('https://blog.example.org/comments.xml'),
+      ]);
+    });
+
+    test('drops duplicates and non-http(s) hrefs', () {
+      const html =
+          '<link rel="alternate" type="application/rss+xml" href="/a.xml">'
+          '<link rel="alternate" type="application/rss+xml" href="/a.xml#x">'
+          '<link rel="alternate" type="application/rss+xml" href="javascript:x">'
+          '<link rel="alternate" type="application/rss+xml" href="ftp://h/f.xml">';
+      expect(FeedDiscovery.fromHtml(page, html), [
+        Uri.parse('https://blog.example.org/a.xml'),
+      ]);
+    });
+
+    test('a page without feed links gives none', () {
+      expect(
+        FeedDiscovery.fromHtml(
+          page,
+          '<link rel="stylesheet" href="/s.css"><link rel="alternate" '
+          'hreflang="es" href="/es">',
+        ),
+        isEmpty,
+      );
+      expect(FeedDiscovery.fromHtml(page, ''), isEmpty);
+    });
+
+    test('an iVoox page other than podcast/episode uses autodiscovery', () {
+      expect(
+        FeedDiscovery.fromHtml(
+          Uri.parse('https://www.ivoox.com/perfil-x_a8_podcaster_1_1.html'),
+          '<a href="/p_sq_f11178419_1.html">x</a>',
+        ),
+        isEmpty,
+      );
+    });
+  });
+}

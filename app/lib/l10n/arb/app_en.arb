@@ -156,6 +156,14 @@
   "@feedErrorNotAFeed": {
     "description": "Error: the document at the URL is not an RSS feed."
   },
+  "feedErrorNoFeedOnPage": "No podcast feed found on that page",
+  "@feedErrorNoFeedOnPage": {
+    "description": "Error when a pasted web page URL is not a feed and the page names no podcast feed."
+  },
+  "feedChoiceTitle": "Choose a feed",
+  "@feedChoiceTitle": {
+    "description": "Title of the sheet that lists several feeds found on a pasted web page."
+  },
   "moreOptions": "More options",
   "@moreOptions": {
     "description": "Tooltip of the overflow menu button."
@@ -2652,5 +2660,41 @@
   "podcastSupportOpenFailed": "Couldn't open the link",
   "@podcastSupportOpenFailed": {
     "description": "SnackBar shown when the support link could not be opened."
+  },
+  "searchLinkHint": "Can't find the podcast? If it's on iVoox or another website, paste the link of its page here.",
+  "@searchLinkHint": {
+    "description": "Hint under empty or non-empty search results about pasting a podcast page link."
+  },
+  "searchLinkHintHow": "How?",
+  "@searchLinkHintHow": {
+    "description": "Action on the link hint that opens the guide."
+  },
+  "searchLinkHintPaste": "Paste link",
+  "@searchLinkHintPaste": {
+    "description": "Button that adds the podcast whose link is on the clipboard."
+  },
+  "searchPasteLinkFirst": "Copy the podcast's link first",
+  "@searchPasteLinkFirst": {
+    "description": "Snackbar when the clipboard holds no http/https link."
+  },
+  "linkGuideTitle": "Add a podcast from its link",
+  "@linkGuideTitle": {
+    "description": "Title of the sheet explaining how to add a podcast by link."
+  },
+  "linkGuideIvoox": "On iVoox: open the podcast → Share → Copy link → paste it in Search.",
+  "@linkGuideIvoox": {
+    "description": "Guide step for iVoox."
+  },
+  "linkGuideWebsite": "On other websites: copy the address of the podcast's page from your browser and paste it in Search.",
+  "@linkGuideWebsite": {
+    "description": "Guide step for other websites."
+  },
+  "linkGuideFeed": "You can also paste the podcast's RSS feed address.",
+  "@linkGuideFeed": {
+    "description": "Guide step for RSS feed addresses."
+  },
+  "linkGuideSubmitToIndex": "When you add a podcast that isn't in the open podcast index yet, BlackholeCast can add it there so others can find it too.",
+  "@linkGuideSubmitToIndex": {
+    "description": "Guide note about submitting to the open podcast index."
   }
 }

@@ -1,0 +1,183 @@
+import 'dart:convert';
+
+/// Turns the URL of a web page into feed URLs. Pure: no network.
+///
+/// Three sources, in this order:
+/// 1. Known iVoox URL shapes (a podcast page names its feed, no fetch needed).
+/// 2. An iVoox episode page: the episode's own podcast, read from the page's
+///    structured data (never from the related podcasts the page also links).
+/// 3. Standard RSS / Atom autodiscovery (`<link rel="alternate">`).
+class FeedDiscovery {
+  const FeedDiscovery._();
+
+  static final _podcastPage = RegExp(r'_sq_f1(\d+)_1\.html$');
+  static final _episodePage = RegExp(r'_rf_\d+_1\.html$');
+  static final _podcastId = RegExp(r'_sq_f1(\d+)_1\.html');
+
+  static bool _isIvoox(Uri url) {
+    final host = url.host.toLowerCase();
+    return host == 'ivoox.com' || host.endsWith('.ivoox.com');
+  }
+
+  /// The feed of an iVoox podcast page (`…_sq_f1<ID>_1.html`, with or without
+  /// a language prefix, query or fragment), or null for any other URL.
+  static Uri? knownFeed(Uri page) {
+    if (!_isIvoox(page)) return null;
+    final match = _podcastPage.firstMatch(page.path);
+    return match == null ? null : _ivooxFeed(match.group(1)!);
+  }
+
+  /// True for an iVoox episode page (`…_rf_<ID>_1.html`).
+  static bool isIvooxEpisode(Uri page) =>
+      _isIvoox(page) && _episodePage.hasMatch(page.path);
+
+  static Uri _ivooxFeed(String id) =>
+      Uri.parse('https://feeds.ivoox.com/feed_fg_f1${id}_filtro_1.xml');
+
+  /// The feeds [html] (the page at [page], after redirects) points to, best
+  /// first; empty when there is none.
+  static List<Uri> fromHtml(Uri page, String html) {
+    if (isIvooxEpisode(page)) {
+      final id = _episodePodcastId(html);
+      return id == null ? const [] : [_ivooxFeed(id)];
+    }
+    return _autodiscover(page, html);
+  }
+
+  /// The id of the podcast an episode page belongs to: the schema.org
+  /// `partOfSeries` of the episode, else the last item of the breadcrumb.
+  static String? _episodePodcastId(String html) {
+    final blocks = _jsonLd(html).toList();
+    for (final block in blocks) {
+      final id = _idIn(
+        _find(block, (m) => m.containsKey('partOfSeries')),
+        'partOfSeries',
+      );
+      if (id != null) return id;
+    }
+    for (final block in blocks) {
+      final list = _find(block, (m) => m['@type'] == 'BreadcrumbList');
+      final items = list?['itemListElement'];
+      if (items is List && items.isNotEmpty) {
+        final last = items.last;
+        final id = last is Map ? _idOfValue(last['item']) : null;
+        if (id != null) return id;
+      }
+    }
+    return null;
+  }
+
+  static String? _idIn(Map<String, Object?>? node, String key) =>
+      node == null ? null : _idOfValue(node[key]);
+
+  /// A podcast id from a string, or from a map's `@id` / `url` / `item`.
+  static String? _idOfValue(Object? value) {
+    if (value is String) return _podcastId.firstMatch(value)?.group(1);
+    if (value is Map) {
+      for (final key in const ['@id', 'url', 'item']) {
+        final id = _idOfValue(value[key]);
+        if (id != null) return id;
+      }
+    }
+    return null;
+  }
+
+  /// First map in [node] (depth first) that satisfies [test].
+  static Map<String, Object?>? _find(
+    Object? node,
+    bool Function(Map<String, Object?>) test,
+  ) {
+    if (node is Map) {
+      final map = node.cast<String, Object?>();
+      if (test(map)) return map;
+      for (final child in map.values) {
+        final found = _find(child, test);
+        if (found != null) return found;
+      }
+    } else if (node is List) {
+      for (final child in node) {
+        final found = _find(child, test);
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  static Iterable<Object?> _jsonLd(String html) sync* {
+    final scripts = RegExp(
+      r'<script\b([^>]*)>(.*?)</script\s*>',
+      caseSensitive: false,
+      dotAll: true,
+    );
+    for (final m in scripts.allMatches(html)) {
+      if (!RegExp(r'ld\+json', caseSensitive: false).hasMatch(m.group(1)!)) {
+        continue;
+      }
+      try {
+        yield jsonDecode(m.group(2)!);
+      } on FormatException {
+        continue;
+      }
+    }
+  }
+
+  static List<Uri> _autodiscover(Uri page, String html) {
+    final feeds = <Uri>[];
+    final titles = <Uri, String>{};
+    for (final tag in RegExp(
+      r'<link\b[^>]*>',
+      caseSensitive: false,
+    ).allMatches(html)) {
+      final attrs = _attributes(tag.group(0)!);
+      final rel = (attrs['rel'] ?? '').toLowerCase().split(RegExp(r'\s+'));
+      final type = (attrs['type'] ?? '').toLowerCase().split(';').first.trim();
+      final href = attrs['href']?.trim();
+      if (!rel.contains('alternate') ||
+          href == null ||
+          href.isEmpty ||
+          (type != 'application/rss+xml' && type != 'application/atom+xml')) {
+        continue;
+      }
+      final Uri url;
+      try {
+        url = page.resolve(href).removeFragment();
+      } on FormatException {
+        continue;
+      }
+      final scheme = url.scheme.toLowerCase();
+      if ((scheme != 'http' && scheme != 'https') || url.host.isEmpty) {
+        continue;
+      }
+      if (feeds.contains(url)) continue;
+      feeds.add(url);
+      titles[url] = attrs['title'] ?? '';
+    }
+    final main = [
+      for (final url in feeds)
+        if (!_isComments(url, titles[url]!)) url,
+    ];
+    return main.isEmpty ? feeds : main;
+  }
+
+  static bool _isComments(Uri url, String title) =>
+      title.toLowerCase().contains('comment') ||
+      url.path.toLowerCase().contains('comment');
+
+  static final _attribute = RegExp(
+    r'''([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))''',
+  );
+
+  static Map<String, String> _attributes(String tag) => {
+    for (final m in _attribute.allMatches(tag))
+      m.group(1)!.toLowerCase(): _unescape(
+        m.group(2) ?? m.group(3) ?? m.group(4) ?? '',
+      ),
+  };
+
+  static String _unescape(String value) => value
+      .replaceAll('&amp;', '&')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>');
+}

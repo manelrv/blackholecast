@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
+import '../../domain/feed_discovery.dart';
 import '../../domain/network_status.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
@@ -17,6 +19,7 @@ import '../opml/opml_flows.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/feed_error_message.dart';
+import 'link_guide_sheet.dart';
 import 'search_result_row.dart';
 
 /// One screen to find a podcast: text that looks like a URL subscribes to that
@@ -41,6 +44,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   bool _working = false;
   bool _invalidUrl = false;
   FeedFetchErrorKind? _error;
+  bool _noFeedOnPage = false;
 
   static const _debounce = Duration(milliseconds: 400);
   Timer? _timer;
@@ -105,11 +109,13 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       _search = const _Idle();
       _invalidUrl = false;
       _error = null;
+      _noFeedOnPage = false;
     });
   }
 
   void _onChanged(String text) {
     _timer?.cancel();
+    if (_noFeedOnPage) setState(() => _noFeedOnPage = false);
     final query = text.trim();
     if (query.isEmpty || looksLikeUrl(query)) {
       _searchId++;
@@ -207,20 +213,26 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     setState(() {
       _invalidUrl = false;
       _error = null;
+      _noFeedOnPage = false;
       _working = true;
     });
-    final repository = ref.read(podcastRepositoryProvider);
+    final credentials = _private
+        ? FeedCredentials(username: _username.text, password: _password.text)
+        : null;
     try {
-      final podcast = await repository.subscribe(
-        url,
-        credentials: _private
-            ? FeedCredentials(
-                username: _username.text,
-                password: _password.text,
-              )
-            : null,
-      );
+      // A known page shape names its feed: no request for the page itself.
+      final known = FeedDiscovery.knownFeed(url);
+      final podcast = await _subscribeTo(known ?? url, credentials);
       if (mounted) _done(podcast);
+    } on _PageHasNoFeed {
+      if (mounted) {
+        setState(() {
+          _working = false;
+          _noFeedOnPage = true;
+        });
+      }
+    } on _Cancelled {
+      if (mounted) setState(() => _working = false);
     } on FeedFetchException catch (e) {
       if (mounted) {
         setState(() {
@@ -229,6 +241,59 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         });
       }
     }
+  }
+
+  /// Subscribes to [url] as a feed; when it is a web page instead, finds its
+  /// feed (S2) and subscribes to that, asking when the page names several.
+  Future<Podcast> _subscribeTo(Uri url, FeedCredentials? credentials) async {
+    final repository = ref.read(podcastRepositoryProvider);
+    try {
+      return await repository.subscribe(url, credentials: credentials);
+    } on FeedFetchException catch (e) {
+      if (e.kind != FeedFetchErrorKind.notAFeed) rethrow;
+    }
+    final feeds = await ref.read(feedPageFinderProvider).find(url);
+    if (!mounted) throw const _Cancelled();
+    if (feeds.isEmpty) throw const _PageHasNoFeed();
+    final feed = feeds.length == 1 ? feeds.first : await _chooseFeed(feeds);
+    if (feed == null || !mounted) throw const _Cancelled();
+    return repository.subscribe(feed);
+  }
+
+  Future<Uri?> _chooseFeed(List<Uri> feeds) {
+    final l10n = AppLocalizations.of(context);
+    return showModalBottomSheet<Uri>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          key: const ValueKey('feed-choice'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                BhcSpacing.edge,
+                0,
+                BhcSpacing.edge,
+                BhcSpacing.sm,
+              ),
+              child: Text(
+                l10n.feedChoiceTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final feed in feeds)
+              ListTile(
+                key: ValueKey('feed-choice-$feed'),
+                title: Text(feed.toString(), maxLines: 2),
+                onTap: () => Navigator.of(context).pop(feed),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _status(BuildContext context, String message, {bool retry = false}) {
@@ -256,6 +321,112 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     );
   }
 
+  /// Adds the podcast whose http(s) link is on the clipboard, through the same
+  /// flow as a pasted URL; otherwise says what to copy.
+  Future<void> _pasteLink() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    if (!mounted) return;
+    final uri = text == null || text.contains(RegExp(r'\s'))
+        ? null
+        : Uri.tryParse(text);
+    final isWebLink =
+        uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+    if (!isWebLink) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).searchPasteLinkFirst),
+          ),
+        );
+      return;
+    }
+    _timer?.cancel();
+    _searchId++;
+    _url.value = TextEditingValue(
+      text: text!,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    setState(() => _search = const _Idle());
+    unawaited(_subscribe());
+  }
+
+  /// Hint card under empty results: where to find a page link, and a shortcut
+  /// to paste it.
+  Widget _linkHintCard(BuildContext context, AppLocalizations l10n) {
+    final colors = BhcColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+      child: Material(
+        key: const ValueKey('search-link-hint'),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BhcRadius.card),
+          side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(BhcSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.searchLinkHint,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: BhcSpacing.md),
+              Row(
+                children: [
+                  FilledButton(
+                    key: const ValueKey('search-link-hint-paste'),
+                    onPressed: _pasteLink,
+                    child: Text(l10n.searchLinkHintPaste),
+                  ),
+                  const SizedBox(width: BhcSpacing.sm),
+                  TextButton(
+                    key: const ValueKey('search-link-hint-how'),
+                    onPressed: () => showLinkGuide(context),
+                    child: Text(l10n.searchLinkHintHow),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The quiet last row under results.
+  Widget _linkHintRow(BuildContext context, AppLocalizations l10n) {
+    return Padding(
+      key: const ValueKey('search-link-hint'),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        BhcSpacing.edge,
+        BhcSpacing.md,
+        BhcSpacing.sm,
+        0,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              l10n.searchLinkHint,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: BhcColors.of(context).muted),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('search-link-hint-how'),
+            onPressed: () => showLinkGuide(context),
+            child: Text(l10n.searchLinkHintHow),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _resultsSection(BuildContext context, AppLocalizations l10n) {
     final subscribed = {
       for (final p
@@ -266,7 +437,12 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     return switch (_search) {
       _Idle() => const SizedBox.shrink(),
       _Loading() => const SearchSkeleton(key: ValueKey('search-skeleton')),
-      _Empty() => _status(context, l10n.searchNoResultsFor(_url.text.trim())),
+      _Empty() => Column(
+        children: [
+          _status(context, l10n.searchNoResultsFor(_url.text.trim())),
+          _linkHintCard(context, l10n),
+        ],
+      ),
       _Failed(:final invalid) => _status(
         context,
         invalid
@@ -291,6 +467,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
               ),
               onFollow: () => _subscribeResult(result),
             ),
+          _linkHintRow(context, l10n),
         ],
       ),
     };
@@ -589,6 +766,20 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
+            if (_noFeedOnPage)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  BhcSpacing.edge,
+                  BhcSpacing.md,
+                  BhcSpacing.edge,
+                  0,
+                ),
+                child: Text(
+                  l10n.feedErrorNoFeedOnPage,
+                  key: const ValueKey('no-feed-on-page'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
             if (blank)
               _start(context, l10n)
             else if (isUrl)
@@ -629,4 +820,14 @@ class _Results extends _SearchState {
   const _Results(this.results);
 
   final List<SearchResult> results;
+}
+
+/// The pasted page names no podcast feed (S2).
+class _PageHasNoFeed implements Exception {
+  const _PageHasNoFeed();
+}
+
+/// The user dismissed the feed choice, or the screen went away.
+class _Cancelled implements Exception {
+  const _Cancelled();
 }

@@ -37,6 +37,10 @@ class FakePodcastRepository implements PodcastRepository {
 
   Podcast? result;
   Object? error;
+
+  /// Per-URL failure for [subscribe] (checked after [error]): the error to
+  /// throw, or null to succeed.
+  Object? Function(Uri feedUrl)? subscribeFailure;
   Future<void>? gate;
 
   final refreshCalls = <RefreshCall>[];
@@ -97,6 +101,8 @@ class FakePodcastRepository implements PodcastRepository {
     await gate;
     final failure = error;
     if (failure != null) throw failure;
+    final perUrl = subscribeFailure?.call(feedUrl);
+    if (perUrl != null) throw perUrl;
     final podcast = result ?? Podcast(feedUrl: feedUrl, title: 'Fake podcast');
     _byKey[normalizeFeedUrl(feedUrl)] = podcast;
     _changes.add(_snapshot());
