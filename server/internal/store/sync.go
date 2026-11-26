@@ -83,14 +83,16 @@ type SyncSetting struct {
 // 1.2x), nil when the podcast uses the global speed. Skip values are seconds.
 // TrimLevel (silence trimming: off, light, medium or strong) and VoiceBoost
 // are nil when the podcast follows the global setting; the caller has already
-// checked the level.
+// checked the level. SkipSponsorChapters (skip chapters that look like
+// sponsor reads, D23) is nil when unset, which reads as off.
 type SyncPodcastSettings struct {
-	FeedURL          string
-	SpeedTenths      *int
-	SkipIntroSeconds int
-	SkipOutroSeconds int
-	TrimLevel        *string
-	VoiceBoost       *bool
+	FeedURL             string
+	SpeedTenths         *int
+	SkipIntroSeconds    int
+	SkipOutroSeconds    int
+	TrimLevel           *string
+	VoiceBoost          *bool
+	SkipSponsorChapters *bool
 	SyncStamp
 }
 

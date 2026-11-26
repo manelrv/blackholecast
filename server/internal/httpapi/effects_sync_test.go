@@ -122,8 +122,8 @@ func TestPodcastSettingsEffectsRoundTripAndWireShape(t *testing.T) {
 	rec := e.syncCall(tablet, req(nil, nil))
 	body := rec.Body.String()
 	for _, want := range []string{
-		fmt.Sprintf(`{"feed_url":%q,"speed":1.2,"skip_intro_seconds":30,"skip_outro_seconds":15,"trim_level":"medium","voice_boost":true,"updated_at":%d,"device_id":"phone"}`, feed, nowMS),
-		fmt.Sprintf(`{"feed_url":"https://other.example/rss","speed":null,"skip_intro_seconds":0,"skip_outro_seconds":0,"trim_level":"off","voice_boost":false,"updated_at":%d,"device_id":"phone"}`, nowMS),
+		fmt.Sprintf(`{"feed_url":%q,"speed":1.2,"skip_intro_seconds":30,"skip_outro_seconds":15,"trim_level":"medium","voice_boost":true,"skip_sponsor_chapters":null,"updated_at":%d,"device_id":"phone"}`, feed, nowMS),
+		fmt.Sprintf(`{"feed_url":"https://other.example/rss","speed":null,"skip_intro_seconds":0,"skip_outro_seconds":0,"trim_level":"off","voice_boost":false,"skip_sponsor_chapters":null,"updated_at":%d,"device_id":"phone"}`, nowMS),
 	} {
 		if rec.Code != 200 || !strings.Contains(body, want) {
 			t.Errorf("= %d, body lacks %s:\n%s", rec.Code, want, body)
