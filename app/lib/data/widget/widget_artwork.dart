@@ -19,7 +19,7 @@ abstract interface class WidgetArtwork {
   /// Downloads [url], stores it downscaled and returns the file path, or null
   /// when it cannot be had (nothing is stored then). The path never carries
   /// the URL.
-  Future<String?> fetch(Uri url);
+  Future<String?> fetch(Uri url, {bool Function()? isCurrent});
 }
 
 /// Downscales encoded image bytes to at most `maxSide` pixels and returns a
@@ -30,7 +30,7 @@ typedef ArtworkResizer = Future<Uint8List?> Function(
 );
 
 /// [WidgetArtwork] over the app's private storage: one file, replaced by
-/// every new image. Same rules as artwork elsewhere in the app: a plain GET
+/// every new image (and reused while the same image is wanted). Same rules as artwork elsewhere in the app: a plain GET
 /// of the image URL with the app's user agent, no credentials.
 class FileWidgetArtwork implements WidgetArtwork {
   FileWidgetArtwork({
@@ -38,61 +38,118 @@ class FileWidgetArtwork implements WidgetArtwork {
     required this.userAgent,
     Future<Directory> Function()? directory,
     ArtworkResizer? resize,
+    this.timeout = const Duration(seconds: 15),
   }) : _directory = directory ?? getApplicationSupportDirectory,
        _resize = resize ?? resizeToPng;
 
+  final Duration timeout;
   final http.Client client;
   final String userAgent;
   final Future<Directory> Function() _directory;
   final ArtworkResizer _resize;
 
+  var _loads = 0;
+
   @override
-  Future<String?> fetch(Uri url) async {
+  Future<String?> fetch(Uri url, {bool Function()? isCurrent}) async {
     if (url.scheme != 'http' && url.scheme != 'https') return null;
+    File? temp;
     try {
-      final response = await client.get(
-        url,
-        headers: {'user-agent': userAgent},
-      );
-      if (response.statusCode != 200) return null;
-      final bytes = response.bodyBytes;
-      if (bytes.isEmpty || bytes.length > _maxDownload) return null;
-      final small = await _resize(bytes, widgetArtworkMaxSide);
-      if (small == null) return null;
       final dir = await _directory();
       final file = File('${dir.path}/widget_artwork.png');
-      await file.writeAsBytes(small, flush: true);
+      final marker = File('${dir.path}/widget_artwork.key');
+      final key = _keyOf(url);
+      if (await file.exists() &&
+          await marker.exists() &&
+          await marker.readAsString() == key) {
+        return file.path;
+      }
+      final bytes = await _download(url);
+      if (bytes == null) return null;
+      final small = await _resize(bytes, widgetArtworkMaxSide);
+      if (small == null) return null;
+      // A per-load file, promoted only while this load is still the wanted
+      // one: a slower, superseded load never overwrites the current file.
+      temp = File('${dir.path}/widget_artwork.${_loads++}.tmp');
+      await temp.writeAsBytes(small, flush: true);
+      if (isCurrent != null && !isCurrent()) {
+        await temp.delete();
+        return null;
+      }
+      await temp.rename(file.path);
+      temp = null;
+      await marker.writeAsString(key, flush: true);
       return file.path;
     } catch (_) {
       return null;
+    } finally {
+      try {
+        if (temp != null && await temp.exists()) await temp.delete();
+      } catch (_) {}
     }
+  }
+
+  /// The body of [url], or null on a bad status, an empty body, more than
+  /// 8 MB (the stream is abandoned as soon as the limit is crossed) or no
+  /// completion within [timeout].
+  Future<Uint8List?> _download(Uri url) async {
+    final request = http.Request('GET', url)..headers['user-agent'] = userAgent;
+    final stopwatch = Stopwatch()..start();
+    Duration left() => timeout - stopwatch.elapsed;
+    final response = await client.send(request).timeout(timeout);
+    if (response.statusCode != 200) return null;
+    final declared = response.contentLength;
+    if (declared != null && declared > _maxDownload) return null;
+    final out = BytesBuilder(copy: false);
+    var size = 0;
+    await for (final chunk in response.stream.timeout(
+      left().isNegative ? Duration.zero : left(),
+    )) {
+      size += chunk.length;
+      if (size > _maxDownload) return null; // leaving cancels the stream
+      out.add(chunk);
+    }
+    if (size == 0) return null;
+    return out.takeBytes();
+  }
+
+  /// A name for [url] that does not reveal it (FNV-1a, 64 bit).
+  static String _keyOf(Uri url) {
+    var h = 0xcbf29ce484222325;
+    for (final c in url.toString().codeUnits) {
+      h = ((h ^ c) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+    }
+    return h.toRadixString(16);
   }
 }
 
 /// The production [ArtworkResizer]: decodes with the engine at the reduced
 /// size and encodes a PNG.
 Future<Uint8List?> resizeToPng(Uint8List bytes, int maxSide) async {
+  ui.ImmutableBuffer? buffer;
+  ui.ImageDescriptor? descriptor;
+  ui.Codec? codec;
+  ui.Image? image;
   try {
-    final probe = await ui.instantiateImageCodec(bytes);
-    final frame = (await probe.getNextFrame()).image;
-    final w = frame.width;
-    final h = frame.height;
-    frame.dispose();
-    probe.dispose();
+    buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    // The header gives the size; no full-size frame is decoded.
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final w = descriptor.width;
+    final h = descriptor.height;
     final big = w > maxSide || h > maxSide;
-    final codec = big
-        ? await ui.instantiateImageCodec(
-            bytes,
-            targetWidth: w >= h ? maxSide : null,
-            targetHeight: h > w ? maxSide : null,
-          )
-        : await ui.instantiateImageCodec(bytes);
-    final image = (await codec.getNextFrame()).image;
+    codec = await descriptor.instantiateCodec(
+      targetWidth: big && w >= h ? maxSide : null,
+      targetHeight: big && h > w ? maxSide : null,
+    );
+    image = (await codec.getNextFrame()).image;
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    codec.dispose();
     return data?.buffer.asUint8List();
   } catch (_) {
     return null;
+  } finally {
+    image?.dispose();
+    codec?.dispose();
+    descriptor?.dispose();
+    buffer?.dispose();
   }
 }

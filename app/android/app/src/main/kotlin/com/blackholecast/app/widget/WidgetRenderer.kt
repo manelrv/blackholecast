@@ -1,5 +1,6 @@
 package com.blackholecast.app.widget
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -27,6 +28,35 @@ import com.blackholecast.app.R
 object WidgetRenderer {
     private const val DEFAULT_SKIP_SECONDS = 30
     private const val MEDIA_BUTTON_RECEIVER = "com.ryanheise.audioservice.MediaButtonReceiver"
+    private const val AUDIO_SERVICE = "com.ryanheise.audioservice.AudioService"
+
+    /** The Dart publisher's progress throttle (`widgetProgressInterval`). */
+    private const val PROGRESS_INTERVAL_MS = 15_000L
+
+    /** A `playing` older than this is stale: the app that wrote it is gone. */
+    const val MAX_PLAYING_AGE_MS = 2 * PROGRESS_INTERVAL_MS
+
+    /**
+     * Whether the stored state may be drawn as playing: it says so, it was
+     * published recently (a playing app republishes at least every
+     * [PROGRESS_INTERVAL_MS]) and the audio service is still running. After a
+     * process death the stored `playing` would otherwise stay forever.
+     */
+    fun isPlaying(stored: Boolean, publishedAtMs: Long?, nowMs: Long, serviceRunning: Boolean): Boolean {
+        if (!stored || publishedAtMs == null) return false
+        val age = nowMs - publishedAtMs
+        return age in 0..MAX_PLAYING_AGE_MS && serviceRunning
+    }
+
+    @Suppress("DEPRECATION")
+    private fun audioServiceRunning(context: Context): Boolean = try {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        manager.getRunningServices(Int.MAX_VALUE).any {
+            it.service.className == AUDIO_SERVICE && it.service.packageName == context.packageName
+        }
+    } catch (e: Exception) {
+        false
+    }
 
     fun render(context: Context, prefs: SharedPreferences, large: Boolean): RemoteViews {
         val views = RemoteViews(
@@ -54,7 +84,13 @@ object WidgetRenderer {
         views.setTextViewText(R.id.widget_subtitle, prefs.getString("podcast", "") ?: "")
         bindArtwork(views, prefs.getString("artwork_path", null))
 
-        val playing = prefs.getBoolean("playing", false)
+        val storedPlaying = prefs.getBoolean("playing", false)
+        val playing = isPlaying(
+            storedPlaying,
+            number(prefs, "published_at_ms")?.toLong(),
+            System.currentTimeMillis(),
+            storedPlaying && audioServiceRunning(context),
+        )
         views.setViewVisibility(R.id.widget_play, View.VISIBLE)
         views.setImageViewResource(
             R.id.widget_play_icon,

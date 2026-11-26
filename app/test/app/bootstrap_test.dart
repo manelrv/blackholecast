@@ -41,12 +41,14 @@ import '../support/queue_repository_contract.dart'
 
 class _NoArtwork implements WidgetArtwork {
   @override
-  Future<String?> fetch(Uri url) async => null;
+  Future<String?> fetch(Uri url, {bool Function()? isCurrent}) async => null;
 }
 
 class _SpySink implements WidgetSink {
   final saved = <Map<String, Object?>>[];
   var refreshes = 0;
+  @override
+  Future<bool> hasWidgets() async => true;
   @override
   Future<void> save(Map<String, Object?> values) async => saved.add(values);
   @override

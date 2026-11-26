@@ -12,9 +12,17 @@ class FakeSink implements WidgetSink {
   final saved = <Map<String, Object?>>[];
   var refreshes = 0;
   var failing = false;
+  var installed = true;
+  var checks = 0;
 
   /// What the widget would read now.
   final current = <String, Object?>{};
+
+  @override
+  Future<bool> hasWidgets() async {
+    checks++;
+    return installed;
+  }
 
   @override
   Future<void> save(Map<String, Object?> values) async {
@@ -35,7 +43,7 @@ class FakeArtwork implements WidgetArtwork {
   String? path = '/data/widget_artwork.png';
 
   @override
-  Future<String?> fetch(Uri url) async {
+  Future<String?> fetch(Uri url, {bool Function()? isCurrent}) async {
     fetched.add(url);
     return path;
   }
@@ -117,6 +125,7 @@ void main() {
       WidgetKeys.nextTitle: 'Title N',
       WidgetKeys.skipForwardSeconds: 45,
       WidgetKeys.artworkPath: '/data/widget_artwork.png',
+      WidgetKeys.publishedAtMs: DateTime(2026, 1, 1).millisecondsSinceEpoch,
     });
   });
 
@@ -266,4 +275,72 @@ void main() {
     await settle();
     expect(sink.current[WidgetKeys.playing], false);
   });
+
+  test('no widget installed: no artwork download, nothing saved', () async {
+    sink.installed = false;
+    final saved = sink.saved.length;
+    await player.play(podcast, episode('A'));
+    await settle();
+    expect(artwork.fetched, isEmpty);
+    expect(sink.saved.length, saved);
+    expect(sink.current[WidgetKeys.title], isNull);
+  });
+
+  test('a widget added later gets the current state and artwork', () async {
+    sink.installed = false;
+    await player.play(podcast, episode('A'));
+    await settle();
+    sink.installed = true;
+    clock = clock.add(const Duration(seconds: 16));
+    player.emit(player.state.copyWith(position: const Duration(seconds: 16)));
+    await settle();
+    expect(artwork.fetched, hasLength(1));
+    expect(sink.current[WidgetKeys.title], 'Title A');
+    expect(sink.current[WidgetKeys.artworkPath], '/data/widget_artwork.png');
+  });
+
+  test('a failed publish is retried on the next state change', () async {
+    sink.failing = true;
+    await player.play(podcast, episode('A'));
+    await settle();
+    sink.failing = false;
+    clock = clock.add(const Duration(seconds: 1));
+    player.emit(player.state.copyWith(position: const Duration(seconds: 1)));
+    await settle();
+    expect(sink.current[WidgetKeys.title], 'Title A');
+    expect(sink.current[WidgetKeys.playing], true);
+  });
+
+  test('a superseded artwork load is told it is no longer current', () async {
+    final checks = <bool Function()>[];
+    final late = _CapturingArtwork(checks);
+    final p2 = WidgetPublisher(
+      player: player,
+      queue: queue.stream,
+      skipForward: skip.stream,
+      sink: sink,
+      artwork: late,
+      now: () => clock,
+    );
+    await player.play(podcast, episode('A', image: Uri.parse('https://i/a')));
+    await settle();
+    await player.play(podcast, episode('B', image: Uri.parse('https://i/b')));
+    await settle();
+    expect(checks, hasLength(2));
+    expect(checks[0](), isFalse);
+    expect(checks[1](), isTrue);
+    await p2.dispose();
+    expect(checks[1](), isFalse);
+  });
+}
+
+class _CapturingArtwork implements WidgetArtwork {
+  _CapturingArtwork(this.checks);
+  final List<bool Function()> checks;
+
+  @override
+  Future<String?> fetch(Uri url, {bool Function()? isCurrent}) async {
+    checks.add(isCurrent!);
+    return null;
+  }
 }

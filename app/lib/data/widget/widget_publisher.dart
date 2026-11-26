@@ -24,12 +24,17 @@ abstract final class WidgetKeys {
   static const nextTitle = 'next_title';
   static const skipForwardSeconds = 'skip_forward_s';
   static const artworkPath = 'artwork_path';
+  static const publishedAtMs = 'published_at_ms';
 }
 
 /// Where the widget's data goes.
 abstract interface class WidgetSink {
   /// Stores [values]; a null value removes the key.
   Future<void> save(Map<String, Object?> values);
+
+  /// Whether at least one BlackholeCast widget is on a home screen. While
+  /// none is, nothing is downloaded or stored.
+  Future<bool> hasWidgets();
 
   /// Asks the launcher to redraw the widgets.
   Future<void> refresh();
@@ -53,6 +58,12 @@ class HomeWidgetSink implements WidgetSink {
   }
 
   @override
+  Future<bool> hasWidgets() async {
+    final installed = await HomeWidget.getInstalledWidgets();
+    return installed.any((w) => widgetProviders.contains(w.androidClassName));
+  }
+
+  @override
   Future<void> refresh() async {
     for (final name in widgetProviders) {
       await HomeWidget.updateWidget(qualifiedAndroidName: name);
@@ -71,7 +82,10 @@ const widgetProgressInterval = Duration(seconds: 15);
 /// [progressInterval] and only while playing. Only the title, podcast title,
 /// playing flag, position, duration, next title, skip seconds and the artwork
 /// file path are stored: never a feed, enclosure or image URL, or a token.
-/// Failures of the widget side are ignored.
+/// Failures of the widget side are ignored; a publish that failed is retried
+/// at the next state change. While no widget is installed nothing is
+/// downloaded or stored: the installation is checked again at each publish
+/// and, while none exists, every [progressInterval].
 class WidgetPublisher {
   WidgetPublisher({
     required EpisodePlayer player,
@@ -118,6 +132,8 @@ class WidgetPublisher {
   Uri? _artworkUrl;
   String? _artworkPath;
   var _artworkLoad = 0;
+  var _artworkStarted = false;
+  Timer? _recheck;
   var _disposed = false;
   Future<void> _writes = Future.value();
 
@@ -170,8 +186,8 @@ class WidgetPublisher {
     if (wanted != _artworkUrl) {
       _artworkUrl = wanted;
       _artworkPath = null;
-      final load = ++_artworkLoad;
-      if (wanted != null) unawaited(_loadArtwork(wanted, load));
+      _artworkStarted = false;
+      _artworkLoad++;
     }
     final content = _content();
     final previous = _published;
@@ -195,20 +211,50 @@ class WidgetPublisher {
   void _publish(Map<String, Object?> content) {
     _published = content;
     _publishedAt = _now();
+    final stamped = {
+      ...content,
+      WidgetKeys.publishedAtMs: _publishedAt!.millisecondsSinceEpoch,
+    };
     _writes = _writes.then((_) async {
       try {
-        await sink.save(content);
+        if (_disposed) return;
+        if (!await sink.hasWidgets()) {
+          // Nothing to feed: look again later (a widget may be added).
+          _recheck?.cancel();
+          _recheck = Timer(progressInterval, () {
+            if (_disposed) return;
+            _published = null;
+            _changed();
+          });
+          return;
+        }
+        _startArtwork();
+        await sink.save(stamped);
         await sink.refresh();
       } catch (e) {
         debugPrint('Widget update failed (${e.runtimeType}).');
+        // Not delivered: the next change publishes again.
+        if (identical(_published, content)) _published = null;
       }
     });
+  }
+
+  /// Starts the download of the wanted image, once, and only when a widget
+  /// exists to show it.
+  void _startArtwork() {
+    final url = _artworkUrl;
+    if (url == null || _artworkStarted) return;
+    _artworkStarted = true;
+    unawaited(_loadArtwork(url, _artworkLoad));
   }
 
   Future<void> _loadArtwork(Uri url, int load) async {
     String? path;
     try {
-      path = await artwork.fetch(url);
+      path = await artwork.fetch(
+        url,
+        isCurrent: () => !_disposed && load == _artworkLoad,
+      );
     } catch (_) {}
     if (_disposed || load != _artworkLoad) return;
     _artworkPath = path;
@@ -217,6 +263,7 @@ class WidgetPublisher {
 
   Future<void> dispose() async {
     _disposed = true;
+    _recheck?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }
