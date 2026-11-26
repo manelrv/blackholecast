@@ -460,6 +460,7 @@
   "selectionQueuedLast": "{count, plural, =1{1 episodi afegit al final de la cua} other{{count} episodis afegits al final de la cua}}",
   "selectionActionFailed": "No s'ha pogut aplicar l'acció. Torna-ho a provar.",
   "episodeNotes": "Notes",
+  "episodeMenuDetails": "Detalls",
   "episodeNotesEmpty": "Aquest episodi no té notes.",
   "episodeNotesPlayFrom": "Reprodueix des de {time}",
   "episodeDetailTitle": "Detalls de l'episodi",

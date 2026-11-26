@@ -232,7 +232,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     if (hasEpisodeNotes(episode) || bookmarks.isNotEmpty)
                       _SheetCard(
                         key: const ValueKey('notes-card'),
-                        label: l10n.episodeNotes,
+                        label: l10n.episodeMenuDetails,
                         onTap: () =>
                             openEpisodeDetail(context, state.podcast!, episode),
                       ),

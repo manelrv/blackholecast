@@ -8,13 +8,14 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_detail_screen.dart';
 import '../settings/settings_screen.dart';
 import '../widgets/download_control.dart';
 import '../widgets/format_bytes.dart';
 
 /// Every download, grouped by podcast (S8): podcasts with unfinished
 /// downloads first, then alphabetical; inside a podcast the unfinished ones
-/// first. Shows the space used, plays on tap, deletes by swipe or menu and
+/// first. Shows the space used, opens the episode detail on tap, deletes by swipe or menu and
 /// has "Delete all" behind a confirmation.
 class DownloadsScreen extends ConsumerStatefulWidget {
   const DownloadsScreen({super.key});
@@ -272,7 +273,7 @@ class _DownloadTile extends ConsumerWidget {
         ),
         onTap: podcast == null || episode == null
             ? null
-            : () => ref.read(episodeTapProvider)(podcast, episode),
+            : () => unawaited(openEpisodeDetail(context, podcast, episode)),
       ),
     );
   }

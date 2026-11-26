@@ -251,7 +251,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.longPress(find.widgetWithText(ListTile, 'Title pilot'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.episodeNotes));
+      await tester.tap(find.text(l10n.episodeMenuDetails));
       await tester.pumpAndSettle();
     }
 

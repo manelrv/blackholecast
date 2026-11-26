@@ -140,10 +140,6 @@ class EpisodeDetailScreen extends ConsumerWidget {
       if (episode.publishedAt != null) l10n.episodeDate(episode.publishedAt!),
       if (length != null && length > Duration.zero) episodeLength(l10n, length),
     ].join(' · ');
-    final fraction = episodeProgressFraction(episode, saved);
-    final left = saved.played || saved.position <= Duration.zero
-        ? null
-        : timeLeftText(l10n, length, saved.position);
     final status = downloadStatusText(
       l10n,
       download,
@@ -221,20 +217,7 @@ class EpisodeDetailScreen extends ConsumerWidget {
                 meta,
                 style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
               ),
-            if (fraction != null) ...[
-              const SizedBox(height: BhcSpacing.sm),
-              EpisodeProgressBar(value: fraction),
-            ],
-            if (left != null)
-              Padding(
-                padding: const EdgeInsets.only(top: BhcSpacing.xs),
-                child: Text(
-                  left,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.muted,
-                  ),
-                ),
-              ),
+            _Progress(podcast: podcast, episode: episode, saved: saved),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: BhcSpacing.md),
               child: SizedBox(
@@ -360,6 +343,60 @@ class EpisodeDetailScreen extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The progress bar and time left. The loaded episode follows the player
+/// position live; any other keeps its saved position. Only this widget
+/// listens to the position, so ticks do not rebuild the screen.
+class _Progress extends ConsumerWidget {
+  const _Progress({
+    required this.podcast,
+    required this.episode,
+    required this.saved,
+  });
+
+  final Podcast podcast;
+  final Episode episode;
+  final EpisodeState saved;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    final live = ref.watch(
+      playbackStateProvider.select((v) {
+        final state = v.value;
+        return isLoadedEpisode(state, podcast, episode)
+            ? state!.position
+            : null;
+      }),
+    );
+    final shown = live == null
+        ? saved
+        : EpisodeState(position: live, played: saved.played);
+    final fraction = episodeProgressFraction(episode, shown);
+    final left = shown.played || shown.position <= Duration.zero
+        ? null
+        : timeLeftText(l10n, episode.duration, shown.position);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (fraction != null) ...[
+          const SizedBox(height: BhcSpacing.sm),
+          EpisodeProgressBar(value: fraction),
+        ],
+        if (left != null)
+          Padding(
+            padding: const EdgeInsets.only(top: BhcSpacing.xs),
+            child: Text(
+              left,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          ),
+      ],
     );
   }
 }

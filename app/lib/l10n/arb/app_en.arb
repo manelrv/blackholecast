@@ -2310,6 +2310,10 @@
   "@episodeNotes": {
     "description": "Menu entry of an episode and player button that open the episode notes."
   },
+  "episodeMenuDetails": "Details",
+  "@episodeMenuDetails": {
+    "description": "Menu entry of an episode and player button that open the episode detail screen."
+  },
   "episodeNotesEmpty": "This episode has no notes.",
   "@episodeNotesEmpty": {
     "description": "Shown in the episode detail screen when the feed gives no description."

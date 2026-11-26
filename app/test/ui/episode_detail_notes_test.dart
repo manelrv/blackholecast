@@ -82,7 +82,7 @@ Future<void> _openPodcast(WidgetTester tester) async {
 Future<void> _notesFromMenu(WidgetTester tester, String title) async {
   await tester.longPress(find.widgetWithText(ListTile, title));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(l10n.episodeNotes));
+  await tester.tap(find.text(l10n.episodeMenuDetails));
   await tester.pumpAndSettle();
 }
 

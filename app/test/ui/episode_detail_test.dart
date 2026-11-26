@@ -7,6 +7,7 @@ import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
+import 'package:blackholecast/ui/widgets/episode_parts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -236,6 +237,73 @@ void main() {
       expect(env.player.pauseCalls, 1);
       expect(find.byType(PlayerScreen), findsNothing);
       expect(_detail, findsOneWidget);
+    });
+  });
+
+  group('live progress', () {
+    String left(Duration position) =>
+        timeLeftText(l10n, _pilot.duration, position)!;
+
+    testWidgets('the loaded episode follows the player position', (
+      tester,
+    ) async {
+      final env = await _pump(
+        tester,
+        seed: (e) => e.states.seed(
+          _alpha.feedUrl,
+          'Pilot',
+          const EpisodeState(position: Duration(minutes: 5)),
+        ),
+      );
+      await _openPodcast(tester);
+      env.player.emit(
+        _loaded(playing: true, position: const Duration(minutes: 5)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Pilot'));
+      await tester.pumpAndSettle();
+      expect(
+        _inDetail(find.text(left(const Duration(minutes: 5)))),
+        findsOneWidget,
+      );
+      env.player.emit(
+        _loaded(playing: true, position: const Duration(minutes: 30)),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        _inDetail(find.text(left(const Duration(minutes: 30)))),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<EpisodeProgressBar>(
+              _inDetail(find.byType(EpisodeProgressBar)),
+            )
+            .value,
+        closeTo(0.5, 0.001),
+      );
+    });
+
+    testWidgets('another episode keeps its saved progress', (tester) async {
+      final env = await _pump(
+        tester,
+        seed: (e) => e.states.seed(
+          _alpha.feedUrl,
+          'Two',
+          const EpisodeState(position: Duration(minutes: 5)),
+        ),
+      );
+      await _openPodcast(tester);
+      env.player.emit(
+        _loaded(playing: true, position: const Duration(minutes: 30)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Two'));
+      await tester.pumpAndSettle();
+      expect(
+        _inDetail(find.text(left(const Duration(minutes: 5)))),
+        findsOneWidget,
+      );
     });
   });
 

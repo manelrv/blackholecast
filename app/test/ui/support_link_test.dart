@@ -137,7 +137,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.longPress(find.widgetWithText(ListTile, 'Pilot'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(en.episodeNotes));
+      await tester.tap(find.text(en.episodeMenuDetails));
       await tester.pumpAndSettle();
       return opener;
     }

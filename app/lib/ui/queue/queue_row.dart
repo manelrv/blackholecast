@@ -67,7 +67,10 @@ class QueueRow extends ConsumerWidget {
           value: _RowAction.archive,
           child: Text(l10n.episodeMenuArchive),
         ),
-        PopupMenuItem(value: _RowAction.notes, child: Text(l10n.episodeNotes)),
+        PopupMenuItem(
+          value: _RowAction.notes,
+          child: Text(l10n.episodeMenuDetails),
+        ),
       ],
     );
     if (action == null || !context.mounted) return;

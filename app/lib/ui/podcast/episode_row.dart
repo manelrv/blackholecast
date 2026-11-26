@@ -193,7 +193,7 @@ class EpisodeRow extends ConsumerWidget {
           ),
         PopupMenuItem(
           value: _EpisodeAction.notes,
-          child: Text(l10n.episodeNotes),
+          child: Text(l10n.episodeMenuDetails),
         ),
         if (onSelect != null)
           PopupMenuItem(
