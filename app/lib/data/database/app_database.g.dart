@@ -218,6 +218,28 @@ class $PodcastsTable extends Podcasts
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _fundingUrlMeta = const VerificationMeta(
+    'fundingUrl',
+  );
+  @override
+  late final GeneratedColumn<String> fundingUrl = GeneratedColumn<String>(
+    'funding_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fundingTextMeta = const VerificationMeta(
+    'fundingText',
+  );
+  @override
+  late final GeneratedColumn<String> fundingText = GeneratedColumn<String>(
+    'funding_text',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     feedUrl,
@@ -239,6 +261,8 @@ class $PodcastsTable extends Podcasts
     refreshError,
     revision,
     usesCredentials,
+    fundingUrl,
+    fundingText,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -393,6 +417,21 @@ class $PodcastsTable extends Podcasts
         ),
       );
     }
+    if (data.containsKey('funding_url')) {
+      context.handle(
+        _fundingUrlMeta,
+        fundingUrl.isAcceptableOrUnknown(data['funding_url']!, _fundingUrlMeta),
+      );
+    }
+    if (data.containsKey('funding_text')) {
+      context.handle(
+        _fundingTextMeta,
+        fundingText.isAcceptableOrUnknown(
+          data['funding_text']!,
+          _fundingTextMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -478,6 +517,14 @@ class $PodcastsTable extends Podcasts
         DriftSqlType.bool,
         data['${effectivePrefix}uses_credentials'],
       )!,
+      fundingUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}funding_url'],
+      ),
+      fundingText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}funding_text'],
+      ),
     );
   }
 
@@ -524,6 +571,12 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
   /// succeeds without one and on unsubscribe. A refresh reads the keychain only
   /// when it is true, so a login left behind by a failed delete is never used.
   final bool usesCredentials;
+
+  /// The creator support link of the feed (D23, v15, `podcast:funding`): the
+  /// http(s) URL and its text (at most 128 characters). Null when the feed has
+  /// none. Device-local: every device reads it from the feed.
+  final String? fundingUrl;
+  final String? fundingText;
   const PodcastRow({
     required this.feedUrl,
     required this.title,
@@ -544,6 +597,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     this.refreshError,
     required this.revision,
     required this.usesCredentials,
+    this.fundingUrl,
+    this.fundingText,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -587,6 +642,12 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     }
     map['revision'] = Variable<int>(revision);
     map['uses_credentials'] = Variable<bool>(usesCredentials);
+    if (!nullToAbsent || fundingUrl != null) {
+      map['funding_url'] = Variable<String>(fundingUrl);
+    }
+    if (!nullToAbsent || fundingText != null) {
+      map['funding_text'] = Variable<String>(fundingText);
+    }
     return map;
   }
 
@@ -627,6 +688,12 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
           : Value(refreshError),
       revision: Value(revision),
       usesCredentials: Value(usesCredentials),
+      fundingUrl: fundingUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fundingUrl),
+      fundingText: fundingText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fundingText),
     );
   }
 
@@ -655,6 +722,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       refreshError: serializer.fromJson<String?>(json['refreshError']),
       revision: serializer.fromJson<int>(json['revision']),
       usesCredentials: serializer.fromJson<bool>(json['usesCredentials']),
+      fundingUrl: serializer.fromJson<String?>(json['fundingUrl']),
+      fundingText: serializer.fromJson<String?>(json['fundingText']),
     );
   }
   @override
@@ -680,6 +749,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       'refreshError': serializer.toJson<String?>(refreshError),
       'revision': serializer.toJson<int>(revision),
       'usesCredentials': serializer.toJson<bool>(usesCredentials),
+      'fundingUrl': serializer.toJson<String?>(fundingUrl),
+      'fundingText': serializer.toJson<String?>(fundingText),
     };
   }
 
@@ -703,6 +774,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     Value<String?> refreshError = const Value.absent(),
     int? revision,
     bool? usesCredentials,
+    Value<String?> fundingUrl = const Value.absent(),
+    Value<String?> fundingText = const Value.absent(),
   }) => PodcastRow(
     feedUrl: feedUrl ?? this.feedUrl,
     title: title ?? this.title,
@@ -725,6 +798,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     refreshError: refreshError.present ? refreshError.value : this.refreshError,
     revision: revision ?? this.revision,
     usesCredentials: usesCredentials ?? this.usesCredentials,
+    fundingUrl: fundingUrl.present ? fundingUrl.value : this.fundingUrl,
+    fundingText: fundingText.present ? fundingText.value : this.fundingText,
   );
   PodcastRow copyWithCompanion(PodcastsCompanion data) {
     return PodcastRow(
@@ -757,6 +832,12 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       usesCredentials: data.usesCredentials.present
           ? data.usesCredentials.value
           : this.usesCredentials,
+      fundingUrl: data.fundingUrl.present
+          ? data.fundingUrl.value
+          : this.fundingUrl,
+      fundingText: data.fundingText.present
+          ? data.fundingText.value
+          : this.fundingText,
     );
   }
 
@@ -781,13 +862,15 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
           ..write('lastRefreshedAt: $lastRefreshedAt, ')
           ..write('refreshError: $refreshError, ')
           ..write('revision: $revision, ')
-          ..write('usesCredentials: $usesCredentials')
+          ..write('usesCredentials: $usesCredentials, ')
+          ..write('fundingUrl: $fundingUrl, ')
+          ..write('fundingText: $fundingText')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     feedUrl,
     title,
     author,
@@ -807,7 +890,9 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     refreshError,
     revision,
     usesCredentials,
-  );
+    fundingUrl,
+    fundingText,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -830,7 +915,9 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
           other.lastRefreshedAt == this.lastRefreshedAt &&
           other.refreshError == this.refreshError &&
           other.revision == this.revision &&
-          other.usesCredentials == this.usesCredentials);
+          other.usesCredentials == this.usesCredentials &&
+          other.fundingUrl == this.fundingUrl &&
+          other.fundingText == this.fundingText);
 }
 
 class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
@@ -853,6 +940,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
   final Value<String?> refreshError;
   final Value<int> revision;
   final Value<bool> usesCredentials;
+  final Value<String?> fundingUrl;
+  final Value<String?> fundingText;
   final Value<int> rowid;
   const PodcastsCompanion({
     this.feedUrl = const Value.absent(),
@@ -874,6 +963,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     this.refreshError = const Value.absent(),
     this.revision = const Value.absent(),
     this.usesCredentials = const Value.absent(),
+    this.fundingUrl = const Value.absent(),
+    this.fundingText = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PodcastsCompanion.insert({
@@ -896,6 +987,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     this.refreshError = const Value.absent(),
     this.revision = const Value.absent(),
     this.usesCredentials = const Value.absent(),
+    this.fundingUrl = const Value.absent(),
+    this.fundingText = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
        title = Value(title),
@@ -923,6 +1016,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     Expression<String>? refreshError,
     Expression<int>? revision,
     Expression<bool>? usesCredentials,
+    Expression<String>? fundingUrl,
+    Expression<String>? fundingText,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -945,6 +1040,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
       if (refreshError != null) 'refresh_error': refreshError,
       if (revision != null) 'revision': revision,
       if (usesCredentials != null) 'uses_credentials': usesCredentials,
+      if (fundingUrl != null) 'funding_url': fundingUrl,
+      if (fundingText != null) 'funding_text': fundingText,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -969,6 +1066,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     Value<String?>? refreshError,
     Value<int>? revision,
     Value<bool>? usesCredentials,
+    Value<String?>? fundingUrl,
+    Value<String?>? fundingText,
     Value<int>? rowid,
   }) {
     return PodcastsCompanion(
@@ -991,6 +1090,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
       refreshError: refreshError ?? this.refreshError,
       revision: revision ?? this.revision,
       usesCredentials: usesCredentials ?? this.usesCredentials,
+      fundingUrl: fundingUrl ?? this.fundingUrl,
+      fundingText: fundingText ?? this.fundingText,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1055,6 +1156,12 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     if (usesCredentials.present) {
       map['uses_credentials'] = Variable<bool>(usesCredentials.value);
     }
+    if (fundingUrl.present) {
+      map['funding_url'] = Variable<String>(fundingUrl.value);
+    }
+    if (fundingText.present) {
+      map['funding_text'] = Variable<String>(fundingText.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1083,6 +1190,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
           ..write('refreshError: $refreshError, ')
           ..write('revision: $revision, ')
           ..write('usesCredentials: $usesCredentials, ')
+          ..write('fundingUrl: $fundingUrl, ')
+          ..write('fundingText: $fundingText, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5700,6 +5809,19 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
       'CHECK ("voice_boost" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _skipSponsorChaptersMeta =
+      const VerificationMeta('skipSponsorChapters');
+  @override
+  late final GeneratedColumn<bool> skipSponsorChapters = GeneratedColumn<bool>(
+    'skip_sponsor_chapters',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("skip_sponsor_chapters" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -5730,6 +5852,7 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
     skipOutroSeconds,
     trimLevel,
     voiceBoost,
+    skipSponsorChapters,
     updatedAt,
     deviceId,
   ];
@@ -5789,6 +5912,15 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
         voiceBoost.isAcceptableOrUnknown(data['voice_boost']!, _voiceBoostMeta),
       );
     }
+    if (data.containsKey('skip_sponsor_chapters')) {
+      context.handle(
+        _skipSponsorChaptersMeta,
+        skipSponsorChapters.isAcceptableOrUnknown(
+          data['skip_sponsor_chapters']!,
+          _skipSponsorChaptersMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -5841,6 +5973,10 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
         DriftSqlType.bool,
         data['${effectivePrefix}voice_boost'],
       ),
+      skipSponsorChapters: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}skip_sponsor_chapters'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -5866,6 +6002,9 @@ class PodcastPlaybackSettingsRow extends DataClass
   final int skipOutroSeconds;
   final String? trimLevel;
   final bool? voiceBoost;
+
+  /// Skip sponsor chapters (D23, v15): null is off.
+  final bool? skipSponsorChapters;
   final DateTime updatedAt;
   final String deviceId;
   const PodcastPlaybackSettingsRow({
@@ -5875,6 +6014,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     required this.skipOutroSeconds,
     this.trimLevel,
     this.voiceBoost,
+    this.skipSponsorChapters,
     required this.updatedAt,
     required this.deviceId,
   });
@@ -5892,6 +6032,9 @@ class PodcastPlaybackSettingsRow extends DataClass
     }
     if (!nullToAbsent || voiceBoost != null) {
       map['voice_boost'] = Variable<bool>(voiceBoost);
+    }
+    if (!nullToAbsent || skipSponsorChapters != null) {
+      map['skip_sponsor_chapters'] = Variable<bool>(skipSponsorChapters);
     }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     map['device_id'] = Variable<String>(deviceId);
@@ -5912,6 +6055,9 @@ class PodcastPlaybackSettingsRow extends DataClass
       voiceBoost: voiceBoost == null && nullToAbsent
           ? const Value.absent()
           : Value(voiceBoost),
+      skipSponsorChapters: skipSponsorChapters == null && nullToAbsent
+          ? const Value.absent()
+          : Value(skipSponsorChapters),
       updatedAt: Value(updatedAt),
       deviceId: Value(deviceId),
     );
@@ -5929,6 +6075,9 @@ class PodcastPlaybackSettingsRow extends DataClass
       skipOutroSeconds: serializer.fromJson<int>(json['skipOutroSeconds']),
       trimLevel: serializer.fromJson<String?>(json['trimLevel']),
       voiceBoost: serializer.fromJson<bool?>(json['voiceBoost']),
+      skipSponsorChapters: serializer.fromJson<bool?>(
+        json['skipSponsorChapters'],
+      ),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deviceId: serializer.fromJson<String>(json['deviceId']),
     );
@@ -5943,6 +6092,7 @@ class PodcastPlaybackSettingsRow extends DataClass
       'skipOutroSeconds': serializer.toJson<int>(skipOutroSeconds),
       'trimLevel': serializer.toJson<String?>(trimLevel),
       'voiceBoost': serializer.toJson<bool?>(voiceBoost),
+      'skipSponsorChapters': serializer.toJson<bool?>(skipSponsorChapters),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deviceId': serializer.toJson<String>(deviceId),
     };
@@ -5955,6 +6105,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     int? skipOutroSeconds,
     Value<String?> trimLevel = const Value.absent(),
     Value<bool?> voiceBoost = const Value.absent(),
+    Value<bool?> skipSponsorChapters = const Value.absent(),
     DateTime? updatedAt,
     String? deviceId,
   }) => PodcastPlaybackSettingsRow(
@@ -5964,6 +6115,9 @@ class PodcastPlaybackSettingsRow extends DataClass
     skipOutroSeconds: skipOutroSeconds ?? this.skipOutroSeconds,
     trimLevel: trimLevel.present ? trimLevel.value : this.trimLevel,
     voiceBoost: voiceBoost.present ? voiceBoost.value : this.voiceBoost,
+    skipSponsorChapters: skipSponsorChapters.present
+        ? skipSponsorChapters.value
+        : this.skipSponsorChapters,
     updatedAt: updatedAt ?? this.updatedAt,
     deviceId: deviceId ?? this.deviceId,
   );
@@ -5983,6 +6137,9 @@ class PodcastPlaybackSettingsRow extends DataClass
       voiceBoost: data.voiceBoost.present
           ? data.voiceBoost.value
           : this.voiceBoost,
+      skipSponsorChapters: data.skipSponsorChapters.present
+          ? data.skipSponsorChapters.value
+          : this.skipSponsorChapters,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
@@ -5997,6 +6154,7 @@ class PodcastPlaybackSettingsRow extends DataClass
           ..write('skipOutroSeconds: $skipOutroSeconds, ')
           ..write('trimLevel: $trimLevel, ')
           ..write('voiceBoost: $voiceBoost, ')
+          ..write('skipSponsorChapters: $skipSponsorChapters, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId')
           ..write(')'))
@@ -6011,6 +6169,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     skipOutroSeconds,
     trimLevel,
     voiceBoost,
+    skipSponsorChapters,
     updatedAt,
     deviceId,
   );
@@ -6024,6 +6183,7 @@ class PodcastPlaybackSettingsRow extends DataClass
           other.skipOutroSeconds == this.skipOutroSeconds &&
           other.trimLevel == this.trimLevel &&
           other.voiceBoost == this.voiceBoost &&
+          other.skipSponsorChapters == this.skipSponsorChapters &&
           other.updatedAt == this.updatedAt &&
           other.deviceId == this.deviceId);
 }
@@ -6036,6 +6196,7 @@ class PodcastPlaybackSettingsCompanion
   final Value<int> skipOutroSeconds;
   final Value<String?> trimLevel;
   final Value<bool?> voiceBoost;
+  final Value<bool?> skipSponsorChapters;
   final Value<DateTime> updatedAt;
   final Value<String> deviceId;
   final Value<int> rowid;
@@ -6046,6 +6207,7 @@ class PodcastPlaybackSettingsCompanion
     this.skipOutroSeconds = const Value.absent(),
     this.trimLevel = const Value.absent(),
     this.voiceBoost = const Value.absent(),
+    this.skipSponsorChapters = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -6057,6 +6219,7 @@ class PodcastPlaybackSettingsCompanion
     this.skipOutroSeconds = const Value.absent(),
     this.trimLevel = const Value.absent(),
     this.voiceBoost = const Value.absent(),
+    this.skipSponsorChapters = const Value.absent(),
     required DateTime updatedAt,
     required String deviceId,
     this.rowid = const Value.absent(),
@@ -6070,6 +6233,7 @@ class PodcastPlaybackSettingsCompanion
     Expression<int>? skipOutroSeconds,
     Expression<String>? trimLevel,
     Expression<bool>? voiceBoost,
+    Expression<bool>? skipSponsorChapters,
     Expression<DateTime>? updatedAt,
     Expression<String>? deviceId,
     Expression<int>? rowid,
@@ -6081,6 +6245,8 @@ class PodcastPlaybackSettingsCompanion
       if (skipOutroSeconds != null) 'skip_outro_seconds': skipOutroSeconds,
       if (trimLevel != null) 'trim_level': trimLevel,
       if (voiceBoost != null) 'voice_boost': voiceBoost,
+      if (skipSponsorChapters != null)
+        'skip_sponsor_chapters': skipSponsorChapters,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
@@ -6094,6 +6260,7 @@ class PodcastPlaybackSettingsCompanion
     Value<int>? skipOutroSeconds,
     Value<String?>? trimLevel,
     Value<bool?>? voiceBoost,
+    Value<bool?>? skipSponsorChapters,
     Value<DateTime>? updatedAt,
     Value<String>? deviceId,
     Value<int>? rowid,
@@ -6105,6 +6272,7 @@ class PodcastPlaybackSettingsCompanion
       skipOutroSeconds: skipOutroSeconds ?? this.skipOutroSeconds,
       trimLevel: trimLevel ?? this.trimLevel,
       voiceBoost: voiceBoost ?? this.voiceBoost,
+      skipSponsorChapters: skipSponsorChapters ?? this.skipSponsorChapters,
       updatedAt: updatedAt ?? this.updatedAt,
       deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
@@ -6132,6 +6300,9 @@ class PodcastPlaybackSettingsCompanion
     if (voiceBoost.present) {
       map['voice_boost'] = Variable<bool>(voiceBoost.value);
     }
+    if (skipSponsorChapters.present) {
+      map['skip_sponsor_chapters'] = Variable<bool>(skipSponsorChapters.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -6153,6 +6324,7 @@ class PodcastPlaybackSettingsCompanion
           ..write('skipOutroSeconds: $skipOutroSeconds, ')
           ..write('trimLevel: $trimLevel, ')
           ..write('voiceBoost: $voiceBoost, ')
+          ..write('skipSponsorChapters: $skipSponsorChapters, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
@@ -9722,6 +9894,8 @@ typedef $$PodcastsTableCreateCompanionBuilder = PodcastsCompanion Function({
   Value<String?> refreshError,
   Value<int> revision,
   Value<bool> usesCredentials,
+  Value<String?> fundingUrl,
+  Value<String?> fundingText,
   Value<int> rowid,
 });
 typedef $$PodcastsTableUpdateCompanionBuilder = PodcastsCompanion Function({
@@ -9744,6 +9918,8 @@ typedef $$PodcastsTableUpdateCompanionBuilder = PodcastsCompanion Function({
   Value<String?> refreshError,
   Value<int> revision,
   Value<bool> usesCredentials,
+  Value<String?> fundingUrl,
+  Value<String?> fundingText,
   Value<int> rowid,
 });
 
@@ -9848,6 +10024,16 @@ class $$PodcastsTableFilterComposer
 
   ColumnFilters<bool> get usesCredentials => $composableBuilder(
     column: $table.usesCredentials,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fundingUrl => $composableBuilder(
+    column: $table.fundingUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fundingText => $composableBuilder(
+    column: $table.fundingText,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9955,6 +10141,16 @@ class $$PodcastsTableOrderingComposer
     column: $table.usesCredentials,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get fundingUrl => $composableBuilder(
+    column: $table.fundingUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fundingText => $composableBuilder(
+    column: $table.fundingText,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PodcastsTableAnnotationComposer
@@ -10032,6 +10228,16 @@ class $$PodcastsTableAnnotationComposer
     column: $table.usesCredentials,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get fundingUrl => $composableBuilder(
+    column: $table.fundingUrl,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fundingText => $composableBuilder(
+    column: $table.fundingText,
+    builder: (column) => column,
+  );
 }
 
 class $$PodcastsTableTableManager
@@ -10084,6 +10290,8 @@ class $$PodcastsTableTableManager
                 Value<String?> refreshError = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<bool> usesCredentials = const Value.absent(),
+                Value<String?> fundingUrl = const Value.absent(),
+                Value<String?> fundingText = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PodcastsCompanion(
                 feedUrl: feedUrl,
@@ -10105,6 +10313,8 @@ class $$PodcastsTableTableManager
                 refreshError: refreshError,
                 revision: revision,
                 usesCredentials: usesCredentials,
+                fundingUrl: fundingUrl,
+                fundingText: fundingText,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10128,6 +10338,8 @@ class $$PodcastsTableTableManager
                 Value<String?> refreshError = const Value.absent(),
                 Value<int> revision = const Value.absent(),
                 Value<bool> usesCredentials = const Value.absent(),
+                Value<String?> fundingUrl = const Value.absent(),
+                Value<String?> fundingText = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PodcastsCompanion.insert(
                 feedUrl: feedUrl,
@@ -10149,6 +10361,8 @@ class $$PodcastsTableTableManager
                 refreshError: refreshError,
                 revision: revision,
                 usesCredentials: usesCredentials,
+                fundingUrl: fundingUrl,
+                fundingText: fundingText,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -12719,6 +12933,7 @@ typedef $$PodcastPlaybackSettingsTableCreateCompanionBuilder =
       Value<int> skipOutroSeconds,
       Value<String?> trimLevel,
       Value<bool?> voiceBoost,
+      Value<bool?> skipSponsorChapters,
       required DateTime updatedAt,
       required String deviceId,
       Value<int> rowid,
@@ -12731,6 +12946,7 @@ typedef $$PodcastPlaybackSettingsTableUpdateCompanionBuilder =
       Value<int> skipOutroSeconds,
       Value<String?> trimLevel,
       Value<bool?> voiceBoost,
+      Value<bool?> skipSponsorChapters,
       Value<DateTime> updatedAt,
       Value<String> deviceId,
       Value<int> rowid,
@@ -12772,6 +12988,11 @@ class $$PodcastPlaybackSettingsTableFilterComposer
 
   ColumnFilters<bool> get voiceBoost => $composableBuilder(
     column: $table.voiceBoost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get skipSponsorChapters => $composableBuilder(
+    column: $table.skipSponsorChapters,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12825,6 +13046,11 @@ class $$PodcastPlaybackSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get skipSponsorChapters => $composableBuilder(
+    column: $table.skipSponsorChapters,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -12866,6 +13092,11 @@ class $$PodcastPlaybackSettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get voiceBoost => $composableBuilder(
     column: $table.voiceBoost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get skipSponsorChapters => $composableBuilder(
+    column: $table.skipSponsorChapters,
     builder: (column) => column,
   );
 
@@ -12928,6 +13159,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 Value<int> skipOutroSeconds = const Value.absent(),
                 Value<String?> trimLevel = const Value.absent(),
                 Value<bool?> voiceBoost = const Value.absent(),
+                Value<bool?> skipSponsorChapters = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -12938,6 +13170,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 skipOutroSeconds: skipOutroSeconds,
                 trimLevel: trimLevel,
                 voiceBoost: voiceBoost,
+                skipSponsorChapters: skipSponsorChapters,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
                 rowid: rowid,
@@ -12950,6 +13183,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 Value<int> skipOutroSeconds = const Value.absent(),
                 Value<String?> trimLevel = const Value.absent(),
                 Value<bool?> voiceBoost = const Value.absent(),
+                Value<bool?> skipSponsorChapters = const Value.absent(),
                 required DateTime updatedAt,
                 required String deviceId,
                 Value<int> rowid = const Value.absent(),
@@ -12960,6 +13194,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 skipOutroSeconds: skipOutroSeconds,
                 trimLevel: trimLevel,
                 voiceBoost: voiceBoost,
+                skipSponsorChapters: skipSponsorChapters,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
                 rowid: rowid,
