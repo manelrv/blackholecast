@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label_compact">BlackholeCast · En reproducción</string>
+    <string name="widget_label_large">BlackholeCast · En reproducción, grande</string>
+    <string name="widget_description_compact">Muestra el episodio que suena, con reproducir y pausar y avanzar.</string>
+    <string name="widget_description_large">Muestra también el progreso y el siguiente episodio de la cola.</string>
+    <string name="widget_nothing_playing">Nada en reproducción</string>
+    <string name="widget_open_app">Abrir BlackholeCast</string>
+    <string name="widget_up_next">A continuación: %1$s</string>
+    <string name="widget_play">Reproducir</string>
+    <string name="widget_pause">Pausar</string>
+    <string name="widget_skip_forward">Avanzar %1$d segundos</string>
+    <string name="widget_artwork">Carátula del episodio</string>
+</resources>

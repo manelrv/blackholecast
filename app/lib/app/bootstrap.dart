@@ -36,6 +36,7 @@ import '../data/player/just_audio_engine.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../data/player/native_effects_engine.dart';
+import '../data/widget/widget_publisher.dart';
 import '../domain/background_refresh.dart';
 import '../domain/chapter.dart' show EpisodeChapters;
 import '../domain/download_manager.dart';
@@ -178,6 +179,10 @@ const audioServiceInitTimeout = Duration(seconds: 10);
 /// Also registers the periodic background refresh with [refreshScheduler]
 /// (`workmanager` by default); a failure is only logged.
 ///
+/// On Android also starts the [WidgetPublisher] that keeps the home-screen
+/// widget current (S2); [widgetSink] and [widgetArtwork] replace the plugin
+/// and the artwork download in tests.
+///
 /// The parameters replace the platform pieces in tests.
 Future<List<Override>> bootstrapAudio({
   AppDatabase? database,
@@ -194,6 +199,8 @@ Future<List<Override>> bootstrapAudio({
   bool? nextTrackControl,
   bool? bookmarkControl,
   BackgroundRefreshScheduler? refreshScheduler,
+  WidgetSink? widgetSink,
+  WidgetArtwork? widgetArtwork,
   Duration? initTimeout,
 }) async {
   final db = database ?? openDeviceDatabase();
@@ -241,6 +248,19 @@ Future<List<Override>> bootstrapAudio({
     podcasts: () => podcasts,
     states: () => states,
   );
+
+  // Its stream subscriptions keep it reachable for the life of the app.
+  if (widgetSink != null || defaultTargetPlatform == TargetPlatform.android) {
+    WidgetPublisher(
+      player: player,
+      queue: queue.watch(),
+      skipForward: settings.watch().map((s) => s.skipForward).distinct(),
+      sink: widgetSink ?? const HomeWidgetSink(),
+      artwork:
+          widgetArtwork ??
+          FileWidgetArtwork(client: http.Client(), userAgent: userAgent),
+    );
+  }
 
   EpisodeAudioHandler? handler;
   try {

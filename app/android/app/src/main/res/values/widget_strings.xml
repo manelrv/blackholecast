@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label_compact">BlackholeCast · Now playing</string>
+    <string name="widget_label_large">BlackholeCast · Now playing, large</string>
+    <string name="widget_description_compact">Shows the episode that plays, with play and pause and skip forward.</string>
+    <string name="widget_description_large">Also shows the progress and the next episode in the queue.</string>
+    <string name="widget_nothing_playing">Nothing playing</string>
+    <string name="widget_open_app">Open BlackholeCast</string>
+    <string name="widget_up_next">Up next: %1$s</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_skip_forward">Skip forward %1$d seconds</string>
+    <string name="widget_artwork">Episode artwork</string>
+</resources>

@@ -279,3 +279,12 @@ Screens S10 of `odd/tasks/ui-redesign.md`: `app/lib/ui/you/`, `app/lib/ui/settin
 - Groups in order: Appearance (System · Dark · Light), Playback (speed, skip back, skip forward, autoplay queue, continue with the podcast, headset buttons), Downloads (mobile data, delete after listening), Notifications, Account (one link row to the account details: sign in or email, sync status and Sync now, Sign out, Delete account), About.
 - **About:** the version, an "Open-source licenses" row that opens Flutter's licenses page (it lists the bundled Space Grotesk OFL text) and a muted privacy line ("No ads, no trackers, no analytics…"). The same rows are the body of the About screen opened from You.
 - The OPML import and export are no longer in Settings: they live in You > Library.
+
+## Android widgets
+
+`app/android/app/src/main/res/` (layouts `widget_compact`, `widget_large`). Two sizes on the `--raised` surface (dark) or `--surface` paper (light), 20 dp corners, following the system theme through colour resources (`widget_colors.xml`, `values-night`): the tokens above.
+
+- **Compact (4×1):** 52 px artwork (8 dp corners), the title in bold 14 sp (one line), the podcast in muted 12 sp, a filled amber play / pause circle (`--corona`, glyph `--on-corona`) and an outlined forward arc in text colour with the user's skip seconds as a 9 sp number inside it.
+- **Large (4×2):** the compact row with a 64 px artwork, then a 4 dp amber progress bar on the `--hair` track and a muted "Up next: <title>" line (hidden when the queue is empty).
+- **Empty state:** the placeholder glyph, "Nothing playing" and "Open BlackholeCast"; no buttons or progress. The system font is used (RemoteViews), Space Grotesk is not required.
+- **Accent use:** amber only for the progress bar and the play / pause button.
