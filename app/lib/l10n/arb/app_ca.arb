@@ -614,5 +614,19 @@
   "linkGuideWebsite": "En altres webs: copia l'adreça de la pàgina del pòdcast des del navegador i enganxa-la a Cerca.",
   "linkGuideFeed": "També pots enganxar l'adreça del feed RSS del pòdcast.",
   "linkGuideSubmitToIndex": "Quan afegeixes un pòdcast que encara no és a l'índex obert de pòdcasts, BlackholeCast pot afegir-lo allà perquè altres persones també el trobin.",
-  "submitThanks": "Gràcies: ara altres persones també poden trobar aquest pòdcast."
+  "submitThanks": "Gràcies: ara altres persones també poden trobar aquest pòdcast.",
+  "libraryViewLabel": "Vista de podcasts",
+  "libraryViewFolders": "Carpetes",
+  "libraryViewAll": "Tots",
+  "librarySearchHint": "Cerca als teus podcasts",
+  "librarySearchEmpty": "Cap podcast coincideix amb «{query}».",
+  "librarySortButton": "Ordena: {sort}",
+  "librarySortLatestEpisode": "Últim episodi",
+  "librarySortAToZ": "A–Z",
+  "librarySortMostUnplayed": "Més sense escoltar",
+  "librarySortRecentlyAdded": "Afegits recentment",
+  "librarySortMostListened": "Més escoltats",
+  "libraryRowLatest": "Últim episodi: {date}",
+  "libraryRowNoEpisodes": "Encara sense episodis",
+  "libraryRowUnplayed": "{count, plural, =1{1 sense escoltar} other{{count} sense escoltar}}"
 }

@@ -60,6 +60,16 @@ void main() {
           .map((p) => p.title)
           .toList();
 
+  test(
+    'watched subscriptions carry addedAt, the stored subscription time',
+    () async {
+      responses['https://a.example.com/feed'] = xml('Alpha');
+      await repository.subscribe(Uri.parse('https://a.example.com/feed'));
+      final podcast = (await repository.watchSubscriptions().first).single;
+      expect(podcast.addedAt, now);
+    },
+  );
+
   test('watch emits an empty list on listen', () async {
     expect(await repository.watchSubscriptions().first, isEmpty);
   });

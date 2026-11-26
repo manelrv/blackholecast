@@ -15,6 +15,9 @@ import '../../support/pump_app.dart';
 
 final _en = lookupAppLocalizations(const Locale('en'));
 
+/// The "Folders" section header (the selector has a segment of that name).
+final _foldersHeader = find.byKey(const ValueKey('folders-header'));
+
 const _idNews = '11111111-1111-4111-8111-111111111111';
 const _idFun = '22222222-2222-4222-8222-222222222222';
 
@@ -102,7 +105,7 @@ void main() {
     ) async {
       await _open(tester);
       expect(find.text(_en.librarySubscriptionsHeader(4)), findsOneWidget);
-      expect(find.text(_en.foldersHeader), findsNothing);
+      expect(_foldersHeader, findsNothing);
       expect(find.byKey(const ValueKey('folder-new')), findsOneWidget);
       for (final t in ['Alpha', 'Bravo', 'Charlie', 'Delta']) {
         expect(libraryPodcast(t), findsOneWidget);
@@ -117,7 +120,7 @@ void main() {
         folders: [_folder(_idNews, 'News')],
         members: _filed({_alpha: _idNews, _bravo: _idNews}),
       );
-      expect(find.text(_en.foldersHeader), findsOneWidget);
+      expect(_foldersHeader, findsOneWidget);
       expect(find.text(_en.foldersLooseHeader(2)), findsOneWidget);
       expect(find.text(_en.librarySubscriptionsHeader(4)), findsNothing);
       // Only the loose podcasts are in the grid below the folders.
@@ -130,7 +133,7 @@ void main() {
         lessThan(tester.getTopLeft(libraryPodcast('Charlie')).dy),
       );
       expect(
-        tester.getTopLeft(find.text(_en.foldersHeader)).dy,
+        tester.getTopLeft(_foldersHeader).dy,
         lessThan(tester.getTopLeft(_card(_idNews)).dy),
       );
     });
@@ -237,7 +240,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(setup.folders.current.single.name, 'Daily');
       expect(find.text('Daily'), findsOneWidget);
-      expect(find.text(_en.foldersHeader), findsOneWidget);
+      expect(_foldersHeader, findsOneWidget);
     });
 
     testWidgets('the name field takes at most 40 characters and an empty '
@@ -488,7 +491,7 @@ void main() {
         members: _filed({_alpha: _idNews}),
         locale: locale,
       );
-      expect(find.text(l.foldersHeader), findsOneWidget);
+      expect(_foldersHeader, findsOneWidget);
       expect(find.text(l.folderPodcastCount(1)), findsOneWidget);
       expect(find.text(l.folderNewEpisodes(2)), findsOneWidget);
       expect(l.folderPlayNewAdded(2), isNot(_en.folderPlayNewAdded(2)));

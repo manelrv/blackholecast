@@ -62,6 +62,7 @@ import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
 import '../domain/external_link_opener.dart';
 import '../domain/feed_refresh.dart';
+import '../domain/library_view.dart';
 import '../domain/listening_history_recorder.dart';
 import '../domain/listening_stats_accumulator.dart';
 import '../domain/playback_effects.dart';
@@ -571,6 +572,108 @@ final appearanceRepositoryProvider = Provider<AppearanceRepository>(
 final appearanceProvider = StreamProvider<AppearanceMode>(
   (ref) => ref.watch(appearanceRepositoryProvider).watch(),
 );
+
+/// The Library's remembered view and sort (device only, never synced).
+///
+/// In memory by default (tests, no database); bootstrap overrides it with
+/// [SettingsLibraryPreferences].
+final libraryPreferencesRepositoryProvider =
+    Provider<LibraryPreferencesRepository>(
+      (ref) => InMemoryLibraryPreferences(),
+    );
+
+/// The Library's choices (the defaults until the first value arrives).
+final libraryPreferencesProvider = StreamProvider<LibraryPreferences>(
+  (ref) => ref.watch(libraryPreferencesRepositoryProvider).watch(),
+);
+
+/// Time listened to each podcast, all time, by normalized feed URL (see
+/// [PodcastSort.mostListened]). Read only while that sort is shown.
+final listenedByPodcastProvider = Provider<Map<Uri, Duration>>((ref) {
+  final stats = ref
+      .watch(listeningStatsProvider((null, null, StatsBucket.year)))
+      .value;
+  if (stats == null) return const {};
+  return {
+    for (final p in stats.podcasts) normalizeFeedUrl(p.feedUrl): p.listened,
+  };
+});
+
+/// [LibraryPreferencesRepository] held in memory.
+class InMemoryLibraryPreferences implements LibraryPreferencesRepository {
+  InMemoryLibraryPreferences([this._current = const LibraryPreferences()]);
+
+  LibraryPreferences _current;
+  final _changes = StreamController<LibraryPreferences>.broadcast();
+
+  @override
+  Stream<LibraryPreferences> watch() async* {
+    yield _current;
+    yield* _changes.stream;
+  }
+
+  void _set(LibraryPreferences next) {
+    _current = next;
+    _changes.add(next);
+  }
+
+  @override
+  Future<void> setView(LibraryView view) async =>
+      _set(_current.copyWith(view: view));
+
+  @override
+  Future<void> setSort(PodcastSort sort) async =>
+      _set(_current.copyWith(sort: sort));
+}
+
+/// The Library's choices in the device's settings table
+/// ([LocalSettings.libraryView], [LocalSettings.librarySort]); neither key is
+/// in `SyncedSettings.keys`, so they never leave the device.
+///
+/// Like the appearance, read once before the first frame and then kept in
+/// memory (only this repository writes the keys), so the Library starts on the
+/// stored view without a flash and without a live database query.
+class SettingsLibraryPreferences extends InMemoryLibraryPreferences {
+  SettingsLibraryPreferences(this._db, super.initial);
+
+  /// Reads the stored choices once (bootstrap, before the first frame).
+  static Future<SettingsLibraryPreferences> load(AppDatabase db) async {
+    final rows =
+        await (db.select(db.settings)..where(
+              (s) => s.key.isIn([
+                LocalSettings.libraryView,
+                LocalSettings.librarySort,
+              ]),
+            ))
+            .get();
+    final values = {for (final r in rows) r.key: r.value};
+    return SettingsLibraryPreferences(
+      db,
+      LibraryPreferences(
+        view: LibraryView.parse(values[LocalSettings.libraryView]),
+        sort: PodcastSort.parse(values[LocalSettings.librarySort]),
+      ),
+    );
+  }
+
+  final AppDatabase _db;
+
+  Future<void> _put(String key, String value) => _db
+      .into(_db.settings)
+      .insertOnConflictUpdate(SettingsCompanion.insert(key: key, value: value));
+
+  @override
+  Future<void> setView(LibraryView view) async {
+    await super.setView(view);
+    await _put(LocalSettings.libraryView, view.name);
+  }
+
+  @override
+  Future<void> setSort(PodcastSort sort) async {
+    await super.setSort(sort);
+    await _put(LocalSettings.librarySort, sort.name);
+  }
+}
 
 /// The silence trimming level and voice boost the user chose (device only for
 /// now). Production overrides this with the stored choice (`bootstrapAudio`);

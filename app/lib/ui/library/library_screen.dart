@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/feed_refresh.dart';
 import '../../domain/folder.dart';
+import '../../domain/library_view.dart';
 import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import 'all_podcasts.dart';
 import 'continue_listening_row.dart';
 import 'folder_card.dart';
 import 'folder_sheets.dart';
@@ -21,11 +23,27 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 
 /// Home screen: the user's subscriptions.
-class LibraryScreen extends ConsumerWidget {
+class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key, this.now});
 
   /// Clock for the header date line and the new-episode dot; defaults to the current time.
   final DateTime Function()? now;
+
+  @override
+  ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  DateTime Function()? get now => widget.now;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   /// Pull-to-refresh: refreshes every feed now, whatever the last refresh
   /// time, and says how many could not be updated.
@@ -46,11 +64,41 @@ class LibraryScreen extends ConsumerWidget {
       );
   }
 
+  /// The list view: search and sort controls, then the rows (or the line
+  /// saying the search found nothing).
+  List<Widget> _allPodcasts(PodcastSort sort, List<Podcast> podcasts) {
+    final shown = sortPodcasts(
+      searchPodcasts(podcasts, _query),
+      sort,
+      states: ref.watch(folderStatesProvider),
+      listened: sort == PodcastSort.mostListened
+          ? ref.watch(listenedByPodcastProvider)
+          : const {},
+    );
+    return [
+      SliverToBoxAdapter(
+        child: AllPodcastsControls(
+          controller: _search,
+          onQuery: (value) => setState(() => _query = value),
+          count: shown.length,
+          sort: sort,
+        ),
+      ),
+      if (shown.isEmpty)
+        SliverToBoxAdapter(child: AllPodcastsEmpty(query: _query))
+      else
+        SliverAllPodcastRows(podcasts: shown, now: now),
+    ];
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final subscriptions = ref.watch(subscriptionsProvider);
     final podcasts = subscriptions.value ?? const <Podcast>[];
+    final prefs =
+        ref.watch(libraryPreferencesProvider).value ??
+        const LibraryPreferences();
     final layout = ref.watch(libraryLayoutProvider);
     final hasFolders = layout.folders.isNotEmpty;
     final loading = subscriptions.isLoading && subscriptions.value == null;
@@ -81,7 +129,10 @@ class LibraryScreen extends ConsumerWidget {
             SliverToBoxAdapter(child: header),
             const SliverToBoxAdapter(child: ContinueListeningRow()),
             const SliverToBoxAdapter(child: SmartListsRow()),
-            if (!hasFolders) ...[
+            SliverToBoxAdapter(child: LibraryViewSelector(view: prefs.view)),
+            if (prefs.view == LibraryView.all)
+              ..._allPodcasts(prefs.sort, podcasts)
+            else if (!hasFolders) ...[
               SliverToBoxAdapter(
                 child: _SectionHeader(
                   title: l10n.librarySubscriptionsHeader(podcasts.length),
@@ -92,6 +143,7 @@ class LibraryScreen extends ConsumerWidget {
             ] else ...[
               SliverToBoxAdapter(
                 child: _SectionHeader(
+                  titleKey: const ValueKey('folders-header'),
                   title: l10n.foldersHeader,
                   trailing: const _NewFolderButton(),
                 ),
@@ -212,8 +264,9 @@ const _gridColumns = 3;
 const _gridGap = 12.0;
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.trailing});
+  const _SectionHeader({this.titleKey, required this.title, this.trailing});
 
+  final Key? titleKey;
   final String title;
   final Widget? trailing;
 
@@ -228,7 +281,11 @@ class _SectionHeader extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+          child: Text(
+            title,
+            key: titleKey,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
         ),
         ?trailing,
       ],

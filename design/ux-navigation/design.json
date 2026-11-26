@@ -1,0 +1,21 @@
+{
+  "title": "Navegación y biblioteca",
+  "brief": "Dos opciones de navegación para hacer visibles Historial, Descargas, Marcadores y Estadísticas y añadir la vista «Todos los podcasts» (selector Carpetas | Todos, búsqueda y orden; orden por defecto: Último episodio). Cada tablero muestra tres pantallas de 390x844: Biblioteca en modo Carpetas, Biblioteca en modo Todos con el menú de orden abierto, y la pestaña Tú reducida (opción A); Inicio, Biblioteca en modo Todos y Tú reducida (opción B). Sistema de diseño Event edition, oscuro por defecto.",
+  "feature": "odd/tasks/ux-review.md",
+  "artboards": [
+    {
+      "file": "01-library-shortcuts.html",
+      "title": "A · Accesos en Biblioteca",
+      "tradeoff": "Sin pestaña nueva; los accesos quedan en Biblioteca, que crece en altura",
+      "width": 1800,
+      "height": 1200
+    },
+    {
+      "file": "02-home-tab.html",
+      "title": "B · Pestaña Inicio",
+      "tradeoff": "Más espacio para lo nuevo y la actividad; una pestaña más que aprender",
+      "width": 1800,
+      "height": 1200
+    }
+  ]
+}

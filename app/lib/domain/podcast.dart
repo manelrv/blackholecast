@@ -27,6 +27,7 @@ class Podcast {
     this.type = PodcastType.episodic,
     this.fundingUrl,
     this.fundingText,
+    this.addedAt,
     this.episodes = const [],
   });
 
@@ -49,6 +50,10 @@ class Podcast {
   /// the feed has none.
   final String? fundingUrl;
   final String? fundingText;
+
+  /// When the user subscribed, as stored; null when unknown (a podcast read
+  /// from a feed and not yet stored).
+  final DateTime? addedAt;
 
   /// Episodes in feed order.
   final List<Episode> episodes;

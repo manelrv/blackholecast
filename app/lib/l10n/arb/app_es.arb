@@ -614,5 +614,19 @@
   "linkGuideWebsite": "En otras webs: copia la dirección de la página del podcast desde tu navegador y pégala en Buscar.",
   "linkGuideFeed": "También puedes pegar la dirección del feed RSS del podcast.",
   "linkGuideSubmitToIndex": "Cuando añades un podcast que aún no está en el índice abierto de podcasts, BlackholeCast puede añadirlo allí para que otras personas también lo encuentren.",
-  "submitThanks": "Gracias: ahora otras personas también pueden encontrar este podcast."
+  "submitThanks": "Gracias: ahora otras personas también pueden encontrar este podcast.",
+  "libraryViewLabel": "Vista de podcasts",
+  "libraryViewFolders": "Carpetas",
+  "libraryViewAll": "Todos",
+  "librarySearchHint": "Buscar en tus podcasts",
+  "librarySearchEmpty": "Ningún podcast coincide con «{query}».",
+  "librarySortButton": "Ordenar: {sort}",
+  "librarySortLatestEpisode": "Último episodio",
+  "librarySortAToZ": "A–Z",
+  "librarySortMostUnplayed": "Más sin escuchar",
+  "librarySortRecentlyAdded": "Añadidos recientemente",
+  "librarySortMostListened": "Más escuchados",
+  "libraryRowLatest": "Último episodio: {date}",
+  "libraryRowNoEpisodes": "Aún sin episodios",
+  "libraryRowUnplayed": "{count, plural, =1{1 sin escuchar} other{{count} sin escuchar}}"
 }

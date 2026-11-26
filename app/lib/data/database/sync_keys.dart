@@ -141,6 +141,14 @@ abstract final class LocalSettings {
   /// Voice boost (S3): `true` or `false`; anything else reads as off. Device
   /// only until T3d syncs it.
   static const voiceBoost = 'voice_boost';
+
+  /// The Library's podcast view: `folders` or `all`; anything else reads as
+  /// `folders`. A device preference, never in [SyncedSettings.keys].
+  static const libraryView = 'library_view';
+
+  /// The sort of the Library's all-podcasts list (a `PodcastSort` name);
+  /// anything else reads as the latest episode. Never in [SyncedSettings.keys].
+  static const librarySort = 'library_sort';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

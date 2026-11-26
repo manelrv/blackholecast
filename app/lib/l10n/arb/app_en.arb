@@ -2721,5 +2721,81 @@
   "submitThanks": "Thanks — others can now find this podcast too.",
   "@submitThanks": {
     "description": "Quiet SnackBar after a podcast added by link was also submitted to the open podcast index."
+  },
+  "libraryViewLabel": "Podcasts view",
+  "@libraryViewLabel": {
+    "description": "Accessibility label of the Folders | All selector of the library."
+  },
+  "libraryViewFolders": "Folders",
+  "@libraryViewFolders": {
+    "description": "Segment of the library selector: folder cards and loose podcasts."
+  },
+  "libraryViewAll": "All",
+  "@libraryViewAll": {
+    "description": "Segment of the library selector: every subscription in one list."
+  },
+  "librarySearchHint": "Search your podcasts",
+  "@librarySearchHint": {
+    "description": "Hint of the search field of the all-podcasts list."
+  },
+  "librarySearchEmpty": "No podcasts match “{query}”.",
+  "@librarySearchEmpty": {
+    "description": "Shown when the search of the all-podcasts list finds nothing.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySortButton": "Sort: {sort}",
+  "@librarySortButton": {
+    "description": "Button that opens the sort menu of the all-podcasts list, with the current sort.",
+    "placeholders": {
+      "sort": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySortLatestEpisode": "Latest episode",
+  "@librarySortLatestEpisode": {
+    "description": "Sort option: podcasts with the newest episode first."
+  },
+  "librarySortAToZ": "A–Z",
+  "@librarySortAToZ": {
+    "description": "Sort option: by title."
+  },
+  "librarySortMostUnplayed": "Most unplayed",
+  "@librarySortMostUnplayed": {
+    "description": "Sort option: podcasts with the most unplayed episodes first."
+  },
+  "librarySortRecentlyAdded": "Recently added",
+  "@librarySortRecentlyAdded": {
+    "description": "Sort option: most recently subscribed first."
+  },
+  "librarySortMostListened": "Most listened",
+  "@librarySortMostListened": {
+    "description": "Sort option: podcasts listened to the longest first."
+  },
+  "libraryRowLatest": "Latest episode: {date}",
+  "@libraryRowLatest": {
+    "description": "Second line of a row of the all-podcasts list.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryRowNoEpisodes": "No episodes yet",
+  "@libraryRowNoEpisodes": {
+    "description": "Second line of a row of the all-podcasts list when the podcast has no dated episode."
+  },
+  "libraryRowUnplayed": "{count, plural, =1{1 unplayed} other{{count} unplayed}}",
+  "@libraryRowUnplayed": {
+    "description": "Spoken label of the unplayed-count badge of a row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }
