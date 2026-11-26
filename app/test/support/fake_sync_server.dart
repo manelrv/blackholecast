@@ -169,6 +169,7 @@ class FakeSyncServer implements SyncTransport {
     int skipOutroSeconds = 0,
     String? trimLevel,
     bool? voiceBoost,
+    bool? skipSponsorChapters,
     required int updatedAt,
     String deviceId = 'other-device',
   }) => _store(userId, {
@@ -180,6 +181,7 @@ class FakeSyncServer implements SyncTransport {
         'skip_outro_seconds': skipOutroSeconds,
         'trim_level': trimLevel,
         'voice_boost': voiceBoost,
+        'skip_sponsor_chapters': skipSponsorChapters,
         'updated_at': updatedAt,
         'device_id': deviceId,
       },

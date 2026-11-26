@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../app/app_info.dart';
 import '../data/account/account_api.dart';
+import '../data/url_launcher_opener.dart';
 import '../data/account/auth_session.dart';
 import '../data/account/device_name.dart';
 import '../data/account/secure_account_token_store.dart';
@@ -57,6 +58,7 @@ import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_state_repository.dart';
+import '../domain/external_link_opener.dart';
 import '../domain/feed_refresh.dart';
 import '../domain/listening_history_recorder.dart';
 import '../domain/listening_stats_accumulator.dart';
@@ -586,6 +588,12 @@ final episodeEffectsProvider = Provider<PlaybackEffects>((ref) {
   final own = ref.watch(podcastPlaybackSettingsProvider(feed)).value;
   return (own ?? const PodcastPlaybackSettings()).effectiveEffects(global);
 });
+
+/// Opens web addresses outside the app (the creator support link, D23): the
+/// system browser through `url_launcher`.
+final externalLinkOpenerProvider = Provider<ExternalLinkOpener>(
+  (ref) => const UrlLauncherOpener(),
+);
 
 /// The recent searches of the Search tab (device only, never synced).
 final recentSearchesRepositoryProvider = Provider<RecentSearchesRepository>(

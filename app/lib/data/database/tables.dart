@@ -42,6 +42,12 @@ class Podcasts extends Table {
   BoolColumn get usesCredentials =>
       boolean().withDefault(const Constant(false))();
 
+  /// The creator support link of the feed (D23, v15, `podcast:funding`): the
+  /// http(s) URL and its text (at most 128 characters). Null when the feed has
+  /// none. Device-local: every device reads it from the feed.
+  TextColumn get fundingUrl => text().nullable()();
+  TextColumn get fundingText => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {feedUrl};
 }
@@ -376,6 +382,9 @@ class PodcastPlaybackSettings extends Table {
   IntColumn get skipOutroSeconds => integer().withDefault(const Constant(0))();
   TextColumn get trimLevel => text().nullable()();
   BoolColumn get voiceBoost => boolean().nullable()();
+
+  /// Skip sponsor chapters (D23, v15): null is off.
+  BoolColumn get skipSponsorChapters => boolean().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
   TextColumn get deviceId => text()();
 

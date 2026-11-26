@@ -161,6 +161,25 @@ void main() {
     });
   });
 
+  test('skip sponsor chapters is stored, stamped, queued; null is off and '
+      'the other fields stay', () async {
+    expect((await repository.watch(feed).first).skipSponsorChapters, isNull);
+    await repository.setSpeed(feed, 1.3);
+    await repository.setSkipSponsorChapters(feed, true);
+    var settings = await repository.watch(feed).first;
+    expect(settings.skipSponsorChapters, isTrue);
+    expect(settings.speed, 1.3);
+    final row = await db.select(db.podcastPlaybackSettings).getSingle();
+    expect(row.skipSponsorChapters, isTrue);
+    expect(row.updatedAt.isAfter(now), isTrue, reason: 'stamped again');
+    expect(row.deviceId, await db.deviceId());
+    expect(await outbox(), {(SyncKind.podcastSettings, feedKey)});
+    await repository.setSkipSponsorChapters(feed, null);
+    settings = await repository.watch(feed).first;
+    expect(settings.skipSponsorChapters, isNull);
+    expect(settings.speed, 1.3);
+  });
+
   test('skips outside 0..180 or not a multiple of 5 are rejected', () async {
     await repository.setSkipIntro(feed, 10);
     final before = await outbox();

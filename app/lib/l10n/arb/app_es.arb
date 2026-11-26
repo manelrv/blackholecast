@@ -591,5 +591,12 @@
   "smartListFoldersSelected": "{count, plural, =0{Ninguna carpeta elegida} =1{1 carpeta elegida} other{{count} carpetas elegidas}}",
   "smartListFoldersHint": "Toma los podcasts de estas carpetas, además de los elegidos arriba. Con Todos los podcasts arriba, solo cuentan estas carpetas.",
   "smartListFoldersNone": "Aún no tienes carpetas. Crea una en la biblioteca.",
-  "smartListIssueFolders": "Elige 50 carpetas como máximo."
+  "smartListIssueFolders": "Elige 50 carpetas como máximo.",
+  "skipSponsorChaptersTitle": "Saltar capítulos de patrocinadores",
+  "skipSponsorChaptersHint": "Salta los capítulos con título de publicidad o patrocinio. No se elimina nada del audio.",
+  "playerEffectsSponsors": "Saltando patrocinadores",
+  "playerSponsorSkipped": "Patrocinio omitido",
+  "playerSponsorUndo": "Deshacer",
+  "podcastSupport": "Apoya este podcast",
+  "podcastSupportOpenFailed": "No se pudo abrir el enlace"
 }

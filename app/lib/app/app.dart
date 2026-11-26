@@ -13,6 +13,7 @@ import '../ui/theme/bhc_theme.dart';
 import 'download_automation.dart';
 import 'lifecycle_flush.dart';
 import 'refresh_on_resume.dart';
+import 'sponsor_skip_notice.dart';
 import 'sync_automation.dart';
 
 /// Root widget: theme, localization and the first screen.
@@ -48,7 +49,9 @@ class BlackholeCastApp extends ConsumerWidget {
       },
       builder: (context, child) => SyncAutomation(
         child: RefreshOnResume(
-          child: DownloadAutomation(child: LifecycleFlush(child: child!)),
+          child: DownloadAutomation(
+            child: LifecycleFlush(child: SponsorSkipNotice(child: child!)),
+          ),
         ),
       ),
       home: const AppShell(),

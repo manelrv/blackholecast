@@ -12,9 +12,11 @@ import '../theme/bhc_tokens.dart';
 
 /// A small indicator in the player (listen-better, S2/S3): which effects are
 /// on for the playing episode (silence trimming level, voice boost), or that
-/// they are paused for it when the engine could not apply them. Tapping it
-/// opens the effects options of the episode's podcast. Nothing shows when no
-/// effect is on.
+/// they are paused for it when the engine could not apply them, and that the
+/// podcast's sponsor chapters are skipped (D23, whatever the engine: it is
+/// shown whenever the podcast's switch is on, chapters or not). Tapping it
+/// opens the effects options of the episode's podcast. Nothing shows when
+/// none of these is on.
 ///
 /// The effects are the podcast's own choice, else the general one. It shows
 /// only while the source playing goes through an engine that applies them
@@ -31,20 +33,22 @@ class EffectsChip extends ConsumerWidget {
     final feed = state?.podcast?.feedUrl;
     if (episode == null || feed == null) return const SizedBox.shrink();
     final chosen = ref.watch(episodeEffectsProvider);
-    final String label;
-    if (!chosen.active) {
-      return const SizedBox.shrink();
-    } else if (state!.effectsUnavailable) {
-      label = l10n.playerEffectsPaused;
-    } else if (!state.effectsApplied) {
-      return const SizedBox.shrink();
-    } else {
-      label = [
-        if (chosen.trim != TrimLevel.off)
-          l10n.playerEffectsTrim(trimLevelLabel(l10n, chosen.trim)),
-        if (chosen.boost) l10n.playerEffectsBoost,
-      ].join(' · ');
-    }
+    final sponsors =
+        ref.watch(podcastPlaybackSettingsProvider(feed)).value?.skipsSponsors ??
+        false;
+    final parts = <String>[
+      if (chosen.active)
+        if (state!.effectsUnavailable)
+          l10n.playerEffectsPaused
+        else if (state.effectsApplied) ...[
+          if (chosen.trim != TrimLevel.off)
+            l10n.playerEffectsTrim(trimLevelLabel(l10n, chosen.trim)),
+          if (chosen.boost) l10n.playerEffectsBoost,
+        ],
+      if (sponsors) l10n.playerEffectsSponsors,
+    ];
+    if (parts.isEmpty) return const SizedBox.shrink();
+    final label = parts.join(' · ');
     final colors = BhcColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: BhcSpacing.sm),
@@ -153,6 +157,14 @@ class _EffectsSheet extends ConsumerWidget {
                 await repository.setVoiceBoost(feed, picked.value);
               }
             },
+          ),
+          SwitchListTile(
+            title: Text(l10n.skipSponsorChaptersTitle),
+            subtitle: Text(l10n.skipSponsorChaptersHint),
+            value: own?.skipsSponsors ?? false,
+            onChanged: feed == null
+                ? null
+                : (value) => repository.setSkipSponsorChapters(feed, value),
           ),
         ],
       ),

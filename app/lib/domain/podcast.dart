@@ -25,6 +25,8 @@ class Podcast {
     this.imageUrl,
     this.language,
     this.type = PodcastType.episodic,
+    this.fundingUrl,
+    this.fundingText,
     this.episodes = const [],
   });
 
@@ -41,6 +43,12 @@ class Podcast {
   /// Language code as written in the feed, e.g. `en-us`.
   final String? language;
   final PodcastType type;
+
+  /// The creator's support link (`podcast:funding` of the channel, D23): an
+  /// absolute http(s) URL and its text (at most 128 characters), null when
+  /// the feed has none.
+  final String? fundingUrl;
+  final String? fundingText;
 
   /// Episodes in feed order.
   final List<Episode> episodes;

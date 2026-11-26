@@ -203,6 +203,15 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
             subtitle: Text(podcastBoostLabel(l10n, playback.voiceBoost)),
             onTap: () => _pickBoost(playback.voiceBoost),
           ),
+          SwitchListTile(
+            title: Text(l10n.skipSponsorChaptersTitle),
+            subtitle: Text(l10n.skipSponsorChaptersHint),
+            value: playback.skipsSponsors,
+            onChanged: (value) => playbackRepository.setSkipSponsorChapters(
+              podcast.feedUrl,
+              value,
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(
