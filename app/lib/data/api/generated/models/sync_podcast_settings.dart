@@ -30,6 +30,9 @@ class SyncPodcastSettings {
 
     /// Voice boost of this podcast; `null` means it follows the global setting. Optional on input (omitted = `null`), always present in responses.
     this.voiceBoost,
+
+    /// Skip chapters of this podcast whose title is a sponsor or ad word; `null` (unset) means off. Optional on input (omitted = `null`), always present in responses.
+    this.skipSponsorChapters,
     required this.updatedAt,
     required this.deviceId,
     this.additionalProperties = const {},
@@ -79,6 +82,10 @@ class SyncPodcastSettings {
   @JsonKey(name: "voice_boost", includeIfNull: false)
   final bool? voiceBoost;
 
+  /// Skip chapters of this podcast whose title is a sponsor or ad word; `null` (unset) means off. Optional on input (omitted = `null`), always present in responses.
+  @JsonKey(name: "skip_sponsor_chapters", includeIfNull: false)
+  final bool? skipSponsorChapters;
+
   @JsonKey(
     name: "updated_at",
     required: true,
@@ -98,6 +105,7 @@ class SyncPodcastSettings {
     "skip_outro_seconds",
     "trim_level",
     "voice_boost",
+    "skip_sponsor_chapters",
     "updated_at",
     "device_id",
   };

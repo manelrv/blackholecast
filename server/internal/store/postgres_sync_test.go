@@ -196,7 +196,7 @@ func TestPodcastSettingsTableShape(t *testing.T) {
 		}
 		got = append(got, name+"/"+null+"/"+coll)
 	}
-	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/ trim_level/YES/ voice_boost/YES/]"
+	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/ trim_level/YES/ voice_boost/YES/ skip_sponsor_chapters/YES/]"
 	if fmt.Sprint(got) != want {
 		t.Errorf("columns = %v, want %s", got, want)
 	}
@@ -610,6 +610,10 @@ func TestEffectsColumnsDefaultsAndConstraints(t *testing.T) {
 	}
 	if err := p.pool.QueryRow(ctx, `SELECT trim_level, voice_boost FROM sync_podcast_settings WHERE user_id = $1`, u).Scan(&level, &boost); err != nil || level != nil || boost != nil {
 		t.Errorf("defaults = %v %v, %v", level, boost, err)
+	}
+	var sponsor *bool
+	if err := p.pool.QueryRow(ctx, `SELECT skip_sponsor_chapters FROM sync_podcast_settings WHERE user_id = $1`, u).Scan(&sponsor); err != nil || sponsor != nil {
+		t.Errorf("skip_sponsor_chapters default = %v, %v", sponsor, err)
 	}
 	const insStat = `INSERT INTO sync_listening_stats (user_id, day, feed_url, device_id, listened_ms, speed_saved_ms, skip_saved_ms, trim_saved_ms, updated_at, seq)
 		VALUES ($1, '2026-11-23', 'https://f.example/rss', 'd', 1, 2, 3, $2, 1, 3)`

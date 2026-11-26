@@ -979,6 +979,36 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	sub("podcast settings keep skip_sponsor_chapters, null by default, replaced whole by the stamp", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		flag := func(v bool) *bool { return &v }
+		items := []store.SyncPodcastSettings{
+			{FeedURL: "https://unset.example/rss", SyncStamp: stamp(base, "d")},
+			{FeedURL: "https://on.example/rss", SkipSponsorChapters: flag(true), SyncStamp: stamp(base, "d")},
+			{FeedURL: "https://off.example/rss", SkipSponsorChapters: flag(false), SyncStamp: stamp(base, "d")},
+		}
+		r := sync(t, s, u, 0, store.SyncChanges{PodcastSettings: items}, 500)
+		if len(r.Changes) != 3 {
+			t.Fatalf("%d changes", len(r.Changes))
+		}
+		for i, it := range items {
+			got := r.Changes[i].PodcastSettings
+			if got == nil || !reflect.DeepEqual(got.SkipSponsorChapters, it.SkipSponsorChapters) {
+				t.Errorf("item %d = %+v, want %v", i, got, it.SkipSponsorChapters)
+			}
+		}
+		feed := items[1].FeedURL
+		older := store.SyncPodcastSettings{FeedURL: feed, SkipSponsorChapters: flag(false), SyncStamp: stamp(base-1, "d")}
+		if r := sync(t, s, u, 3, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{older}}, 500); len(r.Changes) != 0 || r.Cursor != 3 {
+			t.Fatalf("older stamp applied: %+v", r)
+		}
+		newer := store.SyncPodcastSettings{FeedURL: feed, SkipIntroSeconds: 5, SyncStamp: stamp(base+1, "d")}
+		r = sync(t, s, u, 3, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{newer}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].PodcastSettings.SkipSponsorChapters != nil || r.Changes[0].PodcastSettings.SkipIntroSeconds != 5 {
+			t.Fatalf("newer stamp: %+v", r.Changes)
+		}
+	})
+
 	sub("smart lists are keyed by id, round trip their fields and never touch the other kinds", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		const feed = "https://a.example/rss"

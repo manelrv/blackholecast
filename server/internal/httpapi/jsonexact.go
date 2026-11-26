@@ -125,7 +125,7 @@ func (p *syncPodcastSettingsIn) UnmarshalJSON(b []byte) error {
 	return decodeObject(b,
 		jsonField{"feed_url", &p.FeedURL, true}, jsonField{"speed", &p.Speed, true},
 		jsonField{"skip_intro_seconds", &p.SkipIntroSeconds, true}, jsonField{"skip_outro_seconds", &p.SkipOutroSeconds, true},
-		jsonField{"trim_level", &p.TrimLevel, true}, jsonField{"voice_boost", &p.VoiceBoost, true},
+		jsonField{"trim_level", &p.TrimLevel, true}, jsonField{"voice_boost", &p.VoiceBoost, true}, jsonField{"skip_sponsor_chapters", &p.SkipSponsorChapters, true},
 		jsonField{"updated_at", &p.UpdatedAt, true}, jsonField{"device_id", &p.DeviceID, true})
 }
 

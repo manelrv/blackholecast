@@ -49,7 +49,8 @@
         "updated_at": 1763640100000,
         "device_id": "0a1b2c3d",
         "trim_level": "light",
-        "voice_boost": true
+        "voice_boost": true,
+        "skip_sponsor_chapters": true
       }
     ],
     "history": [

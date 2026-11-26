@@ -675,8 +675,11 @@ paths:
         `strong` (lower case) and `voice_boost` a boolean; any other value or
         type is `400 invalid_request`. They are always present in responses
         (`null` when the podcast follows the global setting), so an app from
-        before them keeps syncing and reads them as "follow global". Items
-        survive unsubscribing, like episode states.
+        before them keeps syncing and reads them as "follow global".
+        `skip_sponsor_chapters` (skip chapters whose title says sponsor or ad,
+        D23) is a boolean, optional like them: omitted or `null` means off; any
+        other type is `400 invalid_request`; always present in responses
+        (`null` when unset). Items survive unsubscribing, like episode states.
 
 
         History (`history`, S3), one entry per (`feed_url`, `guid`) with the
@@ -864,6 +867,7 @@ paths:
                     skip_outro_seconds: 15
                     trim_level: medium
                     voice_boost: true
+                    skip_sponsor_chapters: true
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
                 history:
@@ -1478,6 +1482,12 @@ components:
             Voice boost of this podcast; `null` means it follows the global
             setting. Optional on input (omitted = `null`), always present in
             responses.
+        skip_sponsor_chapters:
+          type: [boolean, "null"]
+          description: >
+            Skip chapters of this podcast whose title is a sponsor or ad word;
+            `null` (unset) means off. Optional on input (omitted = `null`),
+            always present in responses.
         updated_at:
           type: integer
           format: int64

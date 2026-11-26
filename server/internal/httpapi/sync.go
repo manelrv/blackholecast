@@ -97,15 +97,17 @@ type syncSettingIn struct {
 // number or an explicit null (the podcast uses the global speed). TrimLevel
 // and VoiceBoost are optional: an omitted key and an explicit null both mean
 // "follow the global setting", so an app from before them keeps syncing.
+// SkipSponsorChapters is optional the same way: omitted or null means off.
 type syncPodcastSettingsIn struct {
-	FeedURL          *string         `json:"feed_url"`
-	Speed            optionalNumber  `json:"speed"`
-	SkipIntroSeconds json.RawMessage `json:"skip_intro_seconds"`
-	SkipOutroSeconds json.RawMessage `json:"skip_outro_seconds"`
-	TrimLevel        *string         `json:"trim_level"`
-	VoiceBoost       *bool           `json:"voice_boost"`
-	UpdatedAt        *int64          `json:"updated_at"`
-	DeviceID         *string         `json:"device_id"`
+	FeedURL             *string         `json:"feed_url"`
+	Speed               optionalNumber  `json:"speed"`
+	SkipIntroSeconds    json.RawMessage `json:"skip_intro_seconds"`
+	SkipOutroSeconds    json.RawMessage `json:"skip_outro_seconds"`
+	TrimLevel           *string         `json:"trim_level"`
+	VoiceBoost          *bool           `json:"voice_boost"`
+	SkipSponsorChapters *bool           `json:"skip_sponsor_chapters"`
+	UpdatedAt           *int64          `json:"updated_at"`
+	DeviceID            *string         `json:"device_id"`
 }
 
 // syncHistoryIn is a listening-history entry (S3). published_at may be null.
@@ -272,14 +274,15 @@ type syncSettingOut struct {
 }
 
 type syncPodcastSettingsOut struct {
-	FeedURL          string   `json:"feed_url"`
-	Speed            *float64 `json:"speed"`
-	SkipIntroSeconds int      `json:"skip_intro_seconds"`
-	SkipOutroSeconds int      `json:"skip_outro_seconds"`
-	TrimLevel        *string  `json:"trim_level"`
-	VoiceBoost       *bool    `json:"voice_boost"`
-	UpdatedAt        int64    `json:"updated_at"`
-	DeviceID         string   `json:"device_id"`
+	FeedURL             string   `json:"feed_url"`
+	Speed               *float64 `json:"speed"`
+	SkipIntroSeconds    int      `json:"skip_intro_seconds"`
+	SkipOutroSeconds    int      `json:"skip_outro_seconds"`
+	TrimLevel           *string  `json:"trim_level"`
+	VoiceBoost          *bool    `json:"voice_boost"`
+	SkipSponsorChapters *bool    `json:"skip_sponsor_chapters"`
+	UpdatedAt           int64    `json:"updated_at"`
+	DeviceID            string   `json:"device_id"`
 }
 
 type syncHistoryOut struct {
@@ -443,7 +446,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			out.Changes.Settings = append(out.Changes.Settings, syncSettingOut{Name: x.Key, Value: x.Value, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.PodcastSettings != nil:
 			x := c.PodcastSettings
-			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
+			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
 			if x.SpeedTenths != nil {
 				v := float64(*x.SpeedTenths) / 10
 				o.Speed = &v
@@ -622,7 +625,7 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		out.PodcastSettings = append(out.PodcastSettings, store.SyncPodcastSettings{
 			FeedURL: *p.FeedURL, SpeedTenths: tenths, SkipIntroSeconds: intro, SkipOutroSeconds: outro,
-			TrimLevel: p.TrimLevel, VoiceBoost: p.VoiceBoost,
+			TrimLevel: p.TrimLevel, VoiceBoost: p.VoiceBoost, SkipSponsorChapters: p.SkipSponsorChapters,
 			SyncStamp: store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
 	}
 	for i, h := range c.History {
