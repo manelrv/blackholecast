@@ -35,6 +35,8 @@
   "feedErrorTooManyRedirects": "La URL redirigeix massa vegades.",
   "feedErrorTooLarge": "El feed és massa gran.",
   "feedErrorNotAFeed": "Aquesta URL no és un feed de podcast.",
+  "feedErrorNoFeedOnPage": "No s'ha trobat cap feed de podcast en aquesta pàgina",
+  "feedChoiceTitle": "Tria un feed",
   "moreOptions": "Més opcions",
   "unsubscribe": "Cancel·la la subscripció",
   "episodeDate": "{date}",

@@ -18,6 +18,7 @@ import '../data/chapters/chapters_service.dart';
 import '../data/chapters/companion_http.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/feed/feed_fetcher.dart';
+import '../data/feed/feed_page_finder.dart';
 import '../data/opml/platform_opml_files.dart';
 import '../data/search/fallback_search_repository.dart';
 import '../data/search/itunes_search_repository.dart';
@@ -91,6 +92,15 @@ final httpClientProvider = Provider<http.Client>((ref) {
 final feedFetcherProvider = Provider<FeedFetcher>(
   (ref) =>
       FeedFetcher(client: ref.watch(httpClientProvider), userAgent: userAgent),
+);
+
+/// Finds the feed of a pasted web page URL (S2); direct from the host, like
+/// feeds (D10).
+final feedPageFinderProvider = Provider<FeedPageFinder>(
+  (ref) => FeedPageFinder(
+    client: ref.watch(httpClientProvider),
+    userAgent: userAgent,
+  ),
 );
 
 /// Podcast search: our server when `BLACKHOLECAST_API_URL` is set, with

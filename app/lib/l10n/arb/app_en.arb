@@ -156,6 +156,14 @@
   "@feedErrorNotAFeed": {
     "description": "Error: the document at the URL is not an RSS feed."
   },
+  "feedErrorNoFeedOnPage": "No podcast feed found on that page",
+  "@feedErrorNoFeedOnPage": {
+    "description": "Error when a pasted web page URL is not a feed and the page names no podcast feed."
+  },
+  "feedChoiceTitle": "Choose a feed",
+  "@feedChoiceTitle": {
+    "description": "Title of the sheet that lists several feeds found on a pasted web page."
+  },
   "moreOptions": "More options",
   "@moreOptions": {
     "description": "Tooltip of the overflow menu button."

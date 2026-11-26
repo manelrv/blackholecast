@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
+import '../../domain/feed_discovery.dart';
 import '../../domain/network_status.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
@@ -41,6 +42,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   bool _working = false;
   bool _invalidUrl = false;
   FeedFetchErrorKind? _error;
+  bool _noFeedOnPage = false;
 
   static const _debounce = Duration(milliseconds: 400);
   Timer? _timer;
@@ -105,11 +107,13 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       _search = const _Idle();
       _invalidUrl = false;
       _error = null;
+      _noFeedOnPage = false;
     });
   }
 
   void _onChanged(String text) {
     _timer?.cancel();
+    if (_noFeedOnPage) setState(() => _noFeedOnPage = false);
     final query = text.trim();
     if (query.isEmpty || looksLikeUrl(query)) {
       _searchId++;
@@ -207,20 +211,26 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     setState(() {
       _invalidUrl = false;
       _error = null;
+      _noFeedOnPage = false;
       _working = true;
     });
-    final repository = ref.read(podcastRepositoryProvider);
+    final credentials = _private
+        ? FeedCredentials(username: _username.text, password: _password.text)
+        : null;
     try {
-      final podcast = await repository.subscribe(
-        url,
-        credentials: _private
-            ? FeedCredentials(
-                username: _username.text,
-                password: _password.text,
-              )
-            : null,
-      );
+      // A known page shape names its feed: no request for the page itself.
+      final known = FeedDiscovery.knownFeed(url);
+      final podcast = await _subscribeTo(known ?? url, credentials);
       if (mounted) _done(podcast);
+    } on _PageHasNoFeed {
+      if (mounted) {
+        setState(() {
+          _working = false;
+          _noFeedOnPage = true;
+        });
+      }
+    } on _Cancelled {
+      if (mounted) setState(() => _working = false);
     } on FeedFetchException catch (e) {
       if (mounted) {
         setState(() {
@@ -229,6 +239,59 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         });
       }
     }
+  }
+
+  /// Subscribes to [url] as a feed; when it is a web page instead, finds its
+  /// feed (S2) and subscribes to that, asking when the page names several.
+  Future<Podcast> _subscribeTo(Uri url, FeedCredentials? credentials) async {
+    final repository = ref.read(podcastRepositoryProvider);
+    try {
+      return await repository.subscribe(url, credentials: credentials);
+    } on FeedFetchException catch (e) {
+      if (e.kind != FeedFetchErrorKind.notAFeed) rethrow;
+    }
+    final feeds = await ref.read(feedPageFinderProvider).find(url);
+    if (!mounted) throw const _Cancelled();
+    if (feeds.isEmpty) throw const _PageHasNoFeed();
+    final feed = feeds.length == 1 ? feeds.first : await _chooseFeed(feeds);
+    if (feed == null || !mounted) throw const _Cancelled();
+    return repository.subscribe(feed);
+  }
+
+  Future<Uri?> _chooseFeed(List<Uri> feeds) {
+    final l10n = AppLocalizations.of(context);
+    return showModalBottomSheet<Uri>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          key: const ValueKey('feed-choice'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                BhcSpacing.edge,
+                0,
+                BhcSpacing.edge,
+                BhcSpacing.sm,
+              ),
+              child: Text(
+                l10n.feedChoiceTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final feed in feeds)
+              ListTile(
+                key: ValueKey('feed-choice-$feed'),
+                title: Text(feed.toString(), maxLines: 2),
+                onTap: () => Navigator.of(context).pop(feed),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _status(BuildContext context, String message, {bool retry = false}) {
@@ -589,6 +652,20 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
+            if (_noFeedOnPage)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  BhcSpacing.edge,
+                  BhcSpacing.md,
+                  BhcSpacing.edge,
+                  0,
+                ),
+                child: Text(
+                  l10n.feedErrorNoFeedOnPage,
+                  key: const ValueKey('no-feed-on-page'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
             if (blank)
               _start(context, l10n)
             else if (isUrl)
@@ -629,4 +706,14 @@ class _Results extends _SearchState {
   const _Results(this.results);
 
   final List<SearchResult> results;
+}
+
+/// The pasted page names no podcast feed (S2).
+class _PageHasNoFeed implements Exception {
+  const _PageHasNoFeed();
+}
+
+/// The user dismissed the feed choice, or the screen went away.
+class _Cancelled implements Exception {
+  const _Cancelled();
 }

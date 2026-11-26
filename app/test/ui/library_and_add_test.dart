@@ -324,6 +324,8 @@ void main() {
       expect(messages.values.map((m) => m(l10n)).toSet(), hasLength(9));
     });
     for (final MapEntry(key: kind, value: message) in messages.entries) {
+      // notAFeed makes the screen look for a feed in the page: web_links_test.
+      if (kind == FeedFetchErrorKind.notAFeed) continue;
       testWidgets('${kind.name} shows its message and stays on the form', (
         tester,
       ) async {
