@@ -1,0 +1,312 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/listening_stats.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../state/providers.dart';
+import '../bookmarks/bookmarks_screen.dart';
+import '../downloads/downloads_screen.dart';
+import '../history/history_screen.dart';
+import '../library/continue_listening_row.dart';
+import '../library/library_screen.dart' show refreshAllFeeds;
+import '../library/smart_lists_row.dart';
+import '../stats/stats_screen.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/format_bytes.dart';
+import 'new_episodes.dart';
+
+/// The Home tab (S4, UX review option B): Continue listening, the new episodes
+/// of the last 7 days, the smart lists and "Your activity" (History,
+/// Downloads, Bookmarks and Statistics, each with a one-line summary). Pull to
+/// refresh every feed.
+class HomeScreen extends ConsumerWidget {
+  /// [clock] is the current time (tests set it): the date line, the new
+  /// episodes window and the week of the statistics summary follow it.
+  const HomeScreen({super.key, this.clock});
+
+  final DateTime Function()? clock;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final DateTime Function() clock =
+        this.clock ?? ref.watch(homeClockProvider);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: () => refreshAllFeeds(context, ref),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
+            children: [
+              _HomeHeader(date: clock()),
+              const ContinueListeningRow(),
+              NewEpisodesBlock(clock: clock),
+              const SmartListsRow(),
+              _ActivityGrid(clock: clock),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Home" in the display font and the date, as on Library.
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader({required this.date});
+
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final locale = Localizations.localeOf(context).toString();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        BhcSpacing.edge,
+        BhcSpacing.md,
+        BhcSpacing.edge,
+        0,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Flexible(
+            child: Semantics(
+              header: true,
+              child: Text(
+                l10n.navHome,
+                key: const ValueKey('home-title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.displayMedium?.copyWith(fontSize: 30),
+              ),
+            ),
+          ),
+          const SizedBox(width: BhcSpacing.md),
+          Expanded(
+            child: Text(
+              DateFormat.MMMEd(locale).format(date).toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: BhcColors.of(context).muted,
+                letterSpacing: 2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Your activity": History, Downloads, Bookmarks and Statistics as a 2×2 grid
+/// of shortcuts, each with a summary (episodes in the history, space used,
+/// bookmarks, time listened this week).
+class _ActivityGrid extends ConsumerWidget {
+  const _ActivityGrid({required this.clock});
+
+  final DateTime Function() clock;
+
+  void _open(BuildContext context, Widget screen) => unawaited(
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => screen)),
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final locale = Localizations.localeOf(context).toString();
+    final history = ref.watch(historyProvider).value?.length;
+    final bytes = ref.watch(downloadedBytesProvider).value;
+    final bookmarks = ref.watch(allBookmarksProvider('')).value?.length;
+    final now = clock().toLocal();
+    final (from, to) = statsWeekBounds(
+      DateTime(now.year, now.month, now.day),
+      MaterialLocalizations.of(context).firstDayOfWeekIndex,
+    );
+    final week = ref
+        .watch(listeningStatsProvider((from, to, StatsBucket.day)))
+        .value
+        ?.total
+        .listened;
+
+    String? summary<T>(
+      T? value,
+      bool Function(T) isEmpty,
+      String Function(T) text,
+    ) => value == null
+        ? null
+        : (isEmpty(value) ? l10n.homeNothingYet : text(value));
+
+    Widget tile(
+      String id,
+      IconData icon,
+      String title,
+      String? subtitle,
+      Widget Function() screen,
+    ) => Expanded(
+      child: _ActivityTile(
+        key: ValueKey('home-activity-$id'),
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+        onTap: () => _open(context, screen()),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            BhcSpacing.edge,
+            20,
+            BhcSpacing.edge,
+            12,
+          ),
+          child: Text(
+            l10n.homeActivity,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+          child: Column(
+            children: [
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    tile(
+                      'history',
+                      Icons.history,
+                      l10n.historyTitle,
+                      summary<int>(
+                        history,
+                        (n) => n == 0,
+                        l10n.podcastEpisodeCount,
+                      ),
+                      () => HistoryScreen(clock: clock),
+                    ),
+                    const SizedBox(width: BhcSpacing.md),
+                    tile(
+                      'downloads',
+                      Icons.download,
+                      l10n.downloadsTitle,
+                      summary<int>(
+                        bytes,
+                        (b) => b <= 0,
+                        (b) => formatBytes(b, locale),
+                      ),
+                      () => const DownloadsScreen(),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: BhcSpacing.md),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    tile(
+                      'bookmarks',
+                      Icons.bookmark_border,
+                      l10n.bookmarksTitle,
+                      summary<int>(
+                        bookmarks,
+                        (n) => n == 0,
+                        l10n.homeBookmarkCount,
+                      ),
+                      () => const BookmarksScreen(),
+                    ),
+                    const SizedBox(width: BhcSpacing.md),
+                    tile(
+                      'stats',
+                      Icons.bar_chart,
+                      l10n.statsTitle,
+                      summary<Duration>(
+                        week,
+                        (d) => d <= Duration.zero,
+                        (d) => l10n.homeStatsWeek(formatStatsDuration(l10n, d)),
+                      ),
+                      () => StatsScreen(clock: clock),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ActivityTile extends StatelessWidget {
+  const _ActivityTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(BhcRadius.card),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(BhcSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: colors.muted),
+              const SizedBox(height: BhcSpacing.md),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontFamily: BhcType.display,
+                  fontWeight: BhcType.medium,
+                  color: colors.text,
+                ),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: BhcSpacing.xs),
+                Text(
+                  subtitle!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

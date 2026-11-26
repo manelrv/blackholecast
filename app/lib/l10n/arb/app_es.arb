@@ -366,10 +366,7 @@
   "podcastEmptyAll": "No hay episodios",
   "podcastNoSearchResults": "Ningún episodio coincide con la búsqueda",
   "episodeTimeLeft": "Quedan {time}",
-  "youGroupListening": "Escucha",
-  "youGroupLibrary": "Biblioteca",
   "youGroupApp": "App",
-  "youOpml": "Importar / exportar OPML",
   "settingsAbout": "Acerca de",
   "aboutVersion": "Versión {version}",
   "aboutLicenses": "Licencias de código abierto",
@@ -628,5 +625,14 @@
   "librarySortMostListened": "Más escuchados",
   "libraryRowLatest": "Último episodio: {date}",
   "libraryRowNoEpisodes": "Aún sin episodios",
-  "libraryRowUnplayed": "{count, plural, =1{1 sin escuchar} other{{count} sin escuchar}}"
+  "libraryRowUnplayed": "{count, plural, =1{1 sin escuchar} other{{count} sin escuchar}}",
+  "navHome": "Inicio",
+  "homeNewEpisodes": "Nuevos episodios",
+  "homeNewEpisodesWindow": "Últimos 7 días",
+  "homeEarlier": "Antes",
+  "homeSeeAll": "{count, plural, =1{Ver 1} other{Ver los {count}}}",
+  "homeActivity": "Tu actividad",
+  "homeNothingYet": "Nada todavía",
+  "homeBookmarkCount": "{count, plural, =1{1 marcador} other{{count} marcadores}}",
+  "homeStatsWeek": "{duration} esta semana"
 }

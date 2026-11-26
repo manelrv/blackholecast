@@ -8,11 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_folder_repository.dart';
+import '../support/fake_bookmark_repository.dart';
+import '../support/fake_history_repository.dart';
+import '../support/fake_listening_stats_repository.dart';
+import '../support/fake_smart_list_repository.dart';
 import '../support/fake_auto_downloader.dart';
 import '../support/fake_download_manager.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
-import '../support/fake_listening_stats_repository.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_download_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
@@ -169,6 +172,16 @@ void main() {
             FakePodcastDownloadSettingsRepository(),
           ),
           folderRepositoryProvider.overrideWithValue(FakeFolderRepository()),
+          historyRepositoryProvider.overrideWithValue(FakeHistoryRepository()),
+          listeningStatsRepositoryProvider.overrideWithValue(
+            FakeListeningStatsRepository(),
+          ),
+          bookmarkRepositoryProvider.overrideWithValue(
+            FakeBookmarkRepository(),
+          ),
+          smartListRepositoryProvider.overrideWithValue(
+            FakeSmartListRepository(),
+          ),
         ],
         child: const BlackholeCastApp(),
       ),

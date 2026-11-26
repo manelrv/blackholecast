@@ -12,7 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_network_status.dart';
-import '../support/fake_opml_files.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_recent_searches_repository.dart';
 import '../support/fake_search_repository.dart';
@@ -62,7 +61,7 @@ Future<void> submit(WidgetTester tester, String text) async {
 
 void main() {
   group('before typing', () {
-    testWidgets('shows the title, the hint, the help and the OPML action', (
+    testWidgets('shows the title, the hint and the help, with no OPML action', (
       tester,
     ) async {
       await open(tester);
@@ -78,20 +77,9 @@ void main() {
       );
       expect(find.text(l10n.searchHint), findsOneWidget);
       expect(find.text(l10n.searchHelpPrivate), findsOneWidget);
-      expect(find.byKey(const ValueKey('search-opml')), findsOneWidget);
+      expect(find.byKey(const ValueKey('search-opml')), findsNothing);
       expect(find.text(l10n.searchRecentTitle.toUpperCase()), findsNothing);
       expect(find.byType(AppBar), findsNothing);
-    });
-
-    testWidgets('the OPML action starts the import', (tester) async {
-      final picker = FakeOpmlFilePicker();
-      await open(
-        tester,
-        overrides: [opmlFilePickerProvider.overrideWithValue(picker)],
-      );
-      await tester.tap(find.byKey(const ValueKey('search-opml')));
-      await tester.pumpAndSettle();
-      expect(picker.calls, 1);
     });
 
     testWidgets('the recent searches show, most recent first', (tester) async {

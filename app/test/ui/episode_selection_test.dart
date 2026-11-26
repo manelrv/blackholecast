@@ -185,6 +185,7 @@ final _listScreen = _Screen('smart list screen', ['A1', 'B1', 'A2'], (
       ),
     ],
   );
+  await openTab(tester, ShellTab.home);
   await tester.tap(find.byKey(const ValueKey('smart-list-$_listId')));
   await tester.pumpAndSettle();
   return _Opened(seeded, d, q, p);
@@ -610,6 +611,7 @@ void main() {
             ),
           ],
         );
+        await openTab(tester, ShellTab.home);
         await tester.tap(find.byKey(const ValueKey('smart-list-$_listId')));
         await tester.pumpAndSettle();
         await _enter(tester);

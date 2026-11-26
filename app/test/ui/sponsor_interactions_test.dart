@@ -4,7 +4,6 @@ import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/domain/chapter.dart';
 import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
-import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
@@ -119,14 +118,8 @@ void main() {
           queue: queue,
           podcastPlayback: settings,
           episodeStates: states,
-          overrides: [
-            historyRepositoryProvider.overrideWithValue(
-              FakeHistoryRepository(),
-            ),
-            listeningStatsRepositoryProvider.overrideWithValue(
-              FakeListeningStatsRepository(),
-            ),
-          ],
+          history: FakeHistoryRepository(),
+          stats: FakeListeningStatsRepository(),
         );
         final load = player.play(podcast, current);
         await tester.pump();

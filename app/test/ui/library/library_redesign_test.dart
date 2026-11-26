@@ -150,6 +150,7 @@ void main() {
         FakePodcastRepository([alpha, beta]),
         episodeStates: states,
         onEpisodeTap: (p, e) => taps.add((p, e)),
+        tab: ShellTab.home,
       );
       final hero = find.byType(ContinueListeningHero);
       expect(hero, findsOneWidget);
@@ -207,6 +208,7 @@ void main() {
           (alpha, const Duration(minutes: 4)),
           (beta, const Duration(minutes: 10)),
         ]),
+        tab: ShellTab.home,
       );
       expect(find.byType(FilledButton), findsOneWidget);
       expect(find.byType(OrbitRing), findsNothing);
@@ -224,6 +226,7 @@ void main() {
           tester,
           FakePodcastRepository([p]),
           episodeStates: _started([(p, const Duration(hours: 3) - left)]),
+          tab: ShellTab.home,
         );
         expect(find.text(text), findsOneWidget);
       });
@@ -237,6 +240,7 @@ void main() {
           FakePodcastRepository([p]),
           locale: locale,
           episodeStates: _started([(p, const Duration(hours: 1, minutes: 4))]),
+          tab: ShellTab.home,
         );
         expect(find.text(text), findsOneWidget);
       });
@@ -255,6 +259,7 @@ void main() {
         tester,
         FakePodcastRepository([alpha, beta, gamma]),
         episodeStates: states,
+        tab: ShellTab.home,
       );
       final cards = tester
           .widgetList<ContinueListeningCard>(find.byType(ContinueListeningCard))

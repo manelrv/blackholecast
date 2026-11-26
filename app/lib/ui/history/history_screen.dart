@@ -19,10 +19,10 @@ import '../widgets/filled_search_field.dart';
 
 /// The listening history (S2, S3, S8): every episode listened to, across all
 /// podcasts, last listen first and grouped by day. A summary card shows this
-/// week's listening time and opens the statistics. Tap plays (from the
-/// snapshot when the episode is no longer stored), a search box and a podcast
-/// filter narrow the list, a swipe or the long-press menu removes one entry
-/// (with Undo), and "Clear history" in the menu removes them all behind a
+/// week's listening time and opens the statistics. Tap opens the episode
+/// detail (from the snapshot when the episode is no longer stored), a search
+/// box and a podcast filter narrow the list, a swipe or the long-press menu
+/// removes one entry (with Undo), and "Clear history" in the menu removes them all behind a
 /// confirmation. Removing never touches the listening progress or downloads.
 
 class HistoryScreen extends ConsumerStatefulWidget {

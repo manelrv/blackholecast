@@ -94,8 +94,7 @@ Future<void> _openPlayer(
 }
 
 Future<void> _openBookmarksScreen(WidgetTester tester) async {
-  await openTab(tester, ShellTab.you);
-  await tester.tap(find.widgetWithText(ListTile, l10n.bookmarksTitle));
+  await openHomeActivity(tester, 'bookmarks');
   await tester.pumpAndSettle();
 }
 
@@ -425,7 +424,7 @@ void main() {
   });
 
   group('Bookmarks screen', () {
-    testWidgets('You has a Bookmarks entry that opens it', (tester) async {
+    testWidgets('Home has a Bookmarks tile that opens it', (tester) async {
       await _pump(tester);
       await _openBookmarksScreen(tester);
       expect(find.byType(BookmarksScreen), findsOneWidget);

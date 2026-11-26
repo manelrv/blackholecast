@@ -71,12 +71,11 @@ Future<Opened> open(
     settings: settings,
     locale: locale,
   );
-  final l10n = l10nOf(locale);
   switch (screen) {
     case Screen.podcast:
       await tester.tap(libraryPodcast('Alpha'));
     case Screen.downloads:
-      await openYouEntry(tester, l10n.downloadsTitle);
+      await openHomeActivity(tester, 'downloads');
   }
   await settle(tester);
   return Opened(manager, network, settings);

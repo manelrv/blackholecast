@@ -24,12 +24,13 @@ final alpha = podcastOf(
 );
 
 void main() {
-  testWidgets('the bar has the four destinations, Library selected', (
+  testWidgets('the bar has the five destinations, Home selected at start', (
     tester,
   ) async {
-    await pumpApp(tester, FakePodcastRepository());
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    await pumpApp(tester, FakePodcastRepository(), tab: ShellTab.home);
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
     for (final label in [
+      l10n.navHome,
       l10n.navLibrary,
       l10n.queueTitle,
       l10n.navSearch,
@@ -39,16 +40,23 @@ void main() {
     }
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      0,
+      ShellTab.home.index,
     );
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-title')), findsNothing);
   });
 
   testWidgets('labels follow the locale (es, ca)', (tester) async {
     for (final locale in ['es', 'ca']) {
       final t = lookupAppLocalizations(Locale(locale));
       await pumpApp(tester, FakePodcastRepository(), locale: locale);
-      for (final label in [t.navLibrary, t.queueTitle, t.navSearch, t.navYou]) {
+      for (final label in [
+        t.navHome,
+        t.navLibrary,
+        t.queueTitle,
+        t.navSearch,
+        t.navYou,
+      ]) {
         expect(barLabel(label), findsOneWidget);
       }
     }
@@ -71,6 +79,8 @@ void main() {
     expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
     await openTab(tester, ShellTab.library);
     expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    await openTab(tester, ShellTab.home);
+    expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
   });
 
   testWidgets('switching tabs keeps a pushed route inside its tab', (
@@ -249,18 +259,29 @@ void main() {
       expect(exited, isFalse);
     });
 
-    testWidgets('at a tab root goes to Library, then exits', (tester) async {
+    testWidgets('at a tab root goes to Home, then exits from Home', (
+      tester,
+    ) async {
       await pumpApp(tester, FakePodcastRepository());
       await openTab(tester, ShellTab.you);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        0,
+        ShellTab.home.index,
       );
       expect(exited, isFalse);
 
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(exited, isTrue);
+    });
+
+    testWidgets('the Home root exits at once when the app starts on it', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakePodcastRepository(), tab: ShellTab.home);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(exited, isTrue);

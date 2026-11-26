@@ -1288,6 +1288,17 @@ final _listStatesProvider = Provider<AsyncValue<_ListStates>>(
   (ref) => ref.watch(allEpisodeStatesProvider).whenData(_ListStates.new),
 );
 
+/// The played / started / archived part of every episode state, for the new
+/// episodes of Home (a started episode has a position of 1 ms): null while
+/// loading. Not rebuilt on a position save during playback.
+final newEpisodeStatesProvider = Provider<Map<EpisodeRef, EpisodeState>?>(
+  (ref) => ref.watch(_listStatesProvider).value?.map,
+);
+
+/// The clock of the Home tab (date line, new episodes window, week of the
+/// statistics summary); tests override it.
+final homeClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
 final _completedDownloadsProvider = Provider<AsyncValue<_CompletedDownloads>>(
   (ref) => ref.watch(downloadsProvider).whenData(_CompletedDownloads.new),
 );

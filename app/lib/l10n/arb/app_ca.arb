@@ -366,10 +366,7 @@
   "podcastEmptyAll": "No hi ha episodis",
   "podcastNoSearchResults": "Cap episodi coincideix amb la cerca",
   "episodeTimeLeft": "Queden {time}",
-  "youGroupListening": "Escolta",
-  "youGroupLibrary": "Biblioteca",
   "youGroupApp": "App",
-  "youOpml": "Importa / exporta OPML",
   "settingsAbout": "Quant a",
   "aboutVersion": "Versió {version}",
   "aboutLicenses": "Llicències de codi obert",
@@ -628,5 +625,14 @@
   "librarySortMostListened": "Més escoltats",
   "libraryRowLatest": "Últim episodi: {date}",
   "libraryRowNoEpisodes": "Encara sense episodis",
-  "libraryRowUnplayed": "{count, plural, =1{1 sense escoltar} other{{count} sense escoltar}}"
+  "libraryRowUnplayed": "{count, plural, =1{1 sense escoltar} other{{count} sense escoltar}}",
+  "navHome": "Inici",
+  "homeNewEpisodes": "Episodis nous",
+  "homeNewEpisodesWindow": "Darrers 7 dies",
+  "homeEarlier": "Abans",
+  "homeSeeAll": "{count, plural, =1{Veure'n 1} other{Veure'ls tots {count}}}",
+  "homeActivity": "La teva activitat",
+  "homeNothingYet": "Res encara",
+  "homeBookmarkCount": "{count, plural, =1{1 marcador} other{{count} marcadors}}",
+  "homeStatsWeek": "{duration} aquesta setmana"
 }

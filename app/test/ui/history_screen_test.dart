@@ -1,7 +1,6 @@
 import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
-import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/history/history_screen.dart';
 import 'package:blackholecast/ui/stats/stats_screen.dart';
@@ -66,10 +65,8 @@ Future<({FakeHistoryRepository history, FakeEpisodePlayer player})> open(
     tester,
     FakePodcastRepository(),
     player: player,
-    overrides: [
-      historyRepositoryProvider.overrideWithValue(history),
-      listeningStatsRepositoryProvider.overrideWithValue(stats),
-    ],
+    history: history,
+    stats: stats,
   );
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   navigator.push<void>(
@@ -86,14 +83,12 @@ void main() {
     await pumpApp(
       tester,
       FakePodcastRepository(),
-      overrides: [
-        historyRepositoryProvider.overrideWithValue(FakeHistoryRepository()),
-      ],
+      history: FakeHistoryRepository(),
     );
-    await openTab(tester, ShellTab.you);
-    expect(find.widgetWithText(ListTile, l10n.historyTitle), findsOneWidget);
+    await openTab(tester, ShellTab.home);
+    expect(find.byKey(const ValueKey('home-activity-history')), findsOneWidget);
     expect(find.byIcon(Icons.history), findsOneWidget);
-    await openYouEntry(tester, l10n.historyTitle);
+    await openHomeActivity(tester, 'history');
     expect(find.byKey(const ValueKey('history-title')), findsOneWidget);
     expect(find.text(l10n.historyEmpty), findsOneWidget);
     expect(find.text(l10n.historyEmptyHint), findsOneWidget);
@@ -305,12 +300,10 @@ void main() {
     await pumpApp(
       tester,
       FakePodcastRepository(),
-      overrides: [
-        historyRepositoryProvider.overrideWithValue(
-          FakeHistoryRepository([entry('A', 'a', DateTime(2026, 5, 10, 9))]),
-        ),
-        listeningStatsRepositoryProvider.overrideWithValue(stats),
-      ],
+      history: FakeHistoryRepository([
+        entry('A', 'a', DateTime(2026, 5, 10, 9)),
+      ]),
+      stats: stats,
     );
     tester
         .state<NavigatorState>(find.byType(Navigator).first)
@@ -405,13 +398,9 @@ void main() {
     await pumpApp(
       tester,
       FakePodcastRepository(),
-      overrides: [
-        historyRepositoryProvider.overrideWithValue(
-          FakeHistoryRepository([
-            entry('Alpha', 'a1', DateTime(2026, 3, 8, 10)),
-          ]),
-        ),
-      ],
+      history: FakeHistoryRepository([
+        entry('Alpha', 'a1', DateTime(2026, 3, 8, 10)),
+      ]),
     );
     tester
         .state<NavigatorState>(find.byType(Navigator).first)

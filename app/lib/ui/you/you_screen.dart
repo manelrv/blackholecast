@@ -9,24 +9,19 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../account/sign_in_screen.dart';
 import '../account/sync_text.dart';
-import '../downloads/downloads_screen.dart';
-import '../history/history_screen.dart';
-import '../opml/opml_flows.dart';
 import '../settings/about_screen.dart';
 import '../settings/account_screen.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
-import '../bookmarks/bookmarks_screen.dart';
 import '../theme/bhc_tokens.dart';
-import '../widgets/format_bytes.dart';
 import '../widgets/group_label.dart';
 import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
 
-/// The "You" tab (S10): the account card, the week's listening time and the
-/// entries in three groups: Listening (History, Bookmarks, Statistics), Library
-/// (Downloads, OPML) and App (Settings, About). No amber.
+/// The "You" tab (S10): the account card, the week's listening time (opens
+/// Statistics) and the App group (Settings, About). History, Downloads,
+/// Bookmarks and Statistics are on Home; OPML is in Settings. No amber.
 class YouScreen extends ConsumerStatefulWidget {
   /// [clock] is the current time (tests set it; the week of the strip follows).
   const YouScreen({super.key, this.clock});
@@ -61,38 +56,6 @@ class _YouScreenState extends ConsumerState<YouScreen> {
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => screen)),
   );
 
-  Future<void> _opml(BuildContext entryContext) async {
-    final l10n = AppLocalizations.of(context);
-    final choice = await showModalBottomSheet<bool>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.file_download_outlined),
-              title: Text(l10n.settingsImportOpml),
-              subtitle: Text(l10n.settingsImportOpmlHint),
-              onTap: () => Navigator.of(context).pop(true),
-            ),
-            ListTile(
-              leading: const Icon(Icons.file_upload_outlined),
-              title: Text(l10n.settingsExportOpml),
-              subtitle: Text(l10n.settingsExportOpmlHint),
-              onTap: () => Navigator.of(context).pop(false),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (choice == null || !entryContext.mounted) return;
-    if (choice) {
-      await startOpmlImport(entryContext, ref);
-    } else {
-      await exportOpmlSubscriptions(entryContext, ref);
-    }
-  }
-
   Widget _entry(
     IconData icon,
     String title,
@@ -113,8 +76,6 @@ class _YouScreenState extends ConsumerState<YouScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final locale = Localizations.localeOf(context).toString();
-    final bytes = ref.watch(downloadedBytesProvider).value;
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -129,39 +90,6 @@ class _YouScreenState extends ConsumerState<YouScreen> {
             _WeekStrip(
               clock: _clock,
               onOpen: () => _open(StatsScreen(clock: _clock)),
-            ),
-            GroupLabel(l10n.youGroupListening),
-            _entry(
-              Icons.history,
-              l10n.historyTitle,
-              () => _open(HistoryScreen(clock: _clock)),
-            ),
-            _entry(
-              Icons.bookmark_border,
-              l10n.bookmarksTitle,
-              () => _open(const BookmarksScreen()),
-            ),
-            _entry(
-              Icons.bar_chart,
-              l10n.statsTitle,
-              () => _open(StatsScreen(clock: _clock)),
-            ),
-            const HairlineRule(indent: BhcSpacing.edge),
-            GroupLabel(l10n.youGroupLibrary),
-            _entry(
-              Icons.download,
-              l10n.downloadsTitle,
-              () => _open(const DownloadsScreen()),
-              subtitle: bytes == null
-                  ? null
-                  : l10n.downloadsTotalSize(formatBytes(bytes, locale)),
-            ),
-            Builder(
-              builder: (entryContext) => _entry(
-                Icons.swap_vert,
-                l10n.youOpml,
-                () => unawaited(_opml(entryContext)),
-              ),
             ),
             const HairlineRule(indent: BhcSpacing.edge),
             GroupLabel(l10n.youGroupApp),

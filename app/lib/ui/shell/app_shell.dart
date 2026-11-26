@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../add_podcast/add_podcast_screen.dart';
+import '../home/home_screen.dart';
 import '../library/library_screen.dart';
 import '../player/mini_player.dart';
 import '../podcast/podcast_screen.dart';
@@ -13,15 +14,15 @@ import '../queue/queue_screen.dart';
 import '../you/you_screen.dart';
 
 /// The tabs of the navigation shell, in bar order.
-enum ShellTab { library, upNext, search, you }
+enum ShellTab { home, library, upNext, search, you }
 
-/// The navigation shell (S4): a bar of four tabs, each with its own
+/// The navigation shell (S4): a bar of five tabs, each with its own
 /// [Navigator] (so a tab keeps its pushed screens while another is shown),
 /// and the mini player above the bar on every tab (but the Up Next root, whose
 /// Now playing card says the same).
 ///
-/// Android back pops inside the current tab; at a tab root it goes to Library,
-/// and from the Library root it leaves the app.
+/// Android back pops inside the current tab; at a tab root it goes to Home,
+/// and from the Home root it leaves the app.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -38,8 +39,8 @@ class _AppShellState extends State<AppShell> {
   ];
 
   /// Tabs shown at least once; the others are not built yet.
-  final _visited = <ShellTab>{ShellTab.library};
-  ShellTab _current = ShellTab.library;
+  final _visited = <ShellTab>{ShellTab.home};
+  ShellTab _current = ShellTab.home;
   bool _refreshQueued = false;
 
   /// The stack of a tab changed: back handling may have to change.
@@ -74,12 +75,16 @@ class _AppShellState extends State<AppShell> {
       // maybePop, not pop: the screen on top may guard its back (the list
       // editor asks before dropping unsaved changes).
       unawaited(navigator.maybePop());
-    } else if (_current != ShellTab.library) {
-      setState(() => _current = ShellTab.library);
+    } else if (_current != ShellTab.home) {
+      setState(() {
+        _current = ShellTab.home;
+        _visited.add(ShellTab.home);
+      });
     }
   }
 
   Widget _root(ShellTab tab) => switch (tab) {
+    ShellTab.home => const HomeScreen(),
     ShellTab.library => const LibraryScreen(),
     ShellTab.upNext => const QueueScreen(),
     ShellTab.search => const _SearchTab(),
@@ -89,26 +94,28 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final atLibraryRoot =
-        _current == ShellTab.library && !(_navigator?.canPop() ?? false);
+    final atHomeRoot =
+        _current == ShellTab.home && !(_navigator?.canPop() ?? false);
     // The Up Next root has its own Now playing card: the mini player would
     // repeat it.
     final atUpNextRoot =
         _current == ShellTab.upNext && !(_navigator?.canPop() ?? false);
     final labels = [
+      l10n.navHome,
       l10n.navLibrary,
       l10n.queueTitle,
       l10n.navSearch,
       l10n.navYou,
     ];
     const icons = [
+      (Icons.home_outlined, Icons.home),
       (Icons.library_music_outlined, Icons.library_music),
       (Icons.queue_music_outlined, Icons.queue_music),
       (Icons.search, Icons.search),
       (Icons.person_outline, Icons.person),
     ];
     return PopScope(
-      canPop: atLibraryRoot,
+      canPop: atHomeRoot,
       onPopInvokedWithResult: _onBack,
       child: Scaffold(
         body: Stack(

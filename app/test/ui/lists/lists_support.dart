@@ -58,8 +58,8 @@ class ListsSetup {
   final FakeEpisodeStateRepository states;
 }
 
-/// The library with [alpha] and [bravo] subscribed and [lists] stored.
-Future<ListsSetup> openLibraryWith(
+/// The Home tab (which holds the lists row) with [alpha] and [bravo] subscribed and [lists] stored.
+Future<ListsSetup> openHomeWith(
   WidgetTester tester, {
   List<SmartList> lists = const [],
   List<(Podcast, Episode)>? queued,
@@ -86,6 +86,7 @@ Future<ListsSetup> openLibraryWith(
     player: player,
     episodeStates: states,
     locale: locale,
+    tab: ShellTab.home,
     overrides: [
       smartListClockProvider.overrideWithValue(() => listsNow),
       ...overrides,

@@ -377,8 +377,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Settings has a display title and the six labelled groups '
-        'in order, with no OPML rows', (tester) async {
+    testWidgets('Settings has a display title and the seven labelled groups '
+        'in order, Subscriptions holding the OPML rows', (tester) async {
       await openSettings(tester);
       expect(find.byKey(const ValueKey('settings-title')), findsOneWidget);
       double y(String t) => tester.getTopLeft(find.text(t).first).dy;
@@ -387,6 +387,7 @@ void main() {
         l10n.settingsPlayback,
         l10n.settingsDownloads,
         l10n.settingsNotifications,
+        l10n.settingsSubscriptions,
         l10n.settingsAccount,
         l10n.settingsAbout,
       ];
@@ -402,8 +403,19 @@ void main() {
         y(l10n.settingsAppearance),
         lessThan(y(l10n.settingsDefaultSpeed)),
       );
-      expect(find.text(l10n.settingsImportOpml), findsNothing);
-      expect(find.text(l10n.settingsExportOpml), findsNothing);
+      expect(
+        find.byKey(const ValueKey('settings-opml-import')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('settings-opml-export')),
+        findsOneWidget,
+      );
+      expect(
+        y(l10n.settingsSubscriptions),
+        lessThan(y(l10n.settingsImportOpml)),
+      );
+      expect(y(l10n.settingsExportOpml), lessThan(y(l10n.settingsAccount)));
     });
 
     for (final locale in ['es', 'ca']) {
@@ -417,6 +429,7 @@ void main() {
           t.settingsPlayback,
           t.settingsDownloads,
           t.settingsNotifications,
+          t.settingsSubscriptions,
           t.settingsAccount,
           t.settingsAbout,
         ]) {

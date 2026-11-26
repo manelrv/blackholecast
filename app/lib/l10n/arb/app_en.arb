@@ -658,7 +658,7 @@
   },
   "settingsSubscriptions": "Subscriptions",
   "@settingsSubscriptions": {
-    "description": "Section title in settings for importing and exporting subscriptions."
+    "description": "Section title in settings for importing and exporting subscriptions (OPML)."
   },
   "settingsImportOpml": "Import subscriptions (OPML)",
   "@settingsImportOpml": {
@@ -1749,7 +1749,7 @@
   },
   "navYou": "You",
   "@navYou": {
-    "description": "Label and title of the You tab (history, statistics, downloads, settings, account)."
+    "description": "Label and title of the You tab (account, sync, this week's listening time, settings, about)."
   },
   "podcastEpisodeCount": "{count, plural, =1{1 episode} other{{count} episodes}}",
   "@podcastEpisodeCount": {
@@ -1859,21 +1859,9 @@
       }
     }
   },
-  "youGroupListening": "Listening",
-  "@youGroupListening": {
-    "description": "Group label on the You tab: History and Statistics."
-  },
-  "youGroupLibrary": "Library",
-  "@youGroupLibrary": {
-    "description": "Group label on the You tab: Downloads and OPML."
-  },
   "youGroupApp": "App",
   "@youGroupApp": {
     "description": "Group label on the You tab: Settings and About."
-  },
-  "youOpml": "Import / export OPML",
-  "@youOpml": {
-    "description": "You tab entry that opens the OPML import and export choices."
   },
   "settingsAbout": "About",
   "@settingsAbout": {
@@ -2795,6 +2783,57 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "navHome": "Home",
+  "@navHome": {
+    "description": "Label of the Home tab in the bottom navigation bar, and title of the Home screen (continue listening, new episodes, lists, your activity)."
+  },
+  "homeNewEpisodes": "New episodes",
+  "@homeNewEpisodes": {
+    "description": "Header of the Home block with the new episodes of every subscription (last 7 days, not played, started or archived), and title of its full list."
+  },
+  "homeNewEpisodesWindow": "Last 7 days",
+  "@homeNewEpisodesWindow": {
+    "description": "Muted line next to the New episodes header: how far back the block looks."
+  },
+  "homeEarlier": "Earlier",
+  "@homeEarlier": {
+    "description": "Day group of the new episodes published before yesterday (within the last 7 days)."
+  },
+  "homeSeeAll": "{count, plural, =1{See 1} other{See all {count}}}",
+  "@homeSeeAll": {
+    "description": "Button under a Home block that opens its full list; count is the number of items in it.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeActivity": "Your activity",
+  "@homeActivity": {
+    "description": "Header of the Home block with shortcuts to History, Downloads, Bookmarks and Statistics."
+  },
+  "homeNothingYet": "Nothing yet",
+  "@homeNothingYet": {
+    "description": "Summary under a Your activity shortcut when it has nothing (no history, downloads, bookmarks or time this week)."
+  },
+  "homeBookmarkCount": "{count, plural, =1{1 bookmark} other{{count} bookmarks}}",
+  "@homeBookmarkCount": {
+    "description": "Summary under the Bookmarks shortcut of Home: number of bookmarks.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeStatsWeek": "{duration} this week",
+  "@homeStatsWeek": {
+    "description": "Summary under the Statistics shortcut of Home: time listened this calendar week, already formatted (e.g. 5 h 12 min).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
       }
     }
   }

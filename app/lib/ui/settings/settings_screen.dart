@@ -7,6 +7,7 @@ import '../../domain/playback_effects.dart';
 import '../../domain/playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../opml/opml_flows.dart';
 import '../player/speed_sheet.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -28,8 +29,8 @@ Future<void> openSettingsAtDownloads(BuildContext context) =>
 
 /// App settings in labelled groups (S10): appearance, playback defaults (speed
 /// and skip intervals, the queue's autoplay, what the headset buttons do), the
-/// download options, the new-episode notification, a link to the account
-/// details and About. The OPML import and export live on the You tab.
+/// download options, the new-episode notification, the OPML import and export
+/// of the subscriptions, a link to the account details and About.
 class SettingsScreen extends ConsumerStatefulWidget {
   /// With [showDownloads] the screen opens scrolled to the Downloads section.
   const SettingsScreen({super.key, this.showDownloads = false});
@@ -358,6 +359,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: Text(l10n.settingsNotifyNewEpisodesHint),
                       value: settings.notifyNewEpisodes,
                       onChanged: _setNotify,
+                    ),
+                    rule,
+                    GroupLabel(l10n.settingsSubscriptions),
+                    Builder(
+                      builder: (entryContext) => ListTile(
+                        key: const ValueKey('settings-opml-import'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: BhcSpacing.edge,
+                        ),
+                        leading: const Icon(Icons.file_download_outlined),
+                        title: Text(l10n.settingsImportOpml),
+                        subtitle: Text(l10n.settingsImportOpmlHint),
+                        onTap: () => startOpmlImport(entryContext, ref),
+                      ),
+                    ),
+                    Builder(
+                      builder: (entryContext) => ListTile(
+                        key: const ValueKey('settings-opml-export'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: BhcSpacing.edge,
+                        ),
+                        leading: const Icon(Icons.file_upload_outlined),
+                        title: Text(l10n.settingsExportOpml),
+                        subtitle: Text(l10n.settingsExportOpmlHint),
+                        onTap: () => exportOpmlSubscriptions(entryContext, ref),
+                      ),
                     ),
                     rule,
                     GroupLabel(l10n.settingsAccount),

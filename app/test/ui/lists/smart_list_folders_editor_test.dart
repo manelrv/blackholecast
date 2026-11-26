@@ -28,7 +28,7 @@ Future<ListsSetup> _newEditor(
   List<SmartList> lists = const [],
   String locale = 'en',
 }) async {
-  final setup = await openLibraryWith(
+  final setup = await openHomeWith(
     tester,
     lists: lists,
     size: _tall,

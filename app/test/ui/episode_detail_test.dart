@@ -146,6 +146,7 @@ void main() {
 
     testWidgets('a smart list row tap opens the detail', (tester) async {
       final env = await _pump(tester);
+      await openTab(tester, ShellTab.home);
       await tester.tap(find.byKey(const ValueKey('smart-list-$_listId')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, 'Pilot'));
