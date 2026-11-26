@@ -18,6 +18,7 @@ Podcast podcastFromRow(PodcastRow r, List<Episode> episodes) => Podcast(
   type: PodcastType.values.asNameMap()[r.type] ?? PodcastType.episodic,
   fundingUrl: r.fundingUrl,
   fundingText: r.fundingText,
+  addedAt: r.addedAt,
   episodes: episodes,
 );
 

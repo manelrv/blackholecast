@@ -1,0 +1,149 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=1800"><title>BlackholeCast — Navegación A: accesos en Biblioteca</title><style>
+:root{--void:#05060a;--surface:#0c0e15;--raised:#131724;--hair:#2a3043;--text:#eef0f6;--muted:#a3abc0;--corona:#ffb454;--on-corona:#1a1004;--glow:255,150,60;
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:#020308;color:var(--text);font-family:var(--sans)}
+body{width:1800px;height:1200px;overflow:hidden;background:radial-gradient(60% 50% at 50% 40%,#0b0d18,#020308)}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:6px}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+h1,h2,h3,p,figure,ul{margin:0;padding:0}
+ul{list-style:none}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.kick{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.board-h{padding:34px 120px 0;height:130px}
+.board-h h1{font:700 30px/1.1 var(--display);letter-spacing:-.01em;margin-top:6px}
+.board-h p.l{margin-top:8px;font-size:14px;line-height:1.5;color:var(--muted);max-width:1100px}
+.row{display:flex;gap:120px;justify-content:center;align-items:flex-start;padding-top:6px}
+figure{width:390px}
+.cap{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:0 0 10px 6px}
+figcaption{margin:16px 6px 0;font-size:13.5px;line-height:1.5;color:var(--muted)}
+figcaption b{color:var(--text);font-weight:600}
+.phone{width:390px;height:844px;border-radius:46px;border:1px solid #2a3046;background:var(--void);position:relative;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.sb{height:46px;display:flex;justify-content:space-between;align-items:center;padding:6px 28px 0;font-size:14px;font-weight:600}
+.sb svg{width:58px;height:12px}
+.homebar{position:absolute;bottom:8px;left:50%;width:128px;height:5px;margin-left:-64px;border-radius:3px;background:var(--text);opacity:.7;z-index:6}
+.scr{position:absolute;inset:46px 0 0 0;overflow:hidden;background:radial-gradient(80% 26% at 18% 0,rgba(var(--glow),.13),transparent 70%)}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:50%}
+.mast{padding:4px 24px 0}
+.mast .d{display:flex;justify-content:space-between;align-items:center;height:24px}
+.mast h1{font:700 42px/1.05 var(--display);letter-spacing:-.01em;margin-top:6px}
+.mast .rl{height:4px;border-top:1px solid var(--text);border-bottom:1px solid var(--text);margin-top:10px}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:0 14px 0 24px;height:48px;border-bottom:1px solid var(--hair)}
+.bar h1{font:700 19px/1 var(--display)}
+.sh{display:flex;justify-content:space-between;align-items:baseline;padding:14px 24px 8px}
+.sh h2{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.sh h2 small{font:400 12px var(--sans);letter-spacing:0;color:var(--muted);margin-left:6px}
+.sh a{font-size:12.5px;color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted);display:inline-block;padding:4px 0}
+/* covers */
+.cv{display:flex;align-items:center;justify-content:center;flex:none;color:#fff;font:700 15px/1 var(--display);letter-spacing:.02em;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 0 0 1px rgba(255,255,255,.1);overflow:hidden}
+/* shortcuts */
+.short ul{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 24px 0}
+.sc{width:100%;min-height:72px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:6px 2px;border:1px solid var(--hair);border-radius:14px;text-align:center}
+.sc svg{width:22px;height:22px;margin-bottom:2px}
+.sc b{font:600 12px/16px var(--sans)}
+.sc small{font:400 11px/14px var(--sans);color:var(--muted)}
+/* continue */
+.cont{display:flex;gap:12px;padding:0 0 0 24px;overflow:hidden}
+.cc{overflow:hidden;flex:0 0 var(--cw,92px);display:block;width:var(--cw,92px)}
+.cc .cv{width:var(--cw,92px);height:var(--cw,92px);border-radius:15px;font-size:22px}
+.cc .pb{display:block;height:3px;background:var(--hair);margin-top:6px;border-radius:2px}
+.cc .pb i{display:block;height:3px;background:var(--corona);border-radius:2px}
+.cc h3{margin-top:5px;font:500 14px/17px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc p{font-size:11.5px;color:var(--muted);margin-top:1px;white-space:nowrap}
+/* chips */
+.chips{display:flex;gap:8px;padding:0 0 0 24px;overflow:hidden}
+.chip{flex:none;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border:1px solid var(--hair);border-radius:14px;font:600 13px/18px var(--sans);white-space:nowrap}
+.chip svg{width:20px;height:20px;color:var(--muted)}
+.chip small{font:400 12px var(--sans);color:var(--muted)}
+/* controls */
+.ctl{display:flex;gap:8px;padding:0 24px;align-items:center}
+.seg{display:flex;flex:1;height:44px;border:1px solid var(--hair);border-radius:14px;padding:3px;gap:3px}
+.seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:11px;font:400 14px var(--sans);color:var(--muted);border:1px solid transparent}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--text);font-weight:600;border-color:var(--text)}
+.seg svg{width:18px;height:18px}
+.ib{width:44px;height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--hair);border-radius:14px}
+.field{display:flex;align-items:center;gap:10px;height:44px;margin:10px 24px 0;padding:0 12px;border:1px solid var(--hair);border-radius:14px;background:var(--surface)}
+.field svg{color:var(--muted)}
+.field input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:15px}
+.field input::placeholder{color:var(--muted);opacity:1}
+.cnt{display:flex;justify-content:space-between;align-items:center;padding:2px 24px 0;font-size:12.5px;color:var(--muted)}
+.sortb{min-height:44px;display:inline-flex;align-items:center;gap:6px;color:var(--text);font:600 12.5px var(--sans)}
+.sortb svg{width:18px;height:18px}
+/* lists */
+.list{margin:0 24px;border-top:1px solid var(--hair)}
+.list li{border-bottom:1px solid var(--hair)}
+.list .r{width:100%;display:flex;gap:14px;align-items:center;padding:6px 0;min-height:58px}
+.list .cv{width:46px;height:46px;border-radius:10px;font-size:14px}
+.list .fo{width:46px;height:46px;border-radius:10px;border:1px solid var(--hair);background:var(--surface);display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+.list .tx{flex:1;min-width:0}
+.list h3{font:500 17px/20px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list p{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{flex:none;min-width:26px;height:24px;padding:0 7px;border-radius:12px;border:1px solid var(--hair);background:var(--raised);font:600 12px/22px var(--sans);text-align:center;color:var(--text)}
+.chev{color:var(--muted);width:20px;height:20px}
+/* new episodes */
+.grp{padding:8px 24px 2px}
+.ep{margin:0 24px;border-top:1px solid var(--hair)}
+.ep .r{display:flex;gap:12px;align-items:center;min-height:52px;padding:4px 0}
+.ep .cv{width:40px;height:40px;border-radius:10px;font-size:12px}
+.ep h3{font:500 15px/18px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep p{font-size:12px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep .tx{flex:1;min-width:0}
+.ep .ib{border-radius:50%;width:44px;height:44px;margin-right:-6px}
+/* menu */
+.scrim{position:absolute;inset:0;background:rgba(5,6,10,.62);z-index:3}
+.menu{position:absolute;right:24px;z-index:4;width:262px;background:var(--surface);border:1px solid var(--hair);border-radius:16px;padding:6px 0;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.menu .kick{padding:10px 16px 4px;display:block}
+.menu button{width:100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px;font:400 15px var(--sans)}
+.menu button[aria-checked=true]{font-weight:600}
+.menu svg{width:20px;height:20px}
+/* you */
+.acc{margin:14px 24px 0;padding:16px;border-radius:14px;background:var(--raised);display:flex;align-items:center;gap:12px}
+.acc .tx{flex:1;min-width:0}
+.acc h2{font:500 16px/20px var(--display);overflow:hidden;text-overflow:ellipsis}
+.acc p{font-size:12.5px;color:var(--muted);margin-top:2px}
+.acc .q{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:2px 0 -10px;font:600 13px var(--sans);color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}
+.acc .q svg{width:16px;height:16px}
+.week{margin:18px 24px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.week button{width:100%;min-height:56px;display:flex;align-items:center;justify-content:space-between;font:500 16px var(--display)}
+.gl{padding:22px 24px 6px}
+.menu-l{margin:0 24px;border-top:1px solid var(--hair)}
+.menu-l li{border-bottom:1px solid var(--hair)}
+.menu-l button{width:100%;min-height:56px;display:flex;align-items:center;gap:14px;font:400 16px var(--sans)}
+.menu-l svg.i{color:var(--muted)}
+.menu-l .chev{margin-left:auto}
+.note{margin:26px 24px 0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+/* mini + tabs */
+.mini{position:absolute;left:12px;right:12px;bottom:92px;height:58px;border-radius:16px;background:var(--raised);border:1px solid var(--hair);display:flex;align-items:center;gap:12px;padding:0 4px 0 10px;overflow:hidden;z-index:2}
+.mini .cv{width:38px;height:38px;border-radius:9px;font-size:11px}
+.mini .tx{flex:1;min-width:0}
+.mini h3{font:500 15px/18px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini p{font-size:11px;color:var(--muted)}
+.mini .pr{position:absolute;left:0;bottom:0;height:2px;width:38.5%;background:var(--corona)}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:84px;border-top:1px solid var(--hair);background:var(--void);display:flex;justify-content:space-around;padding:6px 8px 0;z-index:5}
+.tab{text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;min-height:48px;font-size:11px;color:var(--muted);border-top:2px solid transparent;margin-top:-7px;padding-top:5px}
+.tab[aria-current=page]{color:var(--text);font-weight:600;border-top-color:var(--text)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-lib" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 7h12M4 12h12M4 17h7M18 14v6M15 17h6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-mark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></symbol>
+<symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 20v-9M12 20V5M19 20v-7"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4M6 3v4h4M4 13a8 8 0 0 0 14 4M18 21v-4h-4"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 58 12"><rect x="0" y="7" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="5" width="3" height="7" rx="1" fill="currentColor"/><rect x="10" y="2" width="3" height="10" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/><rect x="28" y="1" width="26" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".6"/><rect x="30" y="3" width="17" height="7" rx="2" fill="currentColor"/></symbol>
+</defs></svg><header class="board-h"><p class="kick">Navegación y biblioteca · Opción A</p><h1>Biblioteca con accesos rápidos</h1><p class="l">Cuatro pestañas como ahora. Los cuatro accesos suben de Tú a la cabecera de Biblioteca; «Carpetas | Todos» elige la vista de podcasts.</p></header><main class="row"><figure><p class="cap">A · 1 Biblioteca · Carpetas</p><div class="phone" role="group" aria-label="Opción A, Biblioteca en modo Carpetas"><div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div><div class="scr"><header class="mast"><div class="d"><span class="kick">Jueves 26 nov</span><span><button class="ico" aria-label="Buscar podcasts" style="margin:-10px 0"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></button><button class="ico" aria-label="Añadir podcast" style="margin:-10px -10px -10px 0"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div><h1>Biblioteca</h1><div class="rl"></div></header><nav class="short" aria-label="Accesos rápidos"><ul><li><button class="sc" aria-label="Historial, 128 episodios"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg><b>Historial</b><small>128 ep.</small></button></li><li><button class="sc" aria-label="Descargas, 1,2 GB usados"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><b>Descargas</b><small>1,2 GB</small></button></li><li><button class="sc" aria-label="Marcadores, 14 guardados"><svg class="i" aria-hidden="true"><use href="#i-mark"/></svg><b>Marcadores</b><small>14</small></button></li><li><button class="sc" aria-label="Estadísticas, 5 horas 12 minutos esta semana"><svg class="i" aria-hidden="true"><use href="#i-stats"/></svg><b>Estadísticas</b><small>5 h 12 min</small></button></li></ul></nav><section aria-labelledby="h-seg"><div class="sh"><h2 id="h-seg">Seguir escuchando</h2><a href="#">Ver los 7</a></div><div class="cont" style="--cw:92px"><button class="cc" aria-label="Nadie Sabe Nada, 31 min restantes"><span class="cv" aria-hidden="true" style="--a:#1b3d2a;--b:#2f7a4f">NSN</span><span class="pb"><i style="width:38%"></i></span><h3>Nadie Sabe Nada</h3><p>31 min rest.</p></button><button class="cc" aria-label="Megalomanía, 14 min restantes"><span class="cv" aria-hidden="true" style="--a:#3a1d7a;--b:#8c2f6b">M</span><span class="pb"><i style="width:72%"></i></span><h3>Megalomanía</h3><p>14 min rest.</p></button><button class="cc" aria-label="El hijo del aprendiz de Satanás, 52 min restantes"><span class="cv" aria-hidden="true" style="--a:#2a1740;--b:#6b3fa0">HS</span><span class="pb"><i style="width:15%"></i></span><h3>El hijo del aprendiz de Satanás</h3><p>52 min rest.</p></button><button class="cc" aria-label="La Ruina, 9 min restantes"><span class="cv" aria-hidden="true" style="--a:#5a1a1a;--b:#a0431f">LR</span><span class="pb"><i style="width:88%"></i></span><h3>La Ruina</h3><p>9 min rest.</p></button></div></section><section aria-labelledby="h-lis"><div class="sh"><h2 id="h-lis">Listas</h2><a href="#">Ver todas</a></div><div class="chips"><button class="chip" aria-label="Lista Sin escuchar, 23 episodios"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Sin escuchar <small>23</small></button><button class="chip" aria-label="Lista Para el coche, 6 episodios"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Para el coche <small>6</small></button><button class="chip" aria-label="Lista Humor corto, 9 episodios"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Humor corto <small>9</small></button></div></section><div class="sh"><h2>Podcasts <small>24</small></h2></div><div class="ctl"><div class="seg" role="group" aria-label="Vista de podcasts"><button aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Carpetas</button><button aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>Todos</button></div><button class="ib" aria-label="Buscar en tus podcasts"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></button><button class="ib" aria-label="Ordenar: Último episodio"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg></button></div><ul class="list"><li><button class="r" aria-label="Carpeta Humor, 6 podcasts, 9 sin escuchar"><span class="fo"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="tx"><h3>Humor</h3><p>6 podcasts · La Ruina, Nadie Sabe Nada…</p></span><span class="badge">9</span><svg class="i chev" aria-hidden="true"><use href="#i-next"/></svg></button></li><li><button class="r" aria-label="Carpeta Tecnología, 5 podcasts, 14 sin escuchar"><span class="fo"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="tx"><h3>Tecnología</h3><p>5 podcasts · Accidental Tech Podcast, Podnews…</p></span><span class="badge">14</span><svg class="i chev" aria-hidden="true"><use href="#i-next"/></svg></button></li><li><button class="r" aria-label="Carpeta Cultura, 4 podcasts, 6 sin escuchar"><span class="fo"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="tx"><h3>Cultura</h3><p>4 podcasts · Megalomanía…</p></span><span class="badge">6</span><svg class="i chev" aria-hidden="true"><use href="#i-next"/></svg></button></li><li><button class="r" aria-label="Carpeta Sin carpeta, 9 podcasts, 3 sin escuchar"><span class="fo"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="tx"><h3>Sin carpeta</h3><p>9 podcasts</p></span><span class="badge">3</span><svg class="i chev" aria-hidden="true"><use href="#i-next"/></svg></button></li></ul></div><div class="mini" role="group" aria-label="Reproductor: Accidental Tech Podcast, 18:42"><span class="cv" aria-hidden="true" style="--a:#0d3a5c;--b:#1f6f8b">ATP</span><div class="tx"><h3>Accidental Tech Podcast</h3><p>Episodio en curso · 18:42</p></div><button class="ico" aria-label="Pausar"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg></button><i class="pr"></i></div><nav class="tabs" aria-label="Principal"><a class="tab" href="#" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-lib"/></svg>Biblioteca</a><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>Cola</a><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Buscar</a><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-person"/></svg>Tú</a></nav><div class="homebar"></div></div><figcaption><b>Accesos a un toque</b>, pero Seguir escuchando, Listas y las carpetas bajan: con cada bloque nuevo la lista de podcasts queda más lejos.</figcaption></figure><figure><p class="cap">A · 2 Biblioteca · Todos (desplazada)</p><div class="phone" role="group" aria-label="Opción A, Biblioteca en modo Todos con el menú de orden abierto"><div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div><div class="scr"><div class="bar"><h1>Biblioteca</h1><button class="ico" aria-label="Añadir podcast" style="margin-right:-4px"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></div><div class="sh"><h2>Podcasts <small>24</small></h2></div><div class="ctl"><div class="seg" role="group" aria-label="Vista de podcasts"><button aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Carpetas</button><button aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>Todos</button></div></div><div class="field" role="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="Buscar en tus podcasts" placeholder="Buscar en tus 24 podcasts"></div><div class="cnt"><span>24 podcasts</span><button class="sortb" aria-haspopup="menu" aria-expanded="true"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg>Ordenar: Último episodio</button></div><ul class="list"><li><button class="r" aria-label="Nadie Sabe Nada, último episodio: hoy, 7:00, 3 sin escuchar"><span class="cv" aria-hidden="true" style="--a:#1b3d2a;--b:#2f7a4f">NSN</span><span class="tx"><h3>Nadie Sabe Nada</h3><p>Último episodio: hoy, 7:00</p></span><span class="badge" aria-hidden="true">3</span></button></li><li><button class="r" aria-label="Podnews, último episodio: hoy, 6:15, 1 sin escuchar"><span class="cv" aria-hidden="true" style="--a:#14325c;--b:#2a5fa8">PN</span><span class="tx"><h3>Podnews</h3><p>Último episodio: hoy, 6:15</p></span><span class="badge" aria-hidden="true">1</span></button></li><li><button class="r" aria-label="Megalomanía, último episodio: ayer, 5 sin escuchar"><span class="cv" aria-hidden="true" style="--a:#3a1d7a;--b:#8c2f6b">M</span><span class="tx"><h3>Megalomanía</h3><p>Último episodio: ayer</p></span><span class="badge" aria-hidden="true">5</span></button></li><li><button class="r" aria-label="Accidental Tech Podcast, último episodio: 24 nov, 2 sin escuchar"><span class="cv" aria-hidden="true" style="--a:#0d3a5c;--b:#1f6f8b">ATP</span><span class="tx"><h3>Accidental Tech Podcast</h3><p>Último episodio: 24 nov</p></span><span class="badge" aria-hidden="true">2</span></button></li><li><button class="r" aria-label="La Ruina, último episodio: 22 nov, al día"><span class="cv" aria-hidden="true" style="--a:#5a1a1a;--b:#a0431f">LR</span><span class="tx"><h3>La Ruina</h3><p>Último episodio: 22 nov</p></span></button></li><li><button class="r" aria-label="El hijo del aprendiz de Satanás, último episodio: 19 nov, 12 sin escuchar"><span class="cv" aria-hidden="true" style="--a:#2a1740;--b:#6b3fa0">HS</span><span class="tx"><h3>El hijo del aprendiz de Satanás</h3><p>Último episodio: 19 nov</p></span><span class="badge" aria-hidden="true">12</span></button></li></ul><div class="scrim" aria-hidden="true" style="top:232px"></div><div class="menu" role="menu" aria-label="Ordenar por" style="top:232px"><span class="kick">Ordenar por</span><button role="menuitemradio" aria-checked="true">Último episodio<svg class="i" aria-hidden="true"><use href="#i-check"/></svg></button><button role="menuitemradio" aria-checked="false">A–Z<span style="width:20px"></span></button><button role="menuitemradio" aria-checked="false">Más sin escuchar<span style="width:20px"></span></button><button role="menuitemradio" aria-checked="false">Añadidos recientemente<span style="width:20px"></span></button><button role="menuitemradio" aria-checked="false">Más escuchados<span style="width:20px"></span></button></div></div><div class="mini" role="group" aria-label="Reproductor: Accidental Tech Podcast, 18:42"><span class="cv" aria-hidden="true" style="--a:#0d3a5c;--b:#1f6f8b">ATP</span><div class="tx"><h3>Accidental Tech Podcast</h3><p>Episodio en curso · 18:42</p></div><button class="ico" aria-label="Pausar"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg></button><i class="pr"></i></div><nav class="tabs" aria-label="Principal"><a class="tab" href="#" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-lib"/></svg>Biblioteca</a><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>Cola</a><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Buscar</a><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-person"/></svg>Tú</a></nav><div class="homebar"></div></div><figcaption><b>Todos está a dos toques</b> (Biblioteca → Todos). Orden por defecto: Último episodio; el campo dice qué busca y el orden activo es visible.</figcaption></figure><figure><p class="cap">A · 3 Tú</p><div class="phone" role="group" aria-label="Opción A, pestaña Tú reducida"><div class="sb"><span>9:41</span><svg viewBox="0 0 58 12" aria-hidden="true"><use href="#i-wifi"/></svg></div><div class="scr"><header class="mast"><div class="d"><span class="kick">Cuenta y app</span><span></span></div><h1>Tú</h1><div class="rl"></div></header><section class="acc" aria-label="Cuenta"><span class="tx"><h2>ana.garcia@example.com</h2><p>Sincronizado hace 2 minutos</p><button class="q"><svg class="i" aria-hidden="true"><use href="#i-sync"/></svg>Sincronizar ahora</button></span><svg class="i chev" aria-hidden="true"><use href="#i-next"/></svg></section><div class="week"><button aria-label="Esta semana, 5 horas 12 minutos. Abrir estadísticas"><span>Esta semana · 5 h 12 min</span><svg class="i chev" aria-hidden="true"><use href="#i-next"/></svg></button></div><h2 class="gl kick">App</h2><ul class="menu-l"><li><button><svg class="i" aria-hidden="true"><use href="#i-set"/></svg>Ajustes<svg class="i chev" aria-hidden="true"><use href="#i-next"/></svg></button></li><li><button><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>Acerca de<svg class="i chev" aria-hidden="true"><use href="#i-next"/></svg></button></li></ul><p class="note">Historial, descargas, marcadores y estadísticas están en Biblioteca, arriba del todo.</p></div><div class="mini" role="group" aria-label="Reproductor: Accidental Tech Podcast, 18:42"><span class="cv" aria-hidden="true" style="--a:#0d3a5c;--b:#1f6f8b">ATP</span><div class="tx"><h3>Accidental Tech Podcast</h3><p>Episodio en curso · 18:42</p></div><button class="ico" aria-label="Pausar"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg></button><i class="pr"></i></div><nav class="tabs" aria-label="Principal"><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-lib"/></svg>Biblioteca</a><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>Cola</a><a class="tab" href="#"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Buscar</a><a class="tab" href="#" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-person"/></svg>Tú</a></nav><div class="homebar"></div></div><figcaption><b>Tú se queda corta</b>: cuenta, sincronización, ajustes y acerca de, más la tira de la semana. Ya no esconde el historial ni las estadísticas.</figcaption></figure></main></body></html>

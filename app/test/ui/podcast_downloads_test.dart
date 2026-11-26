@@ -364,7 +364,7 @@ void main() {
 
   group('layout at 320 points', () {
     void narrow(WidgetTester tester) {
-      tester.view.physicalSize = const Size(320, 640);
+      tester.view.physicalSize = const Size(320, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
     }
