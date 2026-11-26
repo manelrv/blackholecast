@@ -16,6 +16,7 @@ class FakePodcastPlaybackSettingsRepository
   final skipOutroCalls = <(Uri, int)>[];
   final trimCalls = <(Uri, TrimLevel?)>[];
   final boostCalls = <(Uri, bool?)>[];
+  final sponsorCalls = <(Uri, bool?)>[];
 
   /// Number of [watch] streams currently listened to.
   int get activeWatchers => _watchers;
@@ -64,6 +65,7 @@ class FakePodcastPlaybackSettingsRepository
         skipOutroSeconds: old.skipOutroSeconds,
         trimLevel: old.trimLevel,
         voiceBoost: old.voiceBoost,
+        skipSponsorChapters: old.skipSponsorChapters,
       ),
     );
   }
@@ -81,6 +83,7 @@ class FakePodcastPlaybackSettingsRepository
         skipOutroSeconds: old.skipOutroSeconds,
         trimLevel: old.trimLevel,
         voiceBoost: old.voiceBoost,
+        skipSponsorChapters: old.skipSponsorChapters,
       ),
     );
   }
@@ -98,6 +101,7 @@ class FakePodcastPlaybackSettingsRepository
         skipOutroSeconds: seconds,
         trimLevel: old.trimLevel,
         voiceBoost: old.voiceBoost,
+        skipSponsorChapters: old.skipSponsorChapters,
       ),
     );
   }
@@ -114,6 +118,7 @@ class FakePodcastPlaybackSettingsRepository
         skipOutroSeconds: old.skipOutroSeconds,
         trimLevel: level,
         voiceBoost: old.voiceBoost,
+        skipSponsorChapters: old.skipSponsorChapters,
       ),
     );
   }
@@ -130,6 +135,24 @@ class FakePodcastPlaybackSettingsRepository
         skipOutroSeconds: old.skipOutroSeconds,
         trimLevel: old.trimLevel,
         voiceBoost: enabled,
+        skipSponsorChapters: old.skipSponsorChapters,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setSkipSponsorChapters(Uri feedUrl, bool? enabled) async {
+    sponsorCalls.add((feedUrl, enabled));
+    final old = of(feedUrl);
+    seed(
+      feedUrl,
+      PodcastPlaybackSettings(
+        speed: old.speed,
+        skipIntroSeconds: old.skipIntroSeconds,
+        skipOutroSeconds: old.skipOutroSeconds,
+        trimLevel: old.trimLevel,
+        voiceBoost: old.voiceBoost,
+        skipSponsorChapters: enabled,
       ),
     );
   }

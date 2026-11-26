@@ -17,6 +17,7 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/episode_selection.dart';
 import '../widgets/feed_error_message.dart';
+import '../widgets/support_link.dart';
 import 'episode_filter_bar.dart';
 import 'episode_row.dart';
 import 'podcast_header.dart';
@@ -264,6 +265,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
           onSettings: () => unawaited(_openSettings(podcast)),
         ),
         if (description != null) PodcastAbout(description: description),
+        if (podcast.fundingUrl != null) SupportLink(podcast: podcast),
         EpisodeFilterBar(
           filter: _filter,
           unplayed: unplayedCount(podcast.episodes, effective),

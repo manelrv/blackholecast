@@ -19,6 +19,7 @@ import '../bookmarks/bookmark_tile.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/episode_parts.dart' show episodeLength;
+import '../widgets/support_link.dart';
 
 /// Bookmarks listed before "Show all".
 const _collapsedBookmarks = 3;
@@ -310,6 +311,8 @@ class _EpisodeNotesSheetState extends ConsumerState<EpisodeNotesSheet> {
               child: Text(label),
             ),
           ),
+          if (podcast.fundingUrl != null)
+            SupportLink(podcast: podcast, inset: 0),
           if (hasBookmarks) _bookmarks(l10n, theme, colors, bookmarks),
           if (hasBookmarks)
             Padding(

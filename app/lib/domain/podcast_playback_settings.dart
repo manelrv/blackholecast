@@ -32,6 +32,7 @@ class PodcastPlaybackSettings {
     this.skipOutroSeconds = 0,
     this.trimLevel,
     this.voiceBoost,
+    this.skipSponsorChapters,
   });
 
   /// The podcast's own speed, `0.5..3.0` in 0.1 steps; null uses the global
@@ -50,6 +51,13 @@ class PodcastPlaybackSettings {
 
   /// The podcast's own voice boost; null follows the global setting.
   final bool? voiceBoost;
+
+  /// Whether the player jumps over chapters whose title is a sponsor or ad
+  /// word (D23, S2); null is off.
+  final bool? skipSponsorChapters;
+
+  /// [skipSponsorChapters] as a plain flag.
+  bool get skipsSponsors => skipSponsorChapters ?? false;
 
   /// The effects to play with, given the global ones.
   PlaybackEffects effectiveEffects(PlaybackEffects global) => PlaybackEffects(
@@ -70,7 +78,8 @@ class PodcastPlaybackSettings {
       other.skipIntroSeconds == skipIntroSeconds &&
       other.skipOutroSeconds == skipOutroSeconds &&
       other.trimLevel == trimLevel &&
-      other.voiceBoost == voiceBoost;
+      other.voiceBoost == voiceBoost &&
+      other.skipSponsorChapters == skipSponsorChapters;
 
   @override
   int get hashCode => Object.hash(
@@ -79,6 +88,7 @@ class PodcastPlaybackSettings {
     skipOutroSeconds,
     trimLevel,
     voiceBoost,
+    skipSponsorChapters,
   );
 
   @override
@@ -86,7 +96,8 @@ class PodcastPlaybackSettings {
       'PodcastPlaybackSettings(speed: $speed, '
       'skipIntroSeconds: $skipIntroSeconds, '
       'skipOutroSeconds: $skipOutroSeconds, '
-      'trimLevel: $trimLevel, voiceBoost: $voiceBoost)';
+      'trimLevel: $trimLevel, voiceBoost: $voiceBoost, '
+      'skipSponsorChapters: $skipSponsorChapters)';
 }
 
 abstract interface class PodcastPlaybackSettingsRepository {
@@ -111,4 +122,7 @@ abstract interface class PodcastPlaybackSettingsRepository {
 
   /// Sets the podcast's own voice boost; null follows the global one.
   Future<void> setVoiceBoost(Uri feedUrl, bool? enabled);
+
+  /// Sets whether the podcast's sponsor chapters are skipped; null is off.
+  Future<void> setSkipSponsorChapters(Uri feedUrl, bool? enabled);
 }

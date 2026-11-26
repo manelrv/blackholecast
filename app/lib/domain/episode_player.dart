@@ -6,6 +6,35 @@ library;
 import 'chapter.dart';
 import 'podcast.dart';
 
+/// A sponsor chapter the player jumped over (D23, S2): the media time
+/// [start] to [end] that was skipped. [serial] counts the jumps of the
+/// player, so an observer shows each one once (a SnackBar with "Undo": seek
+/// back to [start]).
+class SponsorSkip {
+  const SponsorSkip({
+    required this.start,
+    required this.end,
+    required this.serial,
+  });
+
+  final Duration start;
+  final Duration end;
+  final int serial;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SponsorSkip &&
+      other.start == start &&
+      other.end == end &&
+      other.serial == serial;
+
+  @override
+  int get hashCode => Object.hash(start, end, serial);
+
+  @override
+  String toString() => 'SponsorSkip($start, $end, #$serial)';
+}
+
 /// What the player is doing right now. Immutable; [idle] means nothing is
 /// loaded.
 class PlaybackState {
@@ -26,6 +55,7 @@ class PlaybackState {
     this.trimmed = Duration.zero,
     this.effectsUnavailable = false,
     this.effectsApplied = false,
+    this.sponsorSkip,
   });
 
   /// Nothing loaded.
@@ -92,6 +122,10 @@ class PlaybackState {
   /// and fallbacks; the player indicator shows only while this is true.
   final bool effectsApplied;
 
+  /// The latest sponsor chapter skipped in this load; null when none was. A
+  /// new jump has a new [SponsorSkip.serial].
+  final SponsorSkip? sponsorSkip;
+
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
   /// before the first one.
   int get chapterIndex => chapterIndexAt(chapters, position);
@@ -120,6 +154,7 @@ class PlaybackState {
     Duration? trimmed,
     bool? effectsUnavailable,
     bool? effectsApplied,
+    SponsorSkip? sponsorSkip,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -138,6 +173,7 @@ class PlaybackState {
     trimmed: trimmed ?? this.trimmed,
     effectsUnavailable: effectsUnavailable ?? this.effectsUnavailable,
     effectsApplied: effectsApplied ?? this.effectsApplied,
+    sponsorSkip: sponsorSkip ?? this.sponsorSkip,
   );
 }
 

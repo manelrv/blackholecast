@@ -57,6 +57,9 @@ class FeedParser {
   }
 }
 
+/// Longest `podcast:funding` text kept, in characters.
+const _maxFundingText = 128;
+
 class _ChannelReader {
   _ChannelReader(this.feedUrl);
 
@@ -70,6 +73,7 @@ class _ChannelReader {
       if (episode != null && seenGuids.add(episode.guid)) episodes.add(episode);
     }
 
+    final funding = _readFunding(channel);
     return Podcast(
       feedUrl: feedUrl,
       title: _text(channel, _Ns.none, 'title') ?? feedUrl.host,
@@ -87,8 +91,32 @@ class _ChannelReader {
       type: _text(channel, _Ns.itunes, 'type')?.toLowerCase() == 'serial'
           ? PodcastType.serial
           : PodcastType.episodic,
+      fundingUrl: funding?.$1,
+      fundingText: funding?.$2,
       episodes: episodes,
     );
+  }
+
+  /// The first `podcast:funding` of the channel with an absolute http(s) URL:
+  /// its URL and its text (trimmed, cut at [_maxFundingText] characters).
+  (Uri, String?)? _readFunding(XmlElement channel) {
+    for (final element in _children(channel, _Ns.podcast, 'funding')) {
+      final text = _nonEmpty(element.getAttribute('url'));
+      final url = text == null ? null : Uri.tryParse(text);
+      if (url == null ||
+          !(url.isScheme('http') || url.isScheme('https')) ||
+          url.host.isEmpty) {
+        continue;
+      }
+      final label = _nonEmpty(element.innerText);
+      return (
+        url,
+        label == null
+            ? null
+            : String.fromCharCodes(label.runes.take(_maxFundingText)),
+      );
+    }
+    return null;
   }
 
   Episode? _readItem(XmlElement item) {

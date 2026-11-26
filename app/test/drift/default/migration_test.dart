@@ -41,10 +41,10 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v14 schema', () async {
+  test('a fresh install creates exactly the v15 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 14);
+    await verifier.migrateAndValidate(db, 15);
   });
 
   test('a fresh install has an empty downloads table', () async {
@@ -928,7 +928,23 @@ void main() {
                   .get())
             Map<String, Object?>.of(r.data),
         ];
-        expect(after, before[t], reason: 'every original column of $t');
+        // v15 clears the feed cache validators (see sponsor_migration_test).
+        final expected = [
+          for (final row in before[t]!)
+            {
+              for (final e in row.entries)
+                e.key:
+                    t == 'podcasts' &&
+                        const {
+                          'etag',
+                          'last_modified',
+                          'body_hash',
+                        }.contains(e.key)
+                    ? null
+                    : e.value,
+            },
+        ];
+        expect(after, expected, reason: 'every original column of $t');
       }
     });
 
@@ -1888,9 +1904,9 @@ void main() {
       expect(s.voiceBoost, isTrue);
     });
 
-    test('migrates and validates against the exact v14 schema', () async {
+    test('migrates and validates against the exact v15 schema', () async {
       final db = await openV12(<Map<String, Object?>>[]);
-      await verifier.migrateAndValidate(db, 14);
+      await verifier.migrateAndValidate(db, 15);
     });
   });
 
@@ -1914,10 +1930,10 @@ void main() {
       return AppDatabase(schema.newConnection());
     }
 
-    test('opens as the exact v14 schema and keeps its rows', () async {
+    test('opens as the exact v15 schema and keeps its rows', () async {
       final db = await openPreRelease();
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 14);
+      await verifier.migrateAndValidate(db, 15);
       final row = (await db.select(db.podcasts).get()).single;
       expect(row.title, 'Private');
       expect(row.revision, 3);

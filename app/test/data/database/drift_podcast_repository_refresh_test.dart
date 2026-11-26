@@ -74,6 +74,51 @@ void main() {
   Future<List<EpisodeRow>> episodeRows([String key = feedKey]) =>
       (db.select(db.episodes)..where((e) => e.feedUrl.equals(key))).get();
 
+  test('the funding link is stored on subscribe, updated and cleared by a '
+      'refresh, and read back', () async {
+    String withFunding(String? funding) =>
+        '<?xml version="1.0"?><rss version="2.0" '
+        'xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>'
+        '<title>F</title>${funding ?? ''}<item><title>E</title><guid>g</guid>'
+        '<enclosure url="https://cdn.example.com/g.mp3"/></item>'
+        '</channel></rss>';
+    http.Response body(String? funding) => http.Response(
+      withFunding(funding),
+      200,
+      headers: {'content-type': 'application/rss+xml'},
+    );
+    handler = (_) => body(
+      '<podcast:funding url="https://x.example.com/give">Give</podcast:funding>',
+    );
+    final subscribed = await repository.subscribe(feed);
+    expect(subscribed.fundingUrl, Uri.parse('https://x.example.com/give'));
+    var row = await podcastRow();
+    expect(
+      [row.fundingUrl, row.fundingText],
+      ['https://x.example.com/give', 'Give'],
+    );
+    final read = (await repository.watchSubscriptions().first).single;
+    expect(read.fundingUrl, Uri.parse('https://x.example.com/give'));
+    expect(read.fundingText, 'Give');
+
+    now = now.add(const Duration(minutes: 1));
+    handler = (_) => body(
+      '<podcast:funding url="https://y.example.com/">Other</podcast:funding>',
+    );
+    await repository.refresh(feed);
+    row = await podcastRow();
+    expect(
+      [row.fundingUrl, row.fundingText],
+      ['https://y.example.com/', 'Other'],
+    );
+
+    now = now.add(const Duration(minutes: 1));
+    handler = (_) => body(null);
+    await repository.refresh(feed);
+    row = await podcastRow();
+    expect([row.fundingUrl, row.fundingText], [null, null]);
+  });
+
   test('same-instant subscribe invalidates in-flight refresh', () async {
     handler = (_) => xml('Initial', ['initial']);
     await repository.subscribe(feed);

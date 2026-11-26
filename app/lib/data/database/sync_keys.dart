@@ -103,7 +103,7 @@ abstract final class SyncKeys {
   /// history and listening statistics, `3` also archived episodes, `4` also
   /// smart lists, `5` also bookmarks, `6` also the trim fields of
   /// `listening_stats` and `podcast_settings`, `7` also folders and podcast
-  /// folders. A lower (or no) value pulls
+  /// folders, `8` also `skip_sponsor_chapters` of `podcast_settings`. A lower (or no) value pulls
   /// again once: an older build may also have moved the cursor past other
   /// devices' `listening_stats`, `episode_archive`, `smart_list`, `bookmark`,
   /// `folder` or `podcast_folder` rows (another device may have archived, made a
@@ -113,7 +113,7 @@ abstract final class SyncKeys {
   static const historyPulled = 'sync_history_full_pull_done';
 
   /// The level this build needs (see [historyPulled]).
-  static const fullPullLevel = '7';
+  static const fullPullLevel = '8';
 
   /// Set while the full pull that a level bump started has not reached its
   /// last page: every pass until then applies in replay mode, even when it

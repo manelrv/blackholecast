@@ -38,6 +38,7 @@ class DriftPodcastPlaybackSettingsRepository
                   skipOutroSeconds: _skip(row.skipOutroSeconds),
                   trimLevel: trimLevelOf(row.trimLevel),
                   voiceBoost: row.voiceBoost,
+                  skipSponsorChapters: row.skipSponsorChapters,
                 ),
         )
         .distinct();
@@ -144,6 +145,16 @@ class DriftPodcastPlaybackSettingsRepository
     feedUrl,
     (at, deviceId) => PodcastPlaybackSettingsCompanion(
       voiceBoost: Value(enabled),
+      updatedAt: Value(at),
+      deviceId: Value(deviceId),
+    ),
+  );
+
+  @override
+  Future<void> setSkipSponsorChapters(Uri feedUrl, bool? enabled) => _write(
+    feedUrl,
+    (at, deviceId) => PodcastPlaybackSettingsCompanion(
+      skipSponsorChapters: Value(enabled),
       updatedAt: Value(at),
       deviceId: Value(deviceId),
     ),

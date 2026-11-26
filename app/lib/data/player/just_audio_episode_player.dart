@@ -11,6 +11,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_effects.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../domain/sponsor_chapters.dart';
 import 'just_audio_engine.dart';
 import 'playback_engine.dart';
 import 'playback_mapping.dart';
@@ -33,6 +34,15 @@ import 'playback_mapping.dart';
 /// With [chapters] (S8), the chapters of the loaded episode are looked up
 /// while it loads and join [PlaybackState.chapters] when found; playback
 /// never waits for them and a failed lookup only means no chapters.
+///
+/// With the podcast's skip-sponsor-chapters setting on (D23, S2), playing
+/// into a chapter whose title is a sponsor word jumps to its end (see
+/// [_checkSponsor]); the jump is in [PlaybackState.sponsorSkip] and
+/// [PlaybackState.skipped]. A seek, a chapter tap or a resume that lands in a
+/// sponsor chapter stays there, and so does an Undo (a seek back to its
+/// start): that chapter is not skipped again in this load. A sponsor chapter
+/// that runs to the end of the episode (or into the outro) ends the episode
+/// like the outro does.
 class JustAudioEpisodePlayer implements EpisodePlayer {
   /// [engine] is the audio seam; without it [audio] (or a new just_audio
   /// player) is wrapped in a [JustAudioEngine].
@@ -151,6 +161,22 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   var _chaptersLoad = 0;
   var _chaptersStarted = false;
 
+  /// Sponsor spans (by start) that are not skipped any more in this load:
+  /// already jumped over, or landed in by a seek or a resume.
+  final _sponsorHandled = <Duration>{};
+
+  /// True from the start of an episode that begins from zero until the first
+  /// seek: whatever is reached is reached by playing.
+  var _fresh = false;
+
+  /// Counts the sponsor jumps of this player.
+  var _sponsorSerial = 0;
+
+  /// A position this close before a sponsor chapter, or inside it, is a
+  /// landing there when it comes from a seek (engines report a seek to a start
+  /// a little early).
+  static const _landingTolerance = Duration(seconds: 1);
+
   /// True once the latest load has its source in the engine.
   var _sourceLoadedOnce = false;
 
@@ -180,6 +206,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// source is loading.
   void _audioUpdate(PlaybackState Function(PlaybackState) change) {
     if (!_sourceLoading) return;
+    final before = _state;
     _update((state) {
       final next = change(state);
       // Once the outro was reached the episode stays completed, whatever the
@@ -189,6 +216,90 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           : next;
     });
     _checkOutro();
+    _checkSponsor(before);
+  }
+
+  /// The spans of the sponsor chapters of the loaded episode.
+  List<SponsorSpan> get _sponsorSpans =>
+      sponsorSpans(_state.chapters, _confirmedDuration);
+
+  /// Marks the sponsor spans that [position] lands in (a seek, a resume) as
+  /// not to be skipped in this load.
+  void _markLanding(Duration position, {bool early = true}) {
+    final lead = early ? _landingTolerance : Duration.zero;
+    for (final span in _sponsorSpans) {
+      if (position >= span.start - lead && position < span.end) {
+        _sponsorHandled.add(span.start);
+      }
+    }
+  }
+
+  /// Skips the sponsor chapter the playback has just entered, when the
+  /// podcast's setting is on: [before] is the state the latest event
+  /// replaced. Playing into the chapter is the position crossing its start
+  /// (or any position of an episode played from zero without a seek); a span
+  /// already handled is left alone.
+  void _checkSponsor(PlaybackState before) {
+    final s = _state;
+    if (!_podcast.skipsSponsors ||
+        s.episode == null ||
+        s.chapters.isEmpty ||
+        !s.playing ||
+        s.loading ||
+        s.completed ||
+        s.error != null) {
+      return;
+    }
+    for (final span in _sponsorSpans) {
+      if (_sponsorHandled.contains(span.start) || !span.contains(s.position)) {
+        continue;
+      }
+      if (!_fresh && before.position >= span.start) continue;
+      _sponsorHandled.add(span.start);
+      unawaited(_skipSponsor(span, s.position, _generation));
+      return;
+    }
+  }
+
+  /// Jumps from [from] to the end of [span]; the episode ends instead when
+  /// the span reaches its end or the outro.
+  Future<void> _skipSponsor(SponsorSpan span, Duration from, int load) async {
+    final duration = _confirmedDuration;
+    final outro = _outroPoint;
+    final ends =
+        duration != null &&
+        (span.end >= duration || (outro != null && span.end >= outro));
+    final serial = ++_sponsorSerial;
+    final skip = SponsorSkip(start: span.start, end: span.end, serial: serial);
+    if (ends) {
+      _outroReached = true;
+      _set(
+        _state.copyWith(
+          completed: true,
+          playing: false,
+          position: duration,
+          skipped: _state.skipped + (duration - from),
+          sponsorSkip: skip,
+        ),
+      );
+      unawaited(_engine.pause().catchError((Object _) {}));
+      return;
+    }
+    try {
+      await _engine.seek(span.end);
+    } catch (_) {
+      _sponsorSerial--;
+      return;
+    }
+    if (load != _generation || _disposed) return;
+    _update(
+      (s) => s.copyWith(
+        position: span.end,
+        seekCount: s.seekCount + 1,
+        skipped: s.skipped + (span.end - from),
+        sponsorSkip: skip,
+      ),
+    );
   }
 
   /// The point from which the loaded episode counts as finished, or null when
@@ -380,6 +491,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     if (!handOver) {
       _chaptersLoad++;
       _chaptersStarted = false;
+      _sponsorHandled.clear();
+      _fresh = false;
     }
     _lastResumeAt = resumeAt;
     _lastExactStart = exactStart;
@@ -418,6 +531,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     try {
       final start = resumeAt ?? await _startPosition(podcast, episode);
       if (generation != _generation) return;
+      if (!handOver) {
+        _fresh = start == Duration.zero && resumeAt == null && !exactStart;
+      }
       final own = await _watchPodcast(podcast, generation);
       if (generation != _generation) return;
       await _effectsFollower?.follow(podcast.feedUrl);
@@ -520,6 +636,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       final found = await finder.load(podcast.feedUrl, episode);
       if (load != _chaptersLoad || found.isEmpty) return;
       _update((s) => s.copyWith(chapters: found));
+      if (_fresh) {
+        _checkSponsor(_state);
+      } else {
+        // Where playback already is (a resume, a seek) is not an entry.
+        _markLanding(_state.position, early: false);
+      }
     } catch (_) {
       // Chapters are optional.
     }
@@ -573,6 +695,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// The loaded podcast's settings changed: apply the speed now, and check
   /// the outro (a longer one may already cover the position).
   void _onPodcastSettings(PodcastPlaybackSettings settings) {
+    // Turned on inside a sponsor chapter: that is not an entry.
+    if (settings.skipsSponsors && !_podcast.skipsSponsors) {
+      _markLanding(_state.position, early: false);
+    }
     _podcast = settings;
     unawaited(_reconcileSpeed());
     _checkOutro();
@@ -666,14 +792,14 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         // without the intro.
         // Either way the restart position is explicit (the saved state may
         // not have caught up with the completion) and the intro is bypassed.
-        final point = _outroPoint;
+        // A sponsor chapter that ended the episode leaves no outro point:
+        // the end is the duration.
+        final end = _outroPoint ?? _confirmedDuration;
         final position = _state.position;
         return _load(
           podcast,
           episode,
-          resumeAt: point == null || position < point
-              ? position
-              : Duration.zero,
+          resumeAt: end == null || position < end ? position : Duration.zero,
         );
       }
       if (_state.error != null) return play(podcast, episode);
@@ -689,6 +815,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     // target position before the seek completes, and that must not look like
     // playback to observers (the listening history counts playback).
     final before = _state.position;
+    _fresh = false;
+    _markLanding(position);
     _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
     try {
       await _engine.seek(position);

@@ -591,5 +591,12 @@
   "smartListFoldersSelected": "{count, plural, =0{Cap carpeta triada} =1{1 carpeta triada} other{{count} carpetes triades}}",
   "smartListFoldersHint": "Pren els podcasts d'aquestes carpetes, a més dels triats a dalt. Amb Tots els podcasts a dalt, només compten aquestes carpetes.",
   "smartListFoldersNone": "Encara no tens carpetes. Crea'n una a la biblioteca.",
-  "smartListIssueFolders": "Tria 50 carpetes com a màxim."
+  "smartListIssueFolders": "Tria 50 carpetes com a màxim.",
+  "skipSponsorChaptersTitle": "Salta els capítols de patrocinadors",
+  "skipSponsorChaptersHint": "Salta els capítols amb títol de publicitat o patrocini. No s'elimina res de l'àudio.",
+  "playerEffectsSponsors": "Saltant patrocinadors",
+  "playerSponsorSkipped": "Patrocini omès",
+  "playerSponsorUndo": "Desfés",
+  "podcastSupport": "Dona suport a aquest podcast",
+  "podcastSupportOpenFailed": "No s'ha pogut obrir l'enllaç"
 }

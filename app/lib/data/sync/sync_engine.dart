@@ -680,6 +680,7 @@ class SyncEngine implements SyncRunner {
       skipOutroSeconds: row.skipOutroSeconds,
       trimLevel: _trimLevelOf(row.trimLevel),
       voiceBoost: row.voiceBoost,
+      skipSponsorChapters: row.skipSponsorChapters,
       updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
       deviceId: row.deviceId,
     );
@@ -1536,6 +1537,7 @@ class SyncEngine implements SyncRunner {
             skipOutroSeconds: Value(s.skipOutroSeconds),
             trimLevel: Value(s.trimLevel?.value),
             voiceBoost: Value(s.voiceBoost),
+            skipSponsorChapters: Value(s.skipSponsorChapters),
             updatedAt: _time(s.updatedAt),
             deviceId: s.deviceId,
           ),

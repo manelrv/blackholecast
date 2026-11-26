@@ -15,6 +15,7 @@ String _rss(String channelBody) =>
 const _parser = FeedParser();
 
 void main() {
+  _fundingTests();
   group('full feed', () {
     late Podcast podcast;
 
@@ -206,6 +207,84 @@ void main() {
           throwsA(isA<FeedFormatException>()),
         );
       });
+    });
+  });
+}
+
+/// `podcast:funding` of the channel (D23, S3).
+void _fundingTests() {
+  Podcast read(String body) =>
+      _parser.parse(_rss('<title>T</title>$body'), feedUrl: _feedUrl);
+
+  group('podcast:funding', () {
+    test('reads the url and the trimmed text', () {
+      final p = read(
+        '<podcast:funding url="https://example.com/donate">'
+        '  Support the show \n</podcast:funding>',
+      );
+      expect(p.fundingUrl, Uri.parse('https://example.com/donate'));
+      expect(p.fundingText, 'Support the show');
+    });
+
+    test('the text is optional', () {
+      final p = read('<podcast:funding url="http://example.com/d"/>');
+      expect(p.fundingUrl, Uri.parse('http://example.com/d'));
+      expect(p.fundingText, isNull);
+      expect(
+        read('<podcast:funding url="http://example.com/d">  </podcast:funding>')
+            .fundingText,
+        isNull,
+      );
+    });
+
+    test('the first funding with a valid http(s) url wins', () {
+      final p = read(
+        '''
+        <podcast:funding>No url</podcast:funding>
+        <podcast:funding url="ftp://example.com/x">FTP</podcast:funding>
+        <podcast:funding url="javascript:alert(1)">JS</podcast:funding>
+        <podcast:funding url="/relative">Relative</podcast:funding>
+        <podcast:funding url="https://first.example.com/">First</podcast:funding>
+        <podcast:funding url="https://second.example.com/">Second</podcast:funding>''',
+      );
+      expect(p.fundingUrl, Uri.parse('https://first.example.com/'));
+      expect(p.fundingText, 'First');
+    });
+
+    test('text is cut at 128 characters', () {
+      final p = read(
+        '<podcast:funding url="https://example.com/">${'a' * 200}'
+        '</podcast:funding>',
+      );
+      expect(p.fundingText, 'a' * 128);
+      final exact = read(
+        '<podcast:funding url="https://example.com/">${'b' * 128}'
+        '</podcast:funding>',
+      );
+      expect(exact.fundingText, 'b' * 128);
+    });
+
+    test('none, an item level one, or no valid url gives null', () {
+      var p = read('');
+      expect([p.fundingUrl, p.fundingText], [null, null]);
+      p = _parser.parse(
+        _rss('''
+          <title>T</title>
+          <item><guid>g</guid><enclosure url="https://u.example.com/1.mp3"/>
+            <podcast:funding url="https://example.com/">Item</podcast:funding>
+          </item>'''),
+        feedUrl: _feedUrl,
+      );
+      expect(p.fundingUrl, isNull);
+      p = read('<podcast:funding url="mailto:a@b.c">Mail</podcast:funding>');
+      expect([p.fundingUrl, p.fundingText], [null, null]);
+    });
+
+    test('the url is kept as written: no parameters are added', () {
+      final p = read(
+        '<podcast:funding url="https://example.com/d?x=1#top">Go</podcast:funding>',
+      );
+      expect(p.fundingUrl.toString(), 'https://example.com/d?x=1#top');
     });
   });
 }

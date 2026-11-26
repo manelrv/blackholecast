@@ -71,7 +71,10 @@ void main() {
             }
           };
           await expectLater(d.sync(), throwsA(isA<SyncException>()));
-          expect(await d.setting(SyncKeys.historyPulled), '7');
+          expect(
+            await d.setting(SyncKeys.historyPulled),
+            SyncKeys.fullPullLevel,
+          );
           expect(await d.setting(SyncKeys.fullPullInProgress), '1');
           server.onRequest = null;
         }

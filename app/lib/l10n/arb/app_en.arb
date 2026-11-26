@@ -2624,5 +2624,33 @@
   "smartListIssueFolders": "Choose at most 50 folders.",
   "@smartListIssueFolders": {
     "description": "Validation message of the folder filter."
+  },
+  "skipSponsorChaptersTitle": "Skip sponsor chapters",
+  "@skipSponsorChaptersTitle": {
+    "description": "Switch in the podcast settings and in the player's effects sheet: jump over chapters titled as ads or sponsors."
+  },
+  "skipSponsorChaptersHint": "Jumps over chapters titled as ads or sponsors. Nothing is removed from the audio.",
+  "@skipSponsorChaptersHint": {
+    "description": "Line under the skip sponsor chapters switch."
+  },
+  "playerEffectsSponsors": "Skipping sponsors",
+  "@playerEffectsSponsors": {
+    "description": "Player indicator: sponsor chapters of this podcast are skipped."
+  },
+  "playerSponsorSkipped": "Sponsor skipped",
+  "@playerSponsorSkipped": {
+    "description": "SnackBar shown when the player jumped over a sponsor chapter."
+  },
+  "playerSponsorUndo": "Undo",
+  "@playerSponsorUndo": {
+    "description": "Action of the sponsor skipped SnackBar: go back to the start of the chapter."
+  },
+  "podcastSupport": "Support this podcast",
+  "@podcastSupport": {
+    "description": "Row that opens the creator's support link (podcast:funding) in the browser."
+  },
+  "podcastSupportOpenFailed": "Couldn't open the link",
+  "@podcastSupportOpenFailed": {
+    "description": "SnackBar shown when the support link could not be opened."
   }
 }

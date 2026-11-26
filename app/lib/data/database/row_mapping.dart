@@ -16,6 +16,8 @@ Podcast podcastFromRow(PodcastRow r, List<Episode> episodes) => Podcast(
   imageUrl: uriOrNull(r.imageUrl),
   language: r.language,
   type: PodcastType.values.asNameMap()[r.type] ?? PodcastType.episodic,
+  fundingUrl: uriOrNull(r.fundingUrl),
+  fundingText: r.fundingText,
   episodes: episodes,
 );
 
