@@ -46,6 +46,19 @@ const widgetProviders = [
   'com.blackholecast.app.widget.LargeWidgetProvider',
 ];
 
+const _appPackage = 'com.blackholecast.app';
+
+/// Whether [className] (as home_widget reports it: Android's
+/// `ComponentName.shortClassName`, which drops the package prefix when the
+/// class is inside it, e.g. `.widget.CompactWidgetProvider`) is one of ours.
+bool isOurWidgetProvider(String? className) {
+  if (className == null) return false;
+  final qualified = className.startsWith('.')
+      ? '$_appPackage$className'
+      : className;
+  return widgetProviders.contains(qualified);
+}
+
 /// [WidgetSink] over the `home_widget` plugin.
 class HomeWidgetSink implements WidgetSink {
   const HomeWidgetSink();
@@ -60,7 +73,7 @@ class HomeWidgetSink implements WidgetSink {
   @override
   Future<bool> hasWidgets() async {
     final installed = await HomeWidget.getInstalledWidgets();
-    return installed.any((w) => widgetProviders.contains(w.androidClassName));
+    return installed.any((w) => isOurWidgetProvider(w.androidClassName));
   }
 
   @override
