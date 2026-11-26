@@ -1,6 +1,7 @@
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -247,13 +248,31 @@ void main() {
       ),
     ];
 
-    testWidgets('tapping a row plays its episode', (tester) async {
+    testWidgets('tapping a row opens its detail, plays nothing', (
+      tester,
+    ) async {
       final s = await open(tester, downloads: downloads);
       await tester.tap(row('A1'));
       await settle(tester);
-      expect(s.player.playCalls, hasLength(1));
-      expect(s.player.playCalls.single.$1.feedUrl, alpha.feedUrl);
-      expect(s.player.playCalls.single.$2.guid, 'A1');
+      expect(find.byType(EpisodeDetailScreen), findsOneWidget);
+      expect(
+        tester
+            .widget<EpisodeDetailScreen>(find.byType(EpisodeDetailScreen))
+            .episode
+            .guid,
+        'A1',
+      );
+      expect(s.player.playCalls, isEmpty);
+    });
+
+    testWidgets('the menu labels: Details strings per locale', (tester) async {
+      for (final (code, text) in [
+        ('en', 'Details'),
+        ('es', 'Detalles'),
+        ('ca', 'Detalls'),
+      ]) {
+        expect(lookupAppLocalizations(Locale(code)).episodeMenuDetails, text);
+      }
     });
 
     testWidgets('swiping a row deletes its download', (tester) async {
@@ -305,29 +324,32 @@ void main() {
       expect(find.text(l10n.episodeDownloadQueued), findsOneWidget);
     });
 
-    testWidgets(
-      'an episode kept after it left the feed plays from its local file',
-      (tester) async {
-        // The library keeps the stored episode of a download when a refresh
-        // drops it from the feed, so the row resolves and plays.
-        final kept = podcastOf(
-          'Alpha',
-          episodes: [episodeOf('A1'), episodeOf('old')],
-        );
-        final s = await open(
-          tester,
-          podcasts: [kept],
-          downloads: [
-            dl(kept, 'old', DownloadStatus.downloaded, bytes: 10, total: 10),
-          ],
-        );
-        expect(find.text(l10n.downloadsUnknownEpisode), findsNothing);
-        await tester.tap(row('old'));
-        await settle(tester);
-        expect(s.player.playCalls.single.$2.guid, 'old');
-        expect(s.player.playCalls.single.$1.feedUrl, kept.feedUrl);
-      },
-    );
+    testWidgets('an episode kept after it left the feed opens its detail', (
+      tester,
+    ) async {
+      // The library keeps the stored episode of a download when a refresh
+      // drops it from the feed, so the row resolves and opens.
+      final kept = podcastOf(
+        'Alpha',
+        episodes: [episodeOf('A1'), episodeOf('old')],
+      );
+      final s = await open(
+        tester,
+        podcasts: [kept],
+        downloads: [
+          dl(kept, 'old', DownloadStatus.downloaded, bytes: 10, total: 10),
+        ],
+      );
+      expect(find.text(l10n.downloadsUnknownEpisode), findsNothing);
+      await tester.tap(row('old'));
+      await settle(tester);
+      final detail = tester.widget<EpisodeDetailScreen>(
+        find.byType(EpisodeDetailScreen),
+      );
+      expect(detail.episode.guid, 'old');
+      expect(detail.podcast.feedUrl, kept.feedUrl);
+      expect(s.player.playCalls, isEmpty);
+    });
 
     testWidgets('a download whose episode is no longer stored is delete-only', (
       tester,

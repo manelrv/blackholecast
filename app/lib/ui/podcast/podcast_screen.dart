@@ -365,7 +365,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                   state: effective[episode.guid]!,
                   queued: queued.contains(episode.guid),
                   download: downloads[episode.guid],
-                  onTap: () => onEpisodeTap(podcast, episode),
+                  onPlay: () => onEpisodeTap(podcast, episode),
                   selected: selecting
                       ? _selection.contains(refOf(episode))
                       : null,

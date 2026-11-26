@@ -4,7 +4,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/smart_list.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
-import 'package:blackholecast/ui/episode/episode_notes_sheet.dart';
+import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,11 +82,11 @@ Future<void> _openPodcast(WidgetTester tester) async {
 Future<void> _notesFromMenu(WidgetTester tester, String title) async {
   await tester.longPress(find.widgetWithText(ListTile, title));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(l10n.episodeNotes));
+  await tester.tap(find.text(l10n.episodeMenuDetails));
   await tester.pumpAndSettle();
 }
 
-Finder get _sheet => find.byType(EpisodeNotesSheet);
+Finder get _sheet => find.byType(EpisodeDetailScreen);
 Finder get _text => find.byKey(const ValueKey('episode-notes-text'));
 
 List<TextSpan> _links(WidgetTester tester) {
@@ -117,7 +117,7 @@ PlaybackState _loaded({
 );
 
 void main() {
-  group('the sheet', () {
+  group('the detail screen', () {
     testWidgets('shows title, podcast, date · length and plain text', (
       tester,
     ) async {
@@ -223,7 +223,7 @@ void main() {
       final opened = await _pump(tester);
       await _openPodcast(tester);
       await _notesFromMenu(tester, 'Pilot');
-      final button = find.byKey(const ValueKey('episode-notes-play'));
+      final button = find.byKey(const ValueKey('episode-detail-play'));
       expect(
         find.descendant(of: button, matching: find.text(l10n.playerPlay)),
         findsOneWidget,
@@ -244,7 +244,7 @@ void main() {
       );
       await _openPodcast(tester);
       await _notesFromMenu(tester, 'Pilot');
-      final button = find.byKey(const ValueKey('episode-notes-play'));
+      final button = find.byKey(const ValueKey('episode-detail-play'));
       expect(
         find.descendant(
           of: button,
@@ -265,7 +265,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await _notesFromMenu(tester, 'Pilot');
-      await tester.tap(find.byKey(const ValueKey('episode-notes-play')));
+      await tester.tap(find.byKey(const ValueKey('episode-detail-play')));
       await tester.pumpAndSettle();
       expect(opened.player.resumeCalls, 1);
       expect(opened.player.playCalls, isEmpty);
@@ -317,7 +317,9 @@ void main() {
       expect(find.byTooltip(l10n.playerSleepTimer), findsOneWidget);
     });
 
-    testWidgets('a smart list row menu opens the sheet', (tester) async {
+    testWidgets('a smart list row menu opens the detail screen', (
+      tester,
+    ) async {
       await _pump(
         tester,
         lists: FakeSmartListRepository([
@@ -336,7 +338,7 @@ void main() {
       expect(_links(tester), hasLength(3));
     });
 
-    testWidgets('a queue row menu opens the sheet', (tester) async {
+    testWidgets('a queue row menu opens the detail screen', (tester) async {
       await _pump(tester, queued: [(_alpha, _pilot)]);
       await openTab(tester, ShellTab.upNext);
       await _notesFromMenu(tester, 'Pilot');
@@ -356,7 +358,7 @@ void main() {
     );
     await _openPodcast(tester);
     await _notesFromMenu(tester, 'Pilot');
-    final sheet = find.byType(EpisodeNotesSheet);
+    final sheet = find.byType(EpisodeDetailScreen);
     final texts = tester
         .widgetList<Text>(
           find.descendant(of: sheet, matching: find.byType(Text)),

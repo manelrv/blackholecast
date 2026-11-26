@@ -2310,9 +2310,13 @@
   "@episodeNotes": {
     "description": "Menu entry of an episode and player button that open the episode notes."
   },
+  "episodeMenuDetails": "Details",
+  "@episodeMenuDetails": {
+    "description": "Menu entry of an episode and player button that open the episode detail screen."
+  },
   "episodeNotesEmpty": "This episode has no notes.",
   "@episodeNotesEmpty": {
-    "description": "Shown in the episode notes sheet when the feed gives no description."
+    "description": "Shown in the episode detail screen when the feed gives no description."
   },
   "episodeNotesPlayFrom": "Play from {time}",
   "@episodeNotesPlayFrom": {
@@ -2323,9 +2327,26 @@
       }
     }
   },
+  "episodeDetailTitle": "Episode details",
+  "@episodeDetailTitle": {
+    "description": "Title of the episode detail screen (app bar and screen label)."
+  },
+  "episodeDetailOpenPodcast": "Open {podcast}",
+  "@episodeDetailOpenPodcast": {
+    "description": "Semantics label of the podcast name on the episode detail screen, which opens the podcast.",
+    "placeholders": {
+      "podcast": {
+        "type": "String"
+      }
+    }
+  },
+  "episodeDetailRemoveFromUpNext": "Remove from Up Next",
+  "@episodeDetailRemoveFromUpNext": {
+    "description": "Action of the episode detail screen that takes a queued episode out of Up Next."
+  },
   "episodeNotesResume": "Resume",
   "@episodeNotesResume": {
-    "description": "Button of the episode notes sheet that continues an episode already started."
+    "description": "Button of the episode detail screen that continues an episode already started."
   },
   "bookmarkAdd": "Add bookmark",
   "@bookmarkAdd": {

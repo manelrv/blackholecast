@@ -1,3 +1,5 @@
+import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -526,14 +528,15 @@ void main() {
       }
     });
 
-    testWidgets('tap on the control and on the row both play', (tester) async {
+    testWidgets('the control plays; the row opens the detail', (tester) async {
       final taps = <String>[];
       await open(tester, _mixed, onTap: (p, e) => taps.add(e.guid));
       await tester.tap(find.byKey(const ValueKey('play-half')));
       await tester.pump();
       await tester.tap(find.text('fresh'));
-      await tester.pump();
-      expect(taps, ['half', 'fresh']);
+      await tester.pumpAndSettle();
+      expect(taps, ['half']);
+      expect(find.byType(EpisodeDetailScreen), findsOneWidget);
     });
 
     testWidgets('amber fill and pause only for the playing episode; tapping '

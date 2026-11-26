@@ -3,7 +3,7 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/bookmarks/bookmarks_screen.dart';
-import 'package:blackholecast/ui/episode/episode_notes_sheet.dart';
+import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/player_scrubber.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -251,12 +251,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.longPress(find.widgetWithText(ListTile, 'Title pilot'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.episodeNotes));
+      await tester.tap(find.text(l10n.episodeMenuDetails));
       await tester.pumpAndSettle();
     }
 
     Finder inSheet(Finder f) =>
-        find.descendant(of: find.byType(EpisodeNotesSheet), matching: f);
+        find.descendant(of: find.byType(EpisodeDetailScreen), matching: f);
 
     testWidgets('lists the bookmarks of this episode by position', (
       tester,
@@ -291,7 +291,7 @@ void main() {
         find.byKey(const ValueKey('episode-notes-bookmarks')),
       );
       final play = tester.getTopLeft(
-        find.byKey(const ValueKey('episode-notes-play')),
+        find.byKey(const ValueKey('episode-detail-play')),
       );
       final notes = tester.getTopLeft(
         find.byKey(const ValueKey('episode-notes-text')),
@@ -347,7 +347,7 @@ void main() {
         find.byKey(const ValueKey('episode-notes-bookmarks')),
         findsNothing,
       );
-      expect(inSheet(find.text(l10n.episodeNotes)), findsNothing);
+      expect(inSheet(find.text(l10n.episodeNotes)), findsOneWidget);
     });
 
     testWidgets('a tap seeks when the episode is loaded', (tester) async {
@@ -479,6 +479,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(o.player.playCalls.single.$2.guid, 'bare');
       expect(o.states.savePositionCalls.single.$3, const Duration(seconds: 90));
+      // The moment plays at once: no detail screen in between.
+      expect(find.byType(EpisodeDetailScreen), findsNothing);
     });
 
     testWidgets('a tap seeks when that episode is the loaded one', (

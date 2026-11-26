@@ -460,8 +460,12 @@
   "selectionQueuedLast": "{count, plural, =1{1 episodio añadido al final de la cola} other{{count} episodios añadidos al final de la cola}}",
   "selectionActionFailed": "No se pudo aplicar la acción. Inténtalo de nuevo.",
   "episodeNotes": "Notas",
+  "episodeMenuDetails": "Detalles",
   "episodeNotesEmpty": "Este episodio no tiene notas.",
   "episodeNotesPlayFrom": "Reproducir desde {time}",
+  "episodeDetailTitle": "Detalles del episodio",
+  "episodeDetailOpenPodcast": "Abrir {podcast}",
+  "episodeDetailRemoveFromUpNext": "Quitar de Siguiente",
   "episodeNotesResume": "Continuar",
   "bookmarkAdd": "Añadir marcador",
   "@bookmarkAdd": {

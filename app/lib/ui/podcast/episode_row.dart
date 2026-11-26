@@ -10,7 +10,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../episode/episode_notes_sheet.dart';
+import '../episode/episode_detail_screen.dart';
 import '../settings/settings_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -46,7 +46,8 @@ String episodeMetaLine(
 }
 
 /// One episode of the podcast screen: thumbnail, stripped title, meta line,
-/// progress when started, one play control. The long-press menu holds
+/// progress when started, one play control. A tap opens the episode detail;
+/// the long-press menu holds
 /// download, mark played, queue and archive.
 class EpisodeRow extends ConsumerWidget {
   const EpisodeRow({
@@ -56,7 +57,7 @@ class EpisodeRow extends ConsumerWidget {
     required this.state,
     required this.queued,
     required this.download,
-    required this.onTap,
+    required this.onPlay,
     this.showPodcast = false,
     this.selected,
     this.onSelect,
@@ -85,7 +86,10 @@ class EpisodeRow extends ConsumerWidget {
 
   /// Null when the episode is not downloaded.
   final EpisodeDownload? download;
-  final VoidCallback onTap;
+
+  /// The round play button: plays the episode, no navigation. A tap on the
+  /// row opens the episode detail screen instead.
+  final VoidCallback onPlay;
 
   Future<void> _onAction(
     BuildContext context,
@@ -108,7 +112,7 @@ class EpisodeRow extends ConsumerWidget {
       case _EpisodeAction.select:
         onSelect?.call();
       case _EpisodeAction.notes:
-        await showEpisodeNotesSheet(context, podcast, episode);
+        await openEpisodeDetail(context, podcast, episode);
       case _EpisodeAction.archive:
         await states.archive(feed, episode.guid);
       case _EpisodeAction.unarchive:
@@ -189,7 +193,7 @@ class EpisodeRow extends ConsumerWidget {
           ),
         PopupMenuItem(
           value: _EpisodeAction.notes,
-          child: Text(l10n.episodeNotes),
+          child: Text(l10n.episodeMenuDetails),
         ),
         if (onSelect != null)
           PopupMenuItem(
@@ -354,13 +358,15 @@ class EpisodeRow extends ConsumerWidget {
               playing: playing,
               onPressed: playing
                   ? () => unawaited(ref.read(episodePlayerProvider).pause())
-                  : onTap,
+                  : onPlay,
             )
           else
             const SizedBox(height: 44),
         ],
       ),
-      onTap: selected == null ? onTap : onToggle,
+      onTap: selected == null
+          ? () => unawaited(openEpisodeDetail(context, podcast, episode))
+          : onToggle,
       onLongPress: selected == null
           ? () => unawaited(_showMenu(context, ref, isCurrent: isCurrent))
           : onToggle,

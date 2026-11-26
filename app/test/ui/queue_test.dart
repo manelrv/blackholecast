@@ -287,7 +287,7 @@ void main() {
     ) async {
       final s = await openLibrary(tester);
       await openAlpha(tester);
-      await tester.tap(find.text('Q2'));
+      await tester.tap(find.byKey(const ValueKey('play-Q2')));
       await tester.pumpAndSettle();
       expect(s.player.playCalls.single.$2.guid, 'Q2');
       expect(s.queue.current.map((e) => e.episode.guid), ['Q1', 'B1']);
@@ -301,7 +301,7 @@ void main() {
       // The "Show archived" chip pushes the last row under the mini player.
       await tester.ensureVisible(find.text('Free'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Free'));
+      await tester.tap(find.byKey(const ValueKey('play-Free')));
       await tester.pumpAndSettle();
       expect(s.player.playCalls.single.$2.guid, 'Free');
       expect(s.queue.current.map((e) => e.episode.guid), ['Q1', 'Q2', 'B1']);
@@ -427,13 +427,17 @@ void main() {
       expect(find.text(l10n.queueEmpty), findsOneWidget);
     });
 
-    testWidgets('tapping a row plays it now and removes it', (tester) async {
+    testWidgets('tapping a row opens its detail; Play plays it now and removes '
+        'it', (tester) async {
       final s = await openLibrary(tester, playing: true);
       await openQueueFromMini(tester);
       await tester.tap(find.text('Q2'));
       await tester.pumpAndSettle();
+      expect(s.player.playCalls, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('episode-detail-play')));
+      await tester.pumpAndSettle();
       expect(s.player.playCalls.single.$2.guid, 'Q2');
-      expect(queueTitles(tester), ['Q1', 'B1']);
+      expect(s.queue.current.map((e) => e.episode.guid), ['Q1', 'B1']);
     });
 
     testWidgets('dragging the handle reorders and saves the order', (

@@ -10,6 +10,7 @@ import '../../domain/listening_stats.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_detail_screen.dart';
 import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -522,8 +523,9 @@ class _HistoryTile extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
           ),
-          onTap: () =>
-              ref.read(episodeTapProvider)(entry.podcast, entry.episode),
+          onTap: () => unawaited(
+            openEpisodeDetail(context, entry.podcast, entry.episode),
+          ),
           onLongPress: () => unawaited(_showMenu(context)),
         ),
       ),

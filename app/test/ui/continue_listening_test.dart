@@ -1,3 +1,4 @@
+import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -195,6 +196,8 @@ void main() {
     expect(taps, hasLength(1));
     expect(taps.single.$1.title, 'Alpha');
     expect(taps.single.$2.guid, 'one');
+    // A card resumes: it does not open the detail screen.
+    expect(find.byType(EpisodeDetailScreen), findsNothing);
   });
 
   testWidgets('the row updates live and hides again when emptied', (

@@ -2,6 +2,7 @@ import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/history/history_screen.dart';
 import 'package:blackholecast/ui/stats/stats_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
@@ -257,12 +258,18 @@ void main() {
     expect(find.text(l10n.historyEmpty), findsOneWidget);
   });
 
-  testWidgets('a tap plays the episode from its snapshot', (tester) async {
+  testWidgets('a tap opens the detail; its Play plays the snapshot', (
+    tester,
+  ) async {
     final env = await open(tester, [
       entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
     ]);
 
     await tester.tap(find.text('Episode a1'));
+    await settle(tester);
+    expect(find.byType(EpisodeDetailScreen), findsOneWidget);
+    expect(env.player.playCalls, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('episode-detail-play')));
     await settle(tester);
 
     expect(env.player.playCalls, hasLength(1));
