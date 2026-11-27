@@ -90,7 +90,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          channel: stable
+          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
+          # channel master with a tag clones that release from git.
+          channel: master
           flutter-version: 3.50.0
           cache: true
       - name: Cache pub packages
@@ -133,7 +135,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          channel: stable
+          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
+          # channel master with a tag clones that release from git.
+          channel: master
           flutter-version: 3.50.0
           cache: true
       - name: Cache pub packages
@@ -170,7 +174,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          channel: stable
+          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
+          # channel master with a tag clones that release from git.
+          channel: master
           flutter-version: 3.50.0
           cache: true
       - name: Cache pub packages
