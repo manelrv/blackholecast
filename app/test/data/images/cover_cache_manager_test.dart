@@ -7,7 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 class _Response implements FileServiceResponse {
-  _Response(this._bytes, this.fileExtension);
+  _Response(
+    this._bytes,
+    this.fileExtension, [
+    this._validFor = const Duration(hours: 1),
+  ]);
+
+  final Duration _validFor;
 
   final Uint8List _bytes;
 
@@ -24,7 +30,7 @@ class _Response implements FileServiceResponse {
   int get statusCode => 200;
 
   @override
-  DateTime get validTill => DateTime.now().add(const Duration(hours: 1));
+  DateTime get validTill => DateTime.now().add(_validFor);
 
   @override
   String? get eTag => null;
@@ -37,6 +43,9 @@ class _Server extends FileService {
   final Map<String, (Uint8List, String)> images;
   final downloads = <String>[];
 
+  /// HTTP lifetime per URL (1 hour when absent).
+  final validFor = <String, Duration>{};
+
   @override
   Future<FileServiceResponse> get(
     String url, {
@@ -44,7 +53,7 @@ class _Server extends FileService {
   }) async {
     downloads.add(url);
     final (bytes, ext) = images[url]!;
-    return _Response(bytes, ext);
+    return _Response(bytes, ext, validFor[url] ?? const Duration(hours: 1));
   }
 }
 
@@ -152,6 +161,29 @@ void main() {
       expect(server.downloads, ['https://cdn/small.png']);
     },
   );
+
+  test('a small cover keeps a longer HTTP lifetime than the floor', () async {
+    server.validFor['https://cdn/small.png'] = const Duration(days: 90);
+    await cache.fetchThumbnail('https://cdn/small.png');
+    final info = await cache.getFileFromCache(
+      CoverCacheManager.thumbnailKey('https://cdn/small.png'),
+    );
+    expect(
+      info!.validTill.isAfter(DateTime.now().add(const Duration(days: 89))),
+      isTrue,
+    );
+  });
+
+  test('a short HTTP lifetime gets the 30-day floor', () async {
+    await cache.fetchThumbnail('https://cdn/small.png');
+    final info = await cache.getFileFromCache(
+      CoverCacheManager.thumbnailKey('https://cdn/small.png'),
+    );
+    expect(
+      info!.validTill.isAfter(DateTime.now().add(const Duration(days: 29))),
+      isTrue,
+    );
+  });
 
   test('a cached cover is not downloaded again', () async {
     await cache.fetchThumbnail('https://cdn/small.png');

@@ -236,15 +236,22 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
         url,
         jpeg,
         key: thumbKey,
-        maxAge: coverMinValidity,
+        // The original's validity (already at least the floor), so a longer
+        // HTTP lifetime is kept.
+        maxAge: coverValidity(
+          thumbKey,
+          original.validTill.difference(DateTime.now()),
+        ),
         fileExtension: 'jpg',
       );
-      return FileInfo(
-        file,
-        FileSource.Online,
-        DateTime.now().add(coverMinValidity),
-        url,
-      );
+      final stored = await getFileFromCache(thumbKey);
+      return stored ??
+          FileInfo(
+            file,
+            FileSource.Online,
+            DateTime.now().add(coverMinValidity),
+            url,
+          );
     } catch (e) {
       debugPrint('Cover thumbnail not stored (${e.runtimeType}).');
       // Another request may have stored it meanwhile (and dropped the
