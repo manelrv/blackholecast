@@ -1819,6 +1819,22 @@
   "@podcastTabAll": {
     "description": "Podcast screen filter tab: every episode."
   },
+  "podcastColumnEpisode": "Episode",
+  "@podcastColumnEpisode": {
+    "description": "Column header of the episode table on wide windows: the episode title."
+  },
+  "podcastColumnDate": "Date",
+  "@podcastColumnDate": {
+    "description": "Column header of the episode table on wide windows: the publication date."
+  },
+  "podcastColumnDuration": "Duration",
+  "@podcastColumnDuration": {
+    "description": "Column header of the episode table on wide windows: the episode length."
+  },
+  "episodeFullDetails": "Full episode details",
+  "@episodeFullDetails": {
+    "description": "Link in the unfolded episode row on wide windows that opens the episode detail screen."
+  },
   "podcastSearchHint": "Search episodes",
   "@podcastSearchHint": {
     "description": "Hint of the episode search field on the podcast screen."

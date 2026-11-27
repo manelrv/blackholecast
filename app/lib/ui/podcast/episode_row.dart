@@ -45,6 +45,58 @@ String episodeMetaLine(
   return [if (date != null) l10n.episodeDate(date), ?length].join(' · ');
 }
 
+/// Width of the Date column of the table layout.
+const double kEpisodeDateColumn = 112;
+
+/// Width of the Duration column of the table layout.
+const double kEpisodeDurationColumn = 104;
+
+/// The header row of the table layout (large windows): Episode, Date and
+/// Duration over the columns of [EpisodeRow.table]. Decorative for screen
+/// readers (the cells carry their own text).
+class EpisodeTableHeader extends StatelessWidget {
+  const EpisodeTableHeader({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final style = Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: BhcColors.of(context).muted,
+      letterSpacing: 1.4,
+      fontWeight: BhcType.label,
+    );
+    Widget cell(String text, {double? width}) {
+      final label = Text(text.toUpperCase(), style: style);
+      return width == null
+          ? Expanded(child: label)
+          : SizedBox(width: width, child: label);
+    }
+
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(
+          start: BhcSpacing.edge,
+          end: BhcSpacing.sm,
+          top: BhcSpacing.sm,
+          bottom: BhcSpacing.xs,
+        ),
+        child: Row(
+          key: const ValueKey('episode-table-header'),
+          children: [
+            // The thumbnail (56) and the gap ListTile leaves after it (16).
+            const SizedBox(width: 56 + 16),
+            cell(l10n.podcastColumnEpisode),
+            cell(l10n.podcastColumnDate, width: kEpisodeDateColumn),
+            cell(l10n.podcastColumnDuration, width: kEpisodeDurationColumn),
+            // The play control.
+            const SizedBox(width: 44),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// One episode of the podcast screen: thumbnail, stripped title, meta line,
 /// progress when started, one play control. A tap opens the episode detail;
 /// the long-press menu holds
@@ -59,6 +111,9 @@ class EpisodeRow extends ConsumerWidget {
     required this.download,
     required this.onPlay,
     this.showPodcast = false,
+    this.onOpen,
+    this.expanded = false,
+    this.table = false,
     this.selected,
     this.onSelect,
     this.onToggle,
@@ -75,6 +130,18 @@ class EpisodeRow extends ConsumerWidget {
 
   /// Toggles this row in selection mode.
   final VoidCallback? onToggle;
+
+  /// What a tap does instead of opening the episode detail (the podcast
+  /// screen unfolds the row inline on wide windows); null keeps the detail.
+  final VoidCallback? onOpen;
+
+  /// Whether the row is unfolded (only the semantics and the chevron differ;
+  /// the unfolded part is drawn by the caller under the row).
+  final bool expanded;
+
+  /// Table layout (large windows): date and duration move out of the meta
+  /// line into aligned columns, under the header of [EpisodeTableHeader].
+  final bool table;
 
   /// Shows the podcast name above the meta line: for lists that mix podcasts.
   final bool showPodcast;
@@ -232,7 +299,20 @@ class EpisodeRow extends ConsumerWidget {
     final meta = episodeMetaLine(l10n, episode, state);
     final fraction = episodeProgressFraction(episode, state);
     final manager = ref.read(downloadManagerProvider);
-    return ListTile(
+    // Only a download that is on its way (or failed) shows a control: it is
+    // the way to cancel or retry. Starting one is in the menu.
+    final downloadControl = DownloadControl(
+      download: download,
+      wait: wait,
+      onDownload: () {},
+      onCancel: () => unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
+      onRetry: () => unawaited(manager.retry(podcast.feedUrl, episode.guid)),
+    );
+    final dateText = episode.publishedAt == null
+        ? null
+        : l10n.episodeDate(episode.publishedAt!);
+    final lengthText = episodeLengthText(l10n, episode, state);
+    final tile = ListTile(
       contentPadding: const EdgeInsetsDirectional.only(
         start: BhcSpacing.edge,
         end: BhcSpacing.sm,
@@ -288,7 +368,7 @@ class EpisodeRow extends ConsumerWidget {
             spacing: BhcSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (meta.isNotEmpty) Text(meta, style: muted),
+              if (!table && meta.isNotEmpty) Text(meta, style: muted),
               if (played)
                 Icon(
                   Icons.check_circle,
@@ -322,6 +402,7 @@ class EpisodeRow extends ConsumerWidget {
               padding: const EdgeInsets.only(top: BhcSpacing.xs),
               child: EpisodeProgressBar(value: fraction),
             ),
+          if (table && inFlight) downloadControl,
           if (status != null)
             Text(
               status,
@@ -340,18 +421,17 @@ class EpisodeRow extends ConsumerWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Only a download that is on its way (or failed) shows a control:
-          // it is the way to cancel or retry. Starting one is in the menu.
-          if (inFlight)
-            DownloadControl(
-              download: download,
-              wait: wait,
-              onDownload: () {},
-              onCancel: () =>
-                  unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
-              onRetry: () =>
-                  unawaited(manager.retry(podcast.feedUrl, episode.guid)),
+          if (table) ...[
+            SizedBox(
+              width: kEpisodeDateColumn,
+              child: Text(dateText ?? '', style: muted),
             ),
+            SizedBox(
+              width: kEpisodeDurationColumn,
+              child: Text(lengthText ?? '', style: muted),
+            ),
+          ] else if (inFlight)
+            downloadControl,
           if (selected == null)
             PlayControl(
               key: ValueKey('play-${episode.guid}'),
@@ -365,12 +445,16 @@ class EpisodeRow extends ConsumerWidget {
         ],
       ),
       onTap: selected == null
-          ? () => unawaited(openEpisodeDetail(context, podcast, episode))
+          ? (onOpen ??
+                () => unawaited(openEpisodeDetail(context, podcast, episode)))
           : onToggle,
       onLongPress: selected == null
           ? () => unawaited(_showMenu(context, ref, isCurrent: isCurrent))
           : onToggle,
     );
+    return onOpen == null || selected != null
+        ? tile
+        : Semantics(expanded: expanded, child: tile);
   }
 
   static String? _label(AppLocalizations l10n, Episode episode) {
