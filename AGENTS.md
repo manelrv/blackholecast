@@ -35,7 +35,7 @@ REA is available as the MCP server `rea` (codemode) and the skill `reverse-engin
 
 - Code, comments, commit messages and repository docs in English.
 - UI strings never hard-coded: ARB files in en, es, ca with ICU plurals (D7). Every new string gets all three translations.
-- Every behavior change comes with tests. Before finishing: `flutter analyze`, `flutter test` in `app/`; `go test ./...` in `server/`; `tool/check_swift.sh` when the audio engine plugin changed (macOS only; CI does not run it).
+- Every behavior change comes with tests. Before finishing: `flutter analyze`, `flutter test` in `app/`; `go test ./...` in `server/`; `tool/check_swift.sh` when the audio engine plugin changed (macOS only; CI does not run it; the pre-push hook runs it after `git config core.hooksPath tool/git-hooks`).
 - API changes start in `server/api/openapi.yaml`; Dart client models are generated from it, not written by hand.
 - No ads, trackers or analytics SDKs in the client (S21).
 - Minimum OS versions: iOS 16, Android 8 (API 26).
