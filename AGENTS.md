@@ -38,5 +38,5 @@ REA is available as the MCP server `rea` (codemode) and the skill `reverse-engin
 - Every behavior change comes with tests. Before finishing: `flutter analyze`, `flutter test` in `app/`; `go test ./...` in `server/`; `tool/check_swift.sh` when the audio engine plugin changed (macOS only; CI does not run it; the pre-push hook runs it after `git config core.hooksPath tool/git-hooks`).
 - API changes start in `server/api/openapi.yaml`; Dart client models are generated from it, not written by hand.
 - No ads, trackers or analytics SDKs in the client (S21).
-- Minimum OS versions: iOS 16, Android 8 (API 26).
+- Minimum OS versions: iOS 16, Android 8 (API 26), macOS 12. When macOS code or plugins changed (macOS only): `flutter build macos --debug --dart-define-from-file=dart_defines.dev.json` in `app/`. Platform-specific services are gated in `app/lib/app/platform_services.dart`.
 - Commits: Conventional Commits, one reviewable unit of work each. Never push, open pull requests or publish to stores without the maintainer's explicit request.

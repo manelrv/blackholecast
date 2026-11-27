@@ -544,11 +544,33 @@ Product spec S1 (find podcasts by name) is served by `GET /v1/search/podcasts?q=
 
 ## Platform targets
 
-Minimum OS versions (decided): **iOS 16** and **Android 8.0 (API 26)**.
+Minimum OS versions (decided): **iOS 16**, **Android 8.0 (API 26)** and **macOS 12** (see the macOS section).
 
 - iOS: `IPHONEOS_DEPLOYMENT_TARGET = 16.0` in `app/ios/Runner.xcodeproj`. If a plugin ever brings back a CocoaPods `Podfile`, set `platform :ios, '16.0'` there too.
 - Android: `minSdk = 26` in `app/android/app/build.gradle.kts`.
 - App identifier (iOS bundle id and Android `applicationId`): **`com.blackholecast.app`**. It cannot change once the app is published in a store.
+
+## macOS (T3a of `odd/tasks/adaptive-layout.md`)
+
+The first desktop platform, from the same Flutter code. Build and run (Apple Silicon, Xcode, no paid developer team needed): `cd app && flutter build macos --debug --dart-define-from-file=dart_defines.dev.json`, then open `build/macos/Build/Products/Debug/BlackholeCast.app` (or `flutter run -d macos`). The window features (minimum size, remembered frame, player-only shrink) are T3b and the menu bar and media keys are T3c; until then the window is the Flutter default and the adaptive shell picks the layout from its width.
+
+- **Project:** `app/macos/` (`flutter create --platforms=macos`, Swift Package Manager plugins, no Podfile). Product name `BlackholeCast`, bundle id `com.blackholecast.app` (same as iOS). `MACOSX_DEPLOYMENT_TARGET = 12.0`: the plugins need 10.14 to 10.15 at most, but Flutter 3.50's own template sets 12.0 and the generated plugin package requires the project's value, so 12.0 is the effective minimum. Signing is ad hoc (`CODE_SIGN_IDENTITY = -`).
+- **Entitlements** (`Runner/DebugProfile.entitlements`, `Runner/Release.entitlements`): App Sandbox on; `network.client` (feeds, sync, search, downloads, artwork); `files.user-selected.read-write` (OPML import and export, `file_picker`); the Debug/Profile file also keeps `cs.allow-jit` and `network.server` (hot reload and the VM service). Audio playback needs no entitlement. No microphone, no keychain access group.
+- **Keychain:** `flutter_secure_storage` (feed logins, account session) uses the file-based login keychain on macOS (`MacOsOptions(usesDataProtectionKeychain: false)` in `data/credentials/keychain_storage.dart`). The data-protection keychain needs the `keychain-access-groups` entitlement, which needs a provisioning profile and so a paid team. Entries stay encrypted by the system and, with the sandbox, private to the app. When a team exists (store release) the data-protection keychain can be turned on.
+- **Platform services** (`app/platform_services.dart`: `platformServicesFor(TargetPlatform)`, tested): one table says which native-backed services start on which platform, and `bootstrapAudio` and Settings read it. On macOS every flag is false.
+
+| Dependency | macOS |
+|------------|-------|
+| `just_audio`, `audio_service`, `audio_session` | work (standard engine; the local Swift engine is not used, so no Pigeon call; silence trimming and voice boost are not shown, as on any platform without an engine for them). Media keys and Now Playing: T3c |
+| `blackholecast_audio_engine` | iOS only: not registered on macOS, never called (`nativeAudioEngine` false) |
+| `workmanager` (background refresh) | off: not scheduled (`backgroundRefresh` false); its plugin is compiled in but never called. The "Notify about new episodes" setting is hidden because only the background refresh posts notifications (`flutter_local_notifications` is therefore never initialized on macOS) |
+| `home_widget` | off (Android widgets only; no macOS implementation) |
+| `quick_actions` and the App Intents bridge | off (`quickActions`, `appIntents` false; the default `NoShortcutPlatform` and `NoIntentsShortcutSource` stay) |
+| iPadOS window controls bridge | off (`windowControls` false) |
+| `background_downloader` | Dart-only desktop implementation; builds, not exercised on a real download yet |
+| `drift`/`sqlite3`, `path_provider`, `connectivity_plus`, `file_picker`, `share_plus`, `url_launcher`, `cached_network_image`, `flutter_secure_storage` | build and start; not exercised screen by screen yet |
+
+- **Icon:** `tool/app-icon/icon.py macos` writes `Runner/Assets.xcassets/AppIcon.appiconset` (16 to 512 at 1x and 2x): the same artwork as the iOS master on an 824 px rounded rectangle (radius 185) centred in the 1024 px canvas with the standard 100 px margin, a soft drop shadow and transparent corners (macOS Big Sur style). The script takes the platforms to write as arguments (none = all), because the iOS and Android PNGs it renders depend on the installed Chrome and would otherwise be rewritten.
 
 ## Repository layout
 

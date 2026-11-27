@@ -1,5 +1,6 @@
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -54,6 +55,21 @@ void main() {
     expect(tester.widget<SwitchListTile>(tile(l10n)).value, isFalse);
     expect(find.text(l10n.settingsNotifications), findsOneWidget);
     expect(find.text(l10n.settingsNotifyNewEpisodesHint), findsOneWidget);
+  });
+
+  testWidgets('macOS has no background refresh: no section, no switch', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await openSettings(tester);
+    await tester.scrollUntilVisible(
+      find.text(l10n.settingsSubscriptions),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text(l10n.settingsNotifications), findsNothing);
+    expect(tile(l10n), findsNothing);
   });
 
   testWidgets('shows the stored value', (tester) async {

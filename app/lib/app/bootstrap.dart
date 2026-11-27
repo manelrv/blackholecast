@@ -56,6 +56,7 @@ import '../data/window/method_channel_window_controls_source.dart';
 import '../domain/sleep_timer.dart';
 import '../state/providers.dart';
 import 'app_info.dart';
+import 'platform_services.dart';
 
 /// The notification channel of the playback notification (Android).
 const playbackChannelId = 'com.blackholecast.app.playback';
@@ -97,7 +98,8 @@ EpisodePlayer _createPlayer(
   );
   // Android: the standard engine applies the effects itself (ExoPlayer
   // silence skipping with levels, loudness enhancer), streamed or downloaded.
-  final androidEffects = defaultTargetPlatform == TargetPlatform.android
+  final services = currentPlatformServices;
+  final androidEffects = services.androidEffects
       ? JustAudioAndroidEffects()
       : null;
   final core = JustAudioEpisodePlayer(
@@ -115,7 +117,7 @@ EpisodePlayer _createPlayer(
     chapters: chapters,
     effectsFollower: effects,
   );
-  if (defaultTargetPlatform != TargetPlatform.iOS) return core;
+  if (!services.nativeAudioEngine) return core;
   return EffectRoutingEpisodePlayer(
     core: core,
     effects: NativeEffectsEngine(
@@ -255,7 +257,7 @@ Future<List<Override>> bootstrapAudio({
   );
 
   // Its stream subscriptions keep it reachable for the life of the app.
-  if (widgetSink != null || defaultTargetPlatform == TargetPlatform.android) {
+  if (widgetSink != null || currentPlatformServices.homeWidget) {
     WidgetPublisher(
       player: player,
       queue: queue.watch(),
@@ -311,13 +313,17 @@ Future<List<Override>> bootstrapAudio({
 
   // Background refresh (S8): a failure only means no refresh while the app is
   // closed.
-  unawaited(
-    (refreshScheduler ?? WorkmanagerRefreshScheduler())
-        .ensureScheduled()
-        .catchError((Object e) {
-          debugPrint('Background refresh unavailable (${e.runtimeType}).');
-        }),
-  );
+  // Not on platforms without a background-task API (macOS): workmanager has
+  // no usable implementation there.
+  if (refreshScheduler != null || currentPlatformServices.backgroundRefresh) {
+    unawaited(
+      (refreshScheduler ?? WorkmanagerRefreshScheduler())
+          .ensureScheduled()
+          .catchError((Object e) {
+            debugPrint('Background refresh unavailable (${e.runtimeType}).');
+          }),
+    );
+  }
 
   return [
     databaseProvider.overrideWithValue(db),
@@ -338,12 +344,15 @@ Future<List<Override>> bootstrapAudio({
     bookmarkRepositoryProvider.overrideWithValue(bookmarks),
     sleepTimerProvider.overrideWithValue(sleepTimer),
     queueAdvancerProvider.overrideWithValue(advancer),
-    shortcutPlatformProvider.overrideWithValue(QuickActionsShortcutPlatform()),
-    if (defaultTargetPlatform == TargetPlatform.iOS)
+    if (currentPlatformServices.quickActions)
+      shortcutPlatformProvider.overrideWithValue(
+        QuickActionsShortcutPlatform(),
+      ),
+    if (currentPlatformServices.appIntents)
       intentsShortcutSourceProvider.overrideWithValue(
         MethodChannelIntentsShortcutSource(),
       ),
-    if (defaultTargetPlatform == TargetPlatform.iOS)
+    if (currentPlatformServices.windowControls)
       windowControlsSourceProvider.overrideWithValue(
         MethodChannelWindowControlsSource(),
       ),

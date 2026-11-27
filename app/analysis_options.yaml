@@ -11,3 +11,4 @@ analyzer:
     - lib/data/api/generated/**
     - android/**
     - ios/**
+    - macos/**
