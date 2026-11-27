@@ -582,3 +582,10 @@ Server layout: `cmd/blackholecast-server` (entry point), `internal/httpapi` (HTT
 ## Library: all podcasts view
 
 The Library's Podcasts section has a Folders | All selector (ux-review T4a). The choice and the list sort (`PodcastSort`: latest episode, A–Z, most unplayed, recently added, most listened) are device preferences in the local `settings` table (`library_view`, `library_sort`; not in `SyncedSettings.keys`, never synced) behind `LibraryPreferencesRepository`. Sorting and title search are pure functions in `domain/library_view.dart` (accents and case ignored, ties by title). `Podcast.addedAt` is the stored subscription time; unplayed counts follow D20 (not played, not archived); "most listened" reads all-time per-podcast totals from `ListeningStatsRepository` and only while that sort is shown.
+
+## CI
+
+- `.github/workflows/ci.yml` runs every job on a self-hosted GitHub Actions runner (labels `self-hosted`, `linux`, `bhc`): a Docker service `blackholecast-ci-runner` in Coolify on the `02-AmanteRechoncho` server, registered for this repository with a fine-grained token the owner sets in Coolify (`GITHUB_RUNNER_TOKEN`). GitHub-hosted runners are not used: they bill a private repository's minutes, and the account's Actions usage is blocked.
+- The runner uses the host network (the Go job's `postgres:17` service container publishes 5432 on the host) and the host Docker socket, which gives it root on that server: acceptable only while the repository is private. If the repository becomes public, remove the runner or restrict it before accepting outside pull requests.
+- One runner runs the jobs one after another (Changes, Generated code, App format and analyze, the two test shards, Server, CI result).
+- The Swift DSP tests of the audio engine need macOS and run locally before a merge: `tool/check_swift.sh`.

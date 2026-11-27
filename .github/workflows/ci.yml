@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Every job runs on the self-hosted runner in Coolify (labels self-hosted,
+# linux, bhc; see docs/architecture.md, CI). GitHub-hosted runners are not used.
+# The Swift DSP tests of the audio engine need macOS: they run locally before a
+# merge (tool/check_swift.sh).
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -17,7 +22,7 @@ jobs:
   # run only what their changed files (against the PR base) can affect.
   changes:
     name: Changes
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 5
     outputs:
       app: ${{ steps.filter.outputs.app }}
@@ -76,7 +81,7 @@ jobs:
     name: Generated code
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 15
     defaults:
       run:
@@ -115,29 +120,11 @@ jobs:
           changes="$(git status --porcelain -- lib packages)"
           if [ -n "$changes" ]; then echo "$changes"; exit 1; fi
 
-  # Pure-Swift DSP of the audio engine plugin (silence detector, keep-map,
-  # fades). Runs on macOS: the package has no Flutter or UIKit dependency.
-  # Triggered with the app jobs: their filter (app/*) already covers
-  # app/packages/**.
-  audio-dsp:
-    name: Audio DSP (swift test)
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: app/packages/blackholecast_audio_engine/dsp
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Test
-        run: swift test
-
   app-checks:
     name: App format and analyze
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 15
     defaults:
       run:
@@ -170,7 +157,7 @@ jobs:
     name: App tests (shard ${{ matrix.shard }}/2)
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -202,7 +189,7 @@ jobs:
     name: Server (Go)
     needs: changes
     if: needs.changes.outputs.server == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 10
     defaults:
       run:
@@ -241,8 +228,8 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, codegen, audio-dsp, app-checks, app-tests, server]
-    runs-on: ubuntu-latest
+    needs: [changes, codegen, app-checks, app-tests, server]
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 5
     steps:
       - name: Fail if any job failed or was cancelled
