@@ -636,5 +636,11 @@
   "relativeToday": "avui",
   "relativeYesterday": "ahir",
   "relativeDaysAgo": "{days, plural, =1{fa 1 dia} other{fa {days} dies}}",
-  "settingsImageCacheClearFailed": "No s'ha pogut esborrar la memòria cau d'imatges"
+  "settingsImageCacheClearFailed": "No s'ha pogut esborrar la memòria cau d'imatges",
+  "shellSidebarFolders": "Les teves carpetes",
+  "shellSidebarAll": "Tots",
+  "shellSidebarCollapse": "Replega la barra lateral",
+  "shellSidebarExpand": "Desplega la barra lateral",
+  "shellFolderExpand": "Mostra els podcasts",
+  "shellFolderCollapse": "Amaga els podcasts"
 }

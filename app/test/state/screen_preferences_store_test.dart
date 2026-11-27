@@ -20,6 +20,7 @@ void main() {
       LocalSettings.podcastSort,
       LocalSettings.podcastShowArchived,
       LocalSettings.historyFeed,
+      LocalSettings.sidebarCollapsed,
     ]) {
       expect(SyncedSettings.keys, isNot(contains(key)));
     }
@@ -60,11 +61,28 @@ void main() {
     expect(reloaded.current.podcastSort, EpisodeSort.oldest);
   });
 
+  test('the sidebar choice round trips across loads, local only', () async {
+    final repo = await SettingsScreenPreferences.load(db);
+    expect(repo.current.sidebarCollapsed, isFalse);
+    await repo.setSidebarCollapsed(true);
+    expect(
+      (await SettingsScreenPreferences.load(db)).current.sidebarCollapsed,
+      isTrue,
+    );
+    await repo.setSidebarCollapsed(false);
+    expect(
+      (await SettingsScreenPreferences.load(db)).current.sidebarCollapsed,
+      isFalse,
+    );
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
   test('unknown stored values read as the defaults', () async {
     for (final (key, value) in [
       (LocalSettings.podcastFilter, 'bogus'),
       (LocalSettings.podcastSort, 'bogus'),
       (LocalSettings.podcastShowArchived, 'maybe'),
+      (LocalSettings.sidebarCollapsed, 'maybe'),
     ]) {
       await db
           .into(db.settings)

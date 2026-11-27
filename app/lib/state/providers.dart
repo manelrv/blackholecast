@@ -764,6 +764,10 @@ class InMemoryScreenPreferences implements ScreenPreferencesRepository {
         ? _current.copyWith(clearHistoryFeed: true)
         : _current.copyWith(historyFeed: feed),
   );
+
+  @override
+  Future<void> setSidebarCollapsed(bool collapsed) async =>
+      _set(_current.copyWith(sidebarCollapsed: collapsed));
 }
 
 /// The choices in the device's settings table ([LocalSettings.podcastFilter],
@@ -783,6 +787,7 @@ class SettingsScreenPreferences extends InMemoryScreenPreferences {
                 LocalSettings.podcastSort,
                 LocalSettings.podcastShowArchived,
                 LocalSettings.historyFeed,
+                LocalSettings.sidebarCollapsed,
               ]),
             ))
             .get();
@@ -800,6 +805,7 @@ class SettingsScreenPreferences extends InMemoryScreenPreferences {
         podcastShowArchived:
             values[LocalSettings.podcastShowArchived] == 'true',
         historyFeed: feed == null || feed.isEmpty ? null : feed,
+        sidebarCollapsed: values[LocalSettings.sidebarCollapsed] == 'true',
       ),
     );
   }
@@ -832,6 +838,12 @@ class SettingsScreenPreferences extends InMemoryScreenPreferences {
   Future<void> setHistoryFeed(String? feed) async {
     await super.setHistoryFeed(feed);
     await _put(LocalSettings.historyFeed, feed ?? '');
+  }
+
+  @override
+  Future<void> setSidebarCollapsed(bool collapsed) async {
+    await super.setSidebarCollapsed(collapsed);
+    await _put(LocalSettings.sidebarCollapsed, '$collapsed');
   }
 }
 

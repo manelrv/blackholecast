@@ -2859,5 +2859,29 @@
   "settingsImageCacheClearFailed": "Could not clear the image cache",
   "@settingsImageCacheClearFailed": {
     "description": "Snackbar when clearing the image cache in Settings failed (a storage error); the size line keeps the real size."
+  },
+  "shellSidebarFolders": "Your folders",
+  "@shellSidebarFolders": {
+    "description": "Kicker of the sidebar section (wide windows) that lists the folders and podcasts of the library."
+  },
+  "shellSidebarAll": "All",
+  "@shellSidebarAll": {
+    "description": "Sidebar entry that opens the Library with every podcast in one list."
+  },
+  "shellSidebarCollapse": "Collapse sidebar",
+  "@shellSidebarCollapse": {
+    "description": "Tooltip of the sidebar button that folds it into the navigation rail."
+  },
+  "shellSidebarExpand": "Expand sidebar",
+  "@shellSidebarExpand": {
+    "description": "Tooltip of the navigation rail button that unfolds the sidebar."
+  },
+  "shellFolderExpand": "Show podcasts",
+  "@shellFolderExpand": {
+    "description": "Tooltip of the sidebar button that shows the podcasts inside a folder."
+  },
+  "shellFolderCollapse": "Hide podcasts",
+  "@shellFolderCollapse": {
+    "description": "Tooltip of the sidebar button that hides the podcasts inside a folder."
   }
 }

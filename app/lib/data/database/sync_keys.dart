@@ -167,6 +167,10 @@ abstract final class LocalSettings {
   /// The normalized feed URL of History's podcast filter; absent shows every
   /// podcast. Never in [SyncedSettings.keys].
   static const historyFeed = 'history_feed';
+
+  /// The shell's sidebar folded to the rail: `true`; anything else is
+  /// expanded. Never in [SyncedSettings.keys].
+  static const sidebarCollapsed = 'sidebar_collapsed';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

@@ -636,5 +636,11 @@
   "relativeToday": "hoy",
   "relativeYesterday": "ayer",
   "relativeDaysAgo": "{days, plural, =1{hace 1 día} other{hace {days} días}}",
-  "settingsImageCacheClearFailed": "No se pudo borrar la caché de imágenes"
+  "settingsImageCacheClearFailed": "No se pudo borrar la caché de imágenes",
+  "shellSidebarFolders": "Tus carpetas",
+  "shellSidebarAll": "Todos",
+  "shellSidebarCollapse": "Contraer barra lateral",
+  "shellSidebarExpand": "Expandir barra lateral",
+  "shellFolderExpand": "Mostrar podcasts",
+  "shellFolderCollapse": "Ocultar podcasts"
 }

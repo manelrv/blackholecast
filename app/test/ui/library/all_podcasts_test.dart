@@ -332,7 +332,8 @@ void main() {
     await tester.longPress(_row(_nadie));
     await tester.pumpAndSettle();
     expect(find.text(_en.folderMoveSheetTitle), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
+    // Over the content, not the rail this 800 dp wide window now has.
+    await tester.tapAt(const Offset(400, 10));
     await tester.pumpAndSettle();
 
     await tester.tap(_row(_nadie));

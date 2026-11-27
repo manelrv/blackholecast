@@ -1,5 +1,5 @@
 /// The remembered list controls of the podcast screen and History (ux-review
-/// T4e): one global choice per screen, kept on the device (never synced).
+/// T4e) and the shell's sidebar state: one global choice per screen, kept on the device (never synced).
 ///
 /// Pure Dart: the stored preference lives behind
 /// `screenPreferencesRepositoryProvider`.
@@ -14,6 +14,7 @@ class ScreenPreferences {
     this.podcastSort,
     this.podcastShowArchived = false,
     this.historyFeed,
+    this.sidebarCollapsed = false,
   });
 
   /// The podcast screen's tab, for every podcast.
@@ -30,17 +31,23 @@ class ScreenPreferences {
   /// The normalized feed URL of History's podcast filter; null shows all.
   final String? historyFeed;
 
+  /// The shell's sidebar folded to the rail by the listener (adaptive shell,
+  /// expanded and large windows; narrower windows always show the rail).
+  final bool sidebarCollapsed;
+
   ScreenPreferences copyWith({
     EpisodeFilter? podcastFilter,
     EpisodeSort? podcastSort,
     bool? podcastShowArchived,
     String? historyFeed,
     bool clearHistoryFeed = false,
+    bool? sidebarCollapsed,
   }) => ScreenPreferences(
     podcastFilter: podcastFilter ?? this.podcastFilter,
     podcastSort: podcastSort ?? this.podcastSort,
     podcastShowArchived: podcastShowArchived ?? this.podcastShowArchived,
     historyFeed: clearHistoryFeed ? null : historyFeed ?? this.historyFeed,
+    sidebarCollapsed: sidebarCollapsed ?? this.sidebarCollapsed,
   );
 
   @override
@@ -49,11 +56,17 @@ class ScreenPreferences {
       other.podcastFilter == podcastFilter &&
       other.podcastSort == podcastSort &&
       other.podcastShowArchived == podcastShowArchived &&
-      other.historyFeed == historyFeed;
+      other.historyFeed == historyFeed &&
+      other.sidebarCollapsed == sidebarCollapsed;
 
   @override
-  int get hashCode =>
-      Object.hash(podcastFilter, podcastSort, podcastShowArchived, historyFeed);
+  int get hashCode => Object.hash(
+    podcastFilter,
+    podcastSort,
+    podcastShowArchived,
+    historyFeed,
+    sidebarCollapsed,
+  );
 
   /// The stored name of a filter; null or unknown reads as Unplayed.
   static EpisodeFilter parseFilter(String? value) {
@@ -88,4 +101,7 @@ abstract interface class ScreenPreferencesRepository {
 
   /// Sets History's podcast filter; null shows every podcast.
   Future<void> setHistoryFeed(String? feed);
+
+  /// Sets whether the shell's sidebar is folded to the rail.
+  Future<void> setSidebarCollapsed(bool collapsed);
 }
