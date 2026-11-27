@@ -37,28 +37,35 @@ class LibraryViewSelector extends ConsumerWidget {
       child: Semantics(
         container: true,
         label: l10n.libraryViewLabel,
-        child: SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<LibraryView>(
-            key: const ValueKey('library-view'),
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(
-                value: LibraryView.folders,
-                icon: const Icon(Icons.folder_outlined),
-                label: Text(l10n.libraryViewFolders),
+        // Full width on a phone, at most 480 dp on wide windows.
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<LibraryView>(
+                key: const ValueKey('library-view'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: LibraryView.folders,
+                    icon: const Icon(Icons.folder_outlined),
+                    label: Text(l10n.libraryViewFolders),
+                  ),
+                  ButtonSegment(
+                    value: LibraryView.all,
+                    icon: const Icon(Icons.grid_view_outlined),
+                    label: Text(l10n.libraryViewAll),
+                  ),
+                ],
+                selected: {view},
+                onSelectionChanged: (choice) => unawaited(
+                  ref
+                      .read(libraryPreferencesRepositoryProvider)
+                      .setView(choice.first),
+                ),
               ),
-              ButtonSegment(
-                value: LibraryView.all,
-                icon: const Icon(Icons.grid_view_outlined),
-                label: Text(l10n.libraryViewAll),
-              ),
-            ],
-            selected: {view},
-            onSelectionChanged: (choice) => unawaited(
-              ref
-                  .read(libraryPreferencesRepositoryProvider)
-                  .setView(choice.first),
             ),
           ),
         ),
