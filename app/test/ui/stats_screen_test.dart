@@ -1,6 +1,5 @@
 import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
-import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/stats/stats_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/theme/bhc_tokens.dart';
@@ -75,12 +74,7 @@ Future<FakeListeningStatsRepository> open(
   ListeningStats Function(StatsRange, StatsBucket)? statsFor = full,
 }) async {
   final repo = FakeListeningStatsRepository()..statsFor = statsFor;
-  await pumpApp(
-    tester,
-    FakePodcastRepository(),
-    locale: locale,
-    overrides: [listeningStatsRepositoryProvider.overrideWithValue(repo)],
-  );
+  await pumpApp(tester, FakePodcastRepository(), locale: locale, stats: repo);
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   navigator.push<void>(
     MaterialPageRoute(builder: (_) => StatsScreen(clock: () => now)),
@@ -139,14 +133,11 @@ DateTime? toOf(FakeListeningStatsRepository r) => r.watched.last.$1.to;
 void main() {
   testWidgets('the You tab opens the statistics', (tester) async {
     final repo = FakeListeningStatsRepository();
-    await pumpApp(
-      tester,
-      FakePodcastRepository(),
-      overrides: [listeningStatsRepositoryProvider.overrideWithValue(repo)],
-    );
-    await openTab(tester, ShellTab.you);
+    await pumpApp(tester, FakePodcastRepository(), stats: repo);
+    await openTab(tester, ShellTab.home);
+    expect(find.byKey(const ValueKey('home-activity-stats')), findsOneWidget);
     expect(find.byIcon(Icons.bar_chart), findsOneWidget);
-    await openYouEntry(tester, en.statsTitle);
+    await openHomeActivity(tester, 'stats');
     expect(find.byKey(const ValueKey('stats-title')), findsOneWidget);
     expect(find.text(en.statsEmpty), findsOneWidget);
   });

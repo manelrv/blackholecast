@@ -1,28 +1,32 @@
 import 'package:blackholecast/domain/smart_list.dart';
-import 'package:blackholecast/ui/library/library_screen.dart';
+import 'package:blackholecast/ui/home/home_screen.dart';
 import 'package:blackholecast/ui/lists/smart_list_editor_screen.dart';
 import 'package:blackholecast/ui/lists/smart_list_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/pump_app.dart';
 import 'lists_support.dart';
 
 void main() {
   testWidgets('with no lists the section still offers New list', (
     tester,
   ) async {
-    await openLibraryWith(tester);
+    await openHomeWith(tester);
 
     expect(find.text('Lists'), findsOneWidget);
     expect(find.byKey(const ValueKey('smart-list-new')), findsOneWidget);
     expect(find.text('New list'), findsOneWidget);
-    // The rest of the library is where it was.
+    // The lists live on Home: Library no longer shows them.
+    await openTab(tester, ShellTab.library);
     expect(find.text('Subscriptions · 2'), findsOneWidget);
+    expect(find.text('Lists'), findsNothing);
+    expect(find.byKey(const ValueKey('smart-list-new')), findsNothing);
   });
 
   testWidgets('New list opens the editor', (tester) async {
-    await openLibraryWith(tester);
+    await openHomeWith(tester);
 
     await tester.tap(find.byKey(const ValueKey('smart-list-new')));
     await tester.pumpAndSettle();
@@ -33,7 +37,7 @@ void main() {
   testWidgets('a card shows name, marker, count and total time', (
     tester,
   ) async {
-    await openLibraryWith(
+    await openHomeWith(
       tester,
       lists: [
         listOf(name: 'Morning'),
@@ -78,16 +82,16 @@ void main() {
   });
 
   testWidgets('a card opens the list screen', (tester) async {
-    await openLibraryWith(tester, lists: [listOf()]);
+    await openHomeWith(tester, lists: [listOf()]);
 
     await openListScreen(tester);
 
     expect(find.byType(SmartListScreen), findsOneWidget);
-    expect(find.byType(LibraryScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsNothing);
   });
 
   testWidgets('a new list appears as a card after Save', (tester) async {
-    final setup = await openLibraryWith(tester);
+    final setup = await openHomeWith(tester);
     await tester.tap(find.byKey(const ValueKey('smart-list-new')));
     await tester.pumpAndSettle();
     await tester.enterText(

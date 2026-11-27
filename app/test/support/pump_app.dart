@@ -7,6 +7,8 @@ import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/folder.dart';
+import 'package:blackholecast/domain/listening_history.dart';
+import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -31,6 +33,8 @@ import 'fake_auto_downloader.dart';
 import 'fake_bookmark_repository.dart';
 import 'fake_download_manager.dart';
 import 'fake_folder_repository.dart';
+import 'fake_history_repository.dart';
+import 'fake_listening_stats_repository.dart';
 import 'fake_episode_chapters.dart';
 import 'fake_episode_player.dart';
 import 'fake_episode_transcripts.dart';
@@ -50,6 +54,7 @@ Future<void> pumpApp(
   WidgetTester tester,
   FakePodcastRepository repository, {
   String locale = 'en',
+  ShellTab tab = ShellTab.library,
   void Function(Podcast, Episode)? onEpisodeTap,
   EpisodePlayer? player,
   EpisodeStateRepository? episodeStates,
@@ -69,6 +74,8 @@ Future<void> pumpApp(
   SmartListRepository? smartLists,
   BookmarkRepository? bookmarks,
   FolderRepository? folders,
+  HistoryRepository? history,
+  ListeningStatsRepository? stats,
   List<Override> overrides = const [],
 }) async {
   // The shell's bottom bar (and the mini player) take height the screens used
@@ -130,6 +137,12 @@ Future<void> pumpApp(
         folderRepositoryProvider.overrideWithValue(
           folders ?? FakeFolderRepository(),
         ),
+        historyRepositoryProvider.overrideWithValue(
+          history ?? FakeHistoryRepository(),
+        ),
+        listeningStatsRepositoryProvider.overrideWithValue(
+          stats ?? FakeListeningStatsRepository(),
+        ),
         ...overrides,
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),
@@ -138,6 +151,7 @@ Future<void> pumpApp(
     ),
   );
   await tester.pumpAndSettle();
+  if (tab != ShellTab.home) await openTab(tester, tab);
 }
 
 Podcast podcastOf(
@@ -177,14 +191,14 @@ Episode episodeOf(
   numberDisplay: numberDisplay,
 );
 
-/// Shows a tab of the navigation shell (0 Library, 1 Up Next, 2 Search, 3 You).
+/// Shows a tab of the navigation shell (Home, Library, Up Next, Search, You).
 Future<void> openTab(WidgetTester tester, ShellTab tab) async {
   await tester.tap(find.byType(NavigationDestination).at(tab.index));
   await tester.pumpAndSettle();
 }
 
-/// Opens an entry of the You tab (History, Statistics, Downloads, Account,
-/// Settings) by its localized title.
+/// Opens an entry of the You tab (Account, Settings, About) by its localized
+/// title.
 Future<void> openYouEntry(WidgetTester tester, String title) async {
   await openTab(tester, ShellTab.you);
   final entry = find.widgetWithText(ListTile, title);
@@ -201,6 +215,29 @@ Future<void> openYouEntry(WidgetTester tester, String title) async {
   );
   await tester.pump();
   await tester.tap(entry);
+  // Bounded: some screens (downloads) animate for as long as they are shown.
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+/// Opens a tile of Home's "Your activity" (`history`, `downloads`, `bookmarks`
+/// or `stats`).
+Future<void> openHomeActivity(WidgetTester tester, String id) async {
+  await openTab(tester, ShellTab.home);
+  final tile = find.byKey(ValueKey('home-activity-$id'));
+  await tester.scrollUntilVisible(
+    tile,
+    100,
+    scrollable: find
+        .ancestor(
+          of: find.byKey(const ValueKey('home-title')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.pump();
+  await tester.tap(tile);
   // Bounded: some screens (downloads) animate for as long as they are shown.
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 200));

@@ -69,10 +69,8 @@ Future<_Open> _open(
     episodeStates: states,
     folders: folders,
     locale: locale,
-    overrides: [
-      libraryPreferencesRepositoryProvider.overrideWithValue(store),
-      listeningStatsRepositoryProvider.overrideWithValue(stats),
-    ],
+    stats: stats,
+    overrides: [libraryPreferencesRepositoryProvider.overrideWithValue(store)],
   );
   return _Open(store, stats);
 }
@@ -289,8 +287,9 @@ void main() {
       'Nadie Sabe Nada',
       'Megalomanía',
     ]);
-    expect(o.stats.watched.single.$1.from, isNull);
-    expect(o.stats.watched.single.$1.to, isNull);
+    // Home also asks for its week: the all-time query is the unbounded one.
+    final allTime = o.stats.watched.where((w) => w.$1.from == null);
+    expect(allTime.single.$1.to, isNull);
   });
 
   testWidgets('search filters by title ignoring case and accents, and clears', (

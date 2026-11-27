@@ -1,13 +1,9 @@
 import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/domain/account_repository.dart';
-import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
-import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
-import 'package:blackholecast/ui/downloads/downloads_screen.dart';
-import 'package:blackholecast/ui/history/history_screen.dart';
 import 'package:blackholecast/ui/settings/about_screen.dart';
 import 'package:blackholecast/ui/settings/account_screen.dart';
 import 'package:blackholecast/ui/settings/settings_screen.dart';
@@ -18,10 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_account_repository.dart';
-import '../../support/fake_download_manager.dart';
 import '../../support/fake_history_repository.dart';
 import '../../support/fake_listening_stats_repository.dart';
-import '../../support/fake_opml_files.dart';
 import '../../support/fake_podcast_repository.dart';
 import '../../support/fake_sync_controller.dart';
 import '../../support/pump_app.dart';
@@ -36,38 +30,23 @@ void main() {
   }) => pumpApp(
     tester,
     FakePodcastRepository(),
-    overrides: [
-      historyRepositoryProvider.overrideWithValue(FakeHistoryRepository()),
-      listeningStatsRepositoryProvider.overrideWithValue(
-        stats ?? FakeListeningStatsRepository(),
-      ),
-      ...overrides,
-    ],
+    history: FakeHistoryRepository(),
+    stats: stats ?? FakeListeningStatsRepository(),
+    overrides: [...overrides],
   );
 
   /// A text inside the You screen (the tab bar also says "Library").
   Finder inYou(String text) =>
       find.descendant(of: find.byType(YouScreen), matching: find.text(text));
 
-  testWidgets('lists the title, the group labels and the seven entries', (
+  testWidgets('lists the title, the App group and its two entries', (
     tester,
   ) async {
     await pump(tester);
     await openTab(tester, ShellTab.you);
     expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
-    for (final label in [
-      l10n.youGroupListening,
-      l10n.youGroupLibrary,
-      l10n.youGroupApp,
-    ]) {
-      expect(inYou(label), findsOneWidget);
-    }
+    expect(inYou(l10n.youGroupApp), findsOneWidget);
     for (final (title, icon) in [
-      (l10n.historyTitle, Icons.history),
-      (l10n.bookmarksTitle, Icons.bookmark_border),
-      (l10n.statsTitle, Icons.bar_chart),
-      (l10n.downloadsTitle, Icons.download),
-      (l10n.youOpml, Icons.swap_vert),
       (l10n.settingsTitle, Icons.settings),
       (l10n.settingsAbout, Icons.info_outline),
     ]) {
@@ -78,64 +57,53 @@ void main() {
         findsOneWidget,
       );
     }
+    expect(
+      find.descendant(
+        of: find.byType(YouScreen),
+        matching: find.byType(ListTile),
+      ),
+      findsNWidgets(2),
+    );
   });
 
-  testWidgets('groups are ordered Listening, Library, App', (tester) async {
+  testWidgets('History, Bookmarks, Statistics, Downloads and OPML are not on '
+      'You (they live on Home and in Settings)', (tester) async {
     await pump(tester);
     await openTab(tester, ShellTab.you);
-    double y(String t) => tester.getTopLeft(inYou(t)).dy;
-    expect(y(l10n.youGroupListening), lessThan(y(l10n.historyTitle)));
-    expect(y(l10n.statsTitle), lessThan(y(l10n.youGroupLibrary)));
-    expect(y(l10n.youGroupLibrary), lessThan(y(l10n.downloadsTitle)));
-    expect(y(l10n.youOpml), lessThan(y(l10n.youGroupApp)));
-    expect(y(l10n.youGroupApp), lessThan(y(l10n.settingsTitle)));
+    for (final title in [
+      l10n.historyTitle,
+      l10n.bookmarksTitle,
+      l10n.statsTitle,
+      l10n.downloadsTitle,
+      l10n.settingsImportOpml,
+      l10n.settingsExportOpml,
+    ]) {
+      expect(inYou(title), findsNothing);
+    }
+  });
+
+  testWidgets('the App group sits under the account card', (tester) async {
+    await pump(tester);
+    await openTab(tester, ShellTab.you);
+    double y(Finder f) => tester.getTopLeft(f).dy;
+    expect(
+      y(find.byKey(const ValueKey('you-account-card'))),
+      lessThan(y(inYou(l10n.youGroupApp))),
+    );
+    expect(y(inYou(l10n.youGroupApp)), lessThan(y(inYou(l10n.settingsTitle))));
   });
 
   for (final locale in ['es', 'ca']) {
-    testWidgets('$locale: group labels and entries are translated', (
-      tester,
-    ) async {
+    testWidgets('$locale: entries are translated', (tester) async {
       final t = lookupAppLocalizations(Locale(locale));
       await pumpApp(tester, FakePodcastRepository(), locale: locale);
       await openTab(tester, ShellTab.you);
-      for (final text in [
-        t.youGroupListening,
-        t.youGroupLibrary,
-        t.youGroupApp,
-        t.youOpml,
-        t.settingsAbout,
-      ]) {
+      for (final text in [t.youGroupApp, t.settingsAbout]) {
         expect(inYou(text), findsOneWidget);
       }
-      expect(t.youOpml, isNot(l10n.youOpml));
       expect(t.settingsAbout, isNot(l10n.settingsAbout));
     });
   }
-
-  testWidgets('Downloads shows the space used as its subtitle', (tester) async {
-    final podcast = Podcast(
-      feedUrl: Uri.parse('https://example.com/a.xml'),
-      title: 'A',
-    );
-    final manager = FakeDownloadManager([
-      EpisodeDownload(
-        feedUrl: podcast.feedUrl,
-        guid: 'e1',
-        status: DownloadStatus.downloaded,
-        bytes: 12500000,
-        createdAt: DateTime.utc(2026, 5, 1),
-      ),
-    ]);
-    await pumpApp(tester, FakePodcastRepository(), downloads: manager);
-    await openTab(tester, ShellTab.you);
-    expect(
-      find.descendant(
-        of: find.widgetWithText(ListTile, l10n.downloadsTitle),
-        matching: find.text(l10n.downloadsTotalSize('12.5 MB')),
-      ),
-      findsOneWidget,
-    );
-  });
 
   group('This week strip', () {
     Future<void> withWeek(WidgetTester tester, Duration listened) => pump(
@@ -161,31 +129,6 @@ void main() {
     });
   });
 
-  testWidgets('Import / export OPML offers both, with their flows', (
-    tester,
-  ) async {
-    final sharer = FakeFileSharer();
-    final podcasts = FakePodcastRepository([
-      Podcast(feedUrl: Uri.parse('https://example.com/a.xml'), title: 'A'),
-    ]);
-    await pumpApp(
-      tester,
-      podcasts,
-      overrides: [
-        opmlFilePickerProvider.overrideWithValue(FakeOpmlFilePicker()),
-        fileSharerProvider.overrideWithValue(sharer),
-      ],
-    );
-    await openTab(tester, ShellTab.you);
-    await tester.tap(find.widgetWithText(ListTile, l10n.youOpml));
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.settingsImportOpml), findsOneWidget);
-    await tester.tap(find.text(l10n.settingsExportOpml));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pumpAndSettle();
-    expect(sharer.shared, hasLength(1));
-  });
-
   testWidgets('About opens the About screen', (tester) async {
     await pump(tester);
     await openYouEntry(tester, l10n.settingsAbout);
@@ -193,12 +136,7 @@ void main() {
     expect(find.text(l10n.aboutVersion(appVersion)), findsOneWidget);
   });
 
-  for (final (title, screen) in [
-    (l10n.historyTitle, HistoryScreen),
-    (l10n.statsTitle, StatsScreen),
-    (l10n.downloadsTitle, DownloadsScreen),
-    (l10n.settingsTitle, SettingsScreen),
-  ]) {
+  for (final (title, screen) in [(l10n.settingsTitle, SettingsScreen)]) {
     testWidgets('$title opens its screen and back returns to You', (
       tester,
     ) async {
@@ -228,6 +166,8 @@ void main() {
       tester,
       FakePodcastRepository(),
       sync: sync,
+      history: FakeHistoryRepository(),
+      stats: FakeListeningStatsRepository(),
       overrides: [
         accountsAvailableProvider.overrideWithValue(true),
         accountRepositoryProvider.overrideWithValue(
@@ -235,10 +175,6 @@ void main() {
         ),
         accountClockProvider.overrideWithValue(
           () => DateTime.utc(2026, 11, 20, 12),
-        ),
-        historyRepositoryProvider.overrideWithValue(FakeHistoryRepository()),
-        listeningStatsRepositoryProvider.overrideWithValue(
-          FakeListeningStatsRepository(),
         ),
       ],
     );

@@ -331,6 +331,7 @@ void main() {
           ),
         ]),
       );
+      await openTab(tester, ShellTab.home);
       await tester.tap(find.byKey(const ValueKey('smart-list-$_listId')));
       await tester.pumpAndSettle();
       await _notesFromMenu(tester, 'Pilot');

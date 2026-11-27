@@ -12,7 +12,7 @@ Future<ListsSetup> _newEditor(
   WidgetTester tester, {
   List<SmartList> lists = const [],
 }) async {
-  final setup = await openLibraryWith(tester, lists: lists, size: _tall);
+  final setup = await openHomeWith(tester, lists: lists, size: _tall);
   await tester.tap(find.byKey(const ValueKey('smart-list-new')));
   await tester.pumpAndSettle();
   return setup;
@@ -208,7 +208,7 @@ void main() {
 
   testWidgets('Notify persists, and an existing list opens with its '
       'automation as stored', (tester) async {
-    final setup = await openLibraryWith(
+    final setup = await openHomeWith(
       tester,
       size: _tall,
       lists: [
@@ -249,7 +249,7 @@ void main() {
     testWidgets('the automation strings are translated ($locale)', (
       tester,
     ) async {
-      await openLibraryWith(tester, locale: locale, size: _tall);
+      await openHomeWith(tester, locale: locale, size: _tall);
       await tester.tap(find.byKey(const ValueKey('smart-list-new')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('auto-download')));
@@ -328,7 +328,7 @@ void main() {
     final urls = [
       for (var i = 0; i < 400; i++) 'https://example.com/${'x' * 190}/$i.xml',
     ];
-    final setup = await openLibraryWith(
+    final setup = await openHomeWith(
       tester,
       size: _tall,
       lists: [listOf(definition: SmartListDefinition(podcasts: urls))],
@@ -350,7 +350,7 @@ void main() {
   });
 
   testWidgets('editing and saving updates the list', (tester) async {
-    final setup = await openLibraryWith(
+    final setup = await openHomeWith(
       tester,
       size: _tall,
       lists: [listOf(name: 'Morning')],

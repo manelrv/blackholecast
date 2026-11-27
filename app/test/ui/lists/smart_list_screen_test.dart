@@ -1,5 +1,5 @@
 import 'package:blackholecast/domain/smart_list.dart';
-import 'package:blackholecast/ui/library/library_screen.dart';
+import 'package:blackholecast/ui/home/home_screen.dart';
 import 'package:blackholecast/ui/lists/smart_list_editor_screen.dart';
 import 'package:blackholecast/ui/lists/smart_list_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +13,7 @@ void main() {
   testWidgets(
     'the header has name, count and total time; rows name the podcast',
     (tester) async {
-      await openLibraryWith(tester, lists: [_all()]);
+      await openHomeWith(tester, lists: [_all()]);
       await openListScreen(tester);
 
       expect(find.text('Morning'), findsOneWidget);
@@ -46,7 +46,7 @@ void main() {
   );
 
   testWidgets('an empty list says so and cannot play', (tester) async {
-    await openLibraryWith(
+    await openHomeWith(
       tester,
       lists: [
         listOf(
@@ -67,7 +67,7 @@ void main() {
   testWidgets(
     'Play all with an empty queue loads the list and plays the first',
     (tester) async {
-      final setup = await openLibraryWith(tester, lists: [_all()]);
+      final setup = await openHomeWith(tester, lists: [_all()]);
       await openListScreen(tester);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Play all'));
@@ -82,7 +82,7 @@ void main() {
   testWidgets('Play all with a queue asks first, then replaces it in order', (
     tester,
   ) async {
-    final setup = await openLibraryWith(
+    final setup = await openHomeWith(
       tester,
       lists: [_all()],
       queued: [(alpha, alpha.episodes[1]), (bravo, bravo.episodes[0])],
@@ -111,7 +111,7 @@ void main() {
   });
 
   testWidgets('Edit opens the editor on this list', (tester) async {
-    await openLibraryWith(tester, lists: [_all()]);
+    await openHomeWith(tester, lists: [_all()]);
     await openListScreen(tester);
 
     await tester.tap(find.byTooltip('Edit'));
@@ -131,7 +131,7 @@ void main() {
   testWidgets('Delete asks first; confirming removes the list and goes back', (
     tester,
   ) async {
-    final setup = await openLibraryWith(tester, lists: [_all()]);
+    final setup = await openHomeWith(tester, lists: [_all()]);
     await openListScreen(tester);
 
     await tester.tap(find.byKey(const ValueKey('smart-list-menu')));
@@ -155,14 +155,14 @@ void main() {
 
     expect(setup.lists.writes, ['delete']);
     expect(find.byType(SmartListScreen), findsNothing);
-    expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.byKey(const ValueKey('smart-list-$listId')), findsNothing);
   });
 
   testWidgets('swiping a row archives the episode and it leaves the list', (
     tester,
   ) async {
-    final setup = await openLibraryWith(tester, lists: [_all()]);
+    final setup = await openHomeWith(tester, lists: [_all()]);
     await openListScreen(tester);
 
     await tester.drag(

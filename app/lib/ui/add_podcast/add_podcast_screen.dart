@@ -16,7 +16,6 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
-import '../opml/opml_flows.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/feed_error_message.dart';
@@ -655,7 +654,8 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     );
   }
 
-  /// Before typing: what to type, the recent searches and the OPML import.
+  /// Before typing: what to type and the recent searches (OPML import is in
+  /// Settings and on the empty Library).
   Widget _start(BuildContext context, AppLocalizations l10n) {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodyMedium?.copyWith(
@@ -678,13 +678,6 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
               Text(l10n.searchHint, style: muted),
               const SizedBox(height: BhcSpacing.xs),
               Text(l10n.searchHelpPrivate, style: muted),
-              const SizedBox(height: BhcSpacing.sm),
-              TextButton.icon(
-                key: const ValueKey('search-opml'),
-                onPressed: () => startOpmlImport(context, ref),
-                icon: const Icon(Icons.upload_file_outlined),
-                label: Text(l10n.opmlImportAction),
-              ),
             ],
           ),
         ),

@@ -52,10 +52,7 @@ Future<({FakeDownloadManager manager, FakeEpisodePlayer player})> open(
     player: player,
     locale: locale,
   );
-  await openYouEntry(
-    tester,
-    lookupAppLocalizations(Locale(locale)).downloadsTitle,
-  );
+  await openHomeActivity(tester, 'downloads');
   return (manager: manager, player: player);
 }
 
@@ -72,16 +69,19 @@ Finder row(String title) => find.widgetWithText(ListTile, title);
 double top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
 
 void main() {
-  testWidgets('the You tab has a downloads entry', (tester) async {
+  testWidgets('Home has a downloads tile', (tester) async {
     await pumpApp(tester, FakePodcastRepository());
-    await openTab(tester, ShellTab.you);
-    expect(find.widgetWithText(ListTile, l10n.downloadsTitle), findsOneWidget);
+    await openTab(tester, ShellTab.home);
+    expect(
+      find.byKey(const ValueKey('home-activity-downloads')),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.download), findsOneWidget);
-    await openYouEntry(tester, l10n.downloadsTitle);
+    await openHomeActivity(tester, 'downloads');
     expect(find.widgetWithText(AppBar, l10n.downloadsTitle), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
-    expect(find.byKey(const ValueKey('you-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
   });
 
   group('empty', () {

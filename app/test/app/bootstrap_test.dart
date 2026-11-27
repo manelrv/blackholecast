@@ -22,6 +22,7 @@ import 'package:blackholecast/state/providers.dart';
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -550,5 +551,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(BlackholeCastApp), findsOneWidget);
+    // Home reads live drift queries of the real database: let them go before
+    // the test ends (their cleanup runs on a timer).
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 }

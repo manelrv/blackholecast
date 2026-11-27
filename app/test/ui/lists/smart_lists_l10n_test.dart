@@ -10,7 +10,7 @@ void main() {
   testWidgets('Spanish: library section, list screen and editor', (
     tester,
   ) async {
-    await openLibraryWith(
+    await openHomeWith(
       tester,
       lists: [listOf()],
       locale: 'es',
@@ -34,7 +34,7 @@ void main() {
   testWidgets('Catalan: library section, list screen and editor', (
     tester,
   ) async {
-    await openLibraryWith(
+    await openHomeWith(
       tester,
       lists: [listOf()],
       locale: 'ca',

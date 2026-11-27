@@ -12,17 +12,35 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import 'all_podcasts.dart';
-import 'continue_listening_row.dart';
 import 'folder_card.dart';
 import 'folder_sheets.dart';
-import 'smart_lists_row.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 
-/// Home screen: the user's subscriptions.
+/// Pull-to-refresh of Library and Home: refreshes every feed now, whatever
+/// the last refresh time, and says how many could not be updated.
+Future<void> refreshAllFeeds(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final l10n = AppLocalizations.of(context);
+  final RefreshSummary summary;
+  try {
+    summary = await ref.read(feedRefreshControllerProvider).refreshAll();
+  } catch (_) {
+    return;
+  }
+  if (summary.failed == 0) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(content: Text(l10n.refreshFailedFeeds(summary.failed))),
+    );
+}
+
+/// The Library tab: the user's subscriptions only, as folders or as one
+/// searchable, sortable list (Continue listening and the lists are on Home).
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key, this.now});
 
@@ -43,25 +61,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void dispose() {
     _search.dispose();
     super.dispose();
-  }
-
-  /// Pull-to-refresh: refreshes every feed now, whatever the last refresh
-  /// time, and says how many could not be updated.
-  Future<void> _refresh(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context);
-    final RefreshSummary summary;
-    try {
-      summary = await ref.read(feedRefreshControllerProvider).refreshAll();
-    } catch (_) {
-      return;
-    }
-    if (summary.failed == 0) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(l10n.refreshFailedFeeds(summary.failed))),
-      );
   }
 
   /// The list view: search and sort controls, then the rows (or the line
@@ -122,13 +121,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     } else {
       body = RefreshIndicator(
-        onRefresh: () => _refresh(context, ref),
+        onRefresh: () => refreshAllFeeds(context, ref),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(child: header),
-            const SliverToBoxAdapter(child: ContinueListeningRow()),
-            const SliverToBoxAdapter(child: SmartListsRow()),
             SliverToBoxAdapter(child: LibraryViewSelector(view: prefs.view)),
             if (prefs.view == LibraryView.all)
               ..._allPodcasts(prefs.sort, podcasts)

@@ -65,11 +65,19 @@ void main() {
       FakePodcastRepository(podcasts ?? [alpha, beta]),
       episodeStates: states,
       onEpisodeTap: onTap,
+      tab: ShellTab.home,
     );
     return states;
   }
 
   const started = EpisodeState(position: Duration(minutes: 1));
+
+  testWidgets('the row is on Home, no longer on Library', (tester) async {
+    await open(tester, seed: (s) => s.seed(alpha.feedUrl, 'one', started));
+    expect(find.text(l10n.continueListeningTitle), findsOneWidget);
+    await openTab(tester, ShellTab.library);
+    expect(find.text(l10n.continueListeningTitle), findsNothing);
+  });
 
   testWidgets('hidden when nothing was started', (tester) async {
     await open(tester);
