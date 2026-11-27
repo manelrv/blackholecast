@@ -166,7 +166,9 @@ jobs:
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Test
-        run: flutter test
+        # flutter test defaults to (processors - 2) test processes: 2 on the
+        # 4-CPU runner. Use all of them.
+        run: flutter test --concurrency=4
 
   server:
     name: Server (Go)
