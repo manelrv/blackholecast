@@ -23,6 +23,7 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/episode_selection.dart';
 import '../widgets/feed_error_message.dart';
+import '../widgets/filled_search_field.dart';
 import '../widgets/support_link.dart';
 
 export '../widgets/format_duration.dart' show formatDuration;
@@ -448,38 +449,12 @@ class _SearchField extends StatelessWidget {
         horizontal: BhcSpacing.edge,
         vertical: BhcSpacing.md,
       ),
-      child: TextField(
-        key: const ValueKey('episode-search'),
+      child: FilledSearchField(
+        fieldKey: const ValueKey('episode-search'),
         controller: controller,
+        hint: l10n.podcastSearchHint,
+        clearTooltip: l10n.podcastSearchClear,
         onChanged: onChanged,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: l10n.podcastSearchHint,
-          prefixIcon: const Icon(Icons.search, size: 20),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 40,
-            minHeight: 40,
-          ),
-          suffixIconConstraints: const BoxConstraints(
-            minWidth: 40,
-            minHeight: 40,
-          ),
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
-          suffixIcon: ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => controller.text.isEmpty
-                ? const SizedBox.shrink()
-                : IconButton(
-                    tooltip: l10n.podcastSearchClear,
-                    icon: const Icon(Icons.close),
-                    onPressed: () {
-                      controller.clear();
-                      onChanged('');
-                    },
-                  ),
-          ),
-        ),
       ),
     );
   }

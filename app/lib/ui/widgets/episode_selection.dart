@@ -365,12 +365,12 @@ class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
                 button(
                   _Bulk.markPlayed,
                   Icons.check_circle_outline,
-                  l10n.selectionMarkPlayed,
+                  l10n.episodeMenuMarkPlayed,
                 ),
                 button(
                   _Bulk.markUnplayed,
                   Icons.radio_button_unchecked,
-                  l10n.selectionMarkUnplayed,
+                  l10n.episodeMenuMarkUnplayed,
                 ),
                 if (showUnarchive)
                   button(

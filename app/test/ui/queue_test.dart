@@ -177,6 +177,9 @@ void main() {
     ) async {
       final s = await openLibrary(tester);
       await openAlpha(tester);
+      // The shared search field is taller; scroll the row into view.
+      await tester.ensureVisible(row('Free'));
+      await tester.pumpAndSettle();
       await tester.longPress(row('Free'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.episodeMenuAddLast));
@@ -801,6 +804,11 @@ void main() {
         ]) {
           expect(find.text(label), findsOneWidget, reason: label);
         }
+        // Move to end moves an existing entry; Add to end adds a new one, so
+        // the queue row never offers it. Remove says Up Next, like the detail.
+        expect(find.text('Move to end'), findsOneWidget);
+        expect(find.text('Add to end'), findsNothing);
+        expect(find.text('Remove from Up Next'), findsOneWidget);
       });
 
       testWidgets('Play next moves the episode to the front', (tester) async {

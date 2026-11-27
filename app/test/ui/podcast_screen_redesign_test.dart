@@ -13,6 +13,7 @@ import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/theme/bhc_tokens.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:blackholecast/ui/widgets/empty_state.dart';
+import 'package:blackholecast/ui/widgets/filled_search_field.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -366,6 +367,23 @@ void main() {
   });
 
   group('search', () {
+    testWidgets('the episode search is the shared FilledSearchField', (
+      tester,
+    ) async {
+      await open(tester, _mixed, states: _mixedStates);
+      expect(
+        find.descendant(
+          of: find.byType(FilledSearchField),
+          matching: find.byKey(const ValueKey('episode-search')),
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const ValueKey('episode-search')), 'x');
+      await tester.pump();
+      // The clear button keeps its own tooltip.
+      expect(find.byTooltip(l10n.podcastSearchClear), findsOneWidget);
+    });
+
     testWidgets('filters the rows by title as you type; clear restores', (
       tester,
     ) async {

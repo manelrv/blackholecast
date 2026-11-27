@@ -19,6 +19,7 @@ import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/feed_error_message.dart';
+import '../widgets/filled_search_field.dart';
 import '../widgets/screen_header.dart';
 import 'link_guide_sheet.dart';
 import 'search_result_row.dart';
@@ -499,49 +500,22 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   }
 
   Widget _field(BuildContext context, AppLocalizations l10n) {
-    final colors = BhcColors.of(context);
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(BhcRadius.card),
-      borderSide: BorderSide.none,
-    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
-      child: TextField(
-        key: const ValueKey('search-field'),
+      child: FilledSearchField(
+        fieldKey: const ValueKey('search-field'),
+        clearKey: const ValueKey('search-clear'),
         controller: _url,
+        hint: l10n.searchFieldHint,
         autofocus: true,
         // Mostly podcast names: text keyboard with a Search key. No
         // autocorrect or capitalization, so pasted URLs stay intact.
         keyboardType: TextInputType.text,
-        autocorrect: false,
-        textCapitalization: TextCapitalization.none,
         enabled: !_working,
-        textInputAction: TextInputAction.search,
         onChanged: _onChanged,
         onSubmitted: _onSubmitted,
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-          hintText: l10n.searchFieldHint,
-          hintStyle: TextStyle(color: colors.muted),
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _url.text.isEmpty
-              ? null
-              : IconButton(
-                  key: const ValueKey('search-clear'),
-                  icon: const Icon(Icons.close),
-                  tooltip: MaterialLocalizations.of(context)
-                      .deleteButtonTooltip,
-                  onPressed: _working ? null : _clearText,
-                ),
-          errorText: _invalidUrl ? l10n.feedUrlInvalid : null,
-          border: border,
-          enabledBorder: border,
-          focusedBorder: border,
-          disabledBorder: border,
-          errorBorder: border,
-          focusedErrorBorder: border,
-        ),
+        onClearPressed: _clearText,
+        errorText: _invalidUrl ? l10n.feedUrlInvalid : null,
       ),
     );
   }

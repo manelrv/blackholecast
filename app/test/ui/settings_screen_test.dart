@@ -411,10 +411,7 @@ void main() {
         find.byKey(const ValueKey('settings-opml-export')),
         findsOneWidget,
       );
-      expect(
-        y(l10n.settingsSubscriptions),
-        lessThan(y(l10n.settingsImportOpml)),
-      );
+      expect(y(l10n.settingsSubscriptions), lessThan(y(l10n.opmlImportAction)));
       expect(y(l10n.settingsExportOpml), lessThan(y(l10n.settingsAccount)));
     });
 

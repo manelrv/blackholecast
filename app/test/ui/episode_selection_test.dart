@@ -483,6 +483,28 @@ void main() {
         expect(o.states.markPlayedCalls, isEmpty);
       });
 
+      testWidgets('the bar says Mark as played / Mark as unplayed, like the '
+          'row menu', (tester) async {
+        await screen.open(tester);
+        await _enter(tester);
+        expect(
+          find.descendant(
+            of: _button('markPlayed'),
+            matching: find.text('Mark as played'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: _button('markUnplayed'),
+            matching: find.text('Mark as unplayed'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Mark played'), findsNothing);
+        expect(find.text('Mark unplayed'), findsNothing);
+      });
+
       testWidgets('every action is off while nothing is selected', (
         tester,
       ) async {

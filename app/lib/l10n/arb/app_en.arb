@@ -468,9 +468,9 @@
   "@queueMenuMoveToEnd": {
     "description": "Queue row menu item: put the queued episode last in the queue."
   },
-  "queueMenuRemove": "Remove from queue",
+  "queueMenuRemove": "Remove from Up Next",
   "@queueMenuRemove": {
-    "description": "Queue row menu item: take the episode out of the queue."
+    "description": "Menu item and detail action that take an episode out of Up Next (same words in both places)."
   },
   "queueEmpty": "The queue is empty",
   "@queueEmpty": {
@@ -660,17 +660,13 @@
   "@settingsSubscriptions": {
     "description": "Section title in settings for importing and exporting subscriptions (OPML)."
   },
-  "settingsImportOpml": "Import subscriptions (OPML)",
-  "@settingsImportOpml": {
-    "description": "Settings item that imports subscriptions from an OPML file. OPML is a file format; keep the acronym."
-  },
   "settingsImportOpmlHint": "Add podcasts from a file exported by another app.",
   "@settingsImportOpmlHint": {
     "description": "Hint under the OPML import item in settings."
   },
-  "settingsExportOpml": "Export subscriptions (OPML)",
+  "settingsExportOpml": "Export OPML",
   "@settingsExportOpml": {
-    "description": "Settings item that exports subscriptions as an OPML file. OPML is a file format; keep the acronym."
+    "description": "Settings item that exports subscriptions as an OPML file; mirrors the import label. OPML is a file format; keep the acronym."
   },
   "settingsExportOpmlHint": "Save or share your podcasts as a file. It may contain private feed links: share it only with people and apps you trust.",
   "@settingsExportOpmlHint": {
@@ -678,7 +674,7 @@
   },
   "opmlImportAction": "Import OPML",
   "@opmlImportAction": {
-    "description": "Button in the empty library that starts an OPML import. OPML is a file format; keep the acronym."
+    "description": "The one label of the OPML import action: button in the empty library and item in Settings > Subscriptions. OPML is a file format; keep the acronym."
   },
   "opmlImportTitle": "Import subscriptions",
   "@opmlImportTitle": {
@@ -2214,14 +2210,6 @@
   "@selectionSelectAll": {
     "description": "Selection mode: selects every episode currently shown."
   },
-  "selectionMarkPlayed": "Mark played",
-  "@selectionMarkPlayed": {
-    "description": "Selection action bar: marks the selected episodes as played."
-  },
-  "selectionMarkUnplayed": "Mark unplayed",
-  "@selectionMarkUnplayed": {
-    "description": "Selection action bar: marks the selected episodes as unplayed."
-  },
   "selectionArchived": "{count, plural, =1{1 episode archived} other{{count} episodes archived}}",
   "@selectionArchived": {
     "description": "Message after archiving the selected episodes.",
@@ -2319,10 +2307,6 @@
         "type": "String"
       }
     }
-  },
-  "episodeDetailRemoveFromUpNext": "Remove from Up Next",
-  "@episodeDetailRemoveFromUpNext": {
-    "description": "Action of the episode detail screen that takes a queued episode out of Up Next."
   },
   "episodeNotesResume": "Resume",
   "@episodeNotesResume": {

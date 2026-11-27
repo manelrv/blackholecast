@@ -332,7 +332,8 @@ void main() {
       await tester.tap(find.widgetWithText(ListTile, 'Pilot'));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuPlayNext), findsNothing);
-      await tester.tap(find.text(l10n.episodeDetailRemoveFromUpNext));
+      expect(find.text('Remove from Up Next'), findsOneWidget);
+      await tester.tap(find.text(l10n.queueMenuRemove));
       await tester.pumpAndSettle();
       expect(env.queue.current, isEmpty);
     });
