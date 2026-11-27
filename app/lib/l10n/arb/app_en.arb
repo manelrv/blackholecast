@@ -2928,5 +2928,9 @@
   "shellPlayerOnlyExit": "Expand",
   "@shellPlayerOnlyExit": {
     "description": "Tooltip of the button of the player-only layout that goes back to the full app layout."
+  },
+  "shellPlayerOnlyKeepOnTop": "Keep on top",
+  "@shellPlayerOnlyKeepOnTop": {
+    "description": "Tooltip of the toggle (macOS player-only window) that keeps the window above all other windows."
   }
 }

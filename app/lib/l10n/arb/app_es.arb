@@ -652,5 +652,6 @@
   "shellFolderExpand": "Mostrar podcasts",
   "shellFolderCollapse": "Ocultar podcasts",
   "shellPlayerOnlyEnter": "Solo reproductor",
-  "shellPlayerOnlyExit": "Volver a la app"
+  "shellPlayerOnlyExit": "Volver a la app",
+  "shellPlayerOnlyKeepOnTop": "Mantener encima"
 }

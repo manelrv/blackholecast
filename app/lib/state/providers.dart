@@ -78,6 +78,7 @@ import '../domain/podcast.dart';
 import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
 import '../domain/shortcuts.dart';
+import '../domain/desktop_window.dart';
 import '../domain/window_controls.dart';
 import '../domain/queue_advancer.dart';
 import '../domain/appearance_mode.dart';
@@ -1729,6 +1730,29 @@ class SearchFocusRequest extends Notifier<int> {
   void request() => state++;
 }
 
+/// The native desktop window (macOS, T3b); null where there is none (the
+/// default, and every other platform), so nothing calls a channel.
+final desktopWindowProvider = Provider<DesktopWindow?>((ref) => null);
+
+/// Whether the window is kept above the others (player-only, macOS only).
+final keepOnTopProvider = NotifierProvider<KeepOnTop, bool>(KeepOnTop.new);
+
+class KeepOnTop extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() {
+    state = !state;
+    unawaited(ref.read(desktopWindowProvider)?.setAlwaysOnTop(state));
+  }
+
+  /// Always tells the window (so it is never left floating).
+  void turnOff() {
+    state = false;
+    unawaited(ref.read(desktopWindowProvider)?.setAlwaysOnTop(false));
+  }
+}
+
 /// Whether the shell shows the player-only layout (S6, T2e): shell state for
 /// the session, never persisted. The shell leaves it when nothing is loaded.
 final playerOnlyModeProvider = NotifierProvider<PlayerOnlyMode, bool>(
@@ -1739,7 +1763,18 @@ class PlayerOnlyMode extends Notifier<bool> {
   @override
   bool build() => false;
 
-  void enter() => state = true;
+  /// Enters the mode; on desktop the window shrinks to the player.
+  void enter() {
+    if (state) return;
+    state = true;
+    unawaited(ref.read(desktopWindowProvider)?.setPlayerOnly(true));
+  }
 
-  void exit() => state = false;
+  /// Leaves the mode; the window gets its frame back and stops being on top.
+  void exit() {
+    if (!state) return;
+    state = false;
+    ref.read(keepOnTopProvider.notifier).turnOff();
+    unawaited(ref.read(desktopWindowProvider)?.setPlayerOnly(false));
+  }
 }

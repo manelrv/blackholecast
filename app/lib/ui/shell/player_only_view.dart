@@ -56,6 +56,9 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
     final episode = state.episode;
     if (episode == null) return const SizedBox.shrink();
     final player = ref.read(episodePlayerProvider);
+    // Only where there is a desktop window to float (macOS).
+    final canKeepOnTop = ref.watch(desktopWindowProvider) != null;
+    final keepOnTop = ref.watch(keepOnTopProvider);
     final bookmarks = state.podcast == null
         ? const <Bookmark>[]
         : ref
@@ -200,6 +203,16 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: () =>
                                 unawaited(saveBookmarkNow(context, ref)),
+                          ),
+                        if (canKeepOnTop)
+                          IconButton(
+                            key: const ValueKey('player-only-keep-on-top'),
+                            tooltip: l10n.shellPlayerOnlyKeepOnTop,
+                            isSelected: keepOnTop,
+                            icon: const Icon(Icons.push_pin_outlined),
+                            selectedIcon: const Icon(Icons.push_pin),
+                            onPressed: () =>
+                                ref.read(keepOnTopProvider.notifier).toggle(),
                           ),
                         IconButton(
                           key: const ValueKey('player-only-exit'),

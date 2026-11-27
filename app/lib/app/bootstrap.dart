@@ -52,6 +52,7 @@ import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
 import '../data/shortcuts/intents_shortcut_source.dart';
 import '../data/shortcuts/quick_actions_platform.dart';
+import '../data/window/method_channel_desktop_window.dart';
 import '../data/window/method_channel_window_controls_source.dart';
 import '../domain/sleep_timer.dart';
 import '../state/providers.dart';
@@ -356,6 +357,8 @@ Future<List<Override>> bootstrapAudio({
       windowControlsSourceProvider.overrideWithValue(
         MethodChannelWindowControlsSource(),
       ),
+    if (currentPlatformServices.desktopWindow)
+      desktopWindowProvider.overrideWithValue(MethodChannelDesktopWindow()),
     if (handler != null) audioHandlerProvider.overrideWithValue(handler),
   ];
 }

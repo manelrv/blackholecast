@@ -652,5 +652,6 @@
   "shellFolderExpand": "Mostra els podcasts",
   "shellFolderCollapse": "Amaga els podcasts",
   "shellPlayerOnlyEnter": "Només reproductor",
-  "shellPlayerOnlyExit": "Torna a l'app"
+  "shellPlayerOnlyExit": "Torna a l'app",
+  "shellPlayerOnlyKeepOnTop": "Mantén al davant"
 }

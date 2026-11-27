@@ -14,6 +14,7 @@ void main() {
         appIntents: true,
         windowControls: true,
         homeWidget: false,
+        desktopWindow: false,
       );
       expect(platformServicesFor(TargetPlatform.iOS), s);
     });
@@ -29,6 +30,7 @@ void main() {
           appIntents: false,
           windowControls: false,
           homeWidget: true,
+          desktopWindow: false,
         );
         expect(platformServicesFor(TargetPlatform.android), s);
       },
@@ -43,6 +45,7 @@ void main() {
         appIntents: false,
         windowControls: false,
         homeWidget: false,
+        desktopWindow: true,
       );
       expect(platformServicesFor(TargetPlatform.macOS), s);
     });
@@ -55,7 +58,16 @@ void main() {
       ]) {
         expect(
           platformServicesFor(p),
-          platformServicesFor(TargetPlatform.macOS),
+          const PlatformServices(
+            nativeAudioEngine: false,
+            androidEffects: false,
+            backgroundRefresh: false,
+            quickActions: false,
+            appIntents: false,
+            windowControls: false,
+            homeWidget: false,
+            desktopWindow: false,
+          ),
           reason: '$p',
         );
       }
