@@ -78,6 +78,7 @@ import '../domain/podcast.dart';
 import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
 import '../domain/shortcuts.dart';
+import '../domain/window_controls.dart';
 import '../domain/queue_advancer.dart';
 import '../domain/appearance_mode.dart';
 import '../domain/recent_searches.dart';
@@ -1681,6 +1682,34 @@ final shortcutPlatformProvider = Provider<ShortcutPlatform>(
 final intentsShortcutSourceProvider = Provider<IntentsShortcutSource>(
   (ref) => const NoIntentsShortcutSource(),
 );
+
+/// The system window controls (iPadOS 26); overridden in `main` on iOS.
+final windowControlsSourceProvider = Provider<WindowControlsSource>(
+  (ref) => const NoWindowControlsSource(),
+);
+
+/// The extra top inset the window controls need, in logical points (0 when
+/// none). Applied app-wide by `WindowControlsInset`.
+final windowControlsInsetProvider =
+    NotifierProvider<WindowControlsInsetNotifier, double>(
+      WindowControlsInsetNotifier.new,
+    );
+
+class WindowControlsInsetNotifier extends Notifier<double> {
+  @override
+  double build() {
+    final source = ref.watch(windowControlsSourceProvider);
+    var alive = true;
+    ref.onDispose(() => alive = false);
+    source.listen((inset) {
+      if (alive) state = inset;
+    });
+    source.current().then((inset) {
+      if (alive) state = inset;
+    }, onError: (_) {});
+    return 0;
+  }
+}
 
 /// The one entry point of every shortcut source (D29); the shell attaches
 /// when it is built.

@@ -20,6 +20,7 @@
 		BC0A00000000000000000002 /* ShortcutIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0A00000000000000000004 /* ShortcutIntents.swift */; };
 		BC0A00000000000000000005 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = BC0A00000000000000000007 /* AppShortcuts.strings */; };
 		BC0A00000000000000000006 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = BC0A00000000000000000008 /* Localizable.strings */; };
+		BC0A00000000000000000021 /* WindowControlsBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0A00000000000000000022 /* WindowControlsBridge.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,6 +72,7 @@
 		BC0A00000000000000000015 /* ca */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ca; path = ca.lproj/Localizable.strings; sourceTree = "<group>"; };
 		BC0A00000000000000000003 /* ShortcutBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutBridge.swift; sourceTree = "<group>"; };
 		BC0A00000000000000000004 /* ShortcutIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutIntents.swift; sourceTree = "<group>"; };
+		BC0A00000000000000000022 /* WindowControlsBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowControlsBridge.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -137,6 +139,7 @@
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				BC0A00000000000000000003 /* ShortcutBridge.swift */,
 				BC0A00000000000000000004 /* ShortcutIntents.swift */,
+				BC0A00000000000000000022 /* WindowControlsBridge.swift */,
 				BC0A00000000000000000007 /* AppShortcuts.strings */,
 				BC0A00000000000000000008 /* Localizable.strings */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -306,6 +309,7 @@
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				BC0A00000000000000000001 /* ShortcutBridge.swift in Sources */,
 				BC0A00000000000000000002 /* ShortcutIntents.swift in Sources */,
+				BC0A00000000000000000021 /* WindowControlsBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
