@@ -16,6 +16,7 @@ import 'refresh_on_resume.dart';
 import 'shortcuts_automation.dart';
 import 'sponsor_skip_notice.dart';
 import 'sync_automation.dart';
+import 'window_controls_inset.dart';
 
 /// Root widget: theme, localization and the first screen.
 class BlackholeCastApp extends ConsumerWidget {
@@ -48,12 +49,14 @@ class BlackholeCastApp extends ConsumerWidget {
         AppearanceMode.dark => ThemeMode.dark,
         AppearanceMode.light => ThemeMode.light,
       },
-      builder: (context, child) => SyncAutomation(
-        child: RefreshOnResume(
-          child: DownloadAutomation(
-            child: LifecycleFlush(
-              child: ShortcutsAutomation(
-                child: SponsorSkipNotice(child: child!),
+      builder: (context, child) => WindowControlsInset(
+        child: SyncAutomation(
+          child: RefreshOnResume(
+            child: DownloadAutomation(
+              child: LifecycleFlush(
+                child: ShortcutsAutomation(
+                  child: SponsorSkipNotice(child: child!),
+                ),
               ),
             ),
           ),

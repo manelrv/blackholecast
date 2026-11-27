@@ -356,6 +356,10 @@
   "podcastTabInProgress": "En curs",
   "podcastTabDownloaded": "Descarregats",
   "podcastTabAll": "Tots",
+  "podcastColumnEpisode": "Episodi",
+  "podcastColumnDate": "Data",
+  "podcastColumnDuration": "Durada",
+  "episodeFullDetails": "Detall complet de l'episodi",
   "podcastSearchHint": "Cerca episodis",
   "podcastSearchClear": "Esborra la cerca",
   "podcastFilterMenu": "Filtra",
@@ -640,5 +644,13 @@
   "shortcutResume": "Continua: {podcast}",
   "shortcutUpNext": "A continuació",
   "shortcutNewEpisodes": "Episodis nous",
-  "shortcutSearch": "Cerca"
+  "shortcutSearch": "Cerca",
+  "shellSidebarFolders": "Les teves carpetes",
+  "shellSidebarAll": "Tots",
+  "shellSidebarCollapse": "Replega la barra lateral",
+  "shellSidebarExpand": "Desplega la barra lateral",
+  "shellFolderExpand": "Mostra els podcasts",
+  "shellFolderCollapse": "Amaga els podcasts",
+  "shellPlayerOnlyEnter": "Només reproductor",
+  "shellPlayerOnlyExit": "Torna a l'app"
 }

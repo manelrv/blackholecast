@@ -15,6 +15,7 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/episode_selection.dart';
+import '../widgets/readable_width.dart';
 
 enum _MenuAction { delete }
 
@@ -314,50 +315,53 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
         bottomNavigationBar: selecting
             ? SelectionActionBar(items: shown, onDone: _selection.exit)
             : null,
-        body: ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          itemCount: episodes.length + 2,
-          itemBuilder: (context, index) {
-            if (index == 0) return _header(context, list, totals, episodes);
-            if (index == episodes.length + 1) {
-              return episodes.isEmpty
-                  ? EmptyState(
-                      icon: Icons.filter_list_off,
-                      title: l10n.smartListEmpty,
-                    )
-                  : const SizedBox(height: BhcSpacing.xl);
-            }
-            final item = episodes[index - 1];
-            final ref = item.ref;
-            final row = EpisodeRow(
-              key: ValueKey('smart-list-episode-${item.episode.guid}'),
-              podcast: item.podcast,
-              episode: item.episode,
-              state: states[ref] ?? const EpisodeState(),
-              queued: queued.contains(ref),
-              download: downloads[ref],
-              showPodcast: true,
-              onPlay: () => onTap(item.podcast, item.episode),
-              selected: selecting ? _selection.contains(ref) : null,
-              onSelect: () => _selection.start(ref),
-              onToggle: () => _selection.toggle(ref),
-            );
-            // With "include archived" the row stays after an archive: no swipe;
-            // nor in selection mode.
-            if (list.definition.includeArchived || selecting) return row;
-            return Dismissible(
-              key: ValueKey('archive-${ref.feedUrl}-${ref.guid}'),
-              direction: DismissDirection.endToStart,
-              background: Container(
-                color: theme.colorScheme.secondaryContainer,
-                alignment: AlignmentDirectional.centerEnd,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: const Icon(Icons.archive_outlined),
-              ),
-              onDismissed: (_) => unawaited(_archiveBySwipe(item)),
-              child: row,
-            );
-          },
+        body: ReadableInset(
+          builder: (context, inset) => ListView.builder(
+            padding: inset,
+            physics: const AlwaysScrollableScrollPhysics(),
+            itemCount: episodes.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) return _header(context, list, totals, episodes);
+              if (index == episodes.length + 1) {
+                return episodes.isEmpty
+                    ? EmptyState(
+                        icon: Icons.filter_list_off,
+                        title: l10n.smartListEmpty,
+                      )
+                    : const SizedBox(height: BhcSpacing.xl);
+              }
+              final item = episodes[index - 1];
+              final ref = item.ref;
+              final row = EpisodeRow(
+                key: ValueKey('smart-list-episode-${item.episode.guid}'),
+                podcast: item.podcast,
+                episode: item.episode,
+                state: states[ref] ?? const EpisodeState(),
+                queued: queued.contains(ref),
+                download: downloads[ref],
+                showPodcast: true,
+                onPlay: () => onTap(item.podcast, item.episode),
+                selected: selecting ? _selection.contains(ref) : null,
+                onSelect: () => _selection.start(ref),
+                onToggle: () => _selection.toggle(ref),
+              );
+              // With "include archived" the row stays after an archive: no swipe;
+              // nor in selection mode.
+              if (list.definition.includeArchived || selecting) return row;
+              return Dismissible(
+                key: ValueKey('archive-${ref.feedUrl}-${ref.guid}'),
+                direction: DismissDirection.endToStart,
+                background: Container(
+                  color: theme.colorScheme.secondaryContainer,
+                  alignment: AlignmentDirectional.centerEnd,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: const Icon(Icons.archive_outlined),
+                ),
+                onDismissed: (_) => unawaited(_archiveBySwipe(item)),
+                child: row,
+              );
+            },
+          ),
         ),
       ),
     );

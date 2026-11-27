@@ -21,7 +21,8 @@ import 'package:blackholecast/domain/recent_searches.dart';
 import 'package:blackholecast/domain/smart_list.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
-import 'package:blackholecast/ui/shell/app_shell.dart' show ShellTab;
+import 'package:blackholecast/ui/shell/app_shell.dart'
+    show ShellTab, shellTabIcons;
 
 export 'package:blackholecast/ui/shell/app_shell.dart' show ShellTab;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,10 +83,11 @@ Future<void> pumpApp(
   List<Override> overrides = const [],
 }) async {
   // The shell's bottom bar (and the mini player) take height the screens used
-  // to have: keep the default test window usable unless a test chose a size.
+  // to have: keep the default test window usable (a phone width, so the
+  // compact layout) unless a test chose a size.
   final view = tester.view;
   if (view.physicalSize / view.devicePixelRatio == const Size(800, 600)) {
-    view.physicalSize = const Size(800, 1000) * view.devicePixelRatio;
+    view.physicalSize = const Size(599, 1300) * view.devicePixelRatio;
     addTearDown(tester.view.resetPhysicalSize);
   }
   await tester.pumpWidget(
@@ -199,7 +201,25 @@ Episode episodeOf(
 
 /// Shows a tab of the navigation shell (Home, Library, Up Next, Search, You).
 Future<void> openTab(WidgetTester tester, ShellTab tab) async {
-  await tester.tap(find.byType(NavigationDestination).at(tab.index));
+  final Finder target;
+  if (find.byType(NavigationRail).evaluate().isNotEmpty) {
+    // The rail's destinations are data, not widgets: find them by icon.
+    target = find.descendant(
+      of: find.byType(NavigationRail),
+      matching: find.byWidgetPredicate((w) {
+        final icons = shellTabIcons[tab.index];
+        return w is Icon && (w.icon == icons.$1 || w.icon == icons.$2);
+      }),
+    );
+  } else if (find
+      .byKey(ValueKey('sidebar-nav-${tab.name}'))
+      .evaluate()
+      .isNotEmpty) {
+    target = find.byKey(ValueKey('sidebar-nav-${tab.name}'));
+  } else {
+    target = find.byType(NavigationDestination).at(tab.index);
+  }
+  await tester.tap(target);
   await tester.pumpAndSettle();
 }
 

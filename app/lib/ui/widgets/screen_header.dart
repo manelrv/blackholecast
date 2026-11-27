@@ -49,23 +49,24 @@ class ScreenHeader extends StatelessWidget {
     if (date != null) {
       final locale = Localizations.localeOf(context).toString();
       center = Expanded(
+        // The title takes what it needs (ellipsized when long) and the date
+        // keeps its own width at the end: a Flexible title next to an
+        // Expanded date would split the row in halves and leave the date in
+        // the middle of wide windows.
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
             Flexible(child: titleText),
             const SizedBox(width: BhcSpacing.md),
-            Expanded(
-              child: Text(
-                DateFormat.MMMEd(locale).format(date!).toUpperCase(),
-                key: dateKey,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: BhcColors.of(context).muted,
-                  letterSpacing: 2,
-                ),
+            Text(
+              DateFormat.MMMEd(locale).format(date!).toUpperCase(),
+              key: dateKey,
+              maxLines: 1,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: BhcColors.of(context).muted,
+                letterSpacing: 2,
               ),
             ),
           ],

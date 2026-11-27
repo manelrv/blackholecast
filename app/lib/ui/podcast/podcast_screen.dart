@@ -14,6 +14,8 @@ import '../../domain/podcast_repository.dart'
 import '../../domain/screen_preferences.dart';
 import 'episode_filter_bar.dart';
 import 'episode_row.dart';
+import 'episode_unfold.dart';
+import '../shell/window_size.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../library/folder_sheets.dart';
 import 'podcast_header.dart';
@@ -52,6 +54,22 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   String _query = '';
 
   final _selection = EpisodeSelection();
+
+  /// The episode unfolded inline (wide windows): one at a time.
+  String? _unfolded;
+
+  /// From this width of the screen a tap unfolds the row in place instead of
+  /// opening the episode detail. The screen's own width, not the window's:
+  /// a 1280 dp window with the sidebar and the Now Playing column leaves
+  /// about 750 dp here, and the unfold (notes and bookmarks stacked below
+  /// 640) still fits.
+  static const double _unfoldMinWidth = 640;
+
+  /// From this width of the screen, on a large window, rows are a table.
+  static const double _tableMinWidth = 900;
+
+  void _toggleUnfold(String guid) =>
+      setState(() => _unfolded = _unfolded == guid ? null : guid);
 
   /// The scroll offset past which the cover header (cover and title) is out
   /// of view and the app bar takes over the title.
@@ -397,37 +415,64 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         bottomNavigationBar: selecting
             ? SelectionActionBar(items: shown, onDone: _selection.exit)
             : null,
-        body: RefreshIndicator(
-          onRefresh: () => _refresh(context, ref, podcast),
-          child: ListView.builder(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
-            itemCount: listed.length + 1,
-            itemBuilder: (context, index) {
-              if (index == 0) return header;
-              final episode = listed[index - 1];
-              EpisodeRef refOf(Episode e) =>
-                  EpisodeRef(podcast.feedUrl, e.guid);
-              return _withSwipe(
-                podcast,
-                episode,
-                EpisodeRow(
-                  key: ValueKey(episode.guid),
-                  podcast: podcast,
-                  episode: episode,
-                  state: effective[episode.guid]!,
-                  queued: queued.contains(episode.guid),
-                  download: downloads[episode.guid],
-                  onPlay: () => onEpisodeTap(podcast, episode),
-                  selected: selecting
-                      ? _selection.contains(refOf(episode))
-                      : null,
-                  onSelect: () => _selection.start(refOf(episode)),
-                  onToggle: () => _selection.toggle(refOf(episode)),
-                ),
-              );
-            },
-          ),
+        body: LayoutBuilder(
+          builder: (context, box) {
+            final unfold = box.maxWidth >= _unfoldMinWidth;
+            final table =
+                unfold &&
+                box.maxWidth >= _tableMinWidth &&
+                WindowSizeClass.of(MediaQuery.sizeOf(context).width) ==
+                    WindowSizeClass.large;
+            return RefreshIndicator(
+              onRefresh: () => _refresh(context, ref, podcast),
+              child: ListView.builder(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: listed.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return table && listed.isNotEmpty
+                        ? Column(children: [header, const EpisodeTableHeader()])
+                        : header;
+                  }
+                  final episode = listed[index - 1];
+                  EpisodeRef refOf(Episode e) =>
+                      EpisodeRef(podcast.feedUrl, e.guid);
+                  final open =
+                      unfold && !selecting && _unfolded == episode.guid;
+                  return _withSwipe(
+                    podcast,
+                    episode,
+                    Column(
+                      children: [
+                        EpisodeRow(
+                          key: ValueKey(episode.guid),
+                          podcast: podcast,
+                          episode: episode,
+                          state: effective[episode.guid]!,
+                          queued: queued.contains(episode.guid),
+                          download: downloads[episode.guid],
+                          onPlay: () => onEpisodeTap(podcast, episode),
+                          onOpen: unfold
+                              ? () => _toggleUnfold(episode.guid)
+                              : null,
+                          expanded: open,
+                          table: table,
+                          selected: selecting
+                              ? _selection.contains(refOf(episode))
+                              : null,
+                          onSelect: () => _selection.start(refOf(episode)),
+                          onToggle: () => _selection.toggle(refOf(episode)),
+                        ),
+                        if (open)
+                          EpisodeUnfold(podcast: podcast, episode: episode),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            );
+          },
         ),
       ),
     );

@@ -172,6 +172,18 @@ abstract final class BhcTheme {
           ),
         ),
       ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: p.background,
+        indicatorColor: const Color(0x00000000),
+        elevation: 0,
+        selectedLabelTextStyle: text.labelMedium?.copyWith(
+          color: p.text,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelTextStyle: text.labelMedium?.copyWith(color: p.muted),
+        selectedIconTheme: IconThemeData(color: p.text),
+        unselectedIconTheme: IconThemeData(color: p.muted),
+      ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           foregroundColor: p.text,

@@ -18,6 +18,7 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/group_label.dart';
 import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/readable_width.dart';
 
 /// The "You" tab (S10): the account card, the week's listening time (opens
 /// Statistics) and the App group (Settings, About). History, Downloads,
@@ -79,31 +80,33 @@ class _YouScreenState extends ConsumerState<YouScreen> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
-          children: [
-            ScreenHeader(
-              title: l10n.navYou,
-              titleKey: const ValueKey('you-title'),
-            ),
-            _AccountCard(onOpenDetails: () => _open(const AccountScreen())),
-            _WeekStrip(
-              clock: _clock,
-              onOpen: () => _open(StatsScreen(clock: _clock)),
-            ),
-            const HairlineRule(indent: BhcSpacing.edge),
-            GroupLabel(l10n.youGroupApp),
-            _entry(
-              Icons.settings,
-              l10n.settingsTitle,
-              () => _open(const SettingsScreen()),
-            ),
-            _entry(
-              Icons.info_outline,
-              l10n.settingsAbout,
-              () => _open(const AboutScreen()),
-            ),
-          ],
+        child: ReadableInset(
+          builder: (context, inset) => ListView(
+            padding: inset.add(const EdgeInsets.only(bottom: BhcSpacing.xl)),
+            children: [
+              ScreenHeader(
+                title: l10n.navYou,
+                titleKey: const ValueKey('you-title'),
+              ),
+              _AccountCard(onOpenDetails: () => _open(const AccountScreen())),
+              _WeekStrip(
+                clock: _clock,
+                onOpen: () => _open(StatsScreen(clock: _clock)),
+              ),
+              const HairlineRule(indent: BhcSpacing.edge),
+              GroupLabel(l10n.youGroupApp),
+              _entry(
+                Icons.settings,
+                l10n.settingsTitle,
+                () => _open(const SettingsScreen()),
+              ),
+              _entry(
+                Icons.info_outline,
+                l10n.settingsAbout,
+                () => _open(const AboutScreen()),
+              ),
+            ],
+          ),
         ),
       ),
     );

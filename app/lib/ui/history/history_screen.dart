@@ -16,6 +16,7 @@ import '../widgets/cover_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/filled_search_field.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/readable_width.dart';
 
 /// The listening history (S2, S3, S8): every episode listened to, across all
 /// podcasts, last listen first and grouped by day. A summary card shows this
@@ -283,42 +284,44 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
-          children: [
-            ScreenHeader(
-              title: l10n.historyTitle,
-              titleKey: const ValueKey('history-title'),
-              actions: [
-                if (entries.isNotEmpty) ...[
-                  ?_filterMenu(l10n, podcasts, feed),
-                  _overflow(l10n, entries.length),
+        child: ReadableInset(
+          builder: (context, inset) => ListView(
+            padding: inset.add(const EdgeInsets.only(bottom: BhcSpacing.xl)),
+            children: [
+              ScreenHeader(
+                title: l10n.historyTitle,
+                titleKey: const ValueKey('history-title'),
+                actions: [
+                  if (entries.isNotEmpty) ...[
+                    ?_filterMenu(l10n, podcasts, feed),
+                    _overflow(l10n, entries.length),
+                  ],
                 ],
-              ],
-            ),
-            if (loading)
-              const SizedBox(height: 240, child: CollectionLoading())
-            else if (entries.isEmpty)
-              EmptyState(
-                icon: Icons.history,
-                title: l10n.historyEmpty,
-                hint: l10n.historyEmptyHint,
-              )
-            else ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: BhcSpacing.edge,
-                ),
-                child: FilledSearchField(
-                  controller: _search,
-                  hint: l10n.historySearchHint,
-                  onChanged: (q) => setState(() => _query = q),
-                ),
               ),
-              if (shown.isEmpty) NoMatchLine(l10n.historyNoMatches),
-              ...rows,
+              if (loading)
+                const SizedBox(height: 240, child: CollectionLoading())
+              else if (entries.isEmpty)
+                EmptyState(
+                  icon: Icons.history,
+                  title: l10n.historyEmpty,
+                  hint: l10n.historyEmptyHint,
+                )
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: BhcSpacing.edge,
+                  ),
+                  child: FilledSearchField(
+                    controller: _search,
+                    hint: l10n.historySearchHint,
+                    onChanged: (q) => setState(() => _query = q),
+                  ),
+                ),
+                if (shown.isEmpty) NoMatchLine(l10n.historyNoMatches),
+                ...rows,
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

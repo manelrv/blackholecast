@@ -1819,6 +1819,22 @@
   "@podcastTabAll": {
     "description": "Podcast screen filter tab: every episode."
   },
+  "podcastColumnEpisode": "Episode",
+  "@podcastColumnEpisode": {
+    "description": "Column header of the episode table on wide windows: the episode title."
+  },
+  "podcastColumnDate": "Date",
+  "@podcastColumnDate": {
+    "description": "Column header of the episode table on wide windows: the publication date."
+  },
+  "podcastColumnDuration": "Duration",
+  "@podcastColumnDuration": {
+    "description": "Column header of the episode table on wide windows: the episode length."
+  },
+  "episodeFullDetails": "Full episode details",
+  "@episodeFullDetails": {
+    "description": "Link in the unfolded episode row on wide windows that opens the episode detail screen."
+  },
   "podcastSearchHint": "Search episodes",
   "@podcastSearchHint": {
     "description": "Hint of the episode search field on the podcast screen."
@@ -2880,5 +2896,37 @@
   "shortcutSearch": "Search",
   "@shortcutSearch": {
     "description": "Title of the app icon shortcut that opens Search with the keyboard ready."
+  },
+  "shellSidebarFolders": "Your folders",
+  "@shellSidebarFolders": {
+    "description": "Kicker of the sidebar section (wide windows) that lists the folders and podcasts of the library."
+  },
+  "shellSidebarAll": "All",
+  "@shellSidebarAll": {
+    "description": "Sidebar entry that opens the Library with every podcast in one list."
+  },
+  "shellSidebarCollapse": "Collapse sidebar",
+  "@shellSidebarCollapse": {
+    "description": "Tooltip of the sidebar button that folds it into the navigation rail."
+  },
+  "shellSidebarExpand": "Expand sidebar",
+  "@shellSidebarExpand": {
+    "description": "Tooltip of the navigation rail button that unfolds the sidebar."
+  },
+  "shellFolderExpand": "Show podcasts",
+  "@shellFolderExpand": {
+    "description": "Tooltip of the sidebar button that shows the podcasts inside a folder."
+  },
+  "shellFolderCollapse": "Hide podcasts",
+  "@shellFolderCollapse": {
+    "description": "Tooltip of the sidebar button that hides the podcasts inside a folder."
+  },
+  "shellPlayerOnlyEnter": "Mini player",
+  "@shellPlayerOnlyEnter": {
+    "description": "Tooltip of the button that switches the whole shell to the player-only layout (Now Playing column header, full player top bar)."
+  },
+  "shellPlayerOnlyExit": "Expand",
+  "@shellPlayerOnlyExit": {
+    "description": "Tooltip of the button of the player-only layout that goes back to the full app layout."
   }
 }

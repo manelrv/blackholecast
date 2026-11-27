@@ -15,6 +15,7 @@ import '../theme/bhc_folder_icons.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/filled_search_field.dart';
 import '../widgets/group_label.dart';
+import '../widgets/readable_width.dart';
 import 'smart_list_labels.dart';
 import 'smart_list_words_field.dart';
 
@@ -207,21 +208,23 @@ class _SmartListEditorScreenState extends ConsumerState<SmartListEditorScreen> {
             ),
           ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
-          children: [
-            _nameSection(l10n),
-            _podcastsSection(l10n),
-            _foldersSection(l10n),
-            _stateSection(l10n),
-            _switchesSection(l10n),
-            _durationSection(l10n),
-            _publishedSection(l10n),
-            _wordsSection(l10n),
-            _sortSection(l10n),
-            _limitSection(l10n),
-            _automationSection(l10n),
-          ],
+        body: ReadableInset(
+          builder: (context, inset) => ListView(
+            padding: inset.add(const EdgeInsets.only(bottom: BhcSpacing.xl)),
+            children: [
+              _nameSection(l10n),
+              _podcastsSection(l10n),
+              _foldersSection(l10n),
+              _stateSection(l10n),
+              _switchesSection(l10n),
+              _durationSection(l10n),
+              _publishedSection(l10n),
+              _wordsSection(l10n),
+              _sortSection(l10n),
+              _limitSection(l10n),
+              _automationSection(l10n),
+            ],
+          ),
         ),
         bottomNavigationBar: _SummaryBar(definition: _def, issues: _issues),
       ),

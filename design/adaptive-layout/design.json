@@ -1,0 +1,10 @@
+{
+  "title": "Diseño adaptativo: tablet y escritorio",
+  "brief": "Tres direcciones para tablet apaisada (1194x834) y ventana de escritorio (1440x900) con el sistema Event edition, mismas funciones que el móvil. Cada tablero recorre Biblioteca > un podcast > sus episodios > detalle de un episodio con algo sonando. Clases de ancho: compacta < 600 (móvil sin cambios), media 600-839, expandida 840-1199, grande >= 1200 dp.",
+  "feature": "odd/tasks/adaptive-layout.md",
+  "artboards": [
+    { "file": "01-rail-list-detail.html", "title": "01 · Riel + paneles lista-detalle", "tradeoff": "Patrón conocido de apps de contenido y reutiliza las pantallas actuales como paneles; tres paneles exigen un mínimo de ~1100 dp y un reproductor en barra inferior más pequeño que el anillo orbital", "width": 1536, "height": 2130 },
+    { "file": "02-sidebar-now-playing.html", "title": "02 · Barra lateral + columna Reproduciendo ahora", "tradeoff": "La más de «app de escritorio» y la que mejor luce el anillo orbital con Siguiente siempre a la vista; es el mayor cambio (carpetas en la barra lateral, detalle desplegado en la fila) y roba ~300 dp de contenido", "width": 1536, "height": 2150 },
+    { "file": "03-phone-widened.html", "title": "03 · Móvil ampliado (barra inferior + hoja)", "tradeoff": "Cambio mínimo y menor coste de implementación, coherente con el móvil; en escritorio la barra inferior y la hoja se sienten estiradas y la Biblioteca no se ve junto al detalle", "width": 1536, "height": 2880 }
+  ]
+}

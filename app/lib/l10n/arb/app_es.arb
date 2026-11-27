@@ -356,6 +356,10 @@
   "podcastTabInProgress": "En curso",
   "podcastTabDownloaded": "Descargados",
   "podcastTabAll": "Todos",
+  "podcastColumnEpisode": "Episodio",
+  "podcastColumnDate": "Fecha",
+  "podcastColumnDuration": "Duración",
+  "episodeFullDetails": "Detalle completo del episodio",
   "podcastSearchHint": "Buscar episodios",
   "podcastSearchClear": "Borrar búsqueda",
   "podcastFilterMenu": "Filtrar",
@@ -640,5 +644,13 @@
   "shortcutResume": "Seguir: {podcast}",
   "shortcutUpNext": "A continuación",
   "shortcutNewEpisodes": "Nuevos episodios",
-  "shortcutSearch": "Buscar"
+  "shortcutSearch": "Buscar",
+  "shellSidebarFolders": "Tus carpetas",
+  "shellSidebarAll": "Todos",
+  "shellSidebarCollapse": "Contraer barra lateral",
+  "shellSidebarExpand": "Expandir barra lateral",
+  "shellFolderExpand": "Mostrar podcasts",
+  "shellFolderCollapse": "Ocultar podcasts",
+  "shellPlayerOnlyEnter": "Solo reproductor",
+  "shellPlayerOnlyExit": "Volver a la app"
 }

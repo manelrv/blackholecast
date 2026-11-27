@@ -8,6 +8,7 @@ import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_notes_parts.dart' show isLoadedEpisode;
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -271,17 +272,55 @@ class ContinueListeningHero extends ConsumerWidget {
                   style: _small(context),
                 ),
                 const SizedBox(height: BhcSpacing.md),
-                FilledButton.icon(
-                  key: const ValueKey('continue-hero-play'),
-                  onPressed: () =>
-                      ref.read(episodeTapProvider)(podcast, episode),
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(l10n.playerPlay),
-                ),
+                _HeroPlayButton(podcast: podcast, episode: episode),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The hero's primary button follows playback like the episode detail's:
+/// Pause while its episode plays, Resume when it is loaded and paused (no
+/// reload), Play otherwise (starts it through [episodeTapProvider]).
+class _HeroPlayButton extends ConsumerWidget {
+  const _HeroPlayButton({required this.podcast, required this.episode});
+
+  final Podcast podcast;
+  final Episode episode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    // Booleans only, so position ticks do not rebuild the button.
+    final (loaded, playing) = ref.watch(
+      playbackStateProvider.select((v) {
+        final state = v.value;
+        final isLoaded = isLoadedEpisode(state, podcast, episode);
+        return (isLoaded, isLoaded && state!.playing);
+      }),
+    );
+    final player = ref.read(episodePlayerProvider);
+    return FilledButton.icon(
+      key: const ValueKey('continue-hero-play'),
+      onPressed: () {
+        if (playing) {
+          unawaited(player.pause());
+        } else if (loaded) {
+          unawaited(player.resume());
+        } else {
+          ref.read(episodeTapProvider)(podcast, episode);
+        }
+      },
+      icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+      label: Text(
+        playing
+            ? l10n.playerPause
+            : loaded
+            ? l10n.episodeNotesResume
+            : l10n.playerPlay,
       ),
     );
   }

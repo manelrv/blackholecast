@@ -1,0 +1,222 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/bookmark.dart';
+import '../../domain/episode_list.dart';
+import '../../domain/episode_player.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../state/providers.dart';
+import '../bookmarks/bookmark_now.dart';
+import '../player/player_controls.dart';
+import '../player/player_cover.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/hairline_rule.dart';
+
+/// The player-only layout (S6, T2e): the orbit ring with the artwork, title
+/// and podcast, the seek bar with its times and the transport controls, and
+/// one action back to the full layout. It takes the whole window, with no
+/// navigation and no mini player, and scales to any size: the ring takes the
+/// room the rest leaves. Escape leaves it (the shell handles system back).
+class PlayerOnlyView extends ConsumerStatefulWidget {
+  const PlayerOnlyView({super.key});
+
+  /// Widest the content grows, so a big window keeps a player's proportions.
+  static const double maxContentWidth = 440;
+
+  /// Largest ring, and the smallest worth drawing (below it, only the text
+  /// and the controls show).
+  static const double maxRing = 400;
+  static const double minRing = 72;
+
+  /// Height kept for the title, podcast, seek bar and transport under the
+  /// ring.
+  static const double controlsHeight = 230;
+
+  /// Extra height of the secondary row (rule, speed and sleep timer). It is
+  /// dropped, before the ring, when the window is too short for it.
+  static const double secondaryHeight = 58;
+
+  @override
+  ConsumerState<PlayerOnlyView> createState() => _PlayerOnlyViewState();
+}
+
+class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
+  double? _dragging;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
+    final episode = state.episode;
+    if (episode == null) return const SizedBox.shrink();
+    final player = ref.read(episodePlayerProvider);
+    final bookmarks = state.podcast == null
+        ? const <Bookmark>[]
+        : ref
+                  .watch(
+                    episodeBookmarksProvider((
+                      state.podcast!.feedUrl,
+                      episode.guid,
+                    )),
+                  )
+                  .value ??
+              const <Bookmark>[];
+    final sleep =
+        ref.watch(sleepTimerStateProvider).value ??
+        ref.read(sleepTimerProvider).state;
+    final totalMs = state.duration?.inMilliseconds.toDouble() ?? 0;
+    final progress = totalMs > 0
+        ? (PlayerSeekBar.shownMs(state, _dragging) / totalMs).clamp(0.0, 1.0)
+        : 0.0;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            ref.read(playerOnlyModeProvider.notifier).exit(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          key: const ValueKey('player-only'),
+          body: PlayerGlow(
+            child: SafeArea(
+              child: Stack(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final width = (box.maxWidth - 2 * BhcSpacing.md).clamp(
+                        0.0,
+                        PlayerOnlyView.maxContentWidth,
+                      );
+                      // The ring grows with the room the text and controls
+                      // leave (up to [maxRing]), so a full-screen window shows
+                      // one centred player instead of a small ring far from
+                      // its controls.
+                      final showSecondary =
+                          box.maxHeight >=
+                          PlayerOnlyView.controlsHeight +
+                              PlayerOnlyView.secondaryHeight +
+                              PlayerOnlyView.minRing;
+                      final ring =
+                          (box.maxHeight -
+                                  PlayerOnlyView.controlsHeight -
+                                  (showSecondary
+                                      ? PlayerOnlyView.secondaryHeight
+                                      : 0))
+                              .clamp(0.0, width)
+                              .clamp(0.0, PlayerOnlyView.maxRing);
+                      return Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: BhcSpacing.md,
+                          ),
+                          child: SizedBox(
+                            width: width,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (ring >= PlayerOnlyView.minRing)
+                                  SizedBox.square(
+                                    dimension: ring,
+                                    child: FittedBox(
+                                      child: PlayerCover(
+                                        url:
+                                            episode.imageUrl ??
+                                            state.podcast?.imageUrl,
+                                        progress: progress,
+                                        position: state.position,
+                                      ),
+                                    ),
+                                  ),
+                                const SizedBox(height: BhcSpacing.md),
+                                Text(
+                                  displayEpisodeTitle(
+                                    state.podcast?.title ?? '',
+                                    episode.title,
+                                  ),
+                                  style: theme.textTheme.titleLarge,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (state.podcast != null)
+                                  Text(
+                                    state.podcast!.title,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.muted,
+                                    ),
+                                  ),
+                                PlayerSeekBar(
+                                  state: state,
+                                  bookmarks: [
+                                    for (final b in bookmarks) b.position,
+                                  ],
+                                  dragging: _dragging,
+                                  onDrag: (v) => setState(() => _dragging = v),
+                                  onDragEnd: (v) {
+                                    setState(() => _dragging = null);
+                                    player.seek(
+                                      Duration(milliseconds: v.round()),
+                                    );
+                                  },
+                                ),
+                                PlayerTransport(state: state),
+                                if (showSecondary) ...[
+                                  const SizedBox(height: BhcSpacing.sm),
+                                  const HairlineRule(),
+                                  PlayerSecondaryRow(
+                                    speed: state.speed,
+                                    sleep: sleep,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  // Anchored to the window's top-end corner, not the column:
+                  // the bookmark action beside the exit (always reachable,
+                  // unlike the secondary row, which drops in short windows).
+                  PositionedDirectional(
+                    top: 0,
+                    end: 0,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (state.podcast != null)
+                          IconButton(
+                            key: const ValueKey('player-bookmark'),
+                            tooltip: l10n.bookmarkAdd,
+                            icon: const Icon(Icons.bookmark_add_outlined),
+                            onPressed: () =>
+                                unawaited(saveBookmarkNow(context, ref)),
+                          ),
+                        IconButton(
+                          key: const ValueKey('player-only-exit'),
+                          tooltip: l10n.shellPlayerOnlyExit,
+                          icon: const Icon(Icons.open_in_full),
+                          onPressed: () =>
+                              ref.read(playerOnlyModeProvider.notifier).exit(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

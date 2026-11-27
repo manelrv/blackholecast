@@ -14,6 +14,7 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/filled_search_field.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/readable_width.dart';
 
 /// Every bookmark, newest first (S4), each labelled with its episode and
 /// podcast. The search field looks in the notes. A tap plays from that moment;
@@ -79,56 +80,58 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
-          children: [
-            ScreenHeader(
-              title: l10n.bookmarksTitle,
-              titleKey: const ValueKey('bookmarks-title'),
-            ),
-            if (loading)
-              const SizedBox(height: 240, child: CollectionLoading())
-            else if (everything.isEmpty && _query.isEmpty)
-              EmptyState(
-                key: const ValueKey('bookmarks-empty'),
-                icon: Icons.bookmark_border,
-                title: l10n.bookmarksEmpty,
-              )
-            else ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: BhcSpacing.edge,
-                ),
-                child: FilledSearchField(
-                  controller: _search,
-                  hint: l10n.bookmarksSearchHint,
-                  onChanged: (q) => setState(() => _query = q),
-                  onClear: () => setState(() => _query = ''),
-                ),
+        child: ReadableInset(
+          builder: (context, inset) => ListView(
+            padding: inset.add(const EdgeInsets.only(bottom: BhcSpacing.xl)),
+            children: [
+              ScreenHeader(
+                title: l10n.bookmarksTitle,
+                titleKey: const ValueKey('bookmarks-title'),
               ),
-              if (shown.isEmpty) NoMatchLine(l10n.bookmarksNoMatches),
-              for (final b in shown)
-                Builder(
-                  builder: (context) {
-                    final (podcast, episode) = _resolve(podcasts, b);
-                    final playable = podcast != null && episode != null;
-                    return BookmarkTile(
-                      key: ValueKey(b.id),
-                      bookmark: b,
-                      podcastTitle: podcast?.title ?? b.feedUrl.host,
-                      episodeTitle: episode?.title,
-                      unavailable: !playable,
-                      onTap: playable
-                          ? () => play(podcast, episode, b.position)
-                          : null,
-                      onEdit: () =>
-                          unawaited(showBookmarkNoteSheet(context, b)),
-                      onDelete: () => _delete(b),
-                    );
-                  },
+              if (loading)
+                const SizedBox(height: 240, child: CollectionLoading())
+              else if (everything.isEmpty && _query.isEmpty)
+                EmptyState(
+                  key: const ValueKey('bookmarks-empty'),
+                  icon: Icons.bookmark_border,
+                  title: l10n.bookmarksEmpty,
+                )
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: BhcSpacing.edge,
+                  ),
+                  child: FilledSearchField(
+                    controller: _search,
+                    hint: l10n.bookmarksSearchHint,
+                    onChanged: (q) => setState(() => _query = q),
+                    onClear: () => setState(() => _query = ''),
+                  ),
                 ),
+                if (shown.isEmpty) NoMatchLine(l10n.bookmarksNoMatches),
+                for (final b in shown)
+                  Builder(
+                    builder: (context) {
+                      final (podcast, episode) = _resolve(podcasts, b);
+                      final playable = podcast != null && episode != null;
+                      return BookmarkTile(
+                        key: ValueKey(b.id),
+                        bookmark: b,
+                        podcastTitle: podcast?.title ?? b.feedUrl.host,
+                        episodeTitle: episode?.title,
+                        unavailable: !playable,
+                        onTap: playable
+                            ? () => play(podcast, episode, b.position)
+                            : null,
+                        onEdit: () =>
+                            unawaited(showBookmarkNoteSheet(context, b)),
+                        onDelete: () => _delete(b),
+                      );
+                    },
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

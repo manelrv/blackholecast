@@ -1,0 +1,288 @@
+import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/player/player_screen.dart';
+import 'package:blackholecast/ui/player/speed_sheet.dart' show SpeedSheet;
+import 'package:blackholecast/ui/podcast/podcast_screen.dart';
+import 'package:blackholecast/ui/shell/now_playing_column.dart';
+import 'package:flutter/services.dart';
+import 'package:blackholecast/ui/player/player_cover.dart' show PlayerCover;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/fake_bookmark_repository.dart';
+import '../../support/fake_episode_player.dart';
+import '../../support/fake_podcast_repository.dart';
+import '../../support/pump_app.dart';
+
+final l10n = lookupAppLocalizations(const Locale('en'));
+
+final alpha = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
+
+final view = find.byKey(const ValueKey('player-only'));
+final enter = find.byTooltip(l10n.shellPlayerOnlyEnter);
+final exit = find.byTooltip(l10n.shellPlayerOnlyExit);
+
+Future<FakeEpisodePlayer> pump(
+  WidgetTester tester,
+  double width, {
+  double height = 900,
+  ShellTab tab = ShellTab.home,
+  FakeBookmarkRepository? bookmarks,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(width, height);
+  addTearDown(tester.view.reset);
+  final player = FakeEpisodePlayer();
+  await pumpApp(
+    tester,
+    FakePodcastRepository([alpha]),
+    tab: tab,
+    player: player,
+    bookmarks: bookmarks,
+  );
+  await load(tester, player);
+  return player;
+}
+
+Future<void> load(WidgetTester tester, FakeEpisodePlayer player) async {
+  player.emit(
+    PlaybackState(
+      podcast: alpha,
+      episode: alpha.episodes.single,
+      playing: true,
+      duration: const Duration(minutes: 60),
+      position: const Duration(minutes: 10),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('the column enters a player-only layout: no navigation', (
+    tester,
+  ) async {
+    await pump(tester, 1300);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byKey(const ValueKey('sidebar')), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: find.byType(NowPlayingColumn), matching: enter),
+    );
+    await tester.pumpAndSettle();
+    expect(view, findsOneWidget);
+    expect(find.byKey(const ValueKey('sidebar')), findsNothing);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(NowPlayingColumn), findsNothing);
+    expect(find.text('Home'), findsNothing);
+    expect(find.text('Pilot'), findsOneWidget);
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-ring')), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(exit, findsOneWidget);
+  });
+
+  testWidgets('controls drive the player', (tester) async {
+    final player = await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(l10n.playerPause));
+    await tester.pumpAndSettle();
+    expect(player.pauseCalls, 1);
+    await tester.tap(find.byTooltip(l10n.playerPlay));
+    await tester.pumpAndSettle();
+    expect(player.resumeCalls, 1);
+    await tester.tap(find.byTooltip(l10n.playerForward(30)));
+    await tester.pumpAndSettle();
+    expect(player.seekCalls.last, const Duration(minutes: 10, seconds: 30));
+    await tester.tap(find.byTooltip(l10n.playerBack(15)));
+    await tester.pumpAndSettle();
+    expect(player.seekCalls.last, const Duration(minutes: 10, seconds: 15));
+  });
+
+  testWidgets('Expand returns to the destination with its stack intact', (
+    tester,
+  ) async {
+    await pump(tester, 1300, tab: ShellTab.library);
+    await tester.tap(find.text('Alpha').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(PodcastScreen), findsOneWidget);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(PodcastScreen), findsNothing);
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+    expect(find.byType(PodcastScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('sidebar')), findsOneWidget);
+    expect(find.byType(NowPlayingColumn), findsOneWidget);
+  });
+
+  testWidgets('Escape leaves the mode', (tester) async {
+    await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+    expect(find.byType(NowPlayingColumn), findsOneWidget);
+  });
+
+  testWidgets('system back leaves the mode, not the app', (tester) async {
+    await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+    expect(find.byType(NowPlayingColumn), findsOneWidget);
+  });
+
+  testWidgets('unloading the player exits the mode', (tester) async {
+    final player = await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    player.emit(PlaybackState.idle);
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+    // Loading again does not bring the mode back.
+    await load(tester, player);
+    expect(view, findsNothing);
+    expect(find.byType(NowPlayingColumn), findsOneWidget);
+  });
+
+  for (final (w, h) in [(320.0, 320.0), (400.0, 700.0), (1300.0, 900.0)]) {
+    testWidgets('fits a ${w}x$h window without overflow', (tester) async {
+      await pump(tester, 1300);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = Size(w, h);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(view, findsOneWidget);
+      expect(find.byTooltip(l10n.playerPause), findsOneWidget);
+      expect(exit, findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
+  }
+
+  testWidgets('full screen: exit at the window corner, one centred player', (
+    tester,
+  ) async {
+    await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(1366, 1024);
+    await tester.pumpAndSettle();
+    final window = tester.getRect(view);
+    final exitRect = tester.getRect(exit);
+    // The exit button sits in the window's top-end corner.
+    expect(window.right - exitRect.right, lessThan(24));
+    expect(exitRect.top - window.top, lessThan(64));
+    // The ring grows with the room, and the controls follow it closely.
+    final ring = tester.getRect(find.byType(PlayerCover));
+    expect(ring.width, greaterThanOrEqualTo(380));
+    final pause = tester.getRect(find.byTooltip(l10n.playerPause));
+    expect(pause.top - ring.bottom, lessThan(260));
+    // Centred vertically as one block.
+    final above = ring.top - window.top;
+    final below = window.bottom - pause.bottom;
+    expect((above - below).abs(), lessThan(80));
+  });
+
+  testWidgets('the full player offers the mode from medium windows', (
+    tester,
+  ) async {
+    await pump(tester, 700);
+    Navigator.of(
+      tester.element(find.byType(Scaffold).first),
+      rootNavigator: true,
+    ).push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(view, findsOneWidget);
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+  });
+
+  testWidgets('the full player hides the entry on compact windows', (
+    tester,
+  ) async {
+    await pump(tester, 599);
+    Navigator.of(
+      tester.element(find.byType(Scaffold).first),
+      rootNavigator: true,
+    ).push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(enter, findsNothing);
+  });
+
+  group('full controls', () {
+    testWidgets('episode skips, speed, sleep timer and bookmark at 1366x1024', (
+      tester,
+    ) async {
+      final bookmarks = FakeBookmarkRepository();
+      await pump(tester, 1300, bookmarks: bookmarks);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(1366, 1024);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip(l10n.playerRestartEpisode), findsOneWidget);
+      expect(find.byTooltip(l10n.playerNextEpisode), findsOneWidget);
+      expect(find.byTooltip(l10n.playerSpeed), findsOneWidget);
+      expect(find.byTooltip(l10n.playerSleepTimer), findsOneWidget);
+      // Not here: the archive menu, the queue, the effects chip.
+      expect(find.byTooltip(l10n.queueOpen), findsNothing);
+      expect(find.byTooltip(l10n.moreOptions), findsNothing);
+
+      await tester.tap(find.byTooltip(l10n.playerSpeed));
+      await tester.pumpAndSettle();
+      expect(find.byType(SpeedSheet), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(SpeedSheet), findsNothing);
+
+      await tester.tap(find.byTooltip(l10n.bookmarkAdd));
+      await tester.pumpAndSettle();
+      final saved = bookmarks.current.single;
+      expect(saved.guid, alpha.episodes.single.guid);
+      expect(saved.position, const Duration(minutes: 10));
+      expect(find.text(l10n.bookmarkAddNote), findsOneWidget);
+      // The bookmark sits next to the exit button, top-end.
+      final b = tester.getRect(find.byTooltip(l10n.bookmarkAdd));
+      final e = tester.getRect(exit);
+      expect(b.right, lessThanOrEqualTo(e.left + 1));
+      expect((b.top - e.top).abs(), lessThan(1));
+    });
+
+    testWidgets('320x320: no overflow, transport stays, extras drop', (
+      tester,
+    ) async {
+      await pump(tester, 1300);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(320, 320);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip(l10n.playerPause), findsOneWidget);
+      expect(find.byTooltip(l10n.playerBack(15)), findsOneWidget);
+      expect(find.byTooltip(l10n.playerSpeed), findsNothing);
+      expect(exit, findsOneWidget);
+    });
+
+    testWidgets('a tall narrow window keeps the secondary row', (tester) async {
+      await pump(tester, 1300);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(400, 700);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip(l10n.playerSpeed), findsOneWidget);
+    });
+  });
+}

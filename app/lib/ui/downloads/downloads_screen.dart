@@ -14,6 +14,7 @@ import '../widgets/download_control.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/format_bytes.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/readable_width.dart';
 
 /// Every download, grouped by podcast (S8): podcasts with unfinished
 /// downloads first, then alphabetical; inside a podcast the unfinished ones
@@ -130,51 +131,56 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             title: l10n.downloadsEmpty,
             hint: l10n.downloadsEmptyHint,
           )
-        : ListView(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Text(
-                  l10n.downloadsTotalSize(formatBytes(bytes, locale)),
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
-              for (final group in groups) ...[
+        : ReadableInset(
+            builder: (context, inset) => ListView(
+              padding: inset,
+              children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: Text(
-                    group.podcast?.title ?? l10n.downloadsUnknownPodcast,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
+                    l10n.downloadsTotalSize(formatBytes(bytes, locale)),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+                for (final group in groups) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+                    child: Text(
+                      group.podcast?.title ?? l10n.downloadsUnknownPodcast,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
                   ),
-                ),
-                for (final d in group.rows)
-                  _DownloadTile(
-                    key: ValueKey(_id(d)),
-                    download: d,
-                    podcast: group.podcast,
-                    onDelete: () => _delete(d),
-                  ),
+                  for (final d in group.rows)
+                    _DownloadTile(
+                      key: ValueKey(_id(d)),
+                      download: d,
+                      podcast: group.podcast,
+                      onDelete: () => _delete(d),
+                    ),
+                ],
               ],
-            ],
+            ),
           );
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            ScreenHeader(
-              title: l10n.downloadsTitle,
-              titleKey: const ValueKey('downloads-title'),
-              actions: [
-                if (count > 0)
-                  IconButton(
-                    tooltip: l10n.downloadsDeleteAll,
-                    icon: const Icon(Icons.delete_sweep),
-                    onPressed: () => unawaited(_deleteAll(count)),
-                  ),
-              ],
+            ReadableWidth(
+              child: ScreenHeader(
+                title: l10n.downloadsTitle,
+                titleKey: const ValueKey('downloads-title'),
+                actions: [
+                  if (count > 0)
+                    IconButton(
+                      tooltip: l10n.downloadsDeleteAll,
+                      icon: const Icon(Icons.delete_sweep),
+                      onPressed: () => unawaited(_deleteAll(count)),
+                    ),
+                ],
+              ),
             ),
             Expanded(child: content),
           ],

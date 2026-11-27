@@ -4,6 +4,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/folder.dart';
+import '../../domain/library_view.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../domain/shortcuts.dart';
@@ -11,20 +13,41 @@ import '../../state/providers.dart';
 import '../add_podcast/add_podcast_screen.dart';
 import '../home/home_screen.dart';
 import '../home/new_episodes.dart';
+import '../library/folder_screen.dart';
 import '../library/library_screen.dart';
 import '../player/mini_player.dart';
 import '../player/player_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../queue/queue_screen.dart';
 import '../you/you_screen.dart';
+import 'now_playing_column.dart';
+import 'player_only_view.dart';
+import 'shell_sidebar.dart';
+import 'window_size.dart';
 
 /// The tabs of the navigation shell, in bar order.
 enum ShellTab { home, library, upNext, search, you }
 
-/// The navigation shell (S4): a bar of five tabs, each with its own
-/// [Navigator] (so a tab keeps its pushed screens while another is shown),
-/// and the mini player above the bar on every tab (but the Up Next root, whose
-/// Now playing card says the same).
+/// The (outlined, selected) icon of each tab, in [ShellTab] order.
+const shellTabIcons = [
+  (Icons.home_outlined, Icons.home),
+  (Icons.library_music_outlined, Icons.library_music),
+  (Icons.queue_music_outlined, Icons.queue_music),
+  (Icons.search, Icons.search),
+  (Icons.person_outline, Icons.person),
+];
+
+/// The navigation shell (S4, S2, S5): five destinations, each with its own
+/// [Navigator] (so a destination keeps its pushed screens while another is
+/// shown, and across layout changes), and the mini player on every
+/// destination (but the Up Next root, whose Now playing card says the same).
+/// The navigation follows the window width ([WindowSizeClass]): compact = a
+/// bar of five tabs with the mini player above it; medium = a rail, the mini
+/// player at the bottom of the content; expanded and large = the
+/// [ShellSidebar] (destinations plus the folders and podcasts), which the
+/// listener can fold into the rail (remembered on the device; narrower
+/// windows always show the rail). At the large size, with an episode loaded,
+/// the [NowPlayingColumn] shows on the right and the mini player is hidden.
 ///
 /// Android back pops inside the current tab; at a tab root it goes to Home,
 /// and from the Home root it leaves the app.
@@ -39,6 +62,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   static const _tabs = ShellTab.values;
 
   final _keys = [for (final _ in _tabs) GlobalKey<NavigatorState>()];
+
+  /// The stack of navigators: one key, so it moves between layouts with its
+  /// state.
+  final _contentKey = GlobalKey();
   late final _observers = [
     for (final _ in _tabs) _StackObserver(_stackChanged),
   ];
@@ -145,6 +172,11 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   void _onBack(bool didPop, Object? result) {
     if (didPop) return;
+    // Back leaves the player-only mode before anything else.
+    if (ref.read(playerOnlyModeProvider)) {
+      ref.read(playerOnlyModeProvider.notifier).exit();
+      return;
+    }
     final navigator = _navigator;
     if (navigator != null && navigator.canPop()) {
       // maybePop, not pop: the screen on top may guard its back (the list
@@ -166,11 +198,99 @@ class _AppShellState extends ConsumerState<AppShell> {
     ShellTab.you => const YouScreen(),
   };
 
+  /// Shows the Library destination and, once it is there, puts the screen
+  /// [build] makes on its root (replacing what was open on it); with no
+  /// [build] the Library root shows every podcast in one list.
+  void _openInLibrary(Widget Function()? build) {
+    if (build == null) {
+      ref.read(libraryPreferencesRepositoryProvider).setView(LibraryView.all);
+    }
+    setState(() {
+      _current = ShellTab.library;
+      _visited.add(ShellTab.library);
+    });
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      final navigator = _keys[ShellTab.library.index].currentState;
+      if (!mounted || navigator == null) return;
+      navigator.popUntil((route) => route.isFirst);
+      if (build != null) {
+        navigator.push<void>(MaterialPageRoute(builder: (_) => build()));
+      }
+    });
+  }
+
+  void _setCollapsed(bool collapsed) => ref
+      .read(screenPreferencesRepositoryProvider)
+      .setSidebarCollapsed(collapsed);
+
+  Widget _content() => Stack(
+    key: _contentKey,
+    fit: StackFit.expand,
+    children: [
+      for (final tab in _tabs)
+        if (_visited.contains(tab))
+          Offstage(
+            offstage: tab != _current,
+            child: TickerMode(
+              enabled: tab == _current,
+              child: ExcludeFocus(
+                excluding: tab != _current,
+                child: Navigator(
+                  key: _keys[tab.index],
+                  observers: [_observers[tab.index]],
+                  onGenerateRoute: (_) =>
+                      MaterialPageRoute<void>(builder: (_) => _root(tab)),
+                ),
+              ),
+            ),
+          ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final atHomeRoot =
         _current == ShellTab.home && !(_navigator?.canPop() ?? false);
+    final loaded = ref.watch(
+      playbackStateProvider.select((s) => s.value?.episode != null),
+    );
+    ref.listen(playerOnlyModeProvider, (_, on) {
+      // Entered from the full player: close it (and anything over the shell).
+      if (on) {
+        Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+      }
+    });
+    // Nothing loaded: the mode ends (and does not come back by itself).
+    ref.listen(playbackStateProvider.select((s) => s.value?.episode != null), (
+      _,
+      loaded,
+    ) {
+      if (!loaded) ref.read(playerOnlyModeProvider.notifier).exit();
+    });
+    final playerOnly = ref.watch(playerOnlyModeProvider) && loaded;
+    // The whole layout stays built (hidden) under the player-only view, so
+    // each destination keeps its stack and state.
+    return PopScope(
+      canPop: atHomeRoot && !playerOnly,
+      onPopInvokedWithResult: _onBack,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: playerOnly,
+            child: TickerMode(
+              enabled: !playerOnly,
+              child: ExcludeFocus(excluding: playerOnly, child: _layout()),
+            ),
+          ),
+          if (playerOnly) const PlayerOnlyView(),
+        ],
+      ),
+    );
+  }
+
+  Widget _layout() {
+    final l10n = AppLocalizations.of(context);
     // The Up Next root has its own Now playing card: the mini player would
     // repeat it.
     final atUpNextRoot =
@@ -182,65 +302,110 @@ class _AppShellState extends ConsumerState<AppShell> {
       l10n.navSearch,
       l10n.navYou,
     ];
-    const icons = [
-      (Icons.home_outlined, Icons.home),
-      (Icons.library_music_outlined, Icons.library_music),
-      (Icons.queue_music_outlined, Icons.queue_music),
-      (Icons.search, Icons.search),
-      (Icons.person_outline, Icons.person),
-    ];
-    return PopScope(
-      canPop: atHomeRoot,
-      onPopInvokedWithResult: _onBack,
-      child: Scaffold(
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            for (final tab in _tabs)
-              if (_visited.contains(tab))
-                Offstage(
-                  offstage: tab != _current,
-                  child: TickerMode(
-                    enabled: tab == _current,
-                    child: ExcludeFocus(
-                      excluding: tab != _current,
-                      child: Navigator(
-                        key: _keys[tab.index],
-                        observers: [_observers[tab.index]],
-                        onGenerateRoute: (_) =>
-                            MaterialPageRoute<void>(builder: (_) => _root(tab)),
+    const icons = shellTabIcons;
+    final collapsed =
+        (ref.watch(screenPreferencesProvider).value ??
+                ref.read(screenPreferencesRepositoryProvider).current)
+            .sidebarCollapsed;
+    final loaded = ref.watch(
+      playbackStateProvider.select((s) => s.value?.episode != null),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = WindowSizeClass.of(
+          constraints.maxWidth,
+          height: constraints.maxHeight,
+        );
+        if (size == WindowSizeClass.compact) {
+          return Scaffold(
+            body: _content(),
+            bottomNavigationBar: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The navigation bar already keeps clear of the system
+                // gesture area; the mini player must not add that padding
+                // twice.
+                if (!atUpNextRoot)
+                  MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: true,
+                    child: const MiniPlayer(),
+                  ),
+                NavigationBar(
+                  selectedIndex: _current.index,
+                  onDestinationSelected: _select,
+                  destinations: [
+                    for (var i = 0; i < _tabs.length; i++)
+                      NavigationDestination(
+                        icon: Icon(icons[i].$1),
+                        selectedIcon: Icon(icons[i].$2),
+                        label: labels[i],
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-          ],
-        ),
-        bottomNavigationBar: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // The navigation bar already keeps clear of the system gesture
-            // area; the mini player must not add that padding twice.
-            if (!atUpNextRoot)
-              MediaQuery.removePadding(
-                context: context,
-                removeBottom: true,
-                child: const MiniPlayer(),
-              ),
-            NavigationBar(
-              selectedIndex: _current.index,
-              onDestinationSelected: _select,
-              destinations: [
-                for (var i = 0; i < _tabs.length; i++)
-                  NavigationDestination(
-                    icon: Icon(icons[i].$1),
-                    selectedIcon: Icon(icons[i].$2),
-                    label: labels[i],
-                  ),
               ],
             ),
-          ],
-        ),
-      ),
+          );
+        }
+        final sidebar = size.fitsSidebar && !collapsed;
+        // The Now Playing column replaces the mini player (no duplicate
+        // controls) while something is loaded.
+        final column = size.showsNowPlaying && loaded;
+        return Scaffold(
+          body: Row(
+            children: [
+              if (sidebar)
+                ShellSidebar(
+                  selected: _current,
+                  labels: labels,
+                  onSelect: (tab) => _select(tab.index),
+                  onCollapse: () => _setCollapsed(true),
+                  onOpenAll: () => _openInLibrary(null),
+                  onOpenFolder: (Folder folder) =>
+                      _openInLibrary(() => FolderScreen(folderId: folder.id)),
+                  onOpenPodcast: (Podcast podcast) =>
+                      _openInLibrary(() => PodcastScreen(podcast: podcast)),
+                )
+              else ...[
+                SafeArea(
+                  right: false,
+                  child: NavigationRail(
+                    selectedIndex: _current.index,
+                    onDestinationSelected: _select,
+                    labelType: NavigationRailLabelType.all,
+                    leading: size.fitsSidebar
+                        ? IconButton(
+                            key: const ValueKey('rail-expand'),
+                            tooltip: l10n.shellSidebarExpand,
+                            onPressed: () => _setCollapsed(false),
+                            icon: const Icon(Icons.keyboard_double_arrow_right),
+                          )
+                        : null,
+                    destinations: [
+                      for (var i = 0; i < _tabs.length; i++)
+                        NavigationRailDestination(
+                          icon: Icon(icons[i].$1),
+                          selectedIcon: Icon(icons[i].$2),
+                          label: Text(labels[i]),
+                        ),
+                    ],
+                  ),
+                ),
+                const VerticalDivider(width: 1, thickness: 1),
+              ],
+              Expanded(
+                child: Column(
+                  children: [
+                    Expanded(child: _content()),
+                    if (!atUpNextRoot && !column) const MiniPlayer(),
+                  ],
+                ),
+              ),
+              if (column) const NowPlayingColumn(),
+            ],
+          ),
+        );
+      },
     );
   }
 }

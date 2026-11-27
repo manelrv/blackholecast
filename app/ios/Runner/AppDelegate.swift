@@ -45,5 +45,7 @@ import workmanager_apple
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     // Siri / Shortcuts App Intents (D29); see ShortcutBridge.swift.
     ShortcutBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
+    // iPadOS 26 window controls inset; see WindowControlsBridge.swift.
+    WindowControlsBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
   }
 }
