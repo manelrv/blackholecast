@@ -43,5 +43,7 @@ import workmanager_apple
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Siri / Shortcuts App Intents (D29); see ShortcutBridge.swift.
+    ShortcutBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
   }
 }

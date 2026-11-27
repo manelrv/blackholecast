@@ -31,3 +31,22 @@ class FakeShortcutPlatform implements ShortcutPlatform {
   /// The user taps a shortcut of the icon while the app runs.
   void tap(ShortcutAction action) => _onAction!(action);
 }
+
+/// Siri / Shortcuts double: [launchAction] is what an App Intent that ran
+/// before Dart was ready reports at once.
+class FakeIntentsShortcutSource implements IntentsShortcutSource {
+  FakeIntentsShortcutSource({this.launchAction});
+
+  final ShortcutAction? launchAction;
+  void Function(ShortcutAction action)? _onAction;
+
+  @override
+  void listen(void Function(ShortcutAction action) onAction) {
+    _onAction = onAction;
+    final launch = launchAction;
+    if (launch != null) onAction(launch);
+  }
+
+  /// An intent runs while the app is open.
+  void run(ShortcutAction action) => _onAction!(action);
+}

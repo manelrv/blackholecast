@@ -64,6 +64,7 @@ class _ShortcutsAutomationState extends ConsumerState<ShortcutsAutomation> {
     super.initState();
     final dispatcher = ref.read(shortcutDispatcherProvider);
     ref.read(shortcutPlatformProvider).listen(dispatcher.dispatch);
+    ref.read(intentsShortcutSourceProvider).listen(dispatcher.dispatch);
   }
 
   @override

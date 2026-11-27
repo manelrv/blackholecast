@@ -50,6 +50,7 @@ import '../domain/podcast_effects.dart';
 import '../domain/playback_settings.dart';
 import '../domain/podcast_playback_settings.dart';
 import '../domain/queue_advancer.dart';
+import '../data/shortcuts/intents_shortcut_source.dart';
 import '../data/shortcuts/quick_actions_platform.dart';
 import '../domain/sleep_timer.dart';
 import '../state/providers.dart';
@@ -337,6 +338,10 @@ Future<List<Override>> bootstrapAudio({
     sleepTimerProvider.overrideWithValue(sleepTimer),
     queueAdvancerProvider.overrideWithValue(advancer),
     shortcutPlatformProvider.overrideWithValue(QuickActionsShortcutPlatform()),
+    if (defaultTargetPlatform == TargetPlatform.iOS)
+      intentsShortcutSourceProvider.overrideWithValue(
+        MethodChannelIntentsShortcutSource(),
+      ),
     if (handler != null) audioHandlerProvider.overrideWithValue(handler),
   ];
 }

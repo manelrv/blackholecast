@@ -74,6 +74,22 @@ class NoShortcutPlatform implements ShortcutPlatform {
   Future<void> setShortcuts(List<ShortcutEntry> entries) async {}
 }
 
+/// Siri and the iOS Shortcuts app: the App Intents send the id of the action
+/// they ran.
+abstract interface class IntentsShortcutSource {
+  /// Starts delivering actions to [onAction], including the ones that ran
+  /// before this call (a cold start from an intent).
+  void listen(void Function(ShortcutAction action) onAction);
+}
+
+/// No intents (tests, Android, desktop).
+class NoIntentsShortcutSource implements IntentsShortcutSource {
+  const NoIntentsShortcutSource();
+
+  @override
+  void listen(void Function(ShortcutAction action) onAction) {}
+}
+
 /// The one entry point of every shortcut source: [dispatch].
 ///
 /// Until the shell is built (a cold start from a shortcut) actions wait in a

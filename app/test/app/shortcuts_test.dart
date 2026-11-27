@@ -33,6 +33,7 @@ const started = EpisodeState(position: Duration(minutes: 1));
 Future<(FakeShortcutPlatform, FakeEpisodePlayer)> open(
   WidgetTester tester, {
   FakeShortcutPlatform? platform,
+  FakeIntentsShortcutSource? intents,
   FakeEpisodeStateRepository? states,
   String locale = 'en',
   ShellTab tab = ShellTab.home,
@@ -46,7 +47,11 @@ Future<(FakeShortcutPlatform, FakeEpisodePlayer)> open(
     episodeStates: states,
     locale: locale,
     tab: tab,
-    overrides: [shortcutPlatformProvider.overrideWithValue(fake)],
+    overrides: [
+      shortcutPlatformProvider.overrideWithValue(fake),
+      if (intents != null)
+        intentsShortcutSourceProvider.overrideWithValue(intents),
+    ],
   );
   return (fake, player);
 }
@@ -214,6 +219,28 @@ void main() {
       );
       expect(selectedTab(tester), ShellTab.upNext.index);
       expect(find.byType(QueueScreen), findsOneWidget);
+    });
+  });
+
+  group('Siri and Shortcuts (App Intents)', () {
+    testWidgets('an intent that ran before the shell runs once it is built', (
+      tester,
+    ) async {
+      final (_, player) = await open(
+        tester,
+        intents: FakeIntentsShortcutSource(launchAction: ShortcutAction.resume),
+        states: startedStates(),
+      );
+      expect(player.playCalls, hasLength(1));
+      expect(find.byType(PlayerScreen), findsOneWidget);
+    });
+
+    testWidgets('an intent while the app runs opens its tab', (tester) async {
+      final intents = FakeIntentsShortcutSource();
+      await open(tester, intents: intents);
+      intents.run(ShortcutAction.upNext);
+      await tester.pump(_pause);
+      expect(selectedTab(tester), ShellTab.upNext.index);
     });
   });
 

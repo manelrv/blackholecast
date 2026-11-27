@@ -1665,6 +1665,11 @@ final shortcutPlatformProvider = Provider<ShortcutPlatform>(
   (ref) => const NoShortcutPlatform(),
 );
 
+/// Siri and the Shortcuts app (iOS App Intents); overridden in `main` on iOS.
+final intentsShortcutSourceProvider = Provider<IntentsShortcutSource>(
+  (ref) => const NoIntentsShortcutSource(),
+);
+
 /// The one entry point of every shortcut source (D29); the shell attaches
 /// when it is built.
 final shortcutDispatcherProvider = Provider<ShortcutDispatcher>(
