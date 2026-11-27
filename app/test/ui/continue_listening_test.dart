@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
@@ -206,6 +207,40 @@ void main() {
     expect(taps.single.$2.guid, 'one');
     // A card resumes: it does not open the detail screen.
     expect(find.byType(EpisodeDetailScreen), findsNothing);
+  });
+
+  testWidgets('the hero button follows playback: Pause, Resume, Play', (
+    tester,
+  ) async {
+    final player = FakeEpisodePlayer();
+    final states = FakeEpisodeStateRepository()
+      ..seed(alpha.feedUrl, 'one', started);
+    await pumpApp(
+      tester,
+      FakePodcastRepository([alpha, beta]),
+      episodeStates: states,
+      player: player,
+      tab: ShellTab.home,
+    );
+    Finder hero(String label) => find.descendant(
+      of: find.byKey(const ValueKey('continue-hero-play')),
+      matching: find.text(label),
+    );
+    expect(hero(l10n.playerPlay), findsOneWidget);
+    // Its episode is playing: the button pauses.
+    await player.play(alpha, alpha.episodes.first);
+    await tester.pump();
+    expect(hero(l10n.playerPause), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('continue-hero-play')));
+    await tester.pump();
+    expect(player.state.playing, isFalse);
+    // Loaded and paused: it resumes, without loading it again.
+    expect(hero(l10n.episodeNotesResume), findsOneWidget);
+    final loads = player.playCalls.length;
+    await tester.tap(find.byKey(const ValueKey('continue-hero-play')));
+    await tester.pump();
+    expect(player.state.playing, isTrue);
+    expect(player.playCalls.length, loads);
   });
 
   testWidgets('the row updates live and hides again when emptied', (
