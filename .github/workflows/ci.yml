@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Every job runs on the self-hosted runner in Coolify (labels self-hosted,
+# linux, bhc; see docs/architecture.md, CI). GitHub-hosted runners are not used.
+# The Swift DSP tests of the audio engine need macOS: they run locally before a
+# merge (tool/check_swift.sh).
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -17,7 +22,7 @@ jobs:
   # run only what their changed files (against the PR base) can affect.
   changes:
     name: Changes
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 5
     outputs:
       app: ${{ steps.filter.outputs.app }}
@@ -76,7 +81,7 @@ jobs:
     name: Generated code
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 15
     defaults:
       run:
@@ -85,23 +90,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          channel: stable
+          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
+          # channel master with a tag clones that release from git.
+          channel: master
           flutter-version: 3.50.0
-          cache: true
-      - name: Cache pub packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
-          restore-keys: |
-            pub-${{ runner.os }}-
-      - name: Cache build_runner output
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: app/.dart_tool
-          key: codegen-${{ runner.os }}-${{ hashFiles('app/pubspec.lock', 'app/build.yaml', 'app/swagger_parser.yaml', 'server/api/openapi.yaml', 'app/lib/data/database/**') }}
-          restore-keys: |
-            codegen-${{ runner.os }}-
+          # The runner keeps Flutter and the pub cache in its toolcache volume:
+          # no GitHub cache download or upload per job.
+          cache: false
+          pub-cache-path: /opt/hostedtoolcache/pub-cache
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Generated code is up to date
@@ -115,29 +111,11 @@ jobs:
           changes="$(git status --porcelain -- lib packages)"
           if [ -n "$changes" ]; then echo "$changes"; exit 1; fi
 
-  # Pure-Swift DSP of the audio engine plugin (silence detector, keep-map,
-  # fades). Runs on macOS: the package has no Flutter or UIKit dependency.
-  # Triggered with the app jobs: their filter (app/*) already covers
-  # app/packages/**.
-  audio-dsp:
-    name: Audio DSP (swift test)
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: app/packages/blackholecast_audio_engine/dsp
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Test
-        run: swift test
-
   app-checks:
     name: App format and analyze
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 15
     defaults:
       run:
@@ -146,16 +124,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          channel: stable
+          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
+          # channel master with a tag clones that release from git.
+          channel: master
           flutter-version: 3.50.0
-          cache: true
-      - name: Cache pub packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
-          restore-keys: |
-            pub-${{ runner.os }}-
+          # The runner keeps Flutter and the pub cache in its toolcache volume:
+          # no GitHub cache download or upload per job.
+          cache: false
+          pub-cache-path: /opt/hostedtoolcache/pub-cache
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Install audio engine package dependencies (analyzed with the app; pigeons/messages.dart imports pigeon)
@@ -167,15 +143,11 @@ jobs:
         run: flutter analyze
 
   app-tests:
-    name: App tests (shard ${{ matrix.shard }}/2)
+    name: App tests
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1]
+    runs-on: [self-hosted, linux, bhc]
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app
@@ -183,46 +155,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          channel: stable
+          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
+          # channel master with a tag clones that release from git.
+          channel: master
           flutter-version: 3.50.0
-          cache: true
-      - name: Cache pub packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
-          restore-keys: |
-            pub-${{ runner.os }}-
+          # The runner keeps Flutter and the pub cache in its toolcache volume:
+          # no GitHub cache download or upload per job.
+          cache: false
+          pub-cache-path: /opt/hostedtoolcache/pub-cache
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Test
-        run: flutter test --total-shards 2 --shard-index ${{ matrix.shard }}
+        run: flutter test
 
   server:
     name: Server (Go)
     needs: changes
     if: needs.changes.outputs.server == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 10
     defaults:
       run:
         working-directory: server
     # Throwaway database for the Postgres store and migration tests, which run
-    # only when TEST_DATABASE_URL is set. Image pinned by digest (tag 17).
-    services:
-      postgres:
-        image: postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
-        env:
-          POSTGRES_PASSWORD: test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d postgres"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
+    # only when TEST_DATABASE_URL is set: the ci-postgres container next to the
+    # runner in the same Coolify service (postgres:17, data in tmpfs, no port
+    # published). No service container: the runner has no Docker socket.
     env:
-      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable
+      TEST_DATABASE_URL: postgres://postgres:test@ci-postgres:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -241,8 +201,8 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, codegen, audio-dsp, app-checks, app-tests, server]
-    runs-on: ubuntu-latest
+    needs: [changes, codegen, app-checks, app-tests, server]
+    runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 5
     steps:
       - name: Fail if any job failed or was cancelled
