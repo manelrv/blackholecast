@@ -21,8 +21,9 @@ import '../widgets/screen_header.dart';
 /// week's listening time and opens the statistics. Tap opens the episode
 /// detail (from the snapshot when the episode is no longer stored), a search
 /// box and a podcast filter narrow the list, a swipe or the long-press menu
-/// removes one entry (with Undo), and "Clear history" in the menu removes them all behind a
-/// confirmation. Removing never touches the listening progress or downloads.
+/// removes one entry (with Undo), and "Clear history" in the ⋯ menu removes
+/// them all behind a confirmation. The podcast filter sits behind the filter
+/// icon and is remembered on the device. Removing never touches the listening progress or downloads.
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key, this.clock = DateTime.now});
@@ -34,14 +35,15 @@ class HistoryScreen extends ConsumerStatefulWidget {
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
 }
 
-enum _MenuAction { clear }
-
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _search = TextEditingController();
   var _query = '';
 
-  /// The normalized feed URL of the podcast filter; null shows every podcast.
-  String? _feed;
+  /// The normalized feed URL of the podcast filter (remembered on the device,
+  /// one for the screen); null shows every podcast. A stored podcast that has
+  /// no entry any more filters nothing.
+  String? get _feed =>
+      ref.read(screenPreferencesRepositoryProvider).current.historyFeed;
 
   /// Rows swiped away or removed from the menu: they leave the tree in the
   /// same frame. The repository is only told when the Undo snackbar is gone
@@ -149,8 +151,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     if (confirmed ?? false) await _history.clear();
   }
 
-  bool _matches(HistoryEntry e) {
-    if (_feed != null && normalizeFeedUrl(e.feedUrl).toString() != _feed) {
+  bool _matches(HistoryEntry e, String? feed) {
+    if (feed != null && normalizeFeedUrl(e.feedUrl).toString() != feed) {
       return false;
     }
     final q = _query.trim().toLowerCase();
@@ -170,43 +172,51 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     return DateFormat.yMMMMd(locale).format(day);
   }
 
-  /// The quiet menu: filter by podcast (when there are several) and Clear.
-  Widget _menu(AppLocalizations l10n, Map<String, String> podcasts, int count) {
+  /// The filter icon: by podcast (only with several podcasts, or while a
+  /// filter is on). Filters only; Clear history is in [_overflow].
+  Widget? _filterMenu(
+    AppLocalizations l10n,
+    Map<String, String> podcasts,
+    String? feed,
+  ) {
+    if (podcasts.length < 2 && feed == null) return null;
     final sorted = podcasts.entries.toList()
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
-    return PopupMenuButton<Object>(
-      tooltip: l10n.historyOptions,
-      icon: Icon(_feed == null ? Icons.filter_list : Icons.filter_list_alt),
-      onSelected: (value) {
-        if (value == _MenuAction.clear) {
-          unawaited(_clear(count));
-        } else {
-          final feed = value as String;
-          setState(() => _feed = feed.isEmpty ? null : feed);
-        }
-      },
+    return PopupMenuButton<String>(
+      key: const ValueKey('history-filter'),
+      tooltip: l10n.historyFilter,
+      icon: Icon(feed == null ? Icons.filter_list : Icons.filter_list_alt),
+      onSelected: (value) => unawaited(
+        ref
+            .read(screenPreferencesRepositoryProvider)
+            .setHistoryFeed(value.isEmpty ? null : value),
+      ),
       itemBuilder: (_) => [
-        if (podcasts.length > 1) ...[
-          CheckedPopupMenuItem<Object>(
-            value: '',
-            checked: _feed == null,
-            child: Text(l10n.historyAllPodcasts),
-          ),
-          for (final MapEntry(key: feed, value: title) in sorted)
-            CheckedPopupMenuItem<Object>(
-              value: feed,
-              checked: _feed == feed,
-              child: Text(title),
-            ),
-          const PopupMenuDivider(),
-        ],
-        PopupMenuItem<Object>(
-          value: _MenuAction.clear,
-          child: Text(l10n.historyClear),
+        CheckedPopupMenuItem<String>(
+          value: '',
+          checked: feed == null,
+          child: Text(l10n.historyAllPodcasts),
         ),
+        for (final MapEntry(key: key, value: title) in sorted)
+          CheckedPopupMenuItem<String>(
+            value: key,
+            checked: feed == key,
+            child: Text(title),
+          ),
       ],
     );
   }
+
+  /// The overflow menu: Clear history, apart from the filter.
+  Widget _overflow(AppLocalizations l10n, int count) => PopupMenuButton<bool>(
+    key: const ValueKey('history-overflow'),
+    tooltip: l10n.historyOptions,
+    icon: const Icon(Icons.more_horiz),
+    onSelected: (_) => unawaited(_clear(count)),
+    itemBuilder: (_) => [
+      PopupMenuItem<bool>(value: true, child: Text(l10n.historyClear)),
+    ],
+  );
 
   Widget _dayLabelRow(BuildContext context, String text) {
     final colors = BhcColors.of(context);
@@ -232,6 +242,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
+    // Rebuild when the remembered filter changes.
+    ref.watch(screenPreferencesProvider);
     final all = ref.watch(historyProvider).value ?? const <HistoryEntry>[];
     _dismissed.retainAll({for (final e in all) _id(e)});
     final entries = [
@@ -242,8 +254,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       for (final e in entries.reversed)
         normalizeFeedUrl(e.feedUrl).toString(): e.podcastTitle,
     };
-    if (_feed != null && !podcasts.containsKey(_feed)) _feed = null;
-    final shown = entries.where(_matches).toList();
+    final stored = _feed;
+    final feed = stored != null && podcasts.containsKey(stored) ? stored : null;
+    final shown = entries.where((e) => _matches(e, feed)).toList();
 
     final rows = <Widget>[];
     DateTime? lastDay;
@@ -274,7 +287,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               title: l10n.historyTitle,
               titleKey: const ValueKey('history-title'),
               actions: [
-                if (entries.isNotEmpty) _menu(l10n, podcasts, entries.length),
+                if (entries.isNotEmpty) ...[
+                  ?_filterMenu(l10n, podcasts, feed),
+                  _overflow(l10n, entries.length),
+                ],
               ],
             ),
             if (entries.isEmpty)

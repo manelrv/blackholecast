@@ -149,6 +149,24 @@ abstract final class LocalSettings {
   /// The sort of the Library's all-podcasts list (a `PodcastSort` name);
   /// anything else reads as the latest episode. Never in [SyncedSettings.keys].
   static const librarySort = 'library_sort';
+
+  /// The podcast screen's tab (an `EpisodeFilter` name), one for every
+  /// podcast; anything else reads as `unplayed`. Never in
+  /// [SyncedSettings.keys].
+  static const podcastFilter = 'podcast_filter';
+
+  /// The podcast screen's episode order the listener picked (`newest` or
+  /// `oldest`); absent or anything else keeps each podcast's own default.
+  /// Never in [SyncedSettings.keys].
+  static const podcastSort = 'podcast_sort';
+
+  /// The podcast screen's "Show archived": `true`; anything else is off.
+  /// Never in [SyncedSettings.keys].
+  static const podcastShowArchived = 'podcast_show_archived';
+
+  /// The normalized feed URL of History's podcast filter; absent shows every
+  /// podcast. Never in [SyncedSettings.keys].
+  static const historyFeed = 'history_feed';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

@@ -5,11 +5,13 @@ import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
+import '../widgets/sort_menu_button.dart';
 
 /// Editorial filter tabs (text, the selected one in the text colour with an
-/// underline, a hairline below) and, at the end, the filter menu with Show
-/// archived and the sort direction. While Show archived is on the tabs give
-/// way to a quiet heading.
+/// underline, a hairline below) and, at the end, the filter menu (only Show
+/// archived; a filter icon is for filters). Under them the shared "Sort: X"
+/// control picks the order. While Show archived is on the tabs give way to a
+/// quiet heading.
 class EpisodeFilterBar extends StatelessWidget {
   const EpisodeFilterBar({
     super.key,
@@ -76,36 +78,19 @@ class EpisodeFilterBar extends StatelessWidget {
                         ],
                       ),
               ),
-              PopupMenuButton<Object>(
+              PopupMenuButton<bool>(
                 key: const ValueKey('episode-filter-menu'),
                 tooltip: l10n.podcastFilterMenu,
                 icon: Icon(
                   Icons.filter_list,
                   color: showArchived ? colors.text : colors.muted,
                 ),
-                onSelected: (value) {
-                  if (value is EpisodeSort) {
-                    onSort(value);
-                  } else {
-                    onShowArchived(!showArchived);
-                  }
-                },
+                onSelected: (_) => onShowArchived(!showArchived),
                 itemBuilder: (_) => [
-                  CheckedPopupMenuItem<Object>(
-                    value: #archived,
+                  CheckedPopupMenuItem<bool>(
+                    value: true,
                     checked: showArchived,
                     child: Text(l10n.podcastShowArchived),
-                  ),
-                  const PopupMenuDivider(),
-                  CheckedPopupMenuItem<Object>(
-                    value: EpisodeSort.newest,
-                    checked: sort == EpisodeSort.newest,
-                    child: Text(l10n.podcastSortNewest),
-                  ),
-                  CheckedPopupMenuItem<Object>(
-                    value: EpisodeSort.oldest,
-                    checked: sort == EpisodeSort.oldest,
-                    child: Text(l10n.podcastSortOldest),
                   ),
                 ],
               ),
@@ -113,6 +98,22 @@ class EpisodeFilterBar extends StatelessWidget {
           ),
         ),
         const HairlineRule(),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: BhcSpacing.edge),
+            child: SortMenuButton<EpisodeSort>(
+              key: const ValueKey('episode-sort'),
+              options: EpisodeSort.values,
+              selected: sort,
+              label: (s) => switch (s) {
+                EpisodeSort.newest => l10n.sortNewestFirst,
+                EpisodeSort.oldest => l10n.sortOldestFirst,
+              },
+              onSelected: onSort,
+            ),
+          ),
+        ),
       ],
     );
   }

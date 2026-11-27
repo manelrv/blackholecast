@@ -96,6 +96,11 @@ Future<Setup> openLibrary(
   return Setup(player, queue, states);
 }
 
+/// The vertical scrollable of the podcast screen's episode list.
+final _listScrollable = find
+    .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+    .first;
+
 Future<void> openAlpha(WidgetTester tester) async {
   await tester.tap(libraryPodcast('Alpha'));
   await tester.pumpAndSettle();
@@ -218,7 +223,11 @@ void main() {
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
       // Every other episode still has them.
-      await tester.ensureVisible(row('Free'));
+      await tester.scrollUntilVisible(
+        row('Free'),
+        100,
+        scrollable: _listScrollable,
+      );
       await tester.pumpAndSettle();
       await tester.longPress(row('Free'));
       await tester.pumpAndSettle();
@@ -238,6 +247,11 @@ void main() {
       expect(find.text(l10n.episodeMenuPlayNext), findsOneWidget);
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        row('Free'),
+        100,
+        scrollable: _listScrollable,
+      );
       await tester.longPress(row('Free'));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuPlayNext), findsNothing);
@@ -299,7 +313,11 @@ void main() {
       final s = await openLibrary(tester, playing: true);
       await openAlpha(tester);
       // The "Show archived" chip pushes the last row under the mini player.
-      await tester.ensureVisible(find.text('Free'));
+      await tester.scrollUntilVisible(
+        row('Free'),
+        100,
+        scrollable: _listScrollable,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('play-Free')));
       await tester.pumpAndSettle();

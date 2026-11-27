@@ -1523,9 +1523,9 @@
       }
     }
   },
-  "historyOptions": "History options",
+  "historyOptions": "More options",
   "@historyOptions": {
-    "description": "Tooltip of the menu button of the history (filter by podcast, clear history)."
+    "description": "Tooltip of the overflow menu of the history (Clear history)."
   },
   "historyRemoved": "Removed “{title}” from history",
   "@historyRemoved": {
@@ -1810,17 +1810,21 @@
   "@podcastSearchClear": {
     "description": "Tooltip of the button that clears the episode search."
   },
-  "podcastFilterMenu": "Filter and sort",
+  "podcastFilterMenu": "Filter",
   "@podcastFilterMenu": {
     "description": "Tooltip of the podcast screen filter menu button."
   },
-  "podcastSortNewest": "Newest first",
-  "@podcastSortNewest": {
-    "description": "Filter menu entry: sort episodes newest first."
+  "sortNewestFirst": "Newest first",
+  "@sortNewestFirst": {
+    "description": "Sort option by publication date, newest first. One name on the podcast screen and in the smart list editor."
   },
-  "podcastSortOldest": "Oldest first",
-  "@podcastSortOldest": {
-    "description": "Filter menu entry: sort episodes oldest first."
+  "sortOldestFirst": "Oldest first",
+  "@sortOldestFirst": {
+    "description": "Sort option by publication date, oldest first. One name on the podcast screen and in the smart list editor."
+  },
+  "historyFilter": "Filter by podcast",
+  "@historyFilter": {
+    "description": "Tooltip of the filter button of the history (filter by podcast)."
   },
   "podcastArchivedHeading": "Archived episodes",
   "@podcastArchivedHeading": {
@@ -2073,19 +2077,11 @@
   "@smartListSortLabel": {
     "description": "Label of the sort choice."
   },
-  "smartListSortNewest": "Newest",
-  "@smartListSortNewest": {
-    "description": "Sort option."
-  },
-  "smartListSortOldest": "Oldest",
-  "@smartListSortOldest": {
-    "description": "Sort option."
-  },
-  "smartListSortShortest": "Shortest",
+  "smartListSortShortest": "Shortest first",
   "@smartListSortShortest": {
     "description": "Sort option."
   },
-  "smartListSortLongest": "Longest",
+  "smartListSortLongest": "Longest first",
   "@smartListSortLongest": {
     "description": "Sort option."
   },
@@ -2727,9 +2723,9 @@
       }
     }
   },
-  "librarySortButton": "Sort: {sort}",
-  "@librarySortButton": {
-    "description": "Button that opens the sort menu of the all-podcasts list, with the current sort.",
+  "sortButton": "Sort: {sort}",
+  "@sortButton": {
+    "description": "Button that opens a sort menu, with the current sort: the all-podcasts list and the podcast screen.",
     "placeholders": {
       "sort": {
         "type": "String"

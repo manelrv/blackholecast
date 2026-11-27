@@ -59,7 +59,9 @@ import '../domain/download.dart';
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
+import '../domain/episode_list.dart';
 import '../domain/episode_state_repository.dart';
+import '../domain/screen_preferences.dart';
 import '../domain/external_link_opener.dart';
 import '../domain/feed_refresh.dart';
 import '../domain/library_view.dart';
@@ -672,6 +674,129 @@ class SettingsLibraryPreferences extends InMemoryLibraryPreferences {
   Future<void> setSort(PodcastSort sort) async {
     await super.setSort(sort);
     await _put(LocalSettings.librarySort, sort.name);
+  }
+}
+
+/// The podcast screen's and History's remembered choices (device only, never
+/// synced; one global choice per screen).
+///
+/// In memory by default (tests, no database); bootstrap overrides it with
+/// [SettingsScreenPreferences].
+final screenPreferencesRepositoryProvider =
+    Provider<ScreenPreferencesRepository>((ref) => InMemoryScreenPreferences());
+
+/// The remembered choices (the defaults until the first value arrives).
+final screenPreferencesProvider = StreamProvider<ScreenPreferences>(
+  (ref) => ref.watch(screenPreferencesRepositoryProvider).watch(),
+);
+
+/// [ScreenPreferencesRepository] held in memory.
+class InMemoryScreenPreferences implements ScreenPreferencesRepository {
+  InMemoryScreenPreferences([this._current = const ScreenPreferences()]);
+
+  ScreenPreferences _current;
+  final _changes = StreamController<ScreenPreferences>.broadcast();
+
+  @override
+  ScreenPreferences get current => _current;
+
+  @override
+  Stream<ScreenPreferences> watch() async* {
+    yield _current;
+    yield* _changes.stream;
+  }
+
+  void _set(ScreenPreferences next) {
+    _current = next;
+    _changes.add(next);
+  }
+
+  @override
+  Future<void> setPodcastFilter(EpisodeFilter filter) async =>
+      _set(_current.copyWith(podcastFilter: filter));
+
+  @override
+  Future<void> setPodcastSort(EpisodeSort sort) async =>
+      _set(_current.copyWith(podcastSort: sort));
+
+  @override
+  Future<void> setPodcastShowArchived(bool on) async =>
+      _set(_current.copyWith(podcastShowArchived: on));
+
+  @override
+  Future<void> setHistoryFeed(String? feed) async => _set(
+    feed == null
+        ? _current.copyWith(clearHistoryFeed: true)
+        : _current.copyWith(historyFeed: feed),
+  );
+}
+
+/// The choices in the device's settings table ([LocalSettings.podcastFilter],
+/// [LocalSettings.podcastSort], [LocalSettings.podcastShowArchived],
+/// [LocalSettings.historyFeed]); none is in `SyncedSettings.keys`, so they
+/// never leave the device. Read once before the first frame, like
+/// [SettingsLibraryPreferences].
+class SettingsScreenPreferences extends InMemoryScreenPreferences {
+  SettingsScreenPreferences(this._db, super.initial);
+
+  /// Reads the stored choices once (bootstrap, before the first frame).
+  static Future<SettingsScreenPreferences> load(AppDatabase db) async {
+    final rows =
+        await (db.select(db.settings)..where(
+              (s) => s.key.isIn([
+                LocalSettings.podcastFilter,
+                LocalSettings.podcastSort,
+                LocalSettings.podcastShowArchived,
+                LocalSettings.historyFeed,
+              ]),
+            ))
+            .get();
+    final values = {for (final r in rows) r.key: r.value};
+    final feed = values[LocalSettings.historyFeed];
+    return SettingsScreenPreferences(
+      db,
+      ScreenPreferences(
+        podcastFilter: ScreenPreferences.parseFilter(
+          values[LocalSettings.podcastFilter],
+        ),
+        podcastSort: ScreenPreferences.parseSort(
+          values[LocalSettings.podcastSort],
+        ),
+        podcastShowArchived:
+            values[LocalSettings.podcastShowArchived] == 'true',
+        historyFeed: feed == null || feed.isEmpty ? null : feed,
+      ),
+    );
+  }
+
+  final AppDatabase _db;
+
+  Future<void> _put(String key, String value) => _db
+      .into(_db.settings)
+      .insertOnConflictUpdate(SettingsCompanion.insert(key: key, value: value));
+
+  @override
+  Future<void> setPodcastFilter(EpisodeFilter filter) async {
+    await super.setPodcastFilter(filter);
+    await _put(LocalSettings.podcastFilter, filter.name);
+  }
+
+  @override
+  Future<void> setPodcastSort(EpisodeSort sort) async {
+    await super.setPodcastSort(sort);
+    await _put(LocalSettings.podcastSort, sort.name);
+  }
+
+  @override
+  Future<void> setPodcastShowArchived(bool on) async {
+    await super.setPodcastShowArchived(on);
+    await _put(LocalSettings.podcastShowArchived, '$on');
+  }
+
+  @override
+  Future<void> setHistoryFeed(String? feed) async {
+    await super.setHistoryFeed(feed);
+    await _put(LocalSettings.historyFeed, feed ?? '');
   }
 }
 

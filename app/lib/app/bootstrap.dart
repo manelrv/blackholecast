@@ -207,6 +207,7 @@ Future<List<Override>> bootstrapAudio({
   // Read before the first frame, so the theme starts as stored.
   final appearance = await SettingsAppearanceRepository.load(db);
   final libraryPreferences = await SettingsLibraryPreferences.load(db);
+  final screenPreferences = await SettingsScreenPreferences.load(db);
   final effects = await SettingsPlaybackEffects.load(db);
   final settings = DriftPlaybackSettingsRepository(db);
   final downloads = DriftDownloadManager(
@@ -319,6 +320,7 @@ Future<List<Override>> bootstrapAudio({
     databaseProvider.overrideWithValue(db),
     appearanceRepositoryProvider.overrideWithValue(appearance),
     libraryPreferencesRepositoryProvider.overrideWithValue(libraryPreferences),
+    screenPreferencesRepositoryProvider.overrideWithValue(screenPreferences),
     playbackEffectsStoreProvider.overrideWithValue(effects),
     downloadManagerProvider.overrideWithValue(downloads),
     episodeChaptersProvider.overrideWithValue(chapters),

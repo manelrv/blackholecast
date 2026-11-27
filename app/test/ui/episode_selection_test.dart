@@ -534,7 +534,7 @@ void main() {
           tester,
           states: [('e1', const EpisodeState(archived: true))],
         );
-        await tester.tap(find.byTooltip('Filter and sort'));
+        await tester.tap(find.byTooltip('Filter'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Show archived'));
         await tester.pumpAndSettle();

@@ -13,6 +13,7 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/relative_date.dart';
 import '../widgets/filled_search_field.dart';
+import '../widgets/sort_menu_button.dart';
 import 'folder_sheets.dart';
 
 /// The "Folders | All" selector of the Podcasts section; the choice is kept
@@ -116,37 +117,15 @@ class AllPodcastsControls extends ConsumerWidget {
                   style: theme.textTheme.labelMedium?.copyWith(color: muted),
                 ),
               ),
-              PopupMenuButton<PodcastSort>(
+              SortMenuButton<PodcastSort>(
                 key: const ValueKey('library-sort'),
-                initialValue: sort,
+                options: PodcastSort.values,
+                selected: sort,
+                label: (option) => _sortLabel(l10n, option),
                 onSelected: (choice) => unawaited(
                   ref
                       .read(libraryPreferencesRepositoryProvider)
                       .setSort(choice),
-                ),
-                itemBuilder: (context) => [
-                  for (final option in PodcastSort.values)
-                    CheckedPopupMenuItem(
-                      value: option,
-                      checked: option == sort,
-                      child: Text(_sortLabel(l10n, option)),
-                    ),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.sort, size: 18, color: muted),
-                      const SizedBox(width: 6),
-                      Text(
-                        l10n.librarySortButton(_sortLabel(l10n, sort)),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: muted,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ],

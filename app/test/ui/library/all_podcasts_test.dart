@@ -225,9 +225,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('library-sort')),
-        matching: find.text(
-          _en.librarySortButton(_en.librarySortLatestEpisode),
-        ),
+        matching: find.text(_en.sortButton(_en.librarySortLatestEpisode)),
       ),
       findsOneWidget,
     );
@@ -250,10 +248,7 @@ void main() {
       'Nadie Sabe Nada',
     ]);
     expect((await o.prefs.watch().first).sort, PodcastSort.aToZ);
-    expect(
-      find.text(_en.librarySortButton(_en.librarySortAToZ)),
-      findsOneWidget,
-    );
+    expect(find.text(_en.sortButton(_en.librarySortAToZ)), findsOneWidget);
   });
 
   testWidgets('recently added and most unplayed order the rows', (
@@ -343,7 +338,7 @@ void main() {
     expect(find.text(_es.libraryViewFolders), findsOneWidget);
     expect(find.text(_es.libraryViewAll), findsOneWidget);
     expect(
-      find.text(_es.librarySortButton(_es.librarySortLatestEpisode)),
+      find.text(_es.sortButton(_es.librarySortLatestEpisode)),
       findsOneWidget,
     );
   });
