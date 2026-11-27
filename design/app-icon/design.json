@@ -1,0 +1,28 @@
+{
+  "title": "Ícono de la app",
+  "brief": "Ícono propio de BlackholeCast para Android (adaptativo + monocromo) e iOS (claro, oscuro, teñido), coherente con Event edition: oscuro, ámbar solo como acento, anillo orbital.",
+  "feature": "odd/tasks/app-icon.md",
+  "artboards": [
+    {
+      "file": "01-orbit-ring.html",
+      "title": "Anillo orbital",
+      "tradeoff": "Conecta con la pantalla del reproductor y se lee a 29 px; menos original como forma (un anillo de progreso es un motivo común).",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-signal-rings.html",
+      "title": "Ondas que caen",
+      "tradeoff": "Cuenta 'podcast' y 'agujero negro' a la vez; los anillos externos se pierden por debajo de 40 px.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-eclipse.html",
+      "title": "Eclipse",
+      "tradeoff": "La silueta más reconocible y limpia a cualquier tamaño; no dice 'audio' por sí sola.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
