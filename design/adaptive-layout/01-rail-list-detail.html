@@ -1,0 +1,265 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=1536"><title>01 · Riel de navegación + paneles lista-detalle</title><style>
+:root{--void:#05060a;--surface:#0c0e15;--raised:#131724;--hair:#2a3043;--text:#eef0f6;--muted:#a3abc0;--corona:#ffb454;--on-corona:#1a1004;--glow:255,150,60;
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+--track:rgba(163,171,192,.4)}
+*{box-sizing:border-box}
+html,body{margin:0;background:#020308;color:var(--text);font-family:var(--sans)}
+body{width:1536px;padding:40px 48px 48px;background:radial-gradient(60% 30% at 50% 10%,#0b0d18,#020308)}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:6px}
+button,input,a{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+a{text-decoration:none}
+h1,h2,h3,h4,p,figure,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.sm{width:18px;height:18px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.kick{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+/* board */
+.bh h1{font:700 30px/1.1 var(--display);letter-spacing:-.01em;margin-top:6px}
+.bh p.l{margin-top:8px;font-size:14px;line-height:1.55;color:var(--muted);max-width:1100px}
+.bh p.l b,.note b{color:var(--text);font-weight:600}
+.cap{display:flex;justify-content:space-between;align-items:baseline;margin:34px 4px 10px}
+.cap span{font:12px var(--mono);color:var(--muted)}
+.note{margin:12px 4px 0;font-size:13px;line-height:1.55;color:var(--muted);max-width:1180px}
+.tag{display:inline-block;margin:0 6px 0 0;padding:1px 8px;border:1px solid var(--hair);border-radius:10px;font:12px var(--mono);color:var(--muted)}
+/* frames */
+.frame{position:relative;background:var(--void);border:1px solid var(--hair);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.tb{height:36px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--hair);background:var(--surface);font-size:12px;color:var(--muted)}
+.tb i{width:11px;height:11px;border-radius:50%;border:1px solid var(--hair);background:var(--raised)}
+.tb span{flex:1;text-align:center;margin-right:50px}
+.sbar{height:26px;flex:none;display:flex;justify-content:space-between;padding:6px 26px 0;font-size:13px;font-weight:600}
+.body{flex:1;min-height:0;display:flex;position:relative;background:radial-gradient(70% 22% at 20% 0,rgba(var(--glow),.13),transparent 70%)}
+.col{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.col+.col{border-left:1px solid var(--hair)}
+/* covers (artwork: per-podcast gradients are content, as in the phone artboards) */
+.cv{display:flex;align-items:center;justify-content:center;flex:none;color:#fff;font:700 15px/1 var(--display);letter-spacing:.02em;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.r-row{border-radius:10px}.r-tile{border-radius:15px}
+/* headers */
+.sh1{display:flex;align-items:baseline;justify-content:space-between;padding:14px 24px 8px}
+.sh1 h1{font:700 30px/34px var(--display);letter-spacing:-.01em}
+.sh1 .dt{font-size:12.5px;color:var(--muted)}
+.sec{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:50%}
+.ib{width:44px;height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--hair);border-radius:14px}
+.seg{display:flex;height:44px;border:1px solid var(--hair);border-radius:14px;padding:3px;gap:3px}
+.seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:11px;font:400 14px var(--sans);color:var(--muted);border:1px solid transparent}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--text);font-weight:600;border-color:var(--text)}
+.field{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;border-radius:14px;background:var(--raised)}
+.field svg{color:var(--muted)}
+.field input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:15px}
+.field input::placeholder{color:var(--muted);opacity:1}
+.sortb{min-height:44px;display:inline-flex;align-items:center;gap:6px;font:600 12.5px var(--sans);color:var(--muted)}
+.sortb svg{width:18px;height:18px}
+.cnt{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--muted)}
+/* podcast / episode rows */
+.lst{border-top:1px solid var(--hair)}
+.lst>li{border-bottom:1px solid var(--hair)}
+.pr{width:100%;display:flex;gap:12px;align-items:center;min-height:62px;padding:7px 12px;border-radius:14px;border:1px solid transparent}
+.pr[aria-current=true]{background:var(--raised);border-color:var(--text)}
+.pr .tx{flex:1;min-width:0}
+.pr h3{font:500 15px/18px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr p{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr .cv{width:48px;height:48px;border-radius:15px;font-size:14px}
+.badge{flex:none;min-width:26px;height:24px;padding:0 7px;border-radius:12px;background:var(--raised);border:1px solid var(--hair);font:600 12px/22px var(--sans);text-align:center}
+.nd{position:relative}.nd:after{content:"";position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--text);box-shadow:0 0 0 1.5px var(--void)}
+.tabs2{display:flex;gap:0;border-bottom:1px solid var(--hair);overflow:hidden}
+.tabs2 a{flex:none;min-height:44px;display:flex;align-items:center;padding:0 14px;font:600 13px var(--sans);color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs2 a[aria-current=page]{color:var(--text);border-bottom-color:var(--text)}
+.ep{display:flex;gap:12px;align-items:center;padding:7px 12px;min-height:66px;border-radius:14px;border:1px solid transparent;width:100%}
+.ep[aria-current=true]{background:var(--raised);border-color:var(--text)}
+.ep .cv{width:56px;height:56px;border-radius:10px;font-size:14px}
+.ep .tx{flex:1;min-width:0}
+.ep .lb{font-size:11px;color:var(--muted)}
+.ep h3{font:500 15px/18px var(--display);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ep p{font-size:12px;color:var(--muted);margin-top:2px;display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.ep p svg{width:14px;height:14px}
+.ep.pl h3,.ep.pl p{color:var(--muted)}
+.pbar{display:block;height:3px;background:var(--track);border-radius:2px;margin-top:6px;max-width:220px}
+.pbar i{display:block;height:3px;background:var(--corona);border-radius:2px}
+.pc{width:36px;height:36px;flex:none;border-radius:50%;border:1.5px solid var(--text);display:inline-flex;align-items:center;justify-content:center}
+.pc svg{width:16px;height:16px}
+.pc.on{background:var(--corona);border-color:var(--corona);color:var(--on-corona)}
+.hit{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;margin:-4px}
+/* podcast header */
+.ph{position:relative;display:flex;gap:18px;align-items:flex-end;padding:18px 24px 14px}
+.ph:before{content:"";position:absolute;inset:0;background:radial-gradient(60% 90% at 14% 40%,rgba(var(--glow),.22),transparent 70%);pointer-events:none}
+.ph>*{position:relative}
+.ph .cv{border-radius:15px;font-size:30px}
+.ph h2{font:500 26px/30px var(--display);letter-spacing:-.2px}
+.ph .by{color:var(--muted);font-size:14px;margin-top:2px}
+.ph .mt{color:var(--muted);font-size:12.5px;margin-top:6px}
+/* buttons */
+.fb{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:24px;background:var(--corona);color:var(--on-corona);font:600 15px var(--sans);text-align:center}
+.fb svg{width:20px;height:20px}
+.ob{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--hair);border-radius:14px;font:600 13px var(--sans);white-space:nowrap}
+.ob svg{width:18px;height:18px;color:var(--muted)}
+.tl{color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}
+/* detail */
+.dt-h{display:flex;gap:20px;align-items:flex-end}
+.dt-h .cv{border-radius:15px;font-size:36px}
+.dt-h h2{font:500 28px/32px var(--display);letter-spacing:-.01em}
+.dt-h .po{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.dt-h .mt{font-size:12.5px;color:var(--muted)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.dsec h3{font:500 19px/23px var(--display);letter-spacing:-.2px;margin-bottom:8px}
+.dsec h3 small{font:400 12px var(--sans);color:var(--muted);margin-left:6px;letter-spacing:0}
+.dsec p{font-size:15px;line-height:22px}
+.bmk{display:flex;align-items:center;gap:12px;min-height:44px;border-top:1px solid var(--hair);font-size:14px}
+.bmk b{font:600 13px var(--sans);min-width:56px}
+.bmk svg{color:var(--muted);width:18px;height:18px}
+/* mini / bar player */
+.mini{position:relative;display:flex;align-items:center;gap:12px;height:68px;border-radius:16px;background:var(--raised);border:1px solid var(--hair);padding:0 10px 0 10px;overflow:hidden}
+.mini .cv{width:48px;height:48px;border-radius:9px;font-size:12px}
+.mini .tx{min-width:0;width:260px}
+.mini h3{font:500 15px/18px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini p{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .prg{position:absolute;left:0;bottom:0;height:2px;background:var(--corona)}
+.mini .sp{flex:1}
+.skip{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.skip em{font:normal 600 11px/11px var(--sans);color:var(--muted);margin-top:1px}
+.pp{width:48px;height:48px;border-radius:50%;background:var(--corona);color:var(--on-corona);display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 34px 3px rgba(255,180,84,.38);flex:none}
+.pp svg{width:22px;height:22px}
+.tm{font:12px var(--sans);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* orbit */
+.orbit{position:relative;margin:0 auto}
+.orbit .disc{position:absolute;inset:9.5%;border-radius:50%;overflow:hidden;box-shadow:0 0 64px 6px rgba(var(--glow),.42),0 0 0 1px rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--a),var(--b));font:700 40px var(--display);color:#fff}
+.orbit svg.ring{position:absolute;inset:0;width:100%;height:100%}
+.orbit .sat{transform-origin:148px 148px;animation:spin 60s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.orbit .sat{animation:none}*{transition:none!important;animation:none!important}}
+.scrub{position:relative;height:44px}
+.scrub .tr{position:absolute;left:0;right:0;top:21px;height:2px;background:var(--track);border-radius:2px}
+.scrub .fl{position:absolute;left:0;top:20px;height:3px;background:var(--corona);border-radius:2px}
+.scrub .mk{position:absolute;top:15px;width:3px;height:14px;margin-left:-1px;background:var(--corona);border-radius:2px}
+/* rail / nav items */
+.navi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:64px;min-height:56px;border-radius:14px;font-size:11px;color:var(--muted);position:relative}
+.navi[aria-current=page]{color:var(--text);font-weight:600}
+.navi[aria-current=page]:before{content:"";position:absolute;left:-12px;top:14px;bottom:14px;width:2px;background:var(--text);border-radius:2px}
+.navs{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:14px;font:400 14px var(--sans);color:var(--muted)}
+.navs[aria-current=page]{background:var(--raised);color:var(--text);font-weight:600}
+.navs svg{width:22px;height:22px}
+.mk6{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+/* bottom nav bar (phone pattern) */
+.bnav{height:76px;flex:none;border-top:1px solid var(--hair);background:var(--void);display:flex;justify-content:center;gap:8px;padding:6px 8px 0}
+.bnav a{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:92px;min-height:48px;font-size:11px;color:var(--muted);border-top:2px solid transparent;margin-top:-7px;padding-top:5px}
+.bnav a[aria-current=page]{color:var(--text);font-weight:600;border-top-color:var(--text)}
+.scrim{position:absolute;inset:0;background:rgba(5,6,10,.62);z-index:5}
+.callout{font:12px/1.4 var(--mono);color:var(--muted)}
+
+.rail{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0 14px;border-right:1px solid var(--hair);background:var(--void)}
+.rail .sp{flex:1}
+.rail .navi{align-self:stretch;min-width:0;border-radius:0}
+.rail .navi[aria-current=page]:before{left:0;top:10px;bottom:10px}
+.mainc{flex:1;min-width:0;display:flex;flex-direction:column}
+.panes{flex:1;min-height:0;display:flex}
+.barwrap{flex:none;padding:8px 12px 12px}
+.lib .sh1{padding:14px 16px 8px}
+.lib .ctl{padding:0 16px}
+.lib .seg{margin-bottom:10px}
+.lib .cnt{padding:8px 16px 4px}
+.lib .lst{margin:0 8px}
+.pod .ph{padding:16px 20px 12px}
+.pod .ctl{padding:10px 20px 4px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pod .lst{margin:4px 8px 0}
+.det{padding:20px 24px;overflow:hidden}
+.crumb{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted);min-height:44px;margin:-8px 0 4px}
+.crumb a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:3px;color:var(--muted)}
+.crumb svg{width:16px;height:16px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-lib" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 7h12M4 12h12M4 17h7M18 14v6M15 17h6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+<symbol id="i-chd" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4v4h4"/></symbol>
+<symbol id="i-fwd" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19 4v4h-4"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4M6 3v4h4M4 13a8 8 0 0 0 14 4M18 21v-4h-4"/></symbol>
+<symbol id="i-drag" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+<symbol id="i-bm" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-qadd" viewBox="0 0 24 24"><path d="M4 7h12M4 12h8M4 17h7M18 13v6M15 16h6"/></symbol>
+<symbol id="i-arch" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="4" rx="1"/><path d="M5 9v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></symbol>
+</defs></svg>
+<header class="bh"><p class="kick">BlackholeCast · diseño adaptativo · odd/tasks/adaptive-layout.md</p><h1>01 · Riel de navegación + paneles lista-detalle</h1><p class="l">Un <b>riel</b> con los 5 destinos y paneles que se abren de izquierda a derecha: <b>Biblioteca › podcast › episodios › detalle</b>. Suena <b>Megalomanía</b> en la barra inferior.</p></header>
+<div class="cap"><h2 class="sec">Tablet apaisada</h2><span>1194 × 834 · expandida (840–1199 dp)</span></div><div class="frame" style="width:1194px;height:834px" role="group" aria-label="Tablet"><div class="sbar" aria-hidden="true"><span>9:41</span><span>vie 27 nov</span></div>
+<div class="body"><nav class="rail" style="width:80px" aria-label="Destinos principales"><a class="navi" href="#"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-home"/></svg><span>Inicio</span></a><a class="navi" href="#" aria-current="page"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-lib"/></svg><span>Biblioteca</span></a><a class="navi" href="#"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-queue"/></svg><span>Siguiente</span></a><a class="navi" href="#"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><span>Buscar</span></a><a class="navi" href="#"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-person"/></svg><span>Tú</span></a></nav><div class="mainc"><div class="panes">
+<section class="col lib" style="width:280px;flex:none" aria-label="Biblioteca"><header class="sh1"><h1>Biblioteca</h1></header>
+<div class="ctl"><div class="seg" role="group" aria-label="Vista"><button aria-pressed="false"><svg class="i sm" aria-hidden="true" focusable="false"><use href="#i-folder"/></svg>Carpetas</button><button aria-pressed="true"><svg class="i sm" aria-hidden="true" focusable="false"><use href="#i-grid"/></svg>Todos</button></div></div>
+<div class="ctl"><label class="field"><span class="vh">Buscar en la biblioteca</span><svg class="i sm" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input placeholder="Buscar podcasts"></label></div>
+<div class="cnt"><span>6 podcasts</span><button class="sortb"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sort"/></svg>Orden: Último episodio</button></div>
+<ul class="lst"><li><a class="pr" href="#" aria-current="true"><span class="nd" style="display:inline-flex"><span class="cv r-tile" style="--a:#0d3a5c;--b:#1f6f8b;width:48px;height:48px;font-size:14px" aria-hidden="true">NSN</span></span><span class="tx"><h3>Nadie Sabe Nada</h3></span><span class="badge" aria-label="3 sin escuchar">3</span></a></li>
+<li><a class="pr" href="#"><span class="nd" style="display:inline-flex"><span class="cv r-tile" style="--a:#5a1a1a;--b:#a0431f;width:48px;height:48px;font-size:14px" aria-hidden="true">MG</span></span><span class="tx"><h3>Megalomanía</h3></span><span class="badge" aria-label="12 sin escuchar">12</span></a></li>
+<li><a class="pr" href="#"><span class="" style="display:inline-flex"><span class="cv r-tile" style="--a:#2a1740;--b:#6b3fa0;width:48px;height:48px;font-size:14px" aria-hidden="true">LR</span></span><span class="tx"><h3>La Ruina</h3></span></a></li>
+<li><a class="pr" href="#"><span class="nd" style="display:inline-flex"><span class="cv r-tile" style="--a:#14325c;--b:#2a5fa8;width:48px;height:48px;font-size:14px" aria-hidden="true">ATP</span></span><span class="tx"><h3>Accidental Tech Podcast</h3></span><span class="badge" aria-label="7 sin escuchar">7</span></a></li>
+<li><a class="pr" href="#"><span class="" style="display:inline-flex"><span class="cv r-tile" style="--a:#1b3d2a;--b:#2f7a4f;width:48px;height:48px;font-size:14px" aria-hidden="true">PN</span></span><span class="tx"><h3>Podnews</h3></span></a></li>
+<li><a class="pr" href="#"><span class="" style="display:inline-flex"><span class="cv r-tile" style="--a:#3a1d7a;--b:#8c2f6b;width:48px;height:48px;font-size:14px" aria-hidden="true">EC</span></span><span class="tx"><h3>Estirando el chicle</h3></span><span class="badge" aria-label="2 sin escuchar">2</span></a></li></ul></section>
+<section class="col pod" style="width:410px;flex:none" aria-label="Nadie Sabe Nada"><div class="ph"><span class="cv r-tile" style="--a:#0d3a5c;--b:#1f6f8b;width:96px;height:96px;font-size:30px" aria-hidden="true">NSN</span><div style="min-width:0;flex:1"><h2>Nadie Sabe Nada</h2><p class="by">Andreu Buenafuente y Berto Romero</p><p class="mt">758 episodios · 3 descargados · 188,0 MB</p></div><button class="ico" aria-label="Ajustes del podcast" style="align-self:flex-start;margin-right:-10px"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-set"/></svg></button></div>
+<div class="tabs2" role="tablist" style="padding:0 8px"><a href="#" role="tab" aria-current="page">Sin escuchar (3)</a><a href="#" role="tab">En curso</a><a href="#" role="tab">Descargados</a><a href="#" role="tab">Todos</a></div>
+<div class="ctl"><label class="field" style="flex:1"><span class="vh">Buscar episodios</span><svg class="i sm" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input placeholder="Buscar episodios"></label><button class="sortb"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sort"/></svg>Más nuevos</button></div>
+<ul class="lst"><li><a class="ep" href="#" aria-current="true"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 48</span><h3>Los inventos que nadie pidió</h3><p><span>22 nov 2026 · 1 h 11 min</span></p></span><button class="pc" aria-label="Reproducir Los inventos que nadie pidió"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 47</span><h3>Cómo aburrirse con estilo</h3><p><span>15 nov 2026 · 1 h 8 min restantes</span></p><span class="pbar" role="img" aria-label="40 % escuchado"><i style="width:40%"></i></span></span><button class="pc" aria-label="Reproducir Cómo aburrirse con estilo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep pl" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 46</span><h3>El imperio que se comió a sí mismo</h3><p><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg><span>8 nov 2026 · 58 min</span></p></span><button class="pc" aria-label="Reproducir El imperio que se comió a sí mismo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 45</span><h3>Lo que pasa cuando nadie mira</h3><p><svg class="i" aria-hidden="true" focusable="false"><use href="#i-dl"/></svg><span>1 nov 2026 · 1 h 2 min</span></p></span><button class="pc" aria-label="Reproducir Lo que pasa cuando nadie mira"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 44</span><h3>Una tarde en el museo de las cosas rotas</h3><p><span>25 oct 2026 · 49 min</span></p></span><button class="pc" aria-label="Reproducir Una tarde en el museo de las cosas rotas"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 43</span><h3>La conversación más larga del mundo</h3><p><span>18 oct 2026 · 1 h 24 min</span></p></span><button class="pc" aria-label="Reproducir La conversación más larga del mundo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li></ul></section>
+<article class="col det" style="flex:1" aria-label="Detalle del episodio"><nav class="crumb" aria-label="Ruta"><a href="#">Biblioteca</a><svg class="i" aria-hidden="true" focusable="false"><use href="#i-next"/></svg><a href="#">Nadie Sabe Nada</a><svg class="i" aria-hidden="true" focusable="false"><use href="#i-next"/></svg><span aria-current="page">Episodio</span></nav><div class="dt-h"><span class="cv r-tile" style="--a:#0d3a5c;--b:#1f6f8b;width:120px;height:120px;font-size:36px" aria-hidden="true">NSN</span><div style="min-width:0"><h2>Los inventos que nadie pidió</h2><a class="po" href="#" aria-label="Abrir Nadie Sabe Nada">Nadie Sabe Nada</a><p class="mt">22 nov 2026 · 1 h 11 min</p></div></div>
+<a class="fb" href="#" style="margin-top:18px;width:100%"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Reproducir</a>
+<div class="acts" style="margin-top:12px"><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-next"/></svg>Reproducir a continuación</button><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-qadd"/></svg>Añadir al final</button><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-dl"/></svg>Descargar</button><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>Marcar como reproducido</button><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-arch"/></svg>Archivar</button></div>
+<section class="dsec" style="margin-top:22px"><h3>Marcadores<small>2</small></h3><div class="bmk"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-bm"/></svg><b>12:34</b><span>El invitado sorpresa</span></div><div class="bmk"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-bm"/></svg><b>51:20</b><span>Llamada de los oyentes</span></div></section>
+<section class="dsec" style="margin-top:18px"><h3>Notas</h3><p>Esta semana repasamos los inventos más inútiles de la historia, de la tostadora con wifi al paraguas con ventilador. A partir de <a class="tl" href="#" aria-label="Reproducir desde 12:34">12:34</a> llega el invitado sorpresa y, a las <a class="tl" href="#" aria-label="Reproducir desde 51:20">51:20</a>, la llamada de los oyentes con sus propios inventos fallidos.</p></section></article>
+</div><div class="barwrap"><section class="mini" aria-label="Reproduciendo ahora"><span class="cv r-row" style="--a:#5a1a1a;--b:#a0431f;width:48px;height:48px;font-size:12px" aria-hidden="true">MG</span>
+<div class="tx" style="width:260px"><h3>El hijo del aprendiz de Satanás</h3><p>Megalomanía · quedan 25 min</p></div>
+<span class="sp"></span>
+<button class="skip" aria-label="Retroceder 15 segundos"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-back"/></svg><em>15</em></button>
+<button class="pp" aria-label="Pausar"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg></button>
+<button class="skip" aria-label="Avanzar 30 segundos"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-fwd"/></svg><em>30</em></button>
+<span class="tm" aria-label="38 minutos 12 segundos de 1 hora 3 minutos">38:12 / 1:03:40</span>
+<button class="ob" aria-label="Velocidad 1,25">1,25×</button>
+<button class="ico" aria-label="Abrir Siguiente"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-queue"/></svg></button>
+<button class="ico" aria-label="Expandir reproductor" aria-expanded="false"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-up"/></svg></button><span class="prg" style="width:60%"></span></section></div></div></div></div>
+<p class="note"><span class="tag">Expandida</span><b>Riel de 80 dp</b> con los 5 destinos; tres paneles: lista de la Biblioteca, episodios del podcast y detalle del episodio. El reproductor es una barra inferior que abre el reproductor completo (anillo orbital) al pulsar <b>Expandir</b>.</p>
+<div class="cap"><h2 class="sec">Ventana de escritorio</h2><span>1440 × 900 · grande (≥ 1200 dp)</span></div><div class="frame" style="width:1440px;height:900px" role="group" aria-label="Escritorio"><div class="tb" aria-hidden="true"><i></i><i></i><i></i><span>BlackholeCast</span></div>
+<div class="body"><nav class="rail" style="width:88px" aria-label="Destinos principales"><a class="navi" href="#"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-home"/></svg><span>Inicio</span></a><a class="navi" href="#" aria-current="page"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-lib"/></svg><span>Biblioteca</span></a><a class="navi" href="#"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-queue"/></svg><span>Siguiente</span></a><a class="navi" href="#"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><span>Buscar</span></a><a class="navi" href="#"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-person"/></svg><span>Tú</span></a></nav><div class="mainc"><div class="panes">
+<section class="col lib" style="width:320px;flex:none" aria-label="Biblioteca"><header class="sh1"><h1>Biblioteca</h1></header>
+<div class="ctl"><div class="seg" role="group" aria-label="Vista"><button aria-pressed="false"><svg class="i sm" aria-hidden="true" focusable="false"><use href="#i-folder"/></svg>Carpetas</button><button aria-pressed="true"><svg class="i sm" aria-hidden="true" focusable="false"><use href="#i-grid"/></svg>Todos</button></div></div>
+<div class="ctl"><label class="field"><span class="vh">Buscar en la biblioteca</span><svg class="i sm" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input placeholder="Buscar podcasts"></label></div>
+<div class="cnt"><span>6 podcasts</span><button class="sortb"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sort"/></svg>Orden: Último episodio</button></div>
+<ul class="lst"><li><a class="pr" href="#" aria-current="true"><span class="nd" style="display:inline-flex"><span class="cv r-tile" style="--a:#0d3a5c;--b:#1f6f8b;width:48px;height:48px;font-size:14px" aria-hidden="true">NSN</span></span><span class="tx"><h3>Nadie Sabe Nada</h3></span><span class="badge" aria-label="3 sin escuchar">3</span></a></li>
+<li><a class="pr" href="#"><span class="nd" style="display:inline-flex"><span class="cv r-tile" style="--a:#5a1a1a;--b:#a0431f;width:48px;height:48px;font-size:14px" aria-hidden="true">MG</span></span><span class="tx"><h3>Megalomanía</h3></span><span class="badge" aria-label="12 sin escuchar">12</span></a></li>
+<li><a class="pr" href="#"><span class="" style="display:inline-flex"><span class="cv r-tile" style="--a:#2a1740;--b:#6b3fa0;width:48px;height:48px;font-size:14px" aria-hidden="true">LR</span></span><span class="tx"><h3>La Ruina</h3></span></a></li>
+<li><a class="pr" href="#"><span class="nd" style="display:inline-flex"><span class="cv r-tile" style="--a:#14325c;--b:#2a5fa8;width:48px;height:48px;font-size:14px" aria-hidden="true">ATP</span></span><span class="tx"><h3>Accidental Tech Podcast</h3></span><span class="badge" aria-label="7 sin escuchar">7</span></a></li>
+<li><a class="pr" href="#"><span class="" style="display:inline-flex"><span class="cv r-tile" style="--a:#1b3d2a;--b:#2f7a4f;width:48px;height:48px;font-size:14px" aria-hidden="true">PN</span></span><span class="tx"><h3>Podnews</h3></span></a></li>
+<li><a class="pr" href="#"><span class="" style="display:inline-flex"><span class="cv r-tile" style="--a:#3a1d7a;--b:#8c2f6b;width:48px;height:48px;font-size:14px" aria-hidden="true">EC</span></span><span class="tx"><h3>Estirando el chicle</h3></span><span class="badge" aria-label="2 sin escuchar">2</span></a></li></ul></section>
+<section class="col pod" style="width:440px;flex:none" aria-label="Nadie Sabe Nada"><div class="ph"><span class="cv r-tile" style="--a:#0d3a5c;--b:#1f6f8b;width:128px;height:128px;font-size:30px" aria-hidden="true">NSN</span><div style="min-width:0;flex:1"><h2>Nadie Sabe Nada</h2><p class="by">Andreu Buenafuente y Berto Romero</p><p class="mt">758 episodios · 3 descargados · 188,0 MB</p></div><button class="ico" aria-label="Ajustes del podcast" style="align-self:flex-start;margin-right:-10px"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-set"/></svg></button></div>
+<div class="tabs2" role="tablist" style="padding:0 8px"><a href="#" role="tab" aria-current="page">Sin escuchar (3)</a><a href="#" role="tab">En curso</a><a href="#" role="tab">Descargados</a><a href="#" role="tab">Todos</a></div>
+<div class="ctl"><label class="field" style="flex:1"><span class="vh">Buscar episodios</span><svg class="i sm" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input placeholder="Buscar episodios"></label><button class="sortb"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sort"/></svg>Más nuevos</button></div>
+<ul class="lst"><li><a class="ep" href="#" aria-current="true"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 48</span><h3>Los inventos que nadie pidió</h3><p><span>22 nov 2026 · 1 h 11 min</span></p></span><button class="pc" aria-label="Reproducir Los inventos que nadie pidió"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 47</span><h3>Cómo aburrirse con estilo</h3><p><span>15 nov 2026 · 1 h 8 min restantes</span></p><span class="pbar" role="img" aria-label="40 % escuchado"><i style="width:40%"></i></span></span><button class="pc" aria-label="Reproducir Cómo aburrirse con estilo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep pl" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 46</span><h3>El imperio que se comió a sí mismo</h3><p><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg><span>8 nov 2026 · 58 min</span></p></span><button class="pc" aria-label="Reproducir El imperio que se comió a sí mismo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 45</span><h3>Lo que pasa cuando nadie mira</h3><p><svg class="i" aria-hidden="true" focusable="false"><use href="#i-dl"/></svg><span>1 nov 2026 · 1 h 2 min</span></p></span><button class="pc" aria-label="Reproducir Lo que pasa cuando nadie mira"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 44</span><h3>Una tarde en el museo de las cosas rotas</h3><p><span>25 oct 2026 · 49 min</span></p></span><button class="pc" aria-label="Reproducir Una tarde en el museo de las cosas rotas"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li><li><a class="ep" href="#"><span class="cv r-row" style="--a:#0d3a5c;--b:#1f6f8b;width:56px;height:56px;font-size:13px" aria-hidden="true">NSN</span><span class="tx"><span class="lb">T4 · Ep. 43</span><h3>La conversación más larga del mundo</h3><p><span>18 oct 2026 · 1 h 24 min</span></p></span><button class="pc" aria-label="Reproducir La conversación más larga del mundo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></button></a></li></ul></section>
+<article class="col det" style="flex:1" aria-label="Detalle del episodio"><nav class="crumb" aria-label="Ruta"><a href="#">Biblioteca</a><svg class="i" aria-hidden="true" focusable="false"><use href="#i-next"/></svg><a href="#">Nadie Sabe Nada</a><svg class="i" aria-hidden="true" focusable="false"><use href="#i-next"/></svg><span aria-current="page">Episodio</span></nav><div class="dt-h"><span class="cv r-tile" style="--a:#0d3a5c;--b:#1f6f8b;width:160px;height:160px;font-size:36px" aria-hidden="true">NSN</span><div style="min-width:0"><h2>Los inventos que nadie pidió</h2><a class="po" href="#" aria-label="Abrir Nadie Sabe Nada">Nadie Sabe Nada</a><p class="mt">22 nov 2026 · 1 h 11 min</p></div></div>
+<a class="fb" href="#" style="margin-top:18px;width:100%"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Reproducir</a>
+<div class="acts" style="margin-top:12px"><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-next"/></svg>Reproducir a continuación</button><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-qadd"/></svg>Añadir al final</button><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-dl"/></svg>Descargar</button><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>Marcar como reproducido</button><button class="ob"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-arch"/></svg>Archivar</button></div>
+<section class="dsec" style="margin-top:22px"><h3>Marcadores<small>2</small></h3><div class="bmk"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-bm"/></svg><b>12:34</b><span>El invitado sorpresa</span></div><div class="bmk"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-bm"/></svg><b>51:20</b><span>Llamada de los oyentes</span></div></section>
+<section class="dsec" style="margin-top:18px"><h3>Notas</h3><p>Esta semana repasamos los inventos más inútiles de la historia, de la tostadora con wifi al paraguas con ventilador. A partir de <a class="tl" href="#" aria-label="Reproducir desde 12:34">12:34</a> llega el invitado sorpresa y, a las <a class="tl" href="#" aria-label="Reproducir desde 51:20">51:20</a>, la llamada de los oyentes con sus propios inventos fallidos.</p></section></article>
+</div><div class="barwrap"><section class="mini" aria-label="Reproduciendo ahora"><span class="cv r-row" style="--a:#5a1a1a;--b:#a0431f;width:48px;height:48px;font-size:12px" aria-hidden="true">MG</span>
+<div class="tx" style="width:260px"><h3>El hijo del aprendiz de Satanás</h3><p>Megalomanía · quedan 25 min</p></div>
+<span class="sp"></span>
+<button class="skip" aria-label="Retroceder 15 segundos"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-back"/></svg><em>15</em></button>
+<button class="pp" aria-label="Pausar"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg></button>
+<button class="skip" aria-label="Avanzar 30 segundos"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-fwd"/></svg><em>30</em></button>
+<span class="tm" aria-label="38 minutos 12 segundos de 1 hora 3 minutos">38:12 / 1:03:40</span>
+<button class="ob" aria-label="Velocidad 1,25">1,25×</button>
+<button class="ico" aria-label="Abrir Siguiente"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-queue"/></svg></button>
+<button class="ico" aria-label="Expandir reproductor" aria-expanded="false"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-up"/></svg></button><span class="prg" style="width:60%"></span></section></div></div></div></div>
+<p class="note"><span class="tag">Grande</span>Mismo diseño con el riel de 88 dp y paneles más anchos; el detalle crece y gana aire. <span class="tag">Media 600–839</span>El riel se queda y los paneles pasan a dos (lista + episodios; el detalle abre encima y «atrás» vuelve). <span class="tag">Compacta</span>Móvil sin cambios: barra de 5 pestañas.</p>
+</body></html>

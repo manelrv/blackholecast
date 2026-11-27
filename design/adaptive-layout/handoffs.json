@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "02-sidebar-now-playing.html",
+  "handoffs": {
+    "02-sidebar-now-playing.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-11-27T12:51:43.605Z",
+      "startedAt": "2026-11-27T12:51:53.417Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/adaptive-layout.md",
+      "note": "Slices: adaptive shell (sidebar collapsible to rail), Now Playing column, list-detail on the podcast screen."
+    }
+  }
+}
