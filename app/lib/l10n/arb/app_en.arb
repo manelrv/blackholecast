@@ -2920,5 +2920,13 @@
   "shellFolderCollapse": "Hide podcasts",
   "@shellFolderCollapse": {
     "description": "Tooltip of the sidebar button that hides the podcasts inside a folder."
+  },
+  "shellPlayerOnlyEnter": "Mini player",
+  "@shellPlayerOnlyEnter": {
+    "description": "Tooltip of the button that switches the whole shell to the player-only layout (Now Playing column header, full player top bar)."
+  },
+  "shellPlayerOnlyExit": "Expand",
+  "@shellPlayerOnlyExit": {
+    "description": "Tooltip of the button of the player-only layout that goes back to the full app layout."
   }
 }

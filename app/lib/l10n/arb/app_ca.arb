@@ -650,5 +650,7 @@
   "shellSidebarCollapse": "Replega la barra lateral",
   "shellSidebarExpand": "Desplega la barra lateral",
   "shellFolderExpand": "Mostra els podcasts",
-  "shellFolderCollapse": "Amaga els podcasts"
+  "shellFolderCollapse": "Amaga els podcasts",
+  "shellPlayerOnlyEnter": "Només reproductor",
+  "shellPlayerOnlyExit": "Torna a l'app"
 }

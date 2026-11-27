@@ -14,6 +14,7 @@ import '../../state/providers.dart';
 import '../bookmarks/bookmark_note_sheet.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../queue/queue_screen.dart';
+import '../shell/window_size.dart' show WindowSizeClass;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
@@ -111,6 +112,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           ),
         ),
         actions: [
+          // S6: from medium windows up, the player-only layout.
+          if (episode != null &&
+              MediaQuery.sizeOf(context).width >= WindowSizeClass.compactMax)
+            IconButton(
+              key: const ValueKey('player-only-enter'),
+              tooltip: l10n.shellPlayerOnlyEnter,
+              icon: const Icon(Icons.close_fullscreen),
+              onPressed: () =>
+                  ref.read(playerOnlyModeProvider.notifier).enter(),
+            ),
           if (episode != null && state.podcast != null)
             IconButton(
               key: const ValueKey('player-bookmark'),

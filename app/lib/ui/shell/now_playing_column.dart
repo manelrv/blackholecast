@@ -120,14 +120,31 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          l10n.playerNowPlaying,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.muted,
-                            letterSpacing: 2,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l10n.playerNowPlaying,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.muted,
+                                  letterSpacing: 2,
+                                ),
+                              ),
+                            ),
+                            // S6: the player-only layout.
+                            IconButton(
+                              key: const ValueKey('player-only-enter'),
+                              tooltip: l10n.shellPlayerOnlyEnter,
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 20,
+                              icon: const Icon(Icons.close_fullscreen),
+                              onPressed: () => ref
+                                  .read(playerOnlyModeProvider.notifier)
+                                  .enter(),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: BhcSpacing.md),
+                        const SizedBox(height: BhcSpacing.xs),
                         Center(
                           child: Semantics(
                             button: true,

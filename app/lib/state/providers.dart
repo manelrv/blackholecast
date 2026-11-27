@@ -1699,3 +1699,18 @@ class SearchFocusRequest extends Notifier<int> {
 
   void request() => state++;
 }
+
+/// Whether the shell shows the player-only layout (S6, T2e): shell state for
+/// the session, never persisted. The shell leaves it when nothing is loaded.
+final playerOnlyModeProvider = NotifierProvider<PlayerOnlyMode, bool>(
+  PlayerOnlyMode.new,
+);
+
+class PlayerOnlyMode extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void enter() => state = true;
+
+  void exit() => state = false;
+}

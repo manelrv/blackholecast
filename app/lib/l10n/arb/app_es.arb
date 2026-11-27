@@ -650,5 +650,7 @@
   "shellSidebarCollapse": "Contraer barra lateral",
   "shellSidebarExpand": "Expandir barra lateral",
   "shellFolderExpand": "Mostrar podcasts",
-  "shellFolderCollapse": "Ocultar podcasts"
+  "shellFolderCollapse": "Ocultar podcasts",
+  "shellPlayerOnlyEnter": "Solo reproductor",
+  "shellPlayerOnlyExit": "Volver a la app"
 }

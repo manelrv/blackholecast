@@ -1,0 +1,194 @@
+import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/player/player_screen.dart';
+import 'package:blackholecast/ui/podcast/podcast_screen.dart';
+import 'package:blackholecast/ui/shell/now_playing_column.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/fake_episode_player.dart';
+import '../../support/fake_podcast_repository.dart';
+import '../../support/pump_app.dart';
+
+final l10n = lookupAppLocalizations(const Locale('en'));
+
+final alpha = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
+
+final view = find.byKey(const ValueKey('player-only'));
+final enter = find.byTooltip(l10n.shellPlayerOnlyEnter);
+final exit = find.byTooltip(l10n.shellPlayerOnlyExit);
+
+Future<FakeEpisodePlayer> pump(
+  WidgetTester tester,
+  double width, {
+  double height = 900,
+  ShellTab tab = ShellTab.home,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(width, height);
+  addTearDown(tester.view.reset);
+  final player = FakeEpisodePlayer();
+  await pumpApp(
+    tester,
+    FakePodcastRepository([alpha]),
+    tab: tab,
+    player: player,
+  );
+  await load(tester, player);
+  return player;
+}
+
+Future<void> load(WidgetTester tester, FakeEpisodePlayer player) async {
+  player.emit(
+    PlaybackState(
+      podcast: alpha,
+      episode: alpha.episodes.single,
+      playing: true,
+      duration: const Duration(minutes: 60),
+      position: const Duration(minutes: 10),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('the column enters a player-only layout: no navigation', (
+    tester,
+  ) async {
+    await pump(tester, 1300);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byKey(const ValueKey('sidebar')), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: find.byType(NowPlayingColumn), matching: enter),
+    );
+    await tester.pumpAndSettle();
+    expect(view, findsOneWidget);
+    expect(find.byKey(const ValueKey('sidebar')), findsNothing);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(NowPlayingColumn), findsNothing);
+    expect(find.text('Home'), findsNothing);
+    expect(find.text('Pilot'), findsOneWidget);
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-ring')), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(exit, findsOneWidget);
+  });
+
+  testWidgets('controls drive the player', (tester) async {
+    final player = await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(l10n.playerPause));
+    await tester.pumpAndSettle();
+    expect(player.pauseCalls, 1);
+    await tester.tap(find.byTooltip(l10n.playerPlay));
+    await tester.pumpAndSettle();
+    expect(player.resumeCalls, 1);
+    await tester.tap(find.byTooltip(l10n.playerForward(30)));
+    await tester.pumpAndSettle();
+    expect(player.seekCalls.last, const Duration(minutes: 10, seconds: 30));
+    await tester.tap(find.byTooltip(l10n.playerBack(15)));
+    await tester.pumpAndSettle();
+    expect(player.seekCalls.last, const Duration(minutes: 10, seconds: 15));
+  });
+
+  testWidgets('Expand returns to the destination with its stack intact', (
+    tester,
+  ) async {
+    await pump(tester, 1300, tab: ShellTab.library);
+    await tester.tap(find.text('Alpha').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(PodcastScreen), findsOneWidget);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(PodcastScreen), findsNothing);
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+    expect(find.byType(PodcastScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('sidebar')), findsOneWidget);
+    expect(find.byType(NowPlayingColumn), findsOneWidget);
+  });
+
+  testWidgets('Escape leaves the mode', (tester) async {
+    await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+    expect(find.byType(NowPlayingColumn), findsOneWidget);
+  });
+
+  testWidgets('system back leaves the mode, not the app', (tester) async {
+    await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+    expect(find.byType(NowPlayingColumn), findsOneWidget);
+  });
+
+  testWidgets('unloading the player exits the mode', (tester) async {
+    final player = await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    player.emit(PlaybackState.idle);
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+    // Loading again does not bring the mode back.
+    await load(tester, player);
+    expect(view, findsNothing);
+    expect(find.byType(NowPlayingColumn), findsOneWidget);
+  });
+
+  for (final (w, h) in [(320.0, 320.0), (400.0, 700.0), (1300.0, 900.0)]) {
+    testWidgets('fits a ${w}x$h window without overflow', (tester) async {
+      await pump(tester, 1300);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = Size(w, h);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(view, findsOneWidget);
+      expect(find.byTooltip(l10n.playerPause), findsOneWidget);
+      expect(exit, findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
+  }
+
+  testWidgets('the full player offers the mode from medium windows', (
+    tester,
+  ) async {
+    await pump(tester, 700);
+    Navigator.of(
+      tester.element(find.byType(Scaffold).first),
+      rootNavigator: true,
+    ).push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(view, findsOneWidget);
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    expect(view, findsNothing);
+  });
+
+  testWidgets('the full player hides the entry on compact windows', (
+    tester,
+  ) async {
+    await pump(tester, 599);
+    Navigator.of(
+      tester.element(find.byType(Scaffold).first),
+      rootNavigator: true,
+    ).push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(enter, findsNothing);
+  });
+}
