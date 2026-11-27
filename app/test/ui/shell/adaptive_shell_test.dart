@@ -161,8 +161,9 @@ void main() {
     });
   }
 
-  testWidgets('the mini player shows at every width', (tester) async {
-    for (final width in [500.0, 700.0, 1000.0, 1300.0]) {
+  // At 1200 and over the Now Playing column takes its place (T2b).
+  testWidgets('the mini player shows below the large size', (tester) async {
+    for (final width in [500.0, 700.0, 1000.0, 1199.0]) {
       final player = FakeEpisodePlayer();
       await pump(tester, width, player: player);
       player.emit(

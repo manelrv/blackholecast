@@ -20,6 +20,7 @@ import '../player/player_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../queue/queue_screen.dart';
 import '../you/you_screen.dart';
+import 'now_playing_column.dart';
 import 'shell_sidebar.dart';
 import 'window_size.dart';
 
@@ -44,7 +45,8 @@ const shellTabIcons = [
 /// player at the bottom of the content; expanded and large = the
 /// [ShellSidebar] (destinations plus the folders and podcasts), which the
 /// listener can fold into the rail (remembered on the device; narrower
-/// windows always show the rail).
+/// windows always show the rail). At the large size, with an episode loaded,
+/// the [NowPlayingColumn] shows on the right and the mini player is hidden.
 ///
 /// Android back pops inside the current tab; at a tab root it goes to Home,
 /// and from the Home root it leaves the app.
@@ -260,6 +262,9 @@ class _AppShellState extends ConsumerState<AppShell> {
         (ref.watch(screenPreferencesProvider).value ??
                 ref.read(screenPreferencesRepositoryProvider).current)
             .sidebarCollapsed;
+    final loaded = ref.watch(
+      playbackStateProvider.select((s) => s.value?.episode != null),
+    );
     return PopScope(
       canPop: atHomeRoot,
       onPopInvokedWithResult: _onBack,
@@ -301,6 +306,9 @@ class _AppShellState extends ConsumerState<AppShell> {
             );
           }
           final sidebar = size.fitsSidebar && !collapsed;
+          // The Now Playing column replaces the mini player (no duplicate
+          // controls) while something is loaded.
+          final column = size.showsNowPlaying && loaded;
           return Scaffold(
             body: Row(
               children: [
@@ -349,10 +357,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                   child: Column(
                     children: [
                       Expanded(child: _content()),
-                      if (!atUpNextRoot) const MiniPlayer(),
+                      if (!atUpNextRoot && !column) const MiniPlayer(),
                     ],
                   ),
                 ),
+                if (column) const NowPlayingColumn(),
               ],
             ),
           );

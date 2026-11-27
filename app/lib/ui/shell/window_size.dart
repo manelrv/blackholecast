@@ -33,4 +33,8 @@ enum WindowSizeClass {
 
   /// Whether a sidebar fits (expanded and large).
   bool get fitsSidebar => index >= expanded.index;
+
+  /// Whether the Now Playing column fits (large only; a short window never
+  /// is large).
+  bool get showsNowPlaying => this == large;
 }

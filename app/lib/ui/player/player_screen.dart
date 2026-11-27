@@ -8,7 +8,6 @@ import '../../domain/chapter.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/podcast.dart';
-import '../../domain/playback_settings.dart';
 import '../../domain/sleep_timer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
@@ -20,9 +19,8 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
 import 'chapters_sheet.dart';
 import 'effects_chip.dart';
-import 'mini_player.dart' show PlayPauseButton;
 import 'player_cover.dart';
-import 'player_scrubber.dart';
+import 'player_controls.dart';
 import 'sleep_timer_sheet.dart';
 import 'speed_sheet.dart';
 import '../episode/episode_detail_screen.dart';
@@ -94,17 +92,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   .value ??
               const <Bookmark>[];
     final player = ref.read(episodePlayerProvider);
-    final settings =
-        ref.watch(playbackSettingsProvider).value ?? const PlaybackSettings();
     final sleep =
         ref.watch(sleepTimerStateProvider).value ??
         ref.read(sleepTimerProvider).state;
-    final hasNext = ref.watch(queueProvider).value?.isNotEmpty ?? false;
     final episode = state.episode;
     final duration = state.duration;
     final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
-    final shownMs = (_dragging ?? state.position.inMilliseconds.toDouble())
-        .clamp(0.0, totalMs);
+    final shownMs = PlayerSeekBar.shownMs(state, _dragging);
     final colors = BhcColors.of(context);
     final progress = totalMs > 0 ? (shownMs / totalMs).clamp(0.0, 1.0) : 0.0;
     return Scaffold(
@@ -189,46 +183,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           style: TextStyle(color: theme.colorScheme.error),
                         ),
                       ),
-                    PlayerScrubber(
-                      chapters: state.chapters,
-                      duration: duration,
-                      currentIndex: state.chapterIndex,
+                    PlayerSeekBar(
+                      state: state,
                       bookmarks: [for (final b in bookmarks) b.position],
-                      slider: Slider(
-                        // A different widget per interactivity: a slider that
-                        // goes from usable to disabled (unknown duration)
-                        // while a modal sheet is open must not update its
-                        // semantics in place.
-                        key: ValueKey(totalMs > 0),
-                        semanticFormatterCallback: (_) => l10n.playerSeek,
-                        value: shownMs,
-                        max: totalMs > 0 ? totalMs : 1,
-                        onChanged: totalMs > 0
-                            ? (v) => setState(() => _dragging = v)
-                            : null,
-                        onChangeEnd: (v) {
-                          setState(() => _dragging = null);
-                          player.seek(Duration(milliseconds: v.round()));
-                        },
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          formatDuration(
-                            Duration(milliseconds: shownMs.round()),
-                          ),
-                          style: _timeStyle(theme, colors),
-                        ),
-                        Text(
-                          duration == null ? '--:--' : formatDuration(duration),
-                          style: _timeStyle(theme, colors),
-                        ),
-                      ],
+                      dragging: _dragging,
+                      onDrag: (v) => setState(() => _dragging = v),
+                      onDragEnd: (v) {
+                        setState(() => _dragging = null);
+                        player.seek(Duration(milliseconds: v.round()));
+                      },
                     ),
                     const SizedBox(height: BhcSpacing.sm),
-                    _controls(l10n, state, player, settings, hasNext),
+                    PlayerTransport(state: state),
                     if (hasEpisodeNotes(episode) || bookmarks.isNotEmpty)
                       _SheetCard(
                         key: const ValueKey('notes-card'),
@@ -250,60 +216,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                 ),
               ),
             ),
-    );
-  }
-
-  TextStyle? _timeStyle(ThemeData theme, BhcColors colors) =>
-      theme.textTheme.bodySmall?.copyWith(
-        fontFamily: BhcType.display,
-        fontFeatures: const [FontFeature.tabularFigures()],
-        color: colors.muted,
-      );
-
-  Widget _controls(
-    AppLocalizations l10n,
-    PlaybackState state,
-    EpisodePlayer player,
-    PlaybackSettings settings,
-    bool hasNext,
-  ) {
-    final duration = state.duration;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        // Mirrors "Next episode" so play/pause stays centred.
-        IconButton(
-          iconSize: 30,
-          tooltip: l10n.playerRestartEpisode,
-          icon: const Icon(Icons.skip_previous),
-          onPressed: () => player.seek(Duration.zero),
-        ),
-        _SkipButton(
-          tooltip: l10n.playerBack(settings.skipBack),
-          seconds: settings.skipBack,
-          forward: false,
-          onPressed: () => player.seek(
-            skipBy(state.position, -settings.skipBackDuration, duration),
-          ),
-        ),
-        PlayPauseButton(state: state, player: player, primary: true),
-        _SkipButton(
-          tooltip: l10n.playerForward(settings.skipForward),
-          seconds: settings.skipForward,
-          forward: true,
-          onPressed: () => player.seek(
-            skipBy(state.position, settings.skipForwardDuration, duration),
-          ),
-        ),
-        IconButton(
-          iconSize: 30,
-          tooltip: l10n.playerNextEpisode,
-          icon: const Icon(Icons.skip_next),
-          onPressed: hasNext
-              ? () => unawaited(ref.read(queueAdvancerProvider).playNext())
-              : null,
-        ),
-      ],
     );
   }
 }
@@ -484,48 +396,6 @@ class _ChapterBar extends StatelessWidget {
           onPressed: next == null ? null : () => player.seek(next),
         ),
       ],
-    );
-  }
-}
-
-/// A skip button: a plain replay/forward arrow with the seconds as a small
-/// label under it (the number no longer sits on top of the arrow).
-class _SkipButton extends StatelessWidget {
-  const _SkipButton({
-    required this.tooltip,
-    required this.seconds,
-    required this.forward,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final int seconds;
-  final bool forward;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      iconSize: 36,
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Transform.flip(
-            flipX: forward,
-            child: const Icon(Icons.replay, size: 32),
-          ),
-          ExcludeSemantics(
-            child: Text(
-              '$seconds',
-              key: const ValueKey('skip-seconds'),
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(fontSize: 11, height: 1, letterSpacing: 0),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

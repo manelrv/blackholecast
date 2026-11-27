@@ -19,6 +19,27 @@ import '../widgets/empty_state.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/screen_header.dart';
 
+/// "4 episodes · 3 h 12 min": the count and the total time left. A + marks a
+/// lower bound (some lengths unknown); no known length, only the count.
+String queueSummaryLine(
+  AppLocalizations l10n,
+  List<QueueEntry> items,
+  Map<String, EpisodeState> Function(Podcast) statesOf,
+) {
+  final left = queueTimeLeft([
+    for (final e in items)
+      (e.episode, statesOf(e.podcast)[e.episode.guid] ?? const EpisodeState()),
+  ]);
+  if (left.total == Duration.zero && left.unknown > 0) {
+    return l10n.queueSummaryCount(items.length);
+  }
+  final time = episodeLength(l10n, left.total);
+  return l10n.queueSummary(
+    items.length,
+    left.unknown > 0 ? l10n.queueTimeAtLeast(time) : time,
+  );
+}
+
 /// The Up Next queue (S6): a compact header with the total time left and a
 /// quiet Clear, what plays now, then the queued episodes, which can be
 /// reordered with the drag handle, swiped away (with undo), moved or removed
@@ -128,29 +149,6 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     }
   }
 
-  /// "4 episodes · 3 h 12 min": the count and the total time left. A + marks
-  /// a lower bound (some lengths unknown); no known length, only the count.
-  String _summary(
-    AppLocalizations l10n,
-    Map<String, EpisodeState> Function(Podcast) statesOf,
-  ) {
-    final left = queueTimeLeft([
-      for (final e in _items)
-        (
-          e.episode,
-          statesOf(e.podcast)[e.episode.guid] ?? const EpisodeState(),
-        ),
-    ]);
-    if (left.total == Duration.zero && left.unknown > 0) {
-      return l10n.queueSummaryCount(_items.length);
-    }
-    final time = episodeLength(l10n, left.total);
-    return l10n.queueSummary(
-      _items.length,
-      left.unknown > 0 ? l10n.queueTimeAtLeast(time) : time,
-    );
-  }
-
   /// The quiet footer: what plays once the queue ends.
   String? _footer(
     AppLocalizations l10n,
@@ -192,7 +190,9 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     final playing = ref.watch(playbackStateProvider).value;
     Map<String, EpisodeState> statesOf(Podcast p) =>
         ref.watch(episodeStatesProvider(p.feedUrl)).value ?? const {};
-    final summary = _items.isEmpty ? null : _summary(l10n, statesOf);
+    final summary = _items.isEmpty
+        ? null
+        : queueSummaryLine(l10n, _items, statesOf);
     final footer = _footer(l10n, statesOf);
     return Scaffold(
       body: SafeArea(
