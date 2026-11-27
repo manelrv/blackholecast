@@ -3,21 +3,22 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'all_podcasts.dart';
 import '../../domain/feed_refresh.dart';
 import '../../domain/folder.dart';
 import '../../domain/library_view.dart';
 import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
-import '../../l10n/generated/app_localizations.dart';
-import '../../state/providers.dart';
-import 'all_podcasts.dart';
 import 'folder_card.dart';
 import 'folder_sheets.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
+import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/screen_header.dart';
 
 /// Pull-to-refresh of Library and Home: refreshes every feed now, whatever
@@ -112,7 +113,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       body = Column(
         children: [
           header,
-          const Expanded(child: Center(child: CircularProgressIndicator())),
+          const Expanded(child: CollectionLoading()),
         ],
       );
     } else if (podcasts.isEmpty && !hasFolders) {
@@ -120,7 +121,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         children: [
           header,
           Expanded(
-            child: _EmptyLibrary(onImport: () => startOpmlImport(context, ref)),
+            child: EmptyState(
+              icon: Icons.library_music_outlined,
+              title: l10n.homeEmptyLibrary,
+              hint: l10n.homeEmptyLibraryHint,
+              actionLabel: l10n.opmlImportAction,
+              onAction: () => startOpmlImport(context, ref),
+            ),
           ),
         ],
       );
@@ -345,46 +352,6 @@ class SliverPodcastGrid extends StatelessWidget {
       },
     ),
   );
-}
-
-class _EmptyLibrary extends StatelessWidget {
-  const _EmptyLibrary({required this.onImport});
-
-  final VoidCallback onImport;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(BhcSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              l10n.homeEmptyLibrary,
-              style: theme.textTheme.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: BhcSpacing.sm),
-            Text(
-              l10n.homeEmptyLibraryHint,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: BhcColors.of(context).muted,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: BhcSpacing.lg),
-            OutlinedButton(
-              onPressed: onImport,
-              child: Text(l10n.opmlImportAction),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// One subscription: cover, one-line title, and a dot on the cover corner

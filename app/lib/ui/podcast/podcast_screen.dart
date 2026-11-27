@@ -12,18 +12,18 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart'
     show PodcastNotSubscribedException, normalizeFeedUrl;
 import '../../domain/screen_preferences.dart';
+import 'episode_filter_bar.dart';
+import 'episode_row.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../state/providers.dart';
 import '../library/folder_sheets.dart';
-import '../theme/bhc_colors.dart';
+import 'podcast_header.dart';
+import 'podcast_settings_screen.dart';
+import '../../state/providers.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/episode_selection.dart';
 import '../widgets/feed_error_message.dart';
 import '../widgets/support_link.dart';
-import 'episode_filter_bar.dart';
-import 'episode_row.dart';
-import 'podcast_header.dart';
-import 'podcast_settings_screen.dart';
 
 export '../widgets/format_duration.dart' show formatDuration;
 
@@ -195,15 +195,39 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     archived: true,
   );
 
-  String _emptyText(AppLocalizations l10n) {
-    if (_prefs.podcastShowArchived) return l10n.podcastNoArchived;
-    if (_query.trim().isNotEmpty) return l10n.podcastNoSearchResults;
-    return switch (_prefs.podcastFilter) {
-      EpisodeFilter.unplayed => l10n.podcastEmptyUnplayed,
-      EpisodeFilter.inProgress => l10n.podcastEmptyInProgress,
-      EpisodeFilter.downloaded => l10n.podcastEmptyDownloaded,
-      EpisodeFilter.all => l10n.podcastEmptyAll,
+  /// What to show under the filters when no episode is listed: one muted
+  /// line when a search matched nothing, else the empty state of the view.
+  Widget _emptyView(AppLocalizations l10n) {
+    if (_prefs.podcastShowArchived) {
+      return EmptyState(
+        key: const ValueKey('podcast-empty'),
+        icon: Icons.archive_outlined,
+        title: l10n.podcastNoArchived,
+      );
+    }
+    if (_query.trim().isNotEmpty) {
+      return NoMatchLine(
+        l10n.podcastNoSearchResults,
+        key: const ValueKey('podcast-empty'),
+      );
+    }
+    final (icon, title) = switch (_prefs.podcastFilter) {
+      EpisodeFilter.unplayed => (Icons.done_all, l10n.podcastEmptyUnplayed),
+      EpisodeFilter.inProgress => (
+        Icons.play_circle_outline,
+        l10n.podcastEmptyInProgress,
+      ),
+      EpisodeFilter.downloaded => (
+        Icons.download_for_offline_outlined,
+        l10n.podcastEmptyDownloaded,
+      ),
+      EpisodeFilter.all => (Icons.podcasts, l10n.podcastEmptyAll),
     };
+    return EmptyState(
+      key: const ValueKey('podcast-empty'),
+      icon: icon,
+      title: title,
+    );
   }
 
   @override
@@ -319,17 +343,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
           controller: _search,
           onChanged: (q) => setState(() => _query = q),
         ),
-        if (listed.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              _emptyText(l10n),
-              key: const ValueKey('podcast-empty'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: BhcColors.of(context).muted),
-            ),
-          ),
+        if (listed.isEmpty) _emptyView(l10n),
       ],
     );
     return PopScope(

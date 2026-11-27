@@ -6,6 +6,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
+import 'package:blackholecast/ui/widgets/empty_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -314,6 +315,13 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('library-search')), 'zzz');
     await tester.pumpAndSettle();
     expect(find.text(_en.librarySearchEmpty('zzz')), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text(_en.librarySearchEmpty('zzz')),
+        matching: find.byType(NoMatchLine),
+      ),
+      findsOneWidget,
+    );
     expect(_order(tester, [_nadie, _mega, _atp]), isEmpty);
   });
 

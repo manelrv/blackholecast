@@ -7,12 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/listening_history.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../episode/episode_detail_screen.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../episode/episode_detail_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/filled_search_field.dart';
 import '../widgets/screen_header.dart';
 
@@ -244,7 +245,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final locale = Localizations.localeOf(context).toString();
     // Rebuild when the remembered filter changes.
     ref.watch(screenPreferencesProvider);
-    final all = ref.watch(historyProvider).value ?? const <HistoryEntry>[];
+    final history = ref.watch(historyProvider);
+    final loading = !history.hasValue && !history.hasError;
+    final all = history.value ?? const <HistoryEntry>[];
     _dismissed.retainAll({for (final e in all) _id(e)});
     final entries = [
       for (final e in all)
@@ -293,8 +296,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ],
               ],
             ),
-            if (entries.isEmpty)
-              _EmptyHistory(l10n: l10n)
+            if (loading)
+              const SizedBox(height: 240, child: CollectionLoading())
+            else if (entries.isEmpty)
+              EmptyState(
+                icon: Icons.history,
+                title: l10n.historyEmpty,
+                hint: l10n.historyEmptyHint,
+              )
             else ...[
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -306,55 +315,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   onChanged: (q) => setState(() => _query = q),
                 ),
               ),
-              if (shown.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(BhcSpacing.xl),
-                  child: Text(
-                    l10n.historyNoMatches,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: BhcColors.of(context).muted),
-                  ),
-                ),
+              if (shown.isEmpty) NoMatchLine(l10n.historyNoMatches),
               ...rows,
             ],
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _EmptyHistory extends StatelessWidget {
-  const _EmptyHistory({required this.l10n});
-
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = BhcColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        BhcSpacing.xxl * 2,
-        BhcSpacing.edge,
-        BhcSpacing.xl,
-      ),
-      child: Column(
-        children: [
-          Icon(Icons.history, size: 48, color: colors.muted),
-          const SizedBox(height: BhcSpacing.lg),
-          Text(
-            l10n.historyEmpty,
-            style: Theme.of(context).textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: BhcSpacing.sm),
-          Text(
-            l10n.historyEmptyHint,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: colors.muted),
-          ),
-        ],
       ),
     );
   }

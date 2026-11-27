@@ -6,6 +6,7 @@ import 'package:blackholecast/ui/bookmarks/bookmarks_screen.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/player_scrubber.dart';
+import 'package:blackholecast/ui/widgets/empty_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -467,6 +468,13 @@ void main() {
       await tester.enterText(find.byType(TextField), 'zzz');
       await tester.pumpAndSettle();
       expect(find.text(l10n.bookmarksNoMatches), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text(l10n.bookmarksNoMatches),
+          matching: find.byType(NoMatchLine),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a tap plays that episode from that moment', (tester) async {

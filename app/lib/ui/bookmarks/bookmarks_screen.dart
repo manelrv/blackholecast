@@ -3,17 +3,17 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'bookmark_note_sheet.dart';
+import 'bookmark_tile.dart';
 import '../../domain/bookmark.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/filled_search_field.dart';
 import '../widgets/screen_header.dart';
-import 'bookmark_note_sheet.dart';
-import 'bookmark_tile.dart';
 
 /// Every bookmark, newest first (S4), each labelled with its episode and
 /// podcast. The search field looks in the notes. A tap plays from that moment;
@@ -69,9 +69,9 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colors = BhcColors.of(context);
-    final everything =
-        ref.watch(allBookmarksProvider('')).value ?? const <Bookmark>[];
+    final everythingAsync = ref.watch(allBookmarksProvider(''));
+    final loading = !everythingAsync.hasValue && !everythingAsync.hasError;
+    final everything = everythingAsync.value ?? const <Bookmark>[];
     final shown =
         ref.watch(allBookmarksProvider(_query)).value ?? const <Bookmark>[];
     final podcasts = ref.watch(subscriptionsProvider).value ?? const [];
@@ -86,15 +86,13 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
               title: l10n.bookmarksTitle,
               titleKey: const ValueKey('bookmarks-title'),
             ),
-            if (everything.isEmpty && _query.isEmpty)
-              Padding(
+            if (loading)
+              const SizedBox(height: 240, child: CollectionLoading())
+            else if (everything.isEmpty && _query.isEmpty)
+              EmptyState(
                 key: const ValueKey('bookmarks-empty'),
-                padding: const EdgeInsets.all(BhcSpacing.xl),
-                child: Text(
-                  l10n.bookmarksEmpty,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.muted),
-                ),
+                icon: Icons.bookmark_border,
+                title: l10n.bookmarksEmpty,
               )
             else ...[
               Padding(
@@ -108,15 +106,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
                   onClear: () => setState(() => _query = ''),
                 ),
               ),
-              if (shown.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(BhcSpacing.xl),
-                  child: Text(
-                    l10n.bookmarksNoMatches,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.muted),
-                  ),
-                ),
+              if (shown.isEmpty) NoMatchLine(l10n.bookmarksNoMatches),
               for (final b in shown)
                 Builder(
                   builder: (context) {

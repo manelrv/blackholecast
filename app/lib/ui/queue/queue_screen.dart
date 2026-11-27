@@ -10,13 +10,14 @@ import '../../domain/podcast_repository.dart';
 import '../../domain/queue_repository.dart';
 import '../../domain/up_next.dart';
 import '../../l10n/generated/app_localizations.dart';
+import 'queue_now_playing.dart';
+import 'queue_row.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/screen_header.dart';
-import 'queue_now_playing.dart';
-import 'queue_row.dart';
 
 /// The Up Next queue (S6): a compact header with the total time left and a
 /// quiet Clear, what plays now, then the queued episodes, which can be
@@ -35,10 +36,16 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
   /// emission of the repository.
   late List<QueueEntry> _items;
 
+  /// Whether the repository has emitted yet: until then the queue is unknown,
+  /// not empty.
+  late bool _loaded;
+
   @override
   void initState() {
     super.initState();
-    _items = ref.read(queueProvider).value ?? const [];
+    final queue = ref.read(queueProvider);
+    _items = queue.value ?? const [];
+    _loaded = queue.hasValue;
   }
 
   /// Runs a repository write; whatever happens, the list shown is the
@@ -174,7 +181,12 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
   Widget build(BuildContext context) {
     ref.listen(queueProvider, (_, next) {
       final entries = next.value;
-      if (entries != null) setState(() => _items = entries);
+      if (entries != null) {
+        setState(() {
+          _items = entries;
+          _loaded = true;
+        });
+      }
     });
     final l10n = AppLocalizations.of(context);
     final playing = ref.watch(playbackStateProvider).value;
@@ -206,7 +218,13 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
             if (playing?.episode != null) QueueNowPlaying(playback: playing!),
             Expanded(
               child: _items.isEmpty
-                  ? const _EmptyQueue()
+                  ? !_loaded
+                        ? const CollectionLoading()
+                        : EmptyState(
+                            icon: Icons.queue_music,
+                            title: l10n.queueEmpty,
+                            hint: l10n.queueEmptyHint,
+                          )
                   : ReorderableListView.builder(
                       buildDefaultDragHandles: false,
                       itemCount: _items.length,
@@ -266,40 +284,6 @@ class _Footer extends StatelessWidget {
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodySmall
             ?.copyWith(color: BhcColors.of(context).muted),
-      ),
-    );
-  }
-}
-
-class _EmptyQueue extends StatelessWidget {
-  const _EmptyQueue();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final muted = BhcColors.of(context).muted;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(BhcSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.queue_music, size: 48, color: muted),
-            const SizedBox(height: BhcSpacing.md),
-            Text(
-              l10n.queueEmpty,
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: BhcSpacing.xs),
-            Text(
-              l10n.queueEmptyHint,
-              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
       ),
     );
   }

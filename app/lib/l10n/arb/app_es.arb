@@ -559,7 +559,7 @@
   "folderPodcastCount": "{count, plural, =0{Sin podcasts} =1{1 podcast} other{{count} podcasts}}",
   "folderNewEpisodes": "{count, plural, =1{1 nuevo} other{{count} nuevos}}",
   "folderCardLabel": "{name}, {podcasts}",
-  "folderEmpty": "Aún no hay podcasts en esta carpeta. Abre el menú de un podcast y elige Mover a una carpeta.",
+  "folderEmpty": "Aún no hay podcasts en esta carpeta. Mantén pulsado un podcast en la Biblioteca y elige Mover a una carpeta.",
   "folderPlayNew": "Reproducir lo nuevo",
   "folderPlayNewAdded": "{count, plural, =0{No hay nada nuevo que añadir} =1{1 episodio añadido a Siguientes} other{{count} episodios añadidos a Siguientes}}",
   "folderRename": "Cambiar nombre",

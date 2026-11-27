@@ -7,6 +7,7 @@ import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/history/history_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
+import 'package:blackholecast/ui/widgets/empty_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -140,6 +141,13 @@ void main() {
     await tester.enterText(find.byType(TextField), 'nothing here');
     await settle(tester);
     expect(find.text(l10n.historyNoMatches), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text(l10n.historyNoMatches),
+        matching: find.byType(NoMatchLine),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the podcast filter narrows the list', (tester) async {

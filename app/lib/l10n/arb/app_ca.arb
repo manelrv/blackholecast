@@ -559,7 +559,7 @@
   "folderPodcastCount": "{count, plural, =0{Cap podcast} =1{1 podcast} other{{count} podcasts}}",
   "folderNewEpisodes": "{count, plural, =1{1 nou} other{{count} nous}}",
   "folderCardLabel": "{name}, {podcasts}",
-  "folderEmpty": "Encara no hi ha podcasts en aquesta carpeta. Obre el menú d'un podcast i tria Mou a una carpeta.",
+  "folderEmpty": "Encara no hi ha podcasts en aquesta carpeta. Mantén premut un podcast a la Biblioteca i tria Mou a una carpeta.",
   "folderPlayNew": "Reprodueix el nou",
   "folderPlayNewAdded": "{count, plural, =0{No hi ha res de nou per afegir} =1{1 episodi afegit a Següents} other{{count} episodis afegits a Següents}}",
   "folderRename": "Canvia el nom",

@@ -5,16 +5,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/library_view.dart';
 import '../../domain/podcast.dart';
+import 'folder_sheets.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../state/providers.dart';
 import '../podcast/podcast_screen.dart';
+import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
-import '../widgets/relative_date.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/filled_search_field.dart';
+import '../widgets/relative_date.dart';
 import '../widgets/sort_menu_button.dart';
-import 'folder_sheets.dart';
 
 /// The "Folders | All" selector of the Podcasts section; the choice is kept
 /// on the device.
@@ -143,14 +144,8 @@ class AllPodcastsEmpty extends StatelessWidget {
   final String query;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(BhcSpacing.xl),
-    child: Text(
-      AppLocalizations.of(context).librarySearchEmpty(query.trim()),
-      textAlign: TextAlign.center,
-      style: Theme.of(context).textTheme.bodyMedium
-          ?.copyWith(color: BhcColors.of(context).muted),
-    ),
+  Widget build(BuildContext context) => NoMatchLine(
+    AppLocalizations.of(context).librarySearchEmpty(query.trim()),
   );
 }
 

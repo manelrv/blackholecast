@@ -12,6 +12,7 @@ import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/theme/bhc_tokens.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
+import 'package:blackholecast/ui/widgets/empty_state.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -391,6 +392,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(titles(tester), isEmpty);
       expect(find.text(l10n.podcastNoSearchResults), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text(l10n.podcastNoSearchResults),
+          matching: find.byType(NoMatchLine),
+        ),
+        findsOneWidget,
+      );
 
       await tab(tester, 'all');
       expect(titles(tester), ['done']);

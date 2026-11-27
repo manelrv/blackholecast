@@ -8,6 +8,7 @@ import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/episode_parts.dart' show episodeLength;
 import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
@@ -156,9 +157,18 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   ],
                 ),
               ),
-              if (value != null)
+              if (value == null && !stats.hasError)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: BhcSpacing.xxl * 2),
+                  child: CollectionLoading(),
+                )
+              else if (value != null)
                 if (value.isEmpty)
-                  const _EmptyStats()
+                  EmptyState(
+                    icon: Icons.bar_chart,
+                    title: l10n.statsEmpty,
+                    hint: l10n.statsEmptyHint,
+                  )
                 else
                   ..._content(context, l10n, locale, value, today),
             ],
@@ -497,39 +507,6 @@ class _PodcastRow extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyStats extends StatelessWidget {
-  const _EmptyStats();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final colors = BhcColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: BhcSpacing.xxl * 1.5,
-        horizontal: BhcSpacing.edge,
-      ),
-      child: Column(
-        children: [
-          Icon(Icons.bar_chart, size: 48, color: colors.muted),
-          const SizedBox(height: BhcSpacing.lg),
-          Text(
-            l10n.statsEmpty,
-            style: Theme.of(context).textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: BhcSpacing.sm),
-          Text(
-            l10n.statsEmptyHint,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: colors.muted),
           ),
         ],
       ),

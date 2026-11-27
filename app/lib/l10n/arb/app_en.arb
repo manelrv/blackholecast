@@ -2481,7 +2481,7 @@
       }
     }
   },
-  "folderEmpty": "No podcasts in this folder yet. Open a podcast's menu and choose Move to folder.",
+  "folderEmpty": "No podcasts in this folder yet. Long press a podcast in the Library and choose Move to folder.",
   "@folderEmpty": {
     "description": "Shown on a folder screen with no podcasts."
   },
