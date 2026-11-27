@@ -1,14 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../domain/shortcuts.dart';
+import '../../state/providers.dart';
 import '../add_podcast/add_podcast_screen.dart';
 import '../home/home_screen.dart';
+import '../home/new_episodes.dart';
 import '../library/library_screen.dart';
 import '../player/mini_player.dart';
+import '../player/player_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../queue/queue_screen.dart';
 import '../you/you_screen.dart';
@@ -23,14 +28,14 @@ enum ShellTab { home, library, upNext, search, you }
 ///
 /// Android back pops inside the current tab; at a tab root it goes to Home,
 /// and from the Home root it leaves the app.
-class AppShell extends StatefulWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> {
   static const _tabs = ShellTab.values;
 
   final _keys = [for (final _ in _tabs) GlobalKey<NavigatorState>()];
@@ -42,6 +47,76 @@ class _AppShellState extends State<AppShell> {
   final _visited = <ShellTab>{ShellTab.home};
   ShellTab _current = ShellTab.home;
   bool _refreshQueued = false;
+  late final ShortcutDispatcher _dispatcher = ref.read(
+    shortcutDispatcherProvider,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    // Once the first frame built the navigators, the shortcuts that arrived
+    // before (a cold start from one) run, and later ones run at once.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _dispatcher.attach(_runShortcut);
+    });
+  }
+
+  @override
+  void dispose() {
+    _dispatcher.detach(_runShortcut);
+    super.dispose();
+  }
+
+  /// Runs a shortcut (D29): every source reaches this through
+  /// [ShortcutDispatcher.dispatch].
+  Future<void> _runShortcut(ShortcutAction action) async {
+    switch (action) {
+      case ShortcutAction.resume:
+        // A cold start may come before the lists are loaded.
+        await ref.read(startedEpisodesProvider.future);
+        await ref.read(subscriptionsProvider.future);
+        if (!mounted) return;
+        final items = ref.read(continueListeningProvider);
+        _goTo(ShellTab.home);
+        // Nothing started: Home, no playback.
+        if (items.isEmpty) return;
+        final first = items.first;
+        // The path of the Continue listening card.
+        ref.read(episodeTapProvider)(first.podcast, first.episode);
+        unawaited(
+          Navigator.of(
+            context,
+            rootNavigator: true,
+          ).push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen())),
+        );
+      case ShortcutAction.upNext:
+        _goTo(ShellTab.upNext);
+      case ShortcutAction.newEpisodes:
+        _goTo(ShellTab.home);
+        final clock = ref.read(homeClockProvider);
+        unawaited(
+          _keys[ShellTab.home.index].currentState?.push<void>(
+            MaterialPageRoute(builder: (_) => NewEpisodesScreen(clock: clock)),
+          ),
+        );
+      case ShortcutAction.search:
+        _goTo(ShellTab.search);
+        // After the frame that shows the tab (a hidden tab takes no focus).
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ref.read(searchFocusRequestProvider.notifier).request();
+        });
+    }
+  }
+
+  /// Shows [tab] at its root, with nothing over the shell.
+  void _goTo(ShellTab tab) {
+    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+    _keys[tab.index].currentState?.popUntil((r) => r.isFirst);
+    setState(() {
+      _current = tab;
+      _visited.add(tab);
+    });
+  }
 
   /// The stack of a tab changed: back handling may have to change.
   void _stackChanged() {
@@ -195,13 +270,31 @@ class _StackObserver extends NavigatorObserver {
 
 /// The Search tab: the search / paste URL / add screen as a tab root. A
 /// subscribed podcast opens on top of it, inside the tab.
-class _SearchTab extends StatelessWidget {
+class _SearchTab extends ConsumerStatefulWidget {
   const _SearchTab();
 
   @override
-  Widget build(BuildContext context) => AddPodcastScreen(
-    onSubscribed: (Podcast podcast) => Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => PodcastScreen(podcast: podcast)),
-    ),
-  );
+  ConsumerState<_SearchTab> createState() => _SearchTabState();
+}
+
+class _SearchTabState extends ConsumerState<_SearchTab> {
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The Search shortcut asks for the keyboard.
+    ref.listen(searchFocusRequestProvider, (_, _) => _focus.requestFocus());
+    return AddPodcastScreen(
+      searchFocus: _focus,
+      onSubscribed: (Podcast podcast) => Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => PodcastScreen(podcast: podcast)),
+      ),
+    );
+  }
 }

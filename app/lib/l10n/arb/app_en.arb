@@ -2859,5 +2859,26 @@
   "settingsImageCacheClearFailed": "Could not clear the image cache",
   "@settingsImageCacheClearFailed": {
     "description": "Snackbar when clearing the image cache in Settings failed (a storage error); the size line keeps the real size."
+  },
+  "shortcutResume": "Resume: {podcast}",
+  "@shortcutResume": {
+    "description": "Title of the app icon shortcut that resumes the last started episode; the podcast name is shortened to fit the launcher.",
+    "placeholders": {
+      "podcast": {
+        "type": "String"
+      }
+    }
+  },
+  "shortcutUpNext": "Up Next",
+  "@shortcutUpNext": {
+    "description": "Title of the app icon shortcut that opens the Up Next tab."
+  },
+  "shortcutNewEpisodes": "New episodes",
+  "@shortcutNewEpisodes": {
+    "description": "Title of the app icon shortcut that opens the list of new episodes."
+  },
+  "shortcutSearch": "Search",
+  "@shortcutSearch": {
+    "description": "Title of the app icon shortcut that opens Search with the keyboard ready."
   }
 }

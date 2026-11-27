@@ -19,6 +19,7 @@ class FilledSearchField extends StatelessWidget {
     this.clearKey,
     this.clearTooltip,
     this.autofocus = false,
+    this.focusNode,
     this.enabled = true,
     this.keyboardType,
     this.textCapitalization = TextCapitalization.none,
@@ -50,6 +51,9 @@ class FilledSearchField extends StatelessWidget {
 
   final bool autofocus;
 
+  /// Lets the owner focus the field (the Search shortcut).
+  final FocusNode? focusNode;
+
   /// A disabled field also disables its clear button.
   final bool enabled;
 
@@ -74,6 +78,7 @@ class FilledSearchField extends StatelessWidget {
         onChanged: onChanged,
         onSubmitted: onSubmitted,
         autofocus: autofocus,
+        focusNode: focusNode,
         enabled: enabled,
         keyboardType: keyboardType,
         textCapitalization: textCapitalization,
