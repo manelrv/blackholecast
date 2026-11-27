@@ -202,6 +202,22 @@ class FilterTests(Base):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(outputs, self.BOTH)
 
+    def test_manual_run_runs_both_without_git(self):
+        # Actions > CI > Run workflow on main: everything, no diff.
+        proc, outputs = self.run_script(
+            self.script, self.tmp,
+            {"EVENT_NAME": "workflow_dispatch", "BASE_SHA": ""})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(outputs, self.BOTH)
+
+    def test_workflow_runs_on_pull_requests_and_by_hand_only(self):
+        with open(WORKFLOW, encoding="utf-8") as f:
+            text = f.read()
+        on = re.search(r"^on:\n((?:  .*\n)+)", text, re.M).group(1)
+        self.assertEqual(
+            re.findall(r"^  (\w+):", on, re.M),
+            ["pull_request", "workflow_dispatch"])
+
     def test_unfetchable_base_fails_with_no_outputs(self):
         repo, _ = self.make_repo({"README.md": "a"}, {"README.md": "b"})
         proc, outputs = self.run_script(

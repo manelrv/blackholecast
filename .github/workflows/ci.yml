@@ -1,9 +1,12 @@
 name: CI
 
+# Pull requests only: their run already tests the merge with the current main,
+# and one self-hosted runner would otherwise repeat it after every merge while
+# the next pull request waits. Run it on main by hand (Actions > CI > Run
+# workflow) when main changed after a pull request's run.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,8 +21,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Decides which jobs run. Pushes to main always run everything; pull requests
-  # run only what their changed files (against the PR base) can affect.
+  # Decides which jobs run. A manual run (or any event but a pull request) runs
+  # everything; pull requests run only what their changed files (against the PR
+  # base) can affect.
   changes:
     name: Changes
     runs-on: [self-hosted, linux, bhc]
