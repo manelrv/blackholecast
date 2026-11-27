@@ -21,10 +21,18 @@ void main() {
     );
   });
 
-  test('other keys keep the HTTP max-age', () {
-    expect(
-      coverValidity('https://cdn.example.com/a.jpg', const Duration(hours: 1)),
-      const Duration(hours: 1),
-    );
-  });
+  test(
+    'an original kept as is (small or not resizable) gets the floor too',
+    () {
+      // ImageCacheManager stores covers at or below 600 px, or in a format it
+      // cannot resize, under the plain URL: they must not expire hourly either.
+      expect(
+        coverValidity(
+          'https://cdn.example.com/a.jpg',
+          const Duration(hours: 1),
+        ),
+        const Duration(days: 30),
+      );
+    },
+  );
 }

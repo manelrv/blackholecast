@@ -2855,5 +2855,9 @@
         "type": "int"
       }
     }
+  },
+  "settingsImageCacheClearFailed": "Could not clear the image cache",
+  "@settingsImageCacheClearFailed": {
+    "description": "Snackbar when clearing the image cache in Settings failed (a storage error); the size line keeps the real size."
   }
 }

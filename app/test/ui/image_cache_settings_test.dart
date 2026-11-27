@@ -49,6 +49,22 @@ void main() {
     expect(find.text(l('en').settingsImageCacheSize('0 B')), findsOneWidget);
   });
 
+  testWidgets('a failed clear says so and keeps showing the size', (
+    tester,
+  ) async {
+    final cache = await open(tester);
+    cache.clearFails = true;
+    await tester.tap(find.byKey(const ValueKey('settings-clear-image-cache')));
+    await tester.pumpAndSettle();
+    expect(cache.clearCalls, 1);
+    expect(find.text(l('en').settingsImageCacheClearFailed), findsOneWidget);
+    expect(find.text(l('en').settingsImageCacheCleared), findsNothing);
+    expect(
+      find.text(l('en').settingsImageCacheSize('12.5 MB')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('an empty cache shows 0 B and can still be cleared', (
     tester,
   ) async {

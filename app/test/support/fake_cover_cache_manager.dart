@@ -77,9 +77,13 @@ class FakeCoverCacheManager implements CoverCacheManager {
   @override
   Future<int> sizeBytes() async => size;
 
+  /// When true, [clear] throws (a storage or database error).
+  bool clearFails = false;
+
   @override
   Future<void> clear() async {
     clearCalls++;
+    if (clearFails) throw Exception('disk error');
     size = 0;
     cached.clear();
   }

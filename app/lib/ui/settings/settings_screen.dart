@@ -164,17 +164,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       };
 
   /// Deletes the stored cover thumbnails (S7); they download again when a
-  /// screen needs them.
+  /// screen needs them. Says it worked only when it did; on a storage error
+  /// it says so and the size line keeps showing what is still stored.
   Future<void> _clearImageCache() async {
     final messenger = ScaffoldMessenger.of(context);
-    final message = AppLocalizations.of(context).settingsImageCacheCleared;
+    final l10n = AppLocalizations.of(context);
+    var cleared = true;
     try {
       await ref.read(coverCacheManagerProvider).clear();
     } catch (e) {
+      cleared = false;
       debugPrint('Clearing the image cache failed (${e.runtimeType}).');
     }
+    if (!mounted) return;
     ref.invalidate(imageCacheSizeProvider);
-    messenger.showSnackBar(SnackBar(content: Text(message)));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            cleared
+                ? l10n.settingsImageCacheCleared
+                : l10n.settingsImageCacheClearFailed,
+          ),
+        ),
+      );
   }
 
   /// Turning the switch on needs the system permission; without it the switch

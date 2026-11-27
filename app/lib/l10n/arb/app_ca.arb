@@ -635,5 +635,6 @@
   "unsubscribeConfirmTitle": "Vols cancel·lar la subscripció a «{title}»?",
   "relativeToday": "avui",
   "relativeYesterday": "ahir",
-  "relativeDaysAgo": "{days, plural, =1{fa 1 dia} other{fa {days} dies}}"
+  "relativeDaysAgo": "{days, plural, =1{fa 1 dia} other{fa {days} dies}}",
+  "settingsImageCacheClearFailed": "No s'ha pogut esborrar la memòria cau d'imatges"
 }

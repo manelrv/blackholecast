@@ -14,16 +14,57 @@ const coverDiskSide = 600;
 /// and a changed cover usually comes with a new URL.
 const coverMinValidity = Duration(days: 30);
 
-/// How long the file stored under [key] stays valid, given the HTTP
-/// [maxAge] of its download: at least [coverMinValidity] for a thumbnail
-/// (the original is dropped, so there is no ETag to revalidate a short-lived
-/// one with: a CDN's max-age=3600 would download the cover again every hour),
-/// the HTTP value for anything else.
+/// How long a file of the cover cache stays valid, given the HTTP [maxAge]
+/// of its download: at least [coverMinValidity]. Thumbnails have no original
+/// left to revalidate with an ETag, and covers kept as is (at most 600 px, or
+/// a format the resizer skips) are covers too: a CDN's max-age=3600 must not
+/// download them again every hour. [key] is kept for clarity at call sites.
 Duration coverValidity(String key, Duration maxAge) =>
-    key.startsWith(CoverCacheManager._resizedPrefix) &&
-        maxAge < coverMinValidity
-    ? coverMinValidity
-    : maxAge;
+    maxAge < coverMinValidity ? coverMinValidity : maxAge;
+
+/// The HTTP service of the cover cache: every download (and every 304
+/// revalidation) stays valid at least [coverMinValidity]. A thumbnail
+/// inherits the validity of its original, so this covers thumbnails and the
+/// covers kept as is alike.
+class CoverFileService extends FileService {
+  CoverFileService([FileService? inner]) : _inner = inner ?? HttpFileService();
+
+  final FileService _inner;
+
+  @override
+  Future<FileServiceResponse> get(
+    String url, {
+    Map<String, String>? headers,
+  }) async => _FlooredResponse(await _inner.get(url, headers: headers));
+}
+
+class _FlooredResponse implements FileServiceResponse {
+  _FlooredResponse(this._inner);
+
+  final FileServiceResponse _inner;
+
+  @override
+  DateTime get validTill {
+    final floor = DateTime.now().add(coverMinValidity);
+    final http = _inner.validTill;
+    return http.isAfter(floor) ? http : floor;
+  }
+
+  @override
+  Stream<List<int>> get content => _inner.content;
+
+  @override
+  int? get contentLength => _inner.contentLength;
+
+  @override
+  int get statusCode => _inner.statusCode;
+
+  @override
+  String? get eTag => _inner.eTag;
+
+  @override
+  String get fileExtension => _inner.fileExtension;
+}
 
 /// JPEG quality of a stored thumbnail: a 600 px cover is 70-140 KB, against
 /// 250-550 KB as the PNG `ImageCacheManager` writes (measured on real
@@ -61,6 +102,7 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
           cacheKey,
           stalePeriod: const Duration(days: 60),
           maxNrOfCacheObjects: maxObjects,
+          fileService: CoverFileService(),
         ),
       );
 
@@ -77,8 +119,11 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
   static String thumbnailKey(String url) => '$_resizedPrefix$url';
 
   /// Whether the thumbnail of [url] is already on disk.
+  /// A cover kept as is (at most [coverDiskSide], or a format the resizer
+  /// skips) is stored under its URL instead of the thumbnail key.
   Future<bool> isCached(String url) async =>
-      await getFileFromCache(thumbnailKey(url)) != null;
+      await getFileFromCache(thumbnailKey(url)) != null ||
+      await getFileFromCache(url) != null;
 
   /// Downloads and stores the thumbnail of [url] when it is not cached yet.
   /// Throws when the download fails.
@@ -93,11 +138,13 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
   /// Bytes the stored thumbnails take on disk.
   Future<int> sizeBytes() => store.getCacheSize();
 
-  /// Deletes every stored thumbnail and forgets the decoded ones in memory.
+  /// Deletes every stored thumbnail and forgets the decoded ones in memory
+  /// (the memory first, so it happens even when the disk fails). Throws when
+  /// the disk cache cannot be emptied.
   Future<void> clear() async {
-    await emptyCache();
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
+    await emptyCache();
   }
 
   @override
@@ -111,10 +158,16 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
   }) async {
     final stored = key ?? url;
     final isThumbnail = stored.startsWith(_resizedPrefix);
-    // Thumbnails are stored as JPEG, not the PNG the resizer produces.
-    final jpeg = isThumbnail
-        ? await Isolate.run(() => coverThumbnailJpeg(fileBytes))
-        : null;
+    // Thumbnails are stored as JPEG, not the PNG the resizer produces; if
+    // re-encoding fails the PNG is stored, never an error instead of a cover.
+    Uint8List? jpeg;
+    if (isThumbnail) {
+      try {
+        jpeg = await Isolate.run(() => coverThumbnailJpeg(fileBytes));
+      } catch (_) {
+        jpeg = null;
+      }
+    }
     final bytes = jpeg ?? fileBytes;
     final file = await super.putFile(
       url,
@@ -124,13 +177,17 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
       maxAge: coverValidity(stored, maxAge),
       fileExtension: jpeg == null ? fileExtension : 'jpg',
     );
-    final object = await store.retrieveCacheData(stored);
-    if (object != null) {
-      await store.putFile(object.copyWith(length: bytes.length));
-    }
-    if (isThumbnail) {
-      await removeFile(stored.substring(_resizedPrefix.length));
-    }
+    // Bookkeeping only: a failure here must not turn a stored cover into an
+    // error. A wrong length or a leftover original is cleaned up by eviction.
+    try {
+      final object = await store.retrieveCacheData(stored);
+      if (object != null) {
+        await store.putFile(object.copyWith(length: bytes.length));
+      }
+      if (isThumbnail) {
+        await removeFile(stored.substring(_resizedPrefix.length));
+      }
+    } catch (_) {}
     return file;
   }
 }
