@@ -193,15 +193,28 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
         yield response;
         continue;
       }
-      // The resizer already stored this one as the thumbnail.
+      // The resizer stored this one as the thumbnail, or an overlapping
+      // request (the preloader, another size of the same cover) already did.
       final stored = await getFileFromCache(thumbKey);
-      if (stored != null && stored.file.path == response.file.path) {
-        yield response;
+      if (stored != null &&
+          (stored.file.path == response.file.path ||
+              stored.validTill.isAfter(DateTime.now()))) {
+        yield stored;
         continue;
       }
-      yield await _thumbnailOf(url, thumbKey, response);
+      // One encode per cover: overlapping requests share it, so none reads
+      // an original another one has just dropped.
+      yield await (_encoding[thumbKey] ??= _thumbnailOf(url, thumbKey, response)
+          .whenComplete(() {
+            // A block, not `=> remove(...)`: remove returns this very future,
+            // and whenComplete would wait for it, forever.
+            _encoding.remove(thumbKey);
+          }));
     }
   }
+
+  /// Thumbnails being encoded from an original, by thumbnail key.
+  final Map<String, Future<FileInfo>> _encoding = {};
 
   /// Stores [original] (a cover the resizer left as is) as the JPEG
   /// thumbnail of [url]; [original] itself when it cannot be read.
@@ -234,7 +247,9 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
       );
     } catch (e) {
       debugPrint('Cover thumbnail not stored (${e.runtimeType}).');
-      return original;
+      // Another request may have stored it meanwhile (and dropped the
+      // original this one was reading).
+      return await getFileFromCache(thumbKey) ?? original;
     }
   }
 

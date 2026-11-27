@@ -127,6 +127,32 @@ void main() {
     },
   );
 
+  test(
+    'overlapping requests for a small cover all get an existing file',
+    () async {
+      // The preloader and two CoverImage sizes can ask for the same cover at
+      // once; none may end with a file another request already deleted.
+      Future<FileInfo> last() async {
+        FileInfo? info;
+        await for (final r in cache.getImageFile(
+          'https://cdn/small.png',
+          maxWidth: coverDiskSide,
+          maxHeight: coverDiskSide,
+        )) {
+          if (r is FileInfo) info = r;
+        }
+        return info!;
+      }
+
+      final results = await Future.wait([for (var i = 0; i < 4; i++) last()]);
+      for (final info in results) {
+        expect(await info.file.exists(), isTrue);
+        expect(_isJpeg(await info.file.readAsBytes()), isTrue);
+      }
+      expect(server.downloads, ['https://cdn/small.png']);
+    },
+  );
+
   test('a cached cover is not downloaded again', () async {
     await cache.fetchThumbnail('https://cdn/small.png');
     await cache.fetchThumbnail('https://cdn/small.png');
