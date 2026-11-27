@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import '../support/fake_cover_cache_manager.dart';
 import '../support/fake_downloader.dart';
 import '../support/fake_listening_stats_repository.dart';
 import '../support/fake_download_manager.dart';
@@ -637,6 +638,7 @@ void autoDownloadProviderTests() {
           databaseProvider.overrideWithValue(db),
           downloadManagerProvider.overrideWithValue(downloads),
           episodePlayerProvider.overrideWithValue(FakeEpisodePlayer()),
+          coverCacheManagerProvider.overrideWithValue(FakeCoverCacheManager()),
         ],
       );
       addTearDown(container.dispose);

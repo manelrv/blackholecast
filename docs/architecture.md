@@ -37,6 +37,7 @@ Flutter is the only mature option that ships iOS, Android, macOS, Windows and Li
 | Local database | `drift` (SQLite, typed queries, migrations) |
 | RSS / XML parsing | `xml` (adopted: MIT, all platforms) + our own parser in `app/lib/data/feed` |
 | HTTP | `http` (adopted) |
+| Cover images (D28) | `cached_network_image` 4.0.7 and `flutter_cache_manager` 3.5.0 (MIT; adopted; the latter was already a transitive dependency of `audio_service`): disk cache of resized thumbnails behind `CoverCacheManager`; no network access beyond fetching the image URLs, no analytics (S21) |
 | OPML file picking and sharing | `file_picker` (MIT) and `share_plus` (BSD-3), behind small interfaces in `domain/opml_files.dart` |
 | State management | `flutter_riverpod` (adopted, no code generation) |
 | CarPlay (v1.1) | `flutter_carplay` |
@@ -55,6 +56,15 @@ The look is the "Event edition" (`design/system.md` is the source of truth; artb
 - Type: bundled Space Grotesk (family `SpaceGrotesk`, weights 400/500/700, `app/assets/fonts/space_grotesk/`) for display, headline and title large; platform sans for body and labels. The font is licensed under SIL OFL 1.1: the bundled `OFL.txt` is registered with `LicenseRegistry` at startup (`registerFontLicenses`, package "Space Grotesk") so it shows on the licenses page. Fonts ship in the app bundle; nothing is fetched from the network.
 - Accent rule: amber only for the ring, progress markers and the primary play action. Selection and focus stay in the text color.
 - Shared widgets in `app/lib/ui/widgets/`: `OrbitRing`, `HairlineRule`, `CoverImage` (with `circle`). Motion respects `MediaQuery.disableAnimations`.
+
+### Images (D28)
+
+`CoverImage` (`ui/widgets/cover_image.dart`, every cover and list thumbnail) loads through `cached_network_image` and the app-wide `CoverCacheManager` (`data/images/cover_cache_manager.dart`, `coverCacheManagerProvider`; tests override it with `FakeCoverCacheManager`, which never touches network or disk).
+
+- **Disk.** One `flutter_cache_manager` cache (folder and database `coverThumbnails`) of resized thumbnails: longest side 600 px (`coverDiskSide`; the widget passes `maxWidthDiskCache`/`maxHeightDiskCache`), at most 600 files (`maxObjects`), 60 days without use (`stalePeriod`), least recently used evicted first. `ImageCacheManager` resizes and re-encodes as PNG; `CoverCacheManager.putFile` re-encodes that as JPEG quality 80 in an isolate (`coverThumbnailJpeg`, package `image`): measured on real covers, 70-140 KB against 250-550 KB as PNG and 0.7-2.4 MB for the originals, so the cache stays under ~60-80 MB. It drops the original download once the thumbnail is stored and records the thumbnail's size (`putFile` does not), so one small file per cover is kept and `store.getCacheSize()` is right. Without the original there is no `ETag` to revalidate with, so a thumbnail stays valid at least 30 days (`coverValidity`, `coverMinValidity`) whatever the HTTP max-age (a CDN's max-age=3600 would otherwise download the cover again every hour); a cover that changes usually changes URL.
+- **Memory.** `memCacheWidth/Height` = logical size x `devicePixelRatio`, rounded and capped at 600, so a cover decodes at the size it is drawn (it used to decode at 1400-3000 px, up to ~36 MB each, flushing Flutter's 100 MB image cache). Placeholder (podcasts icon) for no URL, loading and errors; 150 ms fade-in (none under `disableAnimations`).
+- **Preload (S6).** `FeedRefreshController`'s `onRefreshed` hook (providers.dart, runs after every foreground refresh, never awaited) calls `CoverPreloader` (`state/cover_preloader.dart`): the cover of each subscription not cached yet, 4 downloads at a time, any network, failures ignored, never episode images. Not in the background refresh isolate: it has no provider container and the cache manager needs plugins (path_provider, sqflite) there; the next foreground refresh (every cold start) fills the cache.
+- **Clear (S7).** Settings > Storage shows the size (`imageCacheSizeProvider`) and "Clear image cache" (`CoverCacheManager.clear`: empties the cache and Flutter's decoded images, then a snackbar). Episode images in lists are unchanged (the episode's own, else the podcast cover, S5) and use the same cache. Widget and Android Auto artwork (notification, `audio_service`) are cached separately.
 
 ### Navigation (S4)
 

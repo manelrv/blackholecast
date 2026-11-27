@@ -61,6 +61,8 @@ import '../domain/downloader.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_list.dart';
 import '../domain/episode_state_repository.dart';
+import '../data/images/cover_cache_manager.dart';
+import 'cover_preloader.dart';
 import '../domain/screen_preferences.dart';
 import '../domain/external_link_opener.dart';
 import '../domain/feed_refresh.dart';
@@ -261,18 +263,45 @@ final podcastRepositoryProvider = Provider<PodcastRepository>(
   ),
 );
 
+/// Bytes the cover cache takes on disk (Settings, S7).
+final imageCacheSizeProvider = FutureProvider.autoDispose<int>(
+  (ref) => ref.watch(coverCacheManagerProvider).sizeBytes(),
+);
+
+final coverPreloaderProvider = Provider<CoverPreloader>(
+  (ref) => CoverPreloader(ref.watch(coverCacheManagerProvider)),
+);
+
 /// Starts feed refreshes (app start, resume, pull-to-refresh). After each
-/// foreground refresh the auto-downloader looks for new episodes (S11).
+/// foreground refresh the auto-downloader looks for new episodes (S11) and the
+/// subscribed podcasts' covers are preloaded into the cover cache (S6).
 final feedRefreshControllerProvider = Provider<FeedRefreshController>(
   (ref) => FeedRefreshController(
     ref.watch(podcastRepositoryProvider),
     onRefreshed: () async {
       // A foreground refresh is a sync trigger (S18); it never waits for it.
       ref.read(syncControllerProvider).requestSync();
+      unawaited(_preloadCovers(ref));
       await ref.read(autoDownloaderProvider).run();
     },
   ),
 );
+
+/// Preloads the cover of every subscription (S6); never waits for the caller
+/// and never throws.
+Future<void> _preloadCovers(Ref ref) async {
+  try {
+    final podcasts = await ref
+        .read(podcastRepositoryProvider)
+        .watchSubscriptions()
+        .first;
+    await ref
+        .read(coverPreloaderProvider)
+        .preload(podcasts.map((p) => p.imageUrl));
+  } catch (_) {
+    // Covers are a nicety: a failure here is not the refresh's.
+  }
+}
 
 /// The problem of the last refresh of one podcast, null when it succeeded.
 final refreshProblemProvider = StreamProvider.family<RefreshProblem?, Uri>(
@@ -458,6 +487,12 @@ final opmlFilePickerProvider = Provider<OpmlFilePicker>(
 /// System share sheet for OPML export (S5). Tests override it with a fake.
 final fileSharerProvider = Provider<FileSharer>(
   (ref) => const SharePlusFileSharer(),
+);
+
+/// The disk cache of cover thumbnails (S2). Tests override it with a fake that
+/// never touches the network or the disk.
+final coverCacheManagerProvider = Provider<CoverCacheManager>(
+  (ref) => CoverCacheManager(),
 );
 
 final subscriptionsProvider = StreamProvider<List<Podcast>>(
