@@ -13,6 +13,7 @@ import '../ui/theme/bhc_theme.dart';
 import 'download_automation.dart';
 import 'lifecycle_flush.dart';
 import 'refresh_on_resume.dart';
+import 'shortcuts_automation.dart';
 import 'sponsor_skip_notice.dart';
 import 'sync_automation.dart';
 
@@ -50,7 +51,11 @@ class BlackholeCastApp extends ConsumerWidget {
       builder: (context, child) => SyncAutomation(
         child: RefreshOnResume(
           child: DownloadAutomation(
-            child: LifecycleFlush(child: SponsorSkipNotice(child: child!)),
+            child: LifecycleFlush(
+              child: ShortcutsAutomation(
+                child: SponsorSkipNotice(child: child!),
+              ),
+            ),
           ),
         ),
       ),
