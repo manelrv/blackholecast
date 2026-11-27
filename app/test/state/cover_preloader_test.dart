@@ -46,6 +46,26 @@ void main() {
       expect(cache.maxConcurrentFetches, 4);
     });
 
+    test('a second preload while one runs starts no more downloads', () async {
+      // Two refreshes in a row must not double the four-at-a-time limit.
+      final gate = Completer<void>();
+      cache.fetchGate = gate.future;
+      final preloader = CoverPreloader(cache);
+      final first = preloader.preload([
+        for (var i = 0; i < 6; i++) cover('$i'),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      final second = preloader.preload([
+        for (var i = 0; i < 6; i++) cover('x$i'),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      expect(cache.maxConcurrentFetches, 4);
+      gate.complete();
+      await Future.wait([first, second]);
+      expect(cache.maxConcurrentFetches, 4);
+      expect(cache.fetched.where((u) => u.contains('/x')), isEmpty);
+    });
+
     test('a failing cover is ignored and the others still load', () async {
       cache.failing.add(cover('a').toString());
       await CoverPreloader(cache).preload([cover('a'), cover('b')]);

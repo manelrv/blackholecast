@@ -1,6 +1,7 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/painting.dart';
 import 'package:flutter_cache_manager/file.dart' show File;
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -71,12 +72,18 @@ class _FlooredResponse implements FileServiceResponse {
 /// covers, 2026-11-27).
 const coverJpegQuality = 80;
 
-/// [png] (a resized cover from `ImageCacheManager`) re-encoded as a JPEG of
-/// the same size, or null when it cannot be decoded. Transparency becomes
-/// black; covers are opaque.
-Uint8List? coverThumbnailJpeg(Uint8List png) {
-  final image = img.decodeImage(png);
+/// [encoded] (a cover in any format the `image` package reads: the PNG the
+/// resizer writes, or an original small enough to need no resize) as a JPEG
+/// thumbnail at most [coverDiskSide] on its longest side, or null when it
+/// cannot be decoded. Transparency becomes black; covers are opaque.
+Uint8List? coverThumbnailJpeg(Uint8List encoded) {
+  var image = img.decodeImage(encoded);
   if (image == null) return null;
+  if (image.width > coverDiskSide || image.height > coverDiskSide) {
+    image = image.width >= image.height
+        ? img.copyResize(image, width: coverDiskSide)
+        : img.copyResize(image, height: coverDiskSide);
+  }
   final opaque = image.hasAlpha
       ? img.compositeImage(
           img.Image(width: image.width, height: image.height),
@@ -96,15 +103,38 @@ Uint8List? coverThumbnailJpeg(Uint8List png) {
 /// instead of revalidated with the stored `ETag`, so thumbnails stay valid
 /// for at least [coverMinValidity] ([coverValidity]).
 class CoverCacheManager extends CacheManager with ImageCacheManager {
-  CoverCacheManager()
-    : super(
-        Config(
-          cacheKey,
-          stalePeriod: const Duration(days: 60),
-          maxNrOfCacheObjects: maxObjects,
-          fileService: CoverFileService(),
-        ),
+  /// [fileService], [repo] and [fileSystem] replace the network, the
+  /// metadata store and the disk in tests.
+  CoverCacheManager({
+    FileService? fileService,
+    CacheInfoRepository? repo,
+    FileSystem? fileSystem,
+  }) : super(_config(fileService, repo, fileSystem));
+
+  static Config _config(
+    FileService? fileService,
+    CacheInfoRepository? repo,
+    FileSystem? fileSystem,
+  ) {
+    const stale = Duration(days: 60);
+    final service = CoverFileService(fileService);
+    if (repo != null && fileSystem != null) {
+      return Config(
+        cacheKey,
+        stalePeriod: stale,
+        maxNrOfCacheObjects: maxObjects,
+        fileService: service,
+        repo: repo,
+        fileSystem: fileSystem,
       );
+    }
+    return Config(
+      cacheKey,
+      stalePeriod: stale,
+      maxNrOfCacheObjects: maxObjects,
+      fileService: service,
+    );
+  }
 
   /// Folder and database name of this cache.
   static const cacheKey = 'coverThumbnails';
@@ -135,6 +165,79 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
     )) {}
   }
 
+  /// The thumbnail of [url] (what `CachedNetworkImage` asks for): the resizer
+  /// of `ImageCacheManager` stores big covers (as JPEG, through [putFile]);
+  /// a cover it leaves as is (at most [coverDiskSide], or a format it skips)
+  /// is re-encoded here as a JPEG thumbnail and its original dropped, so the
+  /// disk never keeps originals (D28). Only a cover the `image` package
+  /// cannot read either is kept as downloaded.
+  @override
+  Stream<FileResponse> getImageFile(
+    String url, {
+    String? key,
+    Map<String, String>? headers,
+    bool withProgress = false,
+    int? maxHeight,
+    int? maxWidth,
+  }) async* {
+    final thumbKey = thumbnailKey(url);
+    await for (final response in super.getImageFile(
+      url,
+      key: key,
+      headers: headers,
+      withProgress: withProgress,
+      maxWidth: coverDiskSide,
+      maxHeight: coverDiskSide,
+    )) {
+      if (response is! FileInfo) {
+        yield response;
+        continue;
+      }
+      // The resizer already stored this one as the thumbnail.
+      final stored = await getFileFromCache(thumbKey);
+      if (stored != null && stored.file.path == response.file.path) {
+        yield response;
+        continue;
+      }
+      yield await _thumbnailOf(url, thumbKey, response);
+    }
+  }
+
+  /// Stores [original] (a cover the resizer left as is) as the JPEG
+  /// thumbnail of [url]; [original] itself when it cannot be read.
+  Future<FileInfo> _thumbnailOf(
+    String url,
+    String thumbKey,
+    FileInfo original,
+  ) async {
+    try {
+      final bytes = await original.file.readAsBytes();
+      final jpeg = await Isolate.run(() => coverThumbnailJpeg(bytes));
+      if (jpeg == null) {
+        debugPrint(
+          'Cover kept as downloaded: the image package cannot read it.',
+        );
+        return original;
+      }
+      final file = await putFile(
+        url,
+        jpeg,
+        key: thumbKey,
+        maxAge: coverMinValidity,
+        fileExtension: 'jpg',
+      );
+      return FileInfo(
+        file,
+        FileSource.Online,
+        DateTime.now().add(coverMinValidity),
+        url,
+      );
+    } catch (e) {
+      debugPrint('Cover thumbnail not stored (${e.runtimeType}).');
+      return original;
+    }
+  }
+
   /// Bytes the stored thumbnails take on disk.
   Future<int> sizeBytes() => store.getCacheSize();
 
@@ -160,12 +263,18 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
     final isThumbnail = stored.startsWith(_resizedPrefix);
     // Thumbnails are stored as JPEG, not the PNG the resizer produces; if
     // re-encoding fails the PNG is stored, never an error instead of a cover.
-    Uint8List? jpeg;
-    if (isThumbnail) {
+    final alreadyJpeg =
+        fileBytes.length > 2 && fileBytes[0] == 0xFF && fileBytes[1] == 0xD8;
+    Uint8List? jpeg = alreadyJpeg ? fileBytes : null;
+    if (isThumbnail && !alreadyJpeg) {
       try {
         jpeg = await Isolate.run(() => coverThumbnailJpeg(fileBytes));
-      } catch (_) {
+      } catch (e) {
         jpeg = null;
+      }
+      if (jpeg == null) {
+        // Logged: a systematic fallback would grow the cache with PNGs.
+        debugPrint('Cover thumbnail stored as PNG: JPEG re-encode failed.');
       }
     }
     final bytes = jpeg ?? fileBytes;

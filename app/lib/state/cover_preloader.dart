@@ -15,9 +15,20 @@ class CoverPreloader {
   /// Downloads running at once.
   final int concurrency;
 
+  /// The preload in progress: a refresh while it runs starts no other one,
+  /// so downloads never exceed [concurrency]; the next refresh catches up.
+  Future<void>? _running;
+
   /// Fetches the thumbnails of [covers] that are missing from the cache.
-  /// Never throws.
-  Future<void> preload(Iterable<Uri?> covers) async {
+  /// Never throws. While a preload runs, another call only waits for it.
+  Future<void> preload(Iterable<Uri?> covers) {
+    final running = _running;
+    if (running != null) return running;
+    final run = _preload(covers).whenComplete(() => _running = null);
+    return _running = run;
+  }
+
+  Future<void> _preload(Iterable<Uri?> covers) async {
     final pending = <String>{
       for (final cover in covers)
         if (cover != null &&

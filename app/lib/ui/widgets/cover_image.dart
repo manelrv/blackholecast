@@ -68,8 +68,9 @@ class CoverImage extends ConsumerWidget {
         fit: BoxFit.cover,
         maxWidthDiskCache: coverDiskSide,
         maxHeightDiskCache: coverDiskSide,
+        // Width only: a non-square cover keeps its proportions and
+        // BoxFit.cover crops it; both would squeeze it into a square.
         memCacheWidth: decoded,
-        memCacheHeight: decoded,
         fadeInDuration: fade,
         fadeOutDuration: fade,
         placeholder: (_, _) => placeholder,

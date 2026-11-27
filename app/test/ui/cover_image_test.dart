@@ -81,7 +81,9 @@ void main() {
       find.byType(CachedNetworkImage),
     );
     expect(image.memCacheWidth, 126);
-    expect(image.memCacheHeight, 126);
+    // Width only: a non-square cover keeps its proportions (BoxFit.cover
+    // crops it) instead of being squeezed into a square.
+    expect(image.memCacheHeight, isNull);
     expect(image.maxWidthDiskCache, coverDiskSide);
   });
 
@@ -92,7 +94,7 @@ void main() {
       find.byType(CachedNetworkImage),
     );
     expect(image.memCacheWidth, coverDiskSide);
-    expect(image.memCacheHeight, coverDiskSide);
+    expect(image.memCacheHeight, isNull);
   });
 
   testWidgets('fades in over 150 ms', (tester) async {
