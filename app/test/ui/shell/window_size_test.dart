@@ -13,6 +13,16 @@ void main() {
     expect(WindowSizeClass.of(3000), WindowSizeClass.large);
   });
 
+  test('a short window (a phone in landscape) gets at most the rail', () {
+    // iPhone 13 Pro in landscape: 844 x 390.
+    expect(WindowSizeClass.of(844, height: 390), WindowSizeClass.medium);
+    expect(WindowSizeClass.of(1300, height: 479.9), WindowSizeClass.medium);
+    expect(WindowSizeClass.of(1300, height: 480), WindowSizeClass.large);
+    // Narrow stays as it is, whatever the height.
+    expect(WindowSizeClass.of(390, height: 300), WindowSizeClass.compact);
+    expect(WindowSizeClass.of(700, height: 300), WindowSizeClass.medium);
+  });
+
   test('only expanded and large fit a sidebar', () {
     expect(WindowSizeClass.compact.fitsSidebar, isFalse);
     expect(WindowSizeClass.medium.fitsSidebar, isFalse);

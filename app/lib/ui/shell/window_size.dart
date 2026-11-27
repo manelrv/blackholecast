@@ -15,10 +15,13 @@ enum WindowSizeClass {
   /// 1200 and over: as expanded, with more room.
   large;
 
-  /// The class of a window [width] wide (logical pixels).
-  static WindowSizeClass of(double width) {
+  /// The class of a window [width] wide (logical pixels). A window under
+  /// [shortMax] high (a phone in landscape) gets at most [medium]: a sidebar
+  /// needs height as well as width.
+  static WindowSizeClass of(double width, {double? height}) {
     if (width < compactMax) return compact;
     if (width < mediumMax) return medium;
+    if (height != null && height < shortMax) return medium;
     if (width < expandedMax) return expanded;
     return large;
   }
@@ -26,6 +29,7 @@ enum WindowSizeClass {
   static const double compactMax = 600;
   static const double mediumMax = 840;
   static const double expandedMax = 1200;
+  static const double shortMax = 480;
 
   /// Whether a sidebar fits (expanded and large).
   bool get fitsSidebar => index >= expanded.index;

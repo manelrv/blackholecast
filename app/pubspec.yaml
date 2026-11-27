@@ -40,6 +40,7 @@ dependencies:
   cached_network_image: ^4.0.7
   flutter_cache_manager: ^3.5.0
   image: ^4.13.1
+  quick_actions: ^1.1.1
 
 # just_audio 0.10.6 with a patched Android side (adjustable silence skipping);
 # see third_party/just_audio/README.md.

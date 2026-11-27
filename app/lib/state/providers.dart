@@ -77,6 +77,7 @@ import '../domain/podcast_playback_settings.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
+import '../domain/shortcuts.dart';
 import '../domain/queue_advancer.dart';
 import '../domain/appearance_mode.dart';
 import '../domain/recent_searches.dart';
@@ -1669,3 +1670,32 @@ final feedSubmitterProvider = Provider<FeedSubmitter>((ref) {
     log: debugPrint,
   );
 });
+
+/// The platform side of the icon shortcuts; overridden in `main` with the
+/// `quick_actions` plugin, so tests and desktop never touch a channel.
+final shortcutPlatformProvider = Provider<ShortcutPlatform>(
+  (ref) => const NoShortcutPlatform(),
+);
+
+/// Siri and the Shortcuts app (iOS App Intents); overridden in `main` on iOS.
+final intentsShortcutSourceProvider = Provider<IntentsShortcutSource>(
+  (ref) => const NoIntentsShortcutSource(),
+);
+
+/// The one entry point of every shortcut source (D29); the shell attaches
+/// when it is built.
+final shortcutDispatcherProvider = Provider<ShortcutDispatcher>(
+  (ref) => ShortcutDispatcher(),
+);
+
+/// Bumped to ask the Search tab to focus its field (the Search shortcut).
+final searchFocusRequestProvider = NotifierProvider<SearchFocusRequest, int>(
+  SearchFocusRequest.new,
+);
+
+class SearchFocusRequest extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void request() => state++;
+}

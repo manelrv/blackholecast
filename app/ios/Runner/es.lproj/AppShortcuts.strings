@@ -1,0 +1,8 @@
+"Continue listening in ${applicationName}" = "Seguir escuchando en ${applicationName}";
+"Resume ${applicationName}" = "Reanudar ${applicationName}";
+"Open the ${applicationName} queue" = "Abrir la cola de ${applicationName}";
+"Up Next in ${applicationName}" = "A continuación en ${applicationName}";
+"New episodes in ${applicationName}" = "Nuevos episodios en ${applicationName}";
+"Open new episodes in ${applicationName}" = "Abrir nuevos episodios en ${applicationName}";
+"Search in ${applicationName}" = "Buscar en ${applicationName}";
+"Search ${applicationName}" = "Buscar con ${applicationName}";

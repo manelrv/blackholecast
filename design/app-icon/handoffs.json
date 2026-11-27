@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-orbit-ring.html",
+  "handoffs": {
+    "01-orbit-ring.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-27T12:36:32.838Z",
+      "startedAt": "2026-11-27T12:36:52.063Z",
+      "implementedAt": "2026-11-27T12:41:11.255Z",
+      "feature": "odd/tasks/app-icon.md",
+      "note": "tool/app-icon/icon.py generates iOS (light, dark, tinted) and Android adaptive + monochrome icons; commit d96c1ff, checked on device."
+    }
+  }
+}

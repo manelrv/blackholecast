@@ -3,13 +3,13 @@
   "chosen": "02-home-tab.html",
   "handoffs": {
     "02-home-tab.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-11-26T16:55:43.634Z",
       "startedAt": "2026-11-26T16:55:58.990Z",
-      "implementedAt": null,
+      "implementedAt": "2026-11-27T12:33:50.629Z",
       "feature": "odd/tasks/ux-review.md",
-      "note": "Slice 1: Library Carpetas|Todos with search and sort; slice 2: Home tab, 5-tab shell, slimmer You."
+      "note": "Merged in PRs #70 (Library), #71 (Home tab), #73 and #75 (consistency)."
     }
   }
 }

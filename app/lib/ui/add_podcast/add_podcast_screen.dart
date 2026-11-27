@@ -29,7 +29,10 @@ import 'search_result_row.dart';
 /// Pops with the subscribed `Podcast` on success, or, when it is a tab root
 /// (nothing to pop), calls [onSubscribed] instead.
 class AddPodcastScreen extends ConsumerStatefulWidget {
-  const AddPodcastScreen({super.key, this.onSubscribed});
+  const AddPodcastScreen({super.key, this.onSubscribed, this.searchFocus});
+
+  /// Focus node of the search field, for an owner that focuses it.
+  final FocusNode? searchFocus;
 
   /// Called with the subscribed podcast instead of popping the screen.
   final void Function(Podcast podcast)? onSubscribed;
@@ -508,6 +511,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         controller: _url,
         hint: l10n.searchFieldHint,
         autofocus: true,
+        focusNode: widget.searchFocus,
         // Mostly podcast names: text keyboard with a Search key. No
         // autocorrect or capitalization, so pasted URLs stay intact.
         keyboardType: TextInputType.text,
