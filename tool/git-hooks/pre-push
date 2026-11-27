@@ -1,30 +1,45 @@
 #!/usr/bin/env bash
-# Runs the macOS-only Swift DSP tests (tool/check_swift.sh) when the pushed
-# commits change the audio engine plugin: CI cannot run them.
+# Runs the macOS-only Swift DSP tests (tool/check_swift.sh) on every pushed
+# commit that may change the audio engine plugin: CI cannot run them.
 # Enable once per clone: git config core.hooksPath tool/git-hooks
+#
+# When the hook cannot tell what a push changes, it runs the tests: a force-push
+# over a remote tip this clone lacks, a new branch without a known base.
 set -euo pipefail
 zero=0000000000000000000000000000000000000000
 plugin=app/packages/blackholecast_audio_engine/
-root="$(git rev-parse --show-toplevel)"
-needs_swift=false
+remote="${1:-origin}"
+tips=()
 while read -r _local_ref local_sha _remote_ref remote_sha; do
   [ "$local_sha" = "$zero" ] && continue # deleting a branch
-  if [ "$remote_sha" = "$zero" ] ||
-    ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    # New branch, or a remote tip this clone lacks (force-push): compare with
-    # the merge base of origin/main.
-    base="$(git merge-base "$local_sha" origin/main 2>/dev/null || true)"
-    [ -z "$base" ] && { needs_swift=true; continue; }
-  else
+  base=""
+  if [ "$remote_sha" = "$zero" ]; then
+    # New branch: the base is where it leaves the remote's main.
+    base="$(git merge-base "$local_sha" "refs/remotes/$remote/main" 2>/dev/null || true)"
+  elif git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     base="$remote_sha"
   fi
-  # A comparison that fails runs the check instead of skipping it.
-  if ! changed="$(git diff --name-only "$base" "$local_sha" -- "$plugin")" ||
+  # Every commit in the range counts (an edit then a revert still changed the
+  # plugin); no base or a failed log means unknown: test.
+  if [ -z "$base" ] ||
+    ! changed="$(git log --format= --name-only "$base..$local_sha" -- "$plugin")" ||
     [ -n "$changed" ]; then
-    needs_swift=true
+    tips+=("$local_sha")
   fi
 done
-if [ "$needs_swift" = true ]; then
-  echo "pre-push: the audio engine plugin changed; running tool/check_swift.sh"
-  "$root/tool/check_swift.sh"
-fi
+[ "${#tips[@]}" -eq 0 ] && exit 0
+# Test each pushed tip in its own checkout, never the working tree.
+scratch="$(mktemp -d)"
+cleanup() {
+  for dir in "$scratch"/*/; do
+    [ -d "$dir" ] && git worktree remove --force "$dir" >/dev/null 2>&1 || true
+  done
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+for tip in "${tips[@]}"; do
+  echo "pre-push: the audio engine plugin may change in $tip; running tool/check_swift.sh"
+  dir="$scratch/$tip"
+  git worktree add --quiet --detach "$dir" "$tip^{commit}"
+  "$dir/tool/check_swift.sh"
+done
