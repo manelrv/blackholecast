@@ -4,6 +4,7 @@ import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/shell/now_playing_column.dart';
 import 'package:flutter/services.dart';
+import 'package:blackholecast/ui/player/player_cover.dart' show PlayerCover;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -159,6 +160,30 @@ void main() {
       expect(find.byType(NavigationBar), findsNothing);
     });
   }
+
+  testWidgets('full screen: exit at the window corner, one centred player', (
+    tester,
+  ) async {
+    await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(1366, 1024);
+    await tester.pumpAndSettle();
+    final window = tester.getRect(view);
+    final exitRect = tester.getRect(exit);
+    // The exit button sits in the window's top-end corner.
+    expect(window.right - exitRect.right, lessThan(24));
+    expect(exitRect.top - window.top, lessThan(64));
+    // The ring grows with the room, and the controls follow it closely.
+    final ring = tester.getRect(find.byType(PlayerCover));
+    expect(ring.width, greaterThanOrEqualTo(380));
+    final pause = tester.getRect(find.byTooltip(l10n.playerPause));
+    expect(pause.top - ring.bottom, lessThan(260));
+    // Centred vertically as one block.
+    final above = ring.top - window.top;
+    final below = window.bottom - pause.bottom;
+    expect((above - below).abs(), lessThan(80));
+  });
 
   testWidgets('the full player offers the mode from medium windows', (
     tester,
