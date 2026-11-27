@@ -43,6 +43,9 @@ final _nadie = _show('Nadie Sabe Nada', latest: DateTime(2026, 11, 20));
 final _mega = _show('Megalomanía', latest: DateTime(2026, 11, 25), episodes: 3);
 final _atp = _show('Accidental Tech', latest: DateTime(2026, 10, 2));
 
+/// The test's "now": Megalomanía's latest episode was yesterday.
+final _now = DateTime(2026, 11, 26, 10);
+
 class _Open {
   _Open(this.prefs, this.stats);
   final InMemoryLibraryPreferences prefs;
@@ -70,7 +73,10 @@ Future<_Open> _open(
     folders: folders,
     locale: locale,
     stats: stats,
-    overrides: [libraryPreferencesRepositoryProvider.overrideWithValue(store)],
+    overrides: [
+      libraryPreferencesRepositoryProvider.overrideWithValue(store),
+      libraryClockProvider.overrideWithValue(() => _now),
+    ],
   );
   return _Open(store, stats);
 }
@@ -180,7 +186,7 @@ void main() {
     expect(
       find.descendant(
         of: _row(_mega),
-        matching: find.text(_en.libraryRowLatest('Nov 25, 2026')),
+        matching: find.text(_en.libraryRowLatest(_en.relativeYesterday)),
       ),
       findsOneWidget,
     );
@@ -340,5 +346,37 @@ void main() {
       find.text(_es.librarySortButton(_es.librarySortLatestEpisode)),
       findsOneWidget,
     );
+  });
+
+  testWidgets('row dates are relative within a week, then the date', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      podcasts: [
+        _show('Today', latest: DateTime(2026, 11, 26, 7)),
+        _show('Yesterday', latest: DateTime(2026, 11, 25, 23)),
+        _show('Six days', latest: DateTime(2026, 11, 20, 9)),
+        _show('Seven days', latest: DateTime(2026, 11, 19, 9)),
+        _show('Last year', latest: DateTime(2025, 12, 30)),
+      ],
+    );
+    Finder latest(String text) => find.text(_en.libraryRowLatest(text));
+    expect(latest(_en.relativeToday), findsOneWidget);
+    expect(latest(_en.relativeYesterday), findsOneWidget);
+    expect(latest(_en.relativeDaysAgo(6)), findsOneWidget);
+    expect(latest('Nov 19'), findsOneWidget);
+    expect(latest('Dec 30, 2025'), findsOneWidget);
+  });
+
+  testWidgets('es: relative dates are translated', (tester) async {
+    await _open(
+      tester,
+      locale: 'es',
+      podcasts: [_show('Hoy', latest: DateTime(2026, 11, 26, 7))],
+    );
+    final es = lookupAppLocalizations(const Locale('es'));
+    expect(find.text(es.libraryRowLatest(es.relativeToday)), findsOneWidget);
+    expect(es.relativeToday, isNot(_en.relativeToday));
   });
 }

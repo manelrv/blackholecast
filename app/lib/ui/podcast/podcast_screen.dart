@@ -25,7 +25,7 @@ import 'podcast_settings_screen.dart';
 
 export '../widgets/format_duration.dart' show formatDuration;
 
-enum _MenuAction { settings, moveToFolder, unsubscribe }
+enum _MenuAction { moveToFolder, unsubscribe }
 
 /// A subscribed podcast and its episodes, in listening order.
 class PodcastScreen extends ConsumerStatefulWidget {
@@ -153,8 +153,27 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     ),
   );
 
+  /// Unsubscribes after the listener confirms, then leaves the screen.
   Future<void> _unsubscribe(Podcast podcast) async {
     final navigator = Navigator.of(context);
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.unsubscribeConfirmTitle(podcast.title)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.unsubscribe),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     await ref.read(podcastRepositoryProvider).unsubscribe(podcast.feedUrl);
     navigator.pop();
   }
@@ -261,7 +280,6 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
           episodes: podcast.episodes.length,
           downloaded: totals.count,
           downloadedBytes: totals.bytes,
-          onUnfollow: () => unawaited(_unsubscribe(podcast)),
           onSettings: () => unawaited(_openSettings(podcast)),
         ),
         if (description != null) PodcastAbout(description: description),
@@ -317,8 +335,6 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                     tooltip: l10n.moreOptions,
                     onSelected: (action) async {
                       switch (action) {
-                        case _MenuAction.settings:
-                          await _openSettings(podcast);
                         case _MenuAction.moveToFolder:
                           await showMoveToFolderSheet(context, ref, podcast);
                         case _MenuAction.unsubscribe:
@@ -326,10 +342,6 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                       }
                     },
                     itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: _MenuAction.settings,
-                        child: Text(l10n.podcastMenuSettings),
-                      ),
                       PopupMenuItem(
                         value: _MenuAction.moveToFolder,
                         child: Text(l10n.folderMoveTo),

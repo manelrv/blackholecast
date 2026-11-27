@@ -346,7 +346,6 @@
   "navYou": "Tú",
   "podcastEpisodeCount": "{count, plural, =1{1 episodio} other{{count} episodios}}",
   "podcastDownloadedCount": "{count, plural, =1{1 descargado} other{{count} descargados}}",
-  "podcastFollowing": "Siguiendo",
   "podcastAbout": "Acerca de",
   "podcastAboutMore": "Más",
   "podcastAboutLess": "Menos",
@@ -551,7 +550,6 @@
   "@bookmarkNoteTooLong": {
     "description": "Error under the note field when it has more than 1000 characters."
   },
-  "foldersHeader": "Carpetas",
   "foldersLooseHeader": "Sin carpeta · {count}",
   "folderNew": "Nueva carpeta",
   "folderNameLabel": "Nombre de la carpeta",
@@ -634,5 +632,9 @@
   "homeActivity": "Tu actividad",
   "homeNothingYet": "Nada todavía",
   "homeBookmarkCount": "{count, plural, =1{1 marcador} other{{count} marcadores}}",
-  "homeStatsWeek": "{duration} esta semana"
+  "homeStatsWeek": "{duration} esta semana",
+  "unsubscribeConfirmTitle": "¿Cancelar la suscripción a «{title}»?",
+  "relativeToday": "hoy",
+  "relativeYesterday": "ayer",
+  "relativeDaysAgo": "{days, plural, =1{hace 1 día} other{hace {days} días}}"
 }

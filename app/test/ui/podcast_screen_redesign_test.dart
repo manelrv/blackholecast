@@ -188,22 +188,19 @@ void main() {
       expect(find.byKey(const ValueKey('podcast-cover')), findsOneWidget);
     });
 
-    testWidgets('settings button opens them; Following unsubscribes', (
+    testWidgets('settings button opens them; no Following button', (
       tester,
     ) async {
       final repo = FakePodcastRepository([_mixed]);
       await pumpApp(tester, repo);
       await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
-      expect(find.text(l10n.podcastFollowing), findsOneWidget);
+      // Unsubscribing lives only in the menu, behind a confirmation.
+      expect(find.byKey(const ValueKey('podcast-following')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('podcast-settings')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.podcastSettingsTitle), findsWidgets);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('podcast-following')));
-      await tester.pumpAndSettle();
-      expect(repo.unsubscribeCalls.single, _feed);
+      expect(repo.unsubscribeCalls, isEmpty);
     });
   });
 
@@ -640,7 +637,6 @@ void main() {
       expect(loc.podcastEpisodeCount(1), isNot(loc.podcastEpisodeCount(2)));
       expect(loc.podcastTabUnplayed(3), contains('3'));
       for (final pair in [
-        (loc.podcastFollowing, l10n.podcastFollowing),
         (loc.podcastTabInProgress, l10n.podcastTabInProgress),
         (loc.podcastSearchHint, l10n.podcastSearchHint),
         (loc.podcastEmptyUnplayed, l10n.podcastEmptyUnplayed),

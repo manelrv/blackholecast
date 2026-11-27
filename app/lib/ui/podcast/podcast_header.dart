@@ -55,7 +55,7 @@ String podcastMetaLine(
 ].join(' · ');
 
 /// Large cover over the glow, title, author, the quiet meta line and the
-/// actions (Following, podcast settings).
+/// podcast settings button (unsubscribing is in the screen's menu).
 class PodcastHeader extends StatelessWidget {
   const PodcastHeader({
     super.key,
@@ -63,7 +63,6 @@ class PodcastHeader extends StatelessWidget {
     required this.episodes,
     required this.downloaded,
     required this.downloadedBytes,
-    required this.onUnfollow,
     required this.onSettings,
   });
 
@@ -71,7 +70,6 @@ class PodcastHeader extends StatelessWidget {
   final int episodes;
   final int downloaded;
   final int downloadedBytes;
-  final VoidCallback onUnfollow;
   final VoidCallback onSettings;
 
   @override
@@ -135,13 +133,6 @@ class PodcastHeader extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                OutlinedButton.icon(
-                  key: const ValueKey('podcast-following'),
-                  onPressed: onUnfollow,
-                  icon: const Icon(Icons.check, size: 18),
-                  label: Text(l10n.podcastFollowing),
-                ),
-                const SizedBox(width: BhcSpacing.sm),
                 IconButton(
                   key: const ValueKey('podcast-settings'),
                   tooltip: l10n.podcastMenuSettings,

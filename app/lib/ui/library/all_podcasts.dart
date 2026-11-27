@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/library_view.dart';
@@ -12,6 +11,7 @@ import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/relative_date.dart';
 import '../widgets/filled_search_field.dart';
 import 'folder_sheets.dart';
 
@@ -193,6 +193,7 @@ class SliverAllPodcastRows extends ConsumerWidget {
         itemBuilder: (context, i) => _PodcastRow(
           podcast: podcasts[i],
           unplayed: unplayedEpisodes(podcasts[i], states),
+          now: (now ?? DateTime.now)(),
         ),
       ),
     );
@@ -200,10 +201,15 @@ class SliverAllPodcastRows extends ConsumerWidget {
 }
 
 class _PodcastRow extends ConsumerWidget {
-  const _PodcastRow({required this.podcast, required this.unplayed});
+  const _PodcastRow({
+    required this.podcast,
+    required this.unplayed,
+    required this.now,
+  });
 
   final Podcast podcast;
   final int unplayed;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -214,9 +220,7 @@ class _PodcastRow extends ConsumerWidget {
     final latest = latestEpisodeAt(podcast);
     final subtitle = latest == null
         ? l10n.libraryRowNoEpisodes
-        : l10n.libraryRowLatest(
-            DateFormat.yMMMd(locale).format(latest.toLocal()),
-          );
+        : l10n.libraryRowLatest(relativeDate(l10n, locale, latest, now));
     return InkWell(
       key: ValueKey('all-podcast-${podcast.feedUrl}'),
       onTap: () => Navigator.of(context).push<void>(

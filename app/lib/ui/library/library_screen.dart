@@ -55,7 +55,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _search = TextEditingController();
   String _query = '';
 
-  DateTime Function()? get now => widget.now;
+  DateTime Function()? get now => widget.now ?? ref.read(libraryClockProvider);
 
   @override
   void dispose() {
@@ -139,9 +139,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               SliverPodcastGrid(podcasts: podcasts, now: now),
             ] else ...[
               SliverToBoxAdapter(
+                // The view selector already says "Folders": no title, only
+                // the New folder button.
                 child: _SectionHeader(
-                  titleKey: const ValueKey('folders-header'),
-                  title: l10n.foldersHeader,
+                  key: const ValueKey('folders-header'),
                   trailing: const _NewFolderButton(),
                 ),
               ),
@@ -261,10 +262,10 @@ const _gridColumns = 3;
 const _gridGap = 12.0;
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({this.titleKey, required this.title, this.trailing});
+  const _SectionHeader({super.key, this.title, this.trailing});
 
-  final Key? titleKey;
-  final String title;
+  /// Null for a row that only holds [trailing], at the end.
+  final String? title;
   final Widget? trailing;
 
   @override
@@ -278,11 +279,9 @@ class _SectionHeader extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(
-            title,
-            key: titleKey,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          child: title == null
+              ? const SizedBox.shrink()
+              : Text(title!, style: Theme.of(context).textTheme.titleLarge),
         ),
         ?trailing,
       ],
