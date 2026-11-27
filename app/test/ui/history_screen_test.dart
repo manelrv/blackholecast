@@ -1,11 +1,13 @@
 import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
+import 'package:blackholecast/state/providers.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/history/history_screen.dart';
-import 'package:blackholecast/ui/stats/stats_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
+import 'package:blackholecast/ui/widgets/empty_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -53,6 +55,7 @@ Future<({FakeHistoryRepository history, FakeEpisodePlayer player})> open(
   WidgetTester tester,
   List<HistoryEntry> entries, {
   Duration weekListened = Duration.zero,
+  List<Override> overrides = const [],
 }) async {
   final history = FakeHistoryRepository(entries);
   final player = FakeEpisodePlayer();
@@ -67,6 +70,7 @@ Future<({FakeHistoryRepository history, FakeEpisodePlayer player})> open(
     player: player,
     history: history,
     stats: stats,
+    overrides: overrides,
   );
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   navigator.push<void>(
@@ -137,6 +141,13 @@ void main() {
     await tester.enterText(find.byType(TextField), 'nothing here');
     await settle(tester);
     expect(find.text(l10n.historyNoMatches), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text(l10n.historyNoMatches),
+        matching: find.byType(NoMatchLine),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the podcast filter narrows the list', (tester) async {
@@ -145,18 +156,74 @@ void main() {
       entry('Bravo', 'b1', DateTime(2026, 5, 10, 8)),
     ]);
 
-    await tester.tap(find.byTooltip(l10n.historyOptions));
+    await tester.tap(find.byTooltip(l10n.historyFilter));
     await settle(tester);
     await tester.tap(find.text('Bravo').last);
     await settle(tester);
     expect(find.text('Episode b1'), findsOneWidget);
     expect(find.text('Episode a1'), findsNothing);
 
-    await tester.tap(find.byTooltip(l10n.historyOptions));
+    await tester.tap(find.byTooltip(l10n.historyFilter));
     await settle(tester);
     await tester.tap(find.text(l10n.historyAllPodcasts));
     await settle(tester);
     expect(find.text('Episode a1'), findsOneWidget);
+  });
+
+  testWidgets('Clear history is in its own menu, not in the filter', (
+    tester,
+  ) async {
+    await open(tester, [
+      entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+      entry('Bravo', 'b1', DateTime(2026, 5, 10, 8)),
+    ]);
+
+    await tester.tap(find.byTooltip(l10n.historyFilter));
+    await settle(tester);
+    expect(find.text(l10n.historyAllPodcasts), findsOneWidget);
+    expect(find.text(l10n.historyClear), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await settle(tester);
+
+    await tester.tap(find.byTooltip(l10n.historyOptions));
+    await settle(tester);
+    expect(find.text(l10n.historyClear), findsOneWidget);
+    expect(find.text(l10n.historyAllPodcasts), findsNothing);
+    expect(find.byIcon(Icons.filter_list), findsOneWidget);
+    expect(find.byIcon(Icons.more_horiz), findsOneWidget);
+  });
+
+  testWidgets('the podcast filter is remembered across opens', (tester) async {
+    final store = InMemoryScreenPreferences();
+    final entries = [
+      entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+      entry('Bravo', 'b1', DateTime(2026, 5, 10, 8)),
+    ];
+    final overrides = [
+      screenPreferencesRepositoryProvider.overrideWithValue(store),
+    ];
+    await open(tester, entries, overrides: overrides);
+    await tester.tap(find.byTooltip(l10n.historyFilter));
+    await settle(tester);
+    await tester.tap(find.text('Bravo').last);
+    await settle(tester);
+    expect(find.text('Episode a1'), findsNothing);
+
+    // A fresh app on the same store starts filtered.
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, entries, overrides: overrides);
+    expect(find.text('Episode b1'), findsOneWidget);
+    expect(find.text('Episode a1'), findsNothing);
+
+    // Back to all podcasts is remembered too.
+    await tester.tap(find.byTooltip(l10n.historyFilter));
+    await settle(tester);
+    await tester.tap(find.text(l10n.historyAllPodcasts));
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, entries, overrides: overrides);
+    expect(find.text('Episode a1'), findsOneWidget);
+    expect(find.text('Episode b1'), findsOneWidget);
   });
 
   testWidgets('a swipe removes one entry, nothing else', (tester) async {
@@ -277,50 +344,16 @@ void main() {
     );
   });
 
-  testWidgets('the summary card shows this week and opens the statistics', (
+  testWidgets('has no week summary card, even with time this week', (
     tester,
   ) async {
     await open(tester, [
       entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
     ], weekListened: const Duration(hours: 12, minutes: 40));
 
-    expect(find.text(l10n.historyThisWeek('12 h 40 min')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('history-summary')));
-    await settle(tester);
-    expect(find.byType(StatsScreen), findsOneWidget);
-  });
-
-  testWidgets('the summary card asks for the current calendar week only', (
-    tester,
-  ) async {
-    final stats = FakeListeningStatsRepository()
-      ..statsFor = (_, _) => const ListeningStats(
-        total: StatsTotals(listened: Duration(hours: 1)),
-      );
-    await pumpApp(
-      tester,
-      FakePodcastRepository(),
-      history: FakeHistoryRepository([
-        entry('A', 'a', DateTime(2026, 5, 10, 9)),
-      ]),
-      stats: stats,
-    );
-    tester
-        .state<NavigatorState>(find.byType(Navigator).first)
-        .push<void>(
-          MaterialPageRoute(builder: (_) => HistoryScreen(clock: () => now)),
-        );
-    await settle(tester);
-    expect(stats.watched.last.$1.from, DateTime(2026, 5, 10));
-    expect(stats.watched.last.$1.to, DateTime(2026, 5, 17));
-  });
-
-  testWidgets('the summary card is hidden when the week has no time', (
-    tester,
-  ) async {
-    await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
     expect(find.byKey(const ValueKey('history-summary')), findsNothing);
-    expect(find.textContaining('This week'), findsNothing);
+    expect(find.text(l10n.historyThisWeek('12 h 40 min')), findsNothing);
+    expect(find.byKey(const ValueKey('history-title')), findsOneWidget);
   });
 
   testWidgets('a row shows thumbnail, stripped title, podcast and time', (
@@ -354,22 +387,23 @@ void main() {
     expect(field.decoration?.prefixIcon, isNotNull);
   });
 
-  testWidgets('the menu lists the podcasts and Clear history', (tester) async {
+  testWidgets('the filter menu lists the podcasts', (tester) async {
     await open(tester, [
       entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
       entry('Bravo', 'b1', DateTime(2026, 5, 10, 8)),
     ]);
-    await tester.tap(find.byTooltip(l10n.historyOptions));
+    await tester.tap(find.byTooltip(l10n.historyFilter));
     await settle(tester);
     expect(find.text(l10n.historyAllPodcasts), findsOneWidget);
     expect(find.text('Alpha'), findsWidgets);
-    expect(find.text(l10n.historyClear), findsOneWidget);
+    expect(find.text('Bravo'), findsWidgets);
   });
 
-  testWidgets('with one podcast the menu only has Clear history', (
+  testWidgets('with one podcast there is no filter, only the ⋯ menu', (
     tester,
   ) async {
     await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
+    expect(find.byTooltip(l10n.historyFilter), findsNothing);
     await tester.tap(find.byTooltip(l10n.historyOptions));
     await settle(tester);
     expect(find.text(l10n.historyAllPodcasts), findsNothing);

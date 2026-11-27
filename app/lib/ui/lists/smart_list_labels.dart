@@ -26,8 +26,8 @@ String smartListStateName(AppLocalizations l10n, SmartListState state) =>
 
 String smartListSortName(AppLocalizations l10n, SmartListSort sort) =>
     switch (sort) {
-      SmartListSort.newest => l10n.smartListSortNewest,
-      SmartListSort.oldest => l10n.smartListSortOldest,
+      SmartListSort.newest => l10n.sortNewestFirst,
+      SmartListSort.oldest => l10n.sortOldestFirst,
       SmartListSort.shortest => l10n.smartListSortShortest,
       SmartListSort.longest => l10n.smartListSortLongest,
     };

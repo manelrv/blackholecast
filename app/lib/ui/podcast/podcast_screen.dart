@@ -7,21 +7,24 @@ import '../../data/feed/feed_fetcher.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/feed_refresh.dart';
+import '../../domain/plain_text.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart'
     show PodcastNotSubscribedException, normalizeFeedUrl;
-import '../../l10n/generated/app_localizations.dart';
-import '../../state/providers.dart';
-import '../library/folder_sheets.dart';
-import '../theme/bhc_colors.dart';
-import '../theme/bhc_tokens.dart';
-import '../widgets/episode_selection.dart';
-import '../widgets/feed_error_message.dart';
-import '../widgets/support_link.dart';
+import '../../domain/screen_preferences.dart';
 import 'episode_filter_bar.dart';
 import 'episode_row.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../library/folder_sheets.dart';
 import 'podcast_header.dart';
 import 'podcast_settings_screen.dart';
+import '../../state/providers.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/episode_selection.dart';
+import '../widgets/feed_error_message.dart';
+import '../widgets/filled_search_field.dart';
+import '../widgets/support_link.dart';
 
 export '../widgets/format_duration.dart' show formatDuration;
 
@@ -41,26 +44,31 @@ class PodcastScreen extends ConsumerStatefulWidget {
 }
 
 class _PodcastScreenState extends ConsumerState<PodcastScreen> {
-  /// The "Show archived" toggle of the filter menu: lists only the archived
-  /// episodes (S24).
-  bool _showArchived = false;
-
-  /// The filter tab; Unplayed is the default.
-  EpisodeFilter _filter = EpisodeFilter.unplayed;
-
-  /// The sort direction the listener chose; null keeps the podcast's own
-  /// order (newest first, or listening order for a serial podcast).
-  EpisodeSort? _sort;
+  /// The remembered tab, order and Show archived (global, device only).
+  ScreenPreferences get _prefs =>
+      ref.read(screenPreferencesRepositoryProvider).current;
 
   final _search = TextEditingController();
   String _query = '';
 
   final _selection = EpisodeSelection();
 
+  /// The scroll offset past which the cover header (cover and title) is out
+  /// of view and the app bar takes over the title.
+  static const _headerExtent = 200.0;
+  final _scroll = ScrollController();
+  bool _titleInBar = false;
+
+  void _onScroll() {
+    final past = _scroll.hasClients && _scroll.offset > _headerExtent;
+    if (past != _titleInBar) setState(() => _titleInBar = past);
+  }
+
   @override
   void initState() {
     super.initState();
     _selection.addListener(_onSelection);
+    _scroll.addListener(_onScroll);
   }
 
   void _onSelection() => setState(() {});
@@ -69,6 +77,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   void dispose() {
     _selection
       ..removeListener(_onSelection)
+      ..dispose();
+    _scroll
+      ..removeListener(_onScroll)
       ..dispose();
     _search.dispose();
     super.dispose();
@@ -132,7 +143,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   /// A swipe archives an episode of the normal list; the archived list has no
   /// swipe (Unarchive is in the episode menu).
   Widget _withSwipe(Podcast podcast, Episode episode, Widget tile) {
-    if (_showArchived || _selection.active) return tile;
+    if (_prefs.podcastShowArchived || _selection.active) return tile;
     return Dismissible(
       key: ValueKey('archive-${episode.guid}'),
       direction: DismissDirection.endToStart,
@@ -185,15 +196,39 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     archived: true,
   );
 
-  String _emptyText(AppLocalizations l10n) {
-    if (_showArchived) return l10n.podcastNoArchived;
-    if (_query.trim().isNotEmpty) return l10n.podcastNoSearchResults;
-    return switch (_filter) {
-      EpisodeFilter.unplayed => l10n.podcastEmptyUnplayed,
-      EpisodeFilter.inProgress => l10n.podcastEmptyInProgress,
-      EpisodeFilter.downloaded => l10n.podcastEmptyDownloaded,
-      EpisodeFilter.all => l10n.podcastEmptyAll,
+  /// What to show under the filters when no episode is listed: one muted
+  /// line when a search matched nothing, else the empty state of the view.
+  Widget _emptyView(AppLocalizations l10n) {
+    if (_prefs.podcastShowArchived) {
+      return EmptyState(
+        key: const ValueKey('podcast-empty'),
+        icon: Icons.archive_outlined,
+        title: l10n.podcastNoArchived,
+      );
+    }
+    if (_query.trim().isNotEmpty) {
+      return NoMatchLine(
+        l10n.podcastNoSearchResults,
+        key: const ValueKey('podcast-empty'),
+      );
+    }
+    final (icon, title) = switch (_prefs.podcastFilter) {
+      EpisodeFilter.unplayed => (Icons.done_all, l10n.podcastEmptyUnplayed),
+      EpisodeFilter.inProgress => (
+        Icons.play_circle_outline,
+        l10n.podcastEmptyInProgress,
+      ),
+      EpisodeFilter.downloaded => (
+        Icons.download_for_offline_outlined,
+        l10n.podcastEmptyDownloaded,
+      ),
+      EpisodeFilter.all => (Icons.podcasts, l10n.podcastEmptyAll),
     };
+    return EmptyState(
+      key: const ValueKey('podcast-empty'),
+      icon: icon,
+      title: title,
+    );
   }
 
   @override
@@ -243,15 +278,26 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
             ? _archivedCopy(states[e.guid] ?? const EpisodeState())
             : states[e.guid] ?? const EpisodeState(),
     };
-    final ordered = sortEpisodesBy(podcast.episodes, podcast.type, _sort);
+    // Tab, order and Show archived are one global choice for every podcast
+    // (device only). Until an order is picked each podcast keeps its own
+    // default: newest first, or listening order for a serial one.
+    final prefs =
+        ref.watch(screenPreferencesProvider).value ??
+        ref.read(screenPreferencesRepositoryProvider).current;
+    final prefsRepo = ref.read(screenPreferencesRepositoryProvider);
+    final ordered = sortEpisodesBy(
+      podcast.episodes,
+      podcast.type,
+      prefs.podcastSort,
+    );
     // Show archived lists only the archived episodes; otherwise the tab
     // decides (archived episodes belong to no tab).
     final listed = searchEpisodes(
-      _showArchived
+      prefs.podcastShowArchived
           ? ordered.where((e) => effective[e.guid]!.archived)
           : filterEpisodes(
               ordered,
-              _filter,
+              prefs.podcastFilter,
               states: effective,
               downloads: downloads,
             ),
@@ -285,29 +331,20 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         if (description != null) PodcastAbout(description: description),
         if (podcast.fundingUrl != null) SupportLink(podcast: podcast),
         EpisodeFilterBar(
-          filter: _filter,
+          filter: prefs.podcastFilter,
           unplayed: unplayedCount(podcast.episodes, effective),
-          showArchived: _showArchived,
-          sort: _sort ?? defaultEpisodeSort(podcast.type),
-          onFilter: (f) => setState(() => _filter = f),
-          onShowArchived: (on) => setState(() => _showArchived = on),
-          onSort: (s) => setState(() => _sort = s),
+          showArchived: prefs.podcastShowArchived,
+          sort: prefs.podcastSort ?? defaultEpisodeSort(podcast.type),
+          onFilter: (f) => unawaited(prefsRepo.setPodcastFilter(f)),
+          onShowArchived: (on) =>
+              unawaited(prefsRepo.setPodcastShowArchived(on)),
+          onSort: (s) => unawaited(prefsRepo.setPodcastSort(s)),
         ),
         _SearchField(
           controller: _search,
           onChanged: (q) => setState(() => _query = q),
         ),
-        if (listed.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              _emptyText(l10n),
-              key: const ValueKey('podcast-empty'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: BhcColors.of(context).muted),
-            ),
-          ),
+        if (listed.isEmpty) _emptyView(l10n),
       ],
     );
     return PopScope(
@@ -325,6 +362,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                 ]),
               )
             : AppBar(
+                title: _titleInBar
+                    ? Text(decodeHtmlEntities(podcast.title))
+                    : null,
                 actions: [
                   IconButton(
                     tooltip: l10n.episodeSelect,
@@ -360,6 +400,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         body: RefreshIndicator(
           onRefresh: () => _refresh(context, ref, podcast),
           child: ListView.builder(
+            controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             itemCount: listed.length + 1,
             itemBuilder: (context, index) {
@@ -408,38 +449,12 @@ class _SearchField extends StatelessWidget {
         horizontal: BhcSpacing.edge,
         vertical: BhcSpacing.md,
       ),
-      child: TextField(
-        key: const ValueKey('episode-search'),
+      child: FilledSearchField(
+        fieldKey: const ValueKey('episode-search'),
         controller: controller,
+        hint: l10n.podcastSearchHint,
+        clearTooltip: l10n.podcastSearchClear,
         onChanged: onChanged,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: l10n.podcastSearchHint,
-          prefixIcon: const Icon(Icons.search, size: 20),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 40,
-            minHeight: 40,
-          ),
-          suffixIconConstraints: const BoxConstraints(
-            minWidth: 40,
-            minHeight: 40,
-          ),
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
-          suffixIcon: ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => controller.text.isEmpty
-                ? const SizedBox.shrink()
-                : IconButton(
-                    tooltip: l10n.podcastSearchClear,
-                    icon: const Icon(Icons.close),
-                    onPressed: () {
-                      controller.clear();
-                      onChanged('');
-                    },
-                  ),
-          ),
-        ),
       ),
     );
   }

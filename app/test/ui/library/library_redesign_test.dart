@@ -2,11 +2,11 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/library/continue_listening_row.dart';
-import 'package:blackholecast/ui/library/library_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/theme/bhc_theme.dart';
 import 'package:blackholecast/ui/widgets/hairline_rule.dart';
 import 'package:blackholecast/ui/widgets/orbit_ring.dart';
+import 'package:blackholecast/ui/widgets/screen_header.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -33,7 +33,14 @@ Future<void> _pumpHeader(WidgetTester tester, String locale) =>
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         theme: BhcTheme.dark(),
-        home: Scaffold(body: LibraryHeader(date: _date)),
+        home: Scaffold(
+          body: ScreenHeader(
+            title: lookupAppLocalizations(Locale(locale)).libraryTitle,
+            titleKey: const ValueKey('library-title'),
+            date: _date,
+            dateKey: const ValueKey('library-date-line'),
+          ),
+        ),
       ),
     );
 
@@ -92,7 +99,7 @@ void main() {
           find.text(lookupAppLocalizations(Locale(locale)).appTitle),
           findsNothing,
         );
-        expect(tester.getSize(find.byType(LibraryHeader)).height, lessThan(64));
+        expect(tester.getSize(find.byType(ScreenHeader)).height, lessThan(64));
       });
     }
 

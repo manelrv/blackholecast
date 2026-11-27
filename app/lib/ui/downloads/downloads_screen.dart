@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/download.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
-import '../../l10n/generated/app_localizations.dart';
-import '../../state/providers.dart';
 import '../episode/episode_detail_screen.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../settings/settings_screen.dart';
+import '../../state/providers.dart';
 import '../widgets/download_control.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/format_bytes.dart';
+import '../widgets/screen_header.dart';
 
 /// Every download, grouped by podcast (S8): podcasts with unfinished
 /// downloads first, then alphabetical; inside a podcast the unfinished ones
@@ -110,7 +112,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
-    final downloads = ref.watch(downloadsProvider).value ?? const [];
+    final downloadsAsync = ref.watch(downloadsProvider);
+    final loading = !downloadsAsync.hasValue && !downloadsAsync.hasError;
+    final downloads = downloadsAsync.value ?? const [];
     final podcasts = ref.watch(subscriptionsProvider).value ?? const [];
     final bytes = ref.watch(downloadedBytesProvider).value ?? 0;
     // Swiped rows that the manager no longer lists are done.
@@ -118,67 +122,64 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     _dismissed.retainAll(listed);
     final groups = _groups(downloads, podcasts);
     final count = downloads.length;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.downloadsTitle),
-        actions: [
-          if (count > 0)
-            IconButton(
-              tooltip: l10n.downloadsDeleteAll,
-              icon: const Icon(Icons.delete_sweep),
-              onPressed: () => unawaited(_deleteAll(count)),
-            ),
-        ],
-      ),
-      body: groups.isEmpty && count == 0
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.download_for_offline_outlined, size: 48),
-                    const SizedBox(height: 16),
-                    Text(
-                      l10n.downloadsEmpty,
-                      style: Theme.of(context).textTheme.titleMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(l10n.downloadsEmptyHint, textAlign: TextAlign.center),
-                  ],
+    final content = loading
+        ? const CollectionLoading()
+        : groups.isEmpty && count == 0
+        ? EmptyState(
+            icon: Icons.download_for_offline_outlined,
+            title: l10n.downloadsEmpty,
+            hint: l10n.downloadsEmptyHint,
+          )
+        : ListView(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Text(
+                  l10n.downloadsTotalSize(formatBytes(bytes, locale)),
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
-            )
-          : ListView(
-              children: [
+              for (final group in groups) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
                   child: Text(
-                    l10n.downloadsTotalSize(formatBytes(bytes, locale)),
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    group.podcast?.title ?? l10n.downloadsUnknownPodcast,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
                 ),
-                for (final group in groups) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-                    child: Text(
-                      group.podcast?.title ?? l10n.downloadsUnknownPodcast,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
+                for (final d in group.rows)
+                  _DownloadTile(
+                    key: ValueKey(_id(d)),
+                    download: d,
+                    podcast: group.podcast,
+                    onDelete: () => _delete(d),
                   ),
-                  for (final d in group.rows)
-                    _DownloadTile(
-                      key: ValueKey(_id(d)),
-                      download: d,
-                      podcast: group.podcast,
-                      onDelete: () => _delete(d),
-                    ),
-                ],
+              ],
+            ],
+          );
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            ScreenHeader(
+              title: l10n.downloadsTitle,
+              titleKey: const ValueKey('downloads-title'),
+              actions: [
+                if (count > 0)
+                  IconButton(
+                    tooltip: l10n.downloadsDeleteAll,
+                    icon: const Icon(Icons.delete_sweep),
+                    onPressed: () => unawaited(_deleteAll(count)),
+                  ),
               ],
             ),
+            Expanded(child: content),
+          ],
+        ),
+      ),
     );
   }
 }

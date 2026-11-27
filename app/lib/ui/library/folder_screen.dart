@@ -4,13 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/folder.dart';
+import 'folder_sheets.dart';
 import '../../l10n/generated/app_localizations.dart';
+import 'library_screen.dart' show SliverPodcastGrid;
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_folder_icons.dart';
 import '../theme/bhc_tokens.dart';
-import 'folder_sheets.dart';
-import 'library_screen.dart' show SliverPodcastGrid;
+import '../widgets/empty_state.dart';
 
 enum _FolderAction { rename, colour, icon, earlier, later, delete }
 
@@ -113,7 +114,6 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final colors = BhcColors.of(context);
     final layout = ref.watch(libraryLayoutProvider);
     final index = layout.folders.indexWhere(
@@ -194,17 +194,9 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
         ],
       ),
       body: entry.podcasts.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(BhcSpacing.xl),
-                child: Text(
-                  l10n.folderEmpty,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.muted,
-                  ),
-                ),
-              ),
+          ? EmptyState(
+              icon: Icons.folder_open_outlined,
+              title: l10n.folderEmpty,
             )
           : CustomScrollView(
               slivers: [

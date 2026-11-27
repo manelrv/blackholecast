@@ -369,7 +369,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           horizontal: BhcSpacing.edge,
                         ),
                         leading: const Icon(Icons.file_download_outlined),
-                        title: Text(l10n.settingsImportOpml),
+                        title: Text(l10n.opmlImportAction),
                         subtitle: Text(l10n.settingsImportOpmlHint),
                         onTap: () => startOpmlImport(entryContext, ref),
                       ),

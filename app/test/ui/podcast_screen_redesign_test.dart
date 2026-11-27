@@ -12,6 +12,8 @@ import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/theme/bhc_tokens.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
+import 'package:blackholecast/ui/widgets/empty_state.dart';
+import 'package:blackholecast/ui/widgets/filled_search_field.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -337,15 +339,15 @@ void main() {
   group('filter menu', () {
     testWidgets('sort: oldest first and back to newest first', (tester) async {
       await open(tester, _mixed, states: _mixedStates);
-      await tester.tap(find.byTooltip(l10n.podcastFilterMenu));
+      await tester.tap(find.byKey(const ValueKey('episode-sort')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.podcastSortOldest));
+      await tester.tap(find.text(l10n.sortOldestFirst));
       await tester.pumpAndSettle();
       expect(titles(tester), ['stored', 'half', 'fresh']);
 
-      await tester.tap(find.byTooltip(l10n.podcastFilterMenu));
+      await tester.tap(find.byKey(const ValueKey('episode-sort')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.podcastSortNewest));
+      await tester.tap(find.text(l10n.sortNewestFirst));
       await tester.pumpAndSettle();
       expect(titles(tester), ['fresh', 'half', 'stored']);
     });
@@ -365,6 +367,23 @@ void main() {
   });
 
   group('search', () {
+    testWidgets('the episode search is the shared FilledSearchField', (
+      tester,
+    ) async {
+      await open(tester, _mixed, states: _mixedStates);
+      expect(
+        find.descendant(
+          of: find.byType(FilledSearchField),
+          matching: find.byKey(const ValueKey('episode-search')),
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const ValueKey('episode-search')), 'x');
+      await tester.pump();
+      // The clear button keeps its own tooltip.
+      expect(find.byTooltip(l10n.podcastSearchClear), findsOneWidget);
+    });
+
     testWidgets('filters the rows by title as you type; clear restores', (
       tester,
     ) async {
@@ -391,6 +410,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(titles(tester), isEmpty);
       expect(find.text(l10n.podcastNoSearchResults), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text(l10n.podcastNoSearchResults),
+          matching: find.byType(NoMatchLine),
+        ),
+        findsOneWidget,
+      );
 
       await tab(tester, 'all');
       expect(titles(tester), ['done']);
@@ -640,7 +666,7 @@ void main() {
         (loc.podcastTabInProgress, l10n.podcastTabInProgress),
         (loc.podcastSearchHint, l10n.podcastSearchHint),
         (loc.podcastEmptyUnplayed, l10n.podcastEmptyUnplayed),
-        (loc.podcastSortOldest, l10n.podcastSortOldest),
+        (loc.sortOldestFirst, l10n.sortOldestFirst),
         (loc.podcastAboutMore, l10n.podcastAboutMore),
       ]) {
         expect(pair.$1, isNot(pair.$2), reason: code);
@@ -766,6 +792,43 @@ void main() {
       expect(find.text('María ñ'), findsOneWidget);
       expect(find.textContaining('&eacute;'), findsNothing);
       expect(find.textContaining('&amp;'), findsNothing);
+    });
+  });
+
+  group('app bar title', () {
+    final long = podcastOf(
+      'Alpha',
+      episodes: [for (var i = 0; i < 30; i++) episodeOf('ep$i')],
+    );
+    final inBar = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.text('Alpha'),
+    );
+
+    testWidgets('is empty while the cover header is visible', (tester) async {
+      await open(tester, long);
+      expect(inBar, findsNothing);
+      expect(find.text('Alpha'), findsOneWidget);
+    });
+
+    testWidgets('shows the podcast title once the header scrolls away, and '
+        'hides it again on return', (tester) async {
+      await open(tester, long);
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(inBar, findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, 1500));
+      await tester.pumpAndSettle();
+      expect(inBar, findsNothing);
+    });
+
+    testWidgets('selection mode keeps its own app bar', (tester) async {
+      await open(tester, long);
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l10n.episodeSelect));
+      await tester.pumpAndSettle();
+      expect(inBar, findsNothing);
     });
   });
 }

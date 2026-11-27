@@ -7,13 +7,14 @@ import '../../domain/download.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/smart_list.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../state/providers.dart';
 import '../podcast/episode_row.dart';
-import '../theme/bhc_colors.dart';
-import '../theme/bhc_tokens.dart';
-import '../widgets/episode_selection.dart';
 import 'smart_list_editor_screen.dart';
 import 'smart_list_labels.dart';
+import '../../state/providers.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/episode_selection.dart';
 
 enum _MenuAction { delete }
 
@@ -230,7 +231,6 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final colors = BhcColors.of(context);
     final list = ref
         .watch(smartListsProvider)
         .value
@@ -321,15 +321,9 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
             if (index == 0) return _header(context, list, totals, episodes);
             if (index == episodes.length + 1) {
               return episodes.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(BhcSpacing.xl),
-                      child: Text(
-                        l10n.smartListEmpty,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.muted,
-                        ),
-                      ),
+                  ? EmptyState(
+                      icon: Icons.filter_list_off,
+                      title: l10n.smartListEmpty,
                     )
                   : const SizedBox(height: BhcSpacing.xl);
             }

@@ -75,7 +75,7 @@ void main() {
       l10n.bookmarksTitle,
       l10n.statsTitle,
       l10n.downloadsTitle,
-      l10n.settingsImportOpml,
+      l10n.opmlImportAction,
       l10n.settingsExportOpml,
     ]) {
       expect(inYou(title), findsNothing);

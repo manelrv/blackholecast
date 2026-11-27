@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/listening_stats.dart';
@@ -17,6 +16,7 @@ import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/format_bytes.dart';
+import '../widgets/screen_header.dart';
 import 'new_episodes.dart';
 
 /// The Home tab (S4, UX review option B): Continue listening, the new episodes
@@ -43,7 +43,11 @@ class HomeScreen extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
             children: [
-              _HomeHeader(date: clock()),
+              ScreenHeader(
+                title: AppLocalizations.of(context).navHome,
+                titleKey: const ValueKey('home-title'),
+                date: clock(),
+              ),
               const ContinueListeningRow(),
               NewEpisodesBlock(clock: clock),
               const SmartListsRow(),
@@ -51,59 +55,6 @@ class HomeScreen extends ConsumerWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// "Home" in the display font and the date, as on Library.
-class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.date});
-
-  final DateTime date;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final locale = Localizations.localeOf(context).toString();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        BhcSpacing.md,
-        BhcSpacing.edge,
-        0,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Flexible(
-            child: Semantics(
-              header: true,
-              child: Text(
-                l10n.navHome,
-                key: const ValueKey('home-title'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.displayMedium?.copyWith(fontSize: 30),
-              ),
-            ),
-          ),
-          const SizedBox(width: BhcSpacing.md),
-          Expanded(
-            child: Text(
-              DateFormat.MMMEd(locale).format(date).toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: BhcColors.of(context).muted,
-                letterSpacing: 2,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

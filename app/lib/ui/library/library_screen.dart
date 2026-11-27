@@ -1,24 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'all_podcasts.dart';
 import '../../domain/feed_refresh.dart';
 import '../../domain/folder.dart';
 import '../../domain/library_view.dart';
 import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
-import '../../l10n/generated/app_localizations.dart';
-import '../../state/providers.dart';
-import 'all_podcasts.dart';
 import 'folder_card.dart';
 import 'folder_sheets.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
+import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/screen_header.dart';
 
 /// Pull-to-refresh of Library and Home: refreshes every feed now, whatever
 /// the last refresh time, and says how many could not be updated.
@@ -101,13 +102,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final layout = ref.watch(libraryLayoutProvider);
     final hasFolders = layout.folders.isNotEmpty;
     final loading = subscriptions.isLoading && subscriptions.value == null;
-    final header = LibraryHeader(date: now?.call() ?? DateTime.now());
+    final header = ScreenHeader(
+      title: l10n.libraryTitle,
+      titleKey: const ValueKey('library-title'),
+      date: now?.call() ?? DateTime.now(),
+      dateKey: const ValueKey('library-date-line'),
+    );
     final Widget body;
     if (loading) {
       body = Column(
         children: [
           header,
-          const Expanded(child: Center(child: CircularProgressIndicator())),
+          const Expanded(child: CollectionLoading()),
         ],
       );
     } else if (podcasts.isEmpty && !hasFolders) {
@@ -115,7 +121,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         children: [
           header,
           Expanded(
-            child: _EmptyLibrary(onImport: () => startOpmlImport(context, ref)),
+            child: EmptyState(
+              icon: Icons.library_music_outlined,
+              title: l10n.homeEmptyLibrary,
+              hint: l10n.homeEmptyLibraryHint,
+              actionLabel: l10n.opmlImportAction,
+              onAction: () => startOpmlImport(context, ref),
+            ),
           ),
         ],
       );
@@ -196,63 +208,6 @@ class _TopGlow extends StatelessWidget {
             colors: [glow.withValues(alpha: 0.13), glow.withValues(alpha: 0)],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Compact library header: the title in the display font and a small
-/// localized date line on the same baseline. No rule, no app name.
-class LibraryHeader extends StatelessWidget {
-  const LibraryHeader({super.key, required this.date});
-
-  final DateTime date;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final colors = BhcColors.of(context);
-    final locale = Localizations.localeOf(context).toString();
-    final dateLine = DateFormat.MMMEd(locale).format(date).toUpperCase();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        BhcSpacing.md,
-        BhcSpacing.edge,
-        0,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Flexible(
-            child: Semantics(
-              header: true,
-              child: Text(
-                l10n.libraryTitle,
-                key: const ValueKey('library-title'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.displayMedium?.copyWith(fontSize: 30),
-              ),
-            ),
-          ),
-          const SizedBox(width: BhcSpacing.md),
-          Expanded(
-            child: Text(
-              dateLine,
-              key: const ValueKey('library-date-line'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.muted,
-                letterSpacing: 2,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -397,46 +352,6 @@ class SliverPodcastGrid extends StatelessWidget {
       },
     ),
   );
-}
-
-class _EmptyLibrary extends StatelessWidget {
-  const _EmptyLibrary({required this.onImport});
-
-  final VoidCallback onImport;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(BhcSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              l10n.homeEmptyLibrary,
-              style: theme.textTheme.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: BhcSpacing.sm),
-            Text(
-              l10n.homeEmptyLibraryHint,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: BhcColors.of(context).muted,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: BhcSpacing.lg),
-            OutlinedButton(
-              onPressed: onImport,
-              child: Text(l10n.opmlImportAction),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// One subscription: cover, one-line title, and a dot on the cover corner

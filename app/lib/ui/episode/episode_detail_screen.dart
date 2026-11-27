@@ -242,7 +242,7 @@ class EpisodeDetailScreen extends ConsumerWidget {
                   if (!loaded && queued)
                     _action(
                       Icons.remove_circle_outline,
-                      l10n.episodeDetailRemoveFromUpNext,
+                      l10n.queueMenuRemove,
                       () => unawaited(
                         ref
                             .read(queueRepositoryProvider)

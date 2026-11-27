@@ -6,24 +6,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_list.dart';
 import '../../domain/listening_history.dart';
-import '../../domain/listening_stats.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../episode/episode_detail_screen.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../episode/episode_detail_screen.dart';
-import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/filled_search_field.dart';
+import '../widgets/screen_header.dart';
 
 /// The listening history (S2, S3, S8): every episode listened to, across all
 /// podcasts, last listen first and grouped by day. A summary card shows this
 /// week's listening time and opens the statistics. Tap opens the episode
 /// detail (from the snapshot when the episode is no longer stored), a search
 /// box and a podcast filter narrow the list, a swipe or the long-press menu
-/// removes one entry (with Undo), and "Clear history" in the menu removes them all behind a
-/// confirmation. Removing never touches the listening progress or downloads.
+/// removes one entry (with Undo), and "Clear history" in the ⋯ menu removes
+/// them all behind a confirmation. The podcast filter sits behind the filter
+/// icon and is remembered on the device. Removing never touches the listening progress or downloads.
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key, this.clock = DateTime.now});
@@ -35,14 +36,15 @@ class HistoryScreen extends ConsumerStatefulWidget {
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
 }
 
-enum _MenuAction { clear }
-
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _search = TextEditingController();
   var _query = '';
 
-  /// The normalized feed URL of the podcast filter; null shows every podcast.
-  String? _feed;
+  /// The normalized feed URL of the podcast filter (remembered on the device,
+  /// one for the screen); null shows every podcast. A stored podcast that has
+  /// no entry any more filters nothing.
+  String? get _feed =>
+      ref.read(screenPreferencesRepositoryProvider).current.historyFeed;
 
   /// Rows swiped away or removed from the menu: they leave the tree in the
   /// same frame. The repository is only told when the Undo snackbar is gone
@@ -150,8 +152,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     if (confirmed ?? false) await _history.clear();
   }
 
-  bool _matches(HistoryEntry e) {
-    if (_feed != null && normalizeFeedUrl(e.feedUrl).toString() != _feed) {
+  bool _matches(HistoryEntry e, String? feed) {
+    if (feed != null && normalizeFeedUrl(e.feedUrl).toString() != feed) {
       return false;
     }
     final q = _query.trim().toLowerCase();
@@ -171,79 +173,51 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     return DateFormat.yMMMMd(locale).format(day);
   }
 
-  Widget _header(
-    BuildContext context,
+  /// The filter icon: by podcast (only with several podcasts, or while a
+  /// filter is on). Filters only; Clear history is in [_overflow].
+  Widget? _filterMenu(
     AppLocalizations l10n,
     Map<String, String> podcasts,
-    int count,
+    String? feed,
   ) {
-    final canPop = Navigator.of(context).canPop();
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        canPop ? BhcSpacing.sm : BhcSpacing.edge,
-        BhcSpacing.md,
-        BhcSpacing.sm,
-        BhcSpacing.md,
-      ),
-      child: Row(
-        children: [
-          if (canPop) const BackButton(),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                l10n.historyTitle,
-                key: const ValueKey('history-title'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.displayMedium
-                    ?.copyWith(fontSize: 30),
-              ),
-            ),
-          ),
-          if (count > 0) _menu(l10n, podcasts, count),
-        ],
-      ),
-    );
-  }
-
-  /// The quiet menu: filter by podcast (when there are several) and Clear.
-  Widget _menu(AppLocalizations l10n, Map<String, String> podcasts, int count) {
+    if (podcasts.length < 2 && feed == null) return null;
     final sorted = podcasts.entries.toList()
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
-    return PopupMenuButton<Object>(
-      tooltip: l10n.historyOptions,
-      icon: Icon(_feed == null ? Icons.filter_list : Icons.filter_list_alt),
-      onSelected: (value) {
-        if (value == _MenuAction.clear) {
-          unawaited(_clear(count));
-        } else {
-          final feed = value as String;
-          setState(() => _feed = feed.isEmpty ? null : feed);
-        }
-      },
+    return PopupMenuButton<String>(
+      key: const ValueKey('history-filter'),
+      tooltip: l10n.historyFilter,
+      icon: Icon(feed == null ? Icons.filter_list : Icons.filter_list_alt),
+      onSelected: (value) => unawaited(
+        ref
+            .read(screenPreferencesRepositoryProvider)
+            .setHistoryFeed(value.isEmpty ? null : value),
+      ),
       itemBuilder: (_) => [
-        if (podcasts.length > 1) ...[
-          CheckedPopupMenuItem<Object>(
-            value: '',
-            checked: _feed == null,
-            child: Text(l10n.historyAllPodcasts),
-          ),
-          for (final MapEntry(key: feed, value: title) in sorted)
-            CheckedPopupMenuItem<Object>(
-              value: feed,
-              checked: _feed == feed,
-              child: Text(title),
-            ),
-          const PopupMenuDivider(),
-        ],
-        PopupMenuItem<Object>(
-          value: _MenuAction.clear,
-          child: Text(l10n.historyClear),
+        CheckedPopupMenuItem<String>(
+          value: '',
+          checked: feed == null,
+          child: Text(l10n.historyAllPodcasts),
         ),
+        for (final MapEntry(key: key, value: title) in sorted)
+          CheckedPopupMenuItem<String>(
+            value: key,
+            checked: feed == key,
+            child: Text(title),
+          ),
       ],
     );
   }
+
+  /// The overflow menu: Clear history, apart from the filter.
+  Widget _overflow(AppLocalizations l10n, int count) => PopupMenuButton<bool>(
+    key: const ValueKey('history-overflow'),
+    tooltip: l10n.historyOptions,
+    icon: const Icon(Icons.more_horiz),
+    onSelected: (_) => unawaited(_clear(count)),
+    itemBuilder: (_) => [
+      PopupMenuItem<bool>(value: true, child: Text(l10n.historyClear)),
+    ],
+  );
 
   Widget _dayLabelRow(BuildContext context, String text) {
     final colors = BhcColors.of(context);
@@ -269,7 +243,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
-    final all = ref.watch(historyProvider).value ?? const <HistoryEntry>[];
+    // Rebuild when the remembered filter changes.
+    ref.watch(screenPreferencesProvider);
+    final history = ref.watch(historyProvider);
+    final loading = !history.hasValue && !history.hasError;
+    final all = history.value ?? const <HistoryEntry>[];
     _dismissed.retainAll({for (final e in all) _id(e)});
     final entries = [
       for (final e in all)
@@ -279,8 +257,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       for (final e in entries.reversed)
         normalizeFeedUrl(e.feedUrl).toString(): e.podcastTitle,
     };
-    if (_feed != null && !podcasts.containsKey(_feed)) _feed = null;
-    final shown = entries.where(_matches).toList();
+    final stored = _feed;
+    final feed = stored != null && podcasts.containsKey(stored) ? stored : null;
+    final shown = entries.where((e) => _matches(e, feed)).toList();
 
     final rows = <Widget>[];
     DateTime? lastDay;
@@ -307,10 +286,24 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
           children: [
-            _header(context, l10n, podcasts, entries.length),
-            _WeekSummary(clock: widget.clock),
-            if (entries.isEmpty)
-              _EmptyHistory(l10n: l10n)
+            ScreenHeader(
+              title: l10n.historyTitle,
+              titleKey: const ValueKey('history-title'),
+              actions: [
+                if (entries.isNotEmpty) ...[
+                  ?_filterMenu(l10n, podcasts, feed),
+                  _overflow(l10n, entries.length),
+                ],
+              ],
+            ),
+            if (loading)
+              const SizedBox(height: 240, child: CollectionLoading())
+            else if (entries.isEmpty)
+              EmptyState(
+                icon: Icons.history,
+                title: l10n.historyEmpty,
+                hint: l10n.historyEmptyHint,
+              )
             else ...[
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -322,121 +315,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   onChanged: (q) => setState(() => _query = q),
                 ),
               ),
-              if (shown.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(BhcSpacing.xl),
-                  child: Text(
-                    l10n.historyNoMatches,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: BhcColors.of(context).muted),
-                  ),
-                ),
+              if (shown.isEmpty) NoMatchLine(l10n.historyNoMatches),
               ...rows,
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyHistory extends StatelessWidget {
-  const _EmptyHistory({required this.l10n});
-
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = BhcColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        BhcSpacing.xxl * 2,
-        BhcSpacing.edge,
-        BhcSpacing.xl,
-      ),
-      child: Column(
-        children: [
-          Icon(Icons.history, size: 48, color: colors.muted),
-          const SizedBox(height: BhcSpacing.lg),
-          Text(
-            l10n.historyEmpty,
-            style: Theme.of(context).textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: BhcSpacing.sm),
-          Text(
-            l10n.historyEmptyHint,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: colors.muted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// "This week · 5 h 12 min": the listening time of the current calendar week
-/// from the statistics; nothing while the week has no time. Opens Statistics.
-class _WeekSummary extends ConsumerWidget {
-  const _WeekSummary({required this.clock});
-
-  final DateTime Function() clock;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final colors = BhcColors.of(context);
-    final now = clock().toLocal();
-    final (from, to) = statsWeekBounds(
-      DateTime(now.year, now.month, now.day),
-      MaterialLocalizations.of(context).firstDayOfWeekIndex,
-    );
-    final listened = ref
-        .watch(listeningStatsProvider((from, to, StatsBucket.day)))
-        .value
-        ?.total
-        .listened;
-    if (listened == null || listened <= Duration.zero) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        0,
-        BhcSpacing.edge,
-        BhcSpacing.md,
-      ),
-      child: Material(
-        key: const ValueKey('history-summary'),
-        color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(BhcRadius.card),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => StatsScreen(clock: clock)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: BhcSpacing.lg,
-              vertical: BhcSpacing.md,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.historyThisWeek(formatStatsDuration(l10n, listened)),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontFamily: BhcType.display,
-                      fontWeight: BhcType.medium,
-                      color: colors.text,
-                    ),
-                  ),
-                ),
-                Icon(Icons.chevron_right, color: colors.muted),
-              ],
-            ),
-          ),
         ),
       ),
     );

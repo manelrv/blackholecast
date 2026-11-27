@@ -96,7 +96,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('within-switch')));
       await tester.pump();
       await tester.enterText(find.byKey(const ValueKey('within-days')), '14');
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Longest'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Longest first'));
       await tester.tap(find.byKey(const ValueKey('limit-switch')));
       await tester.pump();
       await tester.enterText(find.byKey(const ValueKey('limit-value')), '5');

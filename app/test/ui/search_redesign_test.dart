@@ -7,6 +7,7 @@ import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/add_podcast/add_podcast_screen.dart';
 import 'package:blackholecast/ui/add_podcast/search_result_row.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
+import 'package:blackholecast/ui/widgets/filled_search_field.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,6 +62,19 @@ Future<void> submit(WidgetTester tester, String text) async {
 
 void main() {
   group('before typing', () {
+    testWidgets('the field is the shared FilledSearchField', (tester) async {
+      await open(tester);
+      expect(
+        find.descendant(of: find.byType(FilledSearchField), matching: field),
+        findsOneWidget,
+      );
+      expect(tester.widget<TextField>(field).autofocus, isTrue);
+      expect(
+        tester.widget<TextField>(field).textInputAction,
+        TextInputAction.search,
+      );
+    });
+
     testWidgets('shows the title, the hint and the help, with no OPML action', (
       tester,
     ) async {

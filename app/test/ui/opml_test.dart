@@ -63,7 +63,7 @@ Future<void> openSettings(WidgetTester tester) async {
 
 Future<void> tapSettingsImport(WidgetTester tester) async {
   await openSettings(tester);
-  await tapSettingsItem(tester, l10n.settingsImportOpml);
+  await tapSettingsItem(tester, l10n.opmlImportAction);
 }
 
 Future<void> tapSettingsItem(WidgetTester tester, String title) async {
@@ -111,9 +111,25 @@ void main() {
         find.text(l10n.settingsExportOpmlHint),
         200,
       );
-      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+      expect(find.text(l10n.opmlImportAction), findsOneWidget);
       expect(find.text(l10n.settingsExportOpml), findsOneWidget);
       expect(find.text(l10n.settingsExportOpmlHint), findsOneWidget);
+    });
+
+    testWidgets('the empty library and Settings use the same import label', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(l10n.opmlImportAction, 'Import OPML');
+      expect(
+        find.widgetWithText(OutlinedButton, 'Import OPML'),
+        findsOneWidget,
+      );
+      await openSettings(tester);
+      await tester.scrollUntilVisible(find.text('Import OPML'), 200);
+      expect(find.text('Import OPML'), findsOneWidget);
+      expect(find.text('Export OPML'), findsOneWidget);
+      expect(find.textContaining('(OPML)'), findsNothing);
     });
 
     testWidgets('settings import opens the preview', (tester) async {
@@ -126,7 +142,7 @@ void main() {
       await pump(tester, picker: FakeOpmlFilePicker());
       await tapSettingsImport(tester);
       // Back on Settings.
-      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+      expect(find.text(l10n.opmlImportAction), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
     });
   });
@@ -320,7 +336,7 @@ void main() {
       await tester.tap(find.text(l10n.opmlDone));
       await tester.pumpAndSettle();
       // Back on Settings.
-      expect(find.text(l10n.settingsImportOpml), findsOneWidget);
+      expect(find.text(l10n.opmlImportAction), findsOneWidget);
     });
 
     testWidgets('cancel keeps what was imported and says what was not', (
@@ -411,7 +427,6 @@ void main() {
     await pump(tester, locale: 'es');
     final es = lookupAppLocalizations(const Locale('es'));
     expect(find.text(es.opmlImportAction), findsOneWidget);
-    expect(es.opmlImportAction, isNot(l10n.settingsImportOpml));
     expect(es.opmlSummaryAdded(1), '1 podcast añadido');
     final ca = lookupAppLocalizations(const Locale('ca'));
     expect(ca.opmlImportButton(2), 'Importar 2 podcasts');

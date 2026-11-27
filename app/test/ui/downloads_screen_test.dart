@@ -2,6 +2,7 @@ import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
+import 'package:blackholecast/ui/widgets/screen_header.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -78,7 +79,12 @@ void main() {
     );
     expect(find.byIcon(Icons.download), findsOneWidget);
     await openHomeActivity(tester, 'downloads');
-    expect(find.widgetWithText(AppBar, l10n.downloadsTitle), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    expect(
+      find.widgetWithText(ScreenHeader, l10n.downloadsTitle),
+      findsOneWidget,
+    );
+    expect(find.byType(BackButton), findsOneWidget);
     await tester.pageBack();
     await settle(tester);
     expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
@@ -459,7 +465,10 @@ void main() {
             dl(alpha, 'A2', DownloadStatus.paused, minute: 1),
           ],
         );
-        expect(find.widgetWithText(AppBar, loc.downloadsTitle), findsOneWidget);
+        expect(
+          find.widgetWithText(ScreenHeader, loc.downloadsTitle),
+          findsOneWidget,
+        );
         expect(find.text(loc.episodeDownloadPaused), findsOneWidget);
         await tester.tap(find.byTooltip(loc.downloadsDeleteAll));
         await settle(tester);

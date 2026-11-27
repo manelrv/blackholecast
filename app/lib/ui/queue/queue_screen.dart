@@ -10,12 +10,14 @@ import '../../domain/podcast_repository.dart';
 import '../../domain/queue_repository.dart';
 import '../../domain/up_next.dart';
 import '../../l10n/generated/app_localizations.dart';
+import 'queue_now_playing.dart';
+import 'queue_row.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/episode_parts.dart';
-import 'queue_now_playing.dart';
-import 'queue_row.dart';
+import '../widgets/screen_header.dart';
 
 /// The Up Next queue (S6): a compact header with the total time left and a
 /// quiet Clear, what plays now, then the queued episodes, which can be
@@ -34,10 +36,16 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
   /// emission of the repository.
   late List<QueueEntry> _items;
 
+  /// Whether the repository has emitted yet: until then the queue is unknown,
+  /// not empty.
+  late bool _loaded;
+
   @override
   void initState() {
     super.initState();
-    _items = ref.read(queueProvider).value ?? const [];
+    final queue = ref.read(queueProvider);
+    _items = queue.value ?? const [];
+    _loaded = queue.hasValue;
   }
 
   /// Runs a repository write; whatever happens, the list shown is the
@@ -173,7 +181,12 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
   Widget build(BuildContext context) {
     ref.listen(queueProvider, (_, next) {
       final entries = next.value;
-      if (entries != null) setState(() => _items = entries);
+      if (entries != null) {
+        setState(() {
+          _items = entries;
+          _loaded = true;
+        });
+      }
     });
     final l10n = AppLocalizations.of(context);
     final playing = ref.watch(playbackStateProvider).value;
@@ -186,14 +199,32 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
         bottom: false,
         child: Column(
           children: [
-            _QueueHeader(
-              summary: summary,
-              onClear: _items.isEmpty ? null : _confirmClear,
+            ScreenHeader(
+              title: l10n.queueTitle,
+              titleKey: const ValueKey('queue-title'),
+              subtitle: summary,
+              subtitleKey: const ValueKey('queue-meta'),
+              actions: [
+                Tooltip(
+                  message: l10n.queueClear,
+                  child: TextButton(
+                    key: const ValueKey('queue-clear'),
+                    onPressed: _items.isEmpty ? null : _confirmClear,
+                    child: Text(l10n.queueClearAction),
+                  ),
+                ),
+              ],
             ),
             if (playing?.episode != null) QueueNowPlaying(playback: playing!),
             Expanded(
               child: _items.isEmpty
-                  ? const _EmptyQueue()
+                  ? !_loaded
+                        ? const CollectionLoading()
+                        : EmptyState(
+                            icon: Icons.queue_music,
+                            title: l10n.queueEmpty,
+                            hint: l10n.queueEmptyHint,
+                          )
                   : ReorderableListView.builder(
                       buildDefaultDragHandles: false,
                       itemCount: _items.length,
@@ -234,72 +265,6 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
   }
 }
 
-/// Compact header (S6): back button when pushed over the shell, the title in
-/// the display font, the meta line, and a quiet Clear.
-class _QueueHeader extends StatelessWidget {
-  const _QueueHeader({required this.summary, required this.onClear});
-
-  final String? summary;
-  final VoidCallback? onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final colors = BhcColors.of(context);
-    final canPop = Navigator.of(context).canPop();
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        canPop ? BhcSpacing.sm : BhcSpacing.edge,
-        BhcSpacing.md,
-        BhcSpacing.sm,
-        0,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (canPop) const BackButton(),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.queueTitle,
-                    key: const ValueKey('queue-title'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.displayMedium?.copyWith(
-                      fontSize: 30,
-                    ),
-                  ),
-                ),
-                if (summary != null)
-                  Text(
-                    summary!,
-                    key: const ValueKey('queue-meta'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Tooltip(
-            message: l10n.queueClear,
-            child: TextButton(
-              key: const ValueKey('queue-clear'),
-              onPressed: onClear,
-              child: Text(l10n.queueClearAction),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Footer extends StatelessWidget {
   const _Footer(this.text, {super.key});
 
@@ -319,40 +284,6 @@ class _Footer extends StatelessWidget {
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodySmall
             ?.copyWith(color: BhcColors.of(context).muted),
-      ),
-    );
-  }
-}
-
-class _EmptyQueue extends StatelessWidget {
-  const _EmptyQueue();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final muted = BhcColors.of(context).muted;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(BhcSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.queue_music, size: 48, color: muted),
-            const SizedBox(height: BhcSpacing.md),
-            Text(
-              l10n.queueEmpty,
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: BhcSpacing.xs),
-            Text(
-              l10n.queueEmptyHint,
-              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
       ),
     );
   }
