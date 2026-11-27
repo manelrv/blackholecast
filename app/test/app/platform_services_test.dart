@@ -15,6 +15,7 @@ void main() {
         windowControls: true,
         homeWidget: false,
         desktopWindow: false,
+        menuBar: false,
       );
       expect(platformServicesFor(TargetPlatform.iOS), s);
     });
@@ -31,6 +32,7 @@ void main() {
           windowControls: false,
           homeWidget: true,
           desktopWindow: false,
+          menuBar: false,
         );
         expect(platformServicesFor(TargetPlatform.android), s);
       },
@@ -46,6 +48,7 @@ void main() {
         windowControls: false,
         homeWidget: false,
         desktopWindow: true,
+        menuBar: true,
       );
       expect(platformServicesFor(TargetPlatform.macOS), s);
     });
@@ -67,6 +70,7 @@ void main() {
             windowControls: false,
             homeWidget: false,
             desktopWindow: false,
+            menuBar: false,
           ),
           reason: '$p',
         );

@@ -20,6 +20,7 @@ class PlatformServices {
     required this.windowControls,
     required this.homeWidget,
     required this.desktopWindow,
+    required this.menuBar,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -47,6 +48,9 @@ class PlatformServices {
   /// The native desktop window (macOS): player-only shrink, keep on top.
   final bool desktopWindow;
 
+  /// The native menu bar with keyboard shortcuts (macOS).
+  final bool menuBar;
+
   @override
   bool operator ==(Object other) =>
       other is PlatformServices &&
@@ -57,7 +61,8 @@ class PlatformServices {
       other.appIntents == appIntents &&
       other.windowControls == windowControls &&
       other.homeWidget == homeWidget &&
-      other.desktopWindow == desktopWindow;
+      other.desktopWindow == desktopWindow &&
+      other.menuBar == menuBar;
 
   @override
   int get hashCode => Object.hash(
@@ -69,6 +74,7 @@ class PlatformServices {
     windowControls,
     homeWidget,
     desktopWindow,
+    menuBar,
   );
 }
 
@@ -85,6 +91,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     windowControls: ios,
     homeWidget: android,
     desktopWindow: platform == TargetPlatform.macOS,
+    menuBar: platform == TargetPlatform.macOS,
   );
 }
 

@@ -18,7 +18,9 @@ import '../library/library_screen.dart';
 import '../player/mini_player.dart';
 import '../player/player_screen.dart';
 import '../podcast/podcast_screen.dart';
+import '../opml/opml_flows.dart';
 import '../queue/queue_screen.dart';
+import '../settings/settings_screen.dart';
 import '../you/you_screen.dart';
 import 'now_playing_column.dart';
 import 'player_only_view.dart';
@@ -126,6 +128,27 @@ class _AppShellState extends ConsumerState<AppShell> {
             MaterialPageRoute(builder: (_) => NewEpisodesScreen(clock: clock)),
           ),
         );
+      case ShortcutAction.home:
+        _goTo(ShellTab.home);
+      case ShortcutAction.library:
+        _goTo(ShellTab.library);
+      case ShortcutAction.you:
+        _goTo(ShellTab.you);
+      case ShortcutAction.settings:
+        _goTo(ShellTab.you);
+        // After the frame that builds the tab's navigator.
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          unawaited(
+            _keys[ShellTab.you.index].currentState?.push<void>(
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ),
+          );
+        });
+      case ShortcutAction.importOpml:
+        await startOpmlImport(context, ref);
+      case ShortcutAction.exportOpml:
+        await exportOpmlSubscriptions(context, ref);
       case ShortcutAction.search:
         _goTo(ShellTab.search);
         // After the frame that shows the tab (a hidden tab takes no focus).

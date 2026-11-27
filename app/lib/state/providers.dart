@@ -77,6 +77,7 @@ import '../domain/podcast_playback_settings.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
+import '../app/platform_services.dart';
 import '../domain/shortcuts.dart';
 import '../domain/desktop_window.dart';
 import '../domain/window_controls.dart';
@@ -1716,6 +1717,11 @@ class WindowControlsInsetNotifier extends Notifier<double> {
 /// when it is built.
 final shortcutDispatcherProvider = Provider<ShortcutDispatcher>(
   (ref) => ShortcutDispatcher(),
+);
+
+/// Which platform services run here; tests override it to turn one on.
+final platformServicesProvider = Provider<PlatformServices>(
+  (ref) => currentPlatformServices,
 );
 
 /// Bumped to ask the Search tab to focus its field (the Search shortcut).

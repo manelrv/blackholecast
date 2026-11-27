@@ -653,5 +653,15 @@
   "shellFolderCollapse": "Ocultar podcasts",
   "shellPlayerOnlyEnter": "Solo reproductor",
   "shellPlayerOnlyExit": "Volver a la app",
-  "shellPlayerOnlyKeepOnTop": "Mantener encima"
+  "shellPlayerOnlyKeepOnTop": "Mantener encima",
+  "menuFile": "Archivo",
+  "menuPlayback": "Reproducción",
+  "menuGo": "Ir",
+  "menuWindow": "Ventana",
+  "menuSettings": "Ajustes…",
+  "menuImportOpml": "Importar OPML…",
+  "menuExportOpml": "Exportar OPML…",
+  "menuPlayPause": "Reproducir/Pausar",
+  "menuPlayerOnly": "Modo solo reproductor",
+  "menuFind": "Buscar"
 }

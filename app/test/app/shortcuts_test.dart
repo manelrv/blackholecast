@@ -68,7 +68,20 @@ void main() {
     test('ids are stable', () {
       expect(
         [for (final a in ShortcutAction.values) a.id],
-        ['resume', 'up_next', 'new_episodes', 'search'],
+        [
+          // The ids of the quick actions and App Intents never change.
+          'resume',
+          'up_next',
+          'new_episodes',
+          'search',
+          // Desktop menu bar.
+          'home',
+          'library',
+          'you',
+          'settings',
+          'import_opml',
+          'export_opml',
+        ],
       );
       expect(ShortcutAction.fromId('up_next'), ShortcutAction.upNext);
       expect(ShortcutAction.fromId('nope'), isNull);
@@ -273,7 +286,12 @@ void main() {
     ) async {
       final (platform, _) = await open(tester, states: startedStates());
       await tester.pump(_pause);
-      expect(platform.current.map((e) => e.action), ShortcutAction.values);
+      expect(platform.current.map((e) => e.action), [
+        ShortcutAction.resume,
+        ShortcutAction.upNext,
+        ShortcutAction.newEpisodes,
+        ShortcutAction.search,
+      ]);
       expect(platform.titles, [
         'Resume: Beta',
         'Up Next',

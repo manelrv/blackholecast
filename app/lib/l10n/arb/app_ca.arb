@@ -653,5 +653,15 @@
   "shellFolderCollapse": "Amaga els podcasts",
   "shellPlayerOnlyEnter": "Només reproductor",
   "shellPlayerOnlyExit": "Torna a l'app",
-  "shellPlayerOnlyKeepOnTop": "Mantén al davant"
+  "shellPlayerOnlyKeepOnTop": "Mantén al davant",
+  "menuFile": "Fitxer",
+  "menuPlayback": "Reproducció",
+  "menuGo": "Anar",
+  "menuWindow": "Finestra",
+  "menuSettings": "Configuració…",
+  "menuImportOpml": "Importar OPML…",
+  "menuExportOpml": "Exportar OPML…",
+  "menuPlayPause": "Reprodueix/Pausa",
+  "menuPlayerOnly": "Mode només reproductor",
+  "menuFind": "Cerca"
 }

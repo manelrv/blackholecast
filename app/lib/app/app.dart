@@ -10,6 +10,7 @@ import '../l10n/generated/app_localizations.dart';
 import '../state/providers.dart';
 import '../ui/shell/app_shell.dart';
 import '../ui/theme/bhc_theme.dart';
+import 'desktop_menu_bar.dart';
 import 'download_automation.dart';
 import 'lifecycle_flush.dart';
 import 'refresh_on_resume.dart';
@@ -50,12 +51,14 @@ class BlackholeCastApp extends ConsumerWidget {
         AppearanceMode.light => ThemeMode.light,
       },
       builder: (context, child) => WindowControlsInset(
-        child: SyncAutomation(
-          child: RefreshOnResume(
-            child: DownloadAutomation(
-              child: LifecycleFlush(
-                child: ShortcutsAutomation(
-                  child: SponsorSkipNotice(child: child!),
+        child: DesktopMenuBar(
+          child: SyncAutomation(
+            child: RefreshOnResume(
+              child: DownloadAutomation(
+                child: LifecycleFlush(
+                  child: ShortcutsAutomation(
+                    child: SponsorSkipNotice(child: child!),
+                  ),
                 ),
               ),
             ),

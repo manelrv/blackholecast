@@ -2932,5 +2932,45 @@
   "shellPlayerOnlyKeepOnTop": "Keep on top",
   "@shellPlayerOnlyKeepOnTop": {
     "description": "Tooltip of the toggle (macOS player-only window) that keeps the window above all other windows."
+  },
+  "menuFile": "File",
+  "@menuFile": {
+    "description": "Title of the File menu in the macOS menu bar."
+  },
+  "menuPlayback": "Playback",
+  "@menuPlayback": {
+    "description": "Title of the Playback menu in the macOS menu bar."
+  },
+  "menuGo": "Go",
+  "@menuGo": {
+    "description": "Title of the Go menu (the five destinations) in the macOS menu bar."
+  },
+  "menuWindow": "Window",
+  "@menuWindow": {
+    "description": "Title of the Window menu in the macOS menu bar."
+  },
+  "menuSettings": "Settings…",
+  "@menuSettings": {
+    "description": "App menu item that opens Settings (macOS menu bar). The ellipsis is part of the platform convention."
+  },
+  "menuImportOpml": "Import OPML…",
+  "@menuImportOpml": {
+    "description": "File menu item that imports subscriptions from an OPML file (macOS menu bar). OPML is a file format; keep the acronym."
+  },
+  "menuExportOpml": "Export OPML…",
+  "@menuExportOpml": {
+    "description": "File menu item that exports subscriptions as an OPML file (macOS menu bar). OPML is a file format; keep the acronym."
+  },
+  "menuPlayPause": "Play/Pause",
+  "@menuPlayPause": {
+    "description": "Playback menu item that toggles playing and pausing (macOS menu bar)."
+  },
+  "menuPlayerOnly": "Player only mode",
+  "@menuPlayerOnly": {
+    "description": "Playback menu item that enters or leaves the player-only layout (macOS menu bar)."
+  },
+  "menuFind": "Find",
+  "@menuFind": {
+    "description": "Go menu item that opens Search with the keyboard focus in the field (Cmd+F, macOS menu bar)."
   }
 }
