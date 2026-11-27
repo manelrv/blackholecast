@@ -10,6 +10,7 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart' show episodeLength;
 import '../widgets/hairline_rule.dart';
+import '../widgets/screen_header.dart';
 
 /// How many podcasts the top list shows.
 const statsTopPodcastCount = 10;
@@ -90,36 +91,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     _back = 0;
   });
 
-  Widget _header(BuildContext context, AppLocalizations l10n) {
-    final canPop = Navigator.of(context).canPop();
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        canPop ? BhcSpacing.sm : BhcSpacing.edge,
-        BhcSpacing.md,
-        BhcSpacing.edge,
-        BhcSpacing.md,
-      ),
-      child: Row(
-        children: [
-          if (canPop) const BackButton(),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                l10n.statsTitle,
-                key: const ValueKey('stats-title'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.displayMedium
-                    ?.copyWith(fontSize: 30),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -142,7 +113,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _header(context, l10n),
+              ScreenHeader(
+                title: l10n.statsTitle,
+                titleKey: const ValueKey('stats-title'),
+              ),
               _PeriodTabs(
                 tabs: [
                   (_Period.week, l10n.statsWeek),

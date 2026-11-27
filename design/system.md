@@ -126,7 +126,8 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 | `OrbitRing` | Player only. Track in muted at 40%, arc in amber from 12 o'clock clockwise, value clamped 0..1. Circle (a rounded-square variant exists but nothing uses it). Optional 60 s satellite drift, off under reduced motion. |
 | `HairlineRule` | 1 px hairline; `masthead` variant is two lines in text color. |
 | `CoverImage` | Rounded square (default radius 8; use `BhcRadius.row` / `tile`), or `circle`. Placeholder icon on missing/failed image. |
-| AppBar | Flat, background color, display title, no scroll tint. |
+| AppBar | Detail and editor screens only (folder, podcast, episode detail, smart list and editor, podcast settings). Flat, background color, display title, no scroll tint. The podcast screen's shows no title until the cover header scrolls out of view, then the podcast title. |
+| `ScreenHeader` | Collection screens (Home, Library, Up Next, Search, You, History, Statistics, Downloads, Bookmarks and more): back arrow when pushed, display title at 30, optional end-aligned date line, muted subtitle and trailing actions. |
 | ListTile / list | Hairlines between rows, 24 px edge, display titles at call site. |
 | Divider | 1 px `--hair`. |
 | SnackBar | `--raised`, hairline outline, radius 14, floating. |
@@ -149,7 +150,7 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 
 The Library tab (S4). No app-name masthead, no masthead rule and no rings.
 
-- **Header:** "Library" in the display font at 30 (`displayMedium` at 30) and a small muted date line on the same baseline; compact (about 50 px of height).
+- **Header:** `ScreenHeader`: "Library" in the display font at 30 (`displayMedium` at 30) and a small muted date line on the same baseline; compact (about 50 px of height).
 - **Continue listening:** the most recent item is a *hero card*: 128 px square cover with the `tile` radius, title in display Medium 18 up to two lines, podcast name, a thin (3 px) linear progress bar, time left and a `FilledButton` with a play icon, the only amber control of the screen. The rest (up to nine) are smaller cards in a horizontal row: 120 px cover (`tile` radius), the same thin progress bar right under the cover, a two-line display title (14) and time left. No ring and no ⋯ button over covers; the menu (Mark played, Archive) opens on long press and is also exposed as custom semantics actions.
 - **Progress bar:** `LinearProgressIndicator`, 3 px, fill in amber (`primary`), track in the ring-track token (`--muted` at 40%). Shown only when the episode length is known.
 - **Time left:** "1 h 56 min", "2 h", "12 min", "< 1 min" (rounded down; ICU key `libraryTimeLeft`). Unknown length: "Listened m:ss".
@@ -251,7 +252,7 @@ Screens S8 of `odd/tasks/ui-redesign.md`: `app/lib/ui/history/`, `app/lib/ui/sta
 
 ### History
 
-- **Summary card:** under the title, a rounded (`card` radius) card on `surfaceContainerHigh` with "This week · 5 h 12 min" (display Medium 16, text colour) and a muted chevron; it is the listening time of the current calendar week (locale week start) and opens Statistics. Hidden while the week has no time.
+- **No summary card:** the History screen has no week card; Statistics is reached from the Home tile and the You week strip.
 - **Search and menu:** the filled search field of the Search tab (`FilledSearchField`: `card` radius, `surfaceContainerHigh`, no border, search icon, clear button). A quiet filter icon button at the end of the title row opens the menu: *All podcasts* and one checkable item per podcast (only with several podcasts), a divider, *Clear history* (asks for confirmation).
 - **Day groups:** small letter-spaced section labels (label small, +1.2 px tracking, `--muted`): Today, Yesterday, then the localized date.
 - **Row anatomy:** 56 px thumbnail (`row` radius, the snapshot image), title in display Medium 15 up to two lines without the repeated podcast name (`displayEpisodeTitle`, entities decoded), a muted line "Podcast · 9:00 AM". No per-row ⋯ and no play button: a tap plays; a swipe toward the end removes with an Undo snackbar (the removal is written when the snackbar goes); a long press opens *Remove from history*.

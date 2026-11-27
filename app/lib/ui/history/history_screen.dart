@@ -6,16 +6,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_list.dart';
 import '../../domain/listening_history.dart';
-import '../../domain/listening_stats.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../episode/episode_detail_screen.dart';
-import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/filled_search_field.dart';
+import '../widgets/screen_header.dart';
 
 /// The listening history (S2, S3, S8): every episode listened to, across all
 /// podcasts, last listen first and grouped by day. A summary card shows this
@@ -171,42 +170,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     return DateFormat.yMMMMd(locale).format(day);
   }
 
-  Widget _header(
-    BuildContext context,
-    AppLocalizations l10n,
-    Map<String, String> podcasts,
-    int count,
-  ) {
-    final canPop = Navigator.of(context).canPop();
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        canPop ? BhcSpacing.sm : BhcSpacing.edge,
-        BhcSpacing.md,
-        BhcSpacing.sm,
-        BhcSpacing.md,
-      ),
-      child: Row(
-        children: [
-          if (canPop) const BackButton(),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                l10n.historyTitle,
-                key: const ValueKey('history-title'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.displayMedium
-                    ?.copyWith(fontSize: 30),
-              ),
-            ),
-          ),
-          if (count > 0) _menu(l10n, podcasts, count),
-        ],
-      ),
-    );
-  }
-
   /// The quiet menu: filter by podcast (when there are several) and Clear.
   Widget _menu(AppLocalizations l10n, Map<String, String> podcasts, int count) {
     final sorted = podcasts.entries.toList()
@@ -307,8 +270,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
           children: [
-            _header(context, l10n, podcasts, entries.length),
-            _WeekSummary(clock: widget.clock),
+            ScreenHeader(
+              title: l10n.historyTitle,
+              titleKey: const ValueKey('history-title'),
+              actions: [
+                if (entries.isNotEmpty) _menu(l10n, podcasts, entries.length),
+              ],
+            ),
             if (entries.isEmpty)
               _EmptyHistory(l10n: l10n)
             else ...[
@@ -371,73 +339,6 @@ class _EmptyHistory extends StatelessWidget {
             style: TextStyle(color: colors.muted),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// "This week · 5 h 12 min": the listening time of the current calendar week
-/// from the statistics; nothing while the week has no time. Opens Statistics.
-class _WeekSummary extends ConsumerWidget {
-  const _WeekSummary({required this.clock});
-
-  final DateTime Function() clock;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final colors = BhcColors.of(context);
-    final now = clock().toLocal();
-    final (from, to) = statsWeekBounds(
-      DateTime(now.year, now.month, now.day),
-      MaterialLocalizations.of(context).firstDayOfWeekIndex,
-    );
-    final listened = ref
-        .watch(listeningStatsProvider((from, to, StatsBucket.day)))
-        .value
-        ?.total
-        .listened;
-    if (listened == null || listened <= Duration.zero) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        0,
-        BhcSpacing.edge,
-        BhcSpacing.md,
-      ),
-      child: Material(
-        key: const ValueKey('history-summary'),
-        color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(BhcRadius.card),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => StatsScreen(clock: clock)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: BhcSpacing.lg,
-              vertical: BhcSpacing.md,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.historyThisWeek(formatStatsDuration(l10n, listened)),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontFamily: BhcType.display,
-                      fontWeight: BhcType.medium,
-                      color: colors.text,
-                    ),
-                  ),
-                ),
-                Icon(Icons.chevron_right, color: colors.muted),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

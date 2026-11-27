@@ -7,6 +7,7 @@ import '../../data/feed/feed_fetcher.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/feed_refresh.dart';
+import '../../domain/plain_text.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart'
     show PodcastNotSubscribedException, normalizeFeedUrl;
@@ -57,10 +58,22 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
 
   final _selection = EpisodeSelection();
 
+  /// The scroll offset past which the cover header (cover and title) is out
+  /// of view and the app bar takes over the title.
+  static const _headerExtent = 200.0;
+  final _scroll = ScrollController();
+  bool _titleInBar = false;
+
+  void _onScroll() {
+    final past = _scroll.hasClients && _scroll.offset > _headerExtent;
+    if (past != _titleInBar) setState(() => _titleInBar = past);
+  }
+
   @override
   void initState() {
     super.initState();
     _selection.addListener(_onSelection);
+    _scroll.addListener(_onScroll);
   }
 
   void _onSelection() => setState(() {});
@@ -69,6 +82,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   void dispose() {
     _selection
       ..removeListener(_onSelection)
+      ..dispose();
+    _scroll
+      ..removeListener(_onScroll)
       ..dispose();
     _search.dispose();
     super.dispose();
@@ -325,6 +341,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                 ]),
               )
             : AppBar(
+                title: _titleInBar
+                    ? Text(decodeHtmlEntities(podcast.title))
+                    : null,
                 actions: [
                   IconButton(
                     tooltip: l10n.episodeSelect,
@@ -360,6 +379,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         body: RefreshIndicator(
           onRefresh: () => _refresh(context, ref, podcast),
           child: ListView.builder(
+            controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             itemCount: listed.length + 1,
             itemBuilder: (context, index) {

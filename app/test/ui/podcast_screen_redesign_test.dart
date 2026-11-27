@@ -768,4 +768,41 @@ void main() {
       expect(find.textContaining('&amp;'), findsNothing);
     });
   });
+
+  group('app bar title', () {
+    final long = podcastOf(
+      'Alpha',
+      episodes: [for (var i = 0; i < 30; i++) episodeOf('ep$i')],
+    );
+    final inBar = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.text('Alpha'),
+    );
+
+    testWidgets('is empty while the cover header is visible', (tester) async {
+      await open(tester, long);
+      expect(inBar, findsNothing);
+      expect(find.text('Alpha'), findsOneWidget);
+    });
+
+    testWidgets('shows the podcast title once the header scrolls away, and '
+        'hides it again on return', (tester) async {
+      await open(tester, long);
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(inBar, findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, 1500));
+      await tester.pumpAndSettle();
+      expect(inBar, findsNothing);
+    });
+
+    testWidgets('selection mode keeps its own app bar', (tester) async {
+      await open(tester, long);
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l10n.episodeSelect));
+      await tester.pumpAndSettle();
+      expect(inBar, findsNothing);
+    });
+  });
 }

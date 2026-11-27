@@ -3,7 +3,6 @@ import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/history/history_screen.dart';
-import 'package:blackholecast/ui/stats/stats_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -277,50 +276,16 @@ void main() {
     );
   });
 
-  testWidgets('the summary card shows this week and opens the statistics', (
+  testWidgets('has no week summary card, even with time this week', (
     tester,
   ) async {
     await open(tester, [
       entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
     ], weekListened: const Duration(hours: 12, minutes: 40));
 
-    expect(find.text(l10n.historyThisWeek('12 h 40 min')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('history-summary')));
-    await settle(tester);
-    expect(find.byType(StatsScreen), findsOneWidget);
-  });
-
-  testWidgets('the summary card asks for the current calendar week only', (
-    tester,
-  ) async {
-    final stats = FakeListeningStatsRepository()
-      ..statsFor = (_, _) => const ListeningStats(
-        total: StatsTotals(listened: Duration(hours: 1)),
-      );
-    await pumpApp(
-      tester,
-      FakePodcastRepository(),
-      history: FakeHistoryRepository([
-        entry('A', 'a', DateTime(2026, 5, 10, 9)),
-      ]),
-      stats: stats,
-    );
-    tester
-        .state<NavigatorState>(find.byType(Navigator).first)
-        .push<void>(
-          MaterialPageRoute(builder: (_) => HistoryScreen(clock: () => now)),
-        );
-    await settle(tester);
-    expect(stats.watched.last.$1.from, DateTime(2026, 5, 10));
-    expect(stats.watched.last.$1.to, DateTime(2026, 5, 17));
-  });
-
-  testWidgets('the summary card is hidden when the week has no time', (
-    tester,
-  ) async {
-    await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
     expect(find.byKey(const ValueKey('history-summary')), findsNothing);
-    expect(find.textContaining('This week'), findsNothing);
+    expect(find.text(l10n.historyThisWeek('12 h 40 min')), findsNothing);
+    expect(find.byKey(const ValueKey('history-title')), findsOneWidget);
   });
 
   testWidgets('a row shows thumbnail, stripped title, podcast and time', (
