@@ -13,6 +13,7 @@ import '../widgets/cover_image.dart';
 import '../widgets/format_duration.dart';
 import '../widgets/group_label.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/readable_width.dart';
 
 /// How many new episodes the Home block shows before "See all".
 const homeNewEpisodesLimit = 5;
@@ -142,12 +143,14 @@ class NewEpisodesScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
-          children: [
-            ScreenHeader(title: l10n.homeNewEpisodes),
-            ...newEpisodeGroups(context, items, now),
-          ],
+        child: ReadableInset(
+          builder: (context, inset) => ListView(
+            padding: inset.add(const EdgeInsets.only(bottom: BhcSpacing.xl)),
+            children: [
+              ScreenHeader(title: l10n.homeNewEpisodes),
+              ...newEpisodeGroups(context, items, now),
+            ],
+          ),
         ),
       ),
     );

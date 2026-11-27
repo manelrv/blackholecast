@@ -18,6 +18,7 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/readable_width.dart';
 
 /// "4 episodes · 3 h 12 min": the count and the total time left. A + marks a
 /// lower bound (some lengths unknown); no known length, only the count.
@@ -199,23 +200,26 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
         bottom: false,
         child: Column(
           children: [
-            ScreenHeader(
-              title: l10n.queueTitle,
-              titleKey: const ValueKey('queue-title'),
-              subtitle: summary,
-              subtitleKey: const ValueKey('queue-meta'),
-              actions: [
-                Tooltip(
-                  message: l10n.queueClear,
-                  child: TextButton(
-                    key: const ValueKey('queue-clear'),
-                    onPressed: _items.isEmpty ? null : _confirmClear,
-                    child: Text(l10n.queueClearAction),
+            ReadableWidth(
+              child: ScreenHeader(
+                title: l10n.queueTitle,
+                titleKey: const ValueKey('queue-title'),
+                subtitle: summary,
+                subtitleKey: const ValueKey('queue-meta'),
+                actions: [
+                  Tooltip(
+                    message: l10n.queueClear,
+                    child: TextButton(
+                      key: const ValueKey('queue-clear'),
+                      onPressed: _items.isEmpty ? null : _confirmClear,
+                      child: Text(l10n.queueClearAction),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            if (playing?.episode != null) QueueNowPlaying(playback: playing!),
+            if (playing?.episode != null)
+              ReadableWidth(child: QueueNowPlaying(playback: playing!)),
             Expanded(
               child: _items.isEmpty
                   ? !_loaded
@@ -225,37 +229,40 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                             title: l10n.queueEmpty,
                             hint: l10n.queueEmptyHint,
                           )
-                  : ReorderableListView.builder(
-                      buildDefaultDragHandles: false,
-                      itemCount: _items.length,
-                      onReorderItem: _reorder,
-                      footer: footer == null
-                          ? null
-                          : _Footer(
-                              key: const ValueKey('queue-footer'),
-                              footer,
+                  : ReadableInset(
+                      builder: (context, inset) => ReorderableListView.builder(
+                        padding: inset,
+                        buildDefaultDragHandles: false,
+                        itemCount: _items.length,
+                        onReorderItem: _reorder,
+                        footer: footer == null
+                            ? null
+                            : _Footer(
+                                key: const ValueKey('queue-footer'),
+                                footer,
+                              ),
+                        itemBuilder: (context, index) {
+                          final entry = _items[index];
+                          return Dismissible(
+                            key: ValueKey(
+                              '${normalizeFeedUrl(entry.podcast.feedUrl)}|'
+                              '${entry.episode.guid}',
                             ),
-                      itemBuilder: (context, index) {
-                        final entry = _items[index];
-                        return Dismissible(
-                          key: ValueKey(
-                            '${normalizeFeedUrl(entry.podcast.feedUrl)}|'
-                            '${entry.episode.guid}',
-                          ),
-                          background: const _SwipeBackground(
-                            alignment: Alignment.centerLeft,
-                          ),
-                          secondaryBackground: const _SwipeBackground(
-                            alignment: Alignment.centerRight,
-                          ),
-                          onDismissed: (_) => _remove(entry),
-                          child: QueueRow(
-                            entry: entry,
-                            index: index,
-                            onRemove: () => _remove(entry),
-                          ),
-                        );
-                      },
+                            background: const _SwipeBackground(
+                              alignment: Alignment.centerLeft,
+                            ),
+                            secondaryBackground: const _SwipeBackground(
+                              alignment: Alignment.centerRight,
+                            ),
+                            onDismissed: (_) => _remove(entry),
+                            child: QueueRow(
+                              entry: entry,
+                              index: index,
+                              onRemove: () => _remove(entry),
+                            ),
+                          );
+                        },
+                      ),
                     ),
             ),
           ],

@@ -73,6 +73,13 @@ Source: `04-event-edition.html` `:root` and token sheet. Display font bundled (S
 | `xl` | `24` | Screen edge. |
 | `xxl` | `32` | Large separation. |
 
+### Readable width
+
+Adaptive shell, S7. Detail and text screens cap their content at **720 dp** (`readableMaxWidth`, `lib/ui/widgets/readable_width.dart`), centred, so buttons and note lines do not stretch over wide windows. Phones (below 720 dp) are unaffected. The cap is made with side insets on the scroll view's padding (`ReadableInset`), so the scroll area, wheel and scrollbar keep the full width; a pinned header outside the scroll view uses `ReadableWidth`. The `ScreenHeader` sits inside the cap, on the same left edge as the content.
+
+- **Capped:** episode detail, Settings, podcast settings, Account, About, You, Statistics, History, Bookmarks, Downloads, Up Next, New episodes (see all), smart list screen and editor.
+- **Full width:** Home (rows and horizontal lists), Library (grid and All list), the folder screen (a grid), the podcast screen (its own wide behaviour: unfold and table), Search results, the player and the Now Playing column.
+
 ## Radius
 
 Circle only for the player cover and the play button. Flutter: `BhcRadius`.

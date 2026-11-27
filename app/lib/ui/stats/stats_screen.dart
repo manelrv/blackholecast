@@ -12,6 +12,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/episode_parts.dart' show episodeLength;
 import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/readable_width.dart';
 
 /// How many podcasts the top list shows.
 const statsTopPodcastCount = 10;
@@ -109,69 +110,73 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       body: SafeArea(
         bottom: false,
         // A few dozen rows at most: a column, so every part is built.
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ScreenHeader(
-                title: l10n.statsTitle,
-                titleKey: const ValueKey('stats-title'),
-              ),
-              _PeriodTabs(
-                tabs: [
-                  (_Period.week, l10n.statsWeek),
-                  (_Period.month, l10n.statsMonth),
-                  (_Period.year, l10n.statsYear),
-                  (_Period.all, l10n.statsAllTime),
-                ],
-                selected: _period,
-                onSelected: _select,
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.sm),
-                child: Row(
-                  children: [
-                    if (bounds != null)
-                      IconButton(
-                        tooltip: l10n.statsPrevious,
-                        icon: const Icon(Icons.chevron_left),
-                        onPressed: () => setState(() => _back++),
-                      ),
-                    Expanded(
-                      child: Text(
-                        _title(l10n, locale, bounds),
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.labelLarge
-                            ?.copyWith(color: BhcColors.of(context).muted),
-                      ),
-                    ),
-                    if (bounds != null)
-                      IconButton(
-                        tooltip: l10n.statsNext,
-                        icon: const Icon(Icons.chevron_right),
-                        onPressed: _back == 0
-                            ? null
-                            : () => setState(() => _back--),
-                      ),
-                  ],
+        child: ReadableInset(
+          builder: (context, inset) => SingleChildScrollView(
+            padding: inset.add(const EdgeInsets.only(bottom: BhcSpacing.xl)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ScreenHeader(
+                  title: l10n.statsTitle,
+                  titleKey: const ValueKey('stats-title'),
                 ),
-              ),
-              if (value == null && !stats.hasError)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: BhcSpacing.xxl * 2),
-                  child: CollectionLoading(),
-                )
-              else if (value != null)
-                if (value.isEmpty)
-                  EmptyState(
-                    icon: Icons.bar_chart,
-                    title: l10n.statsEmpty,
-                    hint: l10n.statsEmptyHint,
+                _PeriodTabs(
+                  tabs: [
+                    (_Period.week, l10n.statsWeek),
+                    (_Period.month, l10n.statsMonth),
+                    (_Period.year, l10n.statsYear),
+                    (_Period.all, l10n.statsAllTime),
+                  ],
+                  selected: _period,
+                  onSelected: _select,
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: BhcSpacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      if (bounds != null)
+                        IconButton(
+                          tooltip: l10n.statsPrevious,
+                          icon: const Icon(Icons.chevron_left),
+                          onPressed: () => setState(() => _back++),
+                        ),
+                      Expanded(
+                        child: Text(
+                          _title(l10n, locale, bounds),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: BhcColors.of(context).muted),
+                        ),
+                      ),
+                      if (bounds != null)
+                        IconButton(
+                          tooltip: l10n.statsNext,
+                          icon: const Icon(Icons.chevron_right),
+                          onPressed: _back == 0
+                              ? null
+                              : () => setState(() => _back--),
+                        ),
+                    ],
+                  ),
+                ),
+                if (value == null && !stats.hasError)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: BhcSpacing.xxl * 2),
+                    child: CollectionLoading(),
                   )
-                else
-                  ..._content(context, l10n, locale, value, today),
-            ],
+                else if (value != null)
+                  if (value.isEmpty)
+                    EmptyState(
+                      icon: Icons.bar_chart,
+                      title: l10n.statsEmpty,
+                      hint: l10n.statsEmptyHint,
+                    )
+                  else
+                    ..._content(context, l10n, locale, value, today),
+              ],
+            ),
           ),
         ),
       ),

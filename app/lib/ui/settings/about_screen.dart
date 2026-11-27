@@ -5,6 +5,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/readable_width.dart';
 
 /// Version, the open-source licenses page and the privacy line: the body of
 /// the About screen and of the About section of Settings.
@@ -64,14 +65,17 @@ class AboutScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          children: [
-            ScreenHeader(
-              title: l10n.settingsAbout,
-              titleKey: const ValueKey('about-title'),
-            ),
-            const AboutRows(),
-          ],
+        child: ReadableInset(
+          builder: (context, inset) => ListView(
+            padding: inset,
+            children: [
+              ScreenHeader(
+                title: l10n.settingsAbout,
+                titleKey: const ValueKey('about-title'),
+              ),
+              const AboutRows(),
+            ],
+          ),
         ),
       ),
     );

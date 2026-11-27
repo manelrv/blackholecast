@@ -15,6 +15,7 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/support_link.dart';
+import '../widgets/readable_width.dart';
 import 'episode_actions.dart';
 import 'episode_notes_parts.dart';
 
@@ -68,92 +69,98 @@ class EpisodeDetailScreen extends ConsumerWidget {
     ].join(' · ');
     return Scaffold(
       appBar: AppBar(title: Text(l10n.episodeDetailTitle)),
-      body: SingleChildScrollView(
-        padding: const EdgeInsetsDirectional.fromSTEB(
-          BhcSpacing.edge,
-          BhcSpacing.sm,
-          BhcSpacing.edge,
-          BhcSpacing.xl,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: CoverImage(
-                url: episode.imageUrl ?? podcast.imageUrl,
-                size: 160,
-                radius: BhcRadius.card,
-              ),
+      body: ReadableInset(
+        builder: (context, inset) => SingleChildScrollView(
+          padding: inset.add(
+            const EdgeInsetsDirectional.fromSTEB(
+              BhcSpacing.edge,
+              BhcSpacing.sm,
+              BhcSpacing.edge,
+              BhcSpacing.xl,
             ),
-            const SizedBox(height: BhcSpacing.md),
-            Semantics(
-              header: true,
-              child: Text(
-                displayEpisodeTitle(podcast.title, episode.title),
-                style: theme.textTheme.headlineMedium,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: CoverImage(
+                  url: episode.imageUrl ?? podcast.imageUrl,
+                  size: 160,
+                  radius: BhcRadius.card,
+                ),
               ),
-            ),
-            Semantics(
-              button: true,
-              label: l10n.episodeDetailOpenPodcast(podcast.title),
-              excludeSemantics: true,
-              child: InkWell(
-                key: const ValueKey('episode-detail-podcast'),
-                onTap: () => unawaited(
-                  Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => PodcastScreen(podcast: podcast),
+              const SizedBox(height: BhcSpacing.md),
+              Semantics(
+                header: true,
+                child: Text(
+                  displayEpisodeTitle(podcast.title, episode.title),
+                  style: theme.textTheme.headlineMedium,
+                ),
+              ),
+              Semantics(
+                button: true,
+                label: l10n.episodeDetailOpenPodcast(podcast.title),
+                excludeSemantics: true,
+                child: InkWell(
+                  key: const ValueKey('episode-detail-podcast'),
+                  onTap: () => unawaited(
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => PodcastScreen(podcast: podcast),
+                      ),
                     ),
                   ),
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: BhcSpacing.touch,
-                  ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      podcast.title,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.muted,
-                        decoration: TextDecoration.underline,
-                        decorationColor: colors.muted,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: BhcSpacing.touch,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        podcast.title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.muted,
+                          decoration: TextDecoration.underline,
+                          decorationColor: colors.muted,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (meta.isNotEmpty)
-              Text(
-                meta,
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+              if (meta.isNotEmpty)
+                Text(
+                  meta,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                  ),
+                ),
+              _Progress(podcast: podcast, episode: episode, saved: saved),
+              EpisodeActions(
+                podcast: podcast,
+                episode: episode,
+                onStarted: () => _openPlayer(context),
               ),
-            _Progress(podcast: podcast, episode: episode, saved: saved),
-            EpisodeActions(
-              podcast: podcast,
-              episode: episode,
-              onStarted: () => _openPlayer(context),
-            ),
-            const SizedBox(height: BhcSpacing.md),
-            if (podcast.fundingUrl != null)
-              SupportLink(podcast: podcast, inset: 0),
-            EpisodeBookmarksSection(podcast: podcast, episode: episode),
-            Padding(
-              padding: const EdgeInsets.only(
-                top: BhcSpacing.md,
-                bottom: BhcSpacing.xs,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  l10n.episodeNotes,
-                  style: theme.textTheme.titleMedium,
+              const SizedBox(height: BhcSpacing.md),
+              if (podcast.fundingUrl != null)
+                SupportLink(podcast: podcast, inset: 0),
+              EpisodeBookmarksSection(podcast: podcast, episode: episode),
+              Padding(
+                padding: const EdgeInsets.only(
+                  top: BhcSpacing.md,
+                  bottom: BhcSpacing.xs,
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.episodeNotes,
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
               ),
-            ),
-            EpisodeNotesText(podcast: podcast, episode: episode),
-          ],
+              EpisodeNotesText(podcast: podcast, episode: episode),
+            ],
+          ),
         ),
       ),
     );

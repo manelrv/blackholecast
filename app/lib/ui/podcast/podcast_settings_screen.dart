@@ -9,6 +9,7 @@ import '../../domain/podcast_playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../settings/effects_choices.dart';
+import '../widgets/readable_width.dart';
 
 /// Settings of one podcast (S10): Playback (a speed of its own, skip intro,
 /// skip outro, silence trimming and voice boost; synced between devices) and Downloads (automatic downloads of
@@ -127,120 +128,127 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
     final shownSpeed = _dragging ?? playback.speed ?? globalSpeed;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.podcastSettingsTitle)),
-      body: ListView(
-        children: [
-          ListTile(
-            title: Text(podcast.title),
-            subtitle: podcast.author == null ? null : Text(podcast.author!),
-          ),
-          _header(context, l10n.podcastSettingsPlayback),
-          SwitchListTile(
-            title: Text(l10n.podcastCustomSpeed),
-            subtitle: Text(l10n.podcastCustomSpeedHint),
-            value: customSpeed,
-            onChanged: (value) => playbackRepository.setSpeed(
-              podcast.feedUrl,
-              value ? globalSpeed : null,
+      body: ReadableInset(
+        builder: (context, inset) => ListView(
+          padding: inset,
+          children: [
+            ListTile(
+              title: Text(podcast.title),
+              subtitle: podcast.author == null ? null : Text(podcast.author!),
             ),
-          ),
-          ListTile(
-            enabled: customSpeed,
-            title: Text(l10n.podcastSpeed),
-            trailing: Text(l10n.playerSpeedValue(shownSpeed)),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Slider(
-              semanticFormatterCallback: (v) => l10n.playerSpeedValue(v),
-              min: minSpeed,
-              max: maxSpeed,
-              divisions: ((maxSpeed - minSpeed) * 10).round(),
-              label: l10n.playerSpeedValue(shownSpeed),
-              value: shownSpeed.clamp(minSpeed, maxSpeed),
-              onChanged: customSpeed
-                  ? (v) => setState(() => _dragging = normalizeSpeed(v))
-                  : null,
-              onChangeEnd: (v) {
-                setState(() => _dragging = null);
-                playbackRepository.setSpeed(podcast.feedUrl, v);
-              },
+            _header(context, l10n.podcastSettingsPlayback),
+            SwitchListTile(
+              title: Text(l10n.podcastCustomSpeed),
+              subtitle: Text(l10n.podcastCustomSpeedHint),
+              value: customSpeed,
+              onChanged: (value) => playbackRepository.setSpeed(
+                podcast.feedUrl,
+                value ? globalSpeed : null,
+              ),
             ),
-          ),
-          ListTile(
-            title: Text(l10n.podcastSkipIntro),
-            subtitle: Text(l10n.podcastSkipSeconds(playback.skipIntroSeconds)),
-            onTap: () => _pickSkip(
-              l10n.podcastSkipIntro,
-              playback.skipIntroSeconds,
-              (seconds) =>
-                  playbackRepository.setSkipIntro(podcast.feedUrl, seconds),
+            ListTile(
+              enabled: customSpeed,
+              title: Text(l10n.podcastSpeed),
+              trailing: Text(l10n.playerSpeedValue(shownSpeed)),
             ),
-          ),
-          ListTile(
-            title: Text(l10n.podcastSkipOutro),
-            subtitle: Text(l10n.podcastSkipSeconds(playback.skipOutroSeconds)),
-            onTap: () => _pickSkip(
-              l10n.podcastSkipOutro,
-              playback.skipOutroSeconds,
-              (seconds) =>
-                  playbackRepository.setSkipOutro(podcast.feedUrl, seconds),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Slider(
+                semanticFormatterCallback: (v) => l10n.playerSpeedValue(v),
+                min: minSpeed,
+                max: maxSpeed,
+                divisions: ((maxSpeed - minSpeed) * 10).round(),
+                label: l10n.playerSpeedValue(shownSpeed),
+                value: shownSpeed.clamp(minSpeed, maxSpeed),
+                onChanged: customSpeed
+                    ? (v) => setState(() => _dragging = normalizeSpeed(v))
+                    : null,
+                onChangeEnd: (v) {
+                  setState(() => _dragging = null);
+                  playbackRepository.setSpeed(podcast.feedUrl, v);
+                },
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Text(
-              l10n.podcastSkipNote,
-              style: Theme.of(context).textTheme.bodySmall,
+            ListTile(
+              title: Text(l10n.podcastSkipIntro),
+              subtitle: Text(
+                l10n.podcastSkipSeconds(playback.skipIntroSeconds),
+              ),
+              onTap: () => _pickSkip(
+                l10n.podcastSkipIntro,
+                playback.skipIntroSeconds,
+                (seconds) =>
+                    playbackRepository.setSkipIntro(podcast.feedUrl, seconds),
+              ),
             ),
-          ),
-          ListTile(
-            title: Text(l10n.settingsTrimSilences),
-            subtitle: Text(podcastTrimLabel(l10n, playback.trimLevel)),
-            onTap: () => _pickTrim(playback.trimLevel),
-          ),
-          ListTile(
-            title: Text(l10n.settingsVoiceBoost),
-            subtitle: Text(podcastBoostLabel(l10n, playback.voiceBoost)),
-            onTap: () => _pickBoost(playback.voiceBoost),
-          ),
-          SwitchListTile(
-            title: Text(l10n.skipSponsorChaptersTitle),
-            subtitle: Text(l10n.skipSponsorChaptersHint),
-            value: playback.skipsSponsors,
-            onChanged: (value) => playbackRepository.setSkipSponsorChapters(
-              podcast.feedUrl,
-              value,
+            ListTile(
+              title: Text(l10n.podcastSkipOutro),
+              subtitle: Text(
+                l10n.podcastSkipSeconds(playback.skipOutroSeconds),
+              ),
+              onTap: () => _pickSkip(
+                l10n.podcastSkipOutro,
+                playback.skipOutroSeconds,
+                (seconds) =>
+                    playbackRepository.setSkipOutro(podcast.feedUrl, seconds),
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Text(
-              l10n.podcastEffectsNote,
-              style: Theme.of(context).textTheme.bodySmall,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Text(
+                l10n.podcastSkipNote,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
-          ),
-          const Divider(),
-          _header(context, l10n.podcastSettingsDownloads),
-          SwitchListTile(
-            title: Text(l10n.podcastAutoDownload),
-            subtitle: Text(l10n.podcastAutoDownloadHint),
-            value: settings.autoDownload,
-            onChanged: (value) =>
-                repository.setAutoDownload(podcast.feedUrl, value),
-          ),
-          ListTile(
-            title: Text(l10n.podcastKeepLimit(settings.keepLimit)),
-            subtitle: Text(l10n.podcastKeepLimitHint),
-            onTap: () => _pickKeepLimit(settings.keepLimit),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: Text(
-              l10n.podcastAutoDownloadWifiNote,
-              style: Theme.of(context).textTheme.bodySmall,
+            ListTile(
+              title: Text(l10n.settingsTrimSilences),
+              subtitle: Text(podcastTrimLabel(l10n, playback.trimLevel)),
+              onTap: () => _pickTrim(playback.trimLevel),
             ),
-          ),
-        ],
+            ListTile(
+              title: Text(l10n.settingsVoiceBoost),
+              subtitle: Text(podcastBoostLabel(l10n, playback.voiceBoost)),
+              onTap: () => _pickBoost(playback.voiceBoost),
+            ),
+            SwitchListTile(
+              title: Text(l10n.skipSponsorChaptersTitle),
+              subtitle: Text(l10n.skipSponsorChaptersHint),
+              value: playback.skipsSponsors,
+              onChanged: (value) => playbackRepository.setSkipSponsorChapters(
+                podcast.feedUrl,
+                value,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Text(
+                l10n.podcastEffectsNote,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            const Divider(),
+            _header(context, l10n.podcastSettingsDownloads),
+            SwitchListTile(
+              title: Text(l10n.podcastAutoDownload),
+              subtitle: Text(l10n.podcastAutoDownloadHint),
+              value: settings.autoDownload,
+              onChanged: (value) =>
+                  repository.setAutoDownload(podcast.feedUrl, value),
+            ),
+            ListTile(
+              title: Text(l10n.podcastKeepLimit(settings.keepLimit)),
+              subtitle: Text(l10n.podcastKeepLimitHint),
+              onTap: () => _pickKeepLimit(settings.keepLimit),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Text(
+                l10n.podcastAutoDownloadWifiNote,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
