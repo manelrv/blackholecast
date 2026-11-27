@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
+import '../../domain/sleep_timer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
@@ -12,6 +13,8 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import 'mini_player.dart' show PlayPauseButton;
 import 'player_scrubber.dart';
+import 'sleep_timer_sheet.dart';
+import 'speed_sheet.dart';
 
 /// The seek bar of the player (scrubber, slider and the two times), shared by
 /// the full player and the Now Playing column. The drag state belongs to the
@@ -198,6 +201,82 @@ class PlayerSkipButton extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Speed and sleep timer as quiet text buttons between hairlines (the full
+/// player and the player-only view).
+class PlayerSecondaryRow extends StatelessWidget {
+  const PlayerSecondaryRow({
+    super.key,
+    required this.speed,
+    required this.sleep,
+  });
+
+  final double speed;
+  final SleepTimerState sleep;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = BhcColors.of(context);
+    final style = TextButton.styleFrom(
+      foregroundColor: colors.text,
+      minimumSize: const Size(0, 46),
+      shape: const RoundedRectangleBorder(),
+    );
+    final remaining = switch (sleep) {
+      SleepTimerOff() => null,
+      SleepTimerCountdown(:final remaining) => l10n.sleepTimerRemaining(
+        formatDuration(remaining),
+      ),
+      _ => l10n.sleepTimerEndOfEpisodeActive,
+    };
+    return Row(
+      children: [
+        Expanded(
+          child: Tooltip(
+            message: l10n.playerSpeed,
+            child: TextButton(
+              style: style,
+              onPressed: () => showSpeedSheet(context),
+              // Normal speed shows no value, only the icon.
+              child: speed == 1.0
+                  ? const Icon(Icons.speed, size: 18)
+                  : Text(
+                      l10n.playerSpeedValue(speed),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 24,
+          child: VerticalDivider(width: 1, color: colors.hairline),
+        ),
+        Expanded(
+          child: Tooltip(
+            message: l10n.playerSleepTimer,
+            child: TextButton.icon(
+              style: style,
+              icon: Icon(
+                remaining == null ? Icons.bedtime_outlined : Icons.bedtime,
+                size: 18,
+              ),
+              label: remaining == null
+                  ? const SizedBox.shrink()
+                  : Text(
+                      remaining,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              onPressed: () => showSleepTimerSheet(context),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

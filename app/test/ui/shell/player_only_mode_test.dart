@@ -1,6 +1,7 @@
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
+import 'package:blackholecast/ui/player/speed_sheet.dart' show SpeedSheet;
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/shell/now_playing_column.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:blackholecast/ui/player/player_cover.dart' show PlayerCover;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_bookmark_repository.dart';
 import '../../support/fake_episode_player.dart';
 import '../../support/fake_podcast_repository.dart';
 import '../../support/pump_app.dart';
@@ -25,6 +27,7 @@ Future<FakeEpisodePlayer> pump(
   double width, {
   double height = 900,
   ShellTab tab = ShellTab.home,
+  FakeBookmarkRepository? bookmarks,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, height);
@@ -35,6 +38,7 @@ Future<FakeEpisodePlayer> pump(
     FakePodcastRepository([alpha]),
     tab: tab,
     player: player,
+    bookmarks: bookmarks,
   );
   await load(tester, player);
   return player;
@@ -215,5 +219,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PlayerScreen), findsOneWidget);
     expect(enter, findsNothing);
+  });
+
+  group('full controls', () {
+    testWidgets('episode skips, speed, sleep timer and bookmark at 1366x1024', (
+      tester,
+    ) async {
+      final bookmarks = FakeBookmarkRepository();
+      await pump(tester, 1300, bookmarks: bookmarks);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(1366, 1024);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip(l10n.playerRestartEpisode), findsOneWidget);
+      expect(find.byTooltip(l10n.playerNextEpisode), findsOneWidget);
+      expect(find.byTooltip(l10n.playerSpeed), findsOneWidget);
+      expect(find.byTooltip(l10n.playerSleepTimer), findsOneWidget);
+      // Not here: the archive menu, the queue, the effects chip.
+      expect(find.byTooltip(l10n.queueOpen), findsNothing);
+      expect(find.byTooltip(l10n.moreOptions), findsNothing);
+
+      await tester.tap(find.byTooltip(l10n.playerSpeed));
+      await tester.pumpAndSettle();
+      expect(find.byType(SpeedSheet), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(SpeedSheet), findsNothing);
+
+      await tester.tap(find.byTooltip(l10n.bookmarkAdd));
+      await tester.pumpAndSettle();
+      final saved = bookmarks.current.single;
+      expect(saved.guid, alpha.episodes.single.guid);
+      expect(saved.position, const Duration(minutes: 10));
+      expect(find.text(l10n.bookmarkAddNote), findsOneWidget);
+      // The bookmark sits next to the exit button, top-end.
+      final b = tester.getRect(find.byTooltip(l10n.bookmarkAdd));
+      final e = tester.getRect(exit);
+      expect(b.right, lessThanOrEqualTo(e.left + 1));
+      expect((b.top - e.top).abs(), lessThan(1));
+    });
+
+    testWidgets('320x320: no overflow, transport stays, extras drop', (
+      tester,
+    ) async {
+      await pump(tester, 1300);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(320, 320);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip(l10n.playerPause), findsOneWidget);
+      expect(find.byTooltip(l10n.playerBack(15)), findsOneWidget);
+      expect(find.byTooltip(l10n.playerSpeed), findsNothing);
+      expect(exit, findsOneWidget);
+    });
+
+    testWidgets('a tall narrow window keeps the secondary row', (tester) async {
+      await pump(tester, 1300);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(400, 700);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip(l10n.playerSpeed), findsOneWidget);
+    });
   });
 }

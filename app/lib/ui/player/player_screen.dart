@@ -8,11 +8,9 @@ import '../../domain/chapter.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/podcast.dart';
-import '../../domain/sleep_timer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../bookmarks/bookmark_note_sheet.dart';
-import '../podcast/podcast_screen.dart' show formatDuration;
+import '../bookmarks/bookmark_now.dart';
 import '../queue/queue_screen.dart';
 import '../shell/window_size.dart' show WindowSizeClass;
 import '../theme/bhc_colors.dart';
@@ -22,8 +20,6 @@ import 'chapters_sheet.dart';
 import 'effects_chip.dart';
 import 'player_cover.dart';
 import 'player_controls.dart';
-import 'sleep_timer_sheet.dart';
-import 'speed_sheet.dart';
 import '../episode/episode_detail_screen.dart';
 import '../episode/episode_notes_parts.dart' show hasEpisodeNotes;
 import 'transcript_sheet.dart';
@@ -32,6 +28,10 @@ import 'transcript_sheet.dart';
 class PlayerScreen extends ConsumerStatefulWidget {
   const PlayerScreen({super.key});
 
+  /// Widest the content column grows on wide windows (the app bar keeps the
+  /// full width).
+  static const double maxContentWidth = 600;
+
   @override
   ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -39,42 +39,6 @@ class PlayerScreen extends ConsumerStatefulWidget {
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// Slider value in milliseconds while the user drags; null otherwise.
   double? _dragging;
-
-  /// Saves a bookmark at the current position right away; the snack bar
-  /// offers a note, which can also be added later.
-  Future<void> _bookmark() async {
-    final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    // The root navigator outlives this screen: the action still works after
-    // the player was closed.
-    final sheetContext = Navigator.of(context, rootNavigator: true).context;
-    final Bookmark? saved;
-    try {
-      saved = await ref.read(bookmarkNowProvider)();
-    } on InvalidBookmarkException {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(l10n.bookmarkCouldNotSave)));
-      return;
-    }
-    if (saved == null) return;
-    final bookmark = saved;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(l10n.bookmarkSaved(formatDuration(bookmark.position))),
-          action: SnackBarAction(
-            label: l10n.bookmarkAddNote,
-            onPressed: () {
-              if (sheetContext.mounted) {
-                unawaited(showBookmarkNoteSheet(sheetContext, bookmark));
-              }
-            },
-          ),
-        ),
-      );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +91,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               key: const ValueKey('player-bookmark'),
               tooltip: l10n.bookmarkAdd,
               icon: const Icon(Icons.bookmark_add_outlined),
-              onPressed: () => unawaited(_bookmark()),
+              onPressed: () => unawaited(saveBookmarkNow(context, ref)),
             ),
           if (episode != null && state.podcast != null)
             _ArchiveMenu(podcast: state.podcast!, episode: episode),
@@ -147,83 +111,94 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                 padding: const EdgeInsets.symmetric(
                   horizontal: BhcSpacing.edge,
                 ),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: Center(
-                        // Scales down when a chapter row leaves less room.
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: PlayerCover(
-                            url: episode.imageUrl ?? state.podcast?.imageUrl,
-                            progress: progress,
-                            position: state.position,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: PlayerScreen.maxContentWidth,
+                    ),
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Center(
+                            // Scales down when a chapter row leaves less room.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: PlayerCover(
+                                url:
+                                    episode.imageUrl ?? state.podcast?.imageUrl,
+                                progress: progress,
+                                position: state.position,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    Text(
-                      displayEpisodeTitle(
-                        state.podcast?.title ?? '',
-                        episode.title,
-                      ),
-                      style: theme.textTheme.headlineMedium,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (state.podcast != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          state.podcast!.title,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.muted,
+                        Text(
+                          displayEpisodeTitle(
+                            state.podcast?.title ?? '',
+                            episode.title,
                           ),
-                        ),
-                      ),
-                    if (state.chapters.isNotEmpty)
-                      _ChapterBar(state: state, player: player),
-                    if (state.error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(
-                          l10n.playerError,
+                          style: theme.textTheme.headlineMedium,
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: theme.colorScheme.error),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    PlayerSeekBar(
-                      state: state,
-                      bookmarks: [for (final b in bookmarks) b.position],
-                      dragging: _dragging,
-                      onDrag: (v) => setState(() => _dragging = v),
-                      onDragEnd: (v) {
-                        setState(() => _dragging = null);
-                        player.seek(Duration(milliseconds: v.round()));
-                      },
+                        if (state.podcast != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              state.podcast!.title,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ),
+                        if (state.chapters.isNotEmpty)
+                          _ChapterBar(state: state, player: player),
+                        if (state.error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(
+                              l10n.playerError,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: theme.colorScheme.error),
+                            ),
+                          ),
+                        PlayerSeekBar(
+                          state: state,
+                          bookmarks: [for (final b in bookmarks) b.position],
+                          dragging: _dragging,
+                          onDrag: (v) => setState(() => _dragging = v),
+                          onDragEnd: (v) {
+                            setState(() => _dragging = null);
+                            player.seek(Duration(milliseconds: v.round()));
+                          },
+                        ),
+                        const SizedBox(height: BhcSpacing.sm),
+                        PlayerTransport(state: state),
+                        if (hasEpisodeNotes(episode) || bookmarks.isNotEmpty)
+                          _SheetCard(
+                            key: const ValueKey('notes-card'),
+                            label: l10n.episodeMenuDetails,
+                            onTap: () => openEpisodeDetail(
+                              context,
+                              state.podcast!,
+                              episode,
+                            ),
+                          ),
+                        if (hasReadableTranscript(episode))
+                          _SheetCard(
+                            key: const ValueKey('transcript-card'),
+                            label: l10n.playerTranscript,
+                            onTap: () => showTranscriptSheet(context),
+                          ),
+                        const EffectsChip(),
+                        const SizedBox(height: BhcSpacing.sm),
+                        const HairlineRule(),
+                        PlayerSecondaryRow(speed: state.speed, sleep: sleep),
+                      ],
                     ),
-                    const SizedBox(height: BhcSpacing.sm),
-                    PlayerTransport(state: state),
-                    if (hasEpisodeNotes(episode) || bookmarks.isNotEmpty)
-                      _SheetCard(
-                        key: const ValueKey('notes-card'),
-                        label: l10n.episodeMenuDetails,
-                        onTap: () =>
-                            openEpisodeDetail(context, state.podcast!, episode),
-                      ),
-                    if (hasReadableTranscript(episode))
-                      _SheetCard(
-                        key: const ValueKey('transcript-card'),
-                        label: l10n.playerTranscript,
-                        onTap: () => showTranscriptSheet(context),
-                      ),
-                    const EffectsChip(),
-                    const SizedBox(height: BhcSpacing.sm),
-                    const HairlineRule(),
-                    _SecondaryRow(speed: state.speed, sleep: sleep),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -277,77 +252,6 @@ class _SheetCard extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Speed and sleep timer as quiet text buttons between hairlines.
-class _SecondaryRow extends StatelessWidget {
-  const _SecondaryRow({required this.speed, required this.sleep});
-
-  final double speed;
-  final SleepTimerState sleep;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final colors = BhcColors.of(context);
-    final style = TextButton.styleFrom(
-      foregroundColor: colors.text,
-      minimumSize: const Size(0, 46),
-      shape: const RoundedRectangleBorder(),
-    );
-    final remaining = switch (sleep) {
-      SleepTimerOff() => null,
-      SleepTimerCountdown(:final remaining) => l10n.sleepTimerRemaining(
-        formatDuration(remaining),
-      ),
-      _ => l10n.sleepTimerEndOfEpisodeActive,
-    };
-    return Row(
-      children: [
-        Expanded(
-          child: Tooltip(
-            message: l10n.playerSpeed,
-            child: TextButton(
-              style: style,
-              onPressed: () => showSpeedSheet(context),
-              // Normal speed shows no value, only the icon.
-              child: speed == 1.0
-                  ? const Icon(Icons.speed, size: 18)
-                  : Text(
-                      l10n.playerSpeedValue(speed),
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 24,
-          child: VerticalDivider(width: 1, color: colors.hairline),
-        ),
-        Expanded(
-          child: Tooltip(
-            message: l10n.playerSleepTimer,
-            child: TextButton.icon(
-              style: style,
-              icon: Icon(
-                remaining == null ? Icons.bedtime_outlined : Icons.bedtime,
-                size: 18,
-              ),
-              label: remaining == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      remaining,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-              onPressed: () => showSleepTimerSheet(context),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

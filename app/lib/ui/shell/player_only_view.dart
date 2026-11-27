@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,10 +9,12 @@ import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../bookmarks/bookmark_now.dart';
 import '../player/player_controls.dart';
 import '../player/player_cover.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/hairline_rule.dart';
 
 /// The player-only layout (S6, T2e): the orbit ring with the artwork, title
 /// and podcast, the seek bar with its times and the transport controls, and
@@ -28,9 +32,13 @@ class PlayerOnlyView extends ConsumerStatefulWidget {
   static const double maxRing = 400;
   static const double minRing = 72;
 
-  /// Height kept for the title, podcast, seek bar and controls under the
+  /// Height kept for the title, podcast, seek bar and transport under the
   /// ring.
   static const double controlsHeight = 230;
+
+  /// Extra height of the secondary row (rule, speed and sleep timer). It is
+  /// dropped, before the ring, when the window is too short for it.
+  static const double secondaryHeight = 58;
 
   @override
   ConsumerState<PlayerOnlyView> createState() => _PlayerOnlyViewState();
@@ -59,6 +67,9 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                   )
                   .value ??
               const <Bookmark>[];
+    final sleep =
+        ref.watch(sleepTimerStateProvider).value ??
+        ref.read(sleepTimerProvider).state;
     final totalMs = state.duration?.inMilliseconds.toDouble() ?? 0;
     final progress = totalMs > 0
         ? (PlayerSeekBar.shownMs(state, _dragging) / totalMs).clamp(0.0, 1.0)
@@ -86,8 +97,17 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                       // leave (up to [maxRing]), so a full-screen window shows
                       // one centred player instead of a small ring far from
                       // its controls.
+                      final showSecondary =
+                          box.maxHeight >=
+                          PlayerOnlyView.controlsHeight +
+                              PlayerOnlyView.secondaryHeight +
+                              PlayerOnlyView.minRing;
                       final ring =
-                          (box.maxHeight - PlayerOnlyView.controlsHeight)
+                          (box.maxHeight -
+                                  PlayerOnlyView.controlsHeight -
+                                  (showSecondary
+                                      ? PlayerOnlyView.secondaryHeight
+                                      : 0))
                               .clamp(0.0, width)
                               .clamp(0.0, PlayerOnlyView.maxRing);
                       return Center(
@@ -148,10 +168,15 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                     );
                                   },
                                 ),
-                                PlayerTransport(
-                                  state: state,
-                                  episodeSkips: false,
-                                ),
+                                PlayerTransport(state: state),
+                                if (showSecondary) ...[
+                                  const SizedBox(height: BhcSpacing.sm),
+                                  const HairlineRule(),
+                                  PlayerSecondaryRow(
+                                    speed: state.speed,
+                                    sleep: sleep,
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -159,16 +184,31 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                       );
                     },
                   ),
-                  // Anchored to the window's top-end corner, not the column.
+                  // Anchored to the window's top-end corner, not the column:
+                  // the bookmark action beside the exit (always reachable,
+                  // unlike the secondary row, which drops in short windows).
                   PositionedDirectional(
                     top: 0,
                     end: 0,
-                    child: IconButton(
-                      key: const ValueKey('player-only-exit'),
-                      tooltip: l10n.shellPlayerOnlyExit,
-                      icon: const Icon(Icons.open_in_full),
-                      onPressed: () =>
-                          ref.read(playerOnlyModeProvider.notifier).exit(),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (state.podcast != null)
+                          IconButton(
+                            key: const ValueKey('player-bookmark'),
+                            tooltip: l10n.bookmarkAdd,
+                            icon: const Icon(Icons.bookmark_add_outlined),
+                            onPressed: () =>
+                                unawaited(saveBookmarkNow(context, ref)),
+                          ),
+                        IconButton(
+                          key: const ValueKey('player-only-exit'),
+                          tooltip: l10n.shellPlayerOnlyExit,
+                          icon: const Icon(Icons.open_in_full),
+                          onPressed: () =>
+                              ref.read(playerOnlyModeProvider.notifier).exit(),
+                        ),
+                      ],
                     ),
                   ),
                 ],
