@@ -984,6 +984,27 @@
   "@settingsDeleteAfterListeningHint": {
     "description": "Subtitle of the delete-after-listening switch."
   },
+  "settingsStorage": "Storage",
+  "@settingsStorage": {
+    "description": "Section title in settings for what the app stores on the device."
+  },
+  "settingsClearImageCache": "Clear image cache",
+  "@settingsClearImageCache": {
+    "description": "Settings action that deletes the stored cover thumbnails (they download again when needed)."
+  },
+  "settingsImageCacheSize": "Covers saved on this device: {size}",
+  "@settingsImageCacheSize": {
+    "description": "Subtitle of the clear image cache action; size is already formatted for the locale (e.g. 12.5 MB).",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsImageCacheCleared": "Image cache cleared",
+  "@settingsImageCacheCleared": {
+    "description": "Snackbar shown after the image cache was cleared."
+  },
   "podcastMenuSettings": "Podcast settings",
   "@podcastMenuSettings": {
     "description": "Podcast screen menu item that opens the podcast's settings (playback and downloads)."
@@ -2834,5 +2855,9 @@
         "type": "int"
       }
     }
+  },
+  "settingsImageCacheClearFailed": "Could not clear the image cache",
+  "@settingsImageCacheClearFailed": {
+    "description": "Snackbar when clearing the image cache in Settings failed (a storage error); the size line keeps the real size."
   }
 }

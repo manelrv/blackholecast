@@ -1,12 +1,22 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/images/cover_cache_manager.dart';
+import '../../state/providers.dart';
 import '../theme/bhc_tokens.dart';
 
 /// Podcast cover; a placeholder icon when there is no URL or the image cannot
 /// be loaded. Rounded square by default ([radius], 8 by default so existing
 /// callers are unchanged; the artboard uses [BhcRadius.row] for list rows and
 /// [BhcRadius.tile] for tiles); a [circle] for the player.
-class CoverImage extends StatelessWidget {
+///
+/// The image goes through the app's disk cache of 600 px thumbnails
+/// ([coverCacheManagerProvider]) and is decoded at the size it is drawn
+/// (size x device pixel ratio, at most the stored size), so scrolling back
+/// does not download or decode it again. It fades in over 150 ms (instantly
+/// when animations are off).
+class CoverImage extends ConsumerWidget {
   const CoverImage({
     super.key,
     required this.url,
@@ -25,7 +35,7 @@ class CoverImage extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
     final placeholder = Container(
       width: size,
@@ -38,15 +48,35 @@ class CoverImage extends StatelessWidget {
       ),
     );
     final imageUrl = url;
-    final image = imageUrl == null
-        ? placeholder
-        : Image.network(
-            imageUrl.toString(),
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => placeholder,
-          );
+    final Widget image;
+    if (imageUrl == null) {
+      image = placeholder;
+    } else {
+      final media = MediaQuery.of(context);
+      final decoded = (size * media.devicePixelRatio).round().clamp(
+        1,
+        coverDiskSide,
+      );
+      final fade = media.disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 150);
+      image = CachedNetworkImage(
+        imageUrl: imageUrl.toString(),
+        cacheManager: ref.watch(coverCacheManagerProvider),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        maxWidthDiskCache: coverDiskSide,
+        maxHeightDiskCache: coverDiskSide,
+        // Width only: a non-square cover keeps its proportions and
+        // BoxFit.cover crops it; both would squeeze it into a square.
+        memCacheWidth: decoded,
+        fadeInDuration: fade,
+        fadeOutDuration: fade,
+        placeholder: (_, _) => placeholder,
+        errorWidget: (_, _, _) => placeholder,
+      );
+    }
     return circle
         ? ClipOval(child: image)
         : ClipRRect(borderRadius: BorderRadius.circular(radius), child: image);

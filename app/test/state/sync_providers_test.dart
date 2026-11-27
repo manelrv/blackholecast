@@ -19,6 +19,7 @@ import 'package:http/testing.dart';
 
 import '../support/fake_account_repository.dart';
 import '../support/fake_account_token_store.dart';
+import '../support/fake_cover_cache_manager.dart';
 import '../support/fake_auto_downloader.dart';
 import '../support/fake_credential_store.dart';
 import '../support/fake_download_manager.dart';
@@ -212,6 +213,9 @@ void main() {
             syncControllerProvider.overrideWithValue(fake),
             autoDownloaderProvider.overrideWithValue(auto),
             podcastRepositoryProvider.overrideWithValue(repository),
+            coverCacheManagerProvider.overrideWithValue(
+              FakeCoverCacheManager(),
+            ),
           ],
         );
         addTearDown(c.dispose);

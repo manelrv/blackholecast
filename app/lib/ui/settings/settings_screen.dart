@@ -11,6 +11,7 @@ import '../opml/opml_flows.dart';
 import '../player/speed_sheet.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/format_bytes.dart';
 import '../widgets/group_label.dart';
 import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
@@ -161,6 +162,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         HeadsetButtonsMode.skip => l10n.headsetButtonsSkip,
         HeadsetButtonsMode.episode => l10n.headsetButtonsEpisode,
       };
+
+  /// Deletes the stored cover thumbnails (S7); they download again when a
+  /// screen needs them. Says it worked only when it did; on a storage error
+  /// it says so and the size line keeps showing what is still stored.
+  Future<void> _clearImageCache() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    var cleared = true;
+    try {
+      await ref.read(coverCacheManagerProvider).clear();
+    } catch (e) {
+      cleared = false;
+      debugPrint('Clearing the image cache failed (${e.runtimeType}).');
+    }
+    if (!mounted) return;
+    ref.invalidate(imageCacheSizeProvider);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            cleared
+                ? l10n.settingsImageCacheCleared
+                : l10n.settingsImageCacheClearFailed,
+          ),
+        ),
+      );
+  }
 
   /// Turning the switch on needs the system permission; without it the switch
   /// stays off and the message says where to allow notifications.
@@ -351,6 +380,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: Text(l10n.settingsDeleteAfterListeningHint),
                       value: settings.deleteAfterListening,
                       onChanged: repository.setDeleteAfterListening,
+                    ),
+                    rule,
+                    GroupLabel(l10n.settingsStorage),
+                    ListTile(
+                      key: const ValueKey('settings-clear-image-cache'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: BhcSpacing.edge,
+                      ),
+                      leading: const Icon(Icons.delete_outline),
+                      title: Text(l10n.settingsClearImageCache),
+                      subtitle: Text(
+                        l10n.settingsImageCacheSize(
+                          formatBytes(
+                            ref.watch(imageCacheSizeProvider).value ?? 0,
+                            Localizations.localeOf(context).toString(),
+                          ),
+                        ),
+                      ),
+                      onTap: _clearImageCache,
                     ),
                     rule,
                     GroupLabel(l10n.settingsNotifications),

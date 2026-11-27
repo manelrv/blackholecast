@@ -1,4 +1,5 @@
 import 'package:blackholecast/app/app.dart';
+import 'package:blackholecast/data/images/cover_cache_manager.dart';
 import 'package:blackholecast/domain/auto_downloader.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/bookmark.dart';
@@ -31,6 +32,7 @@ import 'package:material_ui/material_ui.dart';
 import 'fake_appearance_repository.dart';
 import 'fake_auto_downloader.dart';
 import 'fake_bookmark_repository.dart';
+import 'fake_cover_cache_manager.dart';
 import 'fake_download_manager.dart';
 import 'fake_folder_repository.dart';
 import 'fake_history_repository.dart';
@@ -76,6 +78,7 @@ Future<void> pumpApp(
   FolderRepository? folders,
   HistoryRepository? history,
   ListeningStatsRepository? stats,
+  CoverCacheManager? coverCache,
   List<Override> overrides = const [],
 }) async {
   // The shell's bottom bar (and the mini player) take height the screens used
@@ -88,6 +91,9 @@ Future<void> pumpApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        coverCacheManagerProvider.overrideWithValue(
+          coverCache ?? FakeCoverCacheManager(),
+        ),
         podcastRepositoryProvider.overrideWithValue(repository),
         episodePlayerProvider.overrideWithValue(player ?? FakeEpisodePlayer()),
         episodeStateRepositoryProvider.overrideWithValue(
