@@ -72,6 +72,17 @@ expect_check "$(push origin plugin-change)" "edit then revert"
 echo more >> README && git add README && git commit -qm docs2
 expect_none "$(push origin plugin-change)" "fast-forward docs"
 
+# Two refs at the same tip that needs the check: one check, push accepted.
+git branch twin-a plugin-change && git branch twin-b plugin-change
+echo twin > "$p/code" && git commit -qam "plugin twin" && git branch -f twin-a && git branch -f twin-b
+out="$(push origin twin-a twin-b)" || fail "two refs at one tip rejected: $out"
+expect_check "$out" "two refs at one tip"
+
+# A force-push back to an ancestor that changes the plugin: checked.
+git switch -q plugin-change
+out="$(push --force origin "main:refs/heads/plugin-change")"
+expect_check "$out" "rollback to an ancestor"
+
 # A failing check rejects the push.
 git switch -q -c broken main
 printf '#!/bin/sh\nexit 27\n' > tool/check_swift.sh

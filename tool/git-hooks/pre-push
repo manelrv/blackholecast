@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the macOS-only Swift DSP tests (tool/check_swift.sh) on every pushed
-# commit that may change the audio engine plugin: CI cannot run them.
+# Runs the macOS-only Swift DSP tests (tool/check_swift.sh) on every pushed tip
+# whose push may change the audio engine plugin: CI cannot run them.
 # Enable once per clone: git config core.hooksPath tool/git-hooks
 #
 # When the hook cannot tell what a push changes, it runs the tests: a force-push
@@ -20,11 +20,19 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     base="$remote_sha"
   fi
   # Every commit in the range counts (an edit then a revert still changed the
-  # plugin); no base or a failed log means unknown: test.
+  # plugin; --full-history keeps edits behind a merge), and so does the tree
+  # the push leaves (a rollback to an ancestor has an empty range). No base or
+  # a failed command means unknown: test.
   if [ -z "$base" ] ||
-    ! changed="$(git log --format= --name-only "$base..$local_sha" -- "$plugin")" ||
+    ! changed="$(git log --full-history --format= --name-only "$base..$local_sha" -- "$plugin")" ||
+    [ -n "$changed" ] ||
+    ! changed="$(git diff --name-only "$base" "$local_sha" -- "$plugin")" ||
     [ -n "$changed" ]; then
-    tips+=("$local_sha")
+    # Once per commit: several refs can point at the same tip.
+    case " ${tips[*]-} " in
+      *" $local_sha "*) ;;
+      *) tips+=("$local_sha") ;;
+    esac
   fi
 done
 [ "${#tips[@]}" -eq 0 ] && exit 0
