@@ -3,6 +3,326 @@
 part of 'app_database.dart';
 
 // ignore_for_file: type=lint
+class TranscriptSearch extends Table
+    with
+        TableInfo<TranscriptSearch, TranscriptSearchData>,
+        VirtualTableInfo<TranscriptSearch, TranscriptSearchData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  TranscriptSearch(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _guidMeta = const VerificationMeta('guid');
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _startMsMeta = const VerificationMeta(
+    'startMs',
+  );
+  late final GeneratedColumn<String> startMs = GeneratedColumn<String>(
+    'start_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _text$Meta = const VerificationMeta('text\$');
+  late final GeneratedColumn<String> text$ = GeneratedColumn<String>(
+    'text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [feedUrl, guid, startMs, text$];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transcript_search';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TranscriptSearchData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('guid')) {
+      context.handle(
+        _guidMeta,
+        guid.isAcceptableOrUnknown(data['guid']!, _guidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_guidMeta);
+    }
+    if (data.containsKey('start_ms')) {
+      context.handle(
+        _startMsMeta,
+        startMs.isAcceptableOrUnknown(data['start_ms']!, _startMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startMsMeta);
+    }
+    if (data.containsKey('text')) {
+      context.handle(
+        _text$Meta,
+        text$.isAcceptableOrUnknown(data['text']!, _text$Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_text$Meta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => const {};
+  @override
+  TranscriptSearchData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TranscriptSearchData(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      startMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}start_ms'],
+      )!,
+      text$: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text'],
+      )!,
+    );
+  }
+
+  @override
+  TranscriptSearch createAlias(String alias) {
+    return TranscriptSearch(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+  @override
+  String get moduleAndArgs =>
+      'fts5(feed_url UNINDEXED, guid UNINDEXED, start_ms UNINDEXED, text, tokenize = \'unicode61 remove_diacritics 2\')';
+}
+
+class TranscriptSearchData extends DataClass
+    implements Insertable<TranscriptSearchData> {
+  final String feedUrl;
+  final String guid;
+  final String startMs;
+  final String text$;
+  const TranscriptSearchData({
+    required this.feedUrl,
+    required this.guid,
+    required this.startMs,
+    required this.text$,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['start_ms'] = Variable<String>(startMs);
+    map['text'] = Variable<String>(text$);
+    return map;
+  }
+
+  TranscriptSearchCompanion toCompanion(bool nullToAbsent) {
+    return TranscriptSearchCompanion(
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      startMs: Value(startMs),
+      text$: Value(text$),
+    );
+  }
+
+  factory TranscriptSearchData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TranscriptSearchData(
+      feedUrl: serializer.fromJson<String>(json['feed_url']),
+      guid: serializer.fromJson<String>(json['guid']),
+      startMs: serializer.fromJson<String>(json['start_ms']),
+      text$: serializer.fromJson<String>(json['text']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feed_url': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'start_ms': serializer.toJson<String>(startMs),
+      'text': serializer.toJson<String>(text$),
+    };
+  }
+
+  TranscriptSearchData copyWith({
+    String? feedUrl,
+    String? guid,
+    String? startMs,
+    String? text$,
+  }) => TranscriptSearchData(
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    startMs: startMs ?? this.startMs,
+    text$: text$ ?? this.text$,
+  );
+  TranscriptSearchData copyWithCompanion(TranscriptSearchCompanion data) {
+    return TranscriptSearchData(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      startMs: data.startMs.present ? data.startMs.value : this.startMs,
+      text$: data.text$.present ? data.text$.value : this.text$,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TranscriptSearchData(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('startMs: $startMs, ')
+          ..write('text\$: ${text$}')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, guid, startMs, text$);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TranscriptSearchData &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.startMs == this.startMs &&
+          other.text$ == this.text$);
+}
+
+class TranscriptSearchCompanion extends UpdateCompanion<TranscriptSearchData> {
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<String> startMs;
+  final Value<String> text$;
+  final Value<int> rowid;
+  const TranscriptSearchCompanion({
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.startMs = const Value.absent(),
+    this.text$ = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TranscriptSearchCompanion.insert({
+    required String feedUrl,
+    required String guid,
+    required String startMs,
+    required String text$,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       startMs = Value(startMs),
+       text$ = Value(text$);
+  static Insertable<TranscriptSearchData> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<String>? startMs,
+    Expression<String>? text$,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (startMs != null) 'start_ms': startMs,
+      if (text$ != null) 'text': text$,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TranscriptSearchCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<String>? startMs,
+    Value<String>? text$,
+    Value<int>? rowid,
+  }) {
+    return TranscriptSearchCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      startMs: startMs ?? this.startMs,
+      text$: text$ ?? this.text$,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (startMs.present) {
+      map['start_ms'] = Variable<String>(startMs.value);
+    }
+    if (text$.present) {
+      map['text'] = Variable<String>(text$.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TranscriptSearchCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('startMs: $startMs, ')
+          ..write('text\$: ${text$}, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class EpisodeSearch extends Table
     with
         TableInfo<EpisodeSearch, EpisodeSearchData>,
@@ -10135,6 +10455,7 @@ class PodcastFoldersCompanion extends UpdateCompanion<PodcastFolderRow> {
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final TranscriptSearch transcriptSearch = TranscriptSearch(this);
   late final EpisodeSearch episodeSearch = EpisodeSearch(this);
   late final $PodcastsTable podcasts = $PodcastsTable(this);
   late final $EpisodesTable episodes = $EpisodesTable(this);
@@ -10167,6 +10488,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    transcriptSearch,
     episodeSearch,
     podcasts,
     episodes,
@@ -10194,6 +10516,200 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       const DriftDatabaseOptions(storeDateTimeAsText: true);
 }
 
+typedef $TranscriptSearchCreateCompanionBuilder =
+    TranscriptSearchCompanion Function({
+      required String feedUrl,
+      required String guid,
+      required String startMs,
+      required String text$,
+      Value<int> rowid,
+    });
+typedef $TranscriptSearchUpdateCompanionBuilder =
+    TranscriptSearchCompanion Function({
+      Value<String> feedUrl,
+      Value<String> guid,
+      Value<String> startMs,
+      Value<String> text$,
+      Value<int> rowid,
+    });
+
+class $TranscriptSearchFilterComposer
+    extends Composer<_$AppDatabase, TranscriptSearch> {
+  $TranscriptSearchFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get startMs => $composableBuilder(
+    column: $table.startMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get text$ => $composableBuilder(
+    column: $table.text$,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $TranscriptSearchOrderingComposer
+    extends Composer<_$AppDatabase, TranscriptSearch> {
+  $TranscriptSearchOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get startMs => $composableBuilder(
+    column: $table.startMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get text$ => $composableBuilder(
+    column: $table.text$,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $TranscriptSearchAnnotationComposer
+    extends Composer<_$AppDatabase, TranscriptSearch> {
+  $TranscriptSearchAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get guid =>
+      $composableBuilder(column: $table.guid, builder: (column) => column);
+
+  GeneratedColumn<String> get startMs =>
+      $composableBuilder(column: $table.startMs, builder: (column) => column);
+
+  GeneratedColumn<String> get text$ =>
+      $composableBuilder(column: $table.text$, builder: (column) => column);
+}
+
+class $TranscriptSearchTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          TranscriptSearch,
+          TranscriptSearchData,
+          $TranscriptSearchFilterComposer,
+          $TranscriptSearchOrderingComposer,
+          $TranscriptSearchAnnotationComposer,
+          $TranscriptSearchCreateCompanionBuilder,
+          $TranscriptSearchUpdateCompanionBuilder,
+          (
+            TranscriptSearchData,
+            BaseReferences<
+              _$AppDatabase,
+              TranscriptSearch,
+              TranscriptSearchData
+            >,
+          ),
+          TranscriptSearchData,
+          PrefetchHooks Function()
+        > {
+  $TranscriptSearchTableManager(_$AppDatabase db, TranscriptSearch table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $TranscriptSearchFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $TranscriptSearchOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $TranscriptSearchAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> guid = const Value.absent(),
+                Value<String> startMs = const Value.absent(),
+                Value<String> text$ = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TranscriptSearchCompanion(
+                feedUrl: feedUrl,
+                guid: guid,
+                startMs: startMs,
+                text$: text$,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                required String guid,
+                required String startMs,
+                required String text$,
+                Value<int> rowid = const Value.absent(),
+              }) => TranscriptSearchCompanion.insert(
+                feedUrl: feedUrl,
+                guid: guid,
+                startMs: startMs,
+                text$: text$,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<TranscriptSearch, TranscriptSearchData>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    TranscriptSearch,
+                    TranscriptSearchData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $TranscriptSearchProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      TranscriptSearch,
+      TranscriptSearchData,
+      $TranscriptSearchFilterComposer,
+      $TranscriptSearchOrderingComposer,
+      $TranscriptSearchAnnotationComposer,
+      $TranscriptSearchCreateCompanionBuilder,
+      $TranscriptSearchUpdateCompanionBuilder,
+      (
+        TranscriptSearchData,
+        BaseReferences<_$AppDatabase, TranscriptSearch, TranscriptSearchData>,
+      ),
+      TranscriptSearchData,
+      PrefetchHooks Function()
+    >;
 typedef $EpisodeSearchCreateCompanionBuilder = EpisodeSearchCompanion Function({
   required String feedUrl,
   required String guid,
@@ -15599,6 +16115,8 @@ typedef $$PodcastFoldersTableProcessedTableManager =
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
+  $TranscriptSearchTableManager get transcriptSearch =>
+      $TranscriptSearchTableManager(_db, _db.transcriptSearch);
   $EpisodeSearchTableManager get episodeSearch =>
       $EpisodeSearchTableManager(_db, _db.episodeSearch);
   $$PodcastsTableTableManager get podcasts =>
