@@ -12,15 +12,27 @@
       "references": [],
       "type": "table",
       "data": {
-        "name": "transcript_search",
+        "name": "transcript_lines",
         "was_declared_in_moor": true,
         "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
           {
             "name": "feed_url",
             "getter_name": "feedUrl",
             "moor_type": "string",
             "nullable": false,
-            "customConstraints": "",
+            "customConstraints": "NOT NULL",
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
@@ -30,7 +42,7 @@
             "getter_name": "guid",
             "moor_type": "string",
             "nullable": false,
-            "customConstraints": "",
+            "customConstraints": "NOT NULL",
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
@@ -38,13 +50,51 @@
           {
             "name": "start_ms",
             "getter_name": "startMs",
-            "moor_type": "string",
-            "nullable": false,
+            "moor_type": "int",
+            "nullable": true,
             "customConstraints": "",
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
           },
+          {
+            "name": "text",
+            "getter_name": "text$",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": []
+      }
+    },
+    {
+      "id": 1,
+      "references": [
+        0
+      ],
+      "type": "index",
+      "data": {
+        "on": 0,
+        "name": "transcript_lines_episode",
+        "sql": "CREATE INDEX transcript_lines_episode ON transcript_lines (feed_url, guid);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 2,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "transcript_search",
+        "was_declared_in_moor": true,
+        "columns": [
           {
             "name": "text",
             "getter_name": "text$",
@@ -57,13 +107,117 @@
           }
         ],
         "is_virtual": true,
-        "create_virtual_stmt": "CREATE VIRTUAL TABLE \"transcript_search\" USING fts5(feed_url UNINDEXED, guid UNINDEXED, start_ms UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')",
+        "create_virtual_stmt": "CREATE VIRTUAL TABLE \"transcript_search\" USING fts5(text, content = 'transcript_lines', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3')",
         "without_rowid": false,
         "constraints": []
       }
     },
     {
-      "id": 1,
+      "id": 3,
+      "references": [
+        0,
+        2
+      ],
+      "type": "trigger",
+      "data": {
+        "on": 0,
+        "references_in_body": [
+          0,
+          2
+        ],
+        "name": "transcript_lines_insert",
+        "sql": "CREATE TRIGGER transcript_lines_insert AFTER INSERT ON transcript_lines BEGIN\n  INSERT INTO transcript_search (rowid, text) VALUES (new.id, new.text);\nEND;"
+      }
+    },
+    {
+      "id": 4,
+      "references": [
+        0,
+        2
+      ],
+      "type": "trigger",
+      "data": {
+        "on": 0,
+        "references_in_body": [
+          0,
+          2
+        ],
+        "name": "transcript_lines_delete",
+        "sql": "CREATE TRIGGER transcript_lines_delete AFTER DELETE ON transcript_lines BEGIN\n  INSERT INTO transcript_search (transcript_search, rowid, text)\n    VALUES ('delete', old.id, old.text);\nEND;"
+      }
+    },
+    {
+      "id": 5,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "transcript_indexed",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "feed_url",
+            "getter_name": "feedUrl",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "guid",
+            "getter_name": "guid",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source",
+            "getter_name": "source",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "line_count",
+            "getter_name": "lineCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "file_stamp",
+            "getter_name": "fileStamp",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": true,
+        "constraints": [
+          "PRIMARY KEY(feed_url, guid)"
+        ],
+        "explicit_pk": [
+          "feed_url",
+          "guid"
+        ]
+      }
+    },
+    {
+      "id": 6,
       "references": [],
       "type": "table",
       "data": {
@@ -118,7 +272,7 @@
       }
     },
     {
-      "id": 2,
+      "id": 7,
       "references": [],
       "type": "table",
       "data": {
@@ -353,7 +507,7 @@
       }
     },
     {
-      "id": 3,
+      "id": 8,
       "references": [],
       "type": "table",
       "data": {
@@ -595,7 +749,7 @@
       }
     },
     {
-      "id": 4,
+      "id": 9,
       "references": [],
       "type": "table",
       "data": {
@@ -687,7 +841,7 @@
       }
     },
     {
-      "id": 5,
+      "id": 10,
       "references": [],
       "type": "table",
       "data": {
@@ -724,7 +878,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 11,
       "references": [],
       "type": "table",
       "data": {
@@ -782,7 +936,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 12,
       "references": [],
       "type": "table",
       "data": {
@@ -829,7 +983,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 13,
       "references": [],
       "type": "table",
       "data": {
@@ -951,7 +1105,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 14,
       "references": [],
       "type": "table",
       "data": {
@@ -1022,7 +1176,7 @@
       }
     },
     {
-      "id": 10,
+      "id": 15,
       "references": [],
       "type": "table",
       "data": {
@@ -1070,7 +1224,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 16,
       "references": [],
       "type": "table",
       "data": {
@@ -1118,7 +1272,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 17,
       "references": [],
       "type": "table",
       "data": {
@@ -1165,7 +1319,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 18,
       "references": [],
       "type": "table",
       "data": {
@@ -1203,7 +1357,7 @@
       }
     },
     {
-      "id": 14,
+      "id": 19,
       "references": [],
       "type": "table",
       "data": {
@@ -1318,7 +1472,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 20,
       "references": [],
       "type": "table",
       "data": {
@@ -1460,7 +1614,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 21,
       "references": [],
       "type": "table",
       "data": {
@@ -1559,7 +1713,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 22,
       "references": [],
       "type": "table",
       "data": {
@@ -1631,7 +1785,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 23,
       "references": [],
       "type": "table",
       "data": {
@@ -1722,7 +1876,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 24,
       "references": [],
       "type": "table",
       "data": {
@@ -1833,7 +1987,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 25,
       "references": [],
       "type": "table",
       "data": {
@@ -1934,7 +2088,7 @@
       }
     },
     {
-      "id": 21,
+      "id": 26,
       "references": [],
       "type": "table",
       "data": {
@@ -1993,11 +2147,56 @@
   ],
   "fixed_sql": [
     {
+      "name": "transcript_lines",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transcript_lines\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"feed_url\" TEXT NOT NULL, \"guid\" TEXT NOT NULL, \"start_ms\" INTEGER, \"text\" TEXT NOT NULL);"
+        }
+      ]
+    },
+    {
+      "name": "transcript_lines_episode",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX transcript_lines_episode ON transcript_lines (feed_url, guid)"
+        }
+      ]
+    },
+    {
       "name": "transcript_search",
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE VIRTUAL TABLE IF NOT EXISTS \"transcript_search\" USING fts5(feed_url UNINDEXED, guid UNINDEXED, start_ms UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2');"
+          "sql": "CREATE VIRTUAL TABLE IF NOT EXISTS \"transcript_search\" USING fts5(text, content = 'transcript_lines', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3');"
+        }
+      ]
+    },
+    {
+      "name": "transcript_lines_insert",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TRIGGER transcript_lines_insert AFTER INSERT ON transcript_lines BEGIN INSERT INTO transcript_search (\"rowid\", text) VALUES (new.id, new.text);END"
+        }
+      ]
+    },
+    {
+      "name": "transcript_lines_delete",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TRIGGER transcript_lines_delete AFTER DELETE ON transcript_lines BEGIN INSERT INTO transcript_search (transcript_search, \"rowid\", text) VALUES ('delete', old.id, old.text);END"
+        }
+      ]
+    },
+    {
+      "name": "transcript_indexed",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transcript_indexed\" (\"feed_url\" TEXT NOT NULL, \"guid\" TEXT NOT NULL, \"source\" TEXT NOT NULL, \"line_count\" INTEGER NOT NULL, \"file_stamp\" TEXT NOT NULL, PRIMARY KEY(feed_url, guid)) WITHOUT ROWID;"
         }
       ]
     },

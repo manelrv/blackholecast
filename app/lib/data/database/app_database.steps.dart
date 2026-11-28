@@ -5301,7 +5301,12 @@ final class Schema17 extends i0.VersionedSchema {
   Schema17({required super.database}) : super(version: 17);
   @override
   late final List<i1.DatabaseSchemaEntity> entities = [
+    transcriptLines,
+    transcriptLinesEpisode,
     transcriptSearch,
+    transcriptLinesInsert,
+    transcriptLinesDelete,
+    transcriptIndexed,
     episodeSearch,
     podcasts,
     episodes,
@@ -5324,11 +5329,45 @@ final class Schema17 extends i0.VersionedSchema {
     folders,
     podcastFolders,
   ];
-  late final Shape28 transcriptSearch = Shape28(
+  late final Shape28 transcriptLines = Shape28(
+    source: i0.VersionedTable(
+      entityName: 'transcript_lines',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_89, _column_0, _column_12, _column_90, _column_91],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index transcriptLinesEpisode = i1.Index(
+    'transcript_lines_episode',
+    'CREATE INDEX transcript_lines_episode ON transcript_lines (feed_url, guid)',
+  );
+  late final Shape29 transcriptSearch = Shape29(
     source: i0.VersionedVirtualTable(
       entityName: 'transcript_search',
-      moduleAndArgs: 'fts5(feed_url UNINDEXED, guid UNINDEXED, start_ms UNINDEXED, text, tokenize = \'unicode61 remove_diacritics 2\')',
-      columns: [_column_85, _column_86, _column_89, _column_90],
+      moduleAndArgs: 'fts5(text, content = \'transcript_lines\', content_rowid = \'id\', tokenize = \'unicode61 remove_diacritics 2\', prefix = \'2 3\')',
+      columns: [_column_92],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Trigger transcriptLinesInsert = i1.Trigger(
+    'CREATE TRIGGER transcript_lines_insert AFTER INSERT ON transcript_lines BEGIN INSERT INTO transcript_search ("rowid", text) VALUES (new.id, new.text);END',
+    'transcript_lines_insert',
+  );
+  final i1.Trigger transcriptLinesDelete = i1.Trigger(
+    'CREATE TRIGGER transcript_lines_delete AFTER DELETE ON transcript_lines BEGIN INSERT INTO transcript_search (transcript_search, "rowid", text) VALUES (\'delete\', old.id, old.text);END',
+    'transcript_lines_delete',
+  );
+  late final Shape30 transcriptIndexed = Shape30(
+    source: i0.VersionedTable(
+      entityName: 'transcript_indexed',
+      withoutRowId: true,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [_column_0, _column_12, _column_93, _column_94, _column_95],
       attachedDatabase: database,
     ),
     alias: null,
@@ -5687,33 +5726,97 @@ final class Schema17 extends i0.VersionedSchema {
   );
 }
 
-class Shape28 extends i0.VersionedVirtualTable {
+class Shape28 extends i0.VersionedTable {
   Shape28({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
   i1.GeneratedColumn<String> get feedUrl =>
       columnsByName['feed_url']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get guid =>
       columnsByName['guid']! as i1.GeneratedColumn<String>;
-  i1.GeneratedColumn<String> get startMs =>
-      columnsByName['start_ms']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get startMs =>
+      columnsByName['start_ms']! as i1.GeneratedColumn<int>;
   i1.GeneratedColumn<String> get text$ =>
       columnsByName['text']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_89(String aliasedName) =>
-    i1.GeneratedColumn<String>(
+i1.GeneratedColumn<int> _column_89(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'id',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL PRIMARY KEY',
+    );
+i1.GeneratedColumn<int> _column_90(String aliasedName) =>
+    i1.GeneratedColumn<int>(
       'start_ms',
       aliasedName,
       true,
-      type: i1.DriftSqlType.string,
+      type: i1.DriftSqlType.int,
       $customConstraints: '',
     );
-i1.GeneratedColumn<String> _column_90(String aliasedName) =>
+i1.GeneratedColumn<String> _column_91(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'text',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+
+class Shape29 extends i0.VersionedVirtualTable {
+  Shape29({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get text$ =>
+      columnsByName['text']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<String> _column_92(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'text',
       aliasedName,
       true,
       type: i1.DriftSqlType.string,
       $customConstraints: '',
+    );
+
+class Shape30 extends i0.VersionedTable {
+  Shape30({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get feedUrl =>
+      columnsByName['feed_url']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get guid =>
+      columnsByName['guid']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get source =>
+      columnsByName['source']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get lineCount =>
+      columnsByName['line_count']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get fileStamp =>
+      columnsByName['file_stamp']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<String> _column_93(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'source',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_94(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'line_count',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_95(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'file_stamp',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
     );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,

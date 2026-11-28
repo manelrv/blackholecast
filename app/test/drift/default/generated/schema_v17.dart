@@ -4,6 +4,297 @@
 //
 import 'package:drift/drift.dart';
 
+class TranscriptLines extends Table
+    with TableInfo<TranscriptLines, TranscriptLinesData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  TranscriptLines(this.attachedDatabase, [this._alias]);
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL PRIMARY KEY',
+  );
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<int> startMs = GeneratedColumn<int>(
+    'start_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: '',
+  );
+  late final GeneratedColumn<String> text$ = GeneratedColumn<String>(
+    'text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, feedUrl, guid, startMs, text$];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transcript_lines';
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TranscriptLinesData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TranscriptLinesData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      startMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_ms'],
+      ),
+      text$: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text'],
+      )!,
+    );
+  }
+
+  @override
+  TranscriptLines createAlias(String alias) {
+    return TranscriptLines(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class TranscriptLinesData extends DataClass
+    implements Insertable<TranscriptLinesData> {
+  final int id;
+  final String feedUrl;
+  final String guid;
+  final int? startMs;
+  final String text$;
+  const TranscriptLinesData({
+    required this.id,
+    required this.feedUrl,
+    required this.guid,
+    this.startMs,
+    required this.text$,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    if (!nullToAbsent || startMs != null) {
+      map['start_ms'] = Variable<int>(startMs);
+    }
+    map['text'] = Variable<String>(text$);
+    return map;
+  }
+
+  TranscriptLinesCompanion toCompanion(bool nullToAbsent) {
+    return TranscriptLinesCompanion(
+      id: Value(id),
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      startMs: startMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startMs),
+      text$: Value(text$),
+    );
+  }
+
+  factory TranscriptLinesData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TranscriptLinesData(
+      id: serializer.fromJson<int>(json['id']),
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      guid: serializer.fromJson<String>(json['guid']),
+      startMs: serializer.fromJson<int?>(json['startMs']),
+      text$: serializer.fromJson<String>(json['text\$']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'startMs': serializer.toJson<int?>(startMs),
+      'text\$': serializer.toJson<String>(text$),
+    };
+  }
+
+  TranscriptLinesData copyWith({
+    int? id,
+    String? feedUrl,
+    String? guid,
+    Value<int?> startMs = const Value.absent(),
+    String? text$,
+  }) => TranscriptLinesData(
+    id: id ?? this.id,
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    startMs: startMs.present ? startMs.value : this.startMs,
+    text$: text$ ?? this.text$,
+  );
+  TranscriptLinesData copyWithCompanion(TranscriptLinesCompanion data) {
+    return TranscriptLinesData(
+      id: data.id.present ? data.id.value : this.id,
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      startMs: data.startMs.present ? data.startMs.value : this.startMs,
+      text$: data.text$.present ? data.text$.value : this.text$,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TranscriptLinesData(')
+          ..write('id: $id, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('startMs: $startMs, ')
+          ..write('text\$: ${text$}')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, feedUrl, guid, startMs, text$);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TranscriptLinesData &&
+          other.id == this.id &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.startMs == this.startMs &&
+          other.text$ == this.text$);
+}
+
+class TranscriptLinesCompanion extends UpdateCompanion<TranscriptLinesData> {
+  final Value<int> id;
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<int?> startMs;
+  final Value<String> text$;
+  const TranscriptLinesCompanion({
+    this.id = const Value.absent(),
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.startMs = const Value.absent(),
+    this.text$ = const Value.absent(),
+  });
+  TranscriptLinesCompanion.insert({
+    this.id = const Value.absent(),
+    required String feedUrl,
+    required String guid,
+    this.startMs = const Value.absent(),
+    required String text$,
+  }) : feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       text$ = Value(text$);
+  static Insertable<TranscriptLinesData> custom({
+    Expression<int>? id,
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<int>? startMs,
+    Expression<String>? text$,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (startMs != null) 'start_ms': startMs,
+      if (text$ != null) 'text': text$,
+    });
+  }
+
+  TranscriptLinesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<int?>? startMs,
+    Value<String>? text$,
+  }) {
+    return TranscriptLinesCompanion(
+      id: id ?? this.id,
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      startMs: startMs ?? this.startMs,
+      text$: text$ ?? this.text$,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (startMs.present) {
+      map['start_ms'] = Variable<int>(startMs.value);
+    }
+    if (text$.present) {
+      map['text'] = Variable<String>(text$.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TranscriptLinesCompanion(')
+          ..write('id: $id, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('startMs: $startMs, ')
+          ..write('text\$: ${text$}')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class TranscriptSearch extends Table
     with
         TableInfo<TranscriptSearch, TranscriptSearchData>,
@@ -12,30 +303,6 @@ class TranscriptSearch extends Table
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   TranscriptSearch(this.attachedDatabase, [this._alias]);
-  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
-    'feed_url',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    $customConstraints: '',
-  );
-  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
-    'guid',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    $customConstraints: '',
-  );
-  late final GeneratedColumn<String> startMs = GeneratedColumn<String>(
-    'start_ms',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    $customConstraints: '',
-  );
   late final GeneratedColumn<String> text$ = GeneratedColumn<String>(
     'text',
     aliasedName,
@@ -45,7 +312,7 @@ class TranscriptSearch extends Table
     $customConstraints: '',
   );
   @override
-  List<GeneratedColumn> get $columns => [feedUrl, guid, startMs, text$];
+  List<GeneratedColumn> get $columns => [text$];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -57,18 +324,6 @@ class TranscriptSearch extends Table
   TranscriptSearchData map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return TranscriptSearchData(
-      feedUrl: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}feed_url'],
-      ),
-      guid: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}guid'],
-      ),
-      startMs: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}start_ms'],
-      ),
       text$: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}text'],
@@ -85,33 +340,16 @@ class TranscriptSearch extends Table
   bool get dontWriteConstraints => true;
   @override
   String get moduleAndArgs =>
-      'fts5(feed_url UNINDEXED, guid UNINDEXED, start_ms UNINDEXED, text, tokenize = \'unicode61 remove_diacritics 2\')';
+      'fts5(text, content = \'transcript_lines\', content_rowid = \'id\', tokenize = \'unicode61 remove_diacritics 2\', prefix = \'2 3\')';
 }
 
 class TranscriptSearchData extends DataClass
     implements Insertable<TranscriptSearchData> {
-  final String? feedUrl;
-  final String? guid;
-  final String? startMs;
   final String? text$;
-  const TranscriptSearchData({
-    this.feedUrl,
-    this.guid,
-    this.startMs,
-    this.text$,
-  });
+  const TranscriptSearchData({this.text$});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    if (!nullToAbsent || feedUrl != null) {
-      map['feed_url'] = Variable<String>(feedUrl);
-    }
-    if (!nullToAbsent || guid != null) {
-      map['guid'] = Variable<String>(guid);
-    }
-    if (!nullToAbsent || startMs != null) {
-      map['start_ms'] = Variable<String>(startMs);
-    }
     if (!nullToAbsent || text$ != null) {
       map['text'] = Variable<String>(text$);
     }
@@ -120,13 +358,6 @@ class TranscriptSearchData extends DataClass
 
   TranscriptSearchCompanion toCompanion(bool nullToAbsent) {
     return TranscriptSearchCompanion(
-      feedUrl: feedUrl == null && nullToAbsent
-          ? const Value.absent()
-          : Value(feedUrl),
-      guid: guid == null && nullToAbsent ? const Value.absent() : Value(guid),
-      startMs: startMs == null && nullToAbsent
-          ? const Value.absent()
-          : Value(startMs),
       text$: text$ == null && nullToAbsent
           ? const Value.absent()
           : Value(text$),
@@ -139,39 +370,20 @@ class TranscriptSearchData extends DataClass
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return TranscriptSearchData(
-      feedUrl: serializer.fromJson<String?>(json['feedUrl']),
-      guid: serializer.fromJson<String?>(json['guid']),
-      startMs: serializer.fromJson<String?>(json['startMs']),
       text$: serializer.fromJson<String?>(json['text\$']),
     );
   }
   @override
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'feedUrl': serializer.toJson<String?>(feedUrl),
-      'guid': serializer.toJson<String?>(guid),
-      'startMs': serializer.toJson<String?>(startMs),
-      'text\$': serializer.toJson<String?>(text$),
-    };
+    return <String, dynamic>{'text\$': serializer.toJson<String?>(text$)};
   }
 
   TranscriptSearchData copyWith({
-    Value<String?> feedUrl = const Value.absent(),
-    Value<String?> guid = const Value.absent(),
-    Value<String?> startMs = const Value.absent(),
     Value<String?> text$ = const Value.absent(),
-  }) => TranscriptSearchData(
-    feedUrl: feedUrl.present ? feedUrl.value : this.feedUrl,
-    guid: guid.present ? guid.value : this.guid,
-    startMs: startMs.present ? startMs.value : this.startMs,
-    text$: text$.present ? text$.value : this.text$,
-  );
+  }) => TranscriptSearchData(text$: text$.present ? text$.value : this.text$);
   TranscriptSearchData copyWithCompanion(TranscriptSearchCompanion data) {
     return TranscriptSearchData(
-      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
-      guid: data.guid.present ? data.guid.value : this.guid,
-      startMs: data.startMs.present ? data.startMs.value : this.startMs,
       text$: data.text$.present ? data.text$.value : this.text$,
     );
   }
@@ -179,73 +391,45 @@ class TranscriptSearchData extends DataClass
   @override
   String toString() {
     return (StringBuffer('TranscriptSearchData(')
-          ..write('feedUrl: $feedUrl, ')
-          ..write('guid: $guid, ')
-          ..write('startMs: $startMs, ')
           ..write('text\$: ${text$}')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(feedUrl, guid, startMs, text$);
+  int get hashCode => text$.hashCode;
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is TranscriptSearchData &&
-          other.feedUrl == this.feedUrl &&
-          other.guid == this.guid &&
-          other.startMs == this.startMs &&
-          other.text$ == this.text$);
+      (other is TranscriptSearchData && other.text$ == this.text$);
 }
 
 class TranscriptSearchCompanion extends UpdateCompanion<TranscriptSearchData> {
-  final Value<String?> feedUrl;
-  final Value<String?> guid;
-  final Value<String?> startMs;
   final Value<String?> text$;
   final Value<int> rowid;
   const TranscriptSearchCompanion({
-    this.feedUrl = const Value.absent(),
-    this.guid = const Value.absent(),
-    this.startMs = const Value.absent(),
     this.text$ = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TranscriptSearchCompanion.insert({
-    this.feedUrl = const Value.absent(),
-    this.guid = const Value.absent(),
-    this.startMs = const Value.absent(),
     this.text$ = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   static Insertable<TranscriptSearchData> custom({
-    Expression<String>? feedUrl,
-    Expression<String>? guid,
-    Expression<String>? startMs,
     Expression<String>? text$,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
-      if (feedUrl != null) 'feed_url': feedUrl,
-      if (guid != null) 'guid': guid,
-      if (startMs != null) 'start_ms': startMs,
       if (text$ != null) 'text': text$,
       if (rowid != null) 'rowid': rowid,
     });
   }
 
   TranscriptSearchCompanion copyWith({
-    Value<String?>? feedUrl,
-    Value<String?>? guid,
-    Value<String?>? startMs,
     Value<String?>? text$,
     Value<int>? rowid,
   }) {
     return TranscriptSearchCompanion(
-      feedUrl: feedUrl ?? this.feedUrl,
-      guid: guid ?? this.guid,
-      startMs: startMs ?? this.startMs,
       text$: text$ ?? this.text$,
       rowid: rowid ?? this.rowid,
     );
@@ -254,15 +438,6 @@ class TranscriptSearchCompanion extends UpdateCompanion<TranscriptSearchData> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    if (feedUrl.present) {
-      map['feed_url'] = Variable<String>(feedUrl.value);
-    }
-    if (guid.present) {
-      map['guid'] = Variable<String>(guid.value);
-    }
-    if (startMs.present) {
-      map['start_ms'] = Variable<String>(startMs.value);
-    }
     if (text$.present) {
       map['text'] = Variable<String>(text$.value);
     }
@@ -275,11 +450,308 @@ class TranscriptSearchCompanion extends UpdateCompanion<TranscriptSearchData> {
   @override
   String toString() {
     return (StringBuffer('TranscriptSearchCompanion(')
-          ..write('feedUrl: $feedUrl, ')
-          ..write('guid: $guid, ')
-          ..write('startMs: $startMs, ')
           ..write('text\$: ${text$}, ')
           ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class TranscriptIndexed extends Table
+    with TableInfo<TranscriptIndexed, TranscriptIndexedData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  TranscriptIndexed(this.attachedDatabase, [this._alias]);
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<int> lineCount = GeneratedColumn<int>(
+    'line_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<String> fileStamp = GeneratedColumn<String>(
+    'file_stamp',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    guid,
+    source,
+    lineCount,
+    fileStamp,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transcript_indexed';
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, guid};
+  @override
+  TranscriptIndexedData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TranscriptIndexedData(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      lineCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}line_count'],
+      )!,
+      fileStamp: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_stamp'],
+      )!,
+    );
+  }
+
+  @override
+  TranscriptIndexed createAlias(String alias) {
+    return TranscriptIndexed(attachedDatabase, alias);
+  }
+
+  @override
+  bool get withoutRowId => true;
+  @override
+  List<String> get customConstraints => const ['PRIMARY KEY(feed_url, guid)'];
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class TranscriptIndexedData extends DataClass
+    implements Insertable<TranscriptIndexedData> {
+  final String feedUrl;
+  final String guid;
+  final String source;
+  final int lineCount;
+  final String fileStamp;
+  const TranscriptIndexedData({
+    required this.feedUrl,
+    required this.guid,
+    required this.source,
+    required this.lineCount,
+    required this.fileStamp,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['source'] = Variable<String>(source);
+    map['line_count'] = Variable<int>(lineCount);
+    map['file_stamp'] = Variable<String>(fileStamp);
+    return map;
+  }
+
+  TranscriptIndexedCompanion toCompanion(bool nullToAbsent) {
+    return TranscriptIndexedCompanion(
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      source: Value(source),
+      lineCount: Value(lineCount),
+      fileStamp: Value(fileStamp),
+    );
+  }
+
+  factory TranscriptIndexedData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TranscriptIndexedData(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      guid: serializer.fromJson<String>(json['guid']),
+      source: serializer.fromJson<String>(json['source']),
+      lineCount: serializer.fromJson<int>(json['lineCount']),
+      fileStamp: serializer.fromJson<String>(json['fileStamp']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'source': serializer.toJson<String>(source),
+      'lineCount': serializer.toJson<int>(lineCount),
+      'fileStamp': serializer.toJson<String>(fileStamp),
+    };
+  }
+
+  TranscriptIndexedData copyWith({
+    String? feedUrl,
+    String? guid,
+    String? source,
+    int? lineCount,
+    String? fileStamp,
+  }) => TranscriptIndexedData(
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    source: source ?? this.source,
+    lineCount: lineCount ?? this.lineCount,
+    fileStamp: fileStamp ?? this.fileStamp,
+  );
+  TranscriptIndexedData copyWithCompanion(TranscriptIndexedCompanion data) {
+    return TranscriptIndexedData(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      source: data.source.present ? data.source.value : this.source,
+      lineCount: data.lineCount.present ? data.lineCount.value : this.lineCount,
+      fileStamp: data.fileStamp.present ? data.fileStamp.value : this.fileStamp,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TranscriptIndexedData(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('source: $source, ')
+          ..write('lineCount: $lineCount, ')
+          ..write('fileStamp: $fileStamp')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, guid, source, lineCount, fileStamp);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TranscriptIndexedData &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.source == this.source &&
+          other.lineCount == this.lineCount &&
+          other.fileStamp == this.fileStamp);
+}
+
+class TranscriptIndexedCompanion
+    extends UpdateCompanion<TranscriptIndexedData> {
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<String> source;
+  final Value<int> lineCount;
+  final Value<String> fileStamp;
+  const TranscriptIndexedCompanion({
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.source = const Value.absent(),
+    this.lineCount = const Value.absent(),
+    this.fileStamp = const Value.absent(),
+  });
+  TranscriptIndexedCompanion.insert({
+    required String feedUrl,
+    required String guid,
+    required String source,
+    required int lineCount,
+    required String fileStamp,
+  }) : feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       source = Value(source),
+       lineCount = Value(lineCount),
+       fileStamp = Value(fileStamp);
+  static Insertable<TranscriptIndexedData> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<String>? source,
+    Expression<int>? lineCount,
+    Expression<String>? fileStamp,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (source != null) 'source': source,
+      if (lineCount != null) 'line_count': lineCount,
+      if (fileStamp != null) 'file_stamp': fileStamp,
+    });
+  }
+
+  TranscriptIndexedCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<String>? source,
+    Value<int>? lineCount,
+    Value<String>? fileStamp,
+  }) {
+    return TranscriptIndexedCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      source: source ?? this.source,
+      lineCount: lineCount ?? this.lineCount,
+      fileStamp: fileStamp ?? this.fileStamp,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (lineCount.present) {
+      map['line_count'] = Variable<int>(lineCount.value);
+    }
+    if (fileStamp.present) {
+      map['file_stamp'] = Variable<String>(fileStamp.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TranscriptIndexedCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('source: $source, ')
+          ..write('lineCount: $lineCount, ')
+          ..write('fileStamp: $fileStamp')
           ..write(')'))
         .toString();
   }
@@ -8688,7 +9160,21 @@ class PodcastFoldersCompanion extends UpdateCompanion<PodcastFoldersData> {
 
 class DatabaseAtV17 extends GeneratedDatabase {
   DatabaseAtV17(QueryExecutor e) : super(e);
+  late final TranscriptLines transcriptLines = TranscriptLines(this);
+  late final Index transcriptLinesEpisode = Index(
+    'transcript_lines_episode',
+    'CREATE INDEX transcript_lines_episode ON transcript_lines (feed_url, guid)',
+  );
   late final TranscriptSearch transcriptSearch = TranscriptSearch(this);
+  late final Trigger transcriptLinesInsert = Trigger(
+    'CREATE TRIGGER transcript_lines_insert AFTER INSERT ON transcript_lines BEGIN INSERT INTO transcript_search ("rowid", text) VALUES (new.id, new.text);END',
+    'transcript_lines_insert',
+  );
+  late final Trigger transcriptLinesDelete = Trigger(
+    'CREATE TRIGGER transcript_lines_delete AFTER DELETE ON transcript_lines BEGIN INSERT INTO transcript_search (transcript_search, "rowid", text) VALUES (\'delete\', old.id, old.text);END',
+    'transcript_lines_delete',
+  );
+  late final TranscriptIndexed transcriptIndexed = TranscriptIndexed(this);
   late final EpisodeSearch episodeSearch = EpisodeSearch(this);
   late final Podcasts podcasts = Podcasts(this);
   late final Episodes episodes = Episodes(this);
@@ -8718,7 +9204,12 @@ class DatabaseAtV17 extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    transcriptLines,
+    transcriptLinesEpisode,
     transcriptSearch,
+    transcriptLinesInsert,
+    transcriptLinesDelete,
+    transcriptIndexed,
     episodeSearch,
     podcasts,
     episodes,
@@ -8741,6 +9232,23 @@ class DatabaseAtV17 extends GeneratedDatabase {
     folders,
     podcastFolders,
   ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transcript_lines',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [TableUpdate('transcript_search', kind: UpdateKind.insert)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transcript_lines',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('transcript_search', kind: UpdateKind.insert)],
+    ),
+  ]);
   @override
   int get schemaVersion => 17;
   @override
