@@ -1,0 +1,280 @@
+import 'dart:math';
+
+import 'package:drift/drift.dart';
+
+import '../../domain/library_view.dart' show foldForSearch;
+import '../../domain/podcast.dart';
+import '../../domain/search_repository.dart';
+import '../../domain/search_service.dart';
+import 'app_database.dart';
+import 'drift_bookmark_repository.dart';
+import 'row_mapping.dart';
+
+/// [SearchService] over the device database and a [SearchRepository].
+///
+/// - Podcasts and bookmarks are matched in memory on text folded by
+///   [foldForSearch] (case and accents ignored): every word of the query must
+///   appear (as a substring).
+/// - Episodes come from the FTS5 index `episode_search` (see
+///   `episode_search_index.dart`): `MATCH` with [ftsMatchQuery], best 500 by
+///   `bm25` with the title weighted [_titleWeight] times the notes, then
+///   ordered here (see [_compareEpisodes]).
+class DriftSearchService implements SearchService {
+  DriftSearchService(this._db, this._directory);
+
+  final AppDatabase _db;
+  final SearchRepository _directory;
+
+  /// The most matches taken from the index.
+  static const _candidates = 500;
+
+  /// bm25 weight of the title column relative to the notes (1).
+  static const _titleWeight = 10.0;
+
+  @override
+  Stream<SearchResults> search(
+    String query, {
+    int? limitPerGroup = defaultSearchGroupLimit,
+    bool includeDirectory = true,
+  }) async* {
+    final text = query.trim();
+    final link = searchLink(text);
+    if (link != null) {
+      yield SearchResults(query: text, link: link);
+      return;
+    }
+    final words = foldedSearchWords(text);
+    if (words.isEmpty) {
+      yield SearchResults(query: text);
+      return;
+    }
+    final limit = limitPerGroup;
+    final local = SearchResults(
+      query: text,
+      podcasts: await _podcasts(words, limit),
+      episodes: await _episodes(text, words, limit),
+      bookmarks: await _bookmarks(words, limit),
+    );
+    if (!includeDirectory) {
+      yield local;
+      return;
+    }
+    yield local.withDirectory(status: DirectoryStatus.loading);
+    try {
+      final found = await _directory.search(
+        text,
+        limit: limit == null ? 20 : limit.clamp(1, 50),
+      );
+      yield local.withDirectory(
+        status: DirectoryStatus.ready,
+        discover: SearchHits(
+          limit == null ? found : found.take(limit).toList(),
+          found.length,
+        ),
+      );
+    } on SearchException catch (e) {
+      yield local.withDirectory(status: DirectoryStatus.failed, error: e.kind);
+    } catch (_) {
+      yield local.withDirectory(
+        status: DirectoryStatus.failed,
+        error: SearchErrorKind.network,
+      );
+    }
+  }
+
+  SearchHits<T> _cut<T>(List<T> all, int? limit) => SearchHits(
+    List.unmodifiable(limit == null ? all : all.take(limit)),
+    all.length,
+  );
+
+  bool _hasAll(String folded, List<String> words) =>
+      words.every(folded.contains);
+
+  // --- your podcasts -----------------------------------------------------------
+
+  Future<SearchHits<Podcast>> _podcasts(List<String> words, int? limit) async {
+    final rows = await (_db.select(
+      _db.podcasts,
+    )..where((p) => p.removed.equals(false))).get();
+    final hits = <(PodcastRow, int)>[];
+    for (final r in rows) {
+      final title = foldForSearch(r.title);
+      final both = '$title ${foldForSearch(r.author ?? '')}';
+      if (!_hasAll(both, words)) continue;
+      // 3: the title starts with the query, 2: has every word, 1: the author.
+      final tier = title.startsWith(words.join(' '))
+          ? 3
+          : _hasAll(title, words)
+          ? 2
+          : 1;
+      hits.add((r, tier));
+    }
+    hits.sort((a, b) {
+      final byTier = b.$2.compareTo(a.$2);
+      if (byTier != 0) return byTier;
+      final byTitle = foldForSearch(a.$1.title)
+          .compareTo(foldForSearch(b.$1.title));
+      return byTitle != 0 ? byTitle : a.$1.feedUrl.compareTo(b.$1.feedUrl);
+    });
+    return _cut([for (final h in hits) podcastFromRow(h.$1, const [])], limit);
+  }
+
+  // --- episodes ----------------------------------------------------------------
+
+  Future<SearchHits<EpisodeHit>> _episodes(
+    String text,
+    List<String> words,
+    int? limit,
+  ) async {
+    final match = ftsMatchQuery(text);
+    if (match == null) return const SearchHits.empty();
+    final found = await _db
+        .customSelect(
+          'SELECT feed_url, guid, '
+          'bm25(episode_search, 0.0, 0.0, $_titleWeight, 1.0) AS rank '
+          'FROM episode_search WHERE episode_search MATCH ? '
+          'ORDER BY rank LIMIT $_candidates',
+          variables: [Variable.withString(match)],
+          readsFrom: {_db.episodes},
+        )
+        .get();
+    if (found.isEmpty) return const SearchHits.empty();
+    final rank = {
+      for (final r in found)
+        (r.read<String>('feed_url'), r.read<String>('guid')): r.read<double>(
+          'rank',
+        ),
+    };
+    final feeds = {for (final k in rank.keys) k.$1};
+    final guids = {for (final k in rank.keys) k.$2};
+    final episodes = [
+      for (final e in await (_db.select(
+        _db.episodes,
+      )..where((e) => e.feedUrl.isIn(feeds) & e.guid.isIn(guids))).get())
+        if (rank.containsKey((e.feedUrl, e.guid))) e,
+    ];
+    final started = {
+      for (final s
+          in await (_db.select(_db.episodeStates)..where(
+                (s) =>
+                    s.feedUrl.isIn(feeds) &
+                    s.guid.isIn(guids) &
+                    s.positionMs.isBiggerThanValue(0) &
+                    s.played.equals(false),
+              ))
+              .get())
+        (s.feedUrl, s.guid),
+    };
+    final podcastRows = {
+      for (final p in await (_db.select(
+        _db.podcasts,
+      )..where((p) => p.feedUrl.isIn(feeds) & p.removed.equals(false))).get())
+        p.feedUrl: p,
+    };
+    final scored = <_Scored>[];
+    for (final e in episodes) {
+      final podcast = podcastRows[e.feedUrl];
+      if (podcast == null) continue;
+      final key = (e.feedUrl, e.guid);
+      scored.add(
+        _Scored(
+          e,
+          podcast,
+          tier: titleTier(e.title, words),
+          // Relevance is equal when bm25 agrees to 6 decimals.
+          bm25: (rank[key]! * 1e6).round(),
+          started: started.contains(key),
+        ),
+      );
+    }
+    scored.sort(_compareEpisodes);
+    return _cut([
+      for (final s in scored)
+        EpisodeHit(
+          podcast: podcastFromRow(s.podcast, const []),
+          episode: episodeFromRow(s.episode),
+          inTitle: s.tier > 0,
+          started: s.started,
+        ),
+    ], limit);
+  }
+
+  /// S7: relevance first (the title tier: exact, prefix, all words in the
+  /// title, notes only; then bm25, lower is better), then at equal relevance
+  /// started episodes, then the newer (an undated one last), then title and
+  /// GUID so the order is stable.
+  static int _compareEpisodes(_Scored a, _Scored b) {
+    final byTier = b.tier.compareTo(a.tier);
+    if (byTier != 0) return byTier;
+    final byRank = a.bm25.compareTo(b.bm25);
+    if (byRank != 0) return byRank;
+    if (a.started != b.started) return a.started ? -1 : 1;
+    final da = a.episode.publishedAt;
+    final db = b.episode.publishedAt;
+    if (da != db) {
+      if (da == null) return 1;
+      if (db == null) return -1;
+      return db.compareTo(da);
+    }
+    final byTitle = foldForSearch(a.episode.title)
+        .compareTo(foldForSearch(b.episode.title));
+    return byTitle != 0 ? byTitle : a.episode.guid.compareTo(b.episode.guid);
+  }
+
+  // --- your bookmarks ----------------------------------------------------------
+
+  Future<SearchHits<BookmarkHit>> _bookmarks(
+    List<String> words,
+    int? limit,
+  ) async {
+    final rows =
+        await (_db.select(_db.bookmarks)
+              ..where((b) => b.removed.equals(false))
+              ..orderBy([
+                (b) => OrderingTerm.desc(b.createdAt),
+                (b) => OrderingTerm.desc(b.updatedAt),
+                (b) => OrderingTerm.asc(b.id),
+              ]))
+            .get();
+    final matching = [
+      for (final r in rows)
+        if (_hasAll(foldForSearch(r.note), words)) r,
+    ];
+    final shown = limit == null ? matching : matching.take(max(0, limit));
+    final hits = <BookmarkHit>[];
+    for (final r in shown) {
+      final episode =
+          await (_db.select(_db.episodes)..where(
+                (e) => e.feedUrl.equals(r.feedUrl) & e.guid.equals(r.guid),
+              ))
+              .getSingleOrNull();
+      final podcast = await (_db.select(
+        _db.podcasts,
+      )..where((p) => p.feedUrl.equals(r.feedUrl))).getSingleOrNull();
+      hits.add(
+        BookmarkHit(
+          bookmark: DriftBookmarkRepository.fromRow(r),
+          episodeTitle: episode?.title,
+          podcastTitle: podcast?.title,
+        ),
+      );
+    }
+    return SearchHits(List.unmodifiable(hits), matching.length);
+  }
+}
+
+class _Scored {
+  _Scored(
+    this.episode,
+    this.podcast, {
+    required this.tier,
+    required this.bm25,
+    required this.started,
+  });
+
+  final EpisodeRow episode;
+  final PodcastRow podcast;
+  final int tier;
+  final int bm25;
+  final bool started;
+}

@@ -1,0 +1,12 @@
+-- Full-text index over the episodes of subscribed podcasts (v16, T1 of
+-- `odd/tasks/unified-search.md`). Device-local, never synced: every row is
+-- derived from `episodes` (notes as plain text) and kept in step with it by
+-- `episode_search_index.dart`. `unicode61 remove_diacritics 2` makes matching
+-- ignore case and accents (also for decomposed accents).
+CREATE VIRTUAL TABLE episode_search USING fts5(
+  feed_url UNINDEXED,
+  guid UNINDEXED,
+  title,
+  notes,
+  tokenize = 'unicode61 remove_diacritics 2'
+);

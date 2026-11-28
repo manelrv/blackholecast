@@ -9,3 +9,8 @@ targets:
           databases:
             default: lib/data/database/app_database.dart
           schema_dir: drift_schemas/
+          # The episode index is an FTS5 virtual table (episode_search.drift).
+          sql:
+            dialect: sqlite
+            options:
+              modules: [fts5]

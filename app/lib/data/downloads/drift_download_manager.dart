@@ -18,6 +18,7 @@ import '../../domain/podcast_repository.dart';
 import '../database/app_database.dart';
 import '../database/drift_playback_settings_repository.dart';
 import '../database/drift_smart_list_repository.dart';
+import '../database/episode_search_index.dart';
 import '../database/row_mapping.dart';
 import '../database/smart_list_automation_data.dart';
 import 'deletion_rules.dart';
@@ -706,6 +707,7 @@ class DriftDownloadManager implements DownloadManager {
             await _db
                 .into(_db.episodes)
                 .insert(episodeToCompanion(feed, (highest ?? -1) + 1, episode));
+            await _db.reindexEpisode(feed, episode.guid);
           }
           await _db.into(_db.downloads).insertOnConflictUpdate(row);
           if (auto && guard != null) {
