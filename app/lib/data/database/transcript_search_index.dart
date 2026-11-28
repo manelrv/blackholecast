@@ -81,6 +81,17 @@ extension TranscriptSearchIndex on DatabaseConnectionUser {
     TranscriptSource source = TranscriptSource.opened,
     String stamp = '',
   }) => transaction(() async {
+    // A download-sourced write checks, in this transaction, that the download
+    // still exists: indexing may have read the saved file before the download
+    // was deleted, and must not bring its never-opened lines back (nor drop
+    // lines the user opened).
+    if (source == TranscriptSource.download) {
+      final downloaded = await customSelect(
+        'SELECT 1 FROM downloads WHERE feed_url = ? AND guid = ?',
+        variables: [Variable.withString(feedUrl), Variable.withString(guid)],
+      ).get();
+      if (downloaded.isEmpty) return;
+    }
     await customStatement(_episodeLines, [feedUrl, guid]);
     await customStatement(_episodeEntry, [feedUrl, guid]);
     Future<void> record(TranscriptSource source, int count) => customStatement(

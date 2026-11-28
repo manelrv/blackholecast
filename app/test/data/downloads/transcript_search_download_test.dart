@@ -123,6 +123,21 @@ void main() {
     expect(await lines(), ['g2', 'g3']);
   });
 
+  test('a download-sourced write that lands after the download was deleted '
+      'indexes nothing and keeps opened lines', () async {
+    await seed();
+    // Indexing read g3's saved transcript, then the download was deleted
+    // before the write landed.
+    await manager.delete(feed, 'g3');
+    await index.replace(feed, 'g3', text, source: TranscriptSource.download);
+    expect(await lines(), ['g1', 'g2']);
+    expect(await entries(), ['g1', 'g2']);
+    // Same for an episode whose transcript the user opened: its lines stay.
+    await manager.delete(feed, 'g2');
+    await index.replace(feed, 'g2', text, source: TranscriptSource.download);
+    expect(await lines(), ['g1', 'g2']);
+  });
+
   test('Delete all removes the lines of every download that was never '
       'opened', () async {
     await seed();

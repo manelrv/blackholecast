@@ -165,10 +165,22 @@ void main() {
     await expectFtsInStep();
   });
 
+  // Download-sourced lines are written only while the download exists.
+  Future<void> markDownloaded(List<String> guids) async {
+    for (final g in guids) {
+      await db.customStatement(
+        'INSERT INTO downloads (feed_url, guid, local_path, state, '
+        "created_at) VALUES (?, ?, ?, 'completed', 0)",
+        [feed.toString(), g, '$g.mp3'],
+      );
+    }
+  }
+
   test('the entry records the source, the line count and the file stamp; a '
       'file with no lines is recorded with 0', () async {
     body = xml(['g1', 'g2']);
     await repository.subscribe(feed);
+    await markDownloaded(['g1', 'g2']);
     await index.replace(
       feed,
       'g1',
@@ -207,6 +219,7 @@ void main() {
   test('opening marks download rows as opened, nothing else changes', () async {
     body = xml(['g1', 'g2']);
     await repository.subscribe(feed);
+    await markDownloaded(['g1', 'g2']);
     await index.replace(
       feed,
       'g1',
