@@ -9,7 +9,8 @@ import '../theme/bhc_tokens.dart';
 /// to its first results; any other filter shows only its kind, without that
 /// limit.
 ///
-/// Bookmarks are the listener's own, so they show under [all] and
+/// Transcript matches show under [all] and [episodes] (they are episodes found
+/// by what is said in them). Bookmarks are the listener's own, so they show under [all] and
 /// [podcasts] ("My podcasts"); the link card shows under every filter (it is
 /// the one result of a pasted link).
 enum SearchFilter {
@@ -20,6 +21,9 @@ enum SearchFilter {
 
   bool get showsPodcasts => this == all || this == podcasts;
   bool get showsEpisodes => this == all || this == episodes;
+
+  /// "In transcripts" (transcripts S3) belongs to [all] and [episodes].
+  bool get showsTranscripts => this == all || this == episodes;
   bool get showsBookmarks => this == all || this == podcasts;
   bool get showsDiscover => this == all || this == discover;
 

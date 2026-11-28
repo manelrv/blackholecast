@@ -9,6 +9,7 @@ import '../../domain/episode_companions.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
+import '../../domain/transcript_index.dart';
 import '../chapters/companion_auth.dart';
 import '../chapters/companion_http.dart';
 import 'transcript_parsers.dart';
@@ -34,6 +35,17 @@ import 'transcript_parsers.dart';
 /// keeps a saved file only while the feed still lists it; otherwise the
 /// current preferred transcript replaces it. Nothing here throws. A failure is not remembered, so a later
 /// load tries again; a file with no text is neither cached nor saved.
+///
+/// Search (T1 of `odd/tasks/transcripts.md`, S4): with a [TranscriptIndex] the
+/// text this service holds is also indexed, never more than it already
+/// fetches (same 5 MiB cap, no extra download, parsed off the UI isolate as
+/// always). The index follows the saved file when there is one: a transcript
+/// saved with a download replaces the episode's lines; a streamed one opened
+/// in the sheet (nothing saved) replaces them with the file opened; opening
+/// another of the feed's files when one is saved changes nothing; and a file
+/// read from the saved copy or the cache only fills in the lines when the
+/// episode has none (how transcripts saved before the index existed get
+/// indexed, and what an unsubscribe removed comes back on opening).
 class TranscriptsService implements EpisodeTranscripts {
   TranscriptsService({
     required this._http,
@@ -42,6 +54,7 @@ class TranscriptsService implements EpisodeTranscripts {
     this._credentials,
     this._cacheSize = 8,
     this._isDownloaded,
+    this._index,
     Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)?
     parse,
   }) : _parse = parse ?? _parseOffIsolate;
@@ -55,6 +68,9 @@ class TranscriptsService implements EpisodeTranscripts {
   /// Whether the episode is downloaded (only then a transcript is saved with
   /// it); null: not known, the store decides.
   final Future<bool> Function(Uri feedUrl, String guid)? _isDownloaded;
+
+  /// The search index of transcript lines; null: nothing is indexed.
+  final TranscriptIndex? _index;
 
   /// Parses a file; by default off the UI isolate.
   final Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)
@@ -105,11 +121,13 @@ class TranscriptsService implements EpisodeTranscripts {
         final cached = _cache[key];
         if (cached != null && cached.fingerprint == fingerprint) {
           _remember(key, cached.transcript, fingerprint);
+          _indexInBackground(feedUrl, episode.guid, cached.transcript);
           return cached.transcript;
         }
         final transcript = await _parse(saved.body, format);
         if (transcript.segments.isNotEmpty) {
           _remember(key, transcript, fingerprint);
+          _indexInBackground(feedUrl, episode.guid, transcript);
           return transcript;
         }
         replaceSaved = true;
@@ -118,6 +136,11 @@ class TranscriptsService implements EpisodeTranscripts {
       final cached = _cache[key];
       if (cached != null) {
         _remember(key, cached.transcript, cached.fingerprint);
+        // Another of the feed's files than the saved one never changes the
+        // index; with nothing saved it is the one opened.
+        if (saved == null) {
+          _indexInBackground(feedUrl, episode.guid, cached.transcript);
+        }
         return cached.transcript;
       }
       return await (_loading[key] ??=
@@ -160,6 +183,11 @@ class TranscriptsService implements EpisodeTranscripts {
     final transcript = await _parse(bytes, format);
     if (transcript.segments.isEmpty) return transcript;
     _remember(key, transcript, null);
+    // The index follows the saved file: replaced here only when this file is
+    // (or is about to be) the saved one.
+    if (replaceSaved) {
+      _indexInBackground(feedUrl, episode.guid, transcript, replace: true);
+    }
     // Saved in the background, and only for a downloaded episode: the answer
     // never waits for it (a streamed episode costs no copy and no round trip).
     if (replaceSaved) {
@@ -173,6 +201,39 @@ class TranscriptsService implements EpisodeTranscripts {
       );
     }
     return transcript;
+  }
+
+  /// Indexes [transcript] without making the caller wait: replacing the
+  /// episode's lines ([replace]) or only when it has none. Never throws.
+  void _indexInBackground(
+    Uri feedUrl,
+    String guid,
+    Transcript transcript, {
+    bool replace = false,
+  }) {
+    final index = _index;
+    if (index == null || transcript.segments.isEmpty) return;
+    late final Future<void> task;
+    task = _writeIndex(index, feedUrl, guid, transcript, replace: replace)
+        .whenComplete(() {
+          _pending.remove(task);
+        });
+    _pending.add(task);
+  }
+
+  Future<void> _writeIndex(
+    TranscriptIndex index,
+    Uri feedUrl,
+    String guid,
+    Transcript transcript, {
+    required bool replace,
+  }) async {
+    try {
+      if (!replace && await index.has(feedUrl, guid)) return;
+      await index.replace(feedUrl, guid, transcript);
+    } catch (_) {
+      // Search is optional: the transcript itself is unaffected.
+    }
   }
 
   void _saveInBackground(
@@ -250,24 +311,56 @@ class TranscriptsService implements EpisodeTranscripts {
             (r) =>
                 r.url == current.url && transcriptFormatOf(r) == current.format,
           );
-      if (kept(await _readSaved(feedUrl, episode.guid))) return;
+      final current = await _readSaved(feedUrl, episode.guid);
+      if (kept(current)) {
+        // Saved earlier (before the index existed, or by a download that
+        // finished while the app was closed): index it once, if it has no
+        // lines. The common case is one cheap query.
+        await _indexSaved(feedUrl, episode.guid, current!);
+        return;
+      }
       for (final ref in ranked) {
         final bytes = await _download(feedUrl, ref);
         if (bytes == null) continue;
         final transcript = await _parse(bytes, transcriptFormatOf(ref)!);
         if (transcript.segments.isEmpty) continue;
-        // Saved or refused (not downloaded): either way, done.
-        await _save(
+        // Saved or refused (not downloaded): either way, done. Only a file
+        // that was saved is indexed (re-saving replaces the lines).
+        final written = await _save(
           feedUrl,
           episode.guid,
           ref,
           bytes,
           replaces: (current) => !kept(current),
         );
+        final index = _index;
+        if (written && index != null) {
+          await _writeIndex(
+            index,
+            feedUrl,
+            episode.guid,
+            transcript,
+            replace: true,
+          );
+        }
         return;
       }
     } catch (_) {
       // Optional: the transcript just is not available offline.
+    }
+  }
+
+  /// Indexes the saved file when the episode has no lines yet.
+  Future<void> _indexSaved(Uri feedUrl, String guid, _Saved saved) async {
+    final index = _index;
+    if (index == null) return;
+    try {
+      if (await index.has(feedUrl, guid)) return;
+      final transcript = await _parse(saved.body, saved.format);
+      if (transcript.segments.isEmpty) return;
+      await index.replace(feedUrl, guid, transcript);
+    } catch (_) {
+      // Optional.
     }
   }
 

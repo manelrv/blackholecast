@@ -1,0 +1,15 @@
+-- Full-text index over the lines of the transcripts of subscribed podcasts
+-- (v17, T1 of `odd/tasks/transcripts.md`). Device-local, never synced: every
+-- row is derived from a transcript the app already holds (saved beside a
+-- download, or opened in the transcript sheet) and kept in step by
+-- `transcript_search_index.dart`. One row per line (cues merged into lines of
+-- a sensible size); `start_ms` is the line's start, NULL in a static
+-- (HTML or plain text) transcript. `unicode61 remove_diacritics 2` ignores
+-- case and accents, like `episode_search`.
+CREATE VIRTUAL TABLE transcript_search USING fts5(
+  feed_url UNINDEXED,
+  guid UNINDEXED,
+  start_ms UNINDEXED,
+  text,
+  tokenize = 'unicode61 remove_diacritics 2'
+);

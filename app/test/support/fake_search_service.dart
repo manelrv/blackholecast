@@ -17,12 +17,14 @@ class FakeSearchService implements SearchService {
     SearchRepository? directory,
     this.podcasts = const [],
     this.episodes = const [],
+    this.transcripts = const [],
     this.bookmarks = const [],
   }) : directory = directory ?? FakeSearchRepository();
 
   final SearchRepository directory;
   List<Podcast> podcasts;
   List<EpisodeHit> episodes;
+  List<TranscriptHit> transcripts;
   List<BookmarkHit> bookmarks;
 
   /// Every call: the trimmed query and whether the directory was asked.
@@ -52,6 +54,7 @@ class FakeSearchService implements SearchService {
       query: text,
       podcasts: _cut(podcasts, limitPerGroup),
       episodes: _cut(episodes, limitPerGroup),
+      transcripts: _cut(transcripts, limitPerGroup),
       bookmarks: _cut(bookmarks, limitPerGroup),
     );
     if (!includeDirectory) {

@@ -26,6 +26,7 @@ import '../data/search/fallback_search_repository.dart';
 import '../data/search/itunes_search_repository.dart';
 import '../data/search/server_search_repository.dart';
 import '../data/sync/sync_engine.dart';
+import '../data/database/transcript_search_index.dart';
 import '../data/transcripts/transcripts_service.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
@@ -91,6 +92,7 @@ import '../domain/search_service.dart';
 import '../domain/sleep_timer.dart';
 import '../domain/feed_submission.dart';
 import '../domain/sync.dart';
+import '../domain/transcript_index.dart';
 import '../domain/transcript.dart';
 import 'chapter_downloads.dart';
 import 'feed_refresh_controller.dart';
@@ -363,6 +365,12 @@ final deviceLanguageProvider = Provider<String>(
   (ref) => PlatformDispatcher.instance.locale.toLanguageTag(),
 );
 
+/// The search index of transcript lines (transcripts S4): what the
+/// transcript service writes and the unified search reads.
+final transcriptIndexProvider = Provider<TranscriptIndex>(
+  (ref) => DriftTranscriptIndex(ref.watch(databaseProvider)),
+);
+
 /// Finds the transcripts of an episode (S14): what was saved with the
 /// download, else the file over HTTP. Tests override it with a fake.
 final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
@@ -374,6 +382,8 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
     store: ref.watch(downloadManagerProvider),
     credentials: ref.watch(credentialStoreProvider),
     deviceLanguage: () => ref.read(deviceLanguageProvider),
+    // Resolved on first use: building the service opens no database.
+    index: _LazyTranscriptIndex(() => ref.read(transcriptIndexProvider)),
     isDownloaded: (feedUrl, guid) async {
       final download = await ref
           .read(downloadManagerProvider)
@@ -1046,6 +1056,21 @@ final episodePlayFromProvider =
       return (podcast, episode, position) =>
           unawaited(advancer.playFrom(podcast, episode, position));
     });
+
+/// A [TranscriptIndex] that resolves the real one on first use.
+class _LazyTranscriptIndex implements TranscriptIndex {
+  _LazyTranscriptIndex(this._resolve);
+
+  final TranscriptIndex Function() _resolve;
+  late final TranscriptIndex _index = _resolve();
+
+  @override
+  Future<void> replace(Uri feedUrl, String guid, Transcript transcript) =>
+      _index.replace(feedUrl, guid, transcript);
+
+  @override
+  Future<bool> has(Uri feedUrl, String guid) => _index.has(feedUrl, guid);
+}
 
 /// A [HistoryRepository] that resolves the real one on first use.
 class _LazyHistoryRepository implements HistoryRepository {

@@ -54,7 +54,7 @@ void main() {
 
     final db = AppDatabase(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 16);
+    await verifier.migrateAndValidate(db, 17);
 
     final rows = [
       for (final r in await db.customSelect(indexRows).get()) r.data,
@@ -99,16 +99,16 @@ void main() {
     final schema = await verifier.schemaAt(15);
     final db = AppDatabase(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 16);
+    await verifier.migrateAndValidate(db, 17);
     expect(await db.customSelect(indexRows).get(), isEmpty);
   });
 
   test(
-    'a fresh install creates exactly the v16 schema with an empty index',
+    'a fresh install creates exactly the v17 schema with an empty index',
     () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 16);
+      await verifier.migrateAndValidate(db, 17);
       expect(await db.customSelect(indexRows).get(), isEmpty);
     },
   );

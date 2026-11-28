@@ -108,6 +108,28 @@
   "@searchGroupEpisodes": {
     "description": "Heading of the search results group with episodes of the podcasts the user follows."
   },
+  "searchGroupTranscripts": "In transcripts",
+  "@searchGroupTranscripts": {
+    "description": "Heading of the search results group with episodes whose transcript contains the words searched."
+  },
+  "searchTranscriptAt": "At {time}",
+  "@searchTranscriptAt": {
+    "description": "Under a transcript search result: the moment of the episode where the line is said, e.g. 'At 12:34'.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "searchTranscriptPlayFrom": "Play from {time}",
+  "@searchTranscriptPlayFrom": {
+    "description": "Tooltip and screen reader label of a transcript search result that has a time: opening it plays the episode from that moment, e.g. 'Play from 12:34'.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "searchGroupBookmarks": "Your bookmarks",
   "@searchGroupBookmarks": {
     "description": "Heading of the search results group with the bookmarks whose note matches."

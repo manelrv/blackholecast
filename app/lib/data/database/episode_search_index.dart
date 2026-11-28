@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/plain_text.dart';
+import 'transcript_search_index.dart';
 
 /// Keeps `episode_search` (the FTS5 index of `episode_search.drift`) in step
 /// with `episodes`: one row per stored episode of a subscribed podcast (not
@@ -16,15 +17,25 @@ extension EpisodeSearchIndex on DatabaseConnectionUser {
       'JOIN podcasts p ON p.feed_url = e.feed_url WHERE p.removed = 0';
 
   /// Forgets every row of [feedUrl].
-  Future<void> unindexEpisodes(String feedUrl) => customStatement(
-    'DELETE FROM episode_search WHERE feed_url = ?',
-    [feedUrl],
-  );
+  ///
+  /// The transcript lines of the podcast go with it
+  /// ([unindexTranscripts]); not used by the v15 to v16 migration, which runs
+  /// before that table exists.
+  Future<void> unindexEpisodes(String feedUrl) async {
+    await customStatement('DELETE FROM episode_search WHERE feed_url = ?', [
+      feedUrl,
+    ]);
+    await unindexTranscripts(feedUrl);
+  }
 
   /// Rewrites the rows of [feedUrl] from the stored episodes: none when the
-  /// podcast is unsubscribed or unknown.
+  /// podcast is unsubscribed or unknown. The transcript lines of an episode
+  /// that is no longer stored are dropped ([pruneTranscripts]).
   Future<void> reindexEpisodes(String feedUrl) async {
-    await unindexEpisodes(feedUrl);
+    await customStatement('DELETE FROM episode_search WHERE feed_url = ?', [
+      feedUrl,
+    ]);
+    await pruneTranscripts(feedUrl);
     await _insert(
       await customSelect(
         '$_select AND e.feed_url = ?',

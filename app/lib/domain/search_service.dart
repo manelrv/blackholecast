@@ -69,6 +69,28 @@ class EpisodeHit {
   final bool started;
 }
 
+/// An episode whose transcript matches (transcripts, S3): the best matching
+/// line, trimmed around the match, and when it is said.
+class TranscriptHit {
+  const TranscriptHit({
+    required this.podcast,
+    required this.episode,
+    required this.snippet,
+    this.start,
+  });
+
+  /// The podcast, without its episodes.
+  final Podcast podcast;
+  final Episode episode;
+
+  /// Plain text of the best matching line, about 120 characters.
+  final String snippet;
+
+  /// When the line starts being said; null in a transcript without times
+  /// (HTML or plain text).
+  final Duration? start;
+}
+
 /// A bookmark whose note matches, with what names its episode when this
 /// device stores it.
 class BookmarkHit {
@@ -84,13 +106,14 @@ class BookmarkHit {
 }
 
 /// The answer to one query. Groups, in the order the UI shows them: [link],
-/// [podcasts], [episodes], [bookmarks], [discover].
+/// [podcasts], [episodes], [transcripts], [bookmarks], [discover].
 class SearchResults {
   const SearchResults({
     this.query = '',
     this.link,
     this.podcasts = const SearchHits.empty(),
     this.episodes = const SearchHits.empty(),
+    this.transcripts = const SearchHits.empty(),
     this.bookmarks = const SearchHits.empty(),
     this.discover = const SearchHits.empty(),
     this.directory = DirectoryStatus.idle,
@@ -109,6 +132,10 @@ class SearchResults {
 
   /// Episodes of subscribed podcasts matched on title and notes.
   final SearchHits<EpisodeHit> episodes;
+
+  /// Episodes whose transcript matches, one hit each ("In transcripts").
+  /// Counts at most the best 2000 matching lines.
+  final SearchHits<TranscriptHit> transcripts;
   final SearchHits<BookmarkHit> bookmarks;
 
   /// The directory's podcasts ([SearchRepository]).
@@ -125,6 +152,7 @@ class SearchResults {
     link: link,
     podcasts: podcasts,
     episodes: episodes,
+    transcripts: transcripts,
     bookmarks: bookmarks,
     discover: discover ?? this.discover,
     directory: status,
@@ -135,7 +163,8 @@ class SearchResults {
 abstract interface class SearchService {
   /// Searches [query].
   ///
-  /// The stream first emits the local groups (podcasts, episodes, bookmarks;
+  /// The stream first emits the local groups (podcasts, episodes, transcripts,
+  /// bookmarks;
   /// from the device, no network), with [SearchResults.directory] loading
   /// when the directory is going to be asked, then, once the directory
   /// answers or fails, the same groups plus Discover. A stream that is
