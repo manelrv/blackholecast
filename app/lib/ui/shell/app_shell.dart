@@ -24,6 +24,7 @@ import '../settings/settings_screen.dart';
 import '../you/you_screen.dart';
 import 'now_playing_column.dart';
 import 'player_only_view.dart';
+import 'shell_open.dart';
 import 'shell_sidebar.dart';
 import 'shell_top_bar.dart';
 import 'window_size.dart';
@@ -174,6 +175,26 @@ class _AppShellState extends ConsumerState<AppShell> {
           if (mounted) ref.read(searchFocusRequestProvider.notifier).request();
         });
     }
+  }
+
+  /// A search action (or another caller of [shellOpenProvider]) wants a
+  /// screen on a destination: that destination shows at its root and, once
+  /// its navigator is built, the screen goes on it.
+  void _runOpen(ShellOpenRequest request) {
+    final tab = switch (request.tab) {
+      ShellOpenTab.home => ShellTab.home,
+      ShellOpenTab.library => ShellTab.library,
+      ShellOpenTab.you => ShellTab.you,
+    };
+    _goTo(tab);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        _keys[tab.index].currentState?.push<void>(
+          MaterialPageRoute(builder: request.builder),
+        ),
+      );
+    });
   }
 
   /// Shows [tab] at its root, with nothing over the shell.
@@ -338,6 +359,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     final loaded = ref.watch(
       playbackStateProvider.select((s) => s.value?.episode != null),
     );
+    ref.listen(shellOpenProvider, (_, request) {
+      if (request != null) _runOpen(request);
+    });
     ref.listen(playerOnlyModeProvider, (_, on) {
       // Entered from the full player: close it (and anything over the shell).
       if (on) {

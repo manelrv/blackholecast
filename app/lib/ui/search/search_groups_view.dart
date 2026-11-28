@@ -8,11 +8,13 @@ import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/group_label.dart';
+import 'search_action_ui.dart';
+import 'search_actions.dart';
 import 'search_filter.dart';
 import 'search_rows.dart';
 
 /// The groups of unified search results, in order.
-enum SearchGroup { podcasts, episodes, bookmarks, discover }
+enum SearchGroup { actions, podcasts, episodes, bookmarks, discover }
 
 /// The line for a directory that did not answer: [kind] says why (the text
 /// was invalid, or the network failed, which reads "offline" when the device
@@ -54,6 +56,8 @@ class SearchGroupsView extends StatelessWidget {
     required this.discoverRow,
     required this.now,
     required this.bookmarkPlayable,
+    this.actions = const [],
+    this.onAction,
   });
 
   final SearchResults results;
@@ -73,9 +77,19 @@ class SearchGroupsView extends StatelessWidget {
   /// Whether the bookmark's episode is stored here (else its row is inert).
   final bool Function(Bookmark bookmark) bookmarkPlayable;
 
+  /// The Actions group (T3, S6), shown first under [SearchFilter.all] as a
+  /// compact list; [onAction] runs one.
+  final List<SearchAction> actions;
+  final ValueChanged<SearchAction>? onAction;
+
   /// Whether [results] has any row to show under [filter] (the screen shows
   /// its loading, failure or empty state otherwise).
-  static bool hasRows(SearchResults results, SearchFilter filter) =>
+  static bool hasRows(
+    SearchResults results,
+    SearchFilter filter, [
+    List<SearchAction> actions = const [],
+  ]) =>
+      (filter.showsActions && actions.isNotEmpty) ||
       (filter.showsPodcasts && results.podcasts.items.isNotEmpty) ||
       (filter.showsEpisodes && results.episodes.items.isNotEmpty) ||
       (filter.showsBookmarks && results.bookmarks.items.isNotEmpty) ||
@@ -173,6 +187,18 @@ class SearchGroupsView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (filter.showsActions && actions.isNotEmpty) ...[
+          GroupLabel(
+            l10n.searchGroupActions,
+            key: const ValueKey('search-group-actions'),
+          ),
+          for (final action in actions)
+            SearchActionRow(
+              key: searchActionKey(action),
+              action: action,
+              onTap: () => onAction?.call(action),
+            ),
+        ],
         if (filter.showsPodcasts)
           ..._group<Podcast>(
             context,

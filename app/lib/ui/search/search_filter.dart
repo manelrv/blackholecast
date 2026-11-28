@@ -23,6 +23,9 @@ enum SearchFilter {
   bool get showsBookmarks => this == all || this == podcasts;
   bool get showsDiscover => this == all || this == discover;
 
+  /// Actions (T3, S6) show under All only.
+  bool get showsActions => this == all;
+
   String label(AppLocalizations l10n) => switch (this) {
     all => l10n.searchFilterAll,
     podcasts => l10n.searchFilterPodcasts,

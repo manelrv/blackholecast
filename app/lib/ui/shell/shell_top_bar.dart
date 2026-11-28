@@ -10,6 +10,7 @@ import '../../domain/account_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../account/sync_text.dart';
+import '../search/search_action_ui.dart';
 import '../search/search_filter.dart';
 import '../search/search_opener.dart';
 import '../search/unified_search_controller.dart';
@@ -182,8 +183,15 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     ref.read(searchInputProvider.notifier).submit();
   }
 
-  List<PanelItem> get _items =>
-      panelItems(_search.results, ref.read(searchFilterProvider));
+  List<PanelItem> get _items => panelItems(
+    _search.results,
+    ref.read(searchFilterProvider),
+    searchActionsFor(
+      ref,
+      AppLocalizations.of(context),
+      _controller.text.trim(),
+    ),
+  );
 
   /// Opens [item] where the listener is, and closes the panel.
   void _activate(PanelItem item) {
@@ -192,6 +200,8 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
       case PanelLink() || PanelSeeAll():
         _seeAll();
         return;
+      case PanelAction(:final action):
+        runSearchAction(context, ref, action);
       case PanelPodcast(:final podcast):
         _opener.podcast(podcast, query: query);
       case PanelEpisode(:final hit):
@@ -316,6 +326,7 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     });
     // The panel's rows follow the filter.
     ref.watch(searchFilterProvider);
+    searchActionSources(ref);
     final window = ref.read(desktopWindowProvider);
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,

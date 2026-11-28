@@ -6,6 +6,8 @@ import '../../domain/podcast.dart';
 import '../../domain/search_repository.dart';
 import '../../domain/search_service.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../search/search_action_ui.dart';
+import '../search/search_actions.dart';
 import '../search/search_filter.dart';
 import '../../state/providers.dart';
 import '../search/search_groups_view.dart'
@@ -38,6 +40,12 @@ class PanelLink extends PanelItem {
   final Uri uri;
 }
 
+/// An app action or place (T3, S6); the group comes first.
+class PanelAction extends PanelItem {
+  const PanelAction(this.action);
+  final SearchAction action;
+}
+
 class PanelPodcast extends PanelItem {
   const PanelPodcast(this.podcast);
   final Podcast podcast;
@@ -64,6 +72,7 @@ class PanelSeeAll extends PanelItem {
 }
 
 SearchGroup? _groupOf(PanelItem item) => switch (item) {
+  PanelAction() => SearchGroup.actions,
   PanelPodcast() => SearchGroup.podcasts,
   PanelEpisode() => SearchGroup.episodes,
   PanelBookmark() => SearchGroup.bookmarks,
@@ -72,9 +81,14 @@ SearchGroup? _groupOf(PanelItem item) => switch (item) {
 };
 
 /// The rows of the panel for [results] under [filter]: the link row alone for
-/// a link, else each shown group cut to its limit, then "See all results".
-/// Empty while nothing was answered yet.
-List<PanelItem> panelItems(SearchResults? results, SearchFilter filter) {
+/// a link, else the actions (under All only, at most [maxSearchActions]),
+/// each shown group cut to its limit, then "See all results". Empty while
+/// nothing was answered yet.
+List<PanelItem> panelItems(
+  SearchResults? results,
+  SearchFilter filter, [
+  List<SearchAction> actions = const [],
+]) {
   if (results == null) return const [];
   final link = results.link;
   if (link != null) return [PanelLink(link)];
@@ -82,6 +96,8 @@ List<PanelItem> panelItems(SearchResults? results, SearchFilter filter) {
       ? searchPanelGroupLimit
       : searchPanelFilteredLimit;
   return [
+    if (filter.showsActions)
+      for (final a in actions.take(maxSearchActions)) PanelAction(a),
     if (filter.showsPodcasts)
       for (final p in results.podcasts.items.take(limit)) PanelPodcast(p),
     if (filter.showsEpisodes)
@@ -144,6 +160,7 @@ class SearchPanel extends ConsumerWidget {
     final now = ref.read(homeClockProvider)();
     final r = results;
     final titles = {
+      SearchGroup.actions: l10n.searchGroupActions,
       SearchGroup.podcasts: l10n.searchGroupPodcasts,
       SearchGroup.episodes: l10n.searchGroupEpisodes,
       SearchGroup.bookmarks: l10n.searchGroupBookmarks,
@@ -181,6 +198,12 @@ class SearchPanel extends ConsumerWidget {
           title: l10n.searchAddFeedTitle,
           subtitle: uri.toString(),
           compact: true,
+          highlighted: selected,
+          onTap: () => onActivate(item),
+        ),
+        PanelAction(:final action) => SearchActionRow(
+          key: ValueKey('panel-row-$i'),
+          action: action,
           highlighted: selected,
           onTap: () => onActivate(item),
         ),

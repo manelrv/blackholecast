@@ -19,6 +19,8 @@ import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../search/search_filter.dart';
 import '../search/search_groups_view.dart';
+import '../search/search_action_ui.dart';
+import '../search/search_actions.dart';
 import '../search/search_opener.dart';
 import '../search/unified_search_controller.dart';
 import '../theme/bhc_colors.dart';
@@ -519,10 +521,14 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     final filter = ref.watch(searchFilterProvider);
     final results = _search.results;
     final query = _url.text.trim();
+    searchActionSources(ref);
+    final actions = results == null || results.link != null
+        ? const <SearchAction>[]
+        : searchActionsFor(ref, l10n, query);
     final Widget body;
     if (results == null) {
       body = const SizedBox.shrink();
-    } else if (SearchGroupsView.hasRows(results, filter)) {
+    } else if (SearchGroupsView.hasRows(results, filter, actions)) {
       body = Column(
         children: [
           SearchGroupsView(
@@ -533,6 +539,8 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
             onRetry: _search.retry,
             directoryMessage: (kind) => _directoryMessage(l10n, kind),
             now: ref.read(homeClockProvider)(),
+            actions: actions,
+            onAction: (a) => runSearchAction(context, ref, a),
             onPodcast: (p) => _opener.podcast(p, query: query),
             onEpisode: (h) => _opener.episode(h, query: query),
             onBookmark: (h) => _opener.bookmark(h, query: query),
