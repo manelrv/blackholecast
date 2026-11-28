@@ -1106,11 +1106,21 @@ class _LazyTranscriptIndex implements TranscriptIndex {
   late final TranscriptIndex _index = _resolve();
 
   @override
-  Future<void> replace(Uri feedUrl, String guid, Transcript transcript) =>
-      _index.replace(feedUrl, guid, transcript);
+  Future<void> replace(
+    Uri feedUrl,
+    String guid,
+    Transcript transcript, {
+    TranscriptSource source = TranscriptSource.opened,
+    String stamp = '',
+  }) => _index.replace(feedUrl, guid, transcript, source: source, stamp: stamp);
 
   @override
-  Future<bool> has(Uri feedUrl, String guid) => _index.has(feedUrl, guid);
+  Future<TranscriptIndexEntry?> entry(Uri feedUrl, String guid) =>
+      _index.entry(feedUrl, guid);
+
+  @override
+  Future<void> markOpened(Uri feedUrl, String guid) =>
+      _index.markOpened(feedUrl, guid);
 }
 
 /// A [HistoryRepository] that resolves the real one on first use.

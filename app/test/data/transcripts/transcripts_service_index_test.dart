@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:blackholecast/data/chapters/companion_http.dart';
 import 'package:blackholecast/data/transcripts/transcripts_service.dart';
+import 'package:blackholecast/data/transcripts/transcript_parsers.dart';
 import 'package:blackholecast/domain/download.dart';
+import 'package:blackholecast/domain/episode_companions.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/transcript.dart';
+import 'package:blackholecast/domain/transcript_index.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -41,6 +45,7 @@ void main() {
   late List<Uri> requested;
   late String vtt;
   late List<TranscriptsService> built;
+  late int parses;
 
   TranscriptsService build({
     Future<Uint8List> Function(Uri url)? body,
@@ -67,6 +72,10 @@ void main() {
       credentials: FakeCredentialStore(),
       deviceLanguage: () => 'en',
       index: index,
+      parse: (bytes, format) async {
+        parses++;
+        return parseTranscript(bytes, format);
+      },
       isDownloaded: (feed, guid) async =>
           (await downloads.get(feed, guid))?.status ==
           DownloadStatus.downloaded,
@@ -96,6 +105,7 @@ void main() {
     index = FakeTranscriptIndex();
     requested = [];
     built = [];
+    parses = 0;
     vtt = vttBody('Hola mundo');
   });
 
@@ -176,7 +186,7 @@ void main() {
       'the saved copy, with no request', () async {
     markDownloaded('g1');
     await build().saveForDownload(_feed, _episode());
-    index.lines.clear();
+    index.clear();
     requested.clear();
     final service = build();
     await service.saveForDownload(_feed, _episode());
@@ -192,7 +202,7 @@ void main() {
     markDownloaded('g1');
     final episode = _episode();
     await build().saveForDownload(_feed, episode);
-    index.lines.clear();
+    index.clear();
     await build().load(_feed, episode, episode.transcripts[0]);
     await settle();
     expect(index.texts(_feed, 'g1'), ['Hola mundo']);
@@ -211,6 +221,134 @@ void main() {
       expect(index.texts(_feed, 'g1'), ['Hola mundo']);
     },
   );
+
+  Future<void> saveRaw(Uri url, String mime, String body) =>
+      downloads.saveCompanion(_feed, 'g1', CompanionKind.transcript, [
+        ...utf8.encode(
+          jsonEncode({'v': 1, 'url': url.toString(), 'mime': mime}),
+        ),
+        0x0A,
+        ...utf8.encode(body),
+      ]);
+
+  test('the source of the rows is recorded: download, opened, and a saved '
+      'copy the listener opens becomes opened', () async {
+    markDownloaded('g1');
+    final episode = _episode();
+    await build().saveForDownload(_feed, episode);
+    expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.download);
+    expect(index.entryOf(_feed, 'g1')!.lineCount, 1);
+    // Another file opened while a transcript is saved: nothing changes.
+    await build().load(_feed, episode, episode.transcripts[1]);
+    await settle();
+    expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.download);
+    // The saved one opened: the lines stay, but now they are known to the
+    // listener.
+    final replaces = index.replaces;
+    await build().load(_feed, episode, episode.transcripts[0]);
+    await settle();
+    expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.opened);
+    expect(index.replaces, replaces);
+    expect(index.texts(_feed, 'g1'), ['Hola mundo']);
+    // A streamed episode: opened.
+    final other = _episode(guid: 'g2');
+    await build().load(_feed, other, other.transcripts[0]);
+    await settle();
+    expect(index.entryOf(_feed, 'g2')!.source, TranscriptSource.opened);
+  });
+
+  test('a saved file with no lines is recorded and not parsed again; a '
+      'changed saved file is tried again', () async {
+    markDownloaded('g1');
+    final episode = _episode(transcripts: [_vttRef()]);
+    await saveRaw(_vtt, 'text/vtt', 'WEBVTT\n');
+    await build().saveForDownload(_feed, episode);
+    expect(index.entryOf(_feed, 'g1')!.lineCount, 0);
+    expect(index.lines, isEmpty);
+    expect(parses, 1);
+    // Every later start-up: one lookup, no parse, no write.
+    final replaces = index.replaces;
+    await build().saveForDownload(_feed, episode);
+    await build().saveForDownload(_feed, episode);
+    expect(parses, 1);
+    expect(index.replaces, replaces);
+    // The same URL with other bytes: tried again.
+    await saveRaw(
+      _vtt,
+      'text/vtt',
+      'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nNuevo\n',
+    );
+    await build().saveForDownload(_feed, episode);
+    expect(parses, 2);
+    expect(index.texts(_feed, 'g1'), ['Nuevo']);
+    expect(index.entryOf(_feed, 'g1')!.lineCount, 1);
+    // Another URL, even with the same bytes: tried again.
+    await saveRaw(
+      _srt,
+      'application/x-subrip',
+      '1\n00:00:05,000 --> 00:00:06,000\nFrom SRT\n',
+    );
+    await build().saveForDownload(_feed, _episode(transcripts: [_srtRef()]));
+    expect(index.texts(_feed, 'g1'), ['From SRT']);
+  });
+
+  test('a late sheet fetch of another file never replaces the rows of the '
+      'transcript saved with the download', () async {
+    markDownloaded('g1');
+    final gate = Completer<void>();
+    final service = build(
+      body: (url) async {
+        if (url == _srt) await gate.future;
+        return Uint8List.fromList(
+          utf8.encode(
+            url == _srt ? '1\n00:00:05,000 --> 00:00:06,000\nFrom SRT\n' : vtt,
+          ),
+        );
+      },
+    );
+    final episode = _episode();
+    // The sheet asks for the alternate file; its answer is held.
+    final late = service.load(_feed, episode, episode.transcripts[1]);
+    await pumpEventQueue();
+    await service.saveForDownload(_feed, episode);
+    expect(index.texts(_feed, 'g1'), ['Hola mundo']);
+    gate.complete();
+    expect((await late)!.segments.single.text, 'From SRT');
+    await settle();
+    expect(index.texts(_feed, 'g1'), ['Hola mundo']);
+    expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.download);
+    expect((await service.savedTranscript(_feed, episode))!.url, _vtt);
+  });
+
+  test('reopening a cached file of a streamed episode replaces the rows with '
+      'the file opened last', () async {
+    final episode = _episode();
+    final service = build();
+    await service.load(_feed, episode, episode.transcripts[0]); // A
+    await service.load(_feed, episode, episode.transcripts[1]); // B
+    await settle();
+    expect(index.texts(_feed, 'g1'), ['From SRT']);
+    await service.load(_feed, episode, episode.transcripts[0]); // A, cached
+    await settle();
+    expect(index.texts(_feed, 'g1'), ['Hola mundo']);
+    // Opening the file whose rows are there writes nothing.
+    final replaces = index.replaces;
+    await service.load(_feed, episode, episode.transcripts[0]);
+    await settle();
+    expect(index.replaces, replaces);
+  });
+
+  test('a streamed file opened when the episode is downloaded later: the '
+      'saved transcript takes over the rows', () async {
+    final episode = _episode();
+    await build().load(_feed, episode, episode.transcripts[1]); // SRT, streamed
+    await settle();
+    expect(index.texts(_feed, 'g1'), ['From SRT']);
+    markDownloaded('g1');
+    await build().saveForDownload(_feed, episode); // saves the VTT
+    expect(index.texts(_feed, 'g1'), ['Hola mundo']);
+    expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.download);
+  });
 
   test('a file over the 5 MiB cap is neither read nor indexed', () async {
     final episode = _episode(transcripts: [_vttRef()]);

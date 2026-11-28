@@ -33,7 +33,9 @@ void main() {
   Future<List<String>> lines(SyncDevice d) async => [
     for (final r
         in await d.db
-            .customSelect('SELECT guid FROM transcript_search ORDER BY guid')
+            .customSelect(
+              'SELECT DISTINCT guid FROM transcript_lines ORDER BY guid',
+            )
             .get())
       r.read<String>('guid'),
   ];
@@ -57,5 +59,6 @@ void main() {
     tick();
     await b.sync();
     expect(await lines(b), isEmpty);
+    expect(await index.entry(feed, 'g1'), isNull);
   });
 }

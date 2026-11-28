@@ -125,5 +125,62 @@ void main() {
       expect(snippet, startsWith('abc'));
       expect(snippet, endsWith('…'));
     });
+
+    test('a letter SQLite folds but the app does not still finds the match '
+        '(ḉ is c with a cedilla and an acute)', () {
+      final text = '${'relleno ' * 30}la ḉanción del verano ${'final ' * 30}';
+      final snippet = transcriptSnippet(text, ['cancion']);
+      expect(snippet, contains('ḉanción'));
+      expect(snippet, startsWith('…'));
+      expect(snippet.length, lessThanOrEqualTo(124));
+      // Another word still decides when it is the one found.
+      final both = transcriptSnippet(
+        '${'relleno ' * 30}ḉanción y volcán ${'final ' * 30}',
+        ['volcan'],
+      );
+      expect(both, contains('volcán'));
+    });
+
+    test('a word whose folding does not change its length is found at the '
+        'right place after a letter that folds to several', () {
+      // "ß" and "İ" change length when lower-cased: positions must still map.
+      final text = '${'İİß ' * 40}la canción del verano ${'final ' * 30}';
+      expect(transcriptSnippet(text, ['cancion']), contains('canción'));
+    });
+
+    test('a snippet never starts or ends inside a surrogate pair', () {
+      bool lone(String s) {
+        final u = s.codeUnits;
+        for (var i = 0; i < u.length; i++) {
+          final high = u[i] >= 0xD800 && u[i] <= 0xDBFF;
+          final low = u[i] >= 0xDC00 && u[i] <= 0xDFFF;
+          if (high &&
+              (i + 1 >= u.length ||
+                  !(u[i + 1] >= 0xDC00 && u[i + 1] <= 0xDFFF))) {
+            return true;
+          }
+          if (low && (i == 0 || !(u[i - 1] >= 0xD800 && u[i - 1] <= 0xDBFF))) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      for (var before = 30; before <= 70; before++) {
+        for (final pad in ['', 'x']) {
+          final text = '${'😀' * before}${pad}canción${'😀' * 70}';
+          final snippet = transcriptSnippet(text, ['cancion']);
+          expect(lone(snippet), isFalse, reason: 'before $before pad "$pad"');
+          expect(snippet, contains('canción'));
+        }
+      }
+      // Without a match: the cut at the end.
+      for (var n = 55; n <= 65; n++) {
+        for (final pad in ['', 'x']) {
+          final snippet = transcriptSnippet('$pad${'😀' * (n * 2)}', ['zzz']);
+          expect(lone(snippet), isFalse, reason: 'n $n pad "$pad"');
+        }
+      }
+    });
   });
 }

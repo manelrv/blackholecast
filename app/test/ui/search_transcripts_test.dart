@@ -4,6 +4,10 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
+
+import 'dart:async';
+
+import 'package:blackholecast/ui/search/unified_search_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -90,6 +94,53 @@ void main() {
       find.byTooltip(l10n.searchTranscriptPlayFrom('12:34')),
       findsNWidgets(2),
     );
+  });
+
+  testWidgets('the other groups show while the transcripts are still being '
+      'searched; the group arrives after them', (tester) async {
+    final gate = Completer<void>();
+    final service = serviceOf()..transcriptsGate = gate.future;
+    await open(tester, service);
+    await tester.enterText(field, 'volcan');
+    await tester.pump(debounce);
+    await tester.pump();
+    expect(groupLabel('podcasts'), findsOneWidget);
+    expect(groupLabel('episodes'), findsOneWidget);
+    expect(groupLabel('transcripts'), findsNothing);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(groupLabel('transcripts'), findsOneWidget);
+    expect(hitRow(1), findsOneWidget);
+  });
+
+  test('the controller keeps the transcripts of the same query while a new '
+      'search of it is pending, and drops them for another query', () async {
+    final service = serviceOf();
+    final controller = UnifiedSearchController(service, limitPerGroup: 5);
+    addTearDown(controller.dispose);
+    controller.submit('volcan');
+    await pumpEventQueue();
+    expect(controller.results!.transcripts.items, hasLength(2));
+
+    final gate = Completer<void>();
+    service.transcriptsGate = gate.future;
+    controller.submit('volcan');
+    await pumpEventQueue();
+    expect(controller.results!.transcriptsPending, isTrue);
+    expect(controller.results!.transcripts.items, hasLength(2));
+    gate.complete();
+    await pumpEventQueue();
+    expect(controller.results!.transcriptsPending, isFalse);
+    expect(controller.results!.transcripts.items, hasLength(2));
+
+    final other = Completer<void>();
+    service.transcriptsGate = other.future;
+    controller.submit('otro');
+    await pumpEventQueue();
+    expect(controller.results!.transcriptsPending, isTrue);
+    expect(controller.results!.transcripts.items, isEmpty);
+    other.complete();
+    await pumpEventQueue();
   });
 
   testWidgets('an episode in both groups shows in both', (tester) async {

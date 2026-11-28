@@ -168,16 +168,24 @@ class AppDatabase extends _$AppDatabase {
           await m.database.rebuildEpisodeIndex();
         });
       },
-      // v17: the full-text index of transcript lines (transcripts, S4).
-      // Creates the empty `transcript_search`; nothing else is touched. It is
-      // not backfilled here: the transcripts saved beside downloads live in
-      // files the database does not know about (paths and the companion store
-      // belong to the download manager, and parsing up to 5 MiB each inside
-      // the open would block start-up), so `ChapterDownloads` indexes them in
-      // the background once per run. One transaction: no half state.
+      // v17: the index of transcript lines (transcripts, S4): the lines
+      // table with its episode index, the external-content FTS5 table over it
+      // with the two triggers that keep them in step, and the per-episode
+      // `transcript_indexed`. All empty; nothing else is touched. Not
+      // backfilled here: the transcripts saved beside downloads live in files
+      // the database does not know about (paths and the companion store belong
+      // to the download manager, and parsing up to 5 MiB each inside the open
+      // would block start-up), so `ChapterDownloads` indexes them in the
+      // background once per run (an episode already recorded costs one
+      // lookup). One transaction: no half state.
       from16To17: (m, schema) async {
         await m.database.transaction(() async {
+          await m.create(schema.transcriptLines);
+          await m.create(schema.transcriptLinesEpisode);
           await m.create(schema.transcriptSearch);
+          await m.create(schema.transcriptLinesInsert);
+          await m.create(schema.transcriptLinesDelete);
+          await m.create(schema.transcriptIndexed);
         });
       },
     ),

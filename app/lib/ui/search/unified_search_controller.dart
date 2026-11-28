@@ -8,7 +8,8 @@ import '../../domain/search_service.dart';
 /// Runs the queries of one search box (the Search screen or the desktop
 /// panel) against a [SearchService] and keeps the latest [results].
 ///
-/// Typing: the local groups (your podcasts, episodes, bookmarks) are asked at
+/// Typing: the local groups (your podcasts, episodes, bookmarks; the
+/// transcripts arrive after them) are asked at
 /// once and shown while [DirectoryStatus.loading]; the directory is asked
 /// after [debounce] without typing. [submit] asks everything now. A newer
 /// query cancels the older one, whose late answers are dropped.
@@ -108,9 +109,20 @@ class UnifiedSearchController extends ChangeNotifier {
   void _take(int id, SearchResults r, {bool pending = false}) {
     if (id != _id || _disposed) return;
     // Local only: the directory is still to be asked.
-    _results = pending && r.link == null
+    var next = pending && r.link == null
         ? r.withDirectory(status: DirectoryStatus.loading)
         : r;
+    // A new search of the same text starts without the transcripts (they come
+    // last): what the previous one found stays until they arrive, so the
+    // group does not blink away and back.
+    final before = _results;
+    if (next.transcriptsPending &&
+        before != null &&
+        before.query == next.query &&
+        before.link == null) {
+      next = next.withTranscripts(before.transcripts, pending: true);
+    }
+    _results = next;
     _changed();
   }
 

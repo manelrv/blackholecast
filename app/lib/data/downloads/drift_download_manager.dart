@@ -21,6 +21,7 @@ import '../database/drift_smart_list_repository.dart';
 import '../database/episode_search_index.dart';
 import '../database/row_mapping.dart';
 import '../database/smart_list_automation_data.dart';
+import '../database/transcript_search_index.dart';
 import 'deletion_rules.dart';
 import 'download_naming.dart';
 
@@ -1174,9 +1175,12 @@ class DriftDownloadManager implements DownloadManager {
     }
   }
 
-  /// Deletes the row only.
+  /// Deletes the row (and the transcript lines that came from the download
+  /// and that the listener never opened, see `TranscriptSource`; every way a
+  /// download goes passes through here).
   Future<void> _deleteRow(DownloadRow row) async {
     await (_db.delete(_db.downloads)..where(_is(row))).go();
+    await _db.unindexDownloadedTranscript(row.feedUrl, row.guid);
     await (_db.delete(
       _db.settings,
     )..where((s) => s.key.equals(_listMarkerKey(row.feedUrl, row.guid)))).go();

@@ -225,6 +225,112 @@ void main() {
     );
   });
 
+  test('the stream shows the local groups first and adds the transcripts '
+      'after, then Discover', () async {
+    final feed = await seed('a.test', [('g1', 'Volcanes', null)]);
+    await index.replace(feed, 'g1', timed([(9, 'volcanes por todas partes')]));
+    final local = await service
+        .search('volcanes', includeDirectory: false)
+        .toList();
+    expect(local, hasLength(2));
+    expect(local[0].transcriptsPending, isTrue);
+    expect(local[0].transcripts.items, isEmpty);
+    expect(local[0].episodes.items, hasLength(1));
+    expect(local[1].transcriptsPending, isFalse);
+    expect(local[1].transcripts.items, hasLength(1));
+    expect(local[1].episodes.items, hasLength(1));
+
+    final all = await service.search('volcanes').toList();
+    expect(all.map((r) => r.directory), [
+      DirectoryStatus.loading,
+      DirectoryStatus.loading,
+      DirectoryStatus.ready,
+    ]);
+    expect(all.map((r) => r.transcripts.items.length), [0, 1, 1]);
+    expect(all.map((r) => r.transcriptsPending), [true, false, false]);
+    expect(all.first.episodes.items, hasLength(1));
+  });
+
+  test('a query with no transcript match still ends with the group settled '
+      '(not pending)', () async {
+    await seed('a.test', [('g1', 'Volcanes', null)]);
+    final all = await service
+        .search('volcanes', includeDirectory: false)
+        .toList();
+    expect(all.last.transcriptsPending, isFalse);
+    expect(all.last.transcripts.items, isEmpty);
+  });
+
+  test('many matching lines of one episode do not hide other episodes, and '
+      'the total counts episodes', () async {
+    final feed = await seed('a.test', [
+      ('big', 'Big', DateTime.utc(2026, 1, 1)),
+      ('s1', 'Small 1', DateTime.utc(2026, 1, 2)),
+      ('s2', 'Small 2', DateTime.utc(2026, 1, 3)),
+    ]);
+    await index.replace(
+      feed,
+      'big',
+      timed([for (var i = 0; i < 2500; i++) (i * 20, 'volcán')]),
+    );
+    for (final g in ['s1', 's2']) {
+      await index.replace(
+        feed,
+        g,
+        timed([(1, 'un volcán entre muchas otras palabras de relleno aquí')]),
+      );
+    }
+    final r = (await local('volcan', limit: null)).transcripts;
+    expect(guids(await local('volcan', limit: null)).toSet(), {
+      'big',
+      's1',
+      's2',
+    });
+    expect(r.total, 3);
+    // The best line of the big one is its first (equal relevance: earliest).
+    expect(r.items.first.episode.guid, 'big');
+    expect(r.items.first.start, Duration.zero);
+  });
+
+  test('the work is bounded: the best 500 episodes plus the best 500 started '
+      'ones, and the total counts those', () async {
+    final feed = await seed('a.test', [
+      for (var i = 0; i < 1100; i++) ('g$i', 'Ep $i', null),
+    ]);
+    for (var i = 0; i < 1100; i++) {
+      await index.replace(feed, 'g$i', timed([(1, 'tema del volcán')]));
+    }
+    await db.batch((b) {
+      for (var i = 500; i < 1100; i++) {
+        b.insert(
+          db.episodeStates,
+          EpisodeStatesCompanion.insert(
+            feedUrl: feed.toString(),
+            guid: 'g$i',
+            positionMs: const Value(5000),
+            updatedAt: DateTime.utc(2026, 3, 1),
+            deviceId: 'dev',
+          ),
+        );
+      }
+    });
+    final r = (await local('volcan', limit: null)).transcripts;
+    // Equal relevance: the 500 first indexed are the best; of the started
+    // ones (g500..g1099) the best 500 are g500..g999.
+    expect(r.total, 1000);
+    expect(r.items, hasLength(1000));
+    final shown = {for (final h in r.items) h.episode.guid};
+    expect(shown, containsAll(['g0', 'g499', 'g500', 'g999']));
+    expect(shown, isNot(contains('g1000')));
+    expect(shown, isNot(contains('g1099')));
+    // Started ones come first at equal relevance.
+    expect(r.items.first.episode.guid, startsWith('g'));
+    expect(
+      [for (final h in r.items.take(500)) h.episode.guid],
+      {for (var i = 500; i < 1000; i++) 'g$i'},
+    );
+  });
+
   test('the Episodes group is separate: a transcript-only match is not an '
       'episode hit, and a title match is not a transcript hit', () async {
     final feed = await seed('a.test', [

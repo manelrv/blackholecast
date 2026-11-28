@@ -450,13 +450,17 @@ void main() {
             .listen(emitted.add, onDone: done.complete);
         addTearDown(sub.cancel);
         await Future<void>.delayed(const Duration(milliseconds: 100));
-        expect(emitted, hasLength(1));
-        expect(titles(emitted.single.episodes), ['Uno']);
-        expect(emitted.single.directory, DirectoryStatus.loading);
-        expect(emitted.single.discover.items, isEmpty);
+        // The quick local groups, then the same plus the transcripts; both
+        // while the directory is still loading.
+        expect(emitted, hasLength(2));
+        expect(titles(emitted.first.episodes), ['Uno']);
+        expect(emitted.first.directory, DirectoryStatus.loading);
+        expect(emitted.first.discover.items, isEmpty);
+        expect(emitted.last.directory, DirectoryStatus.loading);
+        expect(emitted.last.transcriptsPending, isFalse);
         gate.complete();
         await done.future;
-        expect(emitted, hasLength(2));
+        expect(emitted, hasLength(3));
         expect(emitted.last.directory, DirectoryStatus.ready);
         expect(
           [for (final r in emitted.last.discover.items) r.title],
@@ -502,8 +506,9 @@ void main() {
 
     test('includeDirectory false never calls the directory', () async {
       final all = await service.search('uno', includeDirectory: false).toList();
-      expect(all, hasLength(1));
-      expect(all.single.directory, DirectoryStatus.idle);
+      // The quick groups, then the transcripts.
+      expect(all, hasLength(2));
+      expect(all.map((r) => r.directory), everyElement(DirectoryStatus.idle));
       expect(directory.queries, isEmpty);
     });
 

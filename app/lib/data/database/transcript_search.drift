@@ -2,14 +2,58 @@
 -- (v17, T1 of `odd/tasks/transcripts.md`). Device-local, never synced: every
 -- row is derived from a transcript the app already holds (saved beside a
 -- download, or opened in the transcript sheet) and kept in step by
--- `transcript_search_index.dart`. One row per line (cues merged into lines of
--- a sensible size); `start_ms` is the line's start, NULL in a static
--- (HTML or plain text) transcript. `unicode61 remove_diacritics 2` ignores
--- case and accents, like `episode_search`.
+-- `transcript_search_index.dart`.
+--
+-- Three parts:
+-- - `transcript_lines`: one row per line (cues merged into lines of a sensible
+--   size); `start_ms` is the line's start, NULL in a static (HTML or plain
+--   text) transcript. An ordinary table with an index on (feed_url, guid):
+--   every lookup by episode or podcast (replace, prune, delete) is an index
+--   search.
+-- - `transcript_search`: the FTS5 index of the text of those lines, an
+--   external-content table (it stores no copy of the text; `rowid` is the
+--   line's `id`), kept in step by the triggers below. Nothing is ever
+--   filtered by an UNINDEXED column. `unicode61 remove_diacritics 2` ignores
+--   case and accents, like `episode_search`; `prefix` indexes 2 and 3
+--   character prefixes, so a short last word does not scan the vocabulary.
+-- - `transcript_indexed`: one row per episode that was looked at, whatever
+--   the outcome: where its lines came from (`source`), how many (`line_count`,
+--   0 for a file with no text or a refused episode, the negative cache) and
+--   which file they are from (`file_stamp`). It makes "does the episode have
+--   lines / which file", the prune and the deletion of a download index
+--   lookups.
+CREATE TABLE transcript_lines (
+  id INTEGER NOT NULL PRIMARY KEY,
+  feed_url TEXT NOT NULL,
+  guid TEXT NOT NULL,
+  start_ms INTEGER,
+  text TEXT NOT NULL
+) AS TranscriptLineRow;
+
+CREATE INDEX transcript_lines_episode ON transcript_lines (feed_url, guid);
+
 CREATE VIRTUAL TABLE transcript_search USING fts5(
-  feed_url UNINDEXED,
-  guid UNINDEXED,
-  start_ms UNINDEXED,
   text,
-  tokenize = 'unicode61 remove_diacritics 2'
+  content = 'transcript_lines',
+  content_rowid = 'id',
+  tokenize = 'unicode61 remove_diacritics 2',
+  prefix = '2 3'
 );
+
+CREATE TRIGGER transcript_lines_insert AFTER INSERT ON transcript_lines BEGIN
+  INSERT INTO transcript_search (rowid, text) VALUES (new.id, new.text);
+END;
+
+CREATE TRIGGER transcript_lines_delete AFTER DELETE ON transcript_lines BEGIN
+  INSERT INTO transcript_search (transcript_search, rowid, text)
+    VALUES ('delete', old.id, old.text);
+END;
+
+CREATE TABLE transcript_indexed (
+  feed_url TEXT NOT NULL,
+  guid TEXT NOT NULL,
+  source TEXT NOT NULL,
+  line_count INTEGER NOT NULL,
+  file_stamp TEXT NOT NULL,
+  PRIMARY KEY (feed_url, guid)
+) WITHOUT ROWID AS TranscriptIndexedRow;
