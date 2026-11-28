@@ -84,12 +84,18 @@ class FakeDownloadManager implements DownloadManager {
   void _dropCompanions(bool Function(Uri feed, String guid) test) =>
       companions.removeWhere((k, _) => test(k.$1, k.$2));
 
+  /// How many times [readCompanion] ran.
+  var companionReads = 0;
+
   @override
   Future<Uint8List?> readCompanion(
     Uri feedUrl,
     String guid,
     CompanionKind kind,
-  ) async => companions[(normalizeFeedUrl(feedUrl), guid, kind)];
+  ) async {
+    companionReads++;
+    return companions[(normalizeFeedUrl(feedUrl), guid, kind)];
+  }
 
   @override
   Future<bool> saveCompanion(

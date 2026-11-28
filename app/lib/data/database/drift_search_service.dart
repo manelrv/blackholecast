@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../../domain/library_view.dart' show foldForSearch;
 import '../../domain/podcast.dart';
@@ -31,6 +32,10 @@ class DriftSearchService implements SearchService {
 
   final AppDatabase _db;
   final SearchRepository _directory;
+
+  /// Test hook: runs between the ranking and the fetch of the chosen lines.
+  @visibleForTesting
+  Future<void> Function()? debugBeforeLineFetch;
 
   /// The most matches taken from the index.
   static const _candidates = 500;
@@ -278,7 +283,10 @@ class DriftSearchService implements SearchService {
   ) async {
     try {
       return await _transcripts(text, words, limit);
-    } catch (_) {
+    } catch (e) {
+      // Optional group: reported (type only, the text is the listener's) and
+      // left empty.
+      debugPrint('Transcript search failed (${e.runtimeType}).');
       return const SearchHits.empty();
     }
   }
@@ -298,32 +306,14 @@ class DriftSearchService implements SearchService {
   Future<SearchHits<TranscriptHit>> _transcripts(
     String text,
     List<String> words,
-    int? limit,
-  ) async {
+    int? limit, {
+    bool retry = true,
+  }) async {
     final match = ftsMatchQuery(text);
     if (match == null) return const SearchHits.empty();
     final found = await _db
         .customSelect(
-          // `rank` is bm25 with the default weight (one column). key = rank in
-          // millionths * 2^32 + line id: MIN picks the best line (ties: lowest
-          // id) and the key carries both.
-          'WITH per AS ('
-          'SELECT l.feed_url AS feed_url, l.guid AS guid, '
-          'MIN(CAST(ROUND(m.rank * 1000000) AS INTEGER) * 4294967296 + l.id) '
-          'AS key, '
-          'EXISTS (SELECT 1 FROM episode_states st '
-          'WHERE st.feed_url = l.feed_url AND st.guid = l.guid '
-          'AND st.position_ms > 0 AND st.played = 0) AS started '
-          'FROM (SELECT rowid AS id, rank '
-          'FROM transcript_search WHERE transcript_search MATCH ?1) m '
-          'JOIN transcript_lines l ON l.id = m.id '
-          'GROUP BY l.feed_url, l.guid) '
-          'SELECT feed_url, guid, key, started FROM '
-          '(SELECT * FROM per ORDER BY key LIMIT $transcriptEpisodeBudget) '
-          'UNION '
-          'SELECT feed_url, guid, key, started FROM '
-          '(SELECT * FROM per WHERE started = 1 ORDER BY key '
-          'LIMIT $transcriptEpisodeBudget)',
+          transcriptRankingQuery,
           variables: [Variable.withString(match)],
           readsFrom: {_db.transcriptLines, _db.episodeStates},
         )
@@ -372,28 +362,43 @@ class DriftSearchService implements SearchService {
       return byTitle != 0 ? byTitle : a.episode.guid.compareTo(b.episode.guid);
     });
     final shown = limit == null ? scored : scored.take(max(0, limit)).toList();
-    // The text of the chosen lines only.
+    await debugBeforeLineFetch?.call();
+    // The text of the chosen lines only. The stages above are separate
+    // queries, so a line id may have been reused by another episode since
+    // the ranking (download cleanup removed the highest-id line and another
+    // transcript was indexed): each line is read with its episode and used
+    // only for that episode. On a mismatch the search is read again, once.
     final chosen = {
       for (final l in await (_db.select(
         _db.transcriptLines,
       )..where((l) => l.id.isIn([for (final s in shown) s.line.id]))).get())
         l.id: l,
     };
-    return SearchHits(
-      List.unmodifiable([
-        for (final s in shown)
-          if (chosen[s.line.id] case final line?)
-            TranscriptHit(
-              podcast: podcastFromRow(s.podcast, const []),
-              episode: episodeFromRow(s.episode),
-              snippet: transcriptSnippet(line.text$, words),
-              start: line.startMs == null
-                  ? null
-                  : Duration(milliseconds: line.startMs!),
-            ),
-      ]),
-      scored.length,
-    );
+    final hits = <TranscriptHit>[];
+    var stale = false;
+    for (final s in shown) {
+      final line = chosen[s.line.id];
+      if (line == null ||
+          line.feedUrl != s.episode.feedUrl ||
+          line.guid != s.episode.guid) {
+        stale = true;
+        continue;
+      }
+      hits.add(
+        TranscriptHit(
+          podcast: podcastFromRow(s.podcast, const []),
+          episode: episodeFromRow(s.episode),
+          snippet: transcriptSnippet(line.text$, words),
+          start: line.startMs == null
+              ? null
+              : Duration(milliseconds: line.startMs!),
+        ),
+      );
+    }
+    if (stale && retry) {
+      return _transcripts(text, words, limit, retry: false);
+    }
+    return SearchHits(List.unmodifiable(hits), scored.length);
   }
 
   // --- your bookmarks ----------------------------------------------------------
@@ -471,3 +476,33 @@ class _ScoredLine {
   final PodcastRow podcast;
   final _Line line;
 }
+
+/// The ranking query of [DriftSearchService._transcripts] (`?1` is the FTS5
+/// `MATCH` text).
+///
+/// `rank` is bm25 with the default weight (one column). key = rank in
+/// millionths * 2^32 + line id: MIN picks the best line (ties: lowest id) and
+/// the key carries both. `per` is used twice, so it is declared
+/// `AS MATERIALIZED` (needs SQLite 3.35+: the library bundled by
+/// `sqlite3_flutter_libs` is newer, and a test checks the version in use, so
+/// a desktop build that links an older system library fails there): it is
+/// computed once, never inlined into each reference.
+@visibleForTesting
+const transcriptRankingQuery =
+    'WITH per AS MATERIALIZED ('
+    'SELECT l.feed_url AS feed_url, l.guid AS guid, '
+    'MIN(CAST(ROUND(m.rank * 1000000) AS INTEGER) * 4294967296 + l.id) '
+    'AS key, '
+    'EXISTS (SELECT 1 FROM episode_states st '
+    'WHERE st.feed_url = l.feed_url AND st.guid = l.guid '
+    'AND st.position_ms > 0 AND st.played = 0) AS started '
+    'FROM (SELECT rowid AS id, rank '
+    'FROM transcript_search WHERE transcript_search MATCH ?1) m '
+    'JOIN transcript_lines l ON l.id = m.id '
+    'GROUP BY l.feed_url, l.guid) '
+    'SELECT feed_url, guid, key, started FROM '
+    '(SELECT * FROM per ORDER BY key LIMIT $transcriptEpisodeBudget) '
+    'UNION '
+    'SELECT feed_url, guid, key, started FROM '
+    '(SELECT * FROM per WHERE started = 1 ORDER BY key '
+    'LIMIT $transcriptEpisodeBudget)';

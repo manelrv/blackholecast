@@ -190,4 +190,42 @@ void main() {
     expect(await manager.get(feed, 'g1'), isNull);
     expect(await lines(), isEmpty);
   });
+  Future<void> breakIndex() => db.customStatement(
+    'CREATE TRIGGER broken BEFORE DELETE ON transcript_indexed '
+    "BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END",
+  );
+
+  Future<void> mark(String guid) => db
+      .into(db.settings)
+      .insert(SettingRow(key: 'list_download\n$feed\n$guid', value: '1'));
+
+  Future<List<String>> markers() async => [
+    for (final r in await db.select(db.settings).get())
+      if (r.key.startsWith('list_download')) r.key.split('\n').last,
+  ];
+
+  test('an index that fails never fails a deletion: the row and the marker '
+      'go, the index is left consistent (R4-001)', () async {
+    await seed();
+    await mark('g1');
+    await breakIndex();
+    await manager.delete(feed, 'g1');
+    expect(await manager.get(feed, 'g1'), isNull);
+    expect(await markers(), isEmpty);
+    // The two statements ran in one transaction: lines stay with their entry.
+    expect(await lines(), ['g1', 'g2', 'g3']);
+    expect(await entries(), ['g1', 'g2', 'g3']);
+    expect(await manager.get(feed, 'g2'), isNotNull);
+  });
+
+  test('Delete all goes on past an index that fails (R4-001)', () async {
+    await seed();
+    for (final g in ['g1', 'g2', 'g3']) {
+      await mark(g);
+    }
+    await breakIndex();
+    await manager.deleteAll();
+    expect(await db.select(db.downloads).get(), isEmpty);
+    expect(await markers(), isEmpty);
+  });
 }
