@@ -230,8 +230,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     setState(() {});
   }
 
-  /// The top bar's search field was used: the Search destination shows (its
-  /// results are the answer), without touching what it had open.
+  /// The top bar's "See all results" (or Enter): the Search destination shows
+  /// (its results are the answer), without touching what it had open. Typing
+  /// alone does not come here: the panel answers.
   void _showSearch() {
     if (_current == ShellTab.search) return;
     setState(() {
@@ -378,6 +379,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                             onBack: _barBack,
                             onForward: _barForward,
                             onSearch: _showSearch,
+                            searchActive: _current == ShellTab.search,
+                            navigator: () => _navigator,
                             onAccount: () => _select(ShellTab.you.index),
                           ),
                           Expanded(child: _layout()),

@@ -100,6 +100,59 @@
   "@searchLoading": {
     "description": "Screen reader label of the loading placeholder rows."
   },
+  "searchGroupPodcasts": "Your podcasts",
+  "@searchGroupPodcasts": {
+    "description": "Heading of the search results group with the podcasts the user follows."
+  },
+  "searchGroupEpisodes": "Episodes",
+  "@searchGroupEpisodes": {
+    "description": "Heading of the search results group with episodes of the podcasts the user follows."
+  },
+  "searchGroupBookmarks": "Your bookmarks",
+  "@searchGroupBookmarks": {
+    "description": "Heading of the search results group with the bookmarks whose note matches."
+  },
+  "searchGroupDiscover": "Discover",
+  "@searchGroupDiscover": {
+    "description": "Heading of the search results group with podcasts from the directory."
+  },
+  "searchSeeAll": "{count, plural, one{See {count} result} other{See all {count}}}",
+  "@searchSeeAll": {
+    "description": "Button under a search results group that shows every result of the group.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchSeeAllResults": "See all results",
+  "@searchSeeAllResults": {
+    "description": "Last row of the desktop search panel: opens the Search screen with the same query."
+  },
+  "searchFilterAll": "All",
+  "@searchFilterAll": {
+    "description": "Quick filter of the search: every group."
+  },
+  "searchFilterPodcasts": "My podcasts",
+  "@searchFilterPodcasts": {
+    "description": "Quick filter of the search: the podcasts the user follows (and their bookmarks)."
+  },
+  "searchFilterEpisodes": "Episodes",
+  "@searchFilterEpisodes": {
+    "description": "Quick filter of the search: episodes of the followed podcasts."
+  },
+  "searchFilterDiscover": "Discover",
+  "@searchFilterDiscover": {
+    "description": "Quick filter of the search: the podcast directory."
+  },
+  "searchFiltersLabel": "Filter results",
+  "@searchFiltersLabel": {
+    "description": "Screen reader label of the row of quick filters under the search field."
+  },
+  "searchDirectoryLoading": "Searching the directory…",
+  "@searchDirectoryLoading": {
+    "description": "Small line under the local search results while the podcast directory answers."
+  },
   "privateFeedLabel": "Private feed",
   "@privateFeedLabel": {
     "description": "Switch that reveals the username and password fields for feeds that need a login."
