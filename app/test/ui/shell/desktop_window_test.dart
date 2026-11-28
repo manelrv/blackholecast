@@ -59,6 +59,28 @@ void main() {
     expect(window.calls.sublist(2), ['onTop:false', 'playerOnly:false']);
   });
 
+  testWidgets('the top strip of player-only drags the window; double-click '
+      'zooms', (tester) async {
+    final window = FakeDesktopWindow();
+    await pump(tester, window: window);
+    await tester.tap(enter.first);
+    await tester.pumpAndSettle();
+    window.calls.clear();
+    final strip = find.byKey(const ValueKey('player-only-drag'));
+    expect(strip, findsOneWidget);
+    // Left part of the strip: clear of the actions at the top-end.
+    final start = tester.getTopLeft(strip) + const Offset(120, 12);
+    await tester.dragFrom(start, const Offset(40, 30));
+    await tester.pumpAndSettle();
+    expect(window.calls, contains('startDrag'));
+    window.calls.clear();
+    await tester.tapAt(start);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(start);
+    await tester.pumpAndSettle();
+    expect(window.calls, contains('zoom'));
+  });
+
   testWidgets('Escape leaves it the same way', (tester) async {
     final window = FakeDesktopWindow();
     await pump(tester, window: window);
