@@ -7,6 +7,7 @@ import 'package:blackholecast/domain/search_service.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -368,4 +369,48 @@ void main() {
       expect((await local('  !! ')).transcripts.items, isEmpty);
     },
   );
+  test('the ranking statement carries the chosen line\'s text and time, so '
+      'there is no second read to pair with another line (R3-001)', () async {
+    final feed = await seed('a.test', [('g1', 'Uno', null)]);
+    await index.replace(feed, 'g1', timed([(7, 'la canción de uno')]));
+    final rows = await db
+        .customSelect(transcriptRankingQuery.replaceAll('?1', "'cancion'"))
+        .get();
+    expect(rows.single.read<String>('guid'), 'g1');
+    expect(rows.single.read<String>('text'), 'la canción de uno');
+    expect(rows.single.read<int>('start_ms'), 7000);
+  });
+
+  test('a failing transcript query is logged and leaves the other groups '
+      'intact (R4-002)', () async {
+    final feed = await seed('a.test', [('g1', 'Volcán', null)]);
+    await index.replace(feed, 'g1', timed([(1, 'volcán')]));
+    await db.customStatement('DROP TABLE transcript_search');
+    final logged = <String>[];
+    final previous = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) =>
+        logged.add(message ?? '');
+    addTearDown(() => debugPrint = previous);
+    final r = await local('volcan');
+    expect(r.transcripts.items, isEmpty);
+    expect(r.transcriptsPending, isFalse);
+    expect([for (final h in r.episodes.items) h.episode.guid], ['g1']);
+    expect(logged, hasLength(1));
+    expect(logged.single, contains('Transcript search failed'));
+  });
+
+  test('the ranking CTE is materialized and the bundled SQLite supports it '
+      '(R4-004)', () async {
+    expect(transcriptRankingQuery, contains('per AS MATERIALIZED ('));
+    final version =
+        (await db.customSelect('SELECT sqlite_version() AS v').getSingle())
+            .read<String>('v')
+            .split('.')
+            .map(int.parse)
+            .toList();
+    expect(version[0] > 3 || (version[0] == 3 && version[1] >= 35), isTrue);
+    final feed = await seed('a.test', [('g1', 'Uno', null)]);
+    await index.replace(feed, 'g1', timed([(1, 'volcán')]));
+    expect(guids(await local('volcan')), ['g1']);
+  });
 }

@@ -25,3 +25,4 @@ server/*.db-*
 coverage.out
 
 # Flutter: app/.gitignore covers the generated project files
+__pycache__/

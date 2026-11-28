@@ -62,10 +62,16 @@ extension TranscriptSearchIndex on DatabaseConnectionUser {
 
   /// Forgets the rows of one episode whose transcript came from its download
   /// and was never opened in the sheet; rows of an opened one stay.
-  Future<void> unindexDownloadedTranscript(String feedUrl, String guid) async {
-    await customStatement(_downloadLines, [feedUrl, guid]);
-    await customStatement(_downloadEntry, [feedUrl, guid]);
-  }
+  ///
+  /// The lines and the entry go in one transaction (inside an outer one it is
+  /// a savepoint): a failure on the second statement never leaves an entry
+  /// with the old stamp and no lines, which a re-download of the same file
+  /// would take for indexed.
+  Future<void> unindexDownloadedTranscript(String feedUrl, String guid) =>
+      transaction(() async {
+        await customStatement(_downloadLines, [feedUrl, guid]);
+        await customStatement(_downloadEntry, [feedUrl, guid]);
+      });
 
   /// Replaces the rows of one episode with [lines], in one transaction: the
   /// old rows are removed even when nothing is inserted. Lines are inserted

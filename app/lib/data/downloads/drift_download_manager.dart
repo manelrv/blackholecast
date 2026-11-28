@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../../domain/download.dart';
 import '../../domain/download_manager.dart';
@@ -1177,10 +1177,17 @@ class DriftDownloadManager implements DownloadManager {
 
   /// Deletes the row (and the transcript lines that came from the download
   /// and that the listener never opened, see `TranscriptSource`; every way a
-  /// download goes passes through here).
+  /// download goes passes through here). An index error is logged and does
+  /// not stop the deletion.
   Future<void> _deleteRow(DownloadRow row) async {
     await (_db.delete(_db.downloads)..where(_is(row))).go();
-    await _db.unindexDownloadedTranscript(row.feedUrl, row.guid);
+    // The search index is optional: a failure there (a full disk, say) never
+    // keeps the marker or the deletions that follow from happening.
+    try {
+      await _db.unindexDownloadedTranscript(row.feedUrl, row.guid);
+    } catch (e) {
+      debugPrint('Removing the transcript lines failed (${e.runtimeType}).');
+    }
     await (_db.delete(
       _db.settings,
     )..where((s) => s.key.equals(_listMarkerKey(row.feedUrl, row.guid)))).go();

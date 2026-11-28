@@ -397,4 +397,91 @@ void main() {
       'Hola mundo',
     );
   });
+  test('the stamp is a digest: no URL text is stored, and an old-format '
+      'stamp triggers exactly one re-index (R1-003)', () async {
+    markDownloaded('g1');
+    final episode = _episode(transcripts: [_vttRef()]);
+    await saveRaw(_vtt, 'text/vtt', vtt);
+    // What an earlier version stored: the raw URL (signed query included).
+    index.entries[(_feed, 'g1')] = TranscriptIndexEntry(
+      TranscriptSource.download,
+      1,
+      '1|$_vtt?sig=secret|1a2b3c4d',
+    );
+    await build().saveForDownload(_feed, episode);
+    expect(index.replaces, 1);
+    final stamp = index.entryOf(_feed, 'g1')!.stamp;
+    expect(stamp, isNotEmpty);
+    expect(stamp, isNot(contains('feed.example.com')));
+    expect(stamp, isNot(contains('http')));
+    expect(stamp, isNot(contains('sig=secret')));
+    // The new stamp is recognised: no further write, no parse.
+    final parsed = parses;
+    await build().saveForDownload(_feed, episode);
+    await build().saveForDownload(_feed, episode);
+    expect(index.replaces, 1);
+    expect(parses, parsed);
+    // A streamed file's stamp is a digest too.
+    await build().load(_feed, _episode(guid: 'g9'), _vttRef());
+    await settle();
+    expect(index.entryOf(_feed, 'g9')!.stamp, isNot(contains('feed.example')));
+    // Another URL with the same bytes is another stamp.
+    final other = Uri.parse('https://feed.example.com/t/other.vtt');
+    await saveRaw(other, 'text/vtt', vtt);
+    await build().saveForDownload(
+      _feed,
+      _episode(
+        transcripts: [TranscriptRef(url: other, mimeType: 'text/vtt')],
+      ),
+    );
+    expect(index.replaces, 3);
+    expect(index.entryOf(_feed, 'g1')!.stamp, isNot(stamp));
+  });
+
+  test('the start-up pass reads each saved transcript once (R4-003)', () async {
+    markDownloaded('g1');
+    final episode = _episode(transcripts: [_vttRef()]);
+    await saveRaw(_vtt, 'text/vtt', vtt);
+    // Nothing indexed yet: the saved copy is indexed from one read.
+    downloads.companionReads = 0;
+    await build().saveForDownload(_feed, episode);
+    expect(index.texts(_feed, 'g1'), ['Hola mundo']);
+    expect(downloads.companionReads, 1);
+    // Already indexed: still one read, no parse, no write.
+    downloads.companionReads = 0;
+    final replaces = index.replaces;
+    await build().saveForDownload(_feed, episode);
+    expect(downloads.companionReads, 1);
+    expect(index.replaces, replaces);
+  });
+
+  test('the start-up pass keeps an opened transcript opened when only the '
+      'stamp format changed (R1-001)', () async {
+    markDownloaded('g1');
+    final episode = _episode(transcripts: [_vttRef()]);
+    await saveRaw(_vtt, 'text/vtt', vtt);
+    index.entries[(_feed, 'g1')] = TranscriptIndexEntry(
+      TranscriptSource.opened,
+      1,
+      '1|$_vtt|${_fnv(utf8.encode(vtt)).toRadixString(16)}',
+    );
+    await build().saveForDownload(_feed, episode);
+    expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.opened);
+  });
+}
+
+/// The old stamp's fingerprint (FNV-1a; bodies under 512 bytes only).
+int _fnv(List<int> body) {
+  var hash = 0x811c9dc5;
+  for (final b in [
+    ...[0, 8, 16, 24].map((s) => (body.length >> s) & 0xFF),
+    ...body,
+    for (var i = 0; i < body.length; i++) ...[
+      body[i],
+      body[body.length - 1 - i],
+    ],
+  ]) {
+    hash = ((hash ^ b) * 0x01000193) & 0xFFFFFFFF;
+  }
+  return hash;
 }
