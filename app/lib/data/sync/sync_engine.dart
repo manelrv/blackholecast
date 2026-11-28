@@ -20,6 +20,7 @@ import '../database/app_database.dart';
 import '../database/drift_folder_repository.dart' show DriftFolderRepository;
 import '../database/drift_smart_list_repository.dart'
     show DriftSmartListRepository;
+import '../database/episode_search_index.dart';
 import '../database/sync_keys.dart';
 import 'queue_projection.dart';
 import 'sync_transport.dart';
@@ -1307,6 +1308,16 @@ class SyncEngine implements SyncRunner {
           revision: Value(local.revision + 1),
         ),
       );
+    }
+    // Unified search: the episode index holds the subscribed podcasts only.
+    // A new or returning subscription may already have stored episodes (a
+    // tombstone keeps them; History or a download can store one without a
+    // podcast row), so its rows come now (the fetch below refreshes them); a
+    // removal drops them.
+    if (s.removed) {
+      await _db.unindexEpisodes(feedUrl);
+    } else if (local == null || local.removed) {
+      await _db.reindexEpisodes(feedUrl);
     }
     if (!s.removed) {
       if (local == null || local.removed) effects.fetch.add(feedUrl);

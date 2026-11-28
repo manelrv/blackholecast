@@ -8,6 +8,7 @@ import '../../data/feed/feed_fetcher.dart';
 import '../../domain/feed_discovery.dart';
 import '../../domain/feed_submission.dart';
 import '../../domain/network_status.dart';
+import '../../domain/search_service.dart' show DirectoryStatus;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/recent_searches.dart';
@@ -16,6 +17,12 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
+import '../search/search_filter.dart';
+import '../search/search_groups_view.dart';
+import '../search/search_action_ui.dart';
+import '../search/search_actions.dart';
+import '../search/search_opener.dart';
+import '../search/unified_search_controller.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/feed_error_message.dart';
@@ -51,10 +58,14 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   FeedFetchErrorKind? _error;
   bool _noFeedOnPage = false;
 
-  static const _debounce = Duration(milliseconds: 400);
-  Timer? _timer;
-  int _searchId = 0;
-  _SearchState _search = const _Idle();
+  late final _search = UnifiedSearchController(ref.read(searchServiceProvider));
+  late final _opener = SearchOpener(
+    ref,
+    () => mounted ? Navigator.of(context) : null,
+  );
+
+  /// The groups the listener expanded with "See all N" (for this query).
+  final _expanded = <SearchGroup>{};
   Uri? _subscribing; // normalized feed URL of the row being subscribed
 
   /// Whether the unified title bar (macOS) owns the search field: this screen
@@ -71,6 +82,9 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   @override
   void initState() {
     super.initState();
+    _search.addListener(() {
+      if (mounted) setState(() {});
+    });
     if (_barField) {
       // Text typed in the bar before this screen was first shown.
       final text = ref.read(searchInputProvider).text;
@@ -124,7 +138,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _search.dispose();
     _url.dispose();
     _username.dispose();
     _password.dispose();
@@ -147,23 +161,22 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   }
 
   void _runRecent(String query) {
-    _timer?.cancel();
     _url.value = TextEditingValue(
       text: query,
       selection: TextSelection.collapsed(offset: query.length),
     );
     _mirror(query);
     _remember(query);
-    _runSearch(query);
+    _expanded.clear();
+    _search.submit(query);
   }
 
   void _clearText() {
-    _timer?.cancel();
-    _searchId++;
+    _search.clear();
+    _expanded.clear();
     _url.clear();
     _mirror('');
     setState(() {
-      _search = const _Idle();
       _invalidUrl = false;
       _error = null;
       _noFeedOnPage = false;
@@ -171,34 +184,15 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   }
 
   void _onChanged(String text) {
-    _timer?.cancel();
     if (_noFeedOnPage) setState(() => _noFeedOnPage = false);
     final query = text.trim();
+    if (query != _search.query) _expanded.clear();
     if (query.isEmpty || looksLikeUrl(query)) {
-      _searchId++;
-      setState(() => _search = const _Idle());
-      return;
+      _search.clear();
+    } else {
+      _search.setQuery(query);
     }
     setState(() {});
-    _timer = Timer(_debounce, () => _runSearch(query));
-  }
-
-  Future<void> _runSearch(String query) async {
-    final id = ++_searchId;
-    setState(() {
-      _search = const _Loading();
-      _error = null;
-    });
-    _SearchState next;
-    try {
-      final results = dedupeByFeed(
-        await ref.read(searchRepositoryProvider).search(query),
-      );
-      next = results.isEmpty ? const _Empty() : _Results(results);
-    } on SearchException catch (e) {
-      next = _Failed(e.kind == SearchErrorKind.invalidQuery);
-    }
-    if (mounted && id == _searchId) setState(() => _search = next);
   }
 
   Future<void> _subscribeResult(SearchResult result) async {
@@ -241,9 +235,10 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     if (_working) return;
     final query = text.trim();
     if (query.isNotEmpty && !looksLikeUrl(query)) {
-      _timer?.cancel();
       _remember(query);
-      _runSearch(query);
+      _expanded.clear();
+      setState(() => _error = null);
+      _search.submit(query);
     } else {
       _subscribe();
     }
@@ -393,10 +388,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
                 ?.copyWith(color: BhcColors.of(context).muted),
           ),
           if (retry)
-            TextButton(
-              onPressed: () => _runSearch(_url.text.trim()),
-              child: Text(l10n.searchRetry),
-            ),
+            TextButton(onPressed: _search.retry, child: Text(l10n.searchRetry)),
         ],
       ),
     );
@@ -424,14 +416,13 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         );
       return;
     }
-    _timer?.cancel();
-    _searchId++;
+    _search.clear();
     _url.value = TextEditingValue(
       text: text!,
       selection: TextSelection.collapsed(offset: text.length),
     );
     _mirror(text);
-    setState(() => _search = const _Idle());
+    setState(() {});
     unawaited(_subscribe());
   }
 
@@ -509,35 +500,52 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     );
   }
 
+  /// The line for a directory that did not answer.
+  String _directoryMessage(AppLocalizations l10n, SearchErrorKind? kind) =>
+      searchDirectoryMessage(
+        l10n,
+        kind,
+        offline: ref.read(networkTypeProvider).value == NetworkType.none,
+      );
+
+  /// The filters and the grouped results (T2): your podcasts, episodes,
+  /// bookmarks and Discover; or what stands in for them while there is
+  /// nothing to show.
   Widget _resultsSection(BuildContext context, AppLocalizations l10n) {
     final subscribed = {
       for (final p
           in ref.watch(subscriptionsProvider).value ?? const <Podcast>[])
         normalizeFeedUrl(p.feedUrl): p,
     };
-    final offline = ref.watch(networkTypeProvider).value == NetworkType.none;
-    return switch (_search) {
-      _Idle() => const SizedBox.shrink(),
-      _Loading() => const SearchSkeleton(key: ValueKey('search-skeleton')),
-      _Empty() => Column(
+    ref.watch(networkTypeProvider); // the failure line says offline
+    final filter = ref.watch(searchFilterProvider);
+    final results = _search.results;
+    final query = _url.text.trim();
+    searchActionSources(ref);
+    final actions = results == null || results.link != null
+        ? const <SearchAction>[]
+        : searchActionsFor(ref, l10n, query);
+    final Widget body;
+    if (results == null) {
+      body = const SizedBox.shrink();
+    } else if (SearchGroupsView.hasRows(results, filter, actions)) {
+      body = Column(
         children: [
-          _status(context, l10n.searchNoResultsFor(_url.text.trim())),
-          _linkHintCard(context, l10n),
-        ],
-      ),
-      _Failed(:final invalid) => _status(
-        context,
-        invalid
-            ? l10n.searchErrorInvalid
-            : offline
-            ? l10n.searchOffline
-            : l10n.searchErrorNetwork,
-        retry: !invalid,
-      ),
-      _Results(:final results) => Column(
-        children: [
-          for (final result in results)
-            SearchResultRow(
+          SearchGroupsView(
+            results: results,
+            filter: filter,
+            expanded: _expanded,
+            onExpand: (group) => setState(() => _expanded.add(group)),
+            onRetry: _search.retry,
+            directoryMessage: (kind) => _directoryMessage(l10n, kind),
+            now: ref.read(homeClockProvider)(),
+            actions: actions,
+            onAction: (a) => runSearchAction(context, ref, a),
+            onPodcast: (p) => _opener.podcast(p, query: query),
+            onEpisode: (h) => _opener.episode(h, query: query),
+            onBookmark: (h) => _opener.bookmark(h, query: query),
+            bookmarkPlayable: (b) => _opener.resolve(b) != null,
+            discoverRow: (result) => SearchResultRow(
               key: ValueKey(result.feedUrl),
               result: result,
               following: subscribed[normalizeFeedUrl(result.feedUrl)] != null,
@@ -549,10 +557,39 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
               ),
               onFollow: () => _subscribeResult(result),
             ),
+          ),
           _linkHintRow(context, l10n),
         ],
-      ),
-    };
+      );
+    } else if (filter.showsDiscover &&
+        results.directory == DirectoryStatus.loading) {
+      body = const SearchSkeleton(key: ValueKey('search-skeleton'));
+    } else if (filter.showsDiscover &&
+        results.directory == DirectoryStatus.failed) {
+      final kind = results.directoryError;
+      body = _status(
+        context,
+        _directoryMessage(l10n, kind),
+        retry: kind != SearchErrorKind.invalidQuery,
+      );
+    } else {
+      body = Column(
+        children: [
+          _status(context, l10n.searchNoResultsFor(query)),
+          _linkHintCard(context, l10n),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: BhcSpacing.md),
+          child: SearchFilterChips(),
+        ),
+        body,
+      ],
+    );
   }
 
   Widget _field(BuildContext context, AppLocalizations l10n) {
@@ -827,35 +864,6 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       ),
     );
   }
-}
-
-sealed class _SearchState {
-  const _SearchState();
-}
-
-class _Idle extends _SearchState {
-  const _Idle();
-}
-
-class _Loading extends _SearchState {
-  const _Loading();
-}
-
-class _Empty extends _SearchState {
-  const _Empty();
-}
-
-class _Failed extends _SearchState {
-  const _Failed(this.invalid);
-
-  /// The text was rejected (not a connectivity problem).
-  final bool invalid;
-}
-
-class _Results extends _SearchState {
-  const _Results(this.results);
-
-  final List<SearchResult> results;
 }
 
 /// The pasted page names no podcast feed (S2).

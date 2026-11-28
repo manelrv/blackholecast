@@ -18,6 +18,7 @@ import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
 import 'package:blackholecast/domain/appearance_mode.dart';
 import 'package:blackholecast/domain/recent_searches.dart';
+import 'package:blackholecast/domain/search_service.dart';
 import 'package:blackholecast/domain/smart_list.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -50,6 +51,7 @@ import 'fake_podcast_playback_settings_repository.dart';
 import 'fake_podcast_repository.dart';
 import 'fake_queue_repository.dart';
 import 'fake_recent_searches_repository.dart';
+import 'fake_search_service.dart';
 import 'fake_smart_list_repository.dart';
 import 'fake_sync_controller.dart';
 
@@ -80,6 +82,7 @@ Future<void> pumpApp(
   HistoryRepository? history,
   ListeningStatsRepository? stats,
   CoverCacheManager? coverCache,
+  SearchService? searchService,
   List<Override> overrides = const [],
 }) async {
   // The shell's bottom bar (and the mini player) take height the screens used
@@ -150,6 +153,13 @@ Future<void> pumpApp(
         ),
         listeningStatsRepositoryProvider.overrideWithValue(
           stats ?? FakeListeningStatsRepository(),
+        ),
+        // Discover only (the repository a test overrides) unless the test
+        // brings a service with local groups.
+        searchServiceProvider.overrideWith(
+          (ref) =>
+              searchService ??
+              FakeSearchService(directory: ref.watch(searchRepositoryProvider)),
         ),
         ...overrides,
         if (onEpisodeTap != null)

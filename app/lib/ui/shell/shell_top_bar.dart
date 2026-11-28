@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,9 +10,14 @@ import '../../domain/account_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../account/sync_text.dart';
+import '../search/search_action_ui.dart';
+import '../search/search_filter.dart';
+import '../search/search_opener.dart';
+import '../search/unified_search_controller.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/filled_search_field.dart';
+import 'search_panel.dart';
 
 /// Height of the unified title bar.
 const double shellTopBarHeight = 52;
@@ -25,9 +32,15 @@ const double shellTopBarSearchMaxWidth = 520;
 /// The top bar of the unified title bar (macOS, T3d): across the whole
 /// window, above the sidebar, content and Now Playing column. Start to end:
 /// room for the traffic lights, Back and Forward of the current destination,
-/// the search field (centred, it searches in place: the shell shows the
-/// Search destination, which reads the text from [searchInputProvider]), the
-/// sync status and the account button (opens You).
+/// the search field (centred), the sync status and the account button (opens
+/// You).
+///
+/// Typing in the field opens the search panel under it (T2, S4: the grouped
+/// results, a few rows each, with ↑ ↓ Enter Esc) and does not leave the
+/// current destination. "See all results" (or Enter with no row highlighted,
+/// or ⌘↩) shows the Search destination, which reads the text from
+/// [searchInputProvider]; while that destination is the one shown the panel
+/// stays closed and the field drives its query in place.
 ///
 /// The empty area of the bar moves the window (a pan asks the native side to
 /// start a drag) and a double tap zooms it, as a native title bar does; the
@@ -41,6 +54,8 @@ class ShellTopBar extends ConsumerStatefulWidget {
     required this.onForward,
     required this.onSearch,
     required this.onAccount,
+    required this.searchActive,
+    required this.navigator,
   });
 
   final bool canGoBack;
@@ -48,8 +63,15 @@ class ShellTopBar extends ConsumerStatefulWidget {
   final VoidCallback onBack;
   final VoidCallback onForward;
 
-  /// Typing or submitting: the shell shows the Search destination.
+  /// "See all results" or Enter: the shell shows the Search destination.
   final VoidCallback onSearch;
+
+  /// The Search destination is the one shown: no panel, the destination
+  /// shows the results.
+  final bool searchActive;
+
+  /// The navigator of the destination shown: where a panel result opens.
+  final NavigatorState? Function() navigator;
 
   /// Opens You.
   final VoidCallback onAccount;
@@ -63,12 +85,71 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     text: ref.read(searchInputProvider).text,
   );
   final _focus = FocusNode();
+  late final _search = UnifiedSearchController(
+    ref.read(searchServiceProvider),
+    limitPerGroup: searchPanelFilteredLimit,
+  );
+  late final _opener = SearchOpener(ref, widget.navigator);
+  final _portal = OverlayPortalController();
+  final _fieldKey = GlobalKey();
+  final _tapGroup = Object();
+
+  /// The panel was closed (Escape, a click outside, a result opened) and the
+  /// text has not changed since.
+  bool _dismissed = false;
+
+  /// The row of the panel the keyboard is on; -1 for none (the field).
+  int _highlight = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _focus.addListener(() {
+      // Clicking into the field again brings the panel back.
+      if (_focus.hasFocus && _dismissed) _reopen();
+    });
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _portal.show();
+    });
+  }
+
+  @override
+  void didUpdateWidget(ShellTopBar old) {
+    super.didUpdateWidget(old);
+    if (widget.searchActive && !old.searchActive) {
+      // The Search destination answers from here on.
+      _search.clear();
+      _dismissed = true;
+      _highlight = -1;
+    }
+  }
 
   @override
   void dispose() {
+    _search.dispose();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  bool get _hasText => _controller.text.trim().isNotEmpty;
+
+  bool get _open => !widget.searchActive && !_dismissed && _hasText;
+
+  void _reopen() {
+    if (widget.searchActive || !_hasText) return;
+    setState(() {
+      _dismissed = false;
+      _highlight = -1;
+    });
+    _search.setQuery(_controller.text);
+  }
+
+  void _dismiss() {
+    if (!_dismissed) setState(() => _dismissed = true);
   }
 
   void _setText(String text) {
@@ -78,29 +159,154 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     );
   }
 
+  /// Typing: the panel shows the results (the Search destination, when it is
+  /// the one shown, follows [searchInputProvider] itself).
   void _changed(String text) {
     ref.read(searchInputProvider.notifier).setText(text);
-    if (text.trim().isNotEmpty) widget.onSearch();
+    setState(() {
+      _dismissed = false;
+      _highlight = -1;
+    });
+    if (!widget.searchActive) _search.setQuery(text);
   }
 
+  /// Enter with no row highlighted: the Search destination runs the search.
   void _submitted(String text) {
     if (text.trim().isEmpty) return;
+    _seeAll();
+  }
+
+  void _seeAll() {
+    if (!_hasText) return;
+    setState(() => _dismissed = true);
     widget.onSearch();
     ref.read(searchInputProvider.notifier).submit();
   }
 
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape) {
-      return KeyEventResult.ignored;
+  List<PanelItem> get _items => panelItems(
+    _search.results,
+    ref.read(searchFilterProvider),
+    searchActionsFor(
+      ref,
+      AppLocalizations.of(context),
+      _controller.text.trim(),
+    ),
+  );
+
+  /// Opens [item] where the listener is, and closes the panel.
+  void _activate(PanelItem item) {
+    final query = _controller.text.trim();
+    switch (item) {
+      case PanelLink() || PanelSeeAll():
+        _seeAll();
+        return;
+      case PanelAction(:final action):
+        runSearchAction(context, ref, action);
+      case PanelPodcast(:final podcast):
+        _opener.podcast(podcast, query: query);
+      case PanelEpisode(:final hit):
+        _opener.episode(hit, query: query);
+      case PanelBookmark(:final hit):
+        _opener.bookmark(hit, query: query);
+      case PanelDiscover(:final result):
+        unawaited(_opener.discover(result, query: query));
     }
-    // Escape empties the field and gives the keyboard back.
-    if (_controller.text.isNotEmpty) {
-      _setText('');
-      ref.read(searchInputProvider.notifier).setText('');
-    }
+    setState(() => _dismissed = true);
     _focus.unfocus();
-    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final down = event is KeyDownEvent;
+    if (key == LogicalKeyboardKey.escape && down) {
+      // The first Escape closes the panel, the next one empties the field and
+      // gives the keyboard back.
+      if (_open) {
+        setState(() => _dismissed = true);
+        return KeyEventResult.handled;
+      }
+      if (_controller.text.isNotEmpty) {
+        _setText('');
+        ref.read(searchInputProvider.notifier).setText('');
+        _search.clear();
+      }
+      _focus.unfocus();
+      return KeyEventResult.handled;
+    }
+    if (widget.searchActive) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      if (!_open) {
+        if (key == LogicalKeyboardKey.arrowDown && _hasText) _reopen();
+        return KeyEventResult.handled;
+      }
+      final last = _items.length - 1;
+      setState(() {
+        _highlight = key == LogicalKeyboardKey.arrowDown
+            ? math.min(_highlight + 1, last)
+            : math.max(_highlight - 1, -1);
+      });
+      return KeyEventResult.handled;
+    }
+    if (down &&
+        _open &&
+        (key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter)) {
+      if (HardwareKeyboard.instance.isMetaPressed) {
+        _seeAll();
+        return KeyEventResult.handled;
+      }
+      final items = _items;
+      if (_highlight >= 0 && _highlight < items.length) {
+        _activate(items[_highlight]);
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// The panel, in the overlay under the field: centred on it, at most
+  /// [searchPanelMaxWidth] wide and [searchPanelMaxHeightShare] of the window
+  /// high, and kept inside the window.
+  Widget _panel(BuildContext context) {
+    final window = MediaQuery.sizeOf(context);
+    final box = _fieldKey.currentContext?.findRenderObject();
+    if (!_open || box is! RenderBox || !box.attached || !box.hasSize) {
+      return const SizedBox.shrink();
+    }
+    final field = box.localToGlobal(Offset.zero) & box.size;
+    const margin = BhcSpacing.md;
+    final width = math.min(searchPanelMaxWidth, window.width - 2 * margin);
+    final left = (field.center.dx - width / 2)
+        .clamp(margin, math.max(margin, window.width - width - margin))
+        .toDouble();
+    final top = field.bottom + BhcSpacing.xs;
+    final items = _items;
+    return Positioned(
+      left: left,
+      top: top,
+      width: width,
+      child: TapRegion(
+        groupId: _tapGroup,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: math.min(
+              window.height * searchPanelMaxHeightShare,
+              window.height - top - margin,
+            ),
+          ),
+          child: SearchPanel(
+            results: _search.results,
+            items: items,
+            highlight: math.min(_highlight, items.length - 1),
+            query: _controller.text.trim(),
+            onActivate: _activate,
+            onRetry: _search.retry,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -118,6 +324,9 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
         extentOffset: _controller.text.length,
       );
     });
+    // The panel's rows follow the filter.
+    ref.watch(searchFilterProvider);
+    searchActionSources(ref);
     final window = ref.read(desktopWindowProvider);
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
@@ -167,19 +376,30 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
                           padding: const EdgeInsets.symmetric(
                             horizontal: BhcSpacing.sm,
                           ),
-                          child: Focus(
-                            canRequestFocus: false,
-                            onKeyEvent: _key,
-                            child: FilledSearchField(
-                              fieldKey: const ValueKey('top-bar-search'),
-                              clearKey: const ValueKey('top-bar-search-clear'),
-                              controller: _controller,
-                              focusNode: _focus,
-                              hint: l10n.searchFieldHint,
-                              dense: true,
-                              keyboardType: TextInputType.text,
-                              onChanged: _changed,
-                              onSubmitted: _submitted,
+                          child: TapRegion(
+                            groupId: _tapGroup,
+                            onTapOutside: (_) => _dismiss(),
+                            child: OverlayPortal(
+                              controller: _portal,
+                              overlayChildBuilder: _panel,
+                              child: Focus(
+                                key: _fieldKey,
+                                canRequestFocus: false,
+                                onKeyEvent: _key,
+                                child: FilledSearchField(
+                                  fieldKey: const ValueKey('top-bar-search'),
+                                  clearKey: const ValueKey(
+                                    'top-bar-search-clear',
+                                  ),
+                                  controller: _controller,
+                                  focusNode: _focus,
+                                  hint: l10n.searchFieldHint,
+                                  dense: true,
+                                  keyboardType: TextInputType.text,
+                                  onChanged: _changed,
+                                  onSubmitted: _submitted,
+                                ),
+                              ),
                             ),
                           ),
                         ),

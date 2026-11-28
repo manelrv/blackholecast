@@ -10,6 +10,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
 import 'app_database.dart';
+import 'episode_search_index.dart';
 import 'row_mapping.dart';
 import 'sync_keys.dart';
 
@@ -681,6 +682,9 @@ class DriftPodcastRepository implements PodcastRepository {
                 .copyWith(feedIndex: Value(podcast.episodes.length + i)),
         ], mode: InsertMode.insertOrReplace);
       });
+      // The full-text index follows the episodes, in the same transaction
+      // (the podcast row is already active here).
+      await _db.reindexEpisodes(key);
       return [
         for (final e in podcast.episodes)
           if (!firstSeen.containsKey(e.guid)) e,
@@ -861,6 +865,9 @@ class DriftPodcastRepository implements PodcastRepository {
           );
           await _db.enqueueSync(SyncKind.subscription, key);
         }
+        // Unified search: an unsubscribed podcast leaves the episode index
+        // (its episodes stay stored); subscribing again rebuilds it.
+        await _db.unindexEpisodes(key);
         // S8: its episodes leave the Up Next queue, in the same transaction.
         final dropped = await (_db.delete(
           _db.queueItems,

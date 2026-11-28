@@ -21,6 +21,7 @@ import '../data/credentials/secure_credential_store.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/feed/feed_page_finder.dart';
 import '../data/opml/platform_opml_files.dart';
+import '../data/database/drift_search_service.dart';
 import '../data/search/fallback_search_repository.dart';
 import '../data/search/itunes_search_repository.dart';
 import '../data/search/server_search_repository.dart';
@@ -86,6 +87,7 @@ import '../domain/appearance_mode.dart';
 import '../domain/recent_searches.dart';
 import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
+import '../domain/search_service.dart';
 import '../domain/sleep_timer.dart';
 import '../domain/feed_submission.dart';
 import '../domain/sync.dart';
@@ -884,6 +886,15 @@ final episodeEffectsProvider = Provider<PlaybackEffects>((ref) {
 /// system browser through `url_launcher`.
 final externalLinkOpenerProvider = Provider<ExternalLinkOpener>(
   (ref) => const UrlLauncherOpener(),
+);
+
+/// Unified search (T1 of `odd/tasks/unified-search.md`): the local groups from
+/// the device database, Discover from [searchRepositoryProvider].
+final searchServiceProvider = Provider<SearchService>(
+  (ref) => DriftSearchService(
+    ref.watch(databaseProvider),
+    ref.watch(searchRepositoryProvider),
+  ),
 );
 
 /// The recent searches of the Search tab (device only, never synced).

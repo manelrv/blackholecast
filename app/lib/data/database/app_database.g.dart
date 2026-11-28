@@ -3,6 +3,324 @@
 part of 'app_database.dart';
 
 // ignore_for_file: type=lint
+class EpisodeSearch extends Table
+    with
+        TableInfo<EpisodeSearch, EpisodeSearchData>,
+        VirtualTableInfo<EpisodeSearch, EpisodeSearchData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  EpisodeSearch(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _guidMeta = const VerificationMeta('guid');
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [feedUrl, guid, title, notes];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'episode_search';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<EpisodeSearchData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('guid')) {
+      context.handle(
+        _guidMeta,
+        guid.isAcceptableOrUnknown(data['guid']!, _guidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_guidMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notesMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => const {};
+  @override
+  EpisodeSearchData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return EpisodeSearchData(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      )!,
+    );
+  }
+
+  @override
+  EpisodeSearch createAlias(String alias) {
+    return EpisodeSearch(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+  @override
+  String get moduleAndArgs =>
+      'fts5(feed_url UNINDEXED, guid UNINDEXED, title, notes, tokenize = \'unicode61 remove_diacritics 2\')';
+}
+
+class EpisodeSearchData extends DataClass
+    implements Insertable<EpisodeSearchData> {
+  final String feedUrl;
+  final String guid;
+  final String title;
+  final String notes;
+  const EpisodeSearchData({
+    required this.feedUrl,
+    required this.guid,
+    required this.title,
+    required this.notes,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['title'] = Variable<String>(title);
+    map['notes'] = Variable<String>(notes);
+    return map;
+  }
+
+  EpisodeSearchCompanion toCompanion(bool nullToAbsent) {
+    return EpisodeSearchCompanion(
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      title: Value(title),
+      notes: Value(notes),
+    );
+  }
+
+  factory EpisodeSearchData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return EpisodeSearchData(
+      feedUrl: serializer.fromJson<String>(json['feed_url']),
+      guid: serializer.fromJson<String>(json['guid']),
+      title: serializer.fromJson<String>(json['title']),
+      notes: serializer.fromJson<String>(json['notes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feed_url': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'title': serializer.toJson<String>(title),
+      'notes': serializer.toJson<String>(notes),
+    };
+  }
+
+  EpisodeSearchData copyWith({
+    String? feedUrl,
+    String? guid,
+    String? title,
+    String? notes,
+  }) => EpisodeSearchData(
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    title: title ?? this.title,
+    notes: notes ?? this.notes,
+  );
+  EpisodeSearchData copyWithCompanion(EpisodeSearchCompanion data) {
+    return EpisodeSearchData(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      title: data.title.present ? data.title.value : this.title,
+      notes: data.notes.present ? data.notes.value : this.notes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EpisodeSearchData(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('title: $title, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, guid, title, notes);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is EpisodeSearchData &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.title == this.title &&
+          other.notes == this.notes);
+}
+
+class EpisodeSearchCompanion extends UpdateCompanion<EpisodeSearchData> {
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<String> title;
+  final Value<String> notes;
+  final Value<int> rowid;
+  const EpisodeSearchCompanion({
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.title = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EpisodeSearchCompanion.insert({
+    required String feedUrl,
+    required String guid,
+    required String title,
+    required String notes,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       title = Value(title),
+       notes = Value(notes);
+  static Insertable<EpisodeSearchData> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<String>? title,
+    Expression<String>? notes,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (title != null) 'title': title,
+      if (notes != null) 'notes': notes,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EpisodeSearchCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<String>? title,
+    Value<String>? notes,
+    Value<int>? rowid,
+  }) {
+    return EpisodeSearchCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      title: title ?? this.title,
+      notes: notes ?? this.notes,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EpisodeSearchCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('title: $title, ')
+          ..write('notes: $notes, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $PodcastsTable extends Podcasts
     with TableInfo<$PodcastsTable, PodcastRow> {
   @override
@@ -9817,6 +10135,7 @@ class PodcastFoldersCompanion extends UpdateCompanion<PodcastFolderRow> {
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final EpisodeSearch episodeSearch = EpisodeSearch(this);
   late final $PodcastsTable podcasts = $PodcastsTable(this);
   late final $EpisodesTable episodes = $EpisodesTable(this);
   late final $EpisodeStatesTable episodeStates = $EpisodeStatesTable(this);
@@ -9848,6 +10167,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    episodeSearch,
     podcasts,
     episodes,
     episodeStates,
@@ -9874,6 +10194,194 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       const DriftDatabaseOptions(storeDateTimeAsText: true);
 }
 
+typedef $EpisodeSearchCreateCompanionBuilder = EpisodeSearchCompanion Function({
+  required String feedUrl,
+  required String guid,
+  required String title,
+  required String notes,
+  Value<int> rowid,
+});
+typedef $EpisodeSearchUpdateCompanionBuilder = EpisodeSearchCompanion Function({
+  Value<String> feedUrl,
+  Value<String> guid,
+  Value<String> title,
+  Value<String> notes,
+  Value<int> rowid,
+});
+
+class $EpisodeSearchFilterComposer
+    extends Composer<_$AppDatabase, EpisodeSearch> {
+  $EpisodeSearchFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $EpisodeSearchOrderingComposer
+    extends Composer<_$AppDatabase, EpisodeSearch> {
+  $EpisodeSearchOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $EpisodeSearchAnnotationComposer
+    extends Composer<_$AppDatabase, EpisodeSearch> {
+  $EpisodeSearchAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get guid =>
+      $composableBuilder(column: $table.guid, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+}
+
+class $EpisodeSearchTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          EpisodeSearch,
+          EpisodeSearchData,
+          $EpisodeSearchFilterComposer,
+          $EpisodeSearchOrderingComposer,
+          $EpisodeSearchAnnotationComposer,
+          $EpisodeSearchCreateCompanionBuilder,
+          $EpisodeSearchUpdateCompanionBuilder,
+          (
+            EpisodeSearchData,
+            BaseReferences<_$AppDatabase, EpisodeSearch, EpisodeSearchData>,
+          ),
+          EpisodeSearchData,
+          PrefetchHooks Function()
+        > {
+  $EpisodeSearchTableManager(_$AppDatabase db, EpisodeSearch table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $EpisodeSearchFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $EpisodeSearchOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $EpisodeSearchAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> guid = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EpisodeSearchCompanion(
+                feedUrl: feedUrl,
+                guid: guid,
+                title: title,
+                notes: notes,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                required String guid,
+                required String title,
+                required String notes,
+                Value<int> rowid = const Value.absent(),
+              }) => EpisodeSearchCompanion.insert(
+                feedUrl: feedUrl,
+                guid: guid,
+                title: title,
+                notes: notes,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<EpisodeSearch, EpisodeSearchData>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    EpisodeSearch,
+                    EpisodeSearchData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $EpisodeSearchProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      EpisodeSearch,
+      EpisodeSearchData,
+      $EpisodeSearchFilterComposer,
+      $EpisodeSearchOrderingComposer,
+      $EpisodeSearchAnnotationComposer,
+      $EpisodeSearchCreateCompanionBuilder,
+      $EpisodeSearchUpdateCompanionBuilder,
+      (
+        EpisodeSearchData,
+        BaseReferences<_$AppDatabase, EpisodeSearch, EpisodeSearchData>,
+      ),
+      EpisodeSearchData,
+      PrefetchHooks Function()
+    >;
 typedef $$PodcastsTableCreateCompanionBuilder = PodcastsCompanion Function({
   required String feedUrl,
   required String title,
@@ -15091,6 +15599,8 @@ typedef $$PodcastFoldersTableProcessedTableManager =
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
+  $EpisodeSearchTableManager get episodeSearch =>
+      $EpisodeSearchTableManager(_db, _db.episodeSearch);
   $$PodcastsTableTableManager get podcasts =>
       $$PodcastsTableTableManager(_db, _db.podcasts);
   $$EpisodesTableTableManager get episodes =>

@@ -129,13 +129,24 @@ void main() {
     expect(tester.widget<IconButton>(forward).onPressed, isNull);
   });
 
-  testWidgets('typing in the bar searches in place: Search shows the results '
-      'and has no field of its own', (tester) async {
+  testWidgets('typing in the bar does not open the Search destination (the '
+      'panel answers, see search_panel_test)', (tester) async {
     final search = FakeSearchRepository([resultOf('Zeta')]);
     await pump(tester, search: search, tab: ShellTab.home);
     await tester.enterText(barField, 'zeta');
-    await tester.pump(); // Search shows
-    await tester.pump(); // and takes the text
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-title')), findsNothing);
+    expect(find.byKey(const ValueKey('search-panel')), findsOneWidget);
+  });
+
+  testWidgets('with the Search destination open, typing in the bar searches '
+      'in place: no panel, no field of its own', (tester) async {
+    final search = FakeSearchRepository([resultOf('Zeta')]);
+    await pump(tester, search: search, tab: ShellTab.search);
+    await tester.enterText(barField, 'zeta');
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(search.queries, ['zeta']);
@@ -143,6 +154,7 @@ void main() {
     expect(inScreenField, findsNothing);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.byKey(const ValueKey('search-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('search-panel')), findsNothing);
   });
 
   testWidgets('Enter in the bar searches at once; a pasted link opens the '
