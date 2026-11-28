@@ -21,6 +21,7 @@ class PlatformServices {
     required this.homeWidget,
     required this.desktopWindow,
     required this.menuBar,
+    required this.unifiedTitleBar,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -51,6 +52,10 @@ class PlatformServices {
   /// The native menu bar with keyboard shortcuts (macOS).
   final bool menuBar;
 
+  /// The unified title bar (macOS, T3d): the window content runs under a
+  /// transparent title bar and the shell draws its own top bar there.
+  final bool unifiedTitleBar;
+
   @override
   bool operator ==(Object other) =>
       other is PlatformServices &&
@@ -62,7 +67,8 @@ class PlatformServices {
       other.windowControls == windowControls &&
       other.homeWidget == homeWidget &&
       other.desktopWindow == desktopWindow &&
-      other.menuBar == menuBar;
+      other.menuBar == menuBar &&
+      other.unifiedTitleBar == unifiedTitleBar;
 
   @override
   int get hashCode => Object.hash(
@@ -75,6 +81,7 @@ class PlatformServices {
     homeWidget,
     desktopWindow,
     menuBar,
+    unifiedTitleBar,
   );
 }
 
@@ -92,6 +99,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     homeWidget: android,
     desktopWindow: platform == TargetPlatform.macOS,
     menuBar: platform == TargetPlatform.macOS,
+    unifiedTitleBar: platform == TargetPlatform.macOS,
   );
 }
 

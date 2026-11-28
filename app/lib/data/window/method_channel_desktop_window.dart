@@ -11,9 +11,9 @@ class MethodChannelDesktopWindow implements DesktopWindow {
 
   final MethodChannel _channel;
 
-  Future<void> _call(String method, bool on) async {
+  Future<void> _call(String method, [Object? arguments]) async {
     try {
-      await _channel.invokeMethod<void>(method, on);
+      await _channel.invokeMethod<void>(method, arguments);
     } on MissingPluginException {
       // No native side (tests, other platforms).
     } on PlatformException {
@@ -26,4 +26,10 @@ class MethodChannelDesktopWindow implements DesktopWindow {
 
   @override
   Future<void> setAlwaysOnTop(bool on) => _call('setAlwaysOnTop', on);
+
+  @override
+  Future<void> startDrag() => _call('startDrag');
+
+  @override
+  Future<void> zoom() => _call('zoom');
 }

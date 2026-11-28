@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart'
-    show kDebugMode, debugPrint, mapEquals, setEquals;
+    show kDebugMode, debugPrint, immutable, mapEquals, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -1734,6 +1734,40 @@ class SearchFocusRequest extends Notifier<int> {
   int build() => 0;
 
   void request() => state++;
+}
+
+/// The text of the unified title bar's search field (macOS, T3d), shared with
+/// the Search destination, which searches it in place (and hides its own
+/// field while the bar is there). Either side writes it; the other follows.
+/// [SearchInput.submits] counts Enter presses in the bar.
+final searchInputProvider = NotifierProvider<SearchInputNotifier, SearchInput>(
+  SearchInputNotifier.new,
+);
+
+@immutable
+class SearchInput {
+  const SearchInput({this.text = '', this.submits = 0});
+
+  final String text;
+  final int submits;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SearchInput && other.text == text && other.submits == submits;
+
+  @override
+  int get hashCode => Object.hash(text, submits);
+}
+
+class SearchInputNotifier extends Notifier<SearchInput> {
+  @override
+  SearchInput build() => const SearchInput();
+
+  void setText(String text) =>
+      state = SearchInput(text: text, submits: state.submits);
+
+  void submit() =>
+      state = SearchInput(text: state.text, submits: state.submits + 1);
 }
 
 /// The native desktop window (macOS, T3b); null where there is none (the

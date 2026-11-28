@@ -24,6 +24,21 @@ void main() {
     ]);
   });
 
+  test('startDrag and zoom send no argument', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    final window = MethodChannelDesktopWindow();
+    await window.startDrag();
+    await window.zoom();
+    expect(calls.map((c) => '${c.method}:${c.arguments}'), [
+      'startDrag:null',
+      'zoom:null',
+    ]);
+  });
+
   test('a missing or failing native side is ignored', () async {
     final window = MethodChannelDesktopWindow();
     await window.setPlayerOnly(true); // no handler: MissingPluginException
@@ -31,5 +46,7 @@ void main() {
       throw PlatformException(code: 'x');
     });
     await window.setAlwaysOnTop(true);
+    await window.startDrag();
+    await window.zoom();
   });
 }

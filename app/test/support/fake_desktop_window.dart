@@ -9,4 +9,10 @@ class FakeDesktopWindow implements DesktopWindow {
 
   @override
   Future<void> setAlwaysOnTop(bool on) async => calls.add('onTop:$on');
+
+  @override
+  Future<void> startDrag() async => calls.add('startDrag');
+
+  @override
+  Future<void> zoom() async => calls.add('zoom');
 }

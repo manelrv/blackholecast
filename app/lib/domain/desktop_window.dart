@@ -11,4 +11,12 @@ abstract interface class DesktopWindow {
 
   /// Puts the window above the other windows (`true`) or back to normal.
   Future<void> setAlwaysOnTop(bool on);
+
+  /// Starts moving the window with the mouse (the unified title bar's empty
+  /// area, T3d); the native side takes over until the button is released.
+  Future<void> startDrag();
+
+  /// The title bar's double-click: zoom, minimise or nothing, as the user's
+  /// system setting says.
+  Future<void> zoom();
 }

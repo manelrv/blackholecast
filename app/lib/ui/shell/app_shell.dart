@@ -25,6 +25,7 @@ import '../you/you_screen.dart';
 import 'now_playing_column.dart';
 import 'player_only_view.dart';
 import 'shell_sidebar.dart';
+import 'shell_top_bar.dart';
 import 'window_size.dart';
 
 /// The tabs of the navigation shell, in bar order.
@@ -69,8 +70,24 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// state.
   final _contentKey = GlobalKey();
   late final _observers = [
-    for (final _ in _tabs) _StackObserver(_stackChanged),
+    for (final tab in _tabs)
+      _StackObserver(
+        onChange: _stackChanged,
+        onPush: () => _pushed(tab),
+        onPop: (route) => _popped(tab, route),
+      ),
   ];
+
+  /// Per destination, the screens the top bar's Back closed, newest last:
+  /// what Forward re-opens. A push of anything else empties it.
+  final _forward = {for (final tab in ShellTab.values) tab: <WidgetBuilder>[]};
+
+  /// The destination whose Back (top bar) is closing a screen, so the pop is
+  /// remembered for Forward; null for every other pop.
+  ShellTab? _backFrom;
+
+  /// A Forward push is under way (it must keep the rest of the stack).
+  bool _forwarding = false;
 
   /// Tabs shown at least once; the others are not built yet.
   final _visited = <ShellTab>{ShellTab.home};
@@ -151,7 +168,8 @@ class _AppShellState extends ConsumerState<AppShell> {
         await exportOpmlSubscriptions(context, ref);
       case ShortcutAction.search:
         _goTo(ShellTab.search);
-        // After the frame that shows the tab (a hidden tab takes no focus).
+        // After the frame that shows the tab (a hidden tab takes no focus);
+        // with the unified title bar the focus goes to the bar's field.
         SchedulerBinding.instance.addPostFrameCallback((_) {
           if (mounted) ref.read(searchFocusRequestProvider.notifier).request();
         });
@@ -179,6 +197,48 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   NavigatorState? get _navigator => _keys[_current.index].currentState;
+
+  void _pushed(ShellTab tab) {
+    if (!_forwarding) _forward[tab]!.clear();
+  }
+
+  void _popped(ShellTab tab, Route<dynamic> route) {
+    if (_backFrom == tab && route is MaterialPageRoute<dynamic>) {
+      _forward[tab]!.add(route.builder);
+    }
+  }
+
+  /// The top bar's Back: closes the screen on top of the current destination
+  /// (through `maybePop`, like system back) and remembers it for Forward.
+  void _barBack() {
+    final navigator = _navigator;
+    if (navigator == null || !navigator.canPop()) return;
+    final tab = _current;
+    _backFrom = tab;
+    unawaited(navigator.maybePop().whenComplete(() => _backFrom = null));
+  }
+
+  /// The top bar's Forward: opens again the screen Back closed last.
+  void _barForward() {
+    final stack = _forward[_current]!;
+    final navigator = _navigator;
+    if (stack.isEmpty || navigator == null) return;
+    final builder = stack.removeLast();
+    _forwarding = true;
+    unawaited(navigator.push<void>(MaterialPageRoute(builder: builder)));
+    _forwarding = false;
+    setState(() {});
+  }
+
+  /// The top bar's search field was used: the Search destination shows (its
+  /// results are the answer), without touching what it had open.
+  void _showSearch() {
+    if (_current == ShellTab.search) return;
+    setState(() {
+      _current = ShellTab.search;
+      _visited.add(ShellTab.search);
+    });
+  }
 
   void _select(int index) {
     final tab = _tabs[index];
@@ -291,6 +351,10 @@ class _AppShellState extends ConsumerState<AppShell> {
       if (!loaded) ref.read(playerOnlyModeProvider.notifier).exit();
     });
     final playerOnly = ref.watch(playerOnlyModeProvider) && loaded;
+    // macOS: our own bar under the transparent native title bar (T3d).
+    final topBar = ref.watch(
+      platformServicesProvider.select((s) => s.unifiedTitleBar),
+    );
     // The whole layout stays built (hidden) under the player-only view, so
     // each destination keeps its stack and state.
     return PopScope(
@@ -303,7 +367,24 @@ class _AppShellState extends ConsumerState<AppShell> {
             offstage: playerOnly,
             child: TickerMode(
               enabled: !playerOnly,
-              child: ExcludeFocus(excluding: playerOnly, child: _layout()),
+              child: ExcludeFocus(
+                excluding: playerOnly,
+                child: topBar
+                    ? Column(
+                        children: [
+                          ShellTopBar(
+                            canGoBack: _navigator?.canPop() ?? false,
+                            canGoForward: _forward[_current]!.isNotEmpty,
+                            onBack: _barBack,
+                            onForward: _barForward,
+                            onSearch: _showSearch,
+                            onAccount: () => _select(ShellTab.you.index),
+                          ),
+                          Expanded(child: _layout()),
+                        ],
+                      )
+                    : _layout(),
+              ),
             ),
           ),
           if (playerOnly) const PlayerOnlyView(),
@@ -435,17 +516,27 @@ class _AppShellState extends ConsumerState<AppShell> {
 
 /// Tells the shell when a tab's stack changes.
 class _StackObserver extends NavigatorObserver {
-  _StackObserver(this.onChange);
+  _StackObserver({
+    required this.onChange,
+    required this.onPush,
+    required this.onPop,
+  });
 
   final VoidCallback onChange;
+  final VoidCallback onPush;
+  final void Function(Route<dynamic> route) onPop;
 
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      onChange();
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    onPush();
+    onChange();
+  }
 
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      onChange();
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    onPop(route);
+    onChange();
+  }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
@@ -477,7 +568,10 @@ class _SearchTabState extends ConsumerState<_SearchTab> {
   @override
   Widget build(BuildContext context) {
     // The Search shortcut asks for the keyboard.
-    ref.listen(searchFocusRequestProvider, (_, _) => _focus.requestFocus());
+    // (With the title bar's field, that one takes it, see ShellTopBar.)
+    if (!ref.watch(platformServicesProvider).unifiedTitleBar) {
+      ref.listen(searchFocusRequestProvider, (_, _) => _focus.requestFocus());
+    }
     return AddPodcastScreen(
       searchFocus: _focus,
       onSubscribed: (Podcast podcast) => Navigator.of(context).push<void>(

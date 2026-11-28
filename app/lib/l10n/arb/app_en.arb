@@ -2909,6 +2909,18 @@
   "@shellSidebarCollapse": {
     "description": "Tooltip of the sidebar button that folds it into the navigation rail."
   },
+  "topBarBack": "Back",
+  "@topBarBack": {
+    "description": "Tooltip of the unified title bar's back button (macOS): goes back in the current destination."
+  },
+  "topBarForward": "Forward",
+  "@topBarForward": {
+    "description": "Tooltip of the unified title bar's forward button (macOS): re-opens the screen that Back closed."
+  },
+  "topBarAccount": "Account",
+  "@topBarAccount": {
+    "description": "Tooltip of the account button at the end of the unified title bar (macOS); it opens the You destination."
+  },
   "shellSidebarExpand": "Expand sidebar",
   "@shellSidebarExpand": {
     "description": "Tooltip of the navigation rail button that unfolds the sidebar."

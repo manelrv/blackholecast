@@ -245,13 +245,16 @@ void main() {
       expect(find.byType(QueueScreen), findsOneWidget);
     });
 
-    testWidgets('Find shows Search with the field focused', (tester) async {
+    testWidgets('Find shows Search with the top bar field focused', (
+      tester,
+    ) async {
       final (:menu, :player) = await open(tester);
       select(menu.item('Find'));
       await tester.pumpAndSettle();
       expect(selectedTab(tester), ShellTab.search.index);
+      // macOS has the unified title bar: its field is the search field.
       final field = find.descendant(
-        of: find.byKey(const ValueKey('search-field')),
+        of: find.byKey(const ValueKey('top-bar-search')),
         matching: find.byType(EditableText),
       );
       expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
