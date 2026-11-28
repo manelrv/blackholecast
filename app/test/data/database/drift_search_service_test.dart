@@ -547,6 +547,51 @@ void main() {
       expect(ftsMatchQuery('uno cl'), '"uno" "cl"*');
     });
   });
+  test('other mistyped private feed URLs stay local too', () async {
+    for (final text in [
+      'https:/probe.test/rss?token=DEMO',
+      'probe.test/rss?token=DEMO trailing',
+      'see feeds.example.org/x?key=1',
+    ]) {
+      expect(
+        (await service.search(text).last).directory,
+        DirectoryStatus.idle,
+        reason: text,
+      );
+    }
+    expect(directory.queries, isEmpty);
+    await service.search('mr.robot temporada').last;
+    expect(directory.queries, ['mr.robot temporada']);
+  });
+
+  test('a started episode wins a tie even past the candidate cutoff', () async {
+    await seed('a.test', 'Show', [
+      for (var i = 0; i <= 500; i++) ('g$i', 'Signal', 'same', null),
+    ]);
+    final shown = {
+      for (final h in (await local('signal', limit: 500)).episodes.items)
+        h.episode.guid,
+    };
+    final omitted = [
+      for (var i = 0; i <= 500; i++)
+        if (!shown.contains('g$i')) 'g$i',
+    ].single;
+    await db
+        .into(db.episodeStates)
+        .insert(
+          EpisodeStatesCompanion.insert(
+            feedUrl: 'https://a.test/feed',
+            guid: omitted,
+            positionMs: const Value(1000),
+            updatedAt: DateTime.utc(2026),
+            deviceId: 'd',
+          ),
+        );
+    expect(
+      (await local('signal', limit: 500)).episodes.items.first.episode.guid,
+      omitted,
+    );
+  });
 }
 
 class _LimitProbe implements SearchRepository {

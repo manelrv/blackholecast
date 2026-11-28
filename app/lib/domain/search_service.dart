@@ -192,7 +192,12 @@ Uri? searchLink(String text) {
   return uri != null && uri.hasAuthority && uri.host.isNotEmpty ? uri : null;
 }
 
-final _urlAttempt = RegExp(r'^\s*(\S+://|www\.)', caseSensitive: false);
+final _urlAttempt = RegExp(
+  // A scheme (even with one slash), `www.`, or a host with a dot followed by
+  // a path or query, anywhere in the text.
+  r'(^|\s)([a-z][a-z0-9+.-]*:/|www\.|[^\s/?#]+\.[a-z]{2,}(:[^\s/]*)?[/?])',
+  caseSensitive: false,
+);
 
 /// Whether [text] looks like an attempt at a link even when [searchLink]
 /// cannot parse it (a typo in a pasted URL): such text may carry a private

@@ -49,34 +49,52 @@ class DriftSearchService implements SearchService {
       return;
     }
     final limit = limitPerGroup;
+    // The directory starts now, in parallel with the local groups, but its
+    // result is shown only after them. Link-like text never leaves the device.
+    final discover = includeDirectory && !looksLikeLinkAttempt(text)
+        ? _discover(text, limit)
+        : null;
+    final (podcasts, episodes, bookmarks) = await (
+      _podcasts(words, limit),
+      _episodes(text, words, limit),
+      _bookmarks(words, limit),
+    ).wait;
     final local = SearchResults(
       query: text,
-      podcasts: await _podcasts(words, limit),
-      episodes: await _episodes(text, words, limit),
-      bookmarks: await _bookmarks(words, limit),
+      podcasts: podcasts,
+      episodes: episodes,
+      bookmarks: bookmarks,
     );
-    if (!includeDirectory || looksLikeLinkAttempt(text)) {
+    if (discover == null) {
       yield local;
       return;
     }
     yield local.withDirectory(status: DirectoryStatus.loading);
+    yield (await discover)(local);
+  }
+
+  /// Asks the directory; never throws (a failure becomes the failed status).
+  Future<SearchResults Function(SearchResults)> _discover(
+    String text,
+    int? limit,
+  ) async {
     try {
       final found = await _directory.search(
         text,
         // At least a full page, so total tells See all how many there are.
         limit: limit == null ? 20 : limit.clamp(20, 50),
       );
-      yield local.withDirectory(
-        status: DirectoryStatus.ready,
-        discover: SearchHits(
-          limit == null ? found : found.take(limit).toList(),
-          found.length,
-        ),
+      final hits = SearchHits(
+        limit == null ? found : found.take(limit).toList(),
+        found.length,
       );
+      return (SearchResults l) =>
+          l.withDirectory(status: DirectoryStatus.ready, discover: hits);
     } on SearchException catch (e) {
-      yield local.withDirectory(status: DirectoryStatus.failed, error: e.kind);
+      return (SearchResults l) =>
+          l.withDirectory(status: DirectoryStatus.failed, error: e.kind);
     } catch (_) {
-      yield local.withDirectory(
+      return (SearchResults l) => l.withDirectory(
         status: DirectoryStatus.failed,
         error: SearchErrorKind.network,
       );
@@ -131,12 +149,23 @@ class DriftSearchService implements SearchService {
     if (match == null) return const SearchHits.empty();
     final found = await _db
         .customSelect(
+          // The best matches, plus every started match: being started breaks
+          // ties, so a started episode must not be lost to the cutoff.
+          'SELECT feed_url, guid, rank FROM ('
           'SELECT feed_url, guid, '
           'bm25(episode_search, 0.0, 0.0, $_titleWeight, 1.0) AS rank '
-          'FROM episode_search WHERE episode_search MATCH ? '
-          'ORDER BY rank LIMIT $_candidates',
+          'FROM episode_search WHERE episode_search MATCH ?1 '
+          'ORDER BY rank LIMIT $_candidates) '
+          'UNION '
+          'SELECT episode_search.feed_url, episode_search.guid, '
+          'bm25(episode_search, 0.0, 0.0, $_titleWeight, 1.0) '
+          'FROM episode_search JOIN episode_states st '
+          'ON st.feed_url = episode_search.feed_url '
+          'AND st.guid = episode_search.guid '
+          'WHERE episode_search MATCH ?1 AND st.position_ms > 0 '
+          'AND st.played = 0',
           variables: [Variable.withString(match)],
-          readsFrom: {_db.episodes},
+          readsFrom: {_db.episodes, _db.episodeStates},
         )
         .get();
     if (found.isEmpty) return const SearchHits.empty();

@@ -162,8 +162,11 @@ class AppDatabase extends _$AppDatabase {
       // stored episodes in Dart, so the notes are plain text. Nothing else is
       // touched.
       from15To16: (m, schema) async {
-        await m.create(schema.episodeSearch);
-        await m.database.rebuildEpisodeIndex();
+        // One transaction: a failed backfill leaves no half-built index.
+        await m.database.transaction(() async {
+          await m.create(schema.episodeSearch);
+          await m.database.rebuildEpisodeIndex();
+        });
       },
     ),
     beforeOpen: (details) async {

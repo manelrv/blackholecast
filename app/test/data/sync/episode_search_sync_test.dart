@@ -58,4 +58,25 @@ void main() {
     await b.sync();
     expect(await indexed(b), ['g1', 'g2']);
   });
+
+  test('a first remote subscription indexes episodes already stored, in the '
+      'same commit', () async {
+    await b.db.customStatement(
+      'INSERT INTO episodes (feed_url, guid, feed_index, title, '
+      "enclosure_url, type) VALUES (?, 'orphan', 0, 'History episode', "
+      "'https://cdn.test/o.mp3', 'full')",
+      [feed.toString()],
+    );
+    await a.podcasts.subscribe(feed);
+    await a.sync();
+    final snapshots = <List<String>>[];
+    final engine = b.engineWith(
+      afterCommit: () async {
+        snapshots.add(await indexed(b));
+      },
+    );
+    await engine.run();
+    await engine.refreshesDone;
+    expect(snapshots.first, contains('orphan'));
+  });
 }

@@ -1310,11 +1310,13 @@ class SyncEngine implements SyncRunner {
       );
     }
     // Unified search: the episode index holds the subscribed podcasts only.
-    // A subscription back keeps the stored episodes, so its rows return now
-    // (the fetch below refreshes them); a removal drops them.
+    // A new or returning subscription may already have stored episodes (a
+    // tombstone keeps them; History or a download can store one without a
+    // podcast row), so its rows come now (the fetch below refreshes them); a
+    // removal drops them.
     if (s.removed) {
       await _db.unindexEpisodes(feedUrl);
-    } else if (local != null && local.removed) {
+    } else if (local == null || local.removed) {
       await _db.reindexEpisodes(feedUrl);
     }
     if (!s.removed) {

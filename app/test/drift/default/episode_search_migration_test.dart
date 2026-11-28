@@ -130,4 +130,24 @@ void main() {
       expect(rows, hasLength(1), reason: q);
     }
   });
+
+  test('a failed backfill leaves no index tables behind', () async {
+    final schema = await verifier.schemaAt(15);
+    final raw = schema.rawDatabase;
+    // A view without the notes column makes the backfill query fail.
+    raw.execute(
+      'CREATE TEMP VIEW episodes AS '
+      'SELECT feed_url, guid, title FROM main.episodes',
+    );
+    final db = AppDatabase(schema.newConnection());
+    addTearDown(db.close);
+    await expectLater(db.customSelect('SELECT 1').get(), throwsA(anything));
+    expect(
+      raw.select(
+        "SELECT name FROM main.sqlite_schema WHERE name GLOB 'episode_search*'",
+      ),
+      isEmpty,
+    );
+    expect(raw.select('PRAGMA main.user_version').single.values.single, 15);
+  });
 }
