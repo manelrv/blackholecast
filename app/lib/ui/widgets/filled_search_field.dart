@@ -24,6 +24,7 @@ class FilledSearchField extends StatelessWidget {
     this.keyboardType,
     this.textCapitalization = TextCapitalization.none,
     this.errorText,
+    this.dense = false,
   });
 
   final TextEditingController controller;
@@ -63,6 +64,10 @@ class FilledSearchField extends StatelessWidget {
   /// Shown under the field (same border: none).
   final String? errorText;
 
+  /// A 36 dp tall field for a bar (the unified title bar's), not the 56 dp
+  /// one of a screen.
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
     final colors = BhcColors.of(context);
@@ -87,14 +92,25 @@ class FilledSearchField extends StatelessWidget {
         decoration: InputDecoration(
           filled: true,
           fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+          isDense: dense,
+          contentPadding: dense
+              ? const EdgeInsets.symmetric(vertical: BhcSpacing.sm)
+              : null,
+          prefixIconConstraints: dense
+              ? const BoxConstraints.tightFor(width: 40, height: 36)
+              : null,
+          suffixIconConstraints: dense
+              ? const BoxConstraints.tightFor(width: 40, height: 36)
+              : null,
           hintText: hint,
           hintStyle: TextStyle(color: colors.muted),
-          prefixIcon: const Icon(Icons.search),
+          prefixIcon: Icon(Icons.search, size: dense ? 20 : null),
           suffixIcon: controller.text.isEmpty
               ? null
               : IconButton(
                   key: clearKey,
-                  icon: const Icon(Icons.close),
+                  icon: Icon(Icons.close, size: dense ? 18 : null),
+                  padding: dense ? EdgeInsets.zero : null,
                   tooltip:
                       clearTooltip ??
                       MaterialLocalizations.of(context).deleteButtonTooltip,

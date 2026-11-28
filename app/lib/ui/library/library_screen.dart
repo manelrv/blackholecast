@@ -216,6 +216,18 @@ class _TopGlow extends StatelessWidget {
 const _gridColumns = 3;
 const _gridGap = 12.0;
 
+/// Widest a podcast cover and a folder card grow: a wide window shows more
+/// columns instead of giant tiles (phones keep their 3 and 2 columns).
+const _maxCoverCell = 180.0;
+const _maxFolderCell = 360.0;
+
+/// Columns for a grid [width] wide: at least [base], more when cells would
+/// grow past [maxCell].
+int _columnsFor(double width, int base, double maxCell) {
+  final fit = ((width + _gridGap) / (maxCell + _gridGap)).ceil();
+  return fit > base ? fit : base;
+}
+
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({super.key, this.title, this.trailing});
 
@@ -298,10 +310,16 @@ class _FolderGrid extends StatelessWidget {
     ),
     sliver: SliverLayoutBuilder(
       builder: (context, constraints) {
-        final cell = (constraints.crossAxisExtent - _gridGap) / 2;
+        final columns = _columnsFor(
+          constraints.crossAxisExtent,
+          2,
+          _maxFolderCell,
+        );
+        final cell =
+            (constraints.crossAxisExtent - _gridGap * (columns - 1)) / columns;
         return SliverGrid(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
+            crossAxisCount: columns,
             crossAxisSpacing: _gridGap,
             mainAxisSpacing: BhcSpacing.lg,
             mainAxisExtent: cell + FolderCard.textHeight(context),
@@ -333,13 +351,17 @@ class SliverPodcastGrid extends StatelessWidget {
     ),
     sliver: SliverLayoutBuilder(
       builder: (context, constraints) {
+        final columns = _columnsFor(
+          constraints.crossAxisExtent,
+          _gridColumns,
+          _maxCoverCell,
+        );
         final cell =
-            (constraints.crossAxisExtent - _gridGap * (_gridColumns - 1)) /
-            _gridColumns;
+            (constraints.crossAxisExtent - _gridGap * (columns - 1)) / columns;
         final textHeight = MediaQuery.textScalerOf(context).scale(14 * 1.2);
         return SliverGrid(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: _gridColumns,
+            crossAxisCount: columns,
             crossAxisSpacing: _gridGap,
             mainAxisSpacing: BhcSpacing.lg,
             mainAxisExtent: cell + 8 + textHeight + 2,

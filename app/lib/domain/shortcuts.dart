@@ -20,7 +20,28 @@ enum ShortcutAction {
   newEpisodes('new_episodes'),
 
   /// Open Search with the keyboard up.
-  search('search');
+  search('search'),
+
+  // Desktop menu bar (T3c). Appended after the four above, whose ids the
+  // quick actions and the iOS App Intents use.
+
+  /// Show the Home tab at its root.
+  home('home'),
+
+  /// Show the Library tab at its root.
+  library('library'),
+
+  /// Show the You tab at its root.
+  you('you'),
+
+  /// Open Settings.
+  settings('settings'),
+
+  /// Start the OPML import (file picker, then the preview).
+  importOpml('import_opml'),
+
+  /// Export the subscriptions as an OPML file.
+  exportOpml('export_opml');
 
   const ShortcutAction(this.id);
 

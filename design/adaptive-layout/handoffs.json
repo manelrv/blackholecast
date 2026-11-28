@@ -3,13 +3,13 @@
   "chosen": "02-sidebar-now-playing.html",
   "handoffs": {
     "02-sidebar-now-playing.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-11-27T12:51:43.605Z",
       "startedAt": "2026-11-27T12:51:53.417Z",
-      "implementedAt": null,
+      "implementedAt": "2026-11-27T16:20:19.192Z",
       "feature": "odd/tasks/adaptive-layout.md",
-      "note": "Slices: adaptive shell (sidebar collapsible to rail), Now Playing column, list-detail on the podcast screen."
+      "note": "Merged in PR #79 (sidebar/rail, Now Playing column, inline episode unfold, player-only mode). macOS window sizing follows in T3."
     }
   }
 }

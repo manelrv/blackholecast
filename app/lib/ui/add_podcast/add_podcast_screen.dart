@@ -57,6 +57,56 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   _SearchState _search = const _Idle();
   Uri? _subscribing; // normalized feed URL of the row being subscribed
 
+  /// Whether the unified title bar (macOS) owns the search field: this screen
+  /// then shows none, and follows [searchInputProvider] instead.
+  bool get _barField => ref.read(platformServicesProvider).unifiedTitleBar;
+
+  /// Tells the title bar's field what this screen put in its own text.
+  void _mirror(String text) {
+    if (!_barField) return;
+    final input = ref.read(searchInputProvider.notifier);
+    if (ref.read(searchInputProvider).text != text) input.setText(text);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_barField) {
+      // Text typed in the bar before this screen was first shown.
+      final text = ref.read(searchInputProvider).text;
+      if (text.isNotEmpty) {
+        _url.text = text;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          // Enter pressed before this screen existed searches at once.
+          if (ref.read(searchInputProvider).submits > 0) {
+            _onSubmitted(text);
+          } else {
+            _onChanged(text);
+          }
+        });
+      }
+    }
+  }
+
+  /// The title bar's field changed: its text becomes the query (or the URL),
+  /// and Enter submits like the keyboard's Search key.
+  void _inputChanged(SearchInput? previous, SearchInput next) {
+    if (next.text != _url.text) {
+      if (next.text.isEmpty) {
+        _clearText();
+      } else {
+        _url.value = TextEditingValue(
+          text: next.text,
+          selection: TextSelection.collapsed(offset: next.text.length),
+        );
+        _onChanged(next.text);
+      }
+    } else if (previous != null && next.submits != previous.submits) {
+      _onSubmitted(next.text);
+    }
+  }
+
   /// Finishes a subscription: pops with [podcast], or hands it to
   /// [AddPodcastScreen.onSubscribed] and leaves the screen ready for the next.
   void _done(Podcast podcast) {
@@ -102,6 +152,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       text: query,
       selection: TextSelection.collapsed(offset: query.length),
     );
+    _mirror(query);
     _remember(query);
     _runSearch(query);
   }
@@ -110,6 +161,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     _timer?.cancel();
     _searchId++;
     _url.clear();
+    _mirror('');
     setState(() {
       _search = const _Idle();
       _invalidUrl = false;
@@ -378,6 +430,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       text: text!,
       selection: TextSelection.collapsed(offset: text.length),
     );
+    _mirror(text);
     setState(() => _search = const _Idle());
     unawaited(_subscribe());
   }
@@ -503,6 +556,18 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   }
 
   Widget _field(BuildContext context, AppLocalizations l10n) {
+    if (_barField) {
+      // The field is the title bar's; only its error stays here.
+      return _invalidUrl
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+              child: Text(
+                l10n.feedUrlInvalid,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            )
+          : const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
       child: FilledSearchField(
@@ -711,6 +776,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     final error = _error;
     final blank = _url.text.trim().isEmpty;
     final isUrl = looksLikeUrl(_url.text);
+    if (_barField) ref.listen(searchInputProvider, _inputChanged);
     return Scaffold(
       body: SafeArea(
         bottom: false,

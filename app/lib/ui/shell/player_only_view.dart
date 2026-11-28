@@ -27,6 +27,9 @@ class PlayerOnlyView extends ConsumerStatefulWidget {
   /// Widest the content grows, so a big window keeps a player's proportions.
   static const double maxContentWidth = 440;
 
+  /// Height of the strip that drags a desktop window (macOS).
+  static const double dragStripHeight = 44;
+
   /// Largest ring, and the smallest worth drawing (below it, only the text
   /// and the controls show).
   static const double maxRing = 400;
@@ -56,6 +59,10 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
     final episode = state.episode;
     if (episode == null) return const SizedBox.shrink();
     final player = ref.read(episodePlayerProvider);
+    // Only where there is a desktop window to float (macOS).
+    final window = ref.watch(desktopWindowProvider);
+    final canKeepOnTop = window != null;
+    final keepOnTop = ref.watch(keepOnTopProvider);
     final bookmarks = state.podcast == null
         ? const <Bookmark>[]
         : ref
@@ -184,6 +191,22 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                       );
                     },
                   ),
+                  // macOS: the window has no title bar here, so the top
+                  // strip drags it and a double-click does the title-bar
+                  // action (the actions below stay on top of it).
+                  if (window != null)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: PlayerOnlyView.dragStripHeight,
+                      child: GestureDetector(
+                        key: const ValueKey('player-only-drag'),
+                        behavior: HitTestBehavior.translucent,
+                        onPanStart: (_) => unawaited(window.startDrag()),
+                        onDoubleTap: () => unawaited(window.zoom()),
+                      ),
+                    ),
                   // Anchored to the window's top-end corner, not the column:
                   // the bookmark action beside the exit (always reachable,
                   // unlike the secondary row, which drops in short windows).
@@ -200,6 +223,16 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: () =>
                                 unawaited(saveBookmarkNow(context, ref)),
+                          ),
+                        if (canKeepOnTop)
+                          IconButton(
+                            key: const ValueKey('player-only-keep-on-top'),
+                            tooltip: l10n.shellPlayerOnlyKeepOnTop,
+                            isSelected: keepOnTop,
+                            icon: const Icon(Icons.push_pin_outlined),
+                            selectedIcon: const Icon(Icons.push_pin),
+                            onPressed: () =>
+                                ref.read(keepOnTopProvider.notifier).toggle(),
                           ),
                         IconButton(
                           key: const ValueKey('player-only-exit'),

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/platform_services.dart';
 import '../../domain/appearance_mode.dart';
 import '../../domain/playback_effects.dart';
 import '../../domain/playback_settings.dart';
@@ -406,14 +407,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         onTap: _clearImageCache,
                       ),
-                      rule,
-                      GroupLabel(l10n.settingsNotifications),
-                      SwitchListTile(
-                        title: Text(l10n.settingsNotifyNewEpisodes),
-                        subtitle: Text(l10n.settingsNotifyNewEpisodesHint),
-                        value: settings.notifyNewEpisodes,
-                        onChanged: _setNotify,
-                      ),
+                      // Only the background refresh posts it: not shown where
+                      // there is none (macOS).
+                      if (currentPlatformServices.backgroundRefresh) ...[
+                        rule,
+                        GroupLabel(l10n.settingsNotifications),
+                        SwitchListTile(
+                          title: Text(l10n.settingsNotifyNewEpisodes),
+                          subtitle: Text(l10n.settingsNotifyNewEpisodesHint),
+                          value: settings.notifyNewEpisodes,
+                          onChanged: _setNotify,
+                        ),
+                      ],
                       rule,
                       GroupLabel(l10n.settingsSubscriptions),
                       Builder(

@@ -1,8 +1,10 @@
 """Generates the launcher icon (design/app-icon/01-orbit-ring.html, D30).
 
-Writes the master SVGs, renders the iOS PNGs with headless Chrome, and
-writes the Android adaptive icon as vector drawables. Run from the repo root:
-python3 tool/app-icon/icon.py  (needs Google Chrome and ImageMagick).
+Writes the master SVGs, renders the iOS PNGs with headless Chrome, writes
+the Android adaptive icon as vector drawables and the macOS icon set (the
+artwork on a rounded rectangle with the standard margins and a soft shadow,
+transparent corners). Run from the repo root:
+python3 tool/app-icon/icon.py [ios|android|macos ...]  (needs Google Chrome and ImageMagick).
 """
 import os, subprocess, tempfile
 
@@ -11,6 +13,7 @@ CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IOS = os.path.join(ROOT, "app/ios/Runner/Assets.xcassets/AppIcon.appiconset")
 RES = os.path.join(ROOT, "app/android/app/src/main/res")
+MACOS = os.path.join(ROOT, "app/macos/Runner/Assets.xcassets/AppIcon.appiconset")
 
 # Geometry in a 100-unit square: track and arc radius 24, satellite where the
 # arc ends (about 300 degrees from the top), hole radius 15.
@@ -163,7 +166,57 @@ def android():
                         "PNG24:" + os.path.join(RES, f"mipmap-{name}", "ic_launcher.png")], check=True)
 
 
+def macos_svg():
+    """macOS Big Sur style: an 824 px rounded rectangle (radius 185) centred
+    in the 1024 px canvas, which leaves the standard 100 px margin for the
+    soft drop shadow. Same artwork as the iOS master."""
+    art = master_svg("light").replace("<svg ", '<svg x="100" y="100" width="824" height="824" ', 1)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>
+<filter id="sh" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#000" flood-opacity=".5"/></filter>
+<clipPath id="c"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath></defs>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="{VOID}" filter="url(#sh)"/>
+<g clip-path="url(#c)">{art}</g></svg>"""
+
+
+MACOS_SIZES = [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2), (256, 1), (256, 2), (512, 1), (512, 2)]
+
+
+def macos():
+    import json
+    os.makedirs(MACOS, exist_ok=True)
+    for f in os.listdir(MACOS):
+        if f.endswith(".png"):
+            os.remove(os.path.join(MACOS, f))
+    with tempfile.TemporaryDirectory() as d:
+        html = os.path.join(d, "i.html")
+        with open(html, "w") as f:
+            f.write('<html><body style="margin:0;background:transparent"><div style="width:1024px;height:1024px">'
+                    + macos_svg().replace("<svg ", '<svg width="1024" height="1024" ', 1) + "</div></body></html>")
+        shot = os.path.join(d, "s.png")
+        subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                        "--default-background-color=00000000", "--force-device-scale-factor=1",
+                        "--window-size=1024,1024", f"--screenshot={shot}", "file://" + html],
+                       check=True, capture_output=True)
+        master = os.path.join(d, "m.png")
+        subprocess.run(["magick", shot, "-crop", "1024x1024+0+0", "+repage", "PNG32:" + master], check=True)
+        images = []
+        for size, scale in MACOS_SIZES:
+            px = size * scale
+            name = f"app_icon_{px}.png"
+            subprocess.run(["magick", master, "-filter", "Lanczos", "-resize", f"{px}x{px}",
+                            "PNG32:" + os.path.join(MACOS, name)], check=True)
+            images.append({"size": f"{size}x{size}", "idiom": "mac", "filename": name, "scale": f"{scale}x"})
+    with open(os.path.join(MACOS, "Contents.json"), "w") as f:
+        json.dump({"images": images, "info": {"version": 1, "author": "xcode"}}, f, indent=2)
+        f.write("\n")
+
+
 if __name__ == "__main__":
-    ios()
-    android()
+    import sys
+    # No argument: every platform. Otherwise only the named ones, e.g.
+    # `icon.py macos` (the PNG output depends on the installed Chrome, so a
+    # run for one platform should not rewrite the others).
+    targets = sys.argv[1:] or ["ios", "android", "macos"]
+    for t in targets:
+        {"ios": ios, "android": android, "macos": macos}[t]()
     print("icon generated")

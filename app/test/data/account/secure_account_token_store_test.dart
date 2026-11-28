@@ -18,6 +18,15 @@ void main() {
     expect(storage.iOptions.toMap()['accessibility'], 'first_unlock');
   });
 
+  test(
+    'on macOS the file-based keychain is used (no team, no access group)',
+    () {
+      final options = const SecureAccountTokenStore().storage.mOptions.toMap();
+      expect(options['usesDataProtectionKeychain'], 'false');
+      expect(options['groupId'], isNull);
+    },
+  );
+
   test('round-trips a session under the account: prefix', () async {
     expect(await store.read(), isNull);
     await store.write(storedSession());
