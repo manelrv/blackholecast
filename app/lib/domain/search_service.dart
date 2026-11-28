@@ -168,14 +168,16 @@ List<String> foldedSearchWords(String text) => searchWords(foldForSearch(text));
 
 /// The SQLite FTS5 `MATCH` expression for [query]: every word quoted (so
 /// operators such as AND, NOT or `title:` are plain text and no quote can
-/// break out), all required, the last one a prefix (`"cambio" "clim"*`).
+/// break out), all required, the last one a prefix when it has two or more
+/// characters (`"cambio" "clim"*`).
 /// Null when [query] has no words.
 String? ftsMatchQuery(String query) {
   final words = searchWords(query);
   if (words.isEmpty) return null;
   return [
     for (final (i, w) in words.indexed)
-      i == words.length - 1 ? '"$w"*' : '"$w"',
+      // A one-letter prefix would expand to most of the index.
+      i == words.length - 1 && w.length > 1 ? '"$w"*' : '"$w"',
   ].join(' ');
 }
 
@@ -190,12 +192,21 @@ Uri? searchLink(String text) {
   return uri != null && uri.hasAuthority && uri.host.isNotEmpty ? uri : null;
 }
 
+final _urlAttempt = RegExp(r'^\s*(\S+://|www\.)', caseSensitive: false);
+
+/// Whether [text] looks like an attempt at a link even when [searchLink]
+/// cannot parse it (a typo in a pasted URL): such text may carry a private
+/// feed token and is never sent to the directory.
+bool looksLikeLinkAttempt(String text) => _urlAttempt.hasMatch(text);
+
 /// How well a title matches [words] (folded query words, the last a prefix):
 /// 3 the title is exactly the query, 2 it starts with the query, 1 it has all
 /// the words, 0 not all of them (a notes-only match).
 int titleTier(String title, List<String> words) {
   if (words.isEmpty) return 0;
-  final t = foldedSearchWords(title);
+  // Every title word, not only the first [maxSearchWords] (that cap is for
+  // queries).
+  final t = [for (final m in _wordRun.allMatches(foldForSearch(title))) m[0]!];
   bool matches(String word, String candidate, bool last) =>
       last ? candidate.startsWith(word) : candidate == word;
   if (t.length >= words.length) {

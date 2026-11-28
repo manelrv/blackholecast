@@ -55,7 +55,7 @@ class DriftSearchService implements SearchService {
       episodes: await _episodes(text, words, limit),
       bookmarks: await _bookmarks(words, limit),
     );
-    if (!includeDirectory) {
+    if (!includeDirectory || looksLikeLinkAttempt(text)) {
       yield local;
       return;
     }
@@ -63,7 +63,8 @@ class DriftSearchService implements SearchService {
     try {
       final found = await _directory.search(
         text,
-        limit: limit == null ? 20 : limit.clamp(1, 50),
+        // At least a full page, so total tells See all how many there are.
+        limit: limit == null ? 20 : limit.clamp(20, 50),
       );
       yield local.withDirectory(
         status: DirectoryStatus.ready,

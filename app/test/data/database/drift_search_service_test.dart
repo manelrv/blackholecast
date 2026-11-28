@@ -496,7 +496,8 @@ void main() {
       await s.search('uno', limitPerGroup: 4).toList();
       await s.search('uno', limitPerGroup: null).toList();
       asked = probe.limits;
-      expect(asked, [4, 20]);
+      // The panel shows a few, but See all needs the real count (R3-003).
+      expect(asked, [20, 20]);
     });
 
     test('includeDirectory false never calls the directory', () async {
@@ -512,6 +513,38 @@ void main() {
           (await service.search('uno', limitPerGroup: 3).toList()).last;
       expect(last.discover.items, hasLength(3));
       expect(last.discover.total, 9);
+    });
+  });
+
+  group('privacy and query rules', () {
+    test('a URL that does not parse never reaches the directory', () async {
+      await seed('a.test', 'Token show', [('g1', 'token', 'x', null)]);
+      for (final text in [
+        'https://a.test:port/feed?token=SECRET',
+        'http://a.test:x/rss?key=abc',
+        'www.a.test:x/feed?token=SECRET',
+      ]) {
+        final all = await service.search(text).toList();
+        expect(all.last.link, isNull, reason: text);
+        expect(all.last.directory, DirectoryStatus.idle, reason: text);
+      }
+      expect(directory.queries, isEmpty);
+    });
+
+    test('a title word after the eighth still counts as a title match', () {
+      expect(
+        titleTier('one two three four five six seven eight nine target', [
+          'target',
+        ]),
+        1,
+      );
+    });
+
+    test('a one-letter last word is not a prefix term', () {
+      expect(ftsMatchQuery('a'), '"a"');
+      expect(ftsMatchQuery('uno b'), '"uno" "b"');
+      expect(ftsMatchQuery('ab'), '"ab"*');
+      expect(ftsMatchQuery('uno cl'), '"uno" "cl"*');
     });
   });
 }
