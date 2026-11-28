@@ -543,6 +543,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
             onAction: (a) => runSearchAction(context, ref, a),
             onPodcast: (p) => _opener.podcast(p, query: query),
             onEpisode: (h) => _opener.episode(h, query: query),
+            onTranscript: (h) => _opener.transcript(h, query: query),
             onBookmark: (h) => _opener.bookmark(h, query: query),
             bookmarkPlayable: (b) => _opener.resolve(b) != null,
             discoverRow: (result) => SearchResultRow(

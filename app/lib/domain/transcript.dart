@@ -63,14 +63,31 @@ TranscriptFormat? transcriptFormatOf(TranscriptRef ref) {
 /// Language first: a declared language equal to [deviceLanguage] (a BCP 47
 /// tag; `_` also accepted; case ignored), then one with the same primary
 /// subtag (`es-MX` for `es-ES`), then one that declares none, then any other.
-/// Within the same language, by [TranscriptFormat] preference. Equal ones keep
-/// the feed's order. Files in a format the app cannot read are left out.
+/// Within the same language, by [TranscriptFormat] preference, then a file
+/// that is not `rel="captions"` before one that is (see [isCaptionsRef]).
+/// Equal ones keep the feed's order. Files in a format the app cannot read are
+/// left out.
+///
+/// [preferredLanguage] (the language the user chose for this podcast) replaces
+/// [deviceLanguage] in the rule above when at least one file declares that
+/// language or its primary subtag; otherwise it is ignored.
 List<TranscriptRef> rankTranscripts(
   List<TranscriptRef> refs, {
   required String deviceLanguage,
+  String? preferredLanguage,
 }) {
-  final device = _tag(deviceLanguage);
-  final entries = <(TranscriptRef, int, int, int)>[];
+  var device = _tag(deviceLanguage);
+  final preferred = _tag(preferredLanguage);
+  if (preferred.isNotEmpty &&
+      refs.any(
+        (r) =>
+            transcriptFormatOf(r) != null &&
+            _tag(r.language).isNotEmpty &&
+            _languageTier(r.language, preferred) <= 1,
+      )) {
+    device = preferred;
+  }
+  final entries = <(TranscriptRef, int, int, int, int)>[];
   for (var i = 0; i < refs.length; i++) {
     final format = transcriptFormatOf(refs[i]);
     if (format == null) continue;
@@ -78,17 +95,31 @@ List<TranscriptRef> rankTranscripts(
       refs[i],
       _languageTier(refs[i].language, device),
       format.index,
+      isCaptionsRef(refs[i]) ? 1 : 0,
       i,
     ));
   }
   entries.sort((a, b) {
-    final byLanguage = a.$2.compareTo(b.$2);
-    if (byLanguage != 0) return byLanguage;
-    final byFormat = a.$3.compareTo(b.$3);
-    return byFormat != 0 ? byFormat : a.$4.compareTo(b.$4);
+    for (var k = 1; k <= 3; k++) {
+      final c = _field(a, k).compareTo(_field(b, k));
+      if (c != 0) return c;
+    }
+    return a.$5.compareTo(b.$5);
   });
   return [for (final e in entries) e.$1];
 }
+
+int _field((TranscriptRef, int, int, int, int) e, int k) => switch (k) {
+  1 => e.$2,
+  2 => e.$3,
+  _ => e.$4,
+};
+
+/// Whether the feed marks [ref] `rel="captions"` (Podcasting 2.0: a captions
+/// file, which is still a time-coded transcript; case and spaces ignored).
+/// Any other `rel` is unknown and ignored.
+bool isCaptionsRef(TranscriptRef ref) =>
+    (ref.rel ?? '').trim().toLowerCase() == 'captions';
 
 String _tag(String? value) =>
     (value ?? '').trim().toLowerCase().replaceAll('_', '-');
@@ -171,4 +202,11 @@ abstract interface class EpisodeTranscripts {
   /// nothing readable is saved. Lets the view open the offline copy when the
   /// preferred file cannot be had.
   Future<TranscriptRef?> savedTranscript(Uri feedUrl, Episode episode);
+}
+
+/// The transcript language the user chose for a podcast, kept on this device.
+abstract interface class TranscriptPreferences {
+  Future<String?> language(Uri feedUrl);
+
+  Future<void> setLanguage(Uri feedUrl, String? language);
 }

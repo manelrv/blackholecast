@@ -1,4 +1,5 @@
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:blackholecast/ui/player/speed_sheet.dart' show SpeedSheet;
@@ -284,5 +285,42 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byTooltip(l10n.playerSpeed), findsOneWidget);
     });
+  });
+
+  testWidgets('the transcript opens from player-only mode when the episode '
+      'has one, and is absent otherwise', (tester) async {
+    final player = await pump(tester, 1300);
+    await tester.tap(enter);
+    await tester.pumpAndSettle();
+    expect(view, findsOneWidget);
+    final button = find.byKey(const ValueKey('player-only-transcript'));
+    expect(button, findsNothing);
+
+    final withTranscript = Episode(
+      guid: 'T',
+      title: 'With transcript',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/t.mp3')),
+      transcripts: [
+        TranscriptRef(
+          url: Uri.parse('https://example.com/t.vtt'),
+          mimeType: 'text/vtt',
+        ),
+      ],
+    );
+    player.emit(
+      PlaybackState(
+        podcast: alpha,
+        episode: withTranscript,
+        playing: true,
+        duration: const Duration(minutes: 60),
+        position: const Duration(minutes: 10),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(button, findsOneWidget);
+    expect(find.byTooltip(l10n.playerTranscript), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
   });
 }

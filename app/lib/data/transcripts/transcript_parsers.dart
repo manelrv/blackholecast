@@ -21,9 +21,47 @@ const _mergeGap = Duration(seconds: 2);
 /// A merged JSON line stops growing past this many characters.
 const _mergeMaxChars = 200;
 
-/// Decodes a transcript file: UTF-8 (invalid bytes replaced), BOM dropped.
-String decodeTranscriptText(List<int> bytes) =>
-    _stripBom(utf8.decode(bytes, allowMalformed: true));
+/// Decodes a transcript file. A UTF-16 byte order mark (`FF FE` little endian,
+/// `FE FF` big endian) selects UTF-16 (an odd trailing byte is dropped, an
+/// unpaired surrogate becomes U+FFFD); anything else is UTF-8 (invalid bytes
+/// replaced), with a UTF-8 BOM (`EF BB BF`) dropped. Without a BOM the file is
+/// UTF-8: UTF-16 is not guessed.
+String decodeTranscriptText(List<int> bytes) {
+  if (bytes.length >= 2) {
+    if (bytes[0] == 0xFF && bytes[1] == 0xFE) return _decodeUtf16(bytes, true);
+    if (bytes[0] == 0xFE && bytes[1] == 0xFF) return _decodeUtf16(bytes, false);
+  }
+  return _stripBom(utf8.decode(bytes, allowMalformed: true));
+}
+
+String _decodeUtf16(List<int> bytes, bool little) {
+  final units = <int>[];
+  for (var i = 2; i + 1 < bytes.length; i += 2) {
+    units.add(
+      little ? bytes[i] | bytes[i + 1] << 8 : bytes[i] << 8 | bytes[i + 1],
+    );
+  }
+  final out = <int>[];
+  for (var i = 0; i < units.length; i++) {
+    final unit = units[i];
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      final next = i + 1 < units.length ? units[i + 1] : 0;
+      if (next >= 0xDC00 && next <= 0xDFFF) {
+        out
+          ..add(unit)
+          ..add(next);
+        i++;
+      } else {
+        out.add(0xFFFD);
+      }
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      out.add(0xFFFD);
+    } else {
+      out.add(unit);
+    }
+  }
+  return String.fromCharCodes(out);
+}
 
 /// Parses [bytes] as [format]. Never throws: a file with no usable text is a
 /// transcript without segments.

@@ -56,6 +56,11 @@ class PanelEpisode extends PanelItem {
   final EpisodeHit hit;
 }
 
+class PanelTranscript extends PanelItem {
+  const PanelTranscript(this.hit);
+  final TranscriptHit hit;
+}
+
 class PanelBookmark extends PanelItem {
   const PanelBookmark(this.hit);
   final BookmarkHit hit;
@@ -75,6 +80,7 @@ SearchGroup? _groupOf(PanelItem item) => switch (item) {
   PanelAction() => SearchGroup.actions,
   PanelPodcast() => SearchGroup.podcasts,
   PanelEpisode() => SearchGroup.episodes,
+  PanelTranscript() => SearchGroup.transcripts,
   PanelBookmark() => SearchGroup.bookmarks,
   PanelDiscover() => SearchGroup.discover,
   _ => null,
@@ -102,6 +108,8 @@ List<PanelItem> panelItems(
       for (final p in results.podcasts.items.take(limit)) PanelPodcast(p),
     if (filter.showsEpisodes)
       for (final e in results.episodes.items.take(limit)) PanelEpisode(e),
+    if (filter.showsTranscripts)
+      for (final t in results.transcripts.items.take(limit)) PanelTranscript(t),
     if (filter.showsBookmarks)
       for (final b in results.bookmarks.items.take(limit)) PanelBookmark(b),
     if (filter.showsDiscover)
@@ -163,6 +171,7 @@ class SearchPanel extends ConsumerWidget {
       SearchGroup.actions: l10n.searchGroupActions,
       SearchGroup.podcasts: l10n.searchGroupPodcasts,
       SearchGroup.episodes: l10n.searchGroupEpisodes,
+      SearchGroup.transcripts: l10n.searchGroupTranscripts,
       SearchGroup.bookmarks: l10n.searchGroupBookmarks,
       SearchGroup.discover: l10n.searchGroupDiscover,
     };
@@ -218,6 +227,13 @@ class SearchPanel extends ConsumerWidget {
           key: ValueKey('panel-row-$i'),
           hit: hit,
           now: now,
+          compact: true,
+          highlighted: selected,
+          onTap: () => onActivate(item),
+        ),
+        PanelTranscript(:final hit) => TranscriptHitRow(
+          key: ValueKey('panel-row-$i'),
+          hit: hit,
           compact: true,
           highlighted: selected,
           onTap: () => onActivate(item),

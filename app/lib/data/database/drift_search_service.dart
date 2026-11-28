@@ -6,6 +6,7 @@ import '../../domain/library_view.dart' show foldForSearch;
 import '../../domain/podcast.dart';
 import '../../domain/search_repository.dart';
 import '../../domain/search_service.dart';
+import '../../domain/transcript_index.dart' show transcriptSnippet;
 import 'app_database.dart';
 import 'drift_bookmark_repository.dart';
 import 'row_mapping.dart';
@@ -19,6 +20,12 @@ import 'row_mapping.dart';
 ///   `episode_search_index.dart`): `MATCH` with [ftsMatchQuery], best 500 by
 ///   `bm25` with the title weighted [_titleWeight] times the notes, then
 ///   ordered here (see [_compareEpisodes]).
+/// - Transcripts come from `transcript_search` (see
+///   `transcript_search_index.dart`): the same `MATCH`, every matching line
+///   ranked by `bm25` and reduced in SQL to the best line of its episode, the
+///   best [transcriptEpisodeBudget] episodes (and the best started ones)
+///   kept, only the lines that are shown read (see [_transcripts]). They are
+///   emitted after the other local groups.
 class DriftSearchService implements SearchService {
   DriftSearchService(this._db, this._directory);
 
@@ -59,11 +66,20 @@ class DriftSearchService implements SearchService {
       _episodes(text, words, limit),
       _bookmarks(words, limit),
     ).wait;
-    final local = SearchResults(
+    // The quick groups first: the transcripts (the slowest query) never
+    // delay them.
+    final quick = SearchResults(
       query: text,
       podcasts: podcasts,
       episodes: episodes,
       bookmarks: bookmarks,
+      transcriptsPending: true,
+    );
+    yield discover == null
+        ? quick
+        : quick.withDirectory(status: DirectoryStatus.loading);
+    final local = quick.withTranscripts(
+      await _transcriptsSafely(text, words, limit),
     );
     if (discover == null) {
       yield local;
@@ -251,6 +267,135 @@ class DriftSearchService implements SearchService {
     return byTitle != 0 ? byTitle : a.episode.guid.compareTo(b.episode.guid);
   }
 
+  // --- transcripts -------------------------------------------------------------
+
+  /// [_transcripts], or an empty group when it fails: search in transcripts
+  /// is optional and never takes the other groups down.
+  Future<SearchHits<TranscriptHit>> _transcriptsSafely(
+    String text,
+    List<String> words,
+    int? limit,
+  ) async {
+    try {
+      return await _transcripts(text, words, limit);
+    } catch (_) {
+      return const SearchHits.empty();
+    }
+  }
+
+  /// Episodes whose transcript matches, one hit each with its best line.
+  ///
+  /// In one query: every matching line is ranked by bm25 (an FTS5 subquery,
+  /// nothing else is read from the index), each episode keeps its best line
+  /// (lowest rank, rounded to 6 decimals; at equal relevance the earliest
+  /// line, which has the lowest id) and the best [transcriptEpisodeBudget]
+  /// episodes are kept, plus the best [transcriptEpisodeBudget] started ones
+  /// (being started breaks ties, so a started episode must not be lost to the
+  /// cutoff). Episodes are then ordered like [_compareEpisodes] without the
+  /// title tier: relevance, then started, then newer, then title and GUID. The
+  /// text and time of a line are read only for the hits that are shown.
+  /// `total` is the number of kept episodes (see [SearchResults.transcripts]).
+  Future<SearchHits<TranscriptHit>> _transcripts(
+    String text,
+    List<String> words,
+    int? limit,
+  ) async {
+    final match = ftsMatchQuery(text);
+    if (match == null) return const SearchHits.empty();
+    final found = await _db
+        .customSelect(
+          // `rank` is bm25 with the default weight (one column). key = rank in
+          // millionths * 2^32 + line id: MIN picks the best line (ties: lowest
+          // id) and the key carries both.
+          'WITH per AS ('
+          'SELECT l.feed_url AS feed_url, l.guid AS guid, '
+          'MIN(CAST(ROUND(m.rank * 1000000) AS INTEGER) * 4294967296 + l.id) '
+          'AS key, '
+          'EXISTS (SELECT 1 FROM episode_states st '
+          'WHERE st.feed_url = l.feed_url AND st.guid = l.guid '
+          'AND st.position_ms > 0 AND st.played = 0) AS started '
+          'FROM (SELECT rowid AS id, rank '
+          'FROM transcript_search WHERE transcript_search MATCH ?1) m '
+          'JOIN transcript_lines l ON l.id = m.id '
+          'GROUP BY l.feed_url, l.guid) '
+          'SELECT feed_url, guid, key, started FROM '
+          '(SELECT * FROM per ORDER BY key LIMIT $transcriptEpisodeBudget) '
+          'UNION '
+          'SELECT feed_url, guid, key, started FROM '
+          '(SELECT * FROM per WHERE started = 1 ORDER BY key '
+          'LIMIT $transcriptEpisodeBudget)',
+          variables: [Variable.withString(match)],
+          readsFrom: {_db.transcriptLines, _db.episodeStates},
+        )
+        .get();
+    if (found.isEmpty) return const SearchHits.empty();
+    final best = <(String, String), _Line>{
+      for (final r in found)
+        (r.read<String>('feed_url'), r.read<String>('guid')): _Line(
+          r.read<int>('key'),
+          r.read<int>('started') == 1,
+        ),
+    };
+    final feeds = {for (final k in best.keys) k.$1};
+    final guids = {for (final k in best.keys) k.$2};
+    final episodes = [
+      for (final e in await (_db.select(
+        _db.episodes,
+      )..where((e) => e.feedUrl.isIn(feeds) & e.guid.isIn(guids))).get())
+        if (best.containsKey((e.feedUrl, e.guid))) e,
+    ];
+    final podcastRows = {
+      for (final p in await (_db.select(
+        _db.podcasts,
+      )..where((p) => p.feedUrl.isIn(feeds) & p.removed.equals(false))).get())
+        p.feedUrl: p,
+    };
+    final scored = <_ScoredLine>[];
+    for (final e in episodes) {
+      final podcast = podcastRows[e.feedUrl];
+      if (podcast == null) continue;
+      scored.add(_ScoredLine(e, podcast, best[(e.feedUrl, e.guid)]!));
+    }
+    scored.sort((a, b) {
+      final byRank = a.line.bm25.compareTo(b.line.bm25);
+      if (byRank != 0) return byRank;
+      if (a.line.started != b.line.started) return a.line.started ? -1 : 1;
+      final da = a.episode.publishedAt;
+      final db = b.episode.publishedAt;
+      if (da != db) {
+        if (da == null) return 1;
+        if (db == null) return -1;
+        return db.compareTo(da);
+      }
+      final byTitle = foldForSearch(a.episode.title)
+          .compareTo(foldForSearch(b.episode.title));
+      return byTitle != 0 ? byTitle : a.episode.guid.compareTo(b.episode.guid);
+    });
+    final shown = limit == null ? scored : scored.take(max(0, limit)).toList();
+    // The text of the chosen lines only.
+    final chosen = {
+      for (final l in await (_db.select(
+        _db.transcriptLines,
+      )..where((l) => l.id.isIn([for (final s in shown) s.line.id]))).get())
+        l.id: l,
+    };
+    return SearchHits(
+      List.unmodifiable([
+        for (final s in shown)
+          if (chosen[s.line.id] case final line?)
+            TranscriptHit(
+              podcast: podcastFromRow(s.podcast, const []),
+              episode: episodeFromRow(s.episode),
+              snippet: transcriptSnippet(line.text$, words),
+              start: line.startMs == null
+                  ? null
+                  : Duration(milliseconds: line.startMs!),
+            ),
+      ]),
+      scored.length,
+    );
+  }
+
   // --- your bookmarks ----------------------------------------------------------
 
   Future<SearchHits<BookmarkHit>> _bookmarks(
@@ -307,4 +452,22 @@ class _Scored {
   final int tier;
   final int bm25;
   final bool started;
+}
+
+/// The best matching line of a transcript, as the SQL key `bm25 in millionths
+/// * 2^32 + line id` (lower is better; see [DriftSearchService._transcripts]).
+class _Line {
+  _Line(int key, this.started) : bm25 = key >> 32, id = key & 0xFFFFFFFF;
+
+  final int bm25;
+  final int id;
+  final bool started;
+}
+
+class _ScoredLine {
+  _ScoredLine(this.episode, this.podcast, this.line);
+
+  final EpisodeRow episode;
+  final PodcastRow podcast;
+  final _Line line;
 }

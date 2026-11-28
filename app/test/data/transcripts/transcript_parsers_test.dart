@@ -11,7 +11,75 @@ List<(int, int?, String?, String)> flat(List<TranscriptSegment> segments) => [
     (s.start.inMilliseconds, s.end?.inMilliseconds, s.speaker, s.text),
 ];
 
+/// [text] as UTF-16 code units in the given byte order, with an optional BOM.
+List<int> utf16(String text, {required bool little, bool bom = true}) => [
+  if (bom) ...(little ? [0xFF, 0xFE] : [0xFE, 0xFF]),
+  for (final unit in text.codeUnits)
+    ...(little ? [unit & 0xFF, unit >> 8] : [unit >> 8, unit & 0xFF]),
+];
+
 void main() {
+  group('decoding', () {
+    const vtt =
+        'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHola, canción 😀 — ¿qué tal?\n';
+
+    test('UTF-16 little endian with a BOM', () {
+      final t = parseTranscript(utf16(vtt, little: true), TranscriptFormat.vtt);
+      expect(flat(t.segments), [
+        (1000, 2000, null, 'Hola, canción 😀 — ¿qué tal?'),
+      ]);
+    });
+
+    test('UTF-16 big endian with a BOM', () {
+      final t = parseTranscript(
+        utf16(vtt, little: false),
+        TranscriptFormat.vtt,
+      );
+      expect(flat(t.segments), [
+        (1000, 2000, null, 'Hola, canción 😀 — ¿qué tal?'),
+      ]);
+    });
+
+    test('UTF-8 with a BOM', () {
+      final t = parseTranscript([
+        0xEF,
+        0xBB,
+        0xBF,
+        ...utf8.encode(vtt),
+      ], TranscriptFormat.vtt);
+      expect(flat(t.segments).single.$4, 'Hola, canción 😀 — ¿qué tal?');
+    });
+
+    test('decodeTranscriptText: BOMs dropped, UTF-16 for every format', () {
+      expect(decodeTranscriptText(utf16('añ', little: true)), 'añ');
+      expect(decodeTranscriptText(utf16('añ', little: false)), 'añ');
+      expect(decodeTranscriptText([0xEF, 0xBB, 0xBF, 0x61]), 'a');
+      final html = parseTranscript(
+        utf16('<p>Hola</p>', little: true),
+        TranscriptFormat.html,
+      );
+      expect(html.segments.single.text, 'Hola');
+      final json = parseTranscript(
+        utf16('{"segments":[{"startTime":1,"body":"Sí"}]}', little: false),
+        TranscriptFormat.json,
+      );
+      expect(json.segments.single.text, 'Sí');
+    });
+
+    test('an odd trailing byte and a lone surrogate never throw', () {
+      final bytes = [...utf16('ab', little: true), 0x41];
+      expect(decodeTranscriptText(bytes), 'ab');
+      final lone = [0xFF, 0xFE, 0x00, 0xD8, 0x61, 0x00];
+      expect(decodeTranscriptText(lone), '\uFFFDa');
+      expect(decodeTranscriptText([0xFF, 0xFE]), '');
+    });
+
+    test('without a BOM the bytes are UTF-8 as before', () {
+      expect(decodeTranscriptText(utf8.encode('añ')), 'añ');
+      expect(decodeTranscriptText(const []), '');
+    });
+  });
+
   group('WebVTT', () {
     test('reads cues with hh:mm:ss.mmm and mm:ss.mmm timestamps', () {
       const vtt = '''

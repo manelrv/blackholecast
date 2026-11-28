@@ -12,6 +12,8 @@ import '../../state/providers.dart';
 import '../bookmarks/bookmark_now.dart';
 import '../player/player_controls.dart';
 import '../player/player_cover.dart';
+import '../player/transcript_sheet.dart'
+    show hasReadableTranscript, showTranscriptSheet;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
@@ -208,7 +210,7 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                       ),
                     ),
                   // Anchored to the window's top-end corner, not the column:
-                  // the bookmark action beside the exit (always reachable,
+                  // the transcript and bookmark actions beside the exit (always reachable,
                   // unlike the secondary row, which drops in short windows).
                   PositionedDirectional(
                     top: 0,
@@ -216,6 +218,14 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (hasReadableTranscript(episode))
+                          IconButton(
+                            key: const ValueKey('player-only-transcript'),
+                            tooltip: l10n.playerTranscript,
+                            icon: const Icon(Icons.subject),
+                            onPressed: () =>
+                                unawaited(showTranscriptSheet(context)),
+                          ),
                         if (state.podcast != null)
                           IconButton(
                             key: const ValueKey('player-bookmark'),

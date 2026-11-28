@@ -206,6 +206,8 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
         _opener.podcast(podcast, query: query);
       case PanelEpisode(:final hit):
         _opener.episode(hit, query: query);
+      case PanelTranscript(:final hit):
+        _opener.transcript(hit, query: query);
       case PanelBookmark(:final hit):
         _opener.bookmark(hit, query: query);
       case PanelDiscover(:final result):

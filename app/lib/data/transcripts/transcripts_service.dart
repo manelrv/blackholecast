@@ -9,6 +9,7 @@ import '../../domain/episode_companions.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
+import '../../domain/transcript_index.dart';
 import '../chapters/companion_auth.dart';
 import '../chapters/companion_http.dart';
 import 'transcript_parsers.dart';
@@ -34,6 +35,30 @@ import 'transcript_parsers.dart';
 /// keeps a saved file only while the feed still lists it; otherwise the
 /// current preferred transcript replaces it. Nothing here throws. A failure is not remembered, so a later
 /// load tries again; a file with no text is neither cached nor saved.
+///
+/// Search (T1 of `odd/tasks/transcripts.md`, S4): with a [TranscriptIndex] the
+/// text this service holds is also indexed, never more than it already
+/// fetches (same 5 MiB cap, no extra download, parsed off the UI isolate as
+/// always).
+///
+/// - The index follows the transcript saved beside the download when there is
+///   one: [saveForDownload] (and the start-up pass, which reads the saved copy
+///   of a download that has no rows yet) replaces the episode's lines with it
+///   (source `download`), and a sheet fetch that finishes later never
+///   replaces them: what is saved is decided at the moment of the index write,
+///   inside the episode's critical section.
+/// - A streamed episode (nothing saved) has the lines of the file opened in
+///   the sheet last (source `opened`), including when a cached file is
+///   reopened. Opening another of the feed's files while one is saved changes
+///   nothing.
+/// - Opening the saved file marks its lines `opened` (the listener has seen
+///   that text, so deleting the download keeps them).
+/// - Every episode looked at is recorded with a stamp of its file
+///   (`_stamp`: the parser version, the file's URL and a fingerprint of its
+///   bytes: length plus about 1 KiB sampled over them); a file with no lines
+///   is recorded with 0 lines, so a start-up does not read it again; it is
+///   tried again when the saved file changes (another URL or other bytes) or
+///   the parser version is bumped.
 class TranscriptsService implements EpisodeTranscripts {
   TranscriptsService({
     required this._http,
@@ -42,6 +67,7 @@ class TranscriptsService implements EpisodeTranscripts {
     this._credentials,
     this._cacheSize = 8,
     this._isDownloaded,
+    this._index,
     Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)?
     parse,
   }) : _parse = parse ?? _parseOffIsolate;
@@ -55,6 +81,9 @@ class TranscriptsService implements EpisodeTranscripts {
   /// Whether the episode is downloaded (only then a transcript is saved with
   /// it); null: not known, the store decides.
   final Future<bool> Function(Uri feedUrl, String guid)? _isDownloaded;
+
+  /// The search index of transcript lines; null: nothing is indexed.
+  final TranscriptIndex? _index;
 
   /// Parses a file; by default off the UI isolate.
   final Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)
@@ -105,11 +134,29 @@ class TranscriptsService implements EpisodeTranscripts {
         final cached = _cache[key];
         if (cached != null && cached.fingerprint == fingerprint) {
           _remember(key, cached.transcript, fingerprint);
+          _track(
+            _indexSaved(
+              feedUrl,
+              episode.guid,
+              opened: true,
+              known: cached.transcript,
+              knownFingerprint: fingerprint,
+            ),
+          );
           return cached.transcript;
         }
         final transcript = await _parse(saved.body, format);
         if (transcript.segments.isNotEmpty) {
           _remember(key, transcript, fingerprint);
+          _track(
+            _indexSaved(
+              feedUrl,
+              episode.guid,
+              opened: true,
+              known: transcript,
+              knownFingerprint: fingerprint,
+            ),
+          );
           return transcript;
         }
         replaceSaved = true;
@@ -118,6 +165,20 @@ class TranscriptsService implements EpisodeTranscripts {
       final cached = _cache[key];
       if (cached != null) {
         _remember(key, cached.transcript, cached.fingerprint);
+        // Another of the feed's files than the saved one never changes the
+        // index; with nothing saved it is the one opened last, even when it
+        // comes from the cache.
+        if (saved == null) {
+          _track(
+            _indexOpenedFile(
+              feedUrl,
+              episode.guid,
+              ref.url,
+              cached.transcript,
+              cached.fingerprint,
+            ),
+          );
+        }
         return cached.transcript;
       }
       return await (_loading[key] ??=
@@ -138,7 +199,7 @@ class TranscriptsService implements EpisodeTranscripts {
     }
   }
 
-  void _remember(String key, Transcript transcript, int? fingerprint) {
+  void _remember(String key, Transcript transcript, int fingerprint) {
     _cache.remove(key);
     _cache[key] = _Entry(transcript, fingerprint);
     while (_cache.length > _cacheSize) {
@@ -159,59 +220,178 @@ class TranscriptsService implements EpisodeTranscripts {
     if (bytes == null) return null;
     final transcript = await _parse(bytes, format);
     if (transcript.segments.isEmpty) return transcript;
-    _remember(key, transcript, null);
+    final fingerprint = _fingerprint(bytes);
+    _remember(key, transcript, fingerprint);
     // Saved in the background, and only for a downloaded episode: the answer
     // never waits for it (a streamed episode costs no copy and no round trip).
+    // The index follows afterwards, from what is saved by then.
     if (replaceSaved) {
-      _saveInBackground(
-        feedUrl,
-        episode.guid,
-        ref,
-        bytes,
-        key,
-        unreadableFingerprint,
+      _track(
+        _finishFetch(
+          feedUrl,
+          episode.guid,
+          ref,
+          bytes,
+          transcript,
+          fingerprint,
+          unreadableFingerprint,
+        ),
       );
     }
     return transcript;
   }
 
-  void _saveInBackground(
-    Uri feedUrl,
-    String guid,
-    TranscriptRef ref,
-    Uint8List bytes,
-    String key,
-    int? unreadableFingerprint,
-  ) {
-    late final Future<void> task;
-    task =
-        _backgroundSave(
-          feedUrl,
-          guid,
-          ref,
-          bytes,
-          key,
-          unreadableFingerprint,
-        ).whenComplete(() {
-          _pending.remove(task);
-        });
-    _pending.add(task);
+  /// Runs [task] (which never throws) in the background, remembered by
+  /// [idle].
+  void _track(Future<void> task) {
+    late final Future<void> tracked;
+    tracked = task.whenComplete(() {
+      _pending.remove(tracked);
+    });
+    _pending.add(tracked);
   }
 
-  Future<void> _backgroundSave(
+  /// What follows a fetch that is to replace the saved file: the save (a
+  /// downloaded episode only), then the index: the saved file's lines when it
+  /// was saved, else the file opened (only when nothing is saved: see
+  /// [_indexOpenedFile]).
+  Future<void> _finishFetch(
     Uri feedUrl,
     String guid,
     TranscriptRef ref,
     Uint8List bytes,
-    String key,
+    Transcript transcript,
+    int fingerprint,
+    int? unreadableFingerprint,
+  ) async {
+    final written = await _backgroundSave(
+      feedUrl,
+      guid,
+      ref,
+      bytes,
+      unreadableFingerprint,
+    );
+    if (written) {
+      await _indexSaved(
+        feedUrl,
+        guid,
+        opened: true,
+        known: transcript,
+        knownFingerprint: fingerprint,
+      );
+    } else {
+      await _indexOpenedFile(feedUrl, guid, ref.url, transcript, fingerprint);
+    }
+  }
+
+  /// Makes the index hold the lines of the transcript saved beside the
+  /// download (nothing when none is saved), inside the episode's critical
+  /// section. [opened]: the listener opened it in the sheet. [known] is the
+  /// parse of bytes with [knownFingerprint], used when they are the saved
+  /// ones. The saved file's stamp equal to the recorded one: nothing is read
+  /// or written (a file with no lines included), but an opened file's rows
+  /// are marked as opened. Never throws.
+  Future<void> _indexSaved(
+    Uri feedUrl,
+    String guid, {
+    required bool opened,
+    Transcript? known,
+    int? knownFingerprint,
+  }) => _serialized(feedUrl, guid, () async {
+    final index = _index;
+    if (index == null) return;
+    try {
+      final saved = await _readSaved(feedUrl, guid);
+      if (saved == null) return;
+      final fingerprint = _fingerprint(saved.body);
+      final stamp = _stamp(saved.url, fingerprint);
+      final entry = await index.entry(feedUrl, guid);
+      if (_isCurrent(entry, stamp)) {
+        if (opened && entry!.source == TranscriptSource.download) {
+          await index.markOpened(feedUrl, guid);
+        }
+        return;
+      }
+      final transcript = known != null && knownFingerprint == fingerprint
+          ? known
+          : await _parse(saved.body, saved.format);
+      await index.replace(
+        feedUrl,
+        guid,
+        transcript,
+        source: opened ? TranscriptSource.opened : TranscriptSource.download,
+        stamp: stamp,
+      );
+    } catch (_) {
+      // Search is optional: the transcript itself is unaffected.
+    }
+  });
+
+  /// Makes the index hold the lines of a file the sheet opened, when nothing
+  /// is saved beside the download (a streamed episode: the file opened last
+  /// wins) or when what is saved is these very bytes; any other saved file
+  /// keeps the index as it is. Decided inside the episode's critical section,
+  /// with the saved file read there, so a save that finished while the file
+  /// was being fetched is never overwritten. Never throws.
+  Future<void> _indexOpenedFile(
+    Uri feedUrl,
+    String guid,
+    Uri url,
+    Transcript transcript,
+    int fingerprint,
+  ) => _serialized(feedUrl, guid, () async {
+    final index = _index;
+    if (index == null) return;
+    try {
+      final saved = await _readSaved(feedUrl, guid);
+      if (saved != null &&
+          !(saved.url == url && _fingerprint(saved.body) == fingerprint)) {
+        return;
+      }
+      final stamp = _stamp(url, fingerprint);
+      final entry = await index.entry(feedUrl, guid);
+      if (_isCurrent(entry, stamp)) {
+        if (entry!.source == TranscriptSource.download) {
+          await index.markOpened(feedUrl, guid);
+        }
+        return;
+      }
+      await index.replace(
+        feedUrl,
+        guid,
+        transcript,
+        source: TranscriptSource.opened,
+        stamp: stamp,
+      );
+    } catch (_) {
+      // Search is optional: the transcript itself is unaffected.
+    }
+  });
+
+  /// Whether [entry] says the file with [stamp] is already indexed (or known
+  /// to have no lines). A refused entry is not: the episode may be eligible
+  /// now.
+  bool _isCurrent(TranscriptIndexEntry? entry, String stamp) =>
+      entry != null &&
+      entry.stamp == stamp &&
+      entry.source != TranscriptSource.refused;
+
+  /// Saves [bytes] as the episode's transcript when the episode is
+  /// downloaded and nothing is saved (or only the file that was found to have
+  /// no text). True when it was written. Never throws.
+  Future<bool> _backgroundSave(
+    Uri feedUrl,
+    String guid,
+    TranscriptRef ref,
+    Uint8List bytes,
     int? unreadableFingerprint,
   ) async {
     try {
       final check = _isDownloaded;
-      if (check != null && !await check(feedUrl, guid)) return;
+      if (check != null && !await check(feedUrl, guid)) return false;
       // Decided with the write: only an empty slot, or the very file that was
       // found to have no text, is replaced; anything else was saved since.
-      final written = await _save(
+      return await _save(
         feedUrl,
         guid,
         ref,
@@ -222,14 +402,9 @@ class TranscriptsService implements EpisodeTranscripts {
                 current.url == ref.url &&
                 _fingerprint(current.body) == unreadableFingerprint),
       );
-      if (!written) return;
-      // What is cached now is what is saved: reopening need not parse again.
-      final entry = _cache[key];
-      if (entry != null && entry.fingerprint == null) {
-        _cache[key] = _Entry(entry.transcript, _fingerprint(bytes));
-      }
     } catch (_) {
       // Optional.
+      return false;
     }
   }
 
@@ -250,20 +425,37 @@ class TranscriptsService implements EpisodeTranscripts {
             (r) =>
                 r.url == current.url && transcriptFormatOf(r) == current.format,
           );
-      if (kept(await _readSaved(feedUrl, episode.guid))) return;
+      final current = await _readSaved(feedUrl, episode.guid);
+      if (kept(current)) {
+        // Saved earlier (before the index existed, or by a download that
+        // finished while the app was closed): indexed once, then recognised by
+        // its stamp. The common case is one cheap lookup and no parse.
+        await _indexSaved(feedUrl, episode.guid, opened: false);
+        return;
+      }
       for (final ref in ranked) {
         final bytes = await _download(feedUrl, ref);
         if (bytes == null) continue;
         final transcript = await _parse(bytes, transcriptFormatOf(ref)!);
         if (transcript.segments.isEmpty) continue;
-        // Saved or refused (not downloaded): either way, done.
-        await _save(
+        // Saved or refused (not downloaded): either way, done. Only a file
+        // that was saved is indexed (re-saving replaces the lines).
+        final written = await _save(
           feedUrl,
           episode.guid,
           ref,
           bytes,
           replaces: (current) => !kept(current),
         );
+        if (written) {
+          await _indexSaved(
+            feedUrl,
+            episode.guid,
+            opened: false,
+            known: transcript,
+            knownFingerprint: _fingerprint(bytes),
+          );
+        }
         return;
       }
     } catch (_) {
@@ -402,26 +594,40 @@ class TranscriptsService implements EpisodeTranscripts {
   }
 }
 
-/// A parsed transcript in the cache; [fingerprint] says which saved bytes it
-/// was parsed from (null: it came from the network and is not saved yet).
+/// A parsed transcript in the cache; [fingerprint] is that of the bytes it
+/// was parsed from.
 class _Entry {
   const _Entry(this.transcript, this.fingerprint);
 
   final Transcript transcript;
-  final int? fingerprint;
+  final int fingerprint;
 }
 
-/// A cheap identity of saved bytes: length, the first and last 512 bytes and
-/// 512 bytes spread over the rest. A saved file only changes by being saved
-/// again, so this is enough to tell "the same file".
+/// Bump when parsing or the cutting of lines changes: every file is read
+/// again (the stamps differ).
+const _indexVersion = 1;
+
+/// What the index records of a file: parser version, URL and bytes.
+String _stamp(Uri url, int fingerprint) =>
+    '$_indexVersion|$url|${fingerprint.toRadixString(16)}';
+
+/// A cheap identity of a file's bytes that is the same on every run (it is
+/// stored, so no `Object.hash`): FNV-1a over the length, the first and last
+/// 512 bytes and 512 bytes spread over the rest. A saved file only changes
+/// by being saved again, so this is enough to tell "the same file".
 int _fingerprint(Uint8List body) {
-  var hash = body.length;
+  var hash = 0x811c9dc5;
+  void mix(int byte) => hash = ((hash ^ byte) * 0x01000193) & 0xFFFFFFFF;
+  for (var shift = 0; shift < 32; shift += 8) {
+    mix((body.length >> shift) & 0xFF);
+  }
   final step = math.max(1, body.length ~/ 512);
   for (var i = 0; i < body.length; i += step) {
-    hash = Object.hash(hash, body[i]);
+    mix(body[i]);
   }
   for (var i = 0; i < math.min(512, body.length); i++) {
-    hash = Object.hash(hash, body[i], body[body.length - 1 - i]);
+    mix(body[i]);
+    mix(body[body.length - 1 - i]);
   }
   return hash;
 }

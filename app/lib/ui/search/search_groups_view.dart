@@ -14,7 +14,14 @@ import 'search_filter.dart';
 import 'search_rows.dart';
 
 /// The groups of unified search results, in order.
-enum SearchGroup { actions, podcasts, episodes, bookmarks, discover }
+enum SearchGroup {
+  actions,
+  podcasts,
+  episodes,
+  transcripts,
+  bookmarks,
+  discover,
+}
 
 /// The line for a directory that did not answer: [kind] says why (the text
 /// was invalid, or the network failed, which reads "offline" when the device
@@ -52,6 +59,7 @@ class SearchGroupsView extends StatelessWidget {
     required this.directoryMessage,
     required this.onPodcast,
     required this.onEpisode,
+    required this.onTranscript,
     required this.onBookmark,
     required this.discoverRow,
     required this.now,
@@ -70,6 +78,7 @@ class SearchGroupsView extends StatelessWidget {
   final String Function(SearchErrorKind? kind) directoryMessage;
   final ValueChanged<Podcast> onPodcast;
   final ValueChanged<EpisodeHit> onEpisode;
+  final ValueChanged<TranscriptHit> onTranscript;
   final ValueChanged<BookmarkHit> onBookmark;
   final Widget Function(SearchResult result) discoverRow;
   final DateTime now;
@@ -92,6 +101,7 @@ class SearchGroupsView extends StatelessWidget {
       (filter.showsActions && actions.isNotEmpty) ||
       (filter.showsPodcasts && results.podcasts.items.isNotEmpty) ||
       (filter.showsEpisodes && results.episodes.items.isNotEmpty) ||
+      (filter.showsTranscripts && results.transcripts.items.isNotEmpty) ||
       (filter.showsBookmarks && results.bookmarks.items.isNotEmpty) ||
       (filter.showsDiscover && results.discover.items.isNotEmpty);
 
@@ -224,6 +234,20 @@ class SearchGroupsView extends StatelessWidget {
               hit: h,
               now: now,
               onTap: () => onEpisode(h),
+            ),
+          ),
+        if (filter.showsTranscripts)
+          ..._group<TranscriptHit>(
+            context,
+            SearchGroup.transcripts,
+            l10n.searchGroupTranscripts,
+            results.transcripts,
+            (h) => TranscriptHitRow(
+              key: ValueKey(
+                'search-transcript-${h.podcast.feedUrl}-${h.episode.guid}',
+              ),
+              hit: h,
+              onTap: () => onTranscript(h),
             ),
           ),
         if (filter.showsBookmarks)

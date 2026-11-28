@@ -2,12 +2,17 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-TranscriptRef ref(String mime, {String? language, String name = 't'}) =>
-    TranscriptRef(
-      url: Uri.parse('https://example.com/$name'),
-      mimeType: mime,
-      language: language,
-    );
+TranscriptRef ref(
+  String mime, {
+  String? language,
+  String name = 't',
+  String? rel,
+}) => TranscriptRef(
+  url: Uri.parse('https://example.com/$name'),
+  mimeType: mime,
+  language: language,
+  rel: rel,
+);
 
 List<String> urls(List<TranscriptRef> refs) => [
   for (final r in refs) r.url.path.substring(1),
@@ -104,6 +109,99 @@ void main() {
       ], deviceLanguage: 'en');
       expect(urls(ranked), ['b', 'a']);
       expect(rankTranscripts(const [], deviceLanguage: 'en'), isEmpty);
+    });
+  });
+
+  group('rankTranscripts: rel', () {
+    test('captions come after a plain transcript of the same type', () {
+      final ranked = rankTranscripts([
+        ref('text/vtt', name: 'cap', rel: 'captions'),
+        ref('text/vtt', name: 'full'),
+      ], deviceLanguage: 'en');
+      expect(urls(ranked), ['full', 'cap']);
+    });
+
+    test('rel is case-insensitive and trimmed; captions stay usable', () {
+      final ranked = rankTranscripts([
+        ref('text/vtt', name: 'cap', rel: ' Captions '),
+        ref('text/vtt', name: 'full'),
+      ], deviceLanguage: 'en');
+      expect(urls(ranked), ['full', 'cap']);
+      expect(
+        urls(
+          rankTranscripts([
+            ref('text/vtt', name: 'cap', rel: 'captions'),
+          ], deviceLanguage: 'en'),
+        ),
+        ['cap'],
+      );
+    });
+
+    test('language and type still beat rel', () {
+      final ranked = rankTranscripts([
+        ref('text/html', language: 'en', name: 'html'),
+        ref('text/vtt', language: 'en', name: 'cap', rel: 'captions'),
+        ref('text/plain', language: 'es', name: 'es'),
+      ], deviceLanguage: 'es');
+      expect(urls(ranked), ['es', 'cap', 'html']);
+    });
+
+    test('an unknown rel is ignored', () {
+      final ranked = rankTranscripts([
+        ref('text/vtt', name: 'b', rel: 'something-else'),
+        ref('text/vtt', name: 'a'),
+      ], deviceLanguage: 'en');
+      expect(urls(ranked), ['b', 'a']);
+    });
+  });
+
+  group('rankTranscripts: preferred language', () {
+    final refs = [
+      ref('text/vtt', language: 'en', name: 'en'),
+      ref('text/vtt', language: 'es', name: 'es'),
+      ref('text/vtt', language: 'pt-BR', name: 'br'),
+    ];
+
+    test('beats the device language when the feed lists it', () {
+      expect(
+        urls(
+          rankTranscripts(refs, deviceLanguage: 'en', preferredLanguage: 'es'),
+        ),
+        ['es', 'en', 'br'],
+      );
+    });
+
+    test('matches by primary subtag and ignores case and underscores', () {
+      expect(
+        urls(
+          rankTranscripts(
+            refs,
+            deviceLanguage: 'en',
+            preferredLanguage: 'PT_pt',
+          ),
+        ),
+        ['br', 'en', 'es'],
+      );
+    });
+
+    test('is ignored when the feed does not list it', () {
+      expect(
+        urls(
+          rankTranscripts(refs, deviceLanguage: 'es', preferredLanguage: 'fr'),
+        ),
+        ['es', 'en', 'br'],
+      );
+    });
+
+    test('null or empty means the device rule', () {
+      for (final p in [null, '']) {
+        expect(
+          urls(
+            rankTranscripts(refs, deviceLanguage: 'es', preferredLanguage: p),
+          ),
+          ['es', 'en', 'br'],
+        );
+      }
     });
   });
 

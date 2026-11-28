@@ -1,4 +1,5 @@
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
@@ -194,5 +195,43 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(player.pauseCalls, 1);
+  });
+
+  testWidgets('the column header opens the transcript when the episode has '
+      'one, and hides the button otherwise', (tester) async {
+    final player = await pump(tester, 1300);
+    final button = find.byKey(const ValueKey('now-playing-transcript'));
+    expect(button, findsNothing);
+    player.emit(
+      PlaybackState(
+        podcast: alpha,
+        episode: Episode(
+          guid: 'T',
+          title: 'With transcript',
+          enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/t.mp3')),
+          transcripts: [
+            TranscriptRef(
+              url: Uri.parse('https://example.com/t.vtt'),
+              mimeType: 'text/vtt',
+            ),
+          ],
+        ),
+        playing: true,
+        duration: const Duration(minutes: 60),
+        position: const Duration(minutes: 10),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(button, findsOneWidget);
+    expect(
+      find.descendant(
+        of: column,
+        matching: find.byTooltip(l10n.playerTranscript),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
   });
 }

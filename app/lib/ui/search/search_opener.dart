@@ -70,6 +70,33 @@ class SearchOpener {
     );
   }
 
+  /// Opens a transcript hit. With a time it plays the episode from that line
+  /// (`playMomentProvider`: seeks when it is the loaded episode, else plays
+  /// it from there), the same as a bookmark or a time in the notes: one tap,
+  /// the way to hear what was found. Without a time (a transcript with no
+  /// timing) there is nothing to seek to, so it opens the episode's detail.
+  void transcript(TranscriptHit hit, {required String query}) {
+    final start = hit.start;
+    if (start == null) {
+      episode(
+        EpisodeHit(
+          podcast: hit.podcast,
+          episode: hit.episode,
+          inTitle: false,
+          started: false,
+        ),
+        query: query,
+      );
+      return;
+    }
+    remember(query);
+    _ref.read(playMomentProvider)(
+      _stored(hit.podcast.feedUrl, hit.podcast),
+      hit.episode,
+      start,
+    );
+  }
+
   /// The podcast and episode a bookmark names, when this device stores both.
   (Podcast, Episode)? resolve(Bookmark b) {
     final feed = normalizeFeedUrl(b.feedUrl);

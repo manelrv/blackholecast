@@ -17,13 +17,19 @@ class FakeSearchService implements SearchService {
     SearchRepository? directory,
     this.podcasts = const [],
     this.episodes = const [],
+    this.transcripts = const [],
     this.bookmarks = const [],
   }) : directory = directory ?? FakeSearchRepository();
 
   final SearchRepository directory;
   List<Podcast> podcasts;
   List<EpisodeHit> episodes;
+  List<TranscriptHit> transcripts;
   List<BookmarkHit> bookmarks;
+
+  /// When set, the transcripts group waits for it (the real service adds it
+  /// after the other local groups).
+  Future<void>? transcriptsGate;
 
   /// Every call: the trimmed query and whether the directory was asked.
   final calls = <(String, bool)>[];
@@ -48,12 +54,18 @@ class FakeSearchService implements SearchService {
       yield SearchResults(query: text);
       return;
     }
-    final local = SearchResults(
+    final first = SearchResults(
       query: text,
       podcasts: _cut(podcasts, limitPerGroup),
       episodes: _cut(episodes, limitPerGroup),
       bookmarks: _cut(bookmarks, limitPerGroup),
+      transcriptsPending: true,
     );
+    yield includeDirectory
+        ? first.withDirectory(status: DirectoryStatus.loading)
+        : first;
+    await transcriptsGate;
+    final local = first.withTranscripts(_cut(transcripts, limitPerGroup));
     if (!includeDirectory) {
       yield local;
       return;

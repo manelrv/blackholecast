@@ -51,6 +51,7 @@ import 'fake_podcast_playback_settings_repository.dart';
 import 'fake_podcast_repository.dart';
 import 'fake_queue_repository.dart';
 import 'fake_recent_searches_repository.dart';
+import 'fake_transcript_preferences.dart';
 import 'fake_search_service.dart';
 import 'fake_smart_list_repository.dart';
 import 'fake_sync_controller.dart';
@@ -68,6 +69,7 @@ Future<void> pumpApp(
   DownloadManager? downloads,
   EpisodeChapters? chapters,
   EpisodeTranscripts? transcripts,
+  TranscriptPreferences? transcriptPreferences,
   NetworkStatus? network,
   NewEpisodeNotifier? notifier,
   AutoDownloader? autoDownloader,
@@ -118,6 +120,9 @@ Future<void> pumpApp(
         ),
         episodeTranscriptsProvider.overrideWithValue(
           transcripts ?? FakeEpisodeTranscripts(),
+        ),
+        transcriptPreferencesProvider.overrideWithValue(
+          transcriptPreferences ?? FakeTranscriptPreferences(),
         ),
         networkStatusProvider.overrideWithValue(network ?? FakeNetworkStatus()),
         newEpisodeNotifierProvider.overrideWithValue(

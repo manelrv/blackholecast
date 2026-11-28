@@ -6,12 +6,14 @@ import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
+import 'package:blackholecast/ui/player/transcript_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_transcripts.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_transcript_preferences.dart';
 import '../support/pump_app.dart';
 
 Duration s(int seconds) => Duration(seconds: seconds);
@@ -42,6 +44,13 @@ Podcast podcastWith(List<TranscriptRef> refs) => podcastOf(
       duration: const Duration(minutes: 30),
       transcripts: refs,
     ),
+    Episode(
+      guid: 'Second',
+      title: 'Second',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/s.mp3')),
+      duration: const Duration(minutes: 30),
+      transcripts: refs,
+    ),
   ],
 );
 
@@ -60,15 +69,21 @@ Transcript synced(int count, {String prefix = 'line'}) => Transcript(
 
 final l10n = lookupAppLocalizations(const Locale('en'));
 
+/// [text] inside the open transcript sheet (the player has its own times).
+Finder inSheet(String text) => find.descendant(
+  of: find.byType(TranscriptSheet),
+  matching: find.text(text),
+);
+
 class Opened {
   Opened(this.player, this.transcripts, this.podcast);
   final FakeEpisodePlayer player;
   final FakeEpisodeTranscripts transcripts;
   final Podcast podcast;
 
-  PlaybackState at(Duration position) => PlaybackState(
+  PlaybackState at(Duration position, {int episode = 0}) => PlaybackState(
     podcast: podcast,
-    episode: podcast.episodes.single,
+    episode: podcast.episodes[episode],
     playing: true,
     position: position,
     duration: const Duration(minutes: 30),
@@ -81,8 +96,10 @@ Future<Opened> openPlayer(
   FakeEpisodeTranscripts? transcripts,
   String locale = 'en',
   String deviceLanguage = 'en',
+  FakeTranscriptPreferences? prefs,
+  Podcast? podcastOverride,
 }) async {
-  final podcast = podcastWith(refs);
+  final podcast = podcastOverride ?? podcastWith(refs);
   final player = FakeEpisodePlayer();
   final fake = transcripts ?? FakeEpisodeTranscripts();
   await pumpApp(
@@ -90,6 +107,7 @@ Future<Opened> openPlayer(
     FakePodcastRepository([podcast]),
     player: player,
     transcripts: fake,
+    transcriptPreferences: prefs,
     locale: locale,
     overrides: [deviceLanguageProvider.overrideWithValue(deviceLanguage)],
   );
@@ -118,6 +136,130 @@ ListTile tile(WidgetTester tester, String text) =>
     tester.widget<ListTile>(find.widgetWithText(ListTile, text));
 
 void main() {
+  group('start times', () {
+    testWidgets('a synced line shows its start; tapping still seeks', (
+      tester,
+    ) async {
+      final fake = FakeEpisodeTranscripts()
+        ..set(
+          vtt.url,
+          Transcript(
+            synced: true,
+            segments: [
+              TranscriptSegment(start: s(0), text: 'zero'),
+              TranscriptSegment(start: s(754), text: 'minutes'),
+              TranscriptSegment(start: s(3723), text: 'hours'),
+            ],
+          ),
+        );
+      final o = await openPlayer(tester, [vtt], transcripts: fake);
+      await openTranscript(tester);
+      for (final time in ['0:00', '12:34', '1:02:03']) {
+        expect(inSheet(time), findsOneWidget, reason: time);
+      }
+      await tester.tap(inSheet('12:34'));
+      await tester.pump();
+      expect(o.player.seekCalls, [s(754)]);
+      await tester.tap(find.text('hours'));
+      await tester.pump();
+      expect(o.player.seekCalls.last, s(3723));
+    });
+
+    testWidgets('a static transcript shows no times', (tester) async {
+      final fake = FakeEpisodeTranscripts()
+        ..set(
+          html.url,
+          Transcript(
+            synced: false,
+            segments: [
+              TranscriptSegment(start: Duration.zero, text: 'First paragraph'),
+            ],
+          ),
+        );
+      await openPlayer(tester, [html], transcripts: fake);
+      await openTranscript(tester);
+      expect(find.text('First paragraph'), findsOneWidget);
+      expect(inSheet('First paragraph'), findsOneWidget);
+      expect(inSheet('0:00'), findsNothing);
+    });
+  });
+
+  group('remembered language', () {
+    FakeEpisodeTranscripts both() => FakeEpisodeTranscripts()
+      ..set(vtt.url, synced(1))
+      ..set(spanish.url, synced(1, prefix: 'línea'));
+
+    testWidgets('switching stores the language for the podcast', (
+      tester,
+    ) async {
+      final prefs = FakeTranscriptPreferences();
+      await openPlayer(
+        tester,
+        [vtt, spanish],
+        transcripts: both(),
+        prefs: prefs,
+      );
+      await openTranscript(tester);
+      expect(prefs.stored, isEmpty);
+      await tester.tap(find.byTooltip(l10n.transcriptSwitch));
+      await tester.pumpAndSettle();
+      await tester.tap(menuItem('es'));
+      await tester.pumpAndSettle();
+      expect(prefs.stored, {'https://example.com/alpha.xml': 'es'});
+    });
+
+    testWidgets('the next episode of the podcast opens in that language', (
+      tester,
+    ) async {
+      final prefs = FakeTranscriptPreferences();
+      final fake = both();
+      final o = await openPlayer(
+        tester,
+        [vtt, spanish],
+        transcripts: fake,
+        prefs: prefs,
+      );
+      await openTranscript(tester);
+      expect(find.text('line 0'), findsOneWidget);
+      await tester.tap(find.byTooltip(l10n.transcriptSwitch));
+      await tester.pumpAndSettle();
+      await tester.tap(menuItem('es'));
+      await tester.pumpAndSettle();
+      expect(find.text('línea 0'), findsOneWidget);
+
+      // The next episode of the same podcast starts: the sheet closes.
+      o.player.emit(o.at(Duration.zero, episode: 1));
+      await tester.pumpAndSettle();
+      fake.loadCalls.clear();
+      await openTranscript(tester);
+      expect(fake.loadCalls.single.$2, 'Second');
+      expect(fake.loadCalls.single.$3.url, spanish.url);
+      expect(find.text('línea 0'), findsOneWidget);
+    });
+
+    testWidgets('a language chosen for another podcast does not apply', (
+      tester,
+    ) async {
+      final prefs = FakeTranscriptPreferences()
+        ..stored['https://example.com/beta.xml'] = 'es';
+      final fake = both();
+      await openPlayer(tester, [vtt, spanish], transcripts: fake, prefs: prefs);
+      await openTranscript(tester);
+      expect(fake.loadCalls.single.$3.url, vtt.url);
+    });
+
+    testWidgets('a remembered language the episode lacks falls back', (
+      tester,
+    ) async {
+      final prefs = FakeTranscriptPreferences()
+        ..stored['https://example.com/alpha.xml'] = 'fr';
+      final fake = both();
+      await openPlayer(tester, [vtt, spanish], transcripts: fake, prefs: prefs);
+      await openTranscript(tester);
+      expect(fake.loadCalls.single.$3.url, vtt.url);
+    });
+  });
+
   group('the player entry', () {
     testWidgets('is hidden when the episode has no transcript', (tester) async {
       await openPlayer(tester, const []);
@@ -433,7 +575,7 @@ void main() {
           expect(menuItem('HTML'), findsOneWidget);
         }
         final episode = Episode(
-          guid: sameGuid ? opened.podcast.episodes.single.guid : 'another',
+          guid: sameGuid ? opened.podcast.episodes.first.guid : 'another',
           title: 'New episode',
           enclosure: Enclosure(url: Uri.parse('https://other.example/new.mp3')),
         );

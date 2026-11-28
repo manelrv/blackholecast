@@ -26,6 +26,7 @@ class SearchHitRow extends StatefulWidget {
     required this.onTap,
     this.subtitle,
     this.trailing,
+    this.snippet,
     this.highlighted = false,
     this.compact = false,
   });
@@ -33,6 +34,9 @@ class SearchHitRow extends StatefulWidget {
   final Widget leading;
   final String title;
   final String? subtitle;
+
+  /// A line of text under the subtitle (two lines at most): what matched.
+  final String? snippet;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool highlighted;
@@ -67,6 +71,7 @@ class _SearchHitRowState extends State<SearchHitRow> {
     final colors = BhcColors.of(context);
     final compact = widget.compact;
     final subtitle = widget.subtitle;
+    final snippet = widget.snippet;
     return Material(
       color: widget.highlighted
           ? theme.colorScheme.surfaceContainerHighest
@@ -105,6 +110,14 @@ class _SearchHitRowState extends State<SearchHitRow> {
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.muted,
                         ),
+                      ),
+                    if (snippet != null && snippet.isNotEmpty)
+                      Text(
+                        snippet,
+                        key: const ValueKey('search-snippet'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
                       ),
                   ],
                 ),
@@ -185,6 +198,65 @@ class EpisodeHitRow extends StatelessWidget {
         hit.podcast.title,
         if (at != null) relativeDate(l10n, locale, at, now),
       ].join(' · '),
+      onTap: onTap,
+      highlighted: highlighted,
+      compact: compact,
+    );
+  }
+}
+
+/// An episode whose transcript matches (transcripts S3): cover, episode
+/// title, "podcast · At 12:34" and the matching line. With a time, a trailing
+/// play chip says what a tap does ("Play from 12:34"); without one (a static
+/// transcript) a tap opens the episode.
+class TranscriptHitRow extends StatelessWidget {
+  const TranscriptHitRow({
+    super.key,
+    required this.hit,
+    required this.onTap,
+    this.highlighted = false,
+    this.compact = false,
+  });
+
+  final TranscriptHit hit;
+  final VoidCallback onTap;
+  final bool highlighted;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final start = hit.start;
+    final time = start == null ? null : formatDuration(start);
+    return SearchHitRow(
+      leading: CoverImage(
+        url: hit.episode.imageUrl ?? hit.podcast.imageUrl,
+        size: _cover(compact),
+        radius: BhcRadius.row,
+      ),
+      title: hit.episode.title,
+      subtitle: [
+        hit.podcast.title,
+        if (time != null) l10n.searchTranscriptAt(time),
+      ].join(' · '),
+      snippet: hit.snippet,
+      trailing: time == null
+          ? null
+          : Padding(
+              padding: const EdgeInsetsDirectional.only(start: BhcSpacing.sm),
+              child: Tooltip(
+                message: l10n.searchTranscriptPlayFrom(time),
+                child: Semantics(
+                  label: l10n.searchTranscriptPlayFrom(time),
+                  excludeSemantics: true,
+                  child: Icon(
+                    Icons.play_circle_outline,
+                    key: const ValueKey('search-transcript-play'),
+                    color: BhcColors.of(context).muted,
+                  ),
+                ),
+              ),
+            ),
       onTap: onTap,
       highlighted: highlighted,
       compact: compact,

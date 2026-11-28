@@ -125,6 +125,11 @@ abstract final class SyncKeys {
 /// describe this device only (see [SyncedSettings], which is the whole list of
 /// what syncs).
 abstract final class LocalSettings {
+  /// Prefix of the keys that hold the transcript language chosen for a
+  /// podcast (transcripts T2): `transcript_language:` plus the normalized feed
+  /// URL, the value a language tag. A device preference, never synced.
+  static const transcriptLanguagePrefix = 'transcript_language:';
+
   /// The last searches of the Search tab (S7): a JSON list of strings, most
   /// recent first, at most five. Never holds a URL (a private feed URL can
   /// carry a token) and is never in [SyncedSettings.keys].
