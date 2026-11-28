@@ -25,17 +25,13 @@ import 'row_mapping.dart';
 ///   `transcript_search_index.dart`): the same `MATCH`, every matching line
 ///   ranked by `bm25` and reduced in SQL to the best line of its episode, the
 ///   best [transcriptEpisodeBudget] episodes (and the best started ones)
-///   kept, only the lines that are shown read (see [_transcripts]). They are
+///   kept, each with its best line's text and time from the same statement (see [_transcripts]). They are
 ///   emitted after the other local groups.
 class DriftSearchService implements SearchService {
   DriftSearchService(this._db, this._directory);
 
   final AppDatabase _db;
   final SearchRepository _directory;
-
-  /// Test hook: runs between the ranking and the fetch of the chosen lines.
-  @visibleForTesting
-  Future<void> Function()? debugBeforeLineFetch;
 
   /// The most matches taken from the index.
   static const _candidates = 500;
@@ -301,14 +297,13 @@ class DriftSearchService implements SearchService {
   /// (being started breaks ties, so a started episode must not be lost to the
   /// cutoff). Episodes are then ordered like [_compareEpisodes] without the
   /// title tier: relevance, then started, then newer, then title and GUID. The
-  /// text and time of a line are read only for the hits that are shown.
+  /// text and time of the best line come from the same statement.
   /// `total` is the number of kept episodes (see [SearchResults.transcripts]).
   Future<SearchHits<TranscriptHit>> _transcripts(
     String text,
     List<String> words,
-    int? limit, {
-    bool retry = true,
-  }) async {
+    int? limit,
+  ) async {
     final match = ftsMatchQuery(text);
     if (match == null) return const SearchHits.empty();
     final found = await _db
@@ -324,6 +319,8 @@ class DriftSearchService implements SearchService {
         (r.read<String>('feed_url'), r.read<String>('guid')): _Line(
           r.read<int>('key'),
           r.read<int>('started') == 1,
+          r.read<String>('text'),
+          r.read<int?>('start_ms'),
         ),
     };
     final feeds = {for (final k in best.keys) k.$1};
@@ -362,42 +359,17 @@ class DriftSearchService implements SearchService {
       return byTitle != 0 ? byTitle : a.episode.guid.compareTo(b.episode.guid);
     });
     final shown = limit == null ? scored : scored.take(max(0, limit)).toList();
-    await debugBeforeLineFetch?.call();
-    // The text of the chosen lines only. The stages above are separate
-    // queries, so a line id may have been reused by another episode since
-    // the ranking (download cleanup removed the highest-id line and another
-    // transcript was indexed): each line is read with its episode and used
-    // only for that episode. On a mismatch the search is read again, once.
-    final chosen = {
-      for (final l in await (_db.select(
-        _db.transcriptLines,
-      )..where((l) => l.id.isIn([for (final s in shown) s.line.id]))).get())
-        l.id: l,
-    };
-    final hits = <TranscriptHit>[];
-    var stale = false;
-    for (final s in shown) {
-      final line = chosen[s.line.id];
-      if (line == null ||
-          line.feedUrl != s.episode.feedUrl ||
-          line.guid != s.episode.guid) {
-        stale = true;
-        continue;
-      }
-      hits.add(
+    final hits = [
+      for (final s in shown)
         TranscriptHit(
           podcast: podcastFromRow(s.podcast, const []),
           episode: episodeFromRow(s.episode),
-          snippet: transcriptSnippet(line.text$, words),
-          start: line.startMs == null
+          snippet: transcriptSnippet(s.line.text, words),
+          start: s.line.startMs == null
               ? null
-              : Duration(milliseconds: line.startMs!),
+              : Duration(milliseconds: s.line.startMs!),
         ),
-      );
-    }
-    if (stale && retry) {
-      return _transcripts(text, words, limit, retry: false);
-    }
+    ];
     return SearchHits(List.unmodifiable(hits), scored.length);
   }
 
@@ -462,11 +434,12 @@ class _Scored {
 /// The best matching line of a transcript, as the SQL key `bm25 in millionths
 /// * 2^32 + line id` (lower is better; see [DriftSearchService._transcripts]).
 class _Line {
-  _Line(int key, this.started) : bm25 = key >> 32, id = key & 0xFFFFFFFF;
+  _Line(int key, this.started, this.text, this.startMs) : bm25 = key >> 32;
 
   final int bm25;
-  final int id;
   final bool started;
+  final String text;
+  final int? startMs;
 }
 
 class _ScoredLine {
@@ -486,7 +459,8 @@ class _ScoredLine {
 /// `AS MATERIALIZED` (needs SQLite 3.35+: the library bundled by
 /// `sqlite3_flutter_libs` is newer, and a test checks the version in use, so
 /// a desktop build that links an older system library fails there): it is
-/// computed once, never inlined into each reference.
+/// computed once, never inlined into each reference. The final SELECT reads
+/// the line's text and start_ms by id: one statement, one snapshot.
 @visibleForTesting
 const transcriptRankingQuery =
     'WITH per AS MATERIALIZED ('
@@ -500,9 +474,12 @@ const transcriptRankingQuery =
     'FROM transcript_search WHERE transcript_search MATCH ?1) m '
     'JOIN transcript_lines l ON l.id = m.id '
     'GROUP BY l.feed_url, l.guid) '
+    'SELECT u.feed_url AS feed_url, u.guid AS guid, u.key AS key, '
+    'u.started AS started, t.text AS text, t.start_ms AS start_ms FROM ('
     'SELECT feed_url, guid, key, started FROM '
     '(SELECT * FROM per ORDER BY key LIMIT $transcriptEpisodeBudget) '
     'UNION '
     'SELECT feed_url, guid, key, started FROM '
     '(SELECT * FROM per WHERE started = 1 ORDER BY key '
-    'LIMIT $transcriptEpisodeBudget)';
+    'LIMIT $transcriptEpisodeBudget)) u '
+    'JOIN transcript_lines t ON t.id = (u.key & 4294967295)';

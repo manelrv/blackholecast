@@ -369,37 +369,16 @@ void main() {
       expect((await local('  !! ')).transcripts.items, isEmpty);
     },
   );
-  test('a line id reused between the ranking and the text fetch never pairs '
-      'another episode\'s text with this episode (R1-002)', () async {
-    final feed = await seed('a.test', [
-      ('g1', 'Uno', null),
-      ('g2', 'Dos', null),
-    ]);
-    await index.replace(feed, 'g1', timed([(5, 'la canción de uno')]));
-    var fired = 0;
-    // Between the stages: g1's line (the highest id) goes with its
-    // transcript and g2's new line takes the same id.
-    service.debugBeforeLineFetch = () async {
-      if (fired++ > 0) return;
-      await index.replace(
-        feed,
-        'g1',
-        const Transcript(synced: true, segments: []),
-      );
-      await index.replace(feed, 'g2', timed([(77, 'la canción de dos')]));
-    };
-    final hits = (await local('cancion')).transcripts.items;
-    expect(fired, greaterThan(0));
-    for (final h in hits) {
-      expect(
-        h.snippet,
-        h.episode.guid == 'g1' ? 'la canción de uno' : 'la canción de dos',
-        reason: h.episode.guid,
-      );
-    }
-    // The result is the state after the change, read again.
-    expect([for (final h in hits) h.episode.guid], ['g2']);
-    expect(hits.single.start, const Duration(seconds: 77));
+  test('the ranking statement carries the chosen line\'s text and time, so '
+      'there is no second read to pair with another line (R3-001)', () async {
+    final feed = await seed('a.test', [('g1', 'Uno', null)]);
+    await index.replace(feed, 'g1', timed([(7, 'la canción de uno')]));
+    final rows = await db
+        .customSelect(transcriptRankingQuery.replaceAll('?1', "'cancion'"))
+        .get();
+    expect(rows.single.read<String>('guid'), 'g1');
+    expect(rows.single.read<String>('text'), 'la canción de uno');
+    expect(rows.single.read<int>('start_ms'), 7000);
   });
 
   test('a failing transcript query is logged and leaves the other groups '

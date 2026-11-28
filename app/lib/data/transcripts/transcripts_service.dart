@@ -339,6 +339,10 @@ class TranscriptsService implements EpisodeTranscripts {
       }
       return;
     }
+    final keepOpened =
+        entry != null &&
+        entry.source == TranscriptSource.opened &&
+        entry.stamp == _legacyStamp(saved.url, fingerprint);
     final transcript = known != null && knownFingerprint == fingerprint
         ? known
         : await _parse(saved.body, saved.format);
@@ -346,7 +350,9 @@ class TranscriptsService implements EpisodeTranscripts {
       feedUrl,
       guid,
       transcript,
-      source: opened ? TranscriptSource.opened : TranscriptSource.download,
+      source: opened || keepOpened
+          ? TranscriptSource.opened
+          : TranscriptSource.download,
       stamp: stamp,
     );
   }
@@ -646,6 +652,10 @@ const _indexVersion = 1;
 /// indexed once more.
 String _stamp(Uri url, int fingerprint) =>
     '$_indexVersion|${sha256.convert(utf8.encode('$url|${fingerprint.toRadixString(16)}'))}';
+
+/// The earlier stamp format, recomputed only to recognise an unchanged file.
+String _legacyStamp(Uri url, int fingerprint) =>
+    '$_indexVersion|$url|${fingerprint.toRadixString(16)}';
 
 /// A cheap identity of a file's bytes that is the same on every run (it is
 /// stored, so no `Object.hash`): FNV-1a over the length, the first and last

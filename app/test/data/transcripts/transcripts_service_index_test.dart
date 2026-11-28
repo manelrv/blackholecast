@@ -454,4 +454,34 @@ void main() {
     expect(downloads.companionReads, 1);
     expect(index.replaces, replaces);
   });
+
+  test('the start-up pass keeps an opened transcript opened when only the '
+      'stamp format changed (R1-001)', () async {
+    markDownloaded('g1');
+    final episode = _episode(transcripts: [_vttRef()]);
+    await saveRaw(_vtt, 'text/vtt', vtt);
+    index.entries[(_feed, 'g1')] = TranscriptIndexEntry(
+      TranscriptSource.opened,
+      1,
+      '1|$_vtt|${_fnv(utf8.encode(vtt)).toRadixString(16)}',
+    );
+    await build().saveForDownload(_feed, episode);
+    expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.opened);
+  });
+}
+
+/// The old stamp's fingerprint (FNV-1a; bodies under 512 bytes only).
+int _fnv(List<int> body) {
+  var hash = 0x811c9dc5;
+  for (final b in [
+    ...[0, 8, 16, 24].map((s) => (body.length >> s) & 0xFF),
+    ...body,
+    for (var i = 0; i < body.length; i++) ...[
+      body[i],
+      body[body.length - 1 - i],
+    ],
+  ]) {
+    hash = ((hash ^ b) * 0x01000193) & 0xFFFFFFFF;
+  }
+  return hash;
 }
