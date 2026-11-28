@@ -365,6 +365,47 @@ final deviceLanguageProvider = Provider<String>(
   (ref) => PlatformDispatcher.instance.locale.toLanguageTag(),
 );
 
+/// The transcript language the user chose for each podcast: one row per
+/// podcast in the local `settings` table (`transcript_language:<feed URL>`),
+/// device only, never synced, no schema change.
+final transcriptPreferencesProvider = Provider<TranscriptPreferences>(
+  (ref) => _SettingsTranscriptPreferences(ref.watch(databaseProvider)),
+);
+
+class _SettingsTranscriptPreferences implements TranscriptPreferences {
+  _SettingsTranscriptPreferences(this._db);
+
+  final AppDatabase _db;
+
+  String _key(Uri feedUrl) =>
+      '${LocalSettings.transcriptLanguagePrefix}${normalizeFeedUrl(feedUrl)}';
+
+  @override
+  Future<String?> language(Uri feedUrl) async {
+    final row = await (_db.select(
+      _db.settings,
+    )..where((s) => s.key.equals(_key(feedUrl)))).getSingleOrNull();
+    final value = row?.value.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  @override
+  Future<void> setLanguage(Uri feedUrl, String? language) async {
+    final value = language?.trim() ?? '';
+    if (value.isEmpty) {
+      await (_db.delete(
+        _db.settings,
+      )..where((s) => s.key.equals(_key(feedUrl)))).go();
+      return;
+    }
+    await _db
+        .into(_db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(key: _key(feedUrl), value: value),
+        );
+  }
+}
+
 /// The search index of transcript lines (transcripts S4): what the
 /// transcript service writes and the unified search reads.
 final transcriptIndexProvider = Provider<TranscriptIndex>(

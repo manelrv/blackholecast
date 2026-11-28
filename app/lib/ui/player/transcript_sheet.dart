@@ -11,6 +11,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../widgets/format_duration.dart';
 
 /// Whether the player has anything to show for [episode]: it lists at least
 /// one transcript in a format the app reads.
@@ -53,7 +54,7 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
   /// The route this sheet is shown in, to dismiss it itself.
   ModalRoute<void>? _route;
   var _dismissed = false;
-  late final List<TranscriptRef> _refs;
+  var _refs = const <TranscriptRef>[];
   TranscriptRef? _selected;
   var _phase = _Phase.loading;
   Transcript? _transcript;
@@ -68,15 +69,48 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     _podcast = state.podcast;
     _episode = state.episode;
     _episodeKey = _keyOf(state.podcast, state.episode);
-    _refs = _episode == null
-        ? const []
-        : rankTranscripts(
-            _episode.transcripts,
-            deviceLanguage: ref.read(deviceLanguageProvider),
-          );
-    if (_refs.isNotEmpty) {
-      _selected = _refs.first;
-      unawaited(_load(_refs.first, fallbackToSaved: true));
+    unawaited(_start());
+  }
+
+  /// Ranks the files (the language remembered for the podcast first, then the
+  /// device's) and opens the first. The view shows loading meanwhile.
+  Future<void> _start() async {
+    final podcast = _podcast;
+    final episode = _episode;
+    if (podcast == null || episode == null) return;
+    String? remembered;
+    try {
+      remembered = await ref
+          .read(transcriptPreferencesProvider)
+          .language(podcast.feedUrl);
+    } catch (_) {
+      remembered = null;
+    }
+    if (!mounted) return;
+    final refs = rankTranscripts(
+      episode.transcripts,
+      deviceLanguage: ref.read(deviceLanguageProvider),
+      preferredLanguage: remembered,
+    );
+    if (refs.isEmpty) return;
+    setState(() => _refs = refs);
+    unawaited(_load(refs.first, fallbackToSaved: true));
+  }
+
+  /// Remembers the language of a file the user picked for this podcast (none
+  /// declared: forgets, so the default rule applies again).
+  void _remember(TranscriptRef picked) {
+    final podcast = _podcast;
+    if (podcast == null) return;
+    try {
+      unawaited(
+        ref
+            .read(transcriptPreferencesProvider)
+            .setLanguage(podcast.feedUrl, picked.language)
+            .catchError((Object _) {}),
+      );
+    } catch (_) {
+      // Optional: the choice then lasts while the view is open.
     }
   }
 
@@ -204,7 +238,9 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
                     tooltip: l10n.transcriptSwitch,
                     icon: const Icon(Icons.swap_horiz),
                     onSelected: (ref) {
-                      if (ref != _selected) unawaited(_load(ref));
+                      if (ref == _selected) return;
+                      _remember(ref);
+                      unawaited(_load(ref));
                     },
                     itemBuilder: (_) => [
                       for (final ref in _refs)
@@ -469,6 +505,14 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
                     selectedTileColor: theme.colorScheme.primaryContainer
                         .withValues(alpha: 0.5),
                     onTap: () => widget.onSeek(segment.start),
+                    titleAlignment: ListTileTitleAlignment.top,
+                    leading: Text(
+                      formatDuration(segment.start),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                     title: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

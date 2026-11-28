@@ -265,6 +265,10 @@ A full-height screen (`ui/episode/episode_detail_screen.dart`, `openEpisodeDetai
 - **Sections:** Support this podcast row (when the feed has funding), Bookmarks (count, three and *Show all*), then Notes: plain text (HTML stripped, entities decoded) in `--text`, body style, paragraph breaks kept. Without a description: a muted "This episode has no notes."
 - **Timestamp links:** a time like `12:34` or `1:02:03` in the text is a link in the **text colour, underlined** (never amber), with the Semantics label "Play from 12:34". Only times within the episode length are links (all of them when the length is unknown). A tap seeks when the episode is the loaded one, otherwise starts the episode at that time; the screen stays open and the full player is not opened.
 
+## Transcript sheet
+
+A bottom sheet (`ui/player/transcript_sheet.dart`) opened from the player. A synced line shows its **start time** in a leading column: `12:34`, `1:02:03` past an hour (`formatDuration`), `bodySmall` in `onSurfaceVariant` (secondary text, never amber) with tabular figures, top-aligned with the line's first row; the current line keeps the tonal highlight and a tap anywhere on the row seeks. A static transcript (HTML, plain text) has no times and no leading column.
+
 ## Up Next (queue)
 
 Screen S6 of `odd/tasks/ui-redesign.md`: `app/lib/ui/queue/`. Same patterns as the library and the podcast screen.
