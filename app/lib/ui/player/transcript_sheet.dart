@@ -139,7 +139,13 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
         return;
       }
     }
-    if (mounted) setState(() => _phase = _Phase.generate);
+    if (!mounted) return;
+    if (!ref.read(platformServicesProvider).onDeviceTranscription) {
+      // Nothing to read and no way to make one here.
+      _dismiss();
+      return;
+    }
+    setState(() => _phase = _Phase.generate);
   }
 
   /// The job finished: shows what it saved, then lets the job go idle.

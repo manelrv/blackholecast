@@ -112,10 +112,16 @@ final transcriptEntryProvider = Provider.autoDispose<TranscriptEntry>((ref) {
   );
   if (key == null) return const TranscriptEntry(TranscriptEntryKind.none);
   if (key.feed) return const TranscriptEntry(TranscriptEntryKind.transcript);
+  // Without on-device transcription only a transcript generated earlier is
+  // offered; no job, generate or download card.
+  final onDevice = ref.watch(
+    platformServicesProvider.select((s) => s.onDeviceTranscription),
+  );
   final id = (feedUrl: key.feedUrl, guid: key.guid);
-  final job =
-      ref.watch(transcriptionJobStateProvider(id)).value ??
-      ref.read(transcriptionJobsProvider).stateOf(key.feedUrl, key.guid);
+  final job = onDevice
+      ? ref.watch(transcriptionJobStateProvider(id)).value ??
+            ref.read(transcriptionJobsProvider).stateOf(key.feedUrl, key.guid)
+      : const TranscriptionJobState.idle();
   if (job.isActive) {
     return TranscriptEntry(
       job.phase == TranscriptionJobPhase.pausedHot
@@ -135,6 +141,7 @@ final transcriptEntryProvider = Provider.autoDispose<TranscriptEntry>((ref) {
   if (generated.value == true) {
     return const TranscriptEntry(TranscriptEntryKind.transcript);
   }
+  if (!onDevice) return const TranscriptEntry(TranscriptEntryKind.none);
   final isDownloaded = ref.watch(
     podcastDownloadsProvider(key.feedUrl)
         .select((v) => v.value?[key.guid]?.status == DownloadStatus.downloaded),

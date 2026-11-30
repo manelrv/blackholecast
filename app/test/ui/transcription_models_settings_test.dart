@@ -1,5 +1,7 @@
+import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,11 +24,15 @@ Future<void> open(
   FakeModelManager manager, {
   FakeTranscriptionModelPreferences? prefs,
   String locale = 'en',
+  TargetPlatform platform = TargetPlatform.iOS,
 }) async {
   await pumpApp(
     tester,
     FakePodcastRepository(),
     locale: locale,
+    overrides: [
+      platformServicesProvider.overrideWithValue(platformServicesFor(platform)),
+    ],
     modelManager: manager,
     modelPreferences: prefs ?? FakeTranscriptionModelPreferences(),
   );
@@ -41,6 +47,28 @@ Future<void> open(
 
 void main() {
   final en = l('en');
+
+  testWidgets('Android: the section is not in Settings', (tester) async {
+    await pumpApp(
+      tester,
+      FakePodcastRepository(),
+      modelManager: FakeModelManager(),
+      overrides: [
+        platformServicesProvider.overrideWithValue(
+          platformServicesFor(TargetPlatform.android),
+        ),
+      ],
+    );
+    await openYouEntry(tester, en.settingsTitle);
+    await tester.scrollUntilVisible(
+      find.text(en.settingsStorageImages),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text(en.settingsStorage), findsOneWidget);
+    expect(find.text(en.settingsTranscriptionModels), findsNothing);
+    expect(byKey('model-row-standard'), findsNothing);
+  });
 
   testWidgets('lists both models with size and state', (tester) async {
     await open(tester, FakeModelManager());

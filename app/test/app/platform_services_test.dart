@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('platformServicesFor', () {
     test('iOS: native engine, background refresh, quick actions, intents, '
-        'window controls; no widgets', () {
+        'window controls, on-device transcription; no widgets', () {
       const s = PlatformServices(
         nativeAudioEngine: true,
         androidEffects: false,
@@ -17,44 +17,48 @@ void main() {
         desktopWindow: false,
         menuBar: false,
         unifiedTitleBar: false,
+        onDeviceTranscription: true,
       );
       expect(platformServicesFor(TargetPlatform.iOS), s);
     });
 
+    test('Android: standard engine effects, refresh, quick actions, widgets; '
+        'no on-device transcription until it is tested on a device', () {
+      const s = PlatformServices(
+        nativeAudioEngine: false,
+        androidEffects: true,
+        backgroundRefresh: true,
+        quickActions: true,
+        appIntents: false,
+        windowControls: false,
+        homeWidget: true,
+        desktopWindow: false,
+        menuBar: false,
+        unifiedTitleBar: false,
+        onDeviceTranscription: false,
+      );
+      expect(platformServicesFor(TargetPlatform.android), s);
+    });
+
     test(
-      'Android: standard engine effects, refresh, quick actions, widgets',
+      'macOS: plain just_audio, desktop window, on-device transcription',
       () {
         const s = PlatformServices(
           nativeAudioEngine: false,
-          androidEffects: true,
-          backgroundRefresh: true,
-          quickActions: true,
+          androidEffects: false,
+          backgroundRefresh: false,
+          quickActions: false,
           appIntents: false,
           windowControls: false,
-          homeWidget: true,
-          desktopWindow: false,
-          menuBar: false,
-          unifiedTitleBar: false,
+          homeWidget: false,
+          desktopWindow: true,
+          menuBar: true,
+          unifiedTitleBar: true,
+          onDeviceTranscription: true,
         );
-        expect(platformServicesFor(TargetPlatform.android), s);
+        expect(platformServicesFor(TargetPlatform.macOS), s);
       },
     );
-
-    test('macOS: plain just_audio, everything platform-specific off', () {
-      const s = PlatformServices(
-        nativeAudioEngine: false,
-        androidEffects: false,
-        backgroundRefresh: false,
-        quickActions: false,
-        appIntents: false,
-        windowControls: false,
-        homeWidget: false,
-        desktopWindow: true,
-        menuBar: true,
-        unifiedTitleBar: true,
-      );
-      expect(platformServicesFor(TargetPlatform.macOS), s);
-    });
 
     test('Windows, Linux and Fuchsia have no platform services yet', () {
       for (final p in [
@@ -75,6 +79,7 @@ void main() {
             desktopWindow: false,
             menuBar: false,
             unifiedTitleBar: false,
+            onDeviceTranscription: false,
           ),
           reason: '$p',
         );

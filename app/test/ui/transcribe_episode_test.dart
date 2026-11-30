@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/network_status.dart';
@@ -84,6 +85,7 @@ Future<Rig> open(
   FakeNetworkStatus? network,
   FakePlaybackSettingsRepository? settings,
   int? freeSpace,
+  bool onDevice = true,
 }) async {
   final p = podcastValue ?? podcast();
   final fakeJobs = jobs ?? FakeTranscriptionJobs();
@@ -105,6 +107,12 @@ Future<Rig> open(
     downloads: FakeDownloadManager([if (isDownloaded) downloaded(p, 'Pilot')]),
     tab: width >= 840 ? ShellTab.home : ShellTab.library,
     overrides: [
+      // iOS has on-device transcription, the test default (Android) has not.
+      platformServicesProvider.overrideWithValue(
+        platformServicesFor(
+          onDevice ? TargetPlatform.iOS : TargetPlatform.android,
+        ),
+      ),
       transcriptionFreeSpaceProvider.overrideWith((ref) async => freeSpace),
     ],
   );
@@ -811,6 +819,78 @@ void main() {
       expect(sheet, findsNothing);
       // The episode screen of the other episode.
       expect(find.text('Other'), findsWidgets);
+    });
+  });
+
+  group('platform without on-device transcription (Android until tested)', () {
+    testWidgets(
+      'card: downloaded, no transcript: no card of any transcribe kind',
+      (tester) async {
+        await open(tester, onDevice: false);
+        expect(generateCard, findsNothing);
+        expect(needsDownloadCard, findsNothing);
+        expect(runningCard, findsNothing);
+        expect(plainCard, findsNothing);
+      },
+    );
+
+    testWidgets('card: not downloaded shows no muted card', (tester) async {
+      await open(tester, isDownloaded: false, onDevice: false);
+      expect(needsDownloadCard, findsNothing);
+      expect(plainCard, findsNothing);
+    });
+
+    testWidgets('card: a feed transcript keeps the normal card', (
+      tester,
+    ) async {
+      final ref = TranscriptRef(
+        url: Uri.parse('https://example.com/t.vtt'),
+        mimeType: 'text/vtt',
+      );
+      await open(
+        tester,
+        podcastValue: podcast(
+          episodes: [
+            episode('Pilot', transcripts: [ref]),
+          ],
+        ),
+        onDevice: false,
+      );
+      expect(plainCard, findsOneWidget);
+    });
+
+    testWidgets('card: a generated transcript saved earlier still works', (
+      tester,
+    ) async {
+      final transcripts = FakeEpisodeTranscripts()
+        ..generated['Pilot'] = [
+          const TranscriptSegment(start: Duration.zero, text: 'Hola'),
+        ];
+      await open(tester, transcripts: transcripts, onDevice: false);
+      expect(plainCard, findsOneWidget);
+      expect(generateCard, findsNothing);
+      await tester.tap(plainCard);
+      await tester.pumpAndSettle();
+      expect(inSheet('Hola'), findsOneWidget);
+    });
+
+    testWidgets('buttons: none in Now Playing and player-only', (tester) async {
+      await open(tester, width: 1300, onDevice: false);
+      expect(key('now-playing-transcript'), findsNothing);
+      await tester.tap(find.byTooltip(l10n.shellPlayerOnlyEnter));
+      await tester.pumpAndSettle();
+      expect(key('player-only-transcript'), findsNothing);
+    });
+
+    testWidgets('sheet: opened with nothing to read, it never offers the '
+        'generate flow', (tester) async {
+      await open(tester, onDevice: false);
+      unawaited(
+        showTranscriptSheet(tester.element(find.byType(Scaffold).first)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(GenerateTranscriptPanel), findsNothing);
+      expect(sheet, findsNothing);
     });
   });
 

@@ -391,7 +391,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       rule,
                       GroupLabel(l10n.settingsStorage),
-                      const TranscriptionModelsSection(),
+                      if (ref
+                          .watch(platformServicesProvider)
+                          .onDeviceTranscription)
+                        const TranscriptionModelsSection(),
                       GroupLabel(l10n.settingsStorageImages),
                       ListTile(
                         key: const ValueKey('settings-clear-image-cache'),
