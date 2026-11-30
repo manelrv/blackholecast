@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/download.dart';
 import '../../domain/network_status.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../theme/bhc_colors.dart';
 import 'format_bytes.dart';
 
 /// The localized reason of a failed download.
@@ -177,7 +178,11 @@ class DownloadControl extends StatelessWidget {
                 height: 24,
                 child: CircularProgressIndicator(
                   value: running ? d.progress : null,
-                  strokeWidth: 2.5,
+                  // Thin, round-capped arc over a faint track: a thick square
+                  // arc looks jagged at 1x (non-Retina displays).
+                  strokeWidth: 2,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: BhcColors.of(context).hairline,
                   semanticsLabel: running
                       ? l10n.episodeDownloadProgress(_percent(d))
                       : waiting != null
