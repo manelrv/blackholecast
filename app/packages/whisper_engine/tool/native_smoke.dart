@@ -21,28 +21,26 @@ void check(bool ok, String what) {
   if (!ok) _failures++;
 }
 
-typedef DecodeNative =
-    Int32 Function(
-      Pointer<Utf8>,
-      Int64,
-      Int64,
-      Pointer<Int32>,
-      Pointer<Pointer<Float>>,
-      Pointer<Int64>,
-      Pointer<Uint8>,
-      Int32,
-    );
-typedef DecodeFn =
-    int Function(
-      Pointer<Utf8>,
-      int,
-      int,
-      Pointer<Int32>,
-      Pointer<Pointer<Float>>,
-      Pointer<Int64>,
-      Pointer<Uint8>,
-      int,
-    );
+typedef DecodeNative = Int32 Function(
+  Pointer<Utf8>,
+  Int64,
+  Int64,
+  Pointer<Int32>,
+  Pointer<Pointer<Float>>,
+  Pointer<Int64>,
+  Pointer<Uint8>,
+  Int32,
+);
+typedef DecodeFn = int Function(
+  Pointer<Utf8>,
+  int,
+  int,
+  Pointer<Int32>,
+  Pointer<Pointer<Float>>,
+  Pointer<Int64>,
+  Pointer<Uint8>,
+  int,
+);
 
 List<double> decode(DecodeFn fn, String path, int startMs, int endMs) {
   final p = path.toNativeUtf8();
@@ -76,8 +74,14 @@ Future<void> main(List<String> args) async {
   final decodeFn = lib.lookupFunction<DecodeNative, DecodeFn>(
     'bhc_decode_pcm16k',
   );
-  final verFn = lib.lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>('bhc_whisper_version');
-  final infoFn = lib.lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>('bhc_system_info');
+  final verFn = lib
+      .lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>(
+        'bhc_whisper_version',
+      );
+  final infoFn = lib
+      .lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>(
+        'bhc_system_info',
+      );
   stdout.writeln('whisper.cpp ${verFn().toDartString()}');
   stdout.writeln('system: ${infoFn().toDartString()}');
 
@@ -120,8 +124,13 @@ Future<void> main(List<String> args) async {
       bestLag = lag;
     }
   }
-  stdout.writeln('range alignment: best lag $bestLag samples (${bestLag / 16} ms), corr ${bestCorr.toStringAsFixed(4)}');
-  check(bestCorr > 0.98 && bestLag.abs() <= 160, 'range decode aligned with full decode (<= 10 ms)');
+  stdout.writeln(
+    'range alignment: best lag $bestLag samples (${bestLag / 16} ms), corr ${bestCorr.toStringAsFixed(4)}',
+  );
+  check(
+    bestCorr > 0.98 && bestLag.abs() <= 160,
+    'range decode aligned with full decode (<= 10 ms)',
+  );
 
   // Model and whole-file transcription.
   final sw = Stopwatch()..start();
@@ -138,7 +147,9 @@ Future<void> main(List<String> args) async {
     vadModelPath: vad,
     onProgress: progress.add,
   );
-  stdout.writeln('transcribe: ${sw.elapsedMilliseconds} ms, ${segs.length} segments, progress $progress');
+  stdout.writeln(
+    'transcribe: ${sw.elapsedMilliseconds} ms, ${segs.length} segments, progress $progress',
+  );
   for (final s in segs) {
     stdout.writeln('  [${s.t0Ms} - ${s.t1Ms}] ${s.text}');
   }
@@ -146,34 +157,77 @@ Future<void> main(List<String> args) async {
   check(progress.isNotEmpty && progress.last == 100, 'progress reaches 100');
   check(
     progress.every((p) => p >= 0 && p <= 100) &&
-        List.generate(progress.length - 1, (i) => progress[i] <= progress[i + 1]).every((x) => x),
+        List.generate(
+          progress.length - 1,
+          (i) => progress[i] <= progress[i + 1],
+        ).every((x) => x),
     'progress is monotonic within 0-100',
   );
 
   // Two chunks: times are relative to each chunk start.
   final mid = total ~/ 2;
-  final a = await backend.transcribe(handle, audioPath: audio, startMs: 0, endMs: mid, language: lang, vadModelPath: vad);
-  final b = await backend.transcribe(handle, audioPath: audio, startMs: mid, endMs: total, language: lang, vadModelPath: vad);
+  final a = await backend.transcribe(
+    handle,
+    audioPath: audio,
+    startMs: 0,
+    endMs: mid,
+    language: lang,
+    vadModelPath: vad,
+  );
+  final b = await backend.transcribe(
+    handle,
+    audioPath: audio,
+    startMs: mid,
+    endMs: total,
+    language: lang,
+    vadModelPath: vad,
+  );
   stdout.writeln('chunk A: ${a.map((s) => s.text.trim()).join(' | ')}');
-  stdout.writeln('chunk B (starts at $mid ms): ${b.map((s) => '[${s.t0Ms}] ${s.text.trim()}').join(' | ')}');
-  check(a.every((s) => s.t0Ms >= 0 && s.t1Ms <= mid + 1500), 'chunk A segment times relative to chunk start');
-  check(b.every((s) => s.t0Ms >= 0 && s.t1Ms <= total - mid + 1500), 'chunk B segment times relative to chunk start');
+  stdout.writeln(
+    'chunk B (starts at $mid ms): ${b.map((s) => '[${s.t0Ms}] ${s.text.trim()}').join(' | ')}',
+  );
+  check(
+    a.every((s) => s.t0Ms >= 0 && s.t1Ms <= mid + 1500),
+    'chunk A segment times relative to chunk start',
+  );
+  check(
+    b.every((s) => s.t0Ms >= 0 && s.t1Ms <= total - mid + 1500),
+    'chunk B segment times relative to chunk start',
+  );
 
   // Cancel: abort a transcription that has just started.
-  final running = backend.transcribe(handle, audioPath: audio, startMs: 0, endMs: total, language: lang);
+  final running = backend.transcribe(
+    handle,
+    audioPath: audio,
+    startMs: 0,
+    endMs: total,
+    language: lang,
+  );
   await Future<void>.delayed(const Duration(milliseconds: 30));
   backend.cancel(handle);
   try {
     await running;
-    stdout.writeln('NOTE  transcription finished before the cancel landed (short audio)');
+    stdout.writeln(
+      'NOTE  transcription finished before the cancel landed (short audio)',
+    );
   } on WhisperException catch (e) {
     check(e.code == WhisperErrorCode.cancelled, 'cancel -> ${e.code.name}');
   }
-  final after = await backend.transcribe(handle, audioPath: audio, startMs: 0, endMs: mid, language: lang);
+  final after = await backend.transcribe(
+    handle,
+    audioPath: audio,
+    startMs: 0,
+    endMs: mid,
+    language: lang,
+  );
   check(after.isNotEmpty, 'engine usable after a cancel');
 
   // Errors.
-  Future<void> expectError(String what, WhisperErrorCode code, Future<Object?> Function() run) async {
+  Future<void> expectError(
+    String what,
+    WhisperErrorCode code,
+    Future<Object?> Function() run,
+  ) async {
     try {
       await run();
       check(false, '$what: expected ${code.name}');
@@ -182,28 +236,124 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  await expectError('missing audio file', WhisperErrorCode.decode,
-      () => backend.transcribe(handle, audioPath: '/nonexistent.mp3', startMs: 0, endMs: 1000, language: lang));
-  await expectError('invalid language', WhisperErrorCode.argument,
-      () => backend.transcribe(handle, audioPath: audio, startMs: 0, endMs: 1000, language: 'xx-nope'));
-  await expectError('missing VAD model', WhisperErrorCode.argument,
-      () => backend.transcribe(handle, audioPath: audio, startMs: 0, endMs: 1000, language: lang, vadModelPath: '/nonexistent-vad.bin'));
-  await expectError('missing model file', WhisperErrorCode.model, () => backend.load('/nonexistent-model.bin'));
-  final junk = File('${Directory.systemTemp.path}/whisper_smoke_junk.bin')..writeAsBytesSync(List.filled(4096, 7));
+  await expectError(
+    'missing audio file',
+    WhisperErrorCode.decode,
+    () => backend.transcribe(
+      handle,
+      audioPath: '/nonexistent.mp3',
+      startMs: 0,
+      endMs: 1000,
+      language: lang,
+    ),
+  );
+  await expectError(
+    'invalid language',
+    WhisperErrorCode.argument,
+    () => backend.transcribe(
+      handle,
+      audioPath: audio,
+      startMs: 0,
+      endMs: 1000,
+      language: 'xx-nope',
+    ),
+  );
+  await expectError(
+    'missing VAD model',
+    WhisperErrorCode.argument,
+    () => backend.transcribe(
+      handle,
+      audioPath: audio,
+      startMs: 0,
+      endMs: 1000,
+      language: lang,
+      vadModelPath: '/nonexistent-vad.bin',
+    ),
+  );
+  await expectError(
+    'missing model file',
+    WhisperErrorCode.model,
+    () => backend.load('/nonexistent-model.bin'),
+  );
+  final junk = File('${Directory.systemTemp.path}/whisper_smoke_junk.bin')
+    ..writeAsBytesSync(List.filled(4096, 7));
   try {
-    await expectError('invalid model file', WhisperErrorCode.model, () => backend.load(junk.path));
+    await expectError(
+      'invalid model file',
+      WhisperErrorCode.model,
+      () => backend.load(junk.path),
+    );
   } finally {
     junk.deleteSync();
   }
-  final notAudio = File('${Directory.systemTemp.path}/whisper_smoke_text.mp3')..writeAsStringSync('not audio');
+  final notAudio = File('${Directory.systemTemp.path}/whisper_smoke_text.mp3')
+    ..writeAsStringSync('not audio');
   try {
-    await expectError('not an audio file', WhisperErrorCode.unsupportedFormat,
-        () => backend.transcribe(handle, audioPath: notAudio.path, startMs: 0, endMs: 1000, language: lang));
+    await expectError(
+      'not an audio file',
+      WhisperErrorCode.unsupportedFormat,
+      () => backend.transcribe(
+        handle,
+        audioPath: notAudio.path,
+        startMs: 0,
+        endMs: 1000,
+        language: lang,
+      ),
+    );
   } finally {
     notAudio.deleteSync();
   }
 
+  // Dispose racing a just-started transcription, with the real backend: the
+  // free must wait for the worker (no use-after-free), the transcription ends
+  // (completed or cancelled) and the free completes. Alternates dispose right
+  // after the call with dispose after a short delay.
+  const rounds = 20;
+  var raceOk = true;
+  var completed = 0, cancelled = 0;
+  for (var i = 0; i < rounds; i++) {
+    final h = await backend.load(model, useGpu: false);
+    final run = backend.transcribe(
+      h,
+      audioPath: audio,
+      startMs: 0,
+      endMs: total,
+      language: lang,
+    );
+    Object? outcome;
+    final runDone = run.then<void>(
+      (_) => outcome = 'completed',
+      onError: (Object e) => outcome = e,
+    );
+    if (i.isOdd) await Future<void>.delayed(Duration(milliseconds: 5 + i * 3));
+    try {
+      await backend.dispose(h).timeout(const Duration(seconds: 120));
+    } catch (e) {
+      raceOk = false;
+      stdout.writeln('  round $i: dispose failed: $e');
+    }
+    await runDone.timeout(const Duration(seconds: 120));
+    if (outcome == 'completed') {
+      completed++;
+    } else if (outcome is WhisperException &&
+        (outcome as WhisperException).code == WhisperErrorCode.cancelled) {
+      cancelled++;
+    } else {
+      raceOk = false;
+      stdout.writeln('  round $i: unexpected outcome: $outcome');
+    }
+  }
+  stdout.writeln(
+    'dispose race: $completed completed, $cancelled cancelled of $rounds',
+  );
+  check(
+    raceOk && completed + cancelled == rounds,
+    'dispose racing a starting transcription: no crash, run ends, free completes ($rounds rounds)',
+  );
+
   await backend.dispose(handle);
-  stdout.writeln(_failures == 0 ? 'ALL CHECKS PASSED' : '$_failures CHECK(S) FAILED');
+  stdout.writeln(
+    _failures == 0 ? 'ALL CHECKS PASSED' : '$_failures CHECK(S) FAILED',
+  );
   exit(_failures == 0 ? 0 : 1);
 }

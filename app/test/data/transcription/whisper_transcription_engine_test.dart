@@ -666,5 +666,36 @@ void main() {
       await disposed;
       expect(log, ['cancel', 'free']);
     });
+
+    test(
+      'nothing is retained after many track/complete/dispose cycles',
+      () async {
+        final inFlight = InFlight();
+        for (var h = 1; h <= 100; h++) {
+          final run = Completer<void>();
+          inFlight.track(h, run.future);
+          run.complete();
+          await Future<void>.delayed(Duration.zero);
+          await inFlight.disposeHandle(h, cancel: () {}, free: () async {});
+        }
+        expect(inFlight.trackedHandleCount, 0);
+      },
+    );
+
+    test('an entry is dropped once its last call completes', () async {
+      final inFlight = InFlight();
+      final run = Completer<void>();
+      inFlight.track(7, run.future);
+      expect(inFlight.trackedHandleCount, 1);
+      run.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(inFlight.trackedHandleCount, 0);
+    });
+
+    test('dispose with nothing tracked leaves no entry', () async {
+      final inFlight = InFlight();
+      await dispose(inFlight);
+      expect(inFlight.trackedHandleCount, 0);
+    });
   });
 }

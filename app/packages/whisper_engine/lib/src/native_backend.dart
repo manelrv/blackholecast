@@ -280,11 +280,19 @@ void _entry<A, R>(List<Object?> message) {
 class InFlight {
   final _pending = <int, Set<Future<void>>>{};
 
+  /// Number of handles with a retained entry. For tests only.
+  int get trackedHandleCount => _pending.length;
+
   /// Registers [call] (already started) against [handle].
   Future<T> track<T>(int handle, Future<T> call) {
     final done = call.then<void>((_) {}, onError: (Object _) {});
     final set = _pending.putIfAbsent(handle, () => {})..add(done);
-    done.whenComplete(() => set.remove(done));
+    done.whenComplete(() {
+      set.remove(done);
+      if (set.isEmpty && identical(_pending[handle], set)) {
+        _pending.remove(handle);
+      }
+    });
     return call;
   }
 
@@ -296,6 +304,10 @@ class InFlight {
   }) async {
     cancel();
     await Future.wait((_pending[handle] ?? {}).toList());
-    await free();
+    try {
+      await free();
+    } finally {
+      _pending.remove(handle);
+    }
   }
 }
