@@ -15,7 +15,7 @@ String modelName(AppLocalizations l10n, TranscriptionModelId id) =>
       TranscriptionModelId.best => l10n.modelNameBest,
     };
 
-String _failureText(
+String modelFailureText(
   AppLocalizations l10n,
   ModelFailure failure,
   int? needed,
@@ -172,7 +172,12 @@ class TranscriptionModelsSection extends ConsumerWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        _failureText(l10n, failure, status.neededBytes, locale),
+                        modelFailureText(
+                          l10n,
+                          failure,
+                          status.neededBytes,
+                          locale,
+                        ),
                         style: theme.textTheme.bodySmall,
                       ),
                     ),

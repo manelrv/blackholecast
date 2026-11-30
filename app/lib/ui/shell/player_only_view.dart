@@ -12,8 +12,7 @@ import '../../state/providers.dart';
 import '../bookmarks/bookmark_now.dart';
 import '../player/player_controls.dart';
 import '../player/player_cover.dart';
-import '../player/transcript_sheet.dart'
-    show hasReadableTranscript, showTranscriptSheet;
+import '../player/transcript_card.dart' show TranscriptIconButton;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
@@ -218,14 +217,9 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (hasReadableTranscript(episode))
-                          IconButton(
-                            key: const ValueKey('player-only-transcript'),
-                            tooltip: l10n.playerTranscript,
-                            icon: const Icon(Icons.subject),
-                            onPressed: () =>
-                                unawaited(showTranscriptSheet(context)),
-                          ),
+                        const TranscriptIconButton(
+                          buttonKey: ValueKey('player-only-transcript'),
+                        ),
                         if (state.podcast != null)
                           IconButton(
                             key: const ValueKey('player-bookmark'),

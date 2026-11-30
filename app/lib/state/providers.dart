@@ -586,6 +586,27 @@ final transcriptionJobsProvider = Provider<TranscriptionJobs>((ref) {
   return jobs;
 });
 
+/// The state of the transcription job of one episode (feed URL and GUID):
+/// idle without a job. The player card, the buttons and the sheet watch it.
+final transcriptionJobStateProvider = StreamProvider.autoDispose
+    .family<TranscriptionJobState, ({Uri feedUrl, String guid})>((ref, key) {
+      final jobs = ref.watch(transcriptionJobsProvider);
+      return jobs.watch(key.feedUrl, key.guid);
+    });
+
+/// Free space where the models are stored, in bytes; null when the platform
+/// cannot tell (the sheet then shows no figure). Tests override it.
+final transcriptionFreeSpaceProvider = FutureProvider.autoDispose<int?>((
+  ref,
+) async {
+  try {
+    final support = await getApplicationSupportDirectory();
+    return await PlatformDeviceStorage().freeSpace(support.path);
+  } catch (_) {
+    return null;
+  }
+});
+
 /// Every download, newest request first.
 final downloadsProvider = StreamProvider<List<EpisodeDownload>>(
   (ref) => ref.watch(downloadManagerProvider).watchAll(),

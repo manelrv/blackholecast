@@ -22,6 +22,8 @@ import 'player_cover.dart';
 import 'player_controls.dart';
 import '../episode/episode_detail_screen.dart';
 import '../episode/episode_notes_parts.dart' show hasEpisodeNotes;
+import 'transcript_card.dart';
+import 'transcript_entry.dart';
 import 'transcript_sheet.dart';
 
 /// Full player: cover, titles, seek bar and transport controls.
@@ -64,6 +66,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final duration = state.duration;
     final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
     final shownMs = PlayerSeekBar.shownMs(state, _dragging);
+    final entry = ref.watch(transcriptEntryProvider);
     final colors = BhcColors.of(context);
     final progress = totalMs > 0 ? (shownMs / totalMs).clamp(0.0, 1.0) : 0.0;
     return Scaffold(
@@ -186,12 +189,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               episode,
                             ),
                           ),
-                        if (hasReadableTranscript(episode))
+                        if (entry.kind == TranscriptEntryKind.transcript)
                           _SheetCard(
                             key: const ValueKey('transcript-card'),
                             label: l10n.playerTranscript,
                             onTap: () => showTranscriptSheet(context),
-                          ),
+                          )
+                        else if (entry.kind != TranscriptEntryKind.none)
+                          TranscriptActionCard(entry: entry),
                         const EffectsChip(),
                         const SizedBox(height: BhcSpacing.sm),
                         const HairlineRule(),
