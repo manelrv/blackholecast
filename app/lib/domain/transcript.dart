@@ -9,6 +9,13 @@ import 'podcast.dart';
 /// The largest transcript file that is fetched, saved or read (5 MiB).
 const transcriptMaxBytes = 5 * 1024 * 1024;
 
+/// The URL a transcript generated on this device is saved under: it is no
+/// file of the feed (the `.invalid` host never resolves), so it never matches
+/// one of the feed's transcripts and the feed's always wins (D34).
+final generatedTranscriptUrl = Uri.parse(
+  'https://generated.blackholecast.invalid/transcript.vtt',
+);
+
 /// A transcript file format the app can read, in order of preference (the
 /// first is preferred): WebVTT, Podcasting 2.0 JSON, SubRip, HTML and plain
 /// text. The first three are timed; HTML and text are shown as static text.
@@ -202,6 +209,25 @@ abstract interface class EpisodeTranscripts {
   /// nothing readable is saved. Lets the view open the offline copy when the
   /// preferred file cannot be had.
   Future<TranscriptRef?> savedTranscript(Uri feedUrl, Episode episode);
+
+  /// Saves a transcript generated on this device (D34) beside the download of
+  /// [episode], as a WebVTT file marked as generated, and indexes it (source
+  /// download: deleting the download deletes it and its search lines).
+  /// Replaces an earlier generated one; never replaces a transcript from the
+  /// feed. False, saving nothing, when the episode is not downloaded, the
+  /// transcript has no text or is too large, a feed transcript is saved, or
+  /// the disk refuses. Nothing here throws.
+  Future<bool> saveGenerated(
+    Uri feedUrl,
+    Episode episode,
+    List<TranscriptSegment> segments,
+  );
+
+  /// The transcript generated on this device and saved beside the download of
+  /// [episode], or null when there is none (the one saved is the feed's, or
+  /// nothing is). Reading it does not mark its search lines as opened (S7:
+  /// deleting the download still deletes them).
+  Future<Transcript?> generatedTranscript(Uri feedUrl, Episode episode);
 }
 
 /// The transcript language the user chose for a podcast, kept on this device.

@@ -15,6 +15,7 @@ import '../../domain/transcript_index.dart';
 import '../chapters/companion_auth.dart';
 import '../chapters/companion_http.dart';
 import 'transcript_parsers.dart';
+import 'webvtt_writer.dart';
 
 /// Finds the transcripts of an episode (S14).
 ///
@@ -517,6 +518,66 @@ class TranscriptsService implements EpisodeTranscripts {
     return null;
   }
 
+  @override
+  Future<bool> saveGenerated(
+    Uri feedUrl,
+    Episode episode,
+    List<TranscriptSegment> segments,
+  ) async {
+    try {
+      final check = _isDownloaded;
+      if (check != null && !await check(feedUrl, episode.guid)) return false;
+      final bytes = Uint8List.fromList(utf8.encode(encodeWebVtt(segments)));
+      if (bytes.length > transcriptMaxBytes) return false;
+      // What the file reads back as is what is indexed.
+      final transcript = await _parse(bytes, TranscriptFormat.vtt);
+      if (transcript.segments.isEmpty) return false;
+      final ref = TranscriptRef(
+        url: generatedTranscriptUrl,
+        mimeType: 'text/vtt',
+      );
+      // Only an empty slot or an earlier generated file is replaced: a
+      // transcript from the feed is never overwritten.
+      final written = await _save(
+        feedUrl,
+        episode.guid,
+        ref,
+        bytes,
+        generated: true,
+        replaces: (current) => current == null || current.generated,
+      );
+      if (!written) return false;
+      // The download's lines, not "opened": the listener has not seen this
+      // text yet, and deleting the download deletes it (S7).
+      await _indexSaved(
+        feedUrl,
+        episode.guid,
+        opened: false,
+        known: transcript,
+        knownFingerprint: _fingerprint(bytes),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<Transcript?> generatedTranscript(Uri feedUrl, Episode episode) async {
+    try {
+      final saved = await _readSaved(feedUrl, episode.guid);
+      if (saved == null ||
+          !saved.generated ||
+          saved.format != TranscriptFormat.vtt) {
+        return null;
+      }
+      final transcript = await _parse(saved.body, saved.format);
+      return transcript.segments.isEmpty ? null : transcript;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Uint8List?> _download(Uri feedUrl, TranscriptRef ref) async {
     final auth = await companionAuthFor(_credentials, feedUrl, ref.url);
     final response = await _http.get(
@@ -554,21 +615,29 @@ class TranscriptsService implements EpisodeTranscripts {
     String guid,
     TranscriptRef ref,
     Uint8List body, {
+    bool generated = false,
     required bool Function(_Saved? current) replaces,
   }) => _serialized(feedUrl, guid, () async {
     if (!replaces(await _readSaved(feedUrl, guid))) return false;
-    return _write(feedUrl, guid, ref, body);
+    return _write(feedUrl, guid, ref, body, generated: generated);
   });
 
   Future<bool> _write(
     Uri feedUrl,
     String guid,
     TranscriptRef ref,
-    Uint8List body,
-  ) async {
+    Uint8List body, {
+    bool generated = false,
+  }) async {
     try {
       final header = utf8.encode(
-        jsonEncode({'v': 1, 'url': ref.url.toString(), 'mime': ref.mimeType}),
+        jsonEncode({
+          'v': 1,
+          'url': ref.url.toString(),
+          'mime': ref.mimeType,
+          // Written only for a transcript generated on this device.
+          if (generated) 'generated': true,
+        }),
       );
       if (header.length >= transcriptHeaderBytes) return false;
       final file = Uint8List(header.length + 1 + body.length)
@@ -625,7 +694,12 @@ class TranscriptsService implements EpisodeTranscripts {
       if (format == null || bodyLength < 1 || bodyLength > transcriptMaxBytes) {
         return null;
       }
-      return _Saved(ref, format, Uint8List.sublistView(file, end + 1));
+      return _Saved(
+        ref,
+        format,
+        Uint8List.sublistView(file, end + 1),
+        generated: header['generated'] == true,
+      );
     } catch (_) {
       return null;
     }
@@ -699,7 +773,10 @@ Future<Transcript> _parseOffIsolate(
 }
 
 class _Saved {
-  const _Saved(this.ref, this.format, this.body);
+  const _Saved(this.ref, this.format, this.body, {this.generated = false});
+
+  /// Generated on this device (D34), not a file of the feed.
+  final bool generated;
 
   final TranscriptRef ref;
   final TranscriptFormat format;

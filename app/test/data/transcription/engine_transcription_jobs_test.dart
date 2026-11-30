@@ -1,0 +1,697 @@
+import 'dart:async';
+
+import 'package:blackholecast/data/transcription/engine_transcription_jobs.dart';
+import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/transcript.dart';
+import 'package:blackholecast/domain/transcription_engine.dart';
+import 'package:blackholecast/domain/transcription_jobs.dart';
+import 'package:blackholecast/domain/transcription_model.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/fake_episode_transcripts.dart';
+import '../../support/fake_local_episode_files.dart';
+import '../../support/fake_model_manager.dart';
+import '../../support/fake_thermal_monitor.dart';
+import '../../support/fake_transcription_engine.dart';
+
+/// T4 (S3, S4, S7, S9): the job runner, over the fake engine, model manager,
+/// transcripts store and thermal monitor.
+final _feed = Uri.parse('https://feed.example.com/rss');
+const _chunk = 5 * 60 * 1000;
+
+Episode _episode(String guid) => Episode(
+  guid: guid,
+  title: 'Episode $guid',
+  enclosure: Enclosure(url: Uri.parse('https://cdn.example.net/$guid.mp3')),
+);
+
+void main() {
+  late FakeTranscriptionEngine engine;
+  late FakeModelManager models;
+  late FakeLocalEpisodeFiles files;
+  late FakeEpisodeTranscripts transcripts;
+  late FakeThermalMonitor thermal;
+  late DateTime clock;
+  late EngineTranscriptionJobs jobs;
+
+  setUp(() {
+    engine = FakeTranscriptionEngine(); // 20 minutes: four chunks
+    models = FakeModelManager()
+      ..paths[TranscriptionModelId.standard] = '/models/small.bin'
+      ..paths[TranscriptionModelId.best] = '/models/large.bin';
+    files = FakeLocalEpisodeFiles({
+      (_feed, 'g1'): '/downloads/g1.mp3',
+      (_feed, 'g2'): '/downloads/g2.mp3',
+    });
+    transcripts = FakeEpisodeTranscripts();
+    thermal = FakeThermalMonitor();
+    clock = DateTime.utc(2026, 11, 30, 10);
+    jobs = EngineTranscriptionJobs(
+      engine: engine,
+      models: models,
+      files: files,
+      transcripts: transcripts,
+      thermal: thermal,
+      now: () => clock,
+    );
+  });
+
+  tearDown(() => jobs.dispose());
+
+  Future<TranscriptionStart> start(
+    String guid, {
+    TranscriptionModelId model = TranscriptionModelId.standard,
+    String language = 'es',
+  }) => jobs.start(_feed, _episode(guid), modelId: model, language: language);
+
+  Stream<TranscriptionJobState> states(String guid) => jobs.watch(_feed, guid);
+
+  Future<TranscriptionJobState> until(
+    String guid,
+    bool Function(TranscriptionJobState s) test,
+  ) => states(guid).firstWhere(test).timeout(const Duration(seconds: 10));
+
+  /// Waits until the engine was asked for [n] chunks.
+  Future<void> chunksStarted(int n) async {
+    for (var i = 0; i < 10000 && engine.chunks.length < n; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(engine.chunks.length, greaterThanOrEqualTo(n));
+  }
+
+  Future<TranscriptionJobState> finished(String guid) => until(
+    guid,
+    (s) =>
+        s.phase == TranscriptionJobPhase.done ||
+        s.phase == TranscriptionJobPhase.failed,
+  );
+
+  /// Records every state of [guid] from now on.
+  List<TranscriptionJobState> record(String guid) {
+    final seen = <TranscriptionJobState>[];
+    final sub = states(guid).listen(seen.add);
+    addTearDown(sub.cancel);
+    return seen;
+  }
+
+  test('runs the episode chunk by chunk with the planned 5-minute chunks, in '
+      'the chosen language, on the downloaded file', () async {
+    expect(await start('g1'), TranscriptionStart.started);
+    expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+    expect([
+      for (final c in engine.chunks) (c.startMs, c.endMs),
+    ], planTranscriptionChunks(engine.durationMs));
+    expect(engine.chunks.length, 4);
+    expect({for (final c in engine.chunks) c.language}, {'es'});
+    expect({for (final c in engine.chunks) c.audioPath}, {'/downloads/g1.mp3'});
+  });
+
+  test('a short tail joins the last chunk, as planned', () async {
+    engine.durationMs = 2 * _chunk + 10 * 1000;
+    await start('g1');
+    await finished('g1');
+    expect(
+      [for (final c in engine.chunks) (c.startMs, c.endMs)],
+      [(0, _chunk), (_chunk, 2 * _chunk + 10 * 1000)],
+    );
+  });
+
+  test('the segments keep their absolute times, in order, and are what '
+      'is saved', () async {
+    await start('g1');
+    await finished('g1');
+    final saved = transcripts.generated['g1']!;
+    expect(
+      [for (final s in saved) s.start.inMilliseconds],
+      [0, _chunk, 2 * _chunk, 3 * _chunk],
+    );
+    expect(saved.last.end, const Duration(minutes: 20));
+    expect(saved.map((s) => s.text), [
+      'text 0-300000',
+      'text 300000-600000',
+      'text 600000-900000',
+      'text 900000-1200000',
+    ]);
+    expect(transcripts.generatedSaves, 1);
+  });
+
+  test('loads the model once for the job, from the model manager, and frees '
+      'it at the end', () async {
+    await start('g1', model: TranscriptionModelId.best);
+    await finished('g1');
+    expect(engine.loads, ['/models/large.bin']);
+    expect(engine.disposed.length, 1);
+    expect(engine.liveHandles, 0);
+    expect({for (final c in engine.chunks) c.handle.id}, {1});
+  });
+
+  test('progress is over the whole episode, with chunk i of n', () async {
+    final seen = record('g1');
+    await start('g1');
+    await finished('g1');
+    // First the preparing state (model loading), with no chunk yet.
+    expect(
+      seen.firstWhere((s) => s.phase == TranscriptionJobPhase.running),
+      const TranscriptionJobState.running(progress: 0, chunk: 0, chunkCount: 0),
+    );
+    final running = seen
+        .where(
+          (s) => s.phase == TranscriptionJobPhase.running && s.chunkCount > 0,
+        )
+        .toList();
+    expect(running.first.chunk, 1);
+    expect(running.first.chunkCount, 4);
+    expect(running.first.progress, 0);
+    // The fake reports 0, 0.5 and 1 per chunk: chunk 2 at half is 3/8.
+    expect(
+      running.any((s) => s.chunk == 2 && (s.progress - 0.375).abs() < 1e-9),
+      isTrue,
+    );
+    final progresses = [for (final s in running) s.progress];
+    expect(progresses, orderedEquals([...progresses]..sort()));
+    expect(running.last.chunk, 4);
+    expect(running.last.progress, 1);
+    expect(seen.last, const TranscriptionJobState.done());
+  });
+
+  test(
+    'the estimate comes from the measured speed and shrinks with it',
+    () async {
+      // Each chunk takes one minute of wall time for five minutes of audio:
+      // five times faster than real time.
+      engine.segmentsFor = (call) {
+        clock = clock.add(const Duration(minutes: 1));
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 't',
+          ),
+        ];
+      };
+      final seen = record('g1');
+      await start('g1');
+      await finished('g1');
+      // No measurement yet in the first chunk.
+      final first = seen.firstWhere(
+        (s) => s.phase == TranscriptionJobPhase.running,
+      );
+      expect(first.remaining, isNull);
+      // At the start of chunk 2: 5 min done in 1 min, 15 min left at 5x.
+      final second = seen.firstWhere(
+        (s) => s.phase == TranscriptionJobPhase.running && s.chunk == 2,
+      );
+      expect(second.remaining, const Duration(minutes: 3));
+      final third = seen.firstWhere(
+        (s) => s.phase == TranscriptionJobPhase.running && s.chunk == 3,
+      );
+      expect(third.remaining, const Duration(minutes: 2));
+      final last = seen.lastWhere(
+        (s) => s.phase == TranscriptionJobPhase.running,
+      );
+      expect(last.remaining, Duration.zero);
+    },
+  );
+
+  group('thermal pause (S9)', () {
+    /// After chunk [index] (0-based) answers, the device is [level].
+    void heatAfter(int index, ThermalLevel level) {
+      engine.segmentsFor = (call) {
+        if (call.startMs == index * _chunk) thermal.setSilently(level);
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 'text ${call.startMs}',
+          ),
+        ];
+      };
+    }
+
+    test('serious pauses before the next chunk; fair resumes with that '
+        'chunk and nothing done is lost', () async {
+      heatAfter(1, ThermalLevel.serious);
+      await start('g1');
+      final paused = await until(
+        'g1',
+        (s) => s.phase == TranscriptionJobPhase.pausedHot,
+      );
+      expect(paused.chunk, 3);
+      expect(paused.chunkCount, 4);
+      expect(paused.progress, 0.5);
+      expect(engine.chunks.length, 2);
+      // Still hot: it stays paused however long it waits.
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(jobs.stateOf(_feed, 'g1').phase, TranscriptionJobPhase.pausedHot);
+      expect(engine.chunks.length, 2);
+      expect(jobs.active, (feedUrl: _feed, guid: 'g1'));
+
+      thermal.set(ThermalLevel.fair);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(
+        [for (final c in engine.chunks) c.startMs],
+        [0, _chunk, 2 * _chunk, 3 * _chunk],
+      );
+      expect(transcripts.generated['g1']!.length, 4);
+    });
+
+    test('critical pauses too, and a notification at serious keeps it '
+        'paused until nominal', () async {
+      heatAfter(0, ThermalLevel.critical);
+      await start('g1');
+      await until('g1', (s) => s.phase == TranscriptionJobPhase.pausedHot);
+      thermal.set(ThermalLevel.serious);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(jobs.stateOf(_feed, 'g1').phase, TranscriptionJobPhase.pausedHot);
+      thermal.set(ThermalLevel.nominal);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+    });
+
+    test('the pause is also left when the poll finds it cool, with no '
+        'notification', () async {
+      heatAfter(0, ThermalLevel.serious);
+      await start('g1');
+      await until('g1', (s) => s.phase == TranscriptionJobPhase.pausedHot);
+      thermal.setSilently(ThermalLevel.fair);
+      // A poll tick is an event of the watch stream.
+      thermal.set(ThermalLevel.fair);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+    });
+
+    test('hot before the first chunk: paused with nothing run', () async {
+      thermal.level = ThermalLevel.critical;
+      await start('g1');
+      final paused = await until(
+        'g1',
+        (s) => s.phase == TranscriptionJobPhase.pausedHot,
+      );
+      expect(paused.chunk, 1);
+      expect(paused.progress, 0);
+      expect(engine.chunks, isEmpty);
+      thermal.set(ThermalLevel.nominal);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+    });
+
+    for (final level in [
+      ThermalLevel.unknown,
+      ThermalLevel.nominal,
+      ThermalLevel.fair,
+    ]) {
+      test('$level never pauses', () async {
+        thermal.level = level;
+        final seen = record('g1');
+        await start('g1');
+        await finished('g1');
+        expect(
+          seen.where((s) => s.phase == TranscriptionJobPhase.pausedHot),
+          isEmpty,
+        );
+      });
+    }
+
+    test('the time paused does not count in the speed estimate', () async {
+      engine.segmentsFor = (call) {
+        clock = clock.add(const Duration(minutes: 1));
+        if (call.startMs == 0) thermal.setSilently(ThermalLevel.serious);
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 't',
+          ),
+        ];
+      };
+      final seen = record('g1');
+      await start('g1');
+      await until('g1', (s) => s.phase == TranscriptionJobPhase.pausedHot);
+      clock = clock.add(const Duration(hours: 2)); // a long pause
+      thermal.set(ThermalLevel.nominal);
+      await finished('g1');
+      final second = seen.firstWhere(
+        (s) => s.phase == TranscriptionJobPhase.running && s.chunk == 2,
+      );
+      expect(second.remaining, const Duration(minutes: 3));
+    });
+  });
+
+  group('cancel (S7)', () {
+    test('mid-chunk: stops the engine now, saves nothing, back to idle and '
+        'frees the model', () async {
+      engine.gate = Completer<void>();
+      await start('g1');
+      await chunksStarted(1);
+      await jobs.cancel(_feed, 'g1');
+      expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.idle());
+      expect(jobs.active, isNull);
+      expect(engine.cancelled.length, 1);
+      expect(engine.liveHandles, 0);
+      expect(engine.chunks.length, 1);
+      expect(transcripts.generatedSaves, 0);
+      expect(transcripts.generated, isEmpty);
+    });
+
+    test('after some chunks: what was done is discarded', () async {
+      var chunksDone = 0;
+      engine.segmentsFor = (call) {
+        chunksDone++;
+        if (chunksDone == 2) engine.gate = Completer<void>();
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 't',
+          ),
+        ];
+      };
+      await start('g1');
+      await chunksStarted(3);
+      await jobs.cancel(_feed, 'g1');
+      expect(jobs.stateOf(_feed, 'g1').phase, TranscriptionJobPhase.idle);
+      expect(transcripts.generatedSaves, 0);
+      // A new job starts from the beginning: nothing was kept.
+      engine.gate = null;
+      engine.chunks.clear();
+      await start('g1');
+      await finished('g1');
+      expect(engine.chunks.first.startMs, 0);
+      expect(engine.chunks.length, 4);
+    });
+
+    test(
+      'a cancel that lands as the last chunk finishes still wins: nothing is '
+      'saved',
+      () async {
+        Future<void>? cancelling;
+        engine.segmentsFor = (call) {
+          // The chunk is already past its last check when the user cancels.
+          if (call.startMs == 3 * _chunk) {
+            cancelling = jobs.cancel(_feed, 'g1');
+          }
+          return [
+            TranscriptSegment(
+              start: Duration(milliseconds: call.startMs),
+              end: Duration(milliseconds: call.endMs),
+              text: 't',
+            ),
+          ];
+        };
+        await start('g1');
+        await until(
+          'g1',
+          (s) => s.phase == TranscriptionJobPhase.idle && cancelling != null,
+        );
+        await cancelling;
+        expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.idle());
+        expect(engine.chunks.length, 4);
+        expect(transcripts.generatedSaves, 0);
+        expect(engine.liveHandles, 0);
+      },
+    );
+
+    test('while paused for heat: back to idle, nothing saved, no more '
+        'chunks', () async {
+      thermal.level = ThermalLevel.serious;
+      await start('g1');
+      await until('g1', (s) => s.phase == TranscriptionJobPhase.pausedHot);
+      await jobs.cancel(_feed, 'g1');
+      expect(jobs.stateOf(_feed, 'g1').phase, TranscriptionJobPhase.idle);
+      expect(engine.liveHandles, 0);
+      // Cooling afterwards does not restart anything.
+      thermal.set(ThermalLevel.nominal);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(engine.chunks, isEmpty);
+      expect(transcripts.generatedSaves, 0);
+      expect(jobs.stateOf(_feed, 'g1').phase, TranscriptionJobPhase.idle);
+    });
+
+    test('frees the slot: another episode can start', () async {
+      engine.gate = Completer<void>();
+      await start('g1');
+      await chunksStarted(1);
+      await jobs.cancel(_feed, 'g1');
+      engine.gate = null;
+      expect(await start('g2'), TranscriptionStart.started);
+      expect((await finished('g2')).phase, TranscriptionJobPhase.done);
+    });
+
+    test('with no job it does nothing', () async {
+      await jobs.cancel(_feed, 'g1');
+      expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.idle());
+    });
+
+    test('a cancel is not a failure: no failed state is ever shown', () async {
+      engine.gate = Completer<void>();
+      final seen = record('g1');
+      await start('g1');
+      await chunksStarted(1);
+      await jobs.cancel(_feed, 'g1');
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        seen.where((s) => s.phase == TranscriptionJobPhase.failed),
+        isEmpty,
+      );
+      expect(seen.last.phase, TranscriptionJobPhase.idle);
+    });
+  });
+
+  group('failures', () {
+    test(
+      'an engine error half way: failed, nothing saved, model freed',
+      () async {
+        engine.segmentsFor = (call) {
+          if (call.startMs == _chunk) {
+            engine.chunkError = const TranscriptionException(
+              TranscriptionFailure.engineFailed,
+              'boom',
+            );
+          }
+          return [
+            TranscriptSegment(
+              start: Duration(milliseconds: call.startMs),
+              end: Duration(milliseconds: call.endMs),
+              text: 't',
+            ),
+          ];
+        };
+        await start('g1');
+        final state = await finished('g1');
+        expect(state.phase, TranscriptionJobPhase.failed);
+        expect(state.failure, TranscriptionJobFailure.engineFailed);
+        expect(state.detail, contains('boom'));
+        expect(engine.chunks.length, 3);
+        expect(transcripts.generatedSaves, 0);
+        expect(engine.liveHandles, 0);
+        expect(jobs.active, isNull);
+      },
+    );
+
+    final byEngineFailure = {
+      TranscriptionFailure.modelInvalid: TranscriptionJobFailure.modelInvalid,
+      TranscriptionFailure.audioUnreadable:
+          TranscriptionJobFailure.audioUnreadable,
+      TranscriptionFailure.audioUnsupported:
+          TranscriptionJobFailure.audioUnsupported,
+      TranscriptionFailure.unsupportedDevice:
+          TranscriptionJobFailure.unsupportedDevice,
+      TranscriptionFailure.invalidRequest: TranscriptionJobFailure.engineFailed,
+      TranscriptionFailure.engineFailed: TranscriptionJobFailure.engineFailed,
+      TranscriptionFailure.busy: TranscriptionJobFailure.engineFailed,
+      TranscriptionFailure.invalidHandle: TranscriptionJobFailure.engineFailed,
+    };
+    for (final MapEntry(key: failure, value: reason)
+        in byEngineFailure.entries) {
+      test('a chunk failing with ${failure.name} is ${reason.name}', () async {
+        engine.chunkError = TranscriptionException(failure);
+        await start('g1');
+        final state = await finished('g1');
+        expect(state.failure, reason);
+        expect(transcripts.generatedSaves, 0);
+      });
+    }
+
+    test('a model that does not load is modelInvalid', () async {
+      engine.loadError = const TranscriptionException(
+        TranscriptionFailure.modelInvalid,
+      );
+      await start('g1');
+      final state = await finished('g1');
+      expect(state.failure, TranscriptionJobFailure.modelInvalid);
+      expect(engine.chunks, isEmpty);
+      expect(transcripts.generatedSaves, 0);
+    });
+
+    test('an audio file with no duration is audioUnreadable', () async {
+      engine.durationMs = 0;
+      await start('g1');
+      expect(
+        (await finished('g1')).failure,
+        TranscriptionJobFailure.audioUnreadable,
+      );
+      expect(engine.liveHandles, 0);
+    });
+
+    test('no speech anywhere: failed noText, nothing saved', () async {
+      engine.segmentsFor = (_) => const [];
+      await start('g1');
+      expect((await finished('g1')).failure, TranscriptionJobFailure.noText);
+      expect(transcripts.generatedSaves, 0);
+    });
+
+    test('a save that fails is failed saveFailed, not done', () async {
+      transcripts.saveGeneratedResult = false;
+      await start('g1');
+      expect(
+        (await finished('g1')).failure,
+        TranscriptionJobFailure.saveFailed,
+      );
+      expect(transcripts.generated, isEmpty);
+    });
+
+    test(
+      'a failed job can be started again after dismissing or directly',
+      () async {
+        engine.chunkError = const TranscriptionException(
+          TranscriptionFailure.engineFailed,
+        );
+        await start('g1');
+        await finished('g1');
+        jobs.dismiss(_feed, 'g1');
+        expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.idle());
+        engine.chunkError = null;
+        expect(await start('g1'), TranscriptionStart.started);
+        expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      },
+    );
+
+    test('dismiss never touches a running job', () async {
+      engine.gate = Completer<void>();
+      await start('g1');
+      await chunksStarted(1);
+      jobs.dismiss(_feed, 'g1');
+      expect(jobs.stateOf(_feed, 'g1').phase, TranscriptionJobPhase.running);
+      engine.gate!.complete();
+      await finished('g1');
+    });
+  });
+
+  group('refusals', () {
+    test('one episode at a time: a second one is refused, not queued, and '
+        'the first is untouched', () async {
+      engine.gate = Completer<void>();
+      expect(await start('g1'), TranscriptionStart.started);
+      await chunksStarted(1);
+      expect(await start('g2'), TranscriptionStart.busy);
+      expect(jobs.stateOf(_feed, 'g2'), const TranscriptionJobState.idle());
+      expect(jobs.active, (feedUrl: _feed, guid: 'g1'));
+      engine.gate!.complete();
+      await finished('g1');
+      // Not queued: g2 never ran by itself.
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(jobs.stateOf(_feed, 'g2'), const TranscriptionJobState.idle());
+      expect(transcripts.generated.keys, ['g1']);
+      // The slot is free again.
+      expect(await start('g2'), TranscriptionStart.started);
+      await finished('g2');
+      expect(transcripts.generated.keys, ['g1', 'g2']);
+    });
+
+    test('the same episode twice is alreadyRunning', () async {
+      engine.gate = Completer<void>();
+      await start('g1');
+      expect(await start('g1'), TranscriptionStart.alreadyRunning);
+      engine.gate!.complete();
+      await finished('g1');
+      expect(engine.loads.length, 1);
+    });
+
+    test('two starts in the same turn: one runs, one is refused', () async {
+      final results = await Future.wait([start('g1'), start('g2')]);
+      expect(results, [TranscriptionStart.started, TranscriptionStart.busy]);
+      await finished('g1');
+    });
+
+    test(
+      'an episode that is not downloaded is refused with nothing run',
+      () async {
+        files = FakeLocalEpisodeFiles();
+        jobs = EngineTranscriptionJobs(
+          engine: engine,
+          models: models,
+          files: files,
+          transcripts: transcripts,
+          thermal: thermal,
+        );
+        expect(await start('g1'), TranscriptionStart.notDownloaded);
+        expect(engine.loads, isEmpty);
+        expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.idle());
+        expect(jobs.active, isNull);
+      },
+    );
+
+    test('a model that is not ready is refused with nothing run', () async {
+      models.paths.remove(TranscriptionModelId.best);
+      expect(
+        await start('g1', model: TranscriptionModelId.best),
+        TranscriptionStart.modelNotReady,
+      );
+      expect(engine.loads, isEmpty);
+      expect(jobs.active, isNull);
+      // The other model still works.
+      expect(await start('g1'), TranscriptionStart.started);
+      await finished('g1');
+    });
+
+    test('a language whisper does not know is refused', () async {
+      expect(
+        await start('g1', language: 'xx'),
+        TranscriptionStart.unsupportedLanguage,
+      );
+      expect(
+        await start('g1', language: ''),
+        TranscriptionStart.unsupportedLanguage,
+      );
+      expect(engine.loads, isEmpty);
+    });
+
+    test('a refusal leaves a failed or finished job of another episode as '
+        'it is', () async {
+      await start('g1');
+      await finished('g1');
+      expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.done());
+      expect(await start('g3'), TranscriptionStart.notDownloaded);
+      expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.done());
+    });
+  });
+
+  test(
+    'a normalized and an unnormalized feed URL are the same episode',
+    () async {
+      engine.gate = Completer<void>();
+      await jobs.start(
+        Uri.parse('https://FEED.example.com/rss'),
+        _episode('g1'),
+        modelId: TranscriptionModelId.standard,
+        language: 'es',
+      );
+      expect(await start('g1'), TranscriptionStart.alreadyRunning);
+      engine.gate!.complete();
+      await finished('g1');
+    },
+  );
+
+  test('watch answers the current state on listen', () async {
+    expect(await states('g1').first, const TranscriptionJobState.idle());
+    await start('g1');
+    await finished('g1');
+    expect(await states('g1').first, const TranscriptionJobState.done());
+  });
+
+  test('dispose cancels a running job and saves nothing', () async {
+    engine.gate = Completer<void>();
+    await start('g1');
+    await chunksStarted(1);
+    await jobs.dispose();
+    expect(engine.liveHandles, 0);
+    expect(transcripts.generatedSaves, 0);
+  });
+}

@@ -14,6 +14,9 @@ class FakeModelManager implements ModelManager {
   final cancels = <TranscriptionModelId>[];
   final deletes = <TranscriptionModelId>[];
 
+  /// What [pathOf] answers (a ready model's file); absent means not ready.
+  final paths = <TranscriptionModelId, String>{};
+
   void set(TranscriptionModelId id, ModelStatus status) {
     _statuses[id] = status;
     _changes.add(null);
@@ -49,7 +52,7 @@ class FakeModelManager implements ModelManager {
   }
 
   @override
-  String? pathOf(TranscriptionModelId id) => null;
+  String? pathOf(TranscriptionModelId id) => paths[id];
 }
 
 /// In-memory [TranscriptionModelPreferences].

@@ -49,6 +49,9 @@ import '../data/downloads/drift_auto_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
 import '../data/network/connectivity_network_status.dart';
 import '../data/transcription/device_storage.dart';
+import '../data/transcription/engine_transcription_jobs.dart';
+import '../data/transcription/platform_thermal_monitor.dart';
+import '../data/transcription/whisper_transcription_engine.dart';
 import '../data/transcription/http_model_manager.dart';
 import '../data/transcription/model_preferences.dart';
 import '../data/player/episode_audio_handler.dart';
@@ -86,6 +89,8 @@ import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
 import '../app/platform_services.dart';
 import '../domain/shortcuts.dart';
+import '../domain/transcription_engine.dart';
+import '../domain/transcription_jobs.dart';
 import '../domain/transcription_model.dart';
 import '../domain/desktop_window.dart';
 import '../domain/window_controls.dart';
@@ -554,6 +559,32 @@ final transcriptionModelPreferencesProvider =
 final defaultTranscriptionModelProvider = StreamProvider<TranscriptionModelId>(
   (ref) => ref.watch(transcriptionModelPreferencesProvider).watchDefault(),
 );
+
+/// The on-device speech-to-text engine (whisper.cpp, D34). Tests override it
+/// with `FakeTranscriptionEngine`.
+final transcriptionEngineProvider = Provider<TranscriptionEngine>(
+  (ref) => WhisperTranscriptionEngine(),
+);
+
+/// The device's thermal state (S9). Tests override it.
+final thermalMonitorProvider = Provider<ThermalMonitor>(
+  (ref) => PlatformThermalMonitor(),
+);
+
+/// The job that transcribes a downloaded episode on the device, one at a time
+/// (D34, T4): chunks, progress, thermal pause, cancel, and the result saved
+/// beside the download and indexed. The UI (T5) watches it per episode.
+final transcriptionJobsProvider = Provider<TranscriptionJobs>((ref) {
+  final jobs = EngineTranscriptionJobs(
+    engine: ref.watch(transcriptionEngineProvider),
+    models: ref.watch(transcriptionModelManagerProvider),
+    files: ref.watch(downloadManagerProvider),
+    transcripts: ref.watch(episodeTranscriptsProvider),
+    thermal: ref.watch(thermalMonitorProvider),
+  );
+  ref.onDispose(jobs.dispose);
+  return jobs;
+});
 
 /// Every download, newest request first.
 final downloadsProvider = StreamProvider<List<EpisodeDownload>>(

@@ -62,6 +62,26 @@ class MainFlutterWindow: NSWindow {
       }
     }
 
+    // `blackholecast/thermal`: the thermal state, which pauses an on-device
+    // transcription job when it is serious or critical
+    // (lib/data/transcription/platform_thermal_monitor.dart).
+    let thermal = FlutterMethodChannel(
+      name: "blackholecast/thermal",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    thermal.setMethodCallHandler { call, result in
+      guard call.method == "thermalState" else {
+        return result(FlutterMethodNotImplemented)
+      }
+      // 0 nominal, 1 fair, 2 serious, 3 critical.
+      switch ProcessInfo.processInfo.thermalState {
+      case .nominal: result(0)
+      case .fair: result(1)
+      case .serious: result(2)
+      case .critical: result(3)
+      @unknown default: result(-1)
+      }
+    }
+
     super.awakeFromNib()
   }
 

@@ -1,5 +1,8 @@
 package com.blackholecast.app
 
+import android.content.Context
+import android.os.Build
+import android.os.PowerManager
 import android.os.StatFs
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -36,6 +39,35 @@ class MainActivity : AudioServiceActivity() {
                     }
                     else -> result.notImplemented()
                 }
+            }
+        // Thermal state for pausing an on-device transcription job
+        // (lib/data/transcription/platform_thermal_monitor.dart): 0 nominal,
+        // 1 fair, 2 serious, 3 critical, -1 unknown (before API 29).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "blackholecast/thermal")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "thermalState") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    result.success(-1)
+                    return@setMethodCallHandler
+                }
+                val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if (power == null) {
+                    result.success(-1)
+                    return@setMethodCallHandler
+                }
+                // NONE, LIGHT -> nominal; MODERATE -> fair; SEVERE -> serious;
+                // CRITICAL, EMERGENCY, SHUTDOWN -> critical.
+                result.success(
+                    when (power.currentThermalStatus) {
+                        PowerManager.THERMAL_STATUS_NONE, PowerManager.THERMAL_STATUS_LIGHT -> 0
+                        PowerManager.THERMAL_STATUS_MODERATE -> 1
+                        PowerManager.THERMAL_STATUS_SEVERE -> 2
+                        else -> 3
+                    }
+                )
             }
     }
 }

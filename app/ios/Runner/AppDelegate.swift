@@ -10,6 +10,10 @@ import workmanager_apple
   /// `blackholecast/storage`: free space and backup exclusion for the
   /// on-device transcription models (lib/data/transcription/device_storage.dart).
   private var storageChannel: FlutterMethodChannel?
+  /// `blackholecast/thermal`: the device thermal state, which pauses an
+  /// on-device transcription job when it is serious or critical
+  /// (lib/data/transcription/platform_thermal_monitor.dart).
+  private var thermalChannel: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
@@ -52,6 +56,27 @@ import workmanager_apple
     // iPadOS 26 window controls inset; see WindowControlsBridge.swift.
     WindowControlsBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
     attachStorageChannel(messenger: engineBridge.applicationRegistrar.messenger())
+    attachThermalChannel(messenger: engineBridge.applicationRegistrar.messenger())
+  }
+
+  private func attachThermalChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "blackholecast/thermal", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "thermalState" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      // 0 nominal, 1 fair, 2 serious, 3 critical.
+      switch ProcessInfo.processInfo.thermalState {
+      case .nominal: result(0)
+      case .fair: result(1)
+      case .serious: result(2)
+      case .critical: result(3)
+      @unknown default: result(-1)
+      }
+    }
+    thermalChannel = channel
   }
 
   private func attachStorageChannel(messenger: FlutterBinaryMessenger) {
