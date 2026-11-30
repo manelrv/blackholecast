@@ -1,6 +1,6 @@
 # On-device transcription study
 
-Status: study only, no code (`odd/tasks/transcripts.md`, T3 / S6). Scope: episodes already downloaded, 30–180 min, languages en, es, ca. Output: time-stamped segments stored like our existing transcripts (D17, S14). Privacy: audio never leaves the device (S21).
+Status: study plus a measurement spike (§7–8), no shipping code (`odd/tasks/transcripts.md`, T3 / S6). Scope: episodes already downloaded, 30–180 min, languages en, es, ca. Output: time-stamped segments stored like our existing transcripts (D17, S14). Privacy: audio never leaves the device (S21).
 
 Facts are cited. Items marked **[unverified]** were not confirmed from a source and need a device test.
 
@@ -84,6 +84,49 @@ The licence of the Whisper weights must be confirmed at the primary source befor
 - Wrapper packages may be unmaintained; an own binding costs more work.
 - Apple's engines may not list Catalan; do not promise it until verified.
 - App and model size; keep models opt-in.
+
+## 7. Measurements (spike, 2026-11-28 to 2026-11-30)
+
+Method: whisper.cpp, 10-minute excerpts (from minute 5) of three real episodes converted to 16 kHz mono WAV: Spanish (a talk show from a national radio network), English (a podcast-industry news show), Catalan (a public-radio magazine). No VAD unless stated. Times include loading the model. Spike code: `spike/whisper_bench/` (Flutter app using the `whisper_ggml_plus` plugin, MIT, which bundles whisper.cpp 1.8.3 with Metal); never shipped.
+
+**Mac (Apple M5 Max, whisper-cli 1.9.6, Metal, 8 threads)** — wall seconds / peak memory:
+
+| Model (file size) | es | ca | en |
+|---|---|---|---|
+| tiny (74 MiB) | 18 s / 409 MB | 13 s / 388 MB | 4 s / 395 MB |
+| base (141 MiB) | 8 s / 506 MB | 11 s / 504 MB | 5 s / 509 MB |
+| small (465 MiB) | 13 s / 976 MB | 21 s / 976 MB | 9 s / 977 MB |
+| small q5_1 (181 MiB) | 13 s / 671 MB | 14 s / 667 MB | 8 s / 671 MB |
+| large-v3-turbo q5_0 (547 MiB) | 12 s / 979 MB | 12 s / 986 MB¹ | 9 s / 979 MB |
+
+¹ The first run took 919 s, all in the GPU encoder; a rerun took 12 s. Treated as a one-off GPU stall on the Mac.
+
+**iPhone 13 Pro (A15, iOS, plugin with whisper.cpp 1.8.3, Metal, 4 threads, charging)**:
+
+| Run | Model | Lang | Wall (10 min audio) | ≈ 1 h episode | Peak memory | Thermal state start → end | Battery |
+|---|---|---|---|---|---|---|---|
+| 1 | small q5_1 | es | 67 s | 7 min | 584 MB | nominal → nominal | 95 → 95 |
+| 2 | small q5_1 | ca | 65 s | 6.5 min | 558 MB | nominal → nominal | 90 → 90 |
+| 3 | small q5_1 | en | 49 s | 5 min | 472 MB | nominal → nominal | 90 → 90 |
+| 4 | turbo q5_0 | es | 152 s | 15 min | 858 MB | nominal → **serious** | 90 → 85 |
+| 5 | turbo q5_0 | ca | 176 s | 18 min | 851 MB | nominal → **serious** | 60 → 60 |
+| 6 | small q5_1 + VAD | ca | 69 s | 7 min | 595 MB | serious → serious | 60 → 60 |
+
+**Redmi (Android):** not measured yet (device unavailable); the APK is built.
+
+**Quality (judged on the same excerpt):**
+- Spanish: turbo best (punctuation, interjections); small and small q5_1 close behind and usable; base makes word errors; tiny falls into repetition loops.
+- English: small q5_1 already near perfect.
+- Catalan: the hardest. turbo is clearly best but still lets Spanish words through; small and small q5_1 mix in noticeably more Spanish; base is not usable.
+- Hallucination: on the iPhone (whisper.cpp 1.8.3) small q5_1 repeated an invented sentence 10–20 times over the Catalan excerpt's first ~20 s (a music intro), with and without the plugin's VAD switch; the same model on the Mac (whisper.cpp 1.9.6) did not. Likely the older whisper.cpp or decoding settings; the plugin's VAD model path may also not resolve (unverified).
+
+## 8. Conclusions from the spike
+
+- **Feasible on a 2021 iPhone.** small q5_1 transcribes an hour in about 5–7 minutes without heating up or using the battery noticeably while charging; this fits "transcribe this episode" on demand.
+- **Model as an optional download, never bundled** (app size unchanged): "Standard" small q5_1, 181 MiB, default; "Best quality" turbo q5_0, 547 MiB, for Catalan or users who want it, with a warning that it is slower and warms the phone.
+- **Turbo needs thermal care**: it reached the "serious" thermal state within 3 minutes; a full episode needs chunking with pauses when the state is serious, or running only while charging and idle.
+- **Engine**: whisper.cpp stays the recommendation, but at a current version through our own thin binding (or a plugin we can update), with repetition safeguards (no conditioning on previous text, entropy/log-prob thresholds) and a verified VAD; the tested plugin lags upstream.
+- **Open**: Android numbers (Redmi), Apple SpeechAnalyzer on iOS 26 (Catalan support), and a check of the Whisper weights licence at the primary source.
 
 ## Sources
 

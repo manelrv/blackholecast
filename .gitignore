@@ -26,3 +26,6 @@ coverage.out
 
 # Flutter: app/.gitignore covers the generated project files
 __pycache__/
+
+# Throwaway spikes (never shipped)
+spike/
