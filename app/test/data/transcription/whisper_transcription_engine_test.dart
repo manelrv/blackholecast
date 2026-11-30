@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:blackholecast/data/transcription/whisper_transcription_engine.dart';
 import 'package:blackholecast/domain/transcription_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:whisper_engine/src/native_backend.dart' show InFlight;
 import 'package:whisper_engine/whisper_engine.dart';
 
 /// Scriptable [WhisperBackend]: records every call; a transcription waits on
@@ -624,5 +625,46 @@ void main() {
         );
       },
     );
+  });
+
+  group('InFlight (native dispose ordering)', () {
+    final log = <String>[];
+    Future<void> dispose(InFlight f) => f.disposeHandle(
+      1,
+      cancel: () => log.add('cancel'),
+      free: () async => log.add('free'),
+    );
+    setUp(log.clear);
+
+    test(
+      'free waits for a transcription started just before dispose',
+      () async {
+        final inFlight = InFlight();
+        final run = Completer<void>();
+        inFlight.track(1, run.future.whenComplete(() => log.add('done')));
+        final disposed = dispose(inFlight);
+        await Future<void>.delayed(Duration.zero);
+        expect(log, ['cancel']);
+        run.complete();
+        await disposed;
+        expect(log, ['cancel', 'done', 'free']);
+      },
+    );
+
+    test('free runs at once with nothing in flight', () async {
+      await dispose(InFlight());
+      expect(log, ['cancel', 'free']);
+    });
+
+    test('a failed transcription does not block the free', () async {
+      final inFlight = InFlight();
+      final run = Completer<void>();
+      final tracked = inFlight.track(1, run.future);
+      final disposed = dispose(inFlight);
+      run.completeError(StateError('boom'));
+      await expectLater(tracked, throwsStateError);
+      await disposed;
+      expect(log, ['cancel', 'free']);
+    });
   });
 }

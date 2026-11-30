@@ -9,6 +9,8 @@ import 'bindings.dart';
 
 const int _errorBufferSize = 1024;
 
+final _inFlight = InFlight();
+
 /// [WhisperBackend] over dart:ffi. Every blocking native call runs on its own
 /// short-lived isolate; the native engine pointer (an address) travels between
 /// isolates as an int, and `bhc_engine_cancel` is called from the caller's
@@ -28,9 +30,14 @@ class NativeWhisperBackend implements WhisperBackend {
 
   @override
   Future<void> dispose(int handle) async {
-    // Cancel first: the native free waits for a running transcription.
-    Bindings.open().engineCancel(Pointer<Void>.fromAddress(handle));
-    await _inWorker<int, void>(_freeJob, handle);
+    // Cancel first, then wait for the transcription worker (it may not have
+    // entered native code yet, so the native mutex alone cannot order them).
+    final b = Bindings.open();
+    await _inFlight.disposeHandle(
+      handle,
+      cancel: () => b.engineCancel(Pointer<Void>.fromAddress(handle)),
+      free: () => _inWorker<int, void>(_freeJob, handle),
+    );
   }
 
   @override
@@ -56,7 +63,7 @@ class NativeWhisperBackend implements WhisperBackend {
     void Function(int percent)? onProgress,
   }) {
     Bindings.open();
-    return _inWorker<_TranscribeArgs, List<RawSegment>>(
+    final run = _inWorker<_TranscribeArgs, List<RawSegment>>(
       _transcribeJob,
       _TranscribeArgs(
         handle,
@@ -69,6 +76,7 @@ class NativeWhisperBackend implements WhisperBackend {
       ),
       onMessage: (m) => onProgress?.call(m as int),
     );
+    return _inFlight.track(handle, run);
   }
 }
 
@@ -110,13 +118,7 @@ int _loadJob(_LoadArgs a, _Post post) {
   final out = calloc<Pointer<Void>>();
   final err = calloc<Uint8>(_errorBufferSize);
   try {
-    final rc = b.engineLoad(
-      path,
-      a.useGpu ? 1 : 0,
-      out,
-      err,
-      _errorBufferSize,
-    );
+    final rc = b.engineLoad(path, a.useGpu ? 1 : 0, out, err, _errorBufferSize);
     if (rc != 0) _throwNative(rc, err);
     return out.value.address;
   } finally {
@@ -270,5 +272,30 @@ void _entry<A, R>(List<Object?> message) {
     port.send(['done', value]);
   } on WhisperException catch (e) {
     port.send(['error', e.code.index, e.message]);
+  }
+}
+
+/// Pending native calls per engine address: an engine is never freed while a
+/// worker for it is still starting or running.
+class InFlight {
+  final _pending = <int, Set<Future<void>>>{};
+
+  /// Registers [call] (already started) against [handle].
+  Future<T> track<T>(int handle, Future<T> call) {
+    final done = call.then<void>((_) {}, onError: (Object _) {});
+    final set = _pending.putIfAbsent(handle, () => {})..add(done);
+    done.whenComplete(() => set.remove(done));
+    return call;
+  }
+
+  /// Cancels, waits for the tracked calls of [handle] (errors ignored), frees.
+  Future<void> disposeHandle(
+    int handle, {
+    required void Function() cancel,
+    required Future<void> Function() free,
+  }) async {
+    cancel();
+    await Future.wait((_pending[handle] ?? {}).toList());
+    await free();
   }
 }
