@@ -1,0 +1,60 @@
+// The Android Gradle Plugin builds the native code (whisper.cpp, the MediaCodec
+// decoder and the C API) with the Android NDK through CMakeLists.txt.
+
+group = "com.blackholecast.whisper_engine"
+version = "1.0"
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath("com.android.tools.build:gradle:9.3.1")
+    }
+}
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: "com.android.library"
+
+android {
+    namespace = "com.blackholecast.whisper_engine"
+
+    compileSdk = 36
+
+    // The NDK version declared by the app (Flutter's default).
+    ndkVersion = android.ndkVersion
+
+    externalNativeBuild {
+        cmake {
+            path = "CMakeLists.txt"
+            version = "3.22.1"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        minSdk = 26 // Android 8.0, like the app; see docs/architecture.md
+        ndk {
+            // arm64 only (S8): nearly every phone since 2017. Other ABIs get no
+            // library; the Dart side reports "unavailable" there.
+            abiFilters "arm64-v8a"
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_static"
+            }
+        }
+    }
+}
