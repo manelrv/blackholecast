@@ -1,0 +1,28 @@
+{
+  "title": "Transcribir este episodio",
+  "brief": "Transcribir en el dispositivo (whisper.cpp) un episodio descargado que no trae transcripción del feed. Cada tablero muestra cinco momentos de 390 px: dónde aparece la acción (solo episodios descargados), primer uso (elegir y descargar el modelo Estándar 181 MB o Máxima calidad 547 MB, aviso de Wi-Fi, espacio libre, el audio no sale del teléfono), en curso (progreso con estimación, qué se puede hacer mientras tanto, cancelar, pausa por temperatura), hecho (la hoja de transcripción con la etiqueta «Transcripción generada en este dispositivo», tiempos y búsqueda) y Ajustes › Almacenamiento (modelos con tamaño y Eliminar, modelo predeterminado). Sistema Event edition, oscuro; interfaz en español.",
+  "feature": "odd/tasks/on-device-transcription.md",
+  "artboards": [
+    {
+      "file": "01-desde-la-hoja-de-transcripcion.html",
+      "title": "01 · Desde la hoja de transcripción",
+      "tradeoff": "Un solo sitio y casi nada nuevo que aprender; el progreso depende de abrir la hoja y no hay vista de varios episodios",
+      "width": 2150,
+      "height": 900
+    },
+    {
+      "file": "02-cola-de-transcripciones.html",
+      "title": "02 · Cola de transcripciones",
+      "tradeoff": "Varios episodios y progreso visible desde fuera del reproductor; añade una sección y un concepto (cola) que mantener",
+      "width": 2150,
+      "height": 900
+    },
+    {
+      "file": "03-integrado-en-el-reproductor.html",
+      "title": "03 · Integrado en el reproductor",
+      "tradeoff": "Mínimas pantallas y el progreso junto a lo que se escucha; un solo episodio a la vez y no se lanza desde la ficha ni la lista",
+      "width": 2150,
+      "height": 900
+    }
+  ]
+}

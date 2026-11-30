@@ -1,0 +1,222 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=2150"><title>BlackholeCast — Transcribir: desde la hoja</title><style>
+:root{--void:#05060a;--surface:#0c0e15;--raised:#131724;--hair:#2a3043;--text:#eef0f6;--muted:#a3abc0;--corona:#ffb454;--on-corona:#1a1004;--glow:255,150,60;
+--track:color-mix(in srgb,var(--muted) 40%,transparent);
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--void);color:var(--text);font-family:var(--sans)}
+body{width:2150px;height:900px;overflow:hidden}
+:focus-visible,label:focus-within{outline:2px solid var(--text);outline-offset:2px}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+h1,h2,h3,p,figure,ul,dl{margin:0;padding:0}
+ul{list-style:none}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.s{width:18px;height:18px}
+.kick{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+/* board */
+.board-h{padding:16px 40px 0;height:68px}
+.board-h h1{font:700 26px/1.1 var(--display);letter-spacing:-.01em;margin-top:4px}
+.board-h h1 small{font:400 13.5px/1.4 var(--sans);letter-spacing:0;color:var(--muted);margin-left:14px}
+.frames{display:flex;gap:20px;padding:0 40px;align-items:flex-start}
+figure{width:390px;flex:none}
+.cap{margin:0 0 8px 6px}
+.cap b{color:var(--text)}
+figcaption{margin:10px 6px 0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+figcaption b{color:var(--text);font-weight:600}
+.alt{margin:10px 0 0;border:1px solid var(--hair);border-radius:14px;padding:8px 12px}
+.alt>.kick{display:block;font-size:10px;margin-bottom:4px}
+.alt .row{padding:6px 0;border:0;min-height:0}
+.alt p.n{font-size:12.5px;line-height:1.4;color:var(--muted)}
+/* phone */
+.phone{width:390px;height:576px;border-radius:46px;border:1px solid var(--hair);background:var(--void);position:relative;overflow:hidden}
+.sb{height:36px;display:flex;justify-content:space-between;align-items:center;padding:4px 28px 0;font-size:14px;font-weight:600}
+.sb span{display:flex;gap:6px;align-items:center}
+.scr{position:absolute;inset:36px 0 0 0;overflow:hidden;background:radial-gradient(80% 26% at 18% 0,rgba(var(--glow),.13),transparent 70%)}
+.hdr{display:flex;align-items:center;gap:4px;padding:0 24px 0 12px;min-height:52px}
+.hdr h1{font:500 30px/34px var(--display);letter-spacing:-.01em}
+.hdr .sp{flex:1}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:50%}
+.sub{padding:0 24px;font-size:13px;line-height:18px;color:var(--muted)}
+.bar{display:flex;align-items:center;justify-content:space-between;padding:0 12px;height:48px}
+.nav{position:absolute;left:0;right:0;bottom:0;height:62px;border-top:1px solid var(--hair);background:var(--void);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:8px}
+.nav div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 11px/14px var(--sans);color:var(--muted)}
+.nav div[aria-current]{color:var(--text)}
+.nav svg{width:22px;height:22px}
+/* covers: token-only placeholders for artwork */
+.cv{display:flex;align-items:center;justify-content:center;flex:none;font:700 14px/1 var(--display);letter-spacing:.02em;background:linear-gradient(135deg,var(--raised),var(--hair));border:1px solid var(--hair);overflow:hidden;color:var(--text)}
+/* rows */
+.row{display:flex;gap:12px;align-items:center;padding:10px 24px;border-bottom:1px solid var(--hair);min-height:56px}
+.row .t{flex:1;min-width:0}
+.row h3{font:500 15px/19px var(--display);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.row p{font-size:12.5px;line-height:17px;color:var(--muted);margin-top:1px}
+.row p svg{width:14px;height:14px;vertical-align:-2px;margin-right:3px}
+.row .cv{width:56px;height:56px;border-radius:10px;font-size:15px}
+.pb{height:3px;background:var(--track);border-radius:2px;margin-top:6px}
+.pb i{display:block;height:3px;background:var(--corona);border-radius:2px}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border:1px solid var(--hair);border-radius:14px;font:600 13px/18px var(--sans);text-align:center}
+.btn svg{width:20px;height:20px}
+.btn.fill{background:var(--corona);border-color:var(--corona);color:var(--on-corona)}
+.btn.w{width:100%}
+.btn.txt{border-color:transparent;color:var(--text);text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:3px}
+.btn.q{border-color:transparent;padding:8px 8px}
+.chip{display:inline-block;padding:1px 8px;border:1px solid var(--hair);border-radius:14px;font:600 11px/16px var(--sans);color:var(--text)}
+/* sheet */
+.scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--void) 64%,transparent);z-index:3}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;background:var(--surface);border:1px solid var(--hair);border-bottom:0;border-radius:16px 16px 0 0;padding:0 20px 24px}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--track);margin:8px auto 0}
+.sh-h{display:flex;align-items:center;justify-content:space-between;min-height:48px}
+.sh-h h2{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.sh-h .ico{margin-right:-10px}
+.lead{font:500 17px/21px var(--display)}
+.body{font-size:14px;line-height:20px;color:var(--muted);margin-top:4px}
+.info{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:17px;color:var(--muted);margin-top:8px}
+.info svg{width:18px;height:18px;margin-top:0}
+.info b{color:var(--text);font-weight:600}
+/* radio options */
+fieldset{border:0;margin:12px 0 0;padding:0;min-width:0}
+legend{padding:0;margin-bottom:6px}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--hair);border-radius:14px;padding:10px 12px;margin-top:8px;cursor:pointer;min-height:44px}
+.opt:has(input:checked){background:var(--raised);border-color:var(--text)}
+.opt input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:2px 0 0;border:1.5px solid var(--muted);border-radius:50%;flex:none;position:relative}
+.opt input:checked{border-color:var(--text)}
+.opt input:checked::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--text)}
+.opt b{font:500 15px/19px var(--display);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.opt small{display:block;font:400 12.5px/17px var(--sans);color:var(--muted);margin-top:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--hair);border-radius:14px;overflow:hidden}
+.seg label{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;font:600 13px/18px var(--sans);color:var(--muted);cursor:pointer;text-align:center;padding:0 8px}
+.seg label+label{border-left:1px solid var(--hair)}
+.seg label:has(input:checked){background:var(--raised);color:var(--text)}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label:focus-within{outline-offset:-2px}
+/* progress block */
+.prog{margin-top:12px}
+.prog .l{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;line-height:18px}
+.prog .l b{font:600 13px/18px var(--sans)}
+.prog .pb{height:4px;margin-top:8px}
+.prog .pb i{height:4px}
+.hint{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.hint div{display:flex;gap:10px;font-size:12.5px;line-height:17px;color:var(--muted)}
+.hint svg{width:18px;height:18px}
+.warn{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--hair);border-radius:14px;padding:10px 12px;background:var(--raised);font-size:13px;line-height:18px}
+.warn svg{width:20px;height:20px}
+/* transcript lines */
+.tl{margin-top:8px}
+.tl li{display:flex;gap:12px;padding:8px 10px;border-radius:10px;font-size:14.5px;line-height:20px;min-height:44px}
+.tl li time{flex:none;width:46px;font-size:12px;line-height:20px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tl li.cur{background:var(--raised)}
+.tl mark{background:none;color:var(--text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--muted)}
+.gen{display:flex;gap:8px;align-items:center;font-size:12.5px;line-height:17px;color:var(--muted)}
+.gen svg{width:16px;height:16px}
+.follow{display:flex;align-items:center;gap:8px;font:600 13px/18px var(--sans)}
+.sw{width:40px;height:24px;border-radius:12px;border:1px solid var(--hair);position:relative;background:var(--text)}
+.sw::after{content:"";position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:var(--void)}
+/* player */
+.ptop{display:flex;align-items:center;justify-content:space-between;padding:0 8px;height:48px}
+.ring{position:relative;width:188px;height:188px;margin:0 auto}
+.ring svg{position:absolute;inset:0;width:188px;height:188px;transform:rotate(-90deg)}
+.ring .cv{position:absolute;inset:12px;width:164px;height:164px;border-radius:50%;font-size:30px;box-shadow:0 0 64px 6px rgba(var(--glow),.42)}
+.ptitle{text-align:center;padding:12px 28px 0}
+.ptitle h2{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.ptitle p{font-size:13px;color:var(--muted);margin-top:2px}
+.seek{padding:12px 28px 0}
+.seek .t{height:3px;background:var(--track);border-radius:2px;position:relative}
+.seek .t i{position:absolute;left:0;top:0;height:3px;background:var(--corona);border-radius:2px}
+.seek .t u{position:absolute;top:-4px;width:11px;height:11px;border-radius:50%;background:var(--text);margin-left:-5px}
+.seek .x{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:8px;font-variant-numeric:tabular-nums}
+.tport{display:flex;justify-content:center;align-items:center;gap:30px;margin-top:4px}
+.tport .sk{display:flex;flex-direction:column;align-items:center;min-width:44px;min-height:44px;justify-content:center}
+.tport .sk small{font-size:11px;line-height:12px;color:var(--muted)}
+.tport .pp{width:60px;height:60px;border-radius:50%;background:var(--corona);color:var(--on-corona);display:flex;align-items:center;justify-content:center;box-shadow:0 0 34px 3px rgba(255,180,84,.38)}
+.tport .pp svg{width:28px;height:28px}
+.tcard{display:block;position:relative;margin:10px 24px 0;width:calc(100% - 48px);border:1px solid var(--hair);border-radius:14px;padding:10px 14px;background:color-mix(in srgb,var(--text) 3%,transparent)}
+.tcard .l{display:flex;justify-content:space-between;align-items:center}
+.tcard .l svg{width:16px;height:16px}
+.tcard q{display:block;margin-top:3px;font:500 14.5px/20px var(--display);quotes:none}
+.tcard .m{display:block;font-size:12.5px;line-height:17px;color:var(--muted);margin-top:2px}
+.tcard svg.pr{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);pointer-events:none}
+.mini{position:absolute;left:12px;right:12px;bottom:10px;z-index:2;background:var(--raised);border:1px solid var(--hair);border-radius:16px;display:flex;align-items:center;gap:10px;padding:8px 8px 10px 10px}
+.mini .cv{width:40px;height:40px;border-radius:10px;font-size:12px}
+.mini .t{flex:1;min-width:0}
+.mini h3{font:500 14px/17px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini p{font-size:11.5px;color:var(--muted)}
+.mini .pp2{width:40px;height:40px;border-radius:50%;background:var(--corona);color:var(--on-corona);display:flex;align-items:center;justify-content:center}
+.mini .pb{position:absolute;left:12px;right:12px;bottom:3px;margin:0;height:2px}
+.mini .pb i{height:2px}
+/* dialog */
+.dlg{background:var(--surface);border:1px solid var(--hair);border-radius:16px;padding:16px 18px}
+.dlg h3{font:500 17px/21px var(--display)}
+.dlg p{font-size:13px;line-height:18px;color:var(--muted);margin-top:6px}
+.dlg .a{display:flex;justify-content:flex-end;gap:4px;margin-top:8px}
+/* settings */
+.grp{padding:14px 24px 4px}
+.grp .kick{letter-spacing:.12em}
+.srow{display:flex;gap:12px;align-items:center;padding:10px 24px;min-height:56px;border-bottom:1px solid var(--hair)}
+.srow .t{flex:1;min-width:0}
+.srow h3{font:500 15px/19px var(--display)}
+.srow p{font-size:12.5px;line-height:17px;color:var(--muted);margin-top:1px}
+.srow input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border:1.5px solid var(--muted);border-radius:50%;flex:none;position:relative}
+.srow input:checked{border-color:var(--text)}
+.srow input:checked::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--text)}
+.pad{padding:8px 24px 0}
+[hidden]{display:none!important}
+mark{background:none;color:var(--text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol><symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-subject" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol><symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9 16a4.5 4.5 0 0 1 6 0M12 19.5h.01"/></symbol><symbol id="i-plug" viewBox="0 0 24 24"><path d="M7 7h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM21 11v2M11 9l-2 3h4l-2 3"/></symbol><symbol id="i-thermo" viewBox="0 0 24 24"><path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></symbol><symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 15h16v4H4zM6 15l2-9h8l2 9M16.5 17h.01"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M15 5l4 15"/></symbol><symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 7h12M4 12h12M4 17h6M17 15v5l4-2.5z"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></symbol><symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.5 6M4 5v6h6"/></symbol><symbol id="i-forward" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.5 6M20 5v6h-6"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol><symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol></svg>
+<header class="board-h"><div class="kick">Transcribir este episodio · tablero de diseño</div><h1>01 · Desde la hoja de transcripción<small>Todo ocurre dentro de la hoja que ya existe.</small></h1></header>
+<main class="frames"><figure><div class="kick cap"><b>a</b> · Dónde aparece</div><div class="phone" role="img" aria-label="Reproductor de Nadie Sabe Nada con la tarjeta Transcripción vacía"><div class="sb"><span>9:41</span><span><svg class="i s" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M5.5 9.5h9" stroke-width="3"/></svg></span></div><div class="scr"><div class="ptop"><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-d"/></svg></span><span class="kick">Reproduciendo ahora</span><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-more"/></svg></span></div>
+<div class="ring"><svg viewBox="0 0 188 188" aria-hidden="true"><circle cx="94" cy="94" r="90" fill="none" stroke="var(--muted)" stroke-opacity=".4" stroke-width="2"/><circle cx="94" cy="94" r="90" fill="none" stroke="var(--corona)" stroke-width="3" stroke-linecap="round" stroke-dasharray="107.4 565.5"/></svg><div class="cv " style="" aria-hidden="true">NSN</div></div>
+<div class="ptitle"><h2>Se acabó el verano (y la paciencia)</h2><p>Nadie Sabe Nada</p></div>
+<div class="seek"><div class="t"><i style="width:19%"></i><u style="left:19%"></u></div><div class="x"><span>18:36</span><span>-1:17:24</span></div></div>
+<div class="tport"><span class="sk"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-replay"/></svg><small>15</small></span><span class="pp" aria-label="Pausar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-pause"/></svg></span><span class="sk"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-forward"/></svg><small>30</small></span></div>
+<button class="tcard" aria-label="Transcripción: sin transcripción del podcast. Generar en este dispositivo"><span class="l"><span class="kick">Transcripción</span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-r"/></svg></span><q>Sin transcripción del podcast</q><span class="m">Generar en este dispositivo</span></button></div></div><div class="alt"><span class="kick">Episodio sin descargar</span><p class="n">No aparece nada nuevo: sin transcripción del feed, el reproductor sigue sin tarjeta (como hoy). Para generarla, hay que descargar antes.</p></div><figcaption><b>Solo en episodios descargados.</b> La tarjeta de transcripción de siempre aparece también vacía y abre la hoja para generarla.</figcaption></figure><figure><div class="kick cap"><b>b</b> · Primer uso: elegir y descargar el modelo</div><div class="phone" role="img" aria-label="Hoja de transcripción con la elección del modelo"><div class="sb"><span>9:41</span><span><svg class="i s" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M5.5 9.5h9" stroke-width="3"/></svg></span></div><div class="scr"><div class="ptop"><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-d"/></svg></span><span class="kick">Reproduciendo ahora</span><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-more"/></svg></span></div>
+<div class="ring"><svg viewBox="0 0 188 188" aria-hidden="true"><circle cx="94" cy="94" r="90" fill="none" stroke="var(--muted)" stroke-opacity=".4" stroke-width="2"/><circle cx="94" cy="94" r="90" fill="none" stroke="var(--corona)" stroke-width="3" stroke-linecap="round" stroke-dasharray="107.4 565.5"/></svg><div class="cv " style="" aria-hidden="true">NSN</div></div>
+<div class="ptitle"><h2>Se acabó el verano (y la paciencia)</h2><p>Nadie Sabe Nada</p></div>
+<div class="seek"><div class="t"><i style="width:19%"></i><u style="left:19%"></u></div><div class="x"><span>18:36</span><span>-1:17:24</span></div></div>
+<div class="tport"><span class="sk"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-replay"/></svg><small>15</small></span><span class="pp" aria-label="Pausar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-pause"/></svg></span><span class="sk"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-forward"/></svg><small>30</small></span></div>
+<button class="tcard" aria-label="Transcripción: sin transcripción del podcast. Generar en este dispositivo"><span class="l"><span class="kick">Transcripción</span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-r"/></svg></span><q>Sin transcripción del podcast</q><span class="m">Generar en este dispositivo</span></button><div class="scrim" aria-hidden="true"></div><div class="sheet" role="dialog" aria-label="Transcripción"><div class="grab"></div><div class="sh-h"><h2>Transcripción</h2><button class="ico" aria-label="Cerrar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div><div data-models><p class="body" style="margin-top:0"><b style="color:var(--text);font-weight:600">Este episodio no trae transcripción.</b> Puedes generarla en tu teléfono con un modelo que se descarga una sola vez.</p>
+<fieldset><legend class="kick">Modelo · se descarga una sola vez</legend>
+<label class="opt"><input type="radio" name="model" value="std" checked><span><b>Estándar <span class="chip">Recomendado</span></b><small>181 MB · unos 6 min por hora de audio (≈ 10 min)</small></span></label>
+<label class="opt"><input type="radio" name="model" value="max"><span><b>Máxima calidad</b><small>547 MB · más lento: unos 15 min por hora (≈ 24 min). Calienta el teléfono. Recomendado para catalán.</small></span></label></fieldset>
+<div class="info"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-wifi"/></svg><span><b>Solo con Wi-Fi</b> (conectado) · <b>espacio libre: 14,2 GB</b></span></div>
+<div class="info"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-lock"/></svg><span><b>El audio no sale del teléfono.</b> Todo se hace aquí.</span></div>
+<div style="margin-top:12px"><button class="btn fill w" data-for="std">Descargar 181 MB y transcribir</button><button class="btn fill w" data-for="max" hidden>Descargar 547 MB y transcribir</button><button class="btn txt w" style="margin-top:2px">Ahora no</button></div></div></div></div></div><div class="alt"><span class="kick">Tras pulsar: descarga del modelo</span><div class="prog" style="margin-top:2px" role="progressbar" aria-label="Descargando modelo Estándar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64"><div class="l"><b>Descargando modelo Estándar · 64 %</b><span class="muted">116 de 181 MB</span></div><div class="pb"><i style="width:64%"></i></div></div><button class="btn q" style="min-height:44px">Cancelar descarga</button></div><figcaption>Desde la segunda vez, la hoja solo ofrece «Transcribir con Estándar» y «Cambiar modelo». La descarga sigue en la misma hoja.</figcaption></figure><figure><div class="kick cap"><b>c</b> · En curso</div><div class="phone" role="img" aria-label="Hoja de transcripción con el progreso al 38 por ciento"><div class="sb"><span>9:41</span><span><svg class="s" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-plug"/></svg><svg class="i s" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M5.5 9.5h9" stroke-width="3"/></svg></span></div><div class="scr"><div class="ptop"><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-d"/></svg></span><span class="kick">Reproduciendo ahora</span><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-more"/></svg></span></div>
+<div class="ring"><svg viewBox="0 0 188 188" aria-hidden="true"><circle cx="94" cy="94" r="90" fill="none" stroke="var(--muted)" stroke-opacity=".4" stroke-width="2"/><circle cx="94" cy="94" r="90" fill="none" stroke="var(--corona)" stroke-width="3" stroke-linecap="round" stroke-dasharray="107.4 565.5"/></svg><div class="cv " style="" aria-hidden="true">NSN</div></div>
+<div class="ptitle"><h2>Se acabó el verano (y la paciencia)</h2><p>Nadie Sabe Nada</p></div>
+<div class="seek"><div class="t"><i style="width:19%"></i><u style="left:19%"></u></div><div class="x"><span>18:36</span><span>-1:17:24</span></div></div>
+<div class="tport"><span class="sk"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-replay"/></svg><small>15</small></span><span class="pp" aria-label="Pausar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-pause"/></svg></span><span class="sk"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-forward"/></svg><small>30</small></span></div>
+<button class="tcard" aria-label="Transcripción: sin transcripción del podcast. Generar en este dispositivo"><span class="l"><span class="kick">Transcripción</span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-r"/></svg></span><q>Sin transcripción del podcast</q><span class="m">Generar en este dispositivo</span></button><div class="scrim" aria-hidden="true"></div><div class="sheet" role="dialog" aria-label="Transcripción"><div class="grab"></div><div class="sh-h"><h2>Transcripción</h2><button class="ico" aria-label="Cerrar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div><p class="lead" style="margin-top:2px">Transcribiendo este episodio</p>
+<div class="prog" role="progressbar" aria-label="Transcribiendo en este dispositivo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="38"><div class="l"><b>38 %</b><span class="muted">Quedan unos 6 min · Estándar</span></div><div class="pb"><i style="width:38%"></i></div></div>
+<div class="hint" aria-label="Qué puedes hacer mientras tanto">
+<div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg><span><b style="color:var(--text);font-weight:600">Puedes seguir escuchando.</b> El audio no se interrumpe.</span></div>
+<div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-phone"/></svg><span><b style="color:var(--text);font-weight:600">Deja la app abierta:</b> en esta versión se detiene si la cierras.</span></div>
+<div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-plug"/></svg><span><b style="color:var(--text);font-weight:600">Enchufa el teléfono</b> si puedes: gasta batería.</span></div></div>
+<div class="kick" style="margin-top:14px">Lo generado hasta ahora · 36:40</div>
+<ul class="tl" style="margin-top:4px"><li><time>36:19</time><span>Entonces quedamos en el bar de siempre.</span></li><li><time>36:27</time><span>Y llegó tarde, como siempre, con una excusa nueva.</span></li></ul>
+<button class="btn w" style="margin-top:10px">Cancelar transcripción</button></div></div></div><div class="alt"><span class="kick">Pausada por temperatura</span><div class="warn" role="status" style="margin-top:2px"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-thermo"/></svg><span>Pausado: el teléfono está caliente, sigue solo cuando se enfríe.</span></div>
+<div class="pb" style="margin-top:8px"><i style="width:52%"></i></div><p class="n" style="margin-top:4px">52 % · se reanuda sola; puedes cancelar cuando quieras.</p></div><figcaption>Las líneas ya generadas se pueden leer y tocar. Con la hoja cerrada, la tarjeta del reproductor dice «Transcribiendo · 38 %». Cancelar pide confirmar.</figcaption></figure><figure><div class="kick cap"><b>d</b> · Hecho: la transcripción</div><div class="phone" role="img" aria-label="Hoja de transcripción con el texto generado"><div class="sb"><span>9:41</span><span><svg class="i s" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M5.5 9.5h9" stroke-width="3"/></svg></span></div><div class="scr"><div class="ptop"><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-d"/></svg></span><span class="kick">Reproduciendo ahora</span><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-more"/></svg></span></div>
+<div class="ring"><svg viewBox="0 0 188 188" aria-hidden="true"><circle cx="94" cy="94" r="90" fill="none" stroke="var(--muted)" stroke-opacity=".4" stroke-width="2"/><circle cx="94" cy="94" r="90" fill="none" stroke="var(--corona)" stroke-width="3" stroke-linecap="round" stroke-dasharray="107.4 565.5"/></svg><div class="cv " style="" aria-hidden="true">NSN</div></div>
+<div class="ptitle"><h2>Se acabó el verano (y la paciencia)</h2><p>Nadie Sabe Nada</p></div>
+<div class="seek"><div class="t"><i style="width:19%"></i><u style="left:19%"></u></div><div class="x"><span>18:36</span><span>-1:17:24</span></div></div>
+<div class="tport"><span class="sk"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-replay"/></svg><small>15</small></span><span class="pp" aria-label="Pausar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-pause"/></svg></span><span class="sk"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-forward"/></svg><small>30</small></span></div>
+<button class="tcard" aria-label="Transcripción: sin transcripción del podcast. Generar en este dispositivo"><span class="l"><span class="kick">Transcripción</span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-r"/></svg></span><q>Sin transcripción del podcast</q><span class="m">Generar en este dispositivo</span></button><div class="scrim" aria-hidden="true"></div><div class="sheet" role="dialog" aria-label="Transcripción" style="height:500px"><div class="grab"></div><div class="sh-h"><h2>Transcripción</h2><button class="ico" aria-label="Cerrar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div><div class="gen"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-phone"/></svg><span>Transcripción generada en este dispositivo</span></div>
+<div class="follow" style="justify-content:space-between;margin-top:8px"><span class="muted" style="font-weight:400;font-size:12.5px">Modelo Estándar · puede tener errores</span><span style="display:flex;gap:8px;align-items:center">Seguir<span class="sw" role="switch" aria-checked="true" aria-label="Seguir"></span></span></div>
+<ul class="tl" aria-label="Líneas de la transcripción"><li><time>18:36</time><span lang="es">Lo que pasa es que nadie sabe nada, y eso es justo lo que hace gracia.</span></li><li class=cur><time>18:41</time><span lang="es">Pero tú lo dices con una <mark>seguridad</mark> que da miedo.</span></li><li><time>18:47</time><span lang="es">Es que la <mark>seguridad</mark> es gratis, lo caro es tener razón.</span></li><li><time>18:53</time><span lang="es">Apunta eso, que luego lo usamos en el cierre.</span></li><li><time>19:00</time><span lang="es">Vale, pero antes hablemos de las vacaciones.</span></li></ul>
+<div class="info" style="margin-top:10px"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-search"/></svg><span><b>Ya se puede buscar:</b> sus frases aparecen en la búsqueda de transcripciones.</span></div></div></div></div><div class="alt"><span class="kick">Búsqueda de transcripciones</span><div class="row"><div class="t"><p><b style="color:var(--text);font-weight:600">Nadie Sabe Nada</b> · Se acabó el verano… · 18:41</p><p lang="es" style="color:var(--text);font-size:13.5px">Pero tú lo dices con una <mark style="background:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)">seguridad</mark> que da miedo.</p></div></div></div><figcaption>Es la hoja de siempre, con la etiqueta «Transcripción generada en este dispositivo», la hora de cada línea y «Seguir».</figcaption></figure><figure><div class="kick cap"><b>e</b> · Ajustes › Almacenamiento</div><div class="phone" role="img" aria-label="Ajustes, Almacenamiento, con los modelos de transcripción"><div class="sb"><span>9:41</span><span><svg class="i s" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M5.5 9.5h9" stroke-width="3"/></svg></span></div><div class="scr"><div class="hdr"><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-back"/></svg></span><h1>Almacenamiento</h1></div>
+<div class="grp"><span class="kick">Transcripción en el dispositivo</span></div>
+<div class="srow"><div class="t"><h3>Estándar</h3><p>181 MB · Descargado · Predeterminado</p></div><button class="btn q" aria-label="Eliminar modelo Estándar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-trash"/></svg><span>Eliminar</span></button></div><div class="srow"><div class="t"><h3>Máxima calidad</h3><p>547 MB · No descargado</p></div><button class="btn q" aria-label="Descargar modelo Máxima calidad"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-download"/></svg><span>Descargar</span></button></div>
+<div class="pad"><div class="kick" style="margin-bottom:6px" id="dm">Modelo predeterminado</div><div class="seg" role="radiogroup" aria-labelledby="dm"><label><input type="radio" name="dmod" checked>Estándar</label><label><input type="radio" name="dmod">Máxima calidad</label></div><p class="sub" style="padding:8px 0 0">Se usa al pulsar «Transcribir». En cada episodio puedes elegir otro.</p></div>
+<div class="srow" style="margin-top:12px"><div class="t"><h3>Transcripciones generadas</h3><p>12 episodios · 8,4 MB. Se borran con la descarga del episodio.</p></div></div>
+<div class="grp"><span class="kick">Imágenes</span></div>
+<div class="srow"><div class="t"><h3>Borrar caché de imágenes</h3><p>Carátulas guardadas en este dispositivo: 41 MB</p></div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chev-r"/></svg></div></div></div><div class="alt"><span class="kick">Eliminar pide confirmar</span><div class="dlg" style="padding:10px 12px;border:0" role="alertdialog" aria-label="Eliminar modelo Estándar"><h3>¿Eliminar el modelo Estándar?</h3><p style="font-size:12px;line-height:16px;margin-top:2px">Liberas 181 MB. Las transcripciones ya generadas se conservan.</p><div class="a"><button class="btn q">Cancelar</button><button class="btn q"><b>Eliminar</b></button></div></div></div><figcaption>Cada modelo con su tamaño y «Eliminar». El predeterminado se cambia aquí; en la hoja, solo para un episodio.</figcaption></figure></main>
+<script>
+document.querySelectorAll('[data-models]').forEach(function(root){
+  function sync(){
+    var v=(root.querySelector('input[name=model]:checked')||{}).value;
+    root.querySelectorAll('[data-for]').forEach(function(e){e.hidden=e.getAttribute('data-for')!==v});
+  }
+  root.addEventListener('change',sync);sync();
+});
+</script></body></html>
