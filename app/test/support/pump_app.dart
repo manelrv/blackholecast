@@ -21,6 +21,7 @@ import 'package:blackholecast/domain/recent_searches.dart';
 import 'package:blackholecast/domain/search_service.dart';
 import 'package:blackholecast/domain/smart_list.dart';
 import 'package:blackholecast/domain/transcript.dart';
+import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart'
     show ShellTab, shellTabIcons;
@@ -36,6 +37,7 @@ import 'fake_auto_downloader.dart';
 import 'fake_bookmark_repository.dart';
 import 'fake_cover_cache_manager.dart';
 import 'fake_download_manager.dart';
+import 'fake_model_manager.dart';
 import 'fake_folder_repository.dart';
 import 'fake_history_repository.dart';
 import 'fake_listening_stats_repository.dart';
@@ -71,6 +73,8 @@ Future<void> pumpApp(
   EpisodeTranscripts? transcripts,
   TranscriptPreferences? transcriptPreferences,
   NetworkStatus? network,
+  ModelManager? modelManager,
+  TranscriptionModelPreferences? modelPreferences,
   NewEpisodeNotifier? notifier,
   AutoDownloader? autoDownloader,
   PodcastDownloadSettingsRepository? downloadSettings,
@@ -125,6 +129,12 @@ Future<void> pumpApp(
           transcriptPreferences ?? FakeTranscriptPreferences(),
         ),
         networkStatusProvider.overrideWithValue(network ?? FakeNetworkStatus()),
+        transcriptionModelManagerProvider.overrideWithValue(
+          modelManager ?? FakeModelManager(),
+        ),
+        transcriptionModelPreferencesProvider.overrideWithValue(
+          modelPreferences ?? FakeTranscriptionModelPreferences(),
+        ),
         newEpisodeNotifierProvider.overrideWithValue(
           notifier ?? FakeNewEpisodeNotifier(),
         ),

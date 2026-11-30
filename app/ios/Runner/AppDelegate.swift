@@ -7,6 +7,10 @@ import workmanager_apple
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  /// `blackholecast/storage`: free space and backup exclusion for the
+  /// on-device transcription models (lib/data/transcription/device_storage.dart).
+  private var storageChannel: FlutterMethodChannel?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -47,5 +51,37 @@ import workmanager_apple
     ShortcutBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
     // iPadOS 26 window controls inset; see WindowControlsBridge.swift.
     WindowControlsBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
+    attachStorageChannel(messenger: engineBridge.applicationRegistrar.messenger())
+  }
+
+  private func attachStorageChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "blackholecast/storage", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard let path = call.arguments as? String else {
+        result(FlutterError(code: "bad_args", message: "path expected", details: nil))
+        return
+      }
+      var url = URL(fileURLWithPath: path)
+      switch call.method {
+      case "freeSpace":
+        // What the system would let the app use for important data (it counts
+        // space it can purge), as Apple recommends before a large download.
+        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        result(values?.volumeAvailableCapacityForImportantUsage)
+      case "excludeFromBackup":
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        do {
+          try url.setResourceValues(values)
+          result(nil)
+        } catch {
+          result(FlutterError(code: "exclude_failed", message: "\(error)", details: nil))
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    storageChannel = channel
   }
 }

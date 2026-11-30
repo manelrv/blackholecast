@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Directory;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart'
     show kDebugMode, debugPrint, immutable, mapEquals, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import '../app/app_info.dart';
 import '../data/account/account_api.dart';
@@ -46,6 +48,9 @@ import '../data/downloads/background_downloader.dart';
 import '../data/downloads/drift_auto_downloader.dart';
 import '../data/downloads/drift_download_manager.dart';
 import '../data/network/connectivity_network_status.dart';
+import '../data/transcription/device_storage.dart';
+import '../data/transcription/http_model_manager.dart';
+import '../data/transcription/model_preferences.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
@@ -81,6 +86,7 @@ import '../domain/podcast_download_settings.dart';
 import '../domain/podcast_repository.dart';
 import '../app/platform_services.dart';
 import '../domain/shortcuts.dart';
+import '../domain/transcription_model.dart';
 import '../domain/desktop_window.dart';
 import '../domain/window_controls.dart';
 import '../domain/queue_advancer.dart';
@@ -506,6 +512,47 @@ final networkStatusProvider = Provider<NetworkStatus>(
 /// UI treats as "no claim" (the normal download states show).
 final networkTypeProvider = StreamProvider<NetworkType>(
   (ref) => ref.watch(networkStatusProvider).watch(),
+);
+
+/// Downloads, verifies and deletes the on-device transcription models (D34,
+/// S2). Models live in `<application support>/transcription_models/`, outside
+/// backups; they go over Wi-Fi unless "Download using mobile data" is on.
+/// Tests override it with `FakeModelManager`.
+final transcriptionModelManagerProvider = Provider<ModelManager>((ref) {
+  final manager = HttpModelManager(
+    directory: () async {
+      final support = await getApplicationSupportDirectory();
+      return Directory('${support.path}/transcription_models');
+    },
+    client: ref.watch(httpClientProvider),
+    network: ref.watch(networkStatusProvider),
+    allowMobileData: () async =>
+        (await ref.read(playbackSettingsRepositoryProvider).watch().first)
+            .allowMobileData,
+    storage: PlatformDeviceStorage(),
+    userAgent: userAgent,
+  );
+  ref.onDispose(manager.dispose);
+  unawaited(manager.start());
+  return manager;
+});
+
+/// The state of every model; the Settings > Storage rows watch it.
+final transcriptionModelStatusesProvider =
+    StreamProvider<Map<TranscriptionModelId, ModelStatus>>(
+      (ref) => ref.watch(transcriptionModelManagerProvider).watch(),
+    );
+
+/// The model "Transcribe" uses by default (device only, standard until
+/// chosen). Tests override it.
+final transcriptionModelPreferencesProvider =
+    Provider<TranscriptionModelPreferences>(
+      (ref) =>
+          SettingsTranscriptionModelPreferences(ref.watch(databaseProvider)),
+    );
+
+final defaultTranscriptionModelProvider = StreamProvider<TranscriptionModelId>(
+  (ref) => ref.watch(transcriptionModelPreferencesProvider).watchDefault(),
 );
 
 /// Every download, newest request first.
