@@ -25,6 +25,9 @@ enum TranscriptEntryKind {
 
   /// A job is paused because the phone is hot.
   pausedHot,
+
+  /// A job is paused because the app is in the background (S3).
+  pausedBackground,
 }
 
 /// The entry of the playing episode, with the progress of its job.
@@ -41,7 +44,8 @@ class TranscriptEntry {
 
   bool get isJob =>
       kind == TranscriptEntryKind.running ||
-      kind == TranscriptEntryKind.pausedHot;
+      kind == TranscriptEntryKind.pausedHot ||
+      kind == TranscriptEntryKind.pausedBackground;
 
   @override
   bool operator ==(Object other) =>
@@ -124,9 +128,12 @@ final transcriptEntryProvider = Provider.autoDispose<TranscriptEntry>((ref) {
       : const TranscriptionJobState.idle();
   if (job.isActive) {
     return TranscriptEntry(
-      job.phase == TranscriptionJobPhase.pausedHot
-          ? TranscriptEntryKind.pausedHot
-          : TranscriptEntryKind.running,
+      switch (job.phase) {
+        TranscriptionJobPhase.pausedHot => TranscriptEntryKind.pausedHot,
+        TranscriptionJobPhase.pausedBackground =>
+          TranscriptEntryKind.pausedBackground,
+        _ => TranscriptEntryKind.running,
+      },
       progress: job.progress,
       remaining: job.remaining,
     );

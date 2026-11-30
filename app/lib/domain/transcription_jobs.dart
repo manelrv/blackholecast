@@ -34,6 +34,17 @@ abstract interface class ThermalMonitor {
   Stream<ThermalLevel> watch();
 }
 
+/// Whether the app is in the foreground. iOS refuses GPU (Metal) work from a
+/// backgrounded app and aborts it ("BackgroundExecutionNotPermitted"), which
+/// leaves the engine unusable, so a job only runs while this is true (S3).
+abstract interface class TranscriptionForeground {
+  /// True while the app can use the GPU.
+  bool get isForeground;
+
+  /// The new value on every change. Never errors.
+  Stream<bool> get changes;
+}
+
 enum TranscriptionJobPhase {
   /// Nothing is running and nothing is held (also: after a cancel).
   idle,
@@ -44,6 +55,11 @@ enum TranscriptionJobPhase {
   /// Stopped between chunks because the device is hot (S9); resumes by itself
   /// at fair or lower. Everything done so far is kept.
   pausedHot,
+
+  /// Stopped because the app left the foreground (S3). The chunk that was
+  /// running is cancelled and starts again from its beginning when the app
+  /// returns; everything finished before is kept.
+  pausedBackground,
 
   /// Ended with an error; nothing was saved. See
   /// [TranscriptionJobState.failure].
@@ -110,6 +126,15 @@ class TranscriptionJobState {
        failure = null,
        detail = '';
 
+  const TranscriptionJobState.pausedBackground({
+    required this.progress,
+    required this.chunk,
+    required this.chunkCount,
+    this.remaining,
+  }) : phase = TranscriptionJobPhase.pausedBackground,
+       failure = null,
+       detail = '';
+
   const TranscriptionJobState.failed(this.failure, [this.detail = ''])
     : phase = TranscriptionJobPhase.failed,
       progress = 0,
@@ -146,7 +171,8 @@ class TranscriptionJobState {
 
   bool get isActive =>
       phase == TranscriptionJobPhase.running ||
-      phase == TranscriptionJobPhase.pausedHot;
+      phase == TranscriptionJobPhase.pausedHot ||
+      phase == TranscriptionJobPhase.pausedBackground;
 
   @override
   bool operator ==(Object other) =>
@@ -172,7 +198,9 @@ class TranscriptionJobState {
 
   @override
   String toString() => switch (phase) {
-    TranscriptionJobPhase.running || TranscriptionJobPhase.pausedHot =>
+    TranscriptionJobPhase.running ||
+    TranscriptionJobPhase.pausedHot ||
+    TranscriptionJobPhase.pausedBackground =>
       'TranscriptionJobState($phase, $chunk/$chunkCount, '
           '${progress.toStringAsFixed(3)}, $remaining)',
     TranscriptionJobPhase.failed => 'TranscriptionJobState(failed, $failure)',
@@ -204,9 +232,9 @@ enum TranscriptionStart {
 
 /// Transcribes downloaded episodes on the device, one at a time.
 ///
-/// The job runs while the process is alive (the design tells the user to keep
-/// the app open); there is no wakelock and no background service in this
-/// slice.
+/// The job runs while the app is in the foreground ([TranscriptionForeground]; S3): it
+/// pauses when the app leaves it and continues when it returns. There is no
+/// wakelock and no background service in this slice.
 abstract interface class TranscriptionJobs {
   /// The state of the episode's job: the current one on listen, then every
   /// change. Episodes without a job are idle.
@@ -214,7 +242,7 @@ abstract interface class TranscriptionJobs {
 
   TranscriptionJobState stateOf(Uri feedUrl, String guid);
 
-  /// The episode being transcribed (running or paused hot), if any.
+  /// The episode being transcribed (running or paused), if any.
   ({Uri feedUrl, String guid})? get active;
 
   /// Starts the job of the downloaded [episode] with model [modelId],

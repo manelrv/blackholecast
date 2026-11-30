@@ -4,7 +4,14 @@ import 'dart:io' show Directory;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart'
-    show kDebugMode, debugPrint, immutable, mapEquals, setEquals;
+    show
+        TargetPlatform,
+        defaultTargetPlatform,
+        kDebugMode,
+        debugPrint,
+        immutable,
+        mapEquals,
+        setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -50,6 +57,7 @@ import '../data/downloads/drift_download_manager.dart';
 import '../data/network/connectivity_network_status.dart';
 import '../data/transcription/device_storage.dart';
 import '../data/transcription/engine_transcription_jobs.dart';
+import '../data/transcription/lifecycle_foreground.dart';
 import '../data/transcription/platform_thermal_monitor.dart';
 import '../data/transcription/whisper_transcription_engine.dart';
 import '../data/transcription/http_model_manager.dart';
@@ -571,6 +579,20 @@ final thermalMonitorProvider = Provider<ThermalMonitor>(
   (ref) => PlatformThermalMonitor(),
 );
 
+/// Whether the app is in the foreground (S3). Only iOS refuses GPU work from
+/// the background, so only there a transcription job pauses with the app.
+/// Tests override it.
+final transcriptionForegroundProvider = Provider<TranscriptionForeground>((
+  ref,
+) {
+  if (defaultTargetPlatform != TargetPlatform.iOS) {
+    return const AlwaysForeground();
+  }
+  final foreground = LifecycleForeground();
+  ref.onDispose(foreground.dispose);
+  return foreground;
+});
+
 /// The job that transcribes a downloaded episode on the device, one at a time
 /// (D34, T4): chunks, progress, thermal pause, cancel, and the result saved
 /// beside the download and indexed. The UI (T5) watches it per episode.
@@ -581,6 +603,7 @@ final transcriptionJobsProvider = Provider<TranscriptionJobs>((ref) {
     files: ref.watch(downloadManagerProvider),
     transcripts: ref.watch(episodeTranscriptsProvider),
     thermal: ref.watch(thermalMonitorProvider),
+    foreground: ref.watch(transcriptionForegroundProvider),
   );
   ref.onDispose(jobs.dispose);
   return jobs;

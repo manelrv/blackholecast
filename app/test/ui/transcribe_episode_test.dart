@@ -10,6 +10,7 @@ import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/domain/transcription_jobs.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/l10n/generated/app_localizations_es.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/transcript_card.dart';
@@ -274,6 +275,37 @@ void main() {
         find.descendant(
           of: runningCard,
           matching: find.text(l10n.transcribePausedHotCard(52)),
+        ),
+        findsOneWidget,
+      );
+      final border = tester.widget<TranscriptCardBorder>(
+        find.descendant(
+          of: runningCard,
+          matching: find.byType(TranscriptCardBorder),
+        ),
+      );
+      expect(border.progress, closeTo(0.52, 1e-9));
+      expect(border.paused, isTrue);
+    });
+
+    testWidgets('paused in the background: the card says it continues when '
+        'you come back, with the muted ring', (tester) async {
+      final jobs = FakeTranscriptionJobs();
+      final p = podcast();
+      jobs.set(
+        p.feedUrl,
+        'Pilot',
+        const TranscriptionJobState.pausedBackground(
+          progress: 0.52,
+          chunk: 4,
+          chunkCount: 8,
+        ),
+      );
+      await open(tester, podcastValue: p, jobs: jobs);
+      expect(
+        find.descendant(
+          of: runningCard,
+          matching: find.text(l10n.transcribePausedBackgroundCard(52)),
         ),
         findsOneWidget,
       );
@@ -693,6 +725,34 @@ void main() {
       expect(inSheet(l10n.transcribePausedHot), findsOneWidget);
       expect(inSheet(l10n.transcribePausedHotDetail(52)), findsOneWidget);
       expect(key('transcribe-cancel'), findsOneWidget);
+    });
+
+    testWidgets('paused in the background: the message, and a cancel', (
+      tester,
+    ) async {
+      await openRunning(
+        tester,
+        const TranscriptionJobState.pausedBackground(
+          progress: 0.52,
+          chunk: 4,
+          chunkCount: 8,
+        ),
+      );
+      expect(inSheet(l10n.transcribePausedBackground), findsOneWidget);
+      expect(
+        inSheet(l10n.transcribePausedBackgroundDetail(52)),
+        findsOneWidget,
+      );
+      expect(inSheet(l10n.transcribePausedHot), findsNothing);
+      expect(key('transcribe-cancel'), findsOneWidget);
+    });
+
+    testWidgets('the background message in Spanish says it goes on when you '
+        'come back', (tester) async {
+      expect(
+        AppLocalizationsEs().transcribePausedBackground,
+        'Pausado: la transcripción sigue cuando vuelvas a la app',
+      );
     });
 
     testWidgets('cancel asks first; "Keep going" changes nothing', (

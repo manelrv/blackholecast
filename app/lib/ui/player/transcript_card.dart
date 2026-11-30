@@ -54,6 +54,12 @@ class TranscriptActionCard extends ConsumerWidget {
         l10n.transcribePausedHotCard(percent),
         Icons.pause_circle_outline,
       ),
+      TranscriptEntryKind.pausedBackground => (
+        'transcript-running-card',
+        l10n.playerTranscript,
+        l10n.transcribePausedBackgroundCard(percent),
+        Icons.pause_circle_outline,
+      ),
       _ => (
         'transcript-running-card',
         l10n.playerTranscript,
@@ -142,7 +148,9 @@ class TranscriptActionCard extends ConsumerWidget {
         child: entry.isJob
             ? TranscriptCardBorder(
                 progress: entry.progress,
-                paused: kind == TranscriptEntryKind.pausedHot,
+                paused:
+                    kind == TranscriptEntryKind.pausedHot ||
+                    kind == TranscriptEntryKind.pausedBackground,
                 child: card,
               )
             : card,
@@ -299,6 +307,10 @@ class TranscriptIconButton extends ConsumerWidget {
         l10n.transcribePausedHotCard(percent),
         Icons.pause_circle_outline,
       ),
+      TranscriptEntryKind.pausedBackground => (
+        l10n.transcribePausedBackgroundCard(percent),
+        Icons.pause_circle_outline,
+      ),
     };
     if (tooltip.isEmpty) return const SizedBox.shrink();
     final button = IconButton(
@@ -326,7 +338,9 @@ class TranscriptIconButton extends ConsumerWidget {
               value: entry.progress.clamp(0.0, 1.0),
               strokeWidth: 2,
               backgroundColor: colors.ringTrack,
-              color: entry.kind == TranscriptEntryKind.pausedHot
+              color:
+                  entry.kind == TranscriptEntryKind.pausedHot ||
+                      entry.kind == TranscriptEntryKind.pausedBackground
                   ? colors.muted
                   : colors.ring,
             ),

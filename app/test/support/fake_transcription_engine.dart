@@ -39,6 +39,9 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
   /// When set, [transcribeChunk] throws it (after waiting for [gate]).
   TranscriptionException? chunkError;
 
+  /// How many calls [chunkError] fails before it clears itself; null: always.
+  int? chunkErrorTimes;
+
   /// Segments of a chunk; null uses the default one.
   List<TranscriptSegment> Function(FakeChunkCall call)? segmentsFor;
 
@@ -101,7 +104,14 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
       }
       onProgress?.call(0.5);
       final error = chunkError;
-      if (error != null) throw error;
+      if (error != null) {
+        final times = chunkErrorTimes;
+        if (times != null) {
+          chunkErrorTimes = times - 1;
+          if (times <= 1) chunkError = null;
+        }
+        throw error;
+      }
       onProgress?.call(1);
       final script = segmentsFor;
       return script != null

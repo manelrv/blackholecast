@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
-
 import '../../domain/download_manager.dart' show LocalEpisodeFiles;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
@@ -9,6 +7,7 @@ import '../../domain/transcript.dart';
 import '../../domain/transcription_engine.dart';
 import '../../domain/transcription_jobs.dart';
 import '../../domain/transcription_model.dart';
+import 'device_log.dart';
 
 /// [TranscriptionJobs] over a [TranscriptionEngine] (D34, T4 of
 /// `odd/tasks/on-device-transcription.md`).
@@ -24,11 +23,18 @@ import '../../domain/transcription_model.dart';
 /// chunk is done is the transcript handed to [EpisodeTranscripts.saveGenerated]
 /// (beside the download, indexed), so a partial transcript never exists.
 ///
-/// It keeps no wakelock and does not react to the app lifecycle: the job runs
-/// while the process is alive (the design asks the user to keep the app open)
-/// and the engine is never told to stop because the app went to the background.
-/// If the OS suspends or kills the process the job is simply gone (nothing was
-/// saved) and the next start begins again.
+/// S3: it runs while the app is in the foreground ([TranscriptionForeground]). iOS
+/// aborts GPU work submitted from the background and ggml-metal then stays in
+/// an error state, so when the app leaves the foreground the running chunk is
+/// cancelled at once (not a user cancel; finished chunks are kept) and the job
+/// is `pausedBackground`. When the app returns the engine is disposed and
+/// loaded again (it cannot recover in-process) and the interrupted chunk runs
+/// again from its start. A chunk that fails with `engineFailed` while the app
+/// is (or was during the chunk) in the background is the same pause (the abort
+/// can land before the lifecycle event); in the foreground it is retried once
+/// after a reload and fails the job if it fails again. There is no wakelock;
+/// if the OS kills the process the job is simply gone (nothing was saved) and
+/// the next start begins again.
 class EngineTranscriptionJobs implements TranscriptionJobs {
   EngineTranscriptionJobs({
     required this._engine,
@@ -36,6 +42,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     required this._files,
     required this._transcripts,
     required this._thermal,
+    required this._foreground,
     DateTime Function()? now,
     void Function(String line)? log,
   }) : _now = now ?? DateTime.now,
@@ -46,12 +53,13 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
   final LocalEpisodeFiles _files;
   final EpisodeTranscripts _transcripts;
   final ThermalMonitor _thermal;
+  final TranscriptionForeground _foreground;
   final DateTime Function() _now;
   final void Function(String line) _log;
 
-  /// Kept in release builds: `debugPrint` reaches the device log there, which
-  /// is how a failure on a phone is diagnosed (the UI shows no detail).
-  static void _debugLog(String line) => debugPrint(line);
+  /// Also reaches the device log in release builds (the UI shows no detail, so
+  /// a failure on a phone is diagnosed from it).
+  static void _debugLog(String line) => deviceLog(line);
 
   void _say(String message) => _log('BHC-transcription: $message');
 
@@ -148,7 +156,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       job.cancelled = true;
       final handle = job.handle;
       if (handle != null) _engine.cancel(handle);
-      job.wake?.complete();
+      job.poke();
     }
     await job.finished;
   }
@@ -179,6 +187,17 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       'job start id=${job.id.replaceAll('\u0000', ' ')} model=$modelPath '
       'audio=$audioPath language=${job.language}',
     );
+    final foregroundSub = _foreground.changes.listen((foreground) {
+      _say('app ${foreground ? 'foreground' : 'background'}');
+      if (!foreground) job.backgrounds++;
+      if (!foreground && job.chunkActive && !job.cancelled) {
+        // Stop the GPU work now; the chunk starts again on return.
+        job.interrupted = true;
+        final handle = job.handle;
+        if (handle != null) _engine.cancel(handle);
+      }
+      job.poke();
+    });
     try {
       outcome = await _work(job, modelPath, audioPath);
     } on TranscriptionException catch (e, st) {
@@ -197,6 +216,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
               e.toString(),
             );
     }
+    await foregroundSub.cancel();
     _logOutcome(job, outcome, error, stack);
     final handle = job.handle;
     if (handle != null) {
@@ -240,8 +260,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     String modelPath,
     String audioPath,
   ) async {
-    final handle = await _engine.load(modelPath);
-    job.handle = handle;
+    job.handle = await _engine.load(modelPath);
     if (job.cancelled) return const TranscriptionJobState.idle();
     final durationMs = await _engine.audioDurationMs(audioPath);
     final chunks = planTranscriptionChunks(durationMs);
@@ -255,7 +274,10 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     var doneMs = 0;
     for (var i = 0; i < chunks.length; i++) {
       final (startMs, endMs) = chunks[i];
-      TranscriptionJobState at(double fraction, {bool paused = false}) {
+      TranscriptionJobState at(
+        double fraction, {
+        TranscriptionJobPhase phase = TranscriptionJobPhase.running,
+      }) {
         final processed = doneMs + fraction * (endMs - startMs);
         final active = job.activeTime(_now());
         Duration? remaining;
@@ -266,40 +288,104 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
           );
         }
         final progress = (processed / durationMs).clamp(0.0, 1.0);
-        return paused
-            ? TranscriptionJobState.pausedHot(
-                progress: progress,
-                chunk: i + 1,
-                chunkCount: chunks.length,
-                remaining: remaining,
-              )
-            : TranscriptionJobState.running(
-                progress: progress,
-                chunk: i + 1,
-                chunkCount: chunks.length,
-                remaining: remaining,
-              );
+        return switch (phase) {
+          TranscriptionJobPhase.pausedHot => TranscriptionJobState.pausedHot(
+            progress: progress,
+            chunk: i + 1,
+            chunkCount: chunks.length,
+            remaining: remaining,
+          ),
+          TranscriptionJobPhase.pausedBackground =>
+            TranscriptionJobState.pausedBackground(
+              progress: progress,
+              chunk: i + 1,
+              chunkCount: chunks.length,
+              remaining: remaining,
+            ),
+          _ => TranscriptionJobState.running(
+            progress: progress,
+            chunk: i + 1,
+            chunkCount: chunks.length,
+            remaining: remaining,
+          ),
+        };
       }
 
-      await _waitUntilCool(job, () => at(0, paused: true));
-      if (job.cancelled) return const TranscriptionJobState.idle();
-      job.resumedAt ??= _now();
-      job
-        ..chunkLabel = '${i + 1}/${chunks.length}'
-        ..chunkRange = '$startMs..$endMs'
-        ..chunkStartedAt = _now();
-      _say('chunk ${job.chunkLabel} ${job.chunkRange} start');
-      _emit(job.id, at(0));
-      final result = await _engine.transcribeChunk(
-        handle,
-        audioPath: audioPath,
-        startMs: startMs,
-        endMs: endMs,
-        language: job.language,
-        onProgress: (p) {
-          if (!job.cancelled) _emit(job.id, at(p.clamp(0.0, 1.0)));
-        },
-      );
+      var retriedAfterFailure = false;
+      late final List<TranscriptSegment> result;
+      while (true) {
+        // The app must be in the foreground and the device cool; either can
+        // change while waiting for the other, so check both again.
+        while (true) {
+          await _waitForeground(
+            job,
+            () => at(0, phase: TranscriptionJobPhase.pausedBackground),
+          );
+          if (job.cancelled) return const TranscriptionJobState.idle();
+          await _waitUntilCool(
+            job,
+            () => at(0, phase: TranscriptionJobPhase.pausedHot),
+          );
+          if (job.cancelled) return const TranscriptionJobState.idle();
+          if (!_foreground.isForeground) continue;
+          if (job.needsReload) await _reload(job, modelPath);
+          if (job.cancelled) return const TranscriptionJobState.idle();
+          if (_foreground.isForeground) break;
+          // Left again while the model loaded: nothing ran, wait once more.
+        }
+        job.resumedAt ??= _now();
+        job
+          ..chunkLabel = '${i + 1}/${chunks.length}'
+          ..chunkRange = '$startMs..$endMs'
+          ..chunkStartedAt = _now()
+          ..interrupted = false
+          ..chunkActive = true;
+        _say('chunk ${job.chunkLabel} ${job.chunkRange} start');
+        _emit(job.id, at(0));
+        final epoch = job.backgrounds;
+        try {
+          result = await _engine.transcribeChunk(
+            job.handle!,
+            audioPath: audioPath,
+            startMs: startMs,
+            endMs: endMs,
+            language: job.language,
+            onProgress: (p) {
+              if (!job.cancelled && !job.interrupted) {
+                _emit(job.id, at(p.clamp(0.0, 1.0)));
+              }
+            },
+          );
+          job.chunkActive = false;
+          break;
+        } on TranscriptionException catch (e) {
+          job.chunkActive = false;
+          if (job.cancelled) return const TranscriptionJobState.idle();
+          final leftForeground =
+              job.interrupted ||
+              !_foreground.isForeground ||
+              job.backgrounds != epoch;
+          if (e.isCancelled && job.interrupted) {
+            _say('chunk ${job.chunkLabel} interrupted by the background');
+            job.needsReload = true;
+            continue;
+          }
+          if (e.failure == TranscriptionFailure.engineFailed) {
+            if (leftForeground) {
+              _say('chunk ${job.chunkLabel} failed in the background: $e');
+              job.needsReload = true;
+              continue;
+            }
+            if (!retriedAfterFailure) {
+              retriedAfterFailure = true;
+              _say('chunk ${job.chunkLabel} failed, retrying once: $e');
+              job.needsReload = true;
+              continue;
+            }
+          }
+          rethrow;
+        }
+      }
       _say(
         'chunk ${job.chunkLabel} ${job.chunkRange} done in '
         '${_now().difference(job.chunkStartedAt!).inMilliseconds} ms, '
@@ -329,6 +415,49 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
           );
   }
 
+  /// Stops the working-time clock (a pause does not count in the estimate).
+  void _stopClock(_Job job) {
+    final since = job.resumedAt;
+    if (since != null) {
+      job.activeBefore += _now().difference(since);
+      job.resumedAt = null;
+    }
+  }
+
+  /// S3: returns when the app is in the foreground (at once when it is),
+  /// showing [paused] while it waits; also returns when the job is cancelled.
+  Future<void> _waitForeground(
+    _Job job,
+    TranscriptionJobState Function() paused,
+  ) async {
+    if (_foreground.isForeground || job.cancelled) return;
+    _stopClock(job);
+    _emit(job.id, paused());
+    while (!job.cancelled && !_foreground.isForeground) {
+      final waiter = Completer<void>();
+      job.wake = waiter;
+      await waiter.future;
+      job.wake = null;
+    }
+  }
+
+  /// Frees the engine and loads it again: after an abort in the background
+  /// Metal cannot recover in this process.
+  Future<void> _reload(_Job job, String modelPath) async {
+    job.needsReload = false;
+    final old = job.handle;
+    job.handle = null;
+    if (old != null) {
+      try {
+        await _engine.dispose(old);
+      } catch (_) {
+        // The new load decides.
+      }
+    }
+    _say('reloading the engine');
+    job.handle = await _engine.load(modelPath);
+  }
+
   /// S9: returns when the device is not hot (at once when it is not), showing
   /// [paused] while it waits; also returns when the job is cancelled. The wait
   /// ends on the monitor's next reading, which is checked again (a reading
@@ -338,22 +467,21 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     TranscriptionJobState Function() paused,
   ) async {
     if (!(await _thermal.current()).isHot || job.cancelled) return;
+    if (!_foreground.isForeground) return;
     // Working time stops counting while paused.
-    final since = job.resumedAt;
-    if (since != null) {
-      job.activeBefore += _now().difference(since);
-      job.resumedAt = null;
-    }
+    _stopClock(job);
     _emit(job.id, paused());
     var poked = false;
     final sub = _thermal.watch().listen((_) {
       poked = true;
-      job.wake?.complete();
+      job.poke();
     });
     try {
-      while (!job.cancelled) {
+      // Leaving the foreground ends this wait too: the caller waits for the
+      // app first.
+      while (!job.cancelled && _foreground.isForeground) {
         if (!(await _thermal.current()).isHot) break;
-        if (job.cancelled) break;
+        if (job.cancelled || !_foreground.isForeground) break;
         if (!poked) {
           final waiter = Completer<void>();
           job.wake = waiter;
@@ -408,6 +536,23 @@ class _Job {
   /// Completes the pause wait early (a thermal reading arrived or the job was
   /// cancelled).
   Completer<void>? wake;
+
+  void poke() {
+    final waiter = wake;
+    if (waiter != null && !waiter.isCompleted) waiter.complete();
+  }
+
+  /// A chunk is inside the engine now.
+  var chunkActive = false;
+
+  /// The running chunk was cancelled because the app left the foreground.
+  var interrupted = false;
+
+  /// The engine must be disposed and loaded again before the next chunk.
+  var needsReload = false;
+
+  /// How many times the app left the foreground during the job.
+  var backgrounds = 0;
 
   Future<void> finished = Future.value();
 

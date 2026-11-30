@@ -8,6 +8,7 @@ import 'package:blackholecast/domain/transcription_jobs.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/fake_transcription_foreground.dart';
 import '../../support/fake_episode_transcripts.dart';
 import '../../support/fake_local_episode_files.dart';
 import '../../support/fake_model_manager.dart';
@@ -31,6 +32,7 @@ void main() {
   late FakeLocalEpisodeFiles files;
   late FakeEpisodeTranscripts transcripts;
   late FakeThermalMonitor thermal;
+  late FakeTranscriptionForeground foreground;
   late DateTime clock;
   late EngineTranscriptionJobs jobs;
   late List<String> logs;
@@ -47,6 +49,7 @@ void main() {
     });
     transcripts = FakeEpisodeTranscripts();
     thermal = FakeThermalMonitor();
+    foreground = FakeTranscriptionForeground();
     clock = DateTime.utc(2026, 11, 30, 10);
     jobs = EngineTranscriptionJobs(
       engine: engine,
@@ -54,6 +57,7 @@ void main() {
       files: files,
       transcripts: transcripts,
       thermal: thermal,
+      foreground: foreground,
       now: () => clock,
       log: logs.add,
     );
@@ -337,6 +341,194 @@ void main() {
     });
   });
 
+  group('the app leaves the foreground (S3: GPU work is refused in the '
+      'background)', () {
+    bool isPausedBg(TranscriptionJobState s) =>
+        s.phase == TranscriptionJobPhase.pausedBackground;
+
+    test('background during a chunk: the chunk is cancelled (not a user '
+        'cancel), the job is paused, and the foreground reloads the engine '
+        'and retries that chunk; every segment is saved once', () async {
+      engine.gate = Completer<void>();
+      final seen = record('g1');
+      await start('g1');
+      await chunksStarted(1);
+      foreground.set(false);
+      final paused = await until('g1', isPausedBg);
+      expect(paused.chunk, 1);
+      expect(engine.cancelled.length, 1);
+      expect(jobs.active, (feedUrl: _feed, guid: 'g1'));
+      expect(paused.isActive, isTrue);
+      // Nothing is reloaded or retried while in the background.
+      engine.gate!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(engine.loads.length, 1);
+      expect(engine.chunks.length, 1);
+      expect(
+        jobs.stateOf(_feed, 'g1').phase,
+        TranscriptionJobPhase.pausedBackground,
+      );
+
+      foreground.set(true);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(engine.loads.length, 2);
+      expect(engine.disposed.length, 2); // the old one at once, the new at end
+      expect(engine.disposed.first.id, 1);
+      expect(engine.chunks[1].handle.id, 2);
+      expect(
+        [for (final c in engine.chunks) c.startMs],
+        [0, 0, _chunk, 2 * _chunk, 3 * _chunk],
+      );
+      expect(
+        [for (final s in transcripts.generated['g1']!) s.start.inMilliseconds],
+        [0, _chunk, 2 * _chunk, 3 * _chunk],
+      );
+      expect(
+        seen.where((s) => s.phase == TranscriptionJobPhase.idle).length,
+        lessThanOrEqualTo(1), // the initial state only
+      );
+      expect(
+        seen.where((s) => s.phase == TranscriptionJobPhase.failed),
+        isEmpty,
+      );
+    });
+
+    test('inactive alone is not a background: only the foreground signal '
+        'decides (the signal itself is tested with the lifecycle)', () async {
+      await start('g1');
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(engine.loads.length, 1);
+    });
+
+    test('in the background before a chunk: it waits, then goes on', () async {
+      foreground.setSilently(false);
+      await start('g1');
+      await until('g1', isPausedBg);
+      expect(engine.chunks, isEmpty);
+      foreground.set(true);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(engine.chunks.length, 4);
+    });
+
+    test('between chunks: the finished chunks are kept and nothing is '
+        'cancelled', () async {
+      engine.segmentsFor = (call) {
+        if (call.startMs == _chunk) foreground.setSilently(false);
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 't${call.startMs}',
+          ),
+        ];
+      };
+      await start('g1');
+      final paused = await until('g1', isPausedBg);
+      expect(paused.chunk, 3);
+      expect(engine.cancelled, isEmpty);
+      foreground.set(true);
+      await finished('g1');
+      expect(transcripts.generated['g1']!.length, 4);
+    });
+
+    test('an engineFailed while in the background (the abort landed before '
+        'the lifecycle event) pauses instead of failing', () async {
+      engine.gate = Completer<void>();
+      await start('g1');
+      await chunksStarted(1);
+      foreground.setSilently(false);
+      engine.chunkError = const TranscriptionException(
+        TranscriptionFailure.engineFailed,
+        'whisper_full failed',
+      );
+      engine.chunkErrorTimes = 1;
+      engine.gate!.complete();
+      await until('g1', isPausedBg);
+      expect(engine.cancelled, isEmpty);
+      foreground.set(true);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(engine.loads.length, 2);
+      expect(transcripts.generated['g1']!.length, 4);
+    });
+
+    test('an engineFailed in the foreground reloads the engine and retries '
+        'the chunk once; if that works the job completes', () async {
+      engine.chunkError = const TranscriptionException(
+        TranscriptionFailure.engineFailed,
+      );
+      engine.chunkErrorTimes = 1;
+      expect((await start('g1')), TranscriptionStart.started);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(engine.loads.length, 2);
+      expect(engine.chunks.length, 5);
+      expect(transcripts.generated['g1']!.length, 4);
+    });
+
+    test('an engineFailed again after the one retry fails the job and saves '
+        'nothing', () async {
+      engine.chunkError = const TranscriptionException(
+        TranscriptionFailure.engineFailed,
+      );
+      await start('g1');
+      final end = await finished('g1');
+      expect(end.phase, TranscriptionJobPhase.failed);
+      expect(end.failure, TranscriptionJobFailure.engineFailed);
+      expect(engine.loads.length, 2);
+      expect(engine.chunks.length, 2);
+      expect(transcripts.generated, isEmpty);
+      expect(engine.liveHandles, 0);
+    });
+
+    test('hot and background together: it waits for both, the foreground '
+        'first, then for cool', () async {
+      thermal.level = ThermalLevel.serious;
+      await start('g1');
+      await until('g1', (s) => s.phase == TranscriptionJobPhase.pausedHot);
+      foreground.set(false);
+      await until('g1', isPausedBg);
+      thermal.set(ThermalLevel.nominal); // cool, but still in the background
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(engine.chunks, isEmpty);
+      expect(
+        jobs.stateOf(_feed, 'g1').phase,
+        TranscriptionJobPhase.pausedBackground,
+      );
+
+      thermal.setSilently(ThermalLevel.serious); // hot again on return
+      foreground.set(true);
+      await until('g1', (s) => s.phase == TranscriptionJobPhase.pausedHot);
+      expect(engine.chunks, isEmpty);
+      thermal.set(ThermalLevel.fair);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+    });
+
+    test('cancel while paused in the background discards everything and '
+        'frees the engine', () async {
+      engine.gate = Completer<void>();
+      await start('g1');
+      await chunksStarted(1);
+      foreground.set(false);
+      await until('g1', isPausedBg);
+      await jobs.cancel(_feed, 'g1');
+      expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.idle());
+      expect(jobs.active, isNull);
+      expect(transcripts.generated, isEmpty);
+      expect(engine.liveHandles, 0);
+      foreground.set(true);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(engine.loads.length, 1);
+    });
+
+    test('a user cancel mid-chunk is still a discard, not a pause', () async {
+      engine.gate = Completer<void>();
+      await start('g1');
+      await chunksStarted(1);
+      await jobs.cancel(_feed, 'g1');
+      expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.idle());
+      expect(engine.loads.length, 1);
+    });
+  });
+
   group('cancel (S7)', () {
     test('mid-chunk: stops the engine now, saves nothing, back to idle and '
         'frees the model', () async {
@@ -541,7 +733,10 @@ void main() {
         expect(state.phase, TranscriptionJobPhase.failed);
         expect(state.failure, TranscriptionJobFailure.engineFailed);
         expect(state.detail, contains('boom'));
-        expect(engine.chunks.length, 3);
+        // The third chunk failed, was retried once after a reload and failed
+        // again.
+        expect(engine.chunks.length, 4);
+        expect(engine.loads.length, 2);
         expect(transcripts.generatedSaves, 0);
         expect(engine.liveHandles, 0);
         expect(jobs.active, isNull);
@@ -683,6 +878,7 @@ void main() {
           files: files,
           transcripts: transcripts,
           thermal: thermal,
+          foreground: foreground,
         );
         expect(await start('g1'), TranscriptionStart.notDownloaded);
         expect(engine.loads, isEmpty);

@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import os
 import UserNotifications
 import flutter_local_notifications
 import flutter_secure_storage_darwin
@@ -14,6 +15,10 @@ import workmanager_apple
   /// on-device transcription job when it is serious or critical
   /// (lib/data/transcription/platform_thermal_monitor.dart).
   private var thermalChannel: FlutterMethodChannel?
+  /// `blackholecast/log`: writes a line to the device log with os_log as a
+  /// public string. In release builds Dart's stdout does not reach the iOS
+  /// syslog (lib/data/transcription/device_log.dart).
+  private var logChannel: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
@@ -57,6 +62,23 @@ import workmanager_apple
     WindowControlsBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
     attachStorageChannel(messenger: engineBridge.applicationRegistrar.messenger())
     attachThermalChannel(messenger: engineBridge.applicationRegistrar.messenger())
+    attachLogChannel(messenger: engineBridge.applicationRegistrar.messenger())
+  }
+
+  private func attachLogChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "blackholecast/log", binaryMessenger: messenger)
+    let log = OSLog(
+      subsystem: Bundle.main.bundleIdentifier ?? "blackholecast", category: "app")
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "log", let line = call.arguments as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      os_log("%{public}@", log: log, type: .default, line)
+      result(nil)
+    }
+    logChannel = channel
   }
 
   private func attachThermalChannel(messenger: FlutterBinaryMessenger) {

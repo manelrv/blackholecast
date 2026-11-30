@@ -270,6 +270,7 @@ class _GenerateTranscriptPanelState
         return const Center(child: CircularProgressIndicator());
       case TranscriptionJobPhase.running:
       case TranscriptionJobPhase.pausedHot:
+      case TranscriptionJobPhase.pausedBackground:
         return _Running(job: job, onCancel: () => unawaited(_confirmCancel()));
       case TranscriptionJobPhase.failed:
         return _Failed(
@@ -754,11 +755,14 @@ class _Running extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
     final locale = Localizations.localeOf(context).toString();
-    final hot = job.phase == TranscriptionJobPhase.pausedHot;
+    final background = job.phase == TranscriptionJobPhase.pausedBackground;
+    final hot = job.phase == TranscriptionJobPhase.pausedHot || background;
     final percent = transcriptPercent(job.progress);
     final remaining = job.remaining;
     final detail = [
-      if (hot)
+      if (background)
+        l10n.transcribePausedBackgroundDetail(percent)
+      else if (hot)
         l10n.transcribePausedHotDetail(percent)
       else ...[
         if (remaining != null)
@@ -784,11 +788,17 @@ class _Running extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.thermostat, size: 20, color: colors.muted),
+              Icon(
+                background ? Icons.pause_circle_outline : Icons.thermostat,
+                size: 20,
+                color: colors.muted,
+              ),
               const SizedBox(width: BhcSpacing.sm),
               Expanded(
                 child: Text(
-                  l10n.transcribePausedHot,
+                  background
+                      ? l10n.transcribePausedBackground
+                      : l10n.transcribePausedHot,
                   style: theme.textTheme.titleMedium,
                 ),
               ),
