@@ -33,8 +33,10 @@ void main() {
   late FakeThermalMonitor thermal;
   late DateTime clock;
   late EngineTranscriptionJobs jobs;
+  late List<String> logs;
 
   setUp(() {
+    logs = [];
     engine = FakeTranscriptionEngine(); // 20 minutes: four chunks
     models = FakeModelManager()
       ..paths[TranscriptionModelId.standard] = '/models/small.bin'
@@ -53,6 +55,7 @@ void main() {
       transcripts: transcripts,
       thermal: thermal,
       now: () => clock,
+      log: logs.add,
     );
   });
 
@@ -451,6 +454,66 @@ void main() {
         isEmpty,
       );
       expect(seen.last.phase, TranscriptionJobPhase.idle);
+    });
+  });
+
+  group('device log', () {
+    test('every line is prefixed and each chunk logs its index, range and '
+        'timings', () async {
+      await start('g1');
+      await finished('g1');
+      expect(logs, everyElement(startsWith('BHC-transcription: ')));
+      expect(
+        logs,
+        containsAllInOrder([
+          contains('job start'),
+          allOf(
+            contains('chunk 1/4'),
+            contains('0..300000'),
+            contains('start'),
+          ),
+          allOf(contains('chunk 1/4'), contains('done'), contains('ms')),
+          allOf(contains('chunk 4/4'), contains('900000..1200000')),
+          contains('job done'),
+        ]),
+      );
+    });
+
+    test('a failure logs the full exception, kind and chunk range', () async {
+      engine.segmentsFor = (call) {
+        if (call.startMs == _chunk) {
+          engine.chunkError = const TranscriptionException(
+            TranscriptionFailure.busy,
+            'the engine is already transcribing',
+          );
+        }
+        return [];
+      };
+      await start('g1');
+      await finished('g1');
+      final line = logs.singleWhere((l) => l.contains('job failed'));
+      expect(line, contains('chunk 3/4'));
+      expect(line, contains('600000..900000'));
+      expect(
+        line,
+        contains(
+          'TranscriptionException(busy): the engine is already transcribing',
+        ),
+      );
+    });
+
+    test('a non-engine error logs its type and stack', () async {
+      engine.loadError = null;
+      engine.segmentsFor = (call) {
+        if (call.startMs == 0) throw StateError('weird');
+        return [];
+      };
+      await start('g1');
+      await finished('g1');
+      final line = logs.singleWhere((l) => l.contains('job failed'));
+      expect(line, contains('StateError'));
+      expect(line, contains('weird'));
+      expect(line, contains('chunk 1/4'));
     });
   });
 

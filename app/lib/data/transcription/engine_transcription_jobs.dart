@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../domain/download_manager.dart' show LocalEpisodeFiles;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
@@ -35,7 +37,9 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     required this._transcripts,
     required this._thermal,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+    void Function(String line)? log,
+  }) : _now = now ?? DateTime.now,
+       _log = log ?? _debugLog;
 
   final TranscriptionEngine _engine;
   final ModelManager _models;
@@ -43,6 +47,13 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
   final EpisodeTranscripts _transcripts;
   final ThermalMonitor _thermal;
   final DateTime Function() _now;
+  final void Function(String line) _log;
+
+  /// Kept in release builds: `debugPrint` reaches the device log there, which
+  /// is how a failure on a phone is diagnosed (the UI shows no detail).
+  static void _debugLog(String line) => debugPrint(line);
+
+  void _say(String message) => _log('BHC-transcription: $message');
 
   final _states = <String, TranscriptionJobState>{};
   final _changes =
@@ -162,13 +173,23 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
 
   Future<void> _run(_Job job, String modelPath, String audioPath) async {
     TranscriptionJobState outcome;
+    String? error;
+    StackTrace? stack;
+    _say(
+      'job start id=${job.id.replaceAll('\u0000', ' ')} model=$modelPath '
+      'audio=$audioPath language=${job.language}',
+    );
     try {
       outcome = await _work(job, modelPath, audioPath);
-    } on TranscriptionException catch (e) {
+    } on TranscriptionException catch (e, st) {
+      error = '$e';
+      stack = st;
       outcome = job.cancelled || e.isCancelled
           ? const TranscriptionJobState.idle()
           : TranscriptionJobState.failed(_reasonOf(e.failure), e.toString());
-    } catch (e) {
+    } catch (e, st) {
+      error = '${e.runtimeType}: $e';
+      stack = st;
       outcome = job.cancelled
           ? const TranscriptionJobState.idle()
           : TranscriptionJobState.failed(
@@ -176,6 +197,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
               e.toString(),
             );
     }
+    _logOutcome(job, outcome, error, stack);
     final handle = job.handle;
     if (handle != null) {
       try {
@@ -186,6 +208,31 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     }
     _job = null;
     _emit(job.id, outcome);
+  }
+
+  void _logOutcome(
+    _Job job,
+    TranscriptionJobState outcome,
+    String? error,
+    StackTrace? stack,
+  ) {
+    final where = job.chunkRange == null
+        ? 'before the first chunk'
+        : 'chunk ${job.chunkLabel} ${job.chunkRange}, '
+              '${_now().difference(job.chunkStartedAt!).inMilliseconds} ms '
+              'into it';
+    switch (outcome.phase) {
+      case TranscriptionJobPhase.failed:
+        _say(
+          'job failed (${outcome.failure}) at $where: '
+          '${error ?? outcome.detail}'
+          '${stack == null ? '' : '\n$stack'}',
+        );
+      case TranscriptionJobPhase.done:
+        _say('job done');
+      default:
+        _say('job cancelled at $where');
+    }
   }
 
   Future<TranscriptionJobState> _work(
@@ -237,6 +284,11 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       await _waitUntilCool(job, () => at(0, paused: true));
       if (job.cancelled) return const TranscriptionJobState.idle();
       job.resumedAt ??= _now();
+      job
+        ..chunkLabel = '${i + 1}/${chunks.length}'
+        ..chunkRange = '$startMs..$endMs'
+        ..chunkStartedAt = _now();
+      _say('chunk ${job.chunkLabel} ${job.chunkRange} start');
       _emit(job.id, at(0));
       final result = await _engine.transcribeChunk(
         handle,
@@ -247,6 +299,11 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
         onProgress: (p) {
           if (!job.cancelled) _emit(job.id, at(p.clamp(0.0, 1.0)));
         },
+      );
+      _say(
+        'chunk ${job.chunkLabel} ${job.chunkRange} done in '
+        '${_now().difference(job.chunkStartedAt!).inMilliseconds} ms, '
+        '${result.length} segments',
       );
       if (job.cancelled) return const TranscriptionJobState.idle();
       segments.addAll(result);
@@ -340,6 +397,11 @@ class _Job {
   String get guid => episode.guid;
 
   TranscriptionHandle? handle;
+
+  /// The chunk being worked on, for the device log.
+  String? chunkLabel;
+  String? chunkRange;
+  DateTime? chunkStartedAt;
   var cancelled = false;
   var saving = false;
 

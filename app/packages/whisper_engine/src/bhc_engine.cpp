@@ -39,7 +39,22 @@ namespace {
 std::atomic<int> g_verbose{0};
 std::once_flag g_log_once;
 
+std::mutex g_last_error_mutex;
+std::string g_last_error;  // the latest ggml/whisper error log line, for failure details
+
+std::string last_error() {
+  std::lock_guard<std::mutex> lock(g_last_error_mutex);
+  return g_last_error;
+}
+
 void log_callback(enum ggml_log_level level, const char* text, void*) {
+  if (level == GGML_LOG_LEVEL_ERROR && text) {
+    std::lock_guard<std::mutex> lock(g_last_error_mutex);
+    g_last_error = text;
+    while (!g_last_error.empty() && (g_last_error.back() == '\n' || g_last_error.back() == ' ')) {
+      g_last_error.pop_back();
+    }
+  }
   if (!g_verbose.load() && level != GGML_LOG_LEVEL_ERROR) return;
 #if defined(__ANDROID__)
   __android_log_print(level == GGML_LOG_LEVEL_ERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO,
@@ -250,6 +265,10 @@ int bhc_transcribe(bhc_engine* e, const char* audio_path, int64_t start_ms, int6
     ~ClearCancel() { __atomic_store_n(&e->cancel, 0, __ATOMIC_SEQ_CST); }
   } clear{e};
 
+  {
+    std::lock_guard<std::mutex> l(g_last_error_mutex);
+    g_last_error.clear();  // so a failure never reports an older chunk's error
+  }
   bhc_result* result = new bhc_result();
   if (end_ms == start_ms) {
     *out = result;
@@ -328,7 +347,9 @@ int bhc_transcribe(bhc_engine* e, const char* audio_path, int64_t start_ms, int6
   }
   if (wrc != 0) {
     delete result;
-    bhc_set_error(err, err_len, "whisper_full failed (%d)", wrc);
+    // A GPU failure (e.g. a Metal command buffer aborted) is only in the log.
+    bhc_set_error(err, err_len, "whisper_full failed (%d); last engine error: %s", wrc,
+                  last_error().c_str());
     return BHC_ERR_ENGINE;
   }
   if (progress && pc.last < 100) progress(100, progress_user);

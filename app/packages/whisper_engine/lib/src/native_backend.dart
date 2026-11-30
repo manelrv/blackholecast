@@ -25,7 +25,7 @@ class NativeWhisperBackend implements WhisperBackend {
   @override
   Future<int> load(String modelPath, {bool useGpu = true}) {
     Bindings.open(); // fail fast, on the caller's isolate, when not available
-    return _inWorker<_LoadArgs, int>(_loadJob, _LoadArgs(modelPath, useGpu));
+    return runInWorker<_LoadArgs, int>(_loadJob, _LoadArgs(modelPath, useGpu));
   }
 
   @override
@@ -36,7 +36,7 @@ class NativeWhisperBackend implements WhisperBackend {
     await _inFlight.disposeHandle(
       handle,
       cancel: () => b.engineCancel(Pointer<Void>.fromAddress(handle)),
-      free: () => _inWorker<int, void>(_freeJob, handle),
+      free: () => runInWorker<int, void>(_freeJob, handle),
     );
   }
 
@@ -48,7 +48,7 @@ class NativeWhisperBackend implements WhisperBackend {
   @override
   Future<int> audioDurationMs(String audioPath) {
     Bindings.open();
-    return _inWorker<String, int>(_durationJob, audioPath);
+    return runInWorker<String, int>(_durationJob, audioPath);
   }
 
   @override
@@ -63,7 +63,7 @@ class NativeWhisperBackend implements WhisperBackend {
     void Function(int percent)? onProgress,
   }) {
     Bindings.open();
-    final run = _inWorker<_TranscribeArgs, List<RawSegment>>(
+    final run = runInWorker<_TranscribeArgs, List<RawSegment>>(
       _transcribeJob,
       _TranscribeArgs(
         handle,
@@ -105,14 +105,14 @@ class _TranscribeArgs {
   final String? vadModelPath;
 }
 
-typedef _Post = void Function(Object?);
+typedef WorkerPost = void Function(Object?);
 
 Never _throwNative(int rc, Pointer<Uint8> err) => throw WhisperException(
   errorCodeFromNative(rc),
   readUtf8Buffer(err, _errorBufferSize),
 );
 
-int _loadJob(_LoadArgs a, _Post post) {
+int _loadJob(_LoadArgs a, WorkerPost post) {
   final b = Bindings.open();
   final path = a.modelPath.toNativeUtf8();
   final out = calloc<Pointer<Void>>();
@@ -128,11 +128,11 @@ int _loadJob(_LoadArgs a, _Post post) {
   }
 }
 
-void _freeJob(int handle, _Post post) {
+void _freeJob(int handle, WorkerPost post) {
   Bindings.open().engineFree(Pointer<Void>.fromAddress(handle));
 }
 
-int _durationJob(String audioPath, _Post post) {
+int _durationJob(String audioPath, WorkerPost post) {
   final b = Bindings.open();
   final path = audioPath.toNativeUtf8();
   final out = calloc<Int64>();
@@ -148,7 +148,7 @@ int _durationJob(String audioPath, _Post post) {
   }
 }
 
-List<RawSegment> _transcribeJob(_TranscribeArgs a, _Post post) {
+List<RawSegment> _transcribeJob(_TranscribeArgs a, WorkerPost post) {
   final b = Bindings.open();
   final path = a.audioPath.toNativeUtf8();
   final lang = a.language.toNativeUtf8();
@@ -212,8 +212,8 @@ String _readCString(Pointer<Utf8> p) {
 
 /// Runs `job(arg, post)` on a new isolate; values it posts reach [onMessage];
 /// its return value (or [WhisperException]) completes the future.
-Future<R> _inWorker<A, R>(
-  R Function(A arg, _Post post) job,
+Future<R> runInWorker<A, R>(
+  R Function(A arg, WorkerPost post) job,
   A arg, {
   void Function(Object?)? onMessage,
 }) async {
@@ -264,7 +264,7 @@ Future<R> _inWorker<A, R>(
 }
 
 void _entry<A, R>(List<Object?> message) {
-  final job = message[0] as R Function(A, _Post);
+  final job = message[0] as R Function(A, WorkerPost);
   final arg = message[1] as A;
   final port = message[2] as SendPort;
   try {

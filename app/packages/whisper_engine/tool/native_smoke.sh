@@ -5,6 +5,7 @@
 #   tool/native_smoke.sh <model.bin> <audio file> [silero-vad.bin]
 #
 # Set SMOKE_LANGUAGE (default "en") to the language of the audio.
+# SMOKE_SCRIPT=tool/job_loop.dart runs the app-like multi-chunk job loop instead.
 # BHC_WHISPER_LOG=1 prints whisper.cpp / ggml logs.
 set -euo pipefail
 model="${1:?model path}"; audio="${2:?audio path}"; vad="${3:-}"
@@ -19,4 +20,4 @@ clang++ -dynamiclib -arch "$(uname -m)" -o "$lib" \
   -framework Foundation -framework Metal -framework MetalKit \
   -framework AVFoundation -framework CoreMedia -lc++
 cd "$here"
-WHISPER_ENGINE_LIB="$lib" dart run tool/native_smoke.dart "$model" "$audio" ${vad:+"$vad"}
+WHISPER_ENGINE_LIB="$lib" dart run "${SMOKE_SCRIPT:-tool/native_smoke.dart}" "$model" "$audio" ${vad:+"$vad"}
