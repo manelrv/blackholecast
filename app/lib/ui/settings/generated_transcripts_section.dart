@@ -44,6 +44,8 @@ class GeneratedTranscriptsRow extends ConsumerWidget {
     );
     if (confirmed != true) return;
     await ref.read(episodeTranscriptsProvider).deleteAllGenerated();
+    // The user may have left the screen while it ran.
+    if (!context.mounted) return;
     ref.invalidate(generatedTranscriptsUsageProvider);
     ref.invalidate(playingGeneratedTranscriptProvider);
   }

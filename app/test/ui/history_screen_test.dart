@@ -1,3 +1,5 @@
+import 'package:blackholecast/app/platform_services.dart';
+import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -11,6 +13,7 @@ import 'package:blackholecast/ui/widgets/empty_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_episode_transcripts.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_history_repository.dart';
 import '../support/fake_listening_stats_repository.dart';
@@ -56,6 +59,7 @@ Future<({FakeHistoryRepository history, FakeEpisodePlayer player})> open(
   List<HistoryEntry> entries, {
   Duration weekListened = Duration.zero,
   List<Override> overrides = const [],
+  FakeEpisodeTranscripts? transcripts,
 }) async {
   final history = FakeHistoryRepository(entries);
   final player = FakeEpisodePlayer();
@@ -71,6 +75,7 @@ Future<({FakeHistoryRepository history, FakeEpisodePlayer player})> open(
     history: history,
     stats: stats,
     overrides: overrides,
+    transcripts: transcripts,
   );
   final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   navigator.push<void>(
@@ -443,5 +448,47 @@ void main() {
         );
     await settle(tester);
     expect(find.text(l10n.historyYesterday), findsOneWidget);
+  });
+
+  group('Transcribe in the long-press menu', () {
+    final onDevice = [
+      platformServicesProvider.overrideWithValue(
+        platformServicesFor(TargetPlatform.iOS),
+      ),
+    ];
+
+    testWidgets('offered when the episode has no transcript', (tester) async {
+      await open(tester, [
+        entry('Alpha', 'a1', DateTime(2026, 5, 10, 9)),
+      ], overrides: onDevice);
+      await tester.longPress(find.text('Episode a1'));
+      await settle(tester);
+      expect(find.text(l10n.historyRemove), findsOneWidget);
+      expect(find.text(l10n.transcribeEpisodeAction), findsOneWidget);
+    });
+
+    testWidgets('hidden without on-device transcription', (tester) async {
+      await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
+      await tester.longPress(find.text('Episode a1'));
+      await settle(tester);
+      expect(find.text(l10n.historyRemove), findsOneWidget);
+      expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+    });
+
+    testWidgets('hidden when a transcript exists', (tester) async {
+      await open(
+        tester,
+        [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))],
+        overrides: onDevice,
+        transcripts: FakeEpisodeTranscripts()
+          ..generated['a1'] = [
+            const TranscriptSegment(start: Duration.zero, text: 'Hi'),
+          ],
+      );
+      await tester.longPress(find.text('Episode a1'));
+      await settle(tester);
+      expect(find.text(l10n.historyRemove), findsOneWidget);
+      expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+    });
   });
 }

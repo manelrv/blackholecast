@@ -1,3 +1,6 @@
+import 'package:blackholecast/app/platform_services.dart';
+import 'package:blackholecast/domain/transcript.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -7,6 +10,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_episode_transcripts.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
 import '../support/fake_podcast_repository.dart';
@@ -58,6 +62,8 @@ void main() {
     List<Podcast>? podcasts,
     void Function(Podcast, Episode)? onTap,
     void Function(FakeEpisodeStateRepository)? seed,
+    FakeEpisodeTranscripts? transcripts,
+    bool onDevice = false,
   }) async {
     final states = FakeEpisodeStateRepository();
     seed?.call(states);
@@ -66,6 +72,13 @@ void main() {
       FakePodcastRepository(podcasts ?? [alpha, beta]),
       episodeStates: states,
       onEpisodeTap: onTap,
+      transcripts: transcripts,
+      overrides: [
+        if (onDevice)
+          platformServicesProvider.overrideWithValue(
+            platformServicesFor(TargetPlatform.iOS),
+          ),
+      ],
       tab: ShellTab.home,
     );
     return states;
@@ -268,6 +281,43 @@ void main() {
         );
       },
     );
+
+    testWidgets('long press offers Transcribe where on-device transcription '
+        'exists and the episode has no transcript', (tester) async {
+      await open(
+        tester,
+        onDevice: true,
+        seed: (s) => s.seed(alpha.feedUrl, 'one', started),
+      );
+      await tester.longPress(card('one'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.transcribeEpisodeAction), findsOneWidget);
+    });
+
+    testWidgets('no Transcribe without on-device transcription or with a '
+        'generated transcript', (tester) async {
+      await open(tester, seed: (s) => s.seed(alpha.feedUrl, 'one', started));
+      await tester.longPress(card('one'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
+      expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+    });
+
+    testWidgets('no Transcribe when a transcript exists', (tester) async {
+      await open(
+        tester,
+        onDevice: true,
+        transcripts: FakeEpisodeTranscripts()
+          ..generated['one'] = [
+            const TranscriptSegment(start: Duration.zero, text: 'Hi'),
+          ],
+        seed: (s) => s.seed(alpha.feedUrl, 'one', started),
+      );
+      await tester.longPress(card('one'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
+      expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+    });
 
     testWidgets('long press offers Mark played and Archive; Mark played '
         'removes the card', (tester) async {

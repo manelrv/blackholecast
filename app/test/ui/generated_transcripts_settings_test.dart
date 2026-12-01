@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -39,6 +41,17 @@ Future<void> open(
     scrollable: find.byType(Scrollable).first,
   );
   await tester.pumpAndSettle();
+}
+
+/// Holds "Delete all" until the test releases it.
+class _SlowDeleteTranscripts extends FakeEpisodeTranscripts {
+  final gate = Completer<void>();
+
+  @override
+  Future<void> deleteAllGenerated() async {
+    await gate.future;
+    await super.deleteAllGenerated();
+  }
 }
 
 void main() {
@@ -97,6 +110,25 @@ void main() {
     expect(transcripts.deleteAllCalls, 1);
     expect(find.text('None · 0 B'), findsOneWidget);
     expect(byKey('generated-transcripts-delete-all'), findsNothing);
+  });
+
+  testWidgets('leaving the screen while Delete all runs does not throw', (
+    tester,
+  ) async {
+    final transcripts = _SlowDeleteTranscripts()..generated['a'] = [_line];
+    await open(tester, transcripts);
+    await tester.tap(byKey('generated-transcripts-delete-all'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('generated-delete-confirm'));
+    await tester.pump();
+    // Back out of Settings while the delete is still running.
+    Navigator.of(tester.element(byKey('generated-transcripts-row'))).pop();
+    await tester.pumpAndSettle();
+    expect(byKey('generated-transcripts-row'), findsNothing);
+    transcripts.gate.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(transcripts.deleteAllCalls, 1);
   });
 
   for (final locale in ['es', 'ca']) {

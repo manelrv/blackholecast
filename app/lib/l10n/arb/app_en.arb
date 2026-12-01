@@ -3282,6 +3282,8 @@
   "@transcribeDownloadConfirm": {"description": "Confirm button of that dialog."},
   "transcribeDownloadingFor": "Downloading to transcribe… {percent}%",
   "@transcribeDownloadingFor": {"description": "Action and sheet line while the episode downloads before it is transcribed; percent is 0-100.", "placeholders": {"percent": {"type": "int"}}},
+  "transcribeNeedsChoice": "Downloaded. Pick a model to transcribe it.",
+  "@transcribeNeedsChoice": {"description": "Snack bar when an episode finished downloading to be transcribed but the transcription could not start by itself (no model ready or unknown language); its action opens the transcript sheet."},
   "transcribeDontTranscribe": "Don't transcribe",
   "@transcribeDontTranscribe": {"description": "Button that cancels the pending transcription of an episode that is still downloading (the download goes on)."},
   "transcriptShareAction": "Share",

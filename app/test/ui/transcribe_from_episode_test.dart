@@ -348,8 +348,16 @@ void main() {
       rig.downloads.seed(_download(p, 'Pilot', DownloadStatus.downloaded));
       await _settle(tester);
       expect(rig.jobs.starts, isEmpty);
-      await tester.tap(_action);
-      await _settle(tester);
+      // The user is told, with a way to the sheet for that episode.
+      expect(find.text(l10n.transcribeNeedsChoice), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text(l10n.transcribeEpisodeAction),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(TranscriptSheet), findsOneWidget);
       expect(find.byKey(const ValueKey('transcribe-start')), findsOneWidget);
     });
 

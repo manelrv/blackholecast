@@ -23,7 +23,8 @@ EpisodeKey episodeKeyOf(Uri feedUrl, String guid) =>
 /// When the download completes the job starts by itself with the default
 /// model (or any model that is ready) and the language rule. If no model is
 /// ready, or the language is unknown, nothing starts and the intent ends: the
-/// episode is downloaded and "Transcribe" in the sheet asks for the model.
+/// user is told ([transcribeNeedsChoiceProvider]) and "Transcribe" in the sheet
+/// asks for the model.
 /// A failed or removed download ends the intent too.
 class PendingTranscriptions
     extends Notifier<Map<EpisodeKey, ({Podcast podcast, Episode episode})>> {
@@ -109,7 +110,10 @@ class PendingTranscriptions
       feedLanguage: podcast.language,
       appLocale: ref.read(deviceLanguageProvider),
     );
-    if (model == null || language == null) return;
+    if (model == null || language == null) {
+      ref.read(transcribeNeedsChoiceProvider.notifier).set(podcast, episode);
+      return;
+    }
     await ref
         .read(transcriptionJobsProvider)
         .start(podcast.feedUrl, episode, modelId: model, language: language);
@@ -121,3 +125,23 @@ final pendingTranscriptionsProvider =
       PendingTranscriptions,
       Map<EpisodeKey, ({Podcast podcast, Episode episode})>
     >(PendingTranscriptions.new);
+
+/// The episode whose "download then transcribe" could not start when the
+/// download completed (no model ready, or unknown language): the shell tells
+/// the user and offers to open the sheet. Set once per occurrence.
+final transcribeNeedsChoiceProvider =
+    NotifierProvider<
+      TranscribeNeedsChoice,
+      ({Podcast podcast, Episode episode})?
+    >(TranscribeNeedsChoice.new);
+
+class TranscribeNeedsChoice
+    extends Notifier<({Podcast podcast, Episode episode})?> {
+  @override
+  ({Podcast podcast, Episode episode})? build() => null;
+
+  void set(Podcast podcast, Episode episode) =>
+      state = (podcast: podcast, episode: episode);
+
+  void clear() => state = null;
+}

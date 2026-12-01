@@ -422,6 +422,23 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
       ref.watch(playbackStateProvider.select((v) => v.value?.episode)),
     );
     final selected = _selected;
+    // While a job runs the panel has its own heading ("Transcribing this
+    // episode"): the sheet title is the plain "Transcript" then.
+    final podcast = _podcast;
+    final episode = _episode;
+    final jobActive =
+        podcast != null &&
+        episode != null &&
+        (ref
+                .watch(
+                  transcriptionJobStateProvider((
+                    feedUrl: podcast.feedUrl,
+                    guid: episode.guid,
+                  )),
+                )
+                .value
+                ?.isActive ??
+            false);
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.85,
       child: Column(
@@ -436,7 +453,7 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _phase == _Phase.generate
+                        _phase == _Phase.generate && !jobActive
                             ? l10n.transcribeAction
                             : l10n.playerTranscript,
                         style: theme.textTheme.titleMedium,
