@@ -1225,6 +1225,64 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
+	sub("podcast settings keep auto_transcribe, null by default, replaced whole by the stamp", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		mode := func(v string) *string { return &v }
+		items := []store.SyncPodcastSettings{
+			{FeedURL: "https://unset.example/rss", SyncStamp: stamp(base, "d")},
+			{FeedURL: "https://always.example/rss", AutoTranscribe: mode("always"), SyncStamp: stamp(base, "d")},
+			{FeedURL: "https://never.example/rss", AutoTranscribe: mode("never"), SyncStamp: stamp(base, "d")},
+		}
+		r := sync(t, s, u, 0, store.SyncChanges{PodcastSettings: items}, 500)
+		if len(r.Changes) != 3 {
+			t.Fatalf("%d changes", len(r.Changes))
+		}
+		for i, it := range items {
+			got := r.Changes[i].PodcastSettings
+			if got == nil || !reflect.DeepEqual(got.AutoTranscribe, it.AutoTranscribe) {
+				t.Errorf("item %d = %+v, want %v", i, got, it.AutoTranscribe)
+			}
+		}
+		feed := items[1].FeedURL
+		older := store.SyncPodcastSettings{FeedURL: feed, AutoTranscribe: mode("never"), SyncStamp: stamp(base-1, "d")}
+		if r := sync(t, s, u, 3, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{older}}, 500); len(r.Changes) != 0 || r.Cursor != 3 {
+			t.Fatalf("older stamp applied: %+v", r)
+		}
+		newer := store.SyncPodcastSettings{FeedURL: feed, SkipIntroSeconds: 5, SyncStamp: stamp(base+1, "d")}
+		r = sync(t, s, u, 3, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{newer}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].PodcastSettings.AutoTranscribe != nil || r.Changes[0].PodcastSettings.SkipIntroSeconds != 5 {
+			t.Fatalf("newer stamp: %+v", r.Changes)
+		}
+	})
+	sub("generated transcripts keep platform, null by default, replaced whole by the stamp", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		mac := "macos"
+		a := transcriptEntry(blobIDA, 1, stamp(base, "d"))
+		a.Platform = &mac
+		b := transcriptEntry(blobIDB, 2, stamp(base, "d"))
+		r := sync(t, s, u, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{a, b}}, 500)
+		if len(r.Changes) != 2 {
+			t.Fatalf("%d changes", len(r.Changes))
+		}
+		if got := r.Changes[0].GeneratedTranscript; got == nil || got.Platform == nil || *got.Platform != "macos" {
+			t.Errorf("a = %+v, want platform macos", got)
+		}
+		if got := r.Changes[1].GeneratedTranscript; got == nil || got.Platform != nil {
+			t.Errorf("b = %+v, want no platform", got)
+		}
+		ios := "ios"
+		older := transcriptEntry(blobIDA, 1, stamp(base-1, "d"))
+		older.Platform = &ios
+		if r := sync(t, s, u, 2, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{older}}, 500); len(r.Changes) != 0 || r.Cursor != 2 {
+			t.Fatalf("older stamp applied: %+v", r)
+		}
+		newer := transcriptEntry(blobIDA, 1, stamp(base+1, "d"))
+		r = sync(t, s, u, 2, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{newer}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].GeneratedTranscript.Platform != nil {
+			t.Fatalf("newer stamp: %+v", r.Changes)
+		}
+	})
+
 	sub("generated transcript updated_at and created_at are clamped to the server clock plus two minutes", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		e := transcriptEntry(blobIDA, 1, stamp(base+time.Hour.Milliseconds(), "d"))

@@ -194,9 +194,17 @@ class AppDatabase extends _$AppDatabase {
       // backfilled here, for the reason of v17: the transcripts are files the
       // database does not know and reading them (to hash them) would block
       // the open. `TranscriptsService.syncGenerated` records a row for every
-      // kept file that has none, once per start-up, in the background.
+      // kept file that has none, once per start-up, in the background. Also
+      // adds `auto_transcribe` (null: follow the general setting) to the
+      // podcast settings. One transaction: no half state.
       from17To18: (m, schema) async {
-        await m.createTable(schema.generatedTranscripts);
+        await m.database.transaction(() async {
+          await m.createTable(schema.generatedTranscripts);
+          await m.addColumn(
+            schema.podcastPlaybackSettings,
+            schema.podcastPlaybackSettings.autoTranscribe,
+          );
+        });
       },
     ),
     beforeOpen: (details) async {

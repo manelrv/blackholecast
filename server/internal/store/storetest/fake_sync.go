@@ -90,6 +90,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		c.UpdatedAt = store.ClampUpdatedAt(c.UpdatedAt, p.Now)
 		c.SpeedTenths = copyInt(c.SpeedTenths)
 		c.TrimLevel, c.VoiceBoost, c.SkipSponsorChapters = copyString(c.TrimLevel), copyBool(c.VoiceBoost), copyBool(c.SkipSponsorChapters)
+		c.AutoTranscribe = copyString(c.AutoTranscribe)
 		if old, ok := d.pods[c.FeedURL]; !ok || c.SyncStamp.After(old.item.SyncStamp) {
 			d.last++
 			d.pods[c.FeedURL] = seqd[store.SyncPodcastSettings]{d.last, c}
@@ -162,6 +163,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	for _, g := range p.Changes.GeneratedTranscript {
 		g.UpdatedAt = store.ClampUpdatedAt(g.UpdatedAt, p.Now)
 		g.CreatedAt = store.ClampListenedAt(g.CreatedAt, p.Now)
+		g.Platform = copyString(g.Platform)
 		if old, ok := d.gts[g.ID]; !ok || g.SyncStamp.After(old.item.SyncStamp) {
 			d.last++
 			d.gts[g.ID] = seqd[store.SyncGeneratedTranscript]{d.last, g}
@@ -200,6 +202,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			c := v.item
 			c.SpeedTenths = copyInt(c.SpeedTenths)
 			c.TrimLevel, c.VoiceBoost, c.SkipSponsorChapters = copyString(c.TrimLevel), copyBool(c.VoiceBoost), copyBool(c.SkipSponsorChapters)
+			c.AutoTranscribe = copyString(c.AutoTranscribe)
 			all = append(all, store.SyncChange{Seq: v.seq, PodcastSettings: &c})
 		}
 	}
@@ -250,6 +253,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	for _, v := range d.gts {
 		if v.seq > p.Cursor {
 			x := v.item
+			x.Platform = copyString(x.Platform)
 			all = append(all, store.SyncChange{Seq: v.seq, GeneratedTranscript: &x})
 		}
 	}

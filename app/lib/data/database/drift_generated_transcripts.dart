@@ -13,10 +13,17 @@ import 'sync_keys.dart';
 /// store's; this class never touches them.
 class DriftGeneratedTranscripts
     implements GeneratedTranscriptLedger, GeneratedTranscriptSyncState {
-  DriftGeneratedTranscripts(this._db, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+  /// [platform] names the platform this device generates on (`macos`, `ios`,
+  /// `android`, `windows` or `linux`; null when it cannot tell): recorded with
+  /// every transcript generated here and sent with its item.
+  DriftGeneratedTranscripts(
+    this._db, {
+    DateTime Function()? clock,
+    this._platform,
+  }) : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
+  final String? _platform;
   final DateTime Function() _clock;
 
   static const _quotaKey = LocalSettings.generatedTranscriptsQuotaFull;
@@ -77,6 +84,7 @@ class DriftGeneratedTranscripts
                 updatedAt: at,
                 deviceId: deviceId,
                 originDeviceId: Value(deviceId),
+                originPlatform: Value(_platform),
                 downloaded: const Value(true),
               ),
             );
@@ -151,6 +159,7 @@ class DriftGeneratedTranscripts
     final own = await _db.deviceId();
     return GeneratedTranscriptSyncInfo(
       originDeviceId: row.originDeviceId,
+      originPlatform: row.originPlatform,
       fromOtherDevice: row.originDeviceId != own,
       downloaded: row.downloaded,
     );

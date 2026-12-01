@@ -39,6 +39,7 @@ class DriftPodcastPlaybackSettingsRepository
                   trimLevel: trimLevelOf(row.trimLevel),
                   voiceBoost: row.voiceBoost,
                   skipSponsorChapters: row.skipSponsorChapters,
+                  autoTranscribe: autoTranscribeOf(row.autoTranscribe),
                 ),
         )
         .distinct();
@@ -55,6 +56,15 @@ class DriftPodcastPlaybackSettingsRepository
   static TrimLevel? trimLevelOf(String? raw) {
     for (final level in TrimLevel.values) {
       if (level.name == raw) return level;
+    }
+    return null;
+  }
+
+  /// The choice named [raw]; null (follow the general setting) for null or an
+  /// unknown name.
+  static AutoTranscribe? autoTranscribeOf(String? raw) {
+    for (final choice in AutoTranscribe.values) {
+      if (choice.name == raw) return choice;
     }
     return null;
   }
@@ -155,6 +165,16 @@ class DriftPodcastPlaybackSettingsRepository
     feedUrl,
     (at, deviceId) => PodcastPlaybackSettingsCompanion(
       skipSponsorChapters: Value(enabled),
+      updatedAt: Value(at),
+      deviceId: Value(deviceId),
+    ),
+  );
+
+  @override
+  Future<void> setAutoTranscribe(Uri feedUrl, AutoTranscribe? choice) => _write(
+    feedUrl,
+    (at, deviceId) => PodcastPlaybackSettingsCompanion(
+      autoTranscribe: Value(choice?.name),
       updatedAt: Value(at),
       deviceId: Value(deviceId),
     ),

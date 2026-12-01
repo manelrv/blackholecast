@@ -481,7 +481,10 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
 /// this device records when it saves or deletes one, the "transcript quota
 /// full" state and where a transcript comes from.
 final generatedTranscriptsProvider = Provider<DriftGeneratedTranscripts>(
-  (ref) => DriftGeneratedTranscripts(ref.watch(databaseProvider)),
+  (ref) => DriftGeneratedTranscripts(
+    ref.watch(databaseProvider),
+    platform: syncPlatformName(defaultTargetPlatform),
+  ),
 );
 
 /// Whether the server's transcript quota is full (T6 tells the user): this

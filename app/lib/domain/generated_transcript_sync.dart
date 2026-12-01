@@ -96,11 +96,17 @@ class GeneratedTranscriptSyncInfo {
     required this.originDeviceId,
     required this.fromOtherDevice,
     required this.downloaded,
+    this.originPlatform,
   });
 
   /// The device that generated the text (an opaque id: nothing says whether it
   /// is a Mac).
   final String originDeviceId;
+
+  /// The platform of the device that generated the text (`macos`, `ios`,
+  /// `android`, `windows` or `linux`); null when it did not say. With
+  /// [fromOtherDevice] it tells "transcribed by your Mac".
+  final String? originPlatform;
 
   /// Generated on a device other than this one.
   final bool fromOtherDevice;

@@ -43,6 +43,7 @@ class SyncDevice {
     this.transport,
     Map<String, List<String>>? feeds,
     QueryExecutor? executor,
+    String? platform,
   }) : now = start ?? syncEpoch,
        feeds = feeds ?? {} {
     db = AppDatabase(executor ?? NativeDatabase.memory());
@@ -81,7 +82,11 @@ class SyncDevice {
     smartLists = DriftSmartListRepository(db, clock: () => now);
     bookmarks = DriftBookmarkRepository(db, clock: () => now);
     folders = DriftFolderRepository(db, clock: () => now);
-    transcripts = DriftGeneratedTranscripts(db, clock: () => now);
+    transcripts = DriftGeneratedTranscripts(
+      db,
+      clock: () => now,
+      platform: platform,
+    );
     engine = engineWith();
   }
 

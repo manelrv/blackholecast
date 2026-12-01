@@ -145,6 +145,38 @@ void main() {
     );
   });
 
+  test('v17 to v18 adds auto_transcribe to the podcast settings: every row '
+      'keeps its values and follows the general setting', () async {
+    final schema = await verifier.schemaAt(17);
+    schema.rawDatabase.execute(
+      'INSERT INTO podcast_playback_settings (feed_url, speed, '
+      'skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, '
+      'skip_sponsor_chapters, updated_at, device_id) VALUES '
+      "('https://a.test/feed', 1.5, 30, 15, 'light', 1, 0, "
+      "'2026-01-01T00:00:00.000Z', 'dev')",
+    );
+    final db = AppDatabase(schema.newConnection());
+    addTearDown(db.close);
+    await verifier.migrateAndValidate(db, 18);
+
+    final row = await db.select(db.podcastPlaybackSettings).getSingle();
+    expect(row.feedUrl, 'https://a.test/feed');
+    expect(
+      [
+        row.speed,
+        row.skipIntroSeconds,
+        row.skipOutroSeconds,
+        row.trimLevel,
+        row.voiceBoost,
+        row.skipSponsorChapters,
+        row.deviceId,
+      ],
+      [1.5, 30, 15, 'light', true, false, 'dev'],
+    );
+    expect(row.autoTranscribe, isNull);
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
   test('a fresh install creates exactly the v18 schema with an empty '
       'transcript table', () async {
     final db = AppDatabase(NativeDatabase.memory());

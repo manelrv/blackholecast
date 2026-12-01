@@ -18,7 +18,7 @@ var pgLimits = BlobLimits{MaxBytes: 1 << 20, MaxCount: 100}
 
 func pgSHA(n int) string { return fmt.Sprintf("%064x", n) }
 
-// transcript_blobs and sync_generated_transcripts have the shape migration 0018 documents.
+// transcript_blobs and sync_generated_transcripts have the shape migrations 0018 and 0019 document.
 func TestTranscriptTablesShape(t *testing.T) {
 	p := openSchema(t)
 	var pk, fk string
@@ -33,7 +33,7 @@ func TestTranscriptTablesShape(t *testing.T) {
 		t.Errorf("transcript_blobs columns = %s, want %s", got, want)
 	}
 	keysAndIndexes(t, p, "sync_generated_transcripts", "PRIMARY KEY (user_id, id)")
-	want = "[user_id/uuid/NO/ id/text/NO/C feed_url/text/NO/ guid/text/NO/ language/text/NO/ model/text/NO/ size/bigint/NO/ sha256/text/NO/ created_at/bigint/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]"
+	want = "[user_id/uuid/NO/ id/text/NO/C feed_url/text/NO/ guid/text/NO/ language/text/NO/ model/text/NO/ size/bigint/NO/ sha256/text/NO/ created_at/bigint/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/ platform/text/YES/]"
 	if got := tableShape(t, p, "sync_generated_transcripts"); got != want {
 		t.Errorf("sync_generated_transcripts columns = %s, want %s", got, want)
 	}

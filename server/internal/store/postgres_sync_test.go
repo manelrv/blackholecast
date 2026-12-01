@@ -198,7 +198,7 @@ func TestPodcastSettingsTableShape(t *testing.T) {
 		}
 		got = append(got, name+"/"+null+"/"+coll)
 	}
-	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/ trim_level/YES/ voice_boost/YES/ skip_sponsor_chapters/YES/]"
+	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/ trim_level/YES/ voice_boost/YES/ skip_sponsor_chapters/YES/ auto_transcribe/YES/]"
 	if fmt.Sprint(got) != want {
 		t.Errorf("columns = %v, want %s", got, want)
 	}

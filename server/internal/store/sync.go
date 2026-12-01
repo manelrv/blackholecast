@@ -84,7 +84,9 @@ type SyncSetting struct {
 // TrimLevel (silence trimming: off, light, medium or strong) and VoiceBoost
 // are nil when the podcast follows the global setting; the caller has already
 // checked the level. SkipSponsorChapters (skip chapters that look like
-// sponsor reads, D23) is nil when unset, which reads as off.
+// sponsor reads, D23) is nil when unset, which reads as off. AutoTranscribe
+// ("always" or "never"; the caller has checked it, D35) is nil when the
+// podcast follows the general setting.
 type SyncPodcastSettings struct {
 	FeedURL             string
 	SpeedTenths         *int
@@ -93,6 +95,7 @@ type SyncPodcastSettings struct {
 	TrimLevel           *string
 	VoiceBoost          *bool
 	SkipSponsorChapters *bool
+	AutoTranscribe      *string
 	SyncStamp
 }
 
@@ -209,7 +212,9 @@ type SyncPodcastFolder struct {
 // form), or its tombstone when Removed. Size is the byte length of the
 // decompressed WebVTT and SHA256 its lower-case hex SHA-256, which tell a
 // device which blob (see BlobStore) the item describes. CreatedAt is UTC
-// milliseconds (clamped like ListenedAt, see ClampListenedAt).
+// milliseconds (clamped like ListenedAt, see ClampListenedAt). Platform
+// (macos, ios, android, windows or linux; the caller has checked it) is that of
+// the device that made the transcript, nil when unknown.
 type SyncGeneratedTranscript struct {
 	ID        string
 	FeedURL   string
@@ -220,6 +225,7 @@ type SyncGeneratedTranscript struct {
 	SHA256    string
 	CreatedAt int64
 	Removed   bool
+	Platform  *string
 	SyncStamp
 }
 

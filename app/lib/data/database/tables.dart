@@ -177,7 +177,9 @@ class Bookmarks extends Table {
 /// tombstone of a deleted transcript; rows are never deleted. [updatedAt] and
 /// [deviceId] are the item's stamp. Device-local, never synced: [originDeviceId]
 /// (the device that generated the text) and [downloaded] (true when this
-/// device holds the file for [sha256]; false is the lazy download queue).
+/// device holds the file for [sha256]; false is the lazy download queue) and
+/// [originPlatform] (`macos`, `ios`, `android`, `windows` or `linux`, the
+/// platform of the device that generated the text; null when unknown).
 @DataClassName('GeneratedTranscriptRow')
 class GeneratedTranscripts extends Table {
   TextColumn get id => text()();
@@ -193,6 +195,7 @@ class GeneratedTranscripts extends Table {
   TextColumn get deviceId => text()();
   TextColumn get originDeviceId => text().withDefault(const Constant(''))();
   BoolColumn get downloaded => boolean().withDefault(const Constant(false))();
+  TextColumn get originPlatform => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -415,6 +418,10 @@ class PodcastPlaybackSettings extends Table {
 
   /// Skip sponsor chapters (D23, v15): null is off.
   BoolColumn get skipSponsorChapters => boolean().nullable()();
+
+  /// Automatic transcription of new episodes (D35, v18): `always` or `never`;
+  /// null follows the general setting.
+  TextColumn get autoTranscribe => text().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
   TextColumn get deviceId => text()();
 

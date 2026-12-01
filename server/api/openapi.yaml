@@ -679,7 +679,12 @@ paths:
         `skip_sponsor_chapters` (skip chapters whose title says sponsor or ad,
         D23) is a boolean, optional like them: omitted or `null` means off; any
         other type is `400 invalid_request`; always present in responses
-        (`null` when unset). Items survive unsubscribing, like episode states.
+        (`null` when unset). `auto_transcribe` (automatic transcription of new
+        episodes, D35) is optional the same way: omitted or `null` means the
+        podcast follows the general setting; otherwise exactly `always` or
+        `never` (lower case); any other value or type is `400 invalid_request`;
+        always present in responses (`null` when it follows the general
+        setting). Items survive unsubscribing, like episode states.
 
 
         History (`history`, S3), one entry per (`feed_url`, `guid`) with the
@@ -837,7 +842,11 @@ paths:
         blob first, so its own item keeps it). The server never deletes these
         items except with the account. Generated transcript items are applied
         after podcast folder items, and a server without this kind ignores the
-        key, so an older client keeps syncing.
+        key, so an older client keeps syncing. `platform` (the platform of the
+        device that made the transcript) is optional: omitted or `null` means
+        unknown; otherwise exactly one of `macos`, `ios`, `android`, `windows`
+        or `linux` (lower case); any other value or type is `400
+        invalid_request`; always present in responses (`null` when unknown).
 
 
         JSON shape: object keys match exactly, case-sensitively, at every
@@ -894,6 +903,7 @@ paths:
                     trim_level: medium
                     voice_boost: true
                     skip_sponsor_chapters: true
+                    auto_transcribe: always
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
                 history:
@@ -1861,6 +1871,13 @@ components:
             Skip chapters of this podcast whose title is a sponsor or ad word;
             `null` (unset) means off. Optional on input (omitted = `null`),
             always present in responses.
+        auto_transcribe:
+          type: [string, "null"]
+          enum: [always, never, null]
+          description: >
+            Automatic transcription of new episodes of this podcast; `null`
+            means it follows the general setting. Optional on input (omitted =
+            `null`), always present in responses.
         updated_at:
           type: integer
           format: int64
@@ -2231,6 +2248,13 @@ components:
           type: string
           minLength: 1
           maxLength: 64
+        platform:
+          type: [string, "null"]
+          enum: [macos, ios, android, windows, linux, null]
+          description: >
+            Platform of the device that made the transcript; `null` means
+            unknown. Optional on input (omitted = `null`), always present in
+            responses.
     SyncSmartListDefinition:
       type: object
       additionalProperties: true

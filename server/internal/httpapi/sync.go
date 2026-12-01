@@ -103,6 +103,8 @@ type syncSettingIn struct {
 // and VoiceBoost are optional: an omitted key and an explicit null both mean
 // "follow the global setting", so an app from before them keeps syncing.
 // SkipSponsorChapters is optional the same way: omitted or null means off.
+// AutoTranscribe too: omitted or null means the podcast follows the general
+// setting; otherwise always or never.
 type syncPodcastSettingsIn struct {
 	FeedURL             *string         `json:"feed_url"`
 	Speed               optionalNumber  `json:"speed"`
@@ -111,6 +113,7 @@ type syncPodcastSettingsIn struct {
 	TrimLevel           *string         `json:"trim_level"`
 	VoiceBoost          *bool           `json:"voice_boost"`
 	SkipSponsorChapters *bool           `json:"skip_sponsor_chapters"`
+	AutoTranscribe      *string         `json:"auto_transcribe"`
 	UpdatedAt           *int64          `json:"updated_at"`
 	DeviceID            *string         `json:"device_id"`
 }
@@ -183,6 +186,7 @@ type syncBookmarkIn struct {
 
 // syncGeneratedTranscriptIn is the metadata of a generated transcript (S9), or
 // its tombstone. The key is id. Language and model may be empty but never null.
+// Platform is optional: omitted or null means unknown.
 type syncGeneratedTranscriptIn struct {
 	ID        *string `json:"id"`
 	FeedURL   *string `json:"feed_url"`
@@ -195,6 +199,7 @@ type syncGeneratedTranscriptIn struct {
 	Removed   *bool   `json:"removed"`
 	UpdatedAt *int64  `json:"updated_at"`
 	DeviceID  *string `json:"device_id"`
+	Platform  *string `json:"platform"`
 }
 
 // syncFolderIn is a folder (D24), or its tombstone. The key is id.
@@ -304,6 +309,7 @@ type syncPodcastSettingsOut struct {
 	TrimLevel           *string  `json:"trim_level"`
 	VoiceBoost          *bool    `json:"voice_boost"`
 	SkipSponsorChapters *bool    `json:"skip_sponsor_chapters"`
+	AutoTranscribe      *string  `json:"auto_transcribe"`
 	UpdatedAt           int64    `json:"updated_at"`
 	DeviceID            string   `json:"device_id"`
 }
@@ -365,17 +371,18 @@ type syncBookmarkOut struct {
 }
 
 type syncGeneratedTranscriptOut struct {
-	ID        string `json:"id"`
-	FeedURL   string `json:"feed_url"`
-	GUID      string `json:"guid"`
-	Language  string `json:"language"`
-	Model     string `json:"model"`
-	Size      int64  `json:"size"`
-	SHA256    string `json:"sha256"`
-	CreatedAt int64  `json:"created_at"`
-	Removed   bool   `json:"removed"`
-	UpdatedAt int64  `json:"updated_at"`
-	DeviceID  string `json:"device_id"`
+	ID        string  `json:"id"`
+	FeedURL   string  `json:"feed_url"`
+	GUID      string  `json:"guid"`
+	Language  string  `json:"language"`
+	Model     string  `json:"model"`
+	Size      int64   `json:"size"`
+	SHA256    string  `json:"sha256"`
+	CreatedAt int64   `json:"created_at"`
+	Removed   bool    `json:"removed"`
+	UpdatedAt int64   `json:"updated_at"`
+	DeviceID  string  `json:"device_id"`
+	Platform  *string `json:"platform"`
 }
 
 type syncFolderOut struct {
@@ -484,7 +491,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			out.Changes.Settings = append(out.Changes.Settings, syncSettingOut{Name: x.Key, Value: x.Value, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.PodcastSettings != nil:
 			x := c.PodcastSettings
-			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
+			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, AutoTranscribe: x.AutoTranscribe, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
 			if x.SpeedTenths != nil {
 				v := float64(*x.SpeedTenths) / 10
 				o.Speed = &v
@@ -527,7 +534,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			x := c.GeneratedTranscript
 			out.Changes.GeneratedTranscript = append(out.Changes.GeneratedTranscript, syncGeneratedTranscriptOut{
 				ID: x.ID, FeedURL: x.FeedURL, GUID: x.GUID, Language: x.Language, Model: x.Model, Size: x.Size, SHA256: x.SHA256,
-				CreatedAt: x.CreatedAt, Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+				CreatedAt: x.CreatedAt, Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID, Platform: x.Platform})
 		}
 	}
 	return out
@@ -660,6 +667,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if p.TrimLevel != nil && !validTrimLevel(*p.TrimLevel) {
 			return out, at + ".trim_level must be null, off, light, medium or strong"
 		}
+		if p.AutoTranscribe != nil && !validAutoTranscribe(*p.AutoTranscribe) {
+			return out, at + ".auto_transcribe must be null, always or never"
+		}
 		if *p.UpdatedAt < 0 {
 			return out, at + ".updated_at must not be negative"
 		}
@@ -669,7 +679,8 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		out.PodcastSettings = append(out.PodcastSettings, store.SyncPodcastSettings{
 			FeedURL: *p.FeedURL, SpeedTenths: tenths, SkipIntroSeconds: intro, SkipOutroSeconds: outro,
 			TrimLevel: p.TrimLevel, VoiceBoost: p.VoiceBoost, SkipSponsorChapters: p.SkipSponsorChapters,
-			SyncStamp: store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
+			AutoTranscribe: p.AutoTranscribe,
+			SyncStamp:      store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
 	}
 	for i, h := range c.History {
 		at := fmt.Sprintf("changes.history[%d]", i)
@@ -907,6 +918,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if !validHex64(*g.SHA256) {
 			return out, at + ".sha256 must be 64 lower-case hexadecimal characters"
 		}
+		if g.Platform != nil && !validPlatform(*g.Platform) {
+			return out, at + ".platform must be null, macos, ios, android, windows or linux"
+		}
 		if *g.CreatedAt < 0 || *g.UpdatedAt < 0 {
 			return out, at + " times must not be negative"
 		}
@@ -915,7 +929,7 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		}
 		out.GeneratedTranscript = append(out.GeneratedTranscript, store.SyncGeneratedTranscript{
 			ID: *g.ID, FeedURL: *g.FeedURL, GUID: *g.GUID, Language: *g.Language, Model: *g.Model, Size: *g.Size, SHA256: *g.SHA256,
-			CreatedAt: *g.CreatedAt, Removed: *g.Removed,
+			CreatedAt: *g.CreatedAt, Removed: *g.Removed, Platform: g.Platform,
 			SyncStamp: store.SyncStamp{UpdatedAt: *g.UpdatedAt, DeviceID: *g.DeviceID}})
 	}
 	return out, ""
@@ -1035,6 +1049,19 @@ func validTitle(s string) bool {
 func validTrimLevel(s string) bool {
 	switch s {
 	case "off", "light", "medium", "strong":
+		return true
+	}
+	return false
+}
+
+// validAutoTranscribe is the per-podcast automatic transcription choice; a
+// podcast that follows the general setting has none (null), never "".
+func validAutoTranscribe(s string) bool { return s == "always" || s == "never" }
+
+// validPlatform is a platform a device can report; an unknown one is null.
+func validPlatform(s string) bool {
+	switch s {
+	case "macos", "ios", "android", "windows", "linux":
 		return true
 	}
 	return false

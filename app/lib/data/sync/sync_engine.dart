@@ -751,6 +751,7 @@ class SyncEngine implements SyncRunner {
       trimLevel: _trimLevelOf(row.trimLevel),
       voiceBoost: row.voiceBoost,
       skipSponsorChapters: row.skipSponsorChapters,
+      autoTranscribe: _autoTranscribeOf(row.autoTranscribe),
       updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
       deviceId: row.deviceId,
     );
@@ -1036,7 +1037,15 @@ class SyncEngine implements SyncRunner {
       removed: row.removed,
       updatedAt: stamp,
       deviceId: row.deviceId,
+      platform: _platformOf(row.originPlatform),
     );
+  }
+
+  static SyncGeneratedTranscriptPlatform? _platformOf(String? name) {
+    for (final p in SyncGeneratedTranscriptPlatform.values) {
+      if (p.value == name) return p;
+    }
+    return null;
   }
 
   Future<Object?> _statsItemOf(String itemKey, String deviceId) async {
@@ -1117,7 +1126,16 @@ class SyncEngine implements SyncRunner {
       _podcastSpeed(row.speed) &&
       isSkipSeconds(row.skipIntroSeconds) &&
       isSkipSeconds(row.skipOutroSeconds) &&
-      (row.trimLevel == null || _trimLevelOf(row.trimLevel) != null);
+      (row.trimLevel == null || _trimLevelOf(row.trimLevel) != null) &&
+      (row.autoTranscribe == null ||
+          _autoTranscribeOf(row.autoTranscribe) != null);
+
+  static SyncPodcastSettingsAutoTranscribe? _autoTranscribeOf(String? name) {
+    for (final choice in SyncPodcastSettingsAutoTranscribe.values) {
+      if (choice.value == name) return choice;
+    }
+    return null;
+  }
 
   static SyncPodcastSettingsTrimLevel? _trimLevelOf(String? name) {
     for (final level in SyncPodcastSettingsTrimLevel.values) {
@@ -1685,6 +1703,7 @@ class SyncEngine implements SyncRunner {
             trimLevel: Value(s.trimLevel?.value),
             voiceBoost: Value(s.voiceBoost),
             skipSponsorChapters: Value(s.skipSponsorChapters),
+            autoTranscribe: Value(s.autoTranscribe?.value),
             updatedAt: _time(s.updatedAt),
             deviceId: s.deviceId,
           ),
@@ -1938,6 +1957,11 @@ class SyncEngine implements SyncRunner {
               local != null && (same || g.removed)
                   ? local.originDeviceId
                   : g.deviceId,
+            ),
+            originPlatform: Value(
+              local != null && (same || g.removed)
+                  ? local.originPlatform
+                  : g.platform?.value,
             ),
             downloaded: Value(!g.removed && same),
           ),

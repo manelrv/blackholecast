@@ -114,6 +114,17 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
   );
 }
 
+/// The name of [platform] in the sync API (`macos`, `ios`, `android`,
+/// `windows` or `linux`), null for a platform the API does not know.
+String? syncPlatformName(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.macOS => 'macos',
+  TargetPlatform.iOS => 'ios',
+  TargetPlatform.android => 'android',
+  TargetPlatform.windows => 'windows',
+  TargetPlatform.linux => 'linux',
+  TargetPlatform.fuchsia => null,
+};
+
 /// The services of the platform the app runs on.
 PlatformServices get currentPlatformServices =>
     platformServicesFor(defaultTargetPlatform);

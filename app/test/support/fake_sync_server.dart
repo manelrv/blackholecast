@@ -138,6 +138,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
     int createdAt = 0,
     required int updatedAt,
     String deviceId = 'other-device',
+    String? platform,
   }) => _store(userId, {
     'generated_transcript': [
       {
@@ -152,6 +153,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         'removed': removed,
         'updated_at': updatedAt,
         'device_id': deviceId,
+        'platform': platform,
       },
     ],
   });
@@ -301,6 +303,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
     String? trimLevel,
     bool? voiceBoost,
     bool? skipSponsorChapters,
+    String? autoTranscribe,
     required int updatedAt,
     String deviceId = 'other-device',
   }) => _store(userId, {
@@ -313,6 +316,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         'trim_level': trimLevel,
         'voice_boost': voiceBoost,
         'skip_sponsor_chapters': skipSponsorChapters,
+        'auto_transcribe': autoTranscribe,
         'updated_at': updatedAt,
         'device_id': deviceId,
       },

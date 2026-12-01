@@ -119,6 +119,90 @@ void main() {
       expect(await row(a), isNull);
     });
 
+    test('auto transcribe goes as a name and is omitted when null (follow the '
+        'general setting)', () async {
+      await a.podcastSettings.setAutoTranscribe(feed, AutoTranscribe.always);
+      await a.sync();
+      expect(sent(a).single['auto_transcribe'], 'always');
+      expect(
+        server.podcastSettings('u1', feedKey)?['auto_transcribe'],
+        'always',
+      );
+      a.now = a.now.add(const Duration(minutes: 1));
+      await a.podcastSettings.setAutoTranscribe(feed, AutoTranscribe.never);
+      await a.sync();
+      expect(sent(a).last['auto_transcribe'], 'never');
+      a.now = a.now.add(const Duration(minutes: 1));
+      await a.podcastSettings.setAutoTranscribe(feed, null);
+      await a.sync();
+      expect(sent(a).last.containsKey('auto_transcribe'), isFalse);
+      expect((await row(a))!.autoTranscribe, isNull);
+    });
+
+    test('a remote item with auto_transcribe is applied; null or a missing '
+        'key (an older server) follows the general setting', () async {
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: feedKey,
+        autoTranscribe: 'never',
+        updatedAt: t0 + 1000,
+      );
+      await a.sync();
+      expect((await row(a))!.autoTranscribe, 'never');
+      server.seedPodcastSettings('u1', feedUrl: feedKey, updatedAt: t0 + 2000);
+      await a.sync();
+      expect((await row(a))!.autoTranscribe, isNull);
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: feedKey,
+        autoTranscribe: 'always',
+        updatedAt: t0 + 3000,
+      );
+      await a.sync();
+      expect((await row(a))!.autoTranscribe, 'always');
+      // An item without the key at all, as a server from before it sends.
+      server.seedRawPodcastSettings('u1', {
+        'feed_url': feedKey,
+        'speed': null,
+        'skip_intro_seconds': 5,
+        'skip_outro_seconds': 0,
+        'updated_at': t0 + 4000,
+        'device_id': 'other-device',
+      });
+      await a.sync();
+      final r = (await row(a))!;
+      expect([r.autoTranscribe, r.skipIntroSeconds], [null, 5]);
+    });
+
+    test('a remote item with an unknown auto_transcribe value is refused '
+        '(like an unknown trim level); an unknown extra field is '
+        'ignored', () async {
+      server.seedRawPodcastSettings('u1', {
+        'feed_url': feedKey,
+        'speed': null,
+        'skip_intro_seconds': 5,
+        'skip_outro_seconds': 0,
+        'auto_transcribe': 'sometimes',
+        'updated_at': t0 + 1000,
+        'device_id': 'other-device',
+      });
+      await a.sync();
+      expect(await row(a), isNull);
+      server.seedRawPodcastSettings('u1', {
+        'feed_url': feedKey,
+        'speed': null,
+        'skip_intro_seconds': 5,
+        'skip_outro_seconds': 0,
+        'auto_transcribe': 'always',
+        'future_field': {'x': 1},
+        'updated_at': t0 + 2000,
+        'device_id': 'other-device',
+      });
+      await a.sync();
+      final r = (await row(a))!;
+      expect([r.autoTranscribe, r.skipIntroSeconds], ['always', 5]);
+    });
+
     test('a speed goes as a number', () async {
       await a.podcastSettings.setSpeed(feed, 1.3);
       await a.sync();
@@ -602,6 +686,37 @@ void main() {
           ),
         );
       }
+    });
+
+    test('auto_transcribe made on A reaches B; the later whole item wins, '
+        'and an older one changes nothing', () async {
+      await a.podcastSettings.setAutoTranscribe(feed, AutoTranscribe.always);
+      await a.sync();
+      await b.sync();
+      expect(
+        (await b.podcastSettings.watch(feed).first).autoTranscribe,
+        AutoTranscribe.always,
+      );
+      expect(await b.outbox(), isEmpty, reason: 'applying queues nothing');
+      tick();
+      await b.podcastSettings.setAutoTranscribe(feed, AutoTranscribe.never);
+      await b.sync();
+      await a.sync();
+      for (final d in [a, b]) {
+        expect(
+          (await d.podcastSettings.watch(feed).first).autoTranscribe,
+          AutoTranscribe.never,
+        );
+      }
+      // A remote item older than the local one is ignored.
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: feedKey,
+        autoTranscribe: 'always',
+        updatedAt: t0 - 1000,
+      );
+      await a.sync();
+      expect((await row(a))!.autoTranscribe, 'never');
     });
 
     test('a podcast with its own settings does not change the global '

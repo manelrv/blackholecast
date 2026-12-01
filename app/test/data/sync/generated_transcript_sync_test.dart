@@ -291,6 +291,90 @@ void main() {
     );
   });
 
+  group('platform of the device that generated it (D35)', () {
+    test('the upload names the device platform; a device that cannot name it '
+        'sends none', () async {
+      final mac = SyncDevice(server, platform: 'macos');
+      await mac.generate(feed, 'ep-1', vtt('hola'));
+      await mac.sync();
+      expect(
+        server.generatedTranscript('u1', id('ep-1'))!['platform'],
+        'macos',
+      );
+      expect((await row(mac, 'ep-1')).originPlatform, 'macos');
+
+      final unknown = SyncDevice(server);
+      await unknown.generate(feed, 'ep-2', vtt('adios'));
+      await unknown.sync();
+      expect(
+        server.generatedTranscript('u1', id('ep-2'))!.containsKey('platform'),
+        isFalse,
+      );
+      expect((await row(unknown, 'ep-2')).originPlatform, isNull);
+    });
+
+    test('a pulled item stores the origin platform and tells it; the '
+        'generating device is not "other"', () async {
+      final mac = SyncDevice(server, platform: 'macos');
+      await mac.generate(feed, 'ep-1', vtt('hola'));
+      await mac.sync();
+      final phone = SyncDevice(server, platform: 'ios');
+      await phone.sync();
+
+      expect((await row(phone, 'ep-1')).originPlatform, 'macos');
+      final info = (await phone.transcripts.info(feed, 'ep-1'))!;
+      expect(info.fromOtherDevice, isTrue);
+      expect(info.originPlatform, 'macos');
+      final own = (await mac.transcripts.info(feed, 'ep-1'))!;
+      expect(own.fromOtherDevice, isFalse);
+      expect(own.originPlatform, 'macos');
+    });
+
+    test('a missing or null platform reads as unknown (an older server); an '
+        'unknown extra field is ignored', () async {
+      server.seedGeneratedTranscript(
+        'u1',
+        feedUrl: feed.toString(),
+        guid: 'null',
+        sha256: transcriptSha256(utf8.encode(vtt('x'))),
+        updatedAt: ms(syncEpoch) + 1000,
+      );
+      server.seedRawGeneratedTranscript('u1', {
+        'id': id('missing'),
+        'feed_url': feed.toString(),
+        'guid': 'missing',
+        'language': 'es',
+        'model': 'standard',
+        'size': 10,
+        'sha256': transcriptSha256(utf8.encode(vtt('y'))),
+        'created_at': 0,
+        'removed': false,
+        'updated_at': ms(syncEpoch) + 1000,
+        'device_id': 'other-device',
+        'future_field': [1],
+      });
+      await a.sync();
+      for (final guid in ['null', 'missing']) {
+        expect((await row(a, guid)).originPlatform, isNull, reason: guid);
+      }
+    });
+
+    test('a tombstone sent from another device keeps the platform the item '
+        'had', () async {
+      final mac = SyncDevice(server, platform: 'macos');
+      await mac.generate(feed, 'ep-1', vtt('hola'));
+      await mac.sync();
+      final phone = SyncDevice(server, platform: 'ios', start: mac.now);
+      await phone.sync();
+      phone.now = phone.now.add(const Duration(minutes: 1));
+      await phone.deleteGenerated(feed, 'ep-1');
+      await phone.sync();
+      final item = server.generatedTranscript('u1', id('ep-1'))!;
+      expect(item['removed'], isTrue);
+      expect(item['platform'], 'macos');
+    });
+  });
+
   group('download', () {
     test('a transcript generated on another device is fetched, verified, '
         'kept, and tells where it came from', () async {

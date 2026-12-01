@@ -126,7 +126,7 @@ func (p *syncPodcastSettingsIn) UnmarshalJSON(b []byte) error {
 	return decodeObject(b,
 		jsonField{"feed_url", &p.FeedURL, true}, jsonField{"speed", &p.Speed, true},
 		jsonField{"skip_intro_seconds", &p.SkipIntroSeconds, true}, jsonField{"skip_outro_seconds", &p.SkipOutroSeconds, true},
-		jsonField{"trim_level", &p.TrimLevel, true}, jsonField{"voice_boost", &p.VoiceBoost, true}, jsonField{"skip_sponsor_chapters", &p.SkipSponsorChapters, true},
+		jsonField{"trim_level", &p.TrimLevel, true}, jsonField{"voice_boost", &p.VoiceBoost, true}, jsonField{"skip_sponsor_chapters", &p.SkipSponsorChapters, true}, jsonField{"auto_transcribe", &p.AutoTranscribe, true},
 		jsonField{"updated_at", &p.UpdatedAt, true}, jsonField{"device_id", &p.DeviceID, true})
 }
 
@@ -185,5 +185,5 @@ func (g *syncGeneratedTranscriptIn) UnmarshalJSON(d []byte) error {
 		jsonField{"id", &g.ID, true}, jsonField{"feed_url", &g.FeedURL, true}, jsonField{"guid", &g.GUID, true},
 		jsonField{"language", &g.Language, true}, jsonField{"model", &g.Model, true}, jsonField{"size", &g.Size, true},
 		jsonField{"sha256", &g.SHA256, true}, jsonField{"created_at", &g.CreatedAt, true}, jsonField{"removed", &g.Removed, true},
-		jsonField{"updated_at", &g.UpdatedAt, true}, jsonField{"device_id", &g.DeviceID, true})
+		jsonField{"updated_at", &g.UpdatedAt, true}, jsonField{"device_id", &g.DeviceID, true}, jsonField{"platform", &g.Platform, true})
 }
