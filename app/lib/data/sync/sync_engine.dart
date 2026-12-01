@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show gzip;
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
@@ -9,14 +11,17 @@ import '../../domain/account_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/bookmark.dart';
 import '../../domain/folder.dart';
+import '../../domain/generated_transcript_sync.dart';
 import '../../domain/listening_stats.dart' show parseStatsDay;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart';
 import '../../domain/smart_list.dart';
 import '../../domain/sync.dart';
+import '../../domain/transcript.dart' show transcriptMaxBytes;
 import '../api/generated/exports.dart';
 import '../database/app_database.dart';
+import '../database/drift_generated_transcripts.dart' show TranscriptQuotaState;
 import '../database/drift_folder_repository.dart' show DriftFolderRepository;
 import '../database/drift_smart_list_repository.dart'
     show DriftSmartListRepository;
@@ -67,6 +72,8 @@ class SyncEngine implements SyncRunner {
     DateTime Function()? clock,
     this._refreshFeed,
     this._onRemoteUnsubscribed,
+    this._transcripts,
+    this._generatedFiles,
     this.maxItemsPerRequest = 500,
     @visibleForTesting this.afterCommit,
   }) : _clock = clock ?? DateTime.now;
@@ -106,6 +113,27 @@ class SyncEngine implements SyncRunner {
   /// podcast is not that tombstone any more (`cleanUpRemoteUnsubscribe`).
   final Future<void> Function(Uri feedUrl, int revision)? _onRemoteUnsubscribed;
 
+  /// The blob routes and the transcript files (D35). Without either, generated
+  /// transcripts do not sync: their outbox rows wait and nothing is pulled
+  /// into files.
+  final TranscriptTransport? _transcripts;
+  final GeneratedTranscriptFiles? _generatedFiles;
+
+  /// Why a transcript upload failed this run in a way that can pass; thrown
+  /// once everything else has synced, so the controller retries with its
+  /// backoff.
+  SyncException? _transcriptFailure;
+
+  /// This run sent the tombstone of a generated transcript: the server freed
+  /// its blob, so a full quota may have room again.
+  bool _sentTranscriptTombstone = false;
+
+  Future<void> _downloads = Future.value();
+
+  /// Completes when the transcript downloads started so far are done (never
+  /// with an error). A run does not wait for them.
+  Future<void> get downloadsDone => _downloads;
+
   Future<void>? _running;
   final _toFetch = <String>{};
   Future<void> _fetches = Future.value();
@@ -135,12 +163,20 @@ class SyncEngine implements SyncRunner {
   Future<void> _run() async {
     final credentials = await _signedIn();
     _runGeneration = credentials.generation;
+    _transcriptFailure = null;
+    _sentTranscriptTombstone = false;
     _deviceId = await _db.deviceId();
     await _bindAccount(credentials.userId);
     var retriedCursor = false;
     while (true) {
       try {
         await _pass(credentials.accessToken);
+        if (_sentTranscriptTombstone && await _db.transcriptQuotaFull()) {
+          // Uploads waited for room: a deletion has just made some.
+          _sentTranscriptTombstone = false;
+          await _write(_db.clearTranscriptQuotaFull);
+          await _pass(credentials.accessToken);
+        }
         break;
       } on SyncException catch (e) {
         if (e.kind != SyncFailureKind.invalidCursor || retriedCursor) rethrow;
@@ -153,6 +189,8 @@ class SyncEngine implements SyncRunner {
       final waiting = await _db.select(_db.syncOutbox).get();
       if (waiting.isEmpty) await _rebaseStamps();
     });
+    _startDownloads(credentials.accessToken);
+    if (_transcriptFailure case final failure?) throw failure;
   }
 
   /// Stamps the server clamped (or a clock that was set back) must not keep
@@ -229,6 +267,11 @@ class SyncEngine implements SyncRunner {
     )..where((m) => m.deviceId.equals(own))).get()) {
       if (_podcastFolderOf(m) != null) see(m.updatedAt);
     }
+    for (final t in await (_db.select(
+      _db.generatedTranscripts,
+    )..where((t) => t.deviceId.equals(own))).get()) {
+      if (_generatedTranscriptOf(t) != null) see(t.updatedAt);
+    }
     if (newest < last) await _db.setLastStamp(newest);
   }
 
@@ -268,6 +311,7 @@ class SyncEngine implements SyncRunner {
     }
     await _db.delete(_db.syncOutbox).go();
     await _db.delete(_db.syncQueueRetained).go();
+    await _db.clearTranscriptQuotaFull();
   });
 
   @override
@@ -324,6 +368,8 @@ class SyncEngine implements SyncRunner {
     if (await _get(SyncKeys.accountId) == userId) return;
     await _write(() async {
       await _delete(SyncKeys.cursor);
+      // The quota belongs to the account that was refused.
+      await _db.clearTranscriptQuotaFull();
       await _enqueueSnapshot();
       await _put(SyncKeys.accountId, userId);
     });
@@ -355,6 +401,9 @@ class SyncEngine implements SyncRunner {
         (SyncKind.folder, f.id),
       for (final m in await _db.select(_db.podcastFolders).get())
         (SyncKind.podcastFolder, m.feedUrl),
+      // A live transcript this device does not hold has no blob to go with it.
+      for (final t in await _db.select(_db.generatedTranscripts).get())
+        if (t.removed || t.downloaded) (SyncKind.generatedTranscript, t.id),
       // Only this device's counters: the others' rows belong to their device.
       for (final r in await (_db.select(
         _db.listeningStats,
@@ -389,9 +438,20 @@ class SyncEngine implements SyncRunner {
         await _get(SyncKeys.historyPulled) != SyncKeys.fullPullLevel;
     final replay = fullPull || await _get(SyncKeys.fullPullInProgress) != null;
     String? cursor = fullPull ? null : await _get(SyncKeys.cursor);
-    for (final chunk in await _plan()) {
+    if (await _hasBlobsToUpload()) {
+      // Learn what the server holds first: there is one blob per transcript,
+      // so a transcript that lost to a newer one (another device generated it
+      // again) must not overwrite the winner's bytes. A loser's row is
+      // replaced by the winner here, and so is not uploaded.
+      cursor = await _exchange(accessToken, _Chunk(), cursor, replay: replay);
+    }
+    final held = await _uploadBlobs(accessToken);
+    for (final chunk in await _plan(held)) {
       cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
       await _clearSent(chunk.rows);
+      if (chunk.generatedTranscripts.any((g) => g.removed)) {
+        _sentTranscriptTombstone = true;
+      }
     }
   }
 
@@ -456,7 +516,7 @@ class SyncEngine implements SyncRunner {
 
   // --- building the requests --------------------------------------------------
 
-  Future<List<_Chunk>> _plan() => _write(() async {
+  Future<List<_Chunk>> _plan(Set<String> held) => _write(() async {
     final rows = await (_db.select(
       _db.syncOutbox,
     )..orderBy([(o) => OrderingTerm.asc(o.enqueuedAt)])).get();
@@ -466,6 +526,11 @@ class SyncEngine implements SyncRunner {
     final dropped = <_Sent>[];
     final droppedKinds = <String, int>{};
     for (final row in rows) {
+      // Its blob is not on the server yet: the item waits for the next run.
+      if (row.kind == SyncKind.generatedTranscript &&
+          held.contains(row.itemKey)) {
+        continue;
+      }
       final item = switch (row.kind) {
         SyncKind.subscription => await _subscriptionOf(row.itemKey),
         SyncKind.episodeState => await _episodeStateOf(row.itemKey),
@@ -479,6 +544,9 @@ class SyncEngine implements SyncRunner {
         SyncKind.bookmark => await _bookmarkItemOf(row.itemKey),
         SyncKind.folder => await _folderItemOf(row.itemKey),
         SyncKind.podcastFolder => await _podcastFolderItemOf(row.itemKey),
+        SyncKind.generatedTranscript => await _generatedTranscriptItemOf(
+          row.itemKey,
+        ),
         _ => null,
       };
       if (item == null) {
@@ -525,6 +593,7 @@ class SyncEngine implements SyncRunner {
       // The server applies folders before memberships.
       SyncKind.folder,
       SyncKind.podcastFolder,
+      SyncKind.generatedTranscript,
     ];
     final sorted = [
       for (final kind in order) ...built.where((b) => b.kind == kind),
@@ -909,6 +978,67 @@ class SyncEngine implements SyncRunner {
       deviceId.runes.length <= 64 &&
       !_forbidden.hasMatch(deviceId);
 
+  Future<GeneratedTranscriptRow?> _transcriptRow(String id) => (_db.select(
+    _db.generatedTranscripts,
+  )..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<Object?> _generatedTranscriptItemOf(String itemKey) async {
+    final row = await _transcriptRow(itemKey);
+    if (row == null || (!row.removed && !row.downloaded)) return null;
+    return _generatedTranscriptOf(row);
+  }
+
+  static final _sha256Form = RegExp(r'^[0-9a-f]{64}$');
+
+  /// Whether the server accepts these values of a generated transcript.
+  static bool _transcriptValues({
+    required String id,
+    required String feedUrl,
+    required String guid,
+    required int size,
+    required String sha256,
+  }) =>
+      _validFeedUrl(feedUrl) &&
+      _validGuid(feedUrl, guid) &&
+      size >= 0 &&
+      size <= transcriptMaxBytes &&
+      _sha256Form.hasMatch(sha256) &&
+      id == generatedTranscriptId(Uri.parse(feedUrl), guid);
+
+  /// The item of a generated transcript row, null when the server would
+  /// refuse it.
+  static SyncGeneratedTranscript? _generatedTranscriptOf(
+    GeneratedTranscriptRow row,
+  ) {
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    final created = row.createdAt.toUtc().millisecondsSinceEpoch;
+    if (!_transcriptValues(
+          id: row.id,
+          feedUrl: row.feedUrl,
+          guid: row.guid,
+          size: row.size,
+          sha256: row.sha256,
+        ) ||
+        !_deviceIdValid(row.deviceId) ||
+        stamp < 0 ||
+        created < 0) {
+      return null;
+    }
+    return SyncGeneratedTranscript(
+      id: row.id,
+      feedUrl: row.feedUrl,
+      guid: row.guid,
+      language: transcriptLabel(row.language, 16),
+      model: transcriptLabel(row.model, 64),
+      size: row.size,
+      sha256: row.sha256,
+      createdAt: created,
+      removed: row.removed,
+      updatedAt: stamp,
+      deviceId: row.deviceId,
+    );
+  }
+
   Future<Object?> _statsItemOf(String itemKey, String deviceId) async {
     final parts = parseStatsKey(itemKey);
     // Only this device's counters are ever sent.
@@ -1172,6 +1302,11 @@ class SyncEngine implements SyncRunner {
       for (final m in changes.podcastFolder ?? const <SyncPodcastFolder>[]) {
         await _applyPodcastFolder(m, adopt);
       }
+      // Likewise for a server from before generated transcripts.
+      for (final g
+          in changes.generatedTranscript ?? const <SyncGeneratedTranscript>[]) {
+        await _applyGeneratedTranscript(g, adopt, effects);
+      }
       await _put(SyncKeys.cursor, response.cursor);
       await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
       if (replay) {
@@ -1185,6 +1320,7 @@ class SyncEngine implements SyncRunner {
     });
     _toFetch.addAll(effects.fetch);
     await afterCommit?.call();
+    await _deleteRemovedTranscripts(effects.removedTranscripts);
     final cleanup = _onRemoteUnsubscribed;
     if (cleanup == null) return;
     for (final MapEntry(key: feed, value: revision)
@@ -1745,6 +1881,294 @@ class SyncEngine implements SyncRunner {
   }
 
   /// Never queued: a pulled item is already on the server. An item whose
+  /// values are outside the limits, or whose id is not the hash of its feed
+  /// and GUID, is ignored whole. A live item whose bytes this device does not
+  /// hold waits in the download queue (`downloaded` false); a tombstone's file
+  /// is deleted after the page is committed ([_deleteRemovedTranscripts]).
+  Future<void> _applyGeneratedTranscript(
+    SyncGeneratedTranscript g,
+    bool Function(String, String, String) adopt,
+    _Effects effects,
+  ) async {
+    final feedUrl = _normalizedFeed(g.feedUrl);
+    if (feedUrl == null ||
+        !_transcriptValues(
+          id: g.id,
+          feedUrl: feedUrl,
+          guid: g.guid,
+          size: g.size,
+          sha256: g.sha256,
+        ) ||
+        g.updatedAt < 0 ||
+        g.createdAt < 0) {
+      return;
+    }
+    final local = await _transcriptRow(g.id);
+    if (!_wins(
+      adopt(SyncKind.generatedTranscript, g.id, g.deviceId),
+      g.updatedAt,
+      g.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return;
+    }
+    // The very bytes this device holds stay downloaded.
+    final same =
+        local != null &&
+        !local.removed &&
+        local.downloaded &&
+        local.sha256 == g.sha256;
+    await _db
+        .into(_db.generatedTranscripts)
+        .insertOnConflictUpdate(
+          GeneratedTranscriptsCompanion.insert(
+            id: g.id,
+            feedUrl: feedUrl,
+            guid: g.guid,
+            language: Value(g.language),
+            model: Value(g.model),
+            size: g.size,
+            sha256: g.sha256,
+            createdAt: _time(g.createdAt),
+            removed: Value(g.removed),
+            updatedAt: _time(g.updatedAt),
+            deviceId: g.deviceId,
+            originDeviceId: Value(
+              local != null && (same || g.removed)
+                  ? local.originDeviceId
+                  : g.deviceId,
+            ),
+            downloaded: Value(!g.removed && same),
+          ),
+        );
+    if (g.removed) {
+      effects.removedTranscripts.add((Uri.parse(feedUrl), g.guid));
+      // A deleted transcript frees quota: uploads are tried again.
+      await _db.clearTranscriptQuotaFull();
+    }
+  }
+
+  /// Deletes the files of the tombstones a page applied, unless the episode
+  /// has a live transcript again since.
+  Future<void> _deleteRemovedTranscripts(List<(Uri, String)> removed) async {
+    final files = _generatedFiles;
+    if (files == null) return;
+    for (final (feedUrl, guid) in removed) {
+      try {
+        final row = await _transcriptRow(generatedTranscriptId(feedUrl, guid));
+        if (row != null && row.removed) await files.delete(feedUrl, guid);
+      } catch (_) {
+        // The tombstone is stored; the file is a leftover.
+      }
+    }
+  }
+
+  // --- generated transcript blobs -----------------------------------------------
+
+  /// Whether a live transcript this device holds waits in the outbox for its
+  /// blob to go up.
+  Future<bool> _hasBlobsToUpload() async {
+    if (_transcripts == null || _generatedFiles == null) return false;
+    final queued = await (_db.select(
+      _db.syncOutbox,
+    )..where((o) => o.kind.equals(SyncKind.generatedTranscript))).get();
+    for (final q in queued) {
+      final row = await _transcriptRow(q.itemKey);
+      if (row != null && !row.removed && row.downloaded) return true;
+    }
+    return false;
+  }
+
+  /// Uploads the blob of every live transcript queued in the outbox, before
+  /// the metadata that announces it is sent. Returns the item keys that wait
+  /// for the next run (a failure that can pass, or the quota). A transcript
+  /// the server refuses for its size, or whose file is gone or changed, is
+  /// dropped from the outbox and stays on this device. Nothing but counts is
+  /// logged.
+  Future<Set<String>> _uploadBlobs(String accessToken) async {
+    final queued =
+        await (_db.select(_db.syncOutbox)
+              ..where((o) => o.kind.equals(SyncKind.generatedTranscript))
+              ..orderBy([(o) => OrderingTerm.asc(o.enqueuedAt)]))
+            .get();
+    if (queued.isEmpty) return {};
+    final transport = _transcripts;
+    final files = _generatedFiles;
+    if (transport == null || files == null) {
+      return {for (final q in queued) q.itemKey};
+    }
+    final held = <String>{};
+    final dropped = <_Sent>[];
+    var stopped = await _db.transcriptQuotaFull();
+    for (final q in queued) {
+      final row = await _transcriptRow(q.itemKey);
+      // Tombstones carry no blob; a row that cannot be sent is dropped by the
+      // plan.
+      if (row == null ||
+          row.removed ||
+          !row.downloaded ||
+          _generatedTranscriptOf(row) == null) {
+        continue;
+      }
+      if (stopped) {
+        held.add(q.itemKey);
+        continue;
+      }
+      final vtt = await files.read(Uri.parse(row.feedUrl), row.guid);
+      if (vtt == null || transcriptSha256(vtt) != row.sha256) {
+        dropped.add(_Sent(q));
+        continue;
+      }
+      try {
+        await transport.putTranscript(
+          accessToken,
+          row.id,
+          row.sha256,
+          Uint8List.fromList(gzip.encode(vtt)),
+        );
+      } on SyncException catch (e) {
+        switch (e.kind) {
+          case SyncFailureKind.quotaExceeded:
+            await _write(_db.setTranscriptQuotaFull);
+            stopped = true;
+            held.add(q.itemKey);
+          case SyncFailureKind.payloadTooLarge:
+          case SyncFailureKind.invalidRequest:
+            dropped.add(_Sent(q));
+            debugPrint('sync: a transcript was refused (${e.kind.name})');
+          case SyncFailureKind.unauthorized:
+          case SyncFailureKind.notSignedIn:
+          case SyncFailureKind.sessionChanged:
+            rethrow;
+          case SyncFailureKind.unavailable:
+            // The server has no blob storage: wait, nothing to retry soon.
+            stopped = true;
+            held.add(q.itemKey);
+          default:
+            stopped = true;
+            held.add(q.itemKey);
+            _transcriptFailure ??= e;
+        }
+      }
+    }
+    if (dropped.isNotEmpty) {
+      await _clearSent(dropped);
+      debugPrint('sync: dropped ${dropped.length} generated_transcript');
+    }
+    return held;
+  }
+
+  /// Fetches, one at a time, the transcripts other devices generated that
+  /// this device does not hold (`downloaded` false, so the queue survives a
+  /// restart), after the run, never failing it. Whatever stays is tried by
+  /// the next run.
+  void _startDownloads(String accessToken) {
+    if (_transcripts == null || _generatedFiles == null) return;
+    _downloads = _downloads.then((_) async {
+      try {
+        await _drainDownloads(accessToken);
+      } catch (_) {
+        // Tried again by the next run.
+      }
+    });
+  }
+
+  Future<void> _drainDownloads(String accessToken) async {
+    final pending =
+        await (_db.select(_db.generatedTranscripts)
+              ..where(
+                (t) => t.removed.equals(false) & t.downloaded.equals(false),
+              )
+              ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+            .get();
+    for (final queued in pending) {
+      final row = await _transcriptRow(queued.id);
+      if (row == null ||
+          row.removed ||
+          row.downloaded ||
+          row.sha256 != queued.sha256) {
+        continue;
+      }
+      if (!await _downloadOne(accessToken, row)) return;
+    }
+  }
+
+  /// Gets the transcript of [row] and keeps it when its SHA-256 is the one
+  /// the item announced. False to stop the queue (the session or the
+  /// connection failed: the next ones would too).
+  Future<bool> _downloadOne(
+    String accessToken,
+    GeneratedTranscriptRow row,
+  ) async {
+    final files = _generatedFiles!;
+    final feedUrl = Uri.parse(row.feedUrl);
+    try {
+      final local = await files.read(feedUrl, row.guid);
+      if (local != null && transcriptSha256(local) == row.sha256) {
+        await _markDownloaded(row);
+        return true;
+      }
+      final blob = await _transcripts!.getTranscript(accessToken, row.id);
+      final vtt = await _inflate(blob.gzipped);
+      if (vtt == null ||
+          transcriptSha256(vtt) != row.sha256 ||
+          (blob.sha256 != null && blob.sha256 != row.sha256)) {
+        debugPrint('sync: a downloaded transcript did not match its hash');
+        return true;
+      }
+      // Deleted or replaced while it was fetched: keep nothing.
+      final current = await _transcriptRow(row.id);
+      if (current == null || current.removed || current.sha256 != row.sha256) {
+        return true;
+      }
+      if (!await files.write(
+        feedUrl,
+        row.guid,
+        vtt,
+        language: row.language,
+        model: row.model,
+      )) {
+        return true;
+      }
+      final after = await _transcriptRow(row.id);
+      if (after == null || after.removed) {
+        await files.delete(feedUrl, row.guid);
+      } else if (after.sha256 == row.sha256) {
+        await _markDownloaded(row);
+      }
+      return true;
+    } on SyncException catch (e) {
+      // No blob (yet) is that transcript's problem only.
+      return e.kind == SyncFailureKind.notFound;
+    }
+  }
+
+  Future<void> _markDownloaded(GeneratedTranscriptRow row) =>
+      (_db.update(_db.generatedTranscripts)..where(
+            (t) =>
+                t.id.equals(row.id) &
+                t.sha256.equals(row.sha256) &
+                t.removed.equals(false),
+          ))
+          .write(const GeneratedTranscriptsCompanion(downloaded: Value(true)));
+
+  /// The text of a gzip body, null when it is not gzip or inflates past the
+  /// transcript cap (a gzip bomb is never inflated whole).
+  static Future<Uint8List?> _inflate(Uint8List gzipped) async {
+    try {
+      final out = BytesBuilder(copy: false);
+      await for (final chunk in gzip.decoder.bind(Stream.value(gzipped))) {
+        out.add(chunk);
+        if (out.length > transcriptMaxBytes) return null;
+      }
+      return out.takeBytes();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Never queued: a pulled item is already on the server. An item whose
   /// values are outside the limits (or whose colour or icon this build does
   /// not know) is ignored whole.
   Future<void> _applyFolder(
@@ -1954,6 +2378,7 @@ class _Built extends _Sent {
       final SyncBookmark k => k.toJson(),
       final SyncFolder f => f.toJson(),
       final SyncPodcastFolder m => m.toJson(),
+      final SyncGeneratedTranscript g => g.toJson(),
       _ => const <String, Object?>{},
     };
     return utf8.encode(jsonEncode(json)).length;
@@ -1976,6 +2401,7 @@ class _Chunk {
   final bookmarks = <SyncBookmark>[];
   final folders = <SyncFolder>[];
   final podcastFolders = <SyncPodcastFolder>[];
+  final generatedTranscripts = <SyncGeneratedTranscript>[];
   final rows = <_Sent>[];
 
   /// What was sent: kind and key to the generation of the row.
@@ -2010,6 +2436,8 @@ class _Chunk {
         folders.add(f);
       case final SyncPodcastFolder m:
         podcastFolders.add(m);
+      case final SyncGeneratedTranscript g:
+        generatedTranscripts.add(g);
     }
     rows.add(built);
     generations[SyncEngine._sentKey(built.kind, built.itemKey)] =
@@ -2033,6 +2461,7 @@ class _Chunk {
           bookmark: bookmarks,
           folder: folders,
           podcastFolder: podcastFolders,
+          generatedTranscript: generatedTranscripts,
         );
 }
 
@@ -2042,4 +2471,7 @@ class _Effects {
 
   /// Feed to the revision its tombstone was written as.
   final unsubscribed = <String, int>{};
+
+  /// The generated transcripts whose tombstone a page applied.
+  final removedTranscripts = <(Uri, String)>[];
 }

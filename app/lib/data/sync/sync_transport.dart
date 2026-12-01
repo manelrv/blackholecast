@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../api/generated/exports.dart';
 
 /// `POST /v1/sync` for one signed-in user. Failures are
@@ -7,8 +9,30 @@ abstract interface class SyncTransport {
   Future<SyncResponse> sync(String accessToken, SyncRequest request);
 }
 
+/// The bytes of a generated transcript (`PUT` and `GET /v1/transcripts/{id}`).
+/// Failures are [SyncException](../../domain/sync.dart)s of a fixed kind
+/// (`quotaExceeded`, `payloadTooLarge`, `notFound`, `unauthorized`, ...);
+/// nothing from the request or the answer is put in them.
+abstract interface class TranscriptTransport {
+  /// Uploads [gzipped] (the compressed WebVTT) as the blob [id];
+  /// [sha256] is the hash of the decompressed text.
+  Future<void> putTranscript(
+    String accessToken,
+    String id,
+    String sha256,
+    Uint8List gzipped,
+  );
+
+  /// The compressed bytes of the blob [id] and the `X-Sha256` the server
+  /// sent (null when it sent none).
+  Future<({Uint8List gzipped, String? sha256})> getTranscript(
+    String accessToken,
+    String id,
+  );
+}
+
 /// A sync answer from its decoded JSON. The `podcast_settings`, `smart_list`,
-/// `bookmark`, `folder` and `podcast_folder` entries are decoded one by one: an entry that does not parse
+/// `bookmark`, `folder`, `podcast_folder` and `generated_transcript` entries are decoded one by one: an entry that does not parse
 /// (a fractional number where an integer is required, a wrong type, a colour,
 /// icon or sort this build does not know) is dropped, so one bad item never rejects
 /// the page and its valid siblings still apply. Every other part of the
@@ -23,6 +47,7 @@ SyncResponse decodeSyncResponse(Map<String, Object?> json) {
       ('bookmark', _parsesAsBookmark),
       ('folder', _parsesAsFolder),
       ('podcast_folder', _parsesAsPodcastFolder),
+      ('generated_transcript', _parsesAsGeneratedTranscript),
     ]) {
       if (changes[key] is List) {
         kept[key] = [
@@ -80,6 +105,15 @@ bool _parsesAsFolder(Object? item) {
 bool _parsesAsPodcastFolder(Object? item) {
   try {
     SyncPodcastFolder.fromJson(item! as Map<String, Object?>);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _parsesAsGeneratedTranscript(Object? item) {
+  try {
+    SyncGeneratedTranscript.fromJson(item! as Map<String, Object?>);
     return true;
   } catch (_) {
     return false;

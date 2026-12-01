@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
+import 'dart:typed_data';
 
 import 'package:blackholecast/data/api/generated/exports.dart';
 import 'package:blackholecast/data/sync/sync_transport.dart';
+import 'package:blackholecast/domain/generated_transcript_sync.dart';
 import 'package:blackholecast/domain/sync.dart';
 
 /// An in-memory `POST /v1/sync` with the contract of the real server
@@ -13,7 +16,7 @@ import 'package:blackholecast/domain/sync.dart';
 /// wire.
 ///
 /// The bearer token `token-<user>` identifies the user.
-class FakeSyncServer implements SyncTransport {
+class FakeSyncServer implements SyncTransport, TranscriptTransport {
   FakeSyncServer({DateTime Function()? clock, this.pageSize = 500})
     : _clock = clock ?? DateTime.now;
 
@@ -34,6 +37,20 @@ class FakeSyncServer implements SyncTransport {
 
   /// Advances the (fake) clock while a request is "in flight".
   void Function()? duringRequest;
+
+  /// What happened, in order: `sync` for every `POST /v1/sync`, `put:<id>`
+  /// and `get:<id>` for the blob routes.
+  final events = <String>[];
+
+  /// Failures to throw for the next blob uploads / downloads, oldest first.
+  final putFailures = <SyncException>[];
+  final getFailures = <SyncException>[];
+
+  /// The limits of the blob routes (the server's defaults are 1 MiB, 100 MiB
+  /// and 1000 blobs).
+  int maxBlobBytes = 1024 * 1024;
+  int quotaBytes = 100 * 1024 * 1024;
+  int quotaCount = 1000;
 
   final _users = <String, _User>{};
 
@@ -83,6 +100,120 @@ class FakeSyncServer implements SyncTransport {
   List<Map<String, Object?>> allListeningStats(String userId) => [
     for (final e in _user(userId).stats.values) e.json,
   ];
+
+  /// A generated transcript item as stored, null when the server has none.
+  Map<String, Object?>? generatedTranscript(String userId, String id) =>
+      _user(userId).transcripts[id]?.json;
+
+  /// The WebVTT of a stored blob (inflated), null when there is none.
+  Uint8List? blob(String userId, String id) {
+    final stored = _user(userId).blobs[id];
+    return stored == null
+        ? null
+        : Uint8List.fromList(gzip.decode(stored.gzipped));
+  }
+
+  /// Stores a blob as another device would have uploaded it (the sha256 is
+  /// computed) and returns its hash.
+  String seedBlob(String userId, String id, List<int> vtt) {
+    final sha = transcriptSha256(vtt);
+    _user(userId).blobs[id] = _Blob(Uint8List.fromList(gzip.encode(vtt)), sha);
+    return sha;
+  }
+
+  /// Stores a blob with these (possibly wrong) bytes and header hash.
+  void seedRawBlob(String userId, String id, List<int> gzipped, String sha) =>
+      _user(userId).blobs[id] = _Blob(Uint8List.fromList(gzipped), sha);
+
+  /// Seeds a generated transcript item as another device stored it.
+  void seedGeneratedTranscript(
+    String userId, {
+    required String feedUrl,
+    required String guid,
+    required String sha256,
+    int size = 10,
+    String language = 'es',
+    String model = 'standard',
+    bool removed = false,
+    int createdAt = 0,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'generated_transcript': [
+      {
+        'id': generatedTranscriptId(Uri.parse(feedUrl), guid),
+        'feed_url': feedUrl,
+        'guid': guid,
+        'language': language,
+        'model': model,
+        'size': size,
+        'sha256': sha256,
+        'created_at': createdAt,
+        'removed': removed,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// Stores a generated transcript item as it is, even a malformed one.
+  void seedRawGeneratedTranscript(String userId, Map<String, Object?> item) =>
+      _store(userId, {
+        'generated_transcript': [item],
+      });
+
+  @override
+  Future<void> putTranscript(
+    String accessToken,
+    String id,
+    String sha256,
+    Uint8List gzipped,
+  ) async {
+    final user = _user(_userOf(accessToken));
+    events.add('put:$id');
+    if (putFailures.isNotEmpty) throw putFailures.removeAt(0);
+    if (gzipped.length > maxBlobBytes) {
+      throw const SyncException(SyncFailureKind.payloadTooLarge);
+    }
+    final Uint8List text;
+    try {
+      text = Uint8List.fromList(gzip.decode(gzipped));
+    } catch (_) {
+      throw const SyncException(SyncFailureKind.invalidRequest);
+    }
+    if (transcriptSha256(text) != sha256) {
+      throw const SyncException(SyncFailureKind.invalidRequest);
+    }
+    final others = [
+      for (final other in user.blobs.keys)
+        if (other != id) user.blobs[other]!,
+    ];
+    if (others.length + 1 > quotaCount ||
+        others.fold<int>(0, (n, b) => n + b.gzipped.length) + gzipped.length >
+            quotaBytes) {
+      throw const SyncException(SyncFailureKind.quotaExceeded);
+    }
+    user.blobs[id] = _Blob(Uint8List.fromList(gzipped), sha256);
+  }
+
+  @override
+  Future<({Uint8List gzipped, String? sha256})> getTranscript(
+    String accessToken,
+    String id,
+  ) async {
+    events.add('get:$id');
+    if (getFailures.isNotEmpty) throw getFailures.removeAt(0);
+    final blob = _user(_userOf(accessToken)).blobs[id];
+    if (blob == null) throw const SyncException(SyncFailureKind.notFound);
+    return (gzipped: blob.gzipped, sha256: blob.sha256);
+  }
+
+  static String _userOf(String accessToken) {
+    if (!accessToken.startsWith('token-')) {
+      throw const SyncException(SyncFailureKind.unauthorized);
+    }
+    return accessToken.substring('token-'.length);
+  }
 
   /// Stores [item] as another device would have pushed it.
   void seedSubscription(
@@ -357,6 +488,7 @@ class FakeSyncServer implements SyncTransport {
     final body =
         jsonDecode(jsonEncode(request.toJson())) as Map<String, Object?>;
     requests.add(body);
+    events.add('sync');
     await onRequest?.call(body);
     duringRequest?.call();
     if (failures.isNotEmpty) throw failures.removeAt(0);
@@ -376,6 +508,7 @@ class FakeSyncServer implements SyncTransport {
       'bookmark',
       'folder',
       'podcast_folder',
+      'generated_transcript',
     ]) {
       count += ((changes[k] as List?) ?? const []).length;
     }
@@ -438,6 +571,8 @@ class FakeSyncServer implements SyncTransport {
         if (e.seq > from) (e.seq, 'folder', e.json),
       for (final e in user.podcastFolders.values)
         if (e.seq > from) (e.seq, 'podcast_folder', e.json),
+      for (final e in user.transcripts.values)
+        if (e.seq > from) (e.seq, 'generated_transcript', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final page = items.take(pageSize).toList();
     final out = <String, Object?>{
@@ -453,6 +588,7 @@ class FakeSyncServer implements SyncTransport {
       'bookmark': <Object?>[],
       'folder': <Object?>[],
       'podcast_folder': <Object?>[],
+      'generated_transcript': <Object?>[],
     };
     for (final (_, kind, json) in page) {
       if (kind == 'queue') {
@@ -572,6 +708,20 @@ class FakeSyncServer implements SyncTransport {
       final key = item['feed_url']! as String;
       final stored = put(item, user.podcastFolders[key]);
       if (stored != null) user.podcastFolders[key] = stored;
+    }
+    for (final raw in (changes['generated_transcript'] as List?) ?? const []) {
+      final item = raw as Map<String, Object?>;
+      final id = item['id']! as String;
+      final stored = put(item, user.transcripts[id]);
+      if (stored == null) continue;
+      user.transcripts[id] = stored;
+      // The winner decides the blob: a tombstone, or another hash, drops it.
+      final blob = user.blobs[id];
+      if (blob != null &&
+          (stored.json['removed'] == true ||
+              blob.sha256 != stored.json['sha256'])) {
+        user.blobs.remove(id);
+      }
     }
   }
 
@@ -799,5 +949,14 @@ class _User {
   final bookmarks = <String, _Item>{};
   final folders = <String, _Item>{};
   final podcastFolders = <String, _Item>{};
+  final transcripts = <String, _Item>{};
+  final blobs = <String, _Blob>{};
   _Item? queue;
+}
+
+class _Blob {
+  _Blob(this.gzipped, this.sha256);
+
+  final Uint8List gzipped;
+  final String sha256;
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -17,7 +18,7 @@ import '../sync/sync_transport.dart';
 ///
 /// Requests carry the app token and never follow redirects, so a redirect
 /// cannot forward the token or a bearer token to another host.
-class AccountApi implements SyncTransport {
+class AccountApi implements SyncTransport, TranscriptTransport {
   AccountApi({
     required this.baseUrl,
     required this._client,
@@ -159,6 +160,87 @@ class AccountApi implements SyncTransport {
     });
   }
 
+  /// `PUT /v1/transcripts/{id}`. Failures are [SyncException]s of a fixed
+  /// kind; the body and the answer are never put in them.
+  @override
+  Future<void> putTranscript(
+    String accessToken,
+    String id,
+    String sha256,
+    Uint8List gzipped,
+  ) async {
+    final response = await _transcriptSend(
+      'PUT',
+      id,
+      accessToken,
+      bytes: gzipped,
+      headers: {'X-Sha256': sha256},
+    );
+    if (response.statusCode == 201 || response.statusCode == 204) return;
+    throw _transcriptFailure(response);
+  }
+
+  /// `GET /v1/transcripts/{id}`.
+  @override
+  Future<({Uint8List gzipped, String? sha256})> getTranscript(
+    String accessToken,
+    String id,
+  ) async {
+    final response = await _transcriptSend('GET', id, accessToken);
+    if (response.statusCode != 200) throw _transcriptFailure(response);
+    return (gzipped: response.bodyBytes, sha256: response.headers['x-sha256']);
+  }
+
+  Future<http.Response> _transcriptSend(
+    String method,
+    String id,
+    String accessToken, {
+    List<int>? bytes,
+    Map<String, String>? headers,
+  }) async {
+    try {
+      return await _send(
+        method,
+        '/v1/transcripts/$id',
+        bearer: accessToken,
+        timeout: syncTimeout,
+        bytes: bytes,
+        headers: headers,
+      );
+    } on AccountException catch (e) {
+      throw SyncException(switch (e.kind) {
+        AccountFailureKind.network => SyncFailureKind.network,
+        AccountFailureKind.accountsUnavailable => SyncFailureKind.unavailable,
+        _ => SyncFailureKind.unknown,
+      });
+    }
+  }
+
+  SyncException _transcriptFailure(http.Response response) {
+    final code = _errorCode(response);
+    if (response.statusCode == 429) {
+      return SyncException(
+        SyncFailureKind.rateLimited,
+        retryAfter: _syncRetryAfter(response),
+      );
+    }
+    return SyncException(switch ((response.statusCode, code)) {
+      (413, 'quota_exceeded') => SyncFailureKind.quotaExceeded,
+      (413, _) => SyncFailureKind.payloadTooLarge,
+      (400, _) => SyncFailureKind.invalidRequest,
+      (401, 'unauthorized')
+          when _errorMessage(response) == appTokenRefusedMessage =>
+        SyncFailureKind.server,
+      (401, _) => SyncFailureKind.unauthorized,
+      (404, _) => SyncFailureKind.notFound,
+      // No blob storage (`transcripts_unavailable`) or no database.
+      (503, 'transcripts_unavailable' || 'accounts_unavailable') =>
+        SyncFailureKind.unavailable,
+      (>= 500, _) => SyncFailureKind.server,
+      _ => SyncFailureKind.unknown,
+    });
+  }
+
   /// `POST /v1/podcasts/submit`: asks the server to add [feedUrl] to Podcast
   /// Index. Any other answer (503 `submission_unavailable`, 429, ...) is an
   /// [AccountException]; the URL is never put in one.
@@ -206,6 +288,8 @@ class AccountApi implements SyncTransport {
     Map<String, Object?>? json,
     String? bearer,
     Duration? timeout,
+    List<int>? bytes,
+    Map<String, String>? headers,
   }) async {
     if (!isUsableBase(baseUrl, allowCleartext: allowCleartext)) {
       throw const AccountException(AccountFailureKind.accountsUnavailable);
@@ -218,7 +302,12 @@ class AccountApi implements SyncTransport {
         'Accept': 'application/json',
         if (appToken.isNotEmpty) 'X-App-Token': appToken,
         if (bearer != null) 'Authorization': 'Bearer $bearer',
+        ...?headers,
       });
+    if (bytes != null) {
+      request.headers['Content-Type'] = 'application/octet-stream';
+      request.bodyBytes = bytes;
+    }
     if (json != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
       request.body = jsonEncode(json);

@@ -168,6 +168,36 @@ class Bookmarks extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Metadata of the transcripts a device generated (D35, v18), synced as the
+/// `generated_transcript` kind (whole item last-writer-wins). One row per
+/// episode, keyed by [id]: the lower-case hex SHA-256 of the normalized feed
+/// URL, a line feed and the GUID. The bytes are not here: they are the files
+/// of the generated transcript store and, on the server, a blob with this id.
+/// [sha256] and [size] describe the decompressed WebVTT. [removed] is the
+/// tombstone of a deleted transcript; rows are never deleted. [updatedAt] and
+/// [deviceId] are the item's stamp. Device-local, never synced: [originDeviceId]
+/// (the device that generated the text) and [downloaded] (true when this
+/// device holds the file for [sha256]; false is the lazy download queue).
+@DataClassName('GeneratedTranscriptRow')
+class GeneratedTranscripts extends Table {
+  TextColumn get id => text()();
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+  TextColumn get language => text().withDefault(const Constant(''))();
+  TextColumn get model => text().withDefault(const Constant(''))();
+  IntColumn get size => integer()();
+  TextColumn get sha256 => text()();
+  DateTimeColumn get createdAt => dateTime()();
+  BoolColumn get removed => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+  TextColumn get originDeviceId => text().withDefault(const Constant(''))();
+  BoolColumn get downloaded => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Folders (D24, v14), synced as the `folder` kind (whole item
 /// last-writer-wins). One row per folder, keyed by its client-made UUID.
 /// [colour] is a smart list colour token and [icon] a `FolderIcon` token;
