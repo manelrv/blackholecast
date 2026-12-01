@@ -789,5 +789,12 @@
   "transcribeDownloadFirstSize": "Cal baixar l'episodi ({size}) per transcriure'l. Vols baixar-lo i transcriure'l?",
   "transcribeDownloadConfirm": "Baixa i transcriu",
   "transcribeDownloadingFor": "Baixant per transcriure… {percent} %",
-  "transcribeDontTranscribe": "No el transcriguis"
+  "transcribeDontTranscribe": "No el transcriguis",
+  "transcriptShareAction": "Comparteix",
+  "transcriptShareText": "Text (.txt)",
+  "transcriptShareSrt": "Subtítols (.srt)",
+  "transcriptShareVtt": "Subtítols (.vtt)",
+  "transcriptCopyText": "Copia el text",
+  "transcriptCopied": "Text copiat",
+  "transcriptShareFailed": "No s'ha pogut compartir la transcripció."
 }

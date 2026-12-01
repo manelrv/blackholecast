@@ -3283,5 +3283,19 @@
   "transcribeDownloadingFor": "Downloading to transcribe… {percent}%",
   "@transcribeDownloadingFor": {"description": "Action and sheet line while the episode downloads before it is transcribed; percent is 0-100.", "placeholders": {"percent": {"type": "int"}}},
   "transcribeDontTranscribe": "Don't transcribe",
-  "@transcribeDontTranscribe": {"description": "Button that cancels the pending transcription of an episode that is still downloading (the download goes on)."}
+  "@transcribeDontTranscribe": {"description": "Button that cancels the pending transcription of an episode that is still downloading (the download goes on)."},
+  "transcriptShareAction": "Share",
+  "@transcriptShareAction": {"description": "Menu item in the transcript sheet that opens the share options."},
+  "transcriptShareText": "Text (.txt)",
+  "@transcriptShareText": {"description": "Share option: the transcript as a plain text file."},
+  "transcriptShareSrt": "Subtitles (.srt)",
+  "@transcriptShareSrt": {"description": "Share option: the transcript as a SubRip subtitle file (only for timed transcripts)."},
+  "transcriptShareVtt": "Subtitles (.vtt)",
+  "@transcriptShareVtt": {"description": "Share option: the transcript as a WebVTT subtitle file (only for timed transcripts)."},
+  "transcriptCopyText": "Copy text",
+  "@transcriptCopyText": {"description": "Share option: copy the whole transcript text to the clipboard."},
+  "transcriptCopied": "Text copied",
+  "@transcriptCopied": {"description": "Snack bar after the transcript text was copied."},
+  "transcriptShareFailed": "Could not share the transcript.",
+  "@transcriptShareFailed": {"description": "Snack bar when the share sheet could not be opened for the transcript."}
 }

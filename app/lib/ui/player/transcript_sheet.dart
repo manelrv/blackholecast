@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/transcripts/transcript_export.dart';
 import '../../domain/episode_player.dart';
+import '../../domain/opml_files.dart' show ShareOrigin;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
@@ -228,6 +232,80 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     if (mounted) _dismiss();
   }
 
+  /// Asks which way to share the transcript shown (transcripts more S5), then
+  /// does it: a file in the system share sheet (`.txt`, and `.srt` / `.vtt`
+  /// when the transcript is timed) or the text on the clipboard.
+  Future<void> _share() async {
+    final transcript = _transcript;
+    final podcast = _podcast;
+    final episode = _episode;
+    if (transcript == null || podcast == null || episode == null) return;
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final box = context.findRenderObject();
+    final origin = box is RenderBox && box.hasSize
+        ? () {
+            final topLeft = box.localToGlobal(Offset.zero);
+            return ShareOrigin(
+              topLeft.dx,
+              topLeft.dy,
+              box.size.width,
+              box.size.height,
+            );
+          }()
+        : null;
+    final sharer = ref.read(fileSharerProvider);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.transcriptShareAction),
+        children: [
+          for (final (id, label) in [
+            ('txt', l10n.transcriptShareText),
+            if (transcript.synced) ('srt', l10n.transcriptShareSrt),
+            if (transcript.synced) ('vtt', l10n.transcriptShareVtt),
+            ('copy', l10n.transcriptCopyText),
+          ])
+            SimpleDialogOption(
+              key: ValueKey('transcript-share-$id'),
+              onPressed: () => Navigator.of(context).pop(id),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    final segments = transcript.segments;
+    final text = toPlainText(
+      segments,
+      episodeTitle: episode.title,
+      podcastTitle: podcast.title,
+    );
+    if (choice == 'copy') {
+      // Only the text: a header on a pasted text is noise.
+      await Clipboard.setData(ClipboardData(text: toPlainText(segments)));
+      messenger.showSnackBar(SnackBar(content: Text(l10n.transcriptCopied)));
+      return;
+    }
+    final (extension, mimeType, content) = switch (choice) {
+      'srt' => ('srt', 'application/x-subrip', toSrt(segments)),
+      'vtt' => ('vtt', 'text/vtt', toVtt(segments)),
+      _ => ('txt', 'text/plain', text),
+    };
+    try {
+      await sharer.shareFile(
+        fileName: exportFileName(episode.title, extension),
+        bytes: utf8.encode(content),
+        mimeType: mimeType,
+        origin: origin,
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.transcriptShareFailed)),
+      );
+    }
+  }
+
   /// Remembers the language of a file the user picked for this podcast (none
   /// declared: forgets, so the default rule applies again).
   void _remember(TranscriptRef picked) {
@@ -373,16 +451,25 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
                     ],
                   ),
                 ),
-                if (_generated && _phase == _Phase.ready)
+                if (_phase == _Phase.ready &&
+                    (_transcript?.segments.isNotEmpty ?? false))
                   PopupMenuButton<String>(
                     key: const ValueKey('transcript-menu'),
                     icon: const Icon(Icons.more_vert),
-                    onSelected: (_) => unawaited(_confirmDelete()),
+                    onSelected: (value) => unawaited(
+                      value == 'share' ? _share() : _confirmDelete(),
+                    ),
                     itemBuilder: (_) => [
                       PopupMenuItem<String>(
-                        value: 'delete',
-                        child: Text(l10n.transcriptDeleteAction),
+                        key: const ValueKey('transcript-menu-share'),
+                        value: 'share',
+                        child: Text(l10n.transcriptShareAction),
                       ),
+                      if (_generated)
+                        PopupMenuItem<String>(
+                          value: 'delete',
+                          child: Text(l10n.transcriptDeleteAction),
+                        ),
                     ],
                   ),
                 if (_refs.length > 1)

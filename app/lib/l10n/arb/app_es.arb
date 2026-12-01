@@ -789,5 +789,12 @@
   "transcribeDownloadFirstSize": "Hay que descargar el episodio ({size}) para transcribirlo. ¿Descargar y transcribir?",
   "transcribeDownloadConfirm": "Descargar y transcribir",
   "transcribeDownloadingFor": "Descargando para transcribir… {percent} %",
-  "transcribeDontTranscribe": "No transcribir"
+  "transcribeDontTranscribe": "No transcribir",
+  "transcriptShareAction": "Compartir",
+  "transcriptShareText": "Texto (.txt)",
+  "transcriptShareSrt": "Subtítulos (.srt)",
+  "transcriptShareVtt": "Subtítulos (.vtt)",
+  "transcriptCopyText": "Copiar texto",
+  "transcriptCopied": "Texto copiado",
+  "transcriptShareFailed": "No se pudo compartir la transcripción."
 }

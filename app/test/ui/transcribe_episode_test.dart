@@ -1061,7 +1061,11 @@ void main() {
       await openSheet(tester);
       expect(inSheet('Del feed'), findsOneWidget);
       expect(inSheet('Hola'), findsNothing);
-      expect(key('transcript-menu'), findsNothing);
+      // The menu only offers Share for a transcript of the feed.
+      await tester.tap(key('transcript-menu'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.transcriptShareAction), findsOneWidget);
+      expect(find.text(l10n.transcriptDeleteAction), findsNothing);
     });
 
     testWidgets('a generated transcript has the delete menu', (tester) async {
