@@ -16,6 +16,12 @@ import 'package:whisper_engine/whisper_engine.dart';
 const _chunkMs = 5 * 60 * 1000;
 
 Future<void> main(List<String> args) async {
+  // The loop never runs VAD; refuse a VAD model rather than report a
+  // configuration it did not exercise.
+  if (args.length != 2) {
+    stderr.writeln('job_loop.dart takes <model.bin> <audio> only (no VAD).');
+    exit(2);
+  }
   final model = args[0];
   final audio = args[1];
   final env = Platform.environment;
