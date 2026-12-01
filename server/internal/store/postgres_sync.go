@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -155,7 +156,7 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
-		var stale []StaleBlob
+		var stale []string
 		for _, g := range in.Changes.GeneratedTranscript {
 			g.UpdatedAt = ClampUpdatedAt(g.UpdatedAt, in.Now)
 			g.CreatedAt = ClampListenedAt(g.CreatedAt, in.Now)
@@ -171,11 +172,9 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, fail("sync", err)
 			}
 			last++
-			sb := StaleBlob{ID: g.ID}
-			if !removed {
-				sb.KeepSHA256 = sha
+			if !slices.Contains(stale, g.ID) {
+				stale = append(stale, g.ID)
 			}
-			stale = append(stale, sb)
 		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)

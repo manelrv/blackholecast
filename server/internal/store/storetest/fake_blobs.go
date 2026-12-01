@@ -67,6 +67,22 @@ func (f *Fake) Delete(_ context.Context, userID, id, exceptSHA256 string) error 
 	return nil
 }
 
+func (f *Fake) DeleteIfStale(_ context.Context, userID, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failure(); err != nil {
+		return err
+	}
+	var m store.SyncGeneratedTranscript // zero (no metadata) names no blob
+	if d := f.sync[userID]; d != nil {
+		m = d.gts[id].item
+	}
+	if b, ok := f.blobs[userID][id]; ok && (m.Removed || m.SHA256 != b.SHA256) {
+		delete(f.blobs[userID], id)
+	}
+	return nil
+}
+
 func (f *Fake) Usage(_ context.Context, userID string) (store.BlobUsage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

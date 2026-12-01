@@ -1255,13 +1255,13 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 	})
 
-	sub("a stored generated transcript names the blob it makes stale: the other hashes of a live item, all of a tombstone", func(t *testing.T, s store.Store) {
+	sub("a stored generated transcript names its id for blob cleanup, once per request", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		live := transcriptEntry(blobIDA, 7, stamp(base, "d"))
 		gone := transcriptEntry(blobIDB, 8, stamp(base, "d"))
 		gone.Removed = true
 		r := sync(t, s, u, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{live, gone}}, 500)
-		want := []store.StaleBlob{{ID: blobIDA, KeepSHA256: live.SHA256}, {ID: blobIDB}}
+		want := []string{blobIDA, blobIDB}
 		if !reflect.DeepEqual(r.StaleBlobs, want) {
 			t.Fatalf("StaleBlobs = %+v, want %+v", r.StaleBlobs, want)
 		}
@@ -1273,9 +1273,9 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		if r := sync(t, s, u, 0, store.SyncChanges{}, 500); len(r.StaleBlobs) != 0 {
 			t.Errorf("pull: StaleBlobs = %+v", r.StaleBlobs)
 		}
-		// The winner of a later regeneration (another hash) names its own hash as the one to keep.
+		// The winner of a later regeneration names its id.
 		newer := transcriptEntry(blobIDA, 9, stamp(base+1, "e"))
-		if r := sync(t, s, u, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{newer}}, 500); !reflect.DeepEqual(r.StaleBlobs, []store.StaleBlob{{ID: blobIDA, KeepSHA256: newer.SHA256}}) {
+		if r := sync(t, s, u, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{newer}}, 500); !reflect.DeepEqual(r.StaleBlobs, []string{blobIDA}) {
 			t.Errorf("regeneration: StaleBlobs = %+v", r.StaleBlobs)
 		}
 	})

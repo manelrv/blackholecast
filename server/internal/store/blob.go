@@ -61,6 +61,11 @@ type BlobStore interface {
 	// Delete removes the blob unless its SHA-256 is exceptSHA256 (empty: always
 	// remove it). A missing blob is not an error.
 	Delete(ctx context.Context, userID, id, exceptSHA256 string) error
+	// DeleteIfStale removes the blob unless the current metadata of that id is
+	// live and names its SHA-256, decided at deletion time and serialized with
+	// that metadata's writes, so a batched or delayed cleanup (see
+	// SyncResult.StaleBlobs) never deletes a live blob. A missing blob is fine.
+	DeleteIfStale(ctx context.Context, userID, id string) error
 	// Usage reports what the user's blobs take.
 	Usage(ctx context.Context, userID string) (BlobUsage, error)
 }

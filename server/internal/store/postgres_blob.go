@@ -68,6 +68,22 @@ func (p *Postgres) Delete(ctx context.Context, userID, id, exceptSHA256 string) 
 	return nil
 }
 
+// DeleteIfStale locks the id's metadata row FOR UPDATE (a sync rewriting it
+// commits first or waits), then deletes unless the current metadata names the blob.
+func (p *Postgres) DeleteIfStale(ctx context.Context, userID, id string) error {
+	return p.inTx(ctx, "delete stale blob", func(tx pgx.Tx) (bool, error) {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM sync_generated_transcripts WHERE user_id = $1 AND id = $2 FOR UPDATE", userID, id); err != nil {
+			return false, fail("delete stale blob", err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM transcript_blobs b WHERE b.user_id = $1 AND b.id = $2 AND NOT EXISTS (
+			SELECT 1 FROM sync_generated_transcripts m
+			WHERE m.user_id = b.user_id AND m.id = b.id AND NOT m.removed AND m.sha256 = b.sha256)`, userID, id); err != nil {
+			return false, fail("delete stale blob", err)
+		}
+		return true, nil
+	})
+}
+
 func (p *Postgres) Usage(ctx context.Context, userID string) (BlobUsage, error) {
 	var u BlobUsage
 	if err := p.pool.QueryRow(ctx, "SELECT count(*), coalesce(sum(size_gz), 0)::bigint FROM transcript_blobs WHERE user_id = $1", userID).

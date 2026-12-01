@@ -223,15 +223,6 @@ type SyncGeneratedTranscript struct {
 	SyncStamp
 }
 
-// StaleBlob names a transcript blob that the metadata stored by a Sync has made
-// useless: the caller deletes it with BlobStore.Delete(ID, KeepSHA256). It is
-// set for every stored generated-transcript item (a tombstone has an empty
-// KeepSHA256: nothing is kept).
-type StaleBlob struct {
-	ID         string
-	KeepSHA256 string
-}
-
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -284,12 +275,12 @@ type SyncChange struct {
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the
 // highest Seq in it (the request cursor when the page is empty); More means
-// items remain after it. StaleBlobs lists the blobs the request's stored
-// generated-transcript items made stale (see StaleBlob); it is not part of the
-// page.
+// items remain after it. StaleBlobs lists once each the ids of the
+// generated transcripts the request stored, for BlobStore.DeleteIfStale; it is
+// not part of the page.
 type SyncResult struct {
 	Cursor     int64
 	More       bool
 	Changes    []SyncChange
-	StaleBlobs []StaleBlob
+	StaleBlobs []string
 }

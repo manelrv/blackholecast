@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"blackholecast/server/internal/store"
@@ -157,18 +158,16 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 
-	var stale []store.StaleBlob
+	var stale []string
 	for _, g := range p.Changes.GeneratedTranscript {
 		g.UpdatedAt = store.ClampUpdatedAt(g.UpdatedAt, p.Now)
 		g.CreatedAt = store.ClampListenedAt(g.CreatedAt, p.Now)
 		if old, ok := d.gts[g.ID]; !ok || g.SyncStamp.After(old.item.SyncStamp) {
 			d.last++
 			d.gts[g.ID] = seqd[store.SyncGeneratedTranscript]{d.last, g}
-			sb := store.StaleBlob{ID: g.ID}
-			if !g.Removed {
-				sb.KeepSHA256 = g.SHA256
+			if !slices.Contains(stale, g.ID) {
+				stale = append(stale, g.ID)
 			}
-			stale = append(stale, sb)
 		}
 	}
 

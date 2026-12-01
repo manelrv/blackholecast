@@ -55,6 +55,32 @@ func RunBlobs(t *testing.T, newStore func(t *testing.T) BlobFixture) {
 		t.Helper()
 		return s.Put(ctx, store.PutBlobParams{UserID: u.ID, Blob: b, Limits: l, Now: t0})
 	}
+	syncGT := func(t *testing.T, s BlobFixture, u store.User, items ...store.SyncGeneratedTranscript) []string {
+		r, err := s.Sync(ctx, store.SyncParams{UserID: u.ID, Changes: store.SyncChanges{GeneratedTranscript: items}, Now: t0, Limit: 500})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.StaleBlobs
+	}
+	gt := func(id string, n, ms int64, removed bool) store.SyncGeneratedTranscript {
+		g := transcriptEntry(id, n, stamp(t0.UnixMilli()+ms, "d"))
+		g.Removed = removed
+		return g
+	}
+	blobFor := func(g store.SyncGeneratedTranscript) store.Blob {
+		return store.Blob{ID: g.ID, Body: []byte("x"), SHA256: g.SHA256}
+	}
+	cleanup := func(t *testing.T, s BlobFixture, u store.User, ids ...string) {
+		for _, id := range ids {
+			if err := s.DeleteIfStale(ctx, u.ID, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	has := func(s BlobFixture, u store.User, id string) bool {
+		_, err := s.Get(ctx, u.ID, id)
+		return err == nil
+	}
 	usage := func(t *testing.T, s BlobFixture, u store.User) store.BlobUsage {
 		t.Helper()
 		g, err := s.Usage(ctx, u.ID)
@@ -198,6 +224,50 @@ func RunBlobs(t *testing.T, newStore func(t *testing.T) BlobFixture) {
 		}
 		if g := usage(t, s, u); g != (store.BlobUsage{}) {
 			t.Errorf("usage = %+v", g)
+		}
+	})
+
+	sub("cleanup deletes a blob whose hash the current metadata no longer names, or that has a tombstone", func(t *testing.T, s BlobFixture) {
+		u := newUser(t, s, "a@example.com")
+		cur := gt(blobIDA, 7, 0, false)
+		put(t, s, u, blobFor(cur), roomy)
+		syncGT(t, s, u, gt(blobIDA, 8, 1, false)) // regenerated elsewhere: the stored blob has another hash
+		cleanup(t, s, u, blobIDA)
+		if has(s, u, blobIDA) {
+			t.Fatal("blob of another hash survived")
+		}
+		put(t, s, u, blobFor(cur), roomy)
+		syncGT(t, s, u, gt(blobIDA, 8, 2, true))
+		cleanup(t, s, u, blobIDA, blobIDA) // the second finds nothing
+		if has(s, u, blobIDA) {
+			t.Fatal("blob of a tombstone survived")
+		}
+	})
+
+	sub("a batch with a tombstone then a live version, or two live versions, cleans each id once and keeps the final blob", func(t *testing.T, s BlobFixture) {
+		u := newUser(t, s, "a@example.com")
+		live, final := gt(blobIDA, 8, 1, false), gt(blobIDB, 9, 1, false)
+		ids := syncGT(t, s, u, gt(blobIDA, 7, 0, true), live, gt(blobIDB, 7, 0, false), final)
+		if len(ids) != 2 || ids[0] != blobIDA || ids[1] != blobIDB {
+			t.Fatalf("ids = %v", ids)
+		}
+		put(t, s, u, blobFor(live), roomy)
+		put(t, s, u, blobFor(final), roomy)
+		cleanup(t, s, u, ids...)
+		if !has(s, u, blobIDA) || !has(s, u, blobIDB) {
+			t.Fatal("a final blob was deleted")
+		}
+	})
+
+	sub("a delayed cleanup from an older sync keeps a blob a newer sync made live", func(t *testing.T, s BlobFixture) {
+		u := newUser(t, s, "a@example.com")
+		older := syncGT(t, s, u, gt(blobIDA, 7, 0, true))
+		live := gt(blobIDA, 8, 1, false)
+		syncGT(t, s, u, live)
+		put(t, s, u, blobFor(live), roomy)
+		cleanup(t, s, u, older...)
+		if !has(s, u, blobIDA) {
+			t.Fatal("delayed cleanup deleted the live blob")
 		}
 	})
 
