@@ -7,7 +7,7 @@ import 'package:ffi/ffi.dart';
 import 'backend.dart';
 
 /// Must match BHC_API_VERSION in src/bhc_whisper.h.
-const int kBhcApiVersion = 1;
+const int kBhcApiVersion = 2;
 
 typedef ProgressNative = Void Function(Int32 percent, Pointer<Void> user);
 typedef ProgressCallbackPointer = Pointer<NativeFunction<ProgressNative>>;
@@ -15,8 +15,9 @@ typedef ProgressCallbackPointer = Pointer<NativeFunction<ProgressNative>>;
 /// Lookups into the native library, one set per isolate.
 class Bindings {
   Bindings._(DynamicLibrary lib)
-    : apiVersion = lib
-          .lookupFunction<Int32 Function(), int Function()>('bhc_api_version'),
+    : apiVersion = lib.lookupFunction<Int32 Function(), int Function()>(
+        'bhc_api_version',
+      ),
       engineLoad = lib
           .lookupFunction<
             Int32 Function(
@@ -41,13 +42,14 @@ class Bindings {
           >('bhc_engine_free'),
       engineCancel = lib
           .lookupFunction<
-            Void Function(Pointer<Void>),
-            void Function(Pointer<Void>)
+            Void Function(Pointer<Void>, Int64),
+            void Function(Pointer<Void>, int)
           >('bhc_engine_cancel'),
       transcribe = lib
           .lookupFunction<
             Int32 Function(
               Pointer<Void>,
+              Int64,
               Pointer<Utf8>,
               Int64,
               Int64,
@@ -62,6 +64,7 @@ class Bindings {
             ),
             int Function(
               Pointer<Void>,
+              int,
               Pointer<Utf8>,
               int,
               int,
@@ -126,9 +129,10 @@ class Bindings {
   )
   engineLoad;
   final void Function(Pointer<Void>) engineFree;
-  final void Function(Pointer<Void>) engineCancel;
+  final void Function(Pointer<Void>, int) engineCancel;
   final int Function(
     Pointer<Void>,
+    int,
     Pointer<Utf8>,
     int,
     int,

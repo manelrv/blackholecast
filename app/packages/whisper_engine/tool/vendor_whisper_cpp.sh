@@ -14,15 +14,21 @@ TAG="v1.9.6"
 TAG_OBJECT="00c1630c14fc8fc187aa4c5ae3975d81ac2e6517"
 COMMIT="96ec4d9823e9d0211944172da35f9f29134af990"
 
-src="${1:?usage: vendor_whisper_cpp.sh <whisper.cpp checkout>}"
+repo="${1:?usage: vendor_whisper_cpp.sh <whisper.cpp checkout>}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 dst="$here/third_party/whisper.cpp"
 
-actual="$(git -C "$src" rev-parse HEAD)"
+actual="$(git -C "$repo" rev-parse HEAD)"
 if [ "$actual" != "$COMMIT" ]; then
   echo "checkout is $actual, expected $COMMIT ($TAG)" >&2
   exit 1
 fi
+
+# Copy from the verified commit object, never from the working tree: local
+# edits or untracked files in the checkout cannot reach the vendored copy.
+src="$(mktemp -d)"
+trap 'find "$src" -mindepth 1 -delete; rmdir "$src"' EXIT
+git -C "$repo" archive "$COMMIT" LICENSE AUTHORS include src ggml | tar -x -C "$src"
 
 # Replace only the previous vendored copy of the same tree.
 if [ -d "$dst" ]; then

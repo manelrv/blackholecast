@@ -9,6 +9,9 @@ enum WhisperErrorCode {
   cpuUnsupported,
   busy,
 
+  /// The handle was disposed (or never issued): it never reaches another engine.
+  invalidHandle,
+
   /// The native library is not part of this build (unsupported platform or ABI).
   unavailable,
 }

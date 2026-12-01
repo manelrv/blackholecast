@@ -194,12 +194,45 @@ List<TranscriptSegment> mapSegments(
   return result;
 }
 
-final _marker = RegExp(r'^[\[(][^\])]{1,40}[\])]$');
+final _bracketed = RegExp(r'^[\[(]([^\])]{1,40})[\])]$');
 
-/// Whisper marks silence and music as a bracketed tag in the language of the
-/// audio: "[BLANK_AUDIO]", "[MUSIC]", "(música)". Only short, fully bracketed
-/// texts count, so a real sentence in parentheses is never lost.
-bool _isNonSpeechMarker(String text) => _marker.hasMatch(text);
+/// Non-speech tags whisper writes in the language of the audio (en, es, ca),
+/// compared in lower case with spaces for underscores.
+const _nonSpeechMarkers = {
+  'blank audio',
+  'silence',
+  'silencio',
+  'silenci',
+  'music',
+  'música',
+  'musica',
+  'música de fons',
+  'música de fondo',
+  'applause',
+  'aplausos',
+  'aplaudiments',
+  'laughter',
+  'laughs',
+  'risas',
+  'risa',
+  'riures',
+  'riure',
+  'rialles',
+  'noise',
+  'ruido',
+  'soroll',
+};
+
+/// Whisper marks silence and music as a bracketed tag: "[BLANK_AUDIO]",
+/// "[MUSIC]", "(música)". Only a text that is exactly one of the known tags
+/// counts; any other parenthesized text ("(Sí.)", "[Hola]") is real speech.
+bool _isNonSpeechMarker(String text) {
+  final inner = _bracketed.firstMatch(text)?.group(1);
+  if (inner == null) return false;
+  return _nonSpeechMarkers.contains(
+    inner.replaceAll('_', ' ').trim().toLowerCase(),
+  );
+}
 
 TranscriptionException _map(WhisperException e) {
   final failure = switch (e.code) {
@@ -212,6 +245,7 @@ TranscriptionException _map(WhisperException e) {
     WhisperErrorCode.cpuUnsupported ||
     WhisperErrorCode.unavailable => TranscriptionFailure.unsupportedDevice,
     WhisperErrorCode.busy => TranscriptionFailure.busy,
+    WhisperErrorCode.invalidHandle => TranscriptionFailure.invalidHandle,
   };
   return TranscriptionException(failure, e.message);
 }

@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:blackholecast/data/transcription/whisper_transcription_engine.dart';
 import 'package:blackholecast/domain/transcription_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:whisper_engine/src/native_backend.dart' show InFlight;
+import 'package:whisper_engine/src/native_backend.dart'
+    show HandleTable, InFlight, WorkerReplies;
 import 'package:whisper_engine/whisper_engine.dart';
 
 /// Scriptable [WhisperBackend]: records every call; a transcription waits on
@@ -185,6 +186,50 @@ void main() {
 
     test('no segments in, none out', () {
       expect(mapSegments(const [], startMs: 0, endMs: 1000), isEmpty);
+    });
+
+    test('drop only the known non-speech markers, in en, es and ca', () {
+      final markers = [
+        '[BLANK_AUDIO]',
+        '[Blank Audio]',
+        '[MUSIC]',
+        '(music)',
+        '[Música]',
+        '(música)',
+        '[Música de fons]',
+        '(risas)',
+        '[Risas]',
+        '(riures)',
+        '[Aplausos]',
+        '(aplaudiments)',
+        '(applause)',
+        '[silencio]',
+        '[Silenci]',
+        '(laughter)',
+      ];
+      final segments = mapSegments(
+        [for (var i = 0; i < markers.length; i++) raw(i, i + 1, markers[i])],
+        startMs: 0,
+        endMs: 100000,
+      );
+      expect(segments, isEmpty);
+    });
+
+    test('keep short fully parenthesized or bracketed speech', () {
+      final speech = [
+        '(Sí.)',
+        '(No.)',
+        '[Hola]',
+        '(¿Qué?)',
+        '(Okay)',
+        '[Gracias]',
+      ];
+      final segments = mapSegments(
+        [for (var i = 0; i < speech.length; i++) raw(i, i + 1, speech[i])],
+        startMs: 0,
+        endMs: 100000,
+      );
+      expect(segments.map((s) => s.text), speech);
     });
   });
 
@@ -650,6 +695,130 @@ void main() {
         );
       },
     );
+  });
+
+  test(
+    'an invalid-handle failure of the backend maps to invalidHandle',
+    () async {
+      backend.transcribeError = const WhisperException(
+        WhisperErrorCode.invalidHandle,
+        'the model was disposed',
+      );
+      final handle = await engine.load('/m.bin');
+      await expectFailure(
+        engine.transcribeChunk(
+          handle,
+          audioPath: '/a.mp3',
+          startMs: 0,
+          endMs: 1000,
+          language: 'en',
+        ),
+        TranscriptionFailure.invalidHandle,
+      );
+    },
+  );
+
+  group('HandleTable (monotonic handle ids)', () {
+    test(
+      'an address reused after a free gets a new id; the old id is stale',
+      () {
+        final table = HandleTable();
+        final first = table.register(0x1000);
+        table.remove(first);
+        final second = table.register(
+          0x1000,
+        ); // the allocator reused the address
+        expect(second, isNot(first));
+        expect(table.addressOf(second), 0x1000);
+        expect(
+          () => table.addressOf(first),
+          throwsA(
+            isA<WhisperException>().having(
+              (e) => e.code,
+              'code',
+              WhisperErrorCode.invalidHandle,
+            ),
+          ),
+        );
+        expect(table.addressOrNull(first), isNull);
+        expect(
+          () => table.beginOperation(first),
+          throwsA(isA<WhisperException>()),
+        );
+      },
+    );
+
+    test('ids are never reused', () {
+      final table = HandleTable();
+      final ids = <int>{};
+      for (var i = 0; i < 50; i++) {
+        final id = table.register(0x2000);
+        expect(ids.add(id), isTrue);
+        table.remove(id);
+      }
+    });
+
+    test('operation ids are unique, non-zero and end with the call', () {
+      final table = HandleTable();
+      final h = table.register(0x3000);
+      final a = table.beginOperation(h);
+      expect(a, isNot(0));
+      expect(table.activeOperations(h), {a});
+      table.endOperation(h, a);
+      expect(table.activeOperations(h), isEmpty);
+      final b = table.beginOperation(h);
+      expect(b, isNot(a));
+      table.remove(h);
+      expect(table.activeOperations(h), isEmpty);
+    });
+  });
+
+  group('WorkerReplies (ordered worker protocol)', () {
+    test('an exit right after the result is not a failure', () async {
+      final replies = WorkerReplies<int>();
+      replies.receive(['done', 7]);
+      replies.receive(null); // the VM's exit notice
+      expect(await replies.future, 7);
+    });
+
+    test('an exit right after an error keeps that error', () async {
+      final replies = WorkerReplies<int>();
+      replies.receive(['error', WhisperErrorCode.decode.index, 'bad file']);
+      replies.receive(null);
+      await expectLater(
+        replies.future,
+        throwsA(
+          isA<WhisperException>()
+              .having((e) => e.code, 'code', WhisperErrorCode.decode)
+              .having((e) => e.message, 'message', 'bad file'),
+        ),
+      );
+    });
+
+    test('an exit without a result is the worker failing', () async {
+      final replies = WorkerReplies<int>();
+      replies.receive(null);
+      await expectLater(
+        replies.future,
+        throwsA(
+          isA<WhisperException>().having(
+            (e) => e.code,
+            'code',
+            WhisperErrorCode.engine,
+          ),
+        ),
+      );
+    });
+
+    test('progress values go to the listener, not the outcome', () async {
+      final seen = <Object?>[];
+      final replies = WorkerReplies<int>(onMessage: seen.add);
+      replies.receive(10);
+      replies.receive(100);
+      replies.receive(['done', 1]);
+      expect(await replies.future, 1);
+      expect(seen, [10, 100]);
+    });
   });
 
   group('InFlight (native dispose ordering)', () {

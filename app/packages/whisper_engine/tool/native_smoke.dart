@@ -222,6 +222,49 @@ Future<void> main(List<String> args) async {
   );
   check(after.isNotEmpty, 'engine usable after a cancel');
 
+  // A cancel issued after a chunk finished must not reach the next chunk.
+  backend.cancel(handle);
+  final notCancelled = await backend
+      .transcribe(
+        handle,
+        audioPath: audio,
+        startMs: 0,
+        endMs: mid,
+        language: lang,
+      )
+      .then<Object>((s) => s, onError: (Object e) => e);
+  check(
+    notCancelled is List<RawSegment> && notCancelled.isNotEmpty,
+    'a cancel after a finished chunk does not cancel the next one',
+  );
+
+  // A cancel issued right after the call, before the worker started it, lands.
+  final early = backend.transcribe(
+    handle,
+    audioPath: audio,
+    startMs: 0,
+    endMs: total,
+    language: lang,
+  );
+  backend.cancel(handle);
+  try {
+    await early;
+    check(false, 'cancel before the worker started: expected cancelled');
+  } on WhisperException catch (e) {
+    check(
+      e.code == WhisperErrorCode.cancelled,
+      'cancel before the worker started -> ${e.code.name}',
+    );
+  }
+  final afterEarly = await backend.transcribe(
+    handle,
+    audioPath: audio,
+    startMs: 0,
+    endMs: mid,
+    language: lang,
+  );
+  check(afterEarly.isNotEmpty, 'engine usable after an early cancel');
+
   // Errors.
   Future<void> expectError(
     String what,
@@ -275,20 +318,18 @@ Future<void> main(List<String> args) async {
     WhisperErrorCode.model,
     () => backend.load('/nonexistent-model.bin'),
   );
-  final junk = File('${Directory.systemTemp.path}/whisper_smoke_junk.bin')
-    ..writeAsBytesSync(List.filled(4096, 7));
+  // Scratch files live in a directory private to this run, removed at the end.
+  final scratch = Directory.systemTemp.createTempSync('whisper_smoke_');
   try {
+    final junk = File('${scratch.path}/junk.bin')
+      ..writeAsBytesSync(List.filled(4096, 7));
     await expectError(
       'invalid model file',
       WhisperErrorCode.model,
       () => backend.load(junk.path),
     );
-  } finally {
-    junk.deleteSync();
-  }
-  final notAudio = File('${Directory.systemTemp.path}/whisper_smoke_text.mp3')
-    ..writeAsStringSync('not audio');
-  try {
+    final notAudio = File('${scratch.path}/text.mp3')
+      ..writeAsStringSync('not audio');
     await expectError(
       'not an audio file',
       WhisperErrorCode.unsupportedFormat,
@@ -301,8 +342,36 @@ Future<void> main(List<String> args) async {
       ),
     );
   } finally {
-    notAudio.deleteSync();
+    scratch.deleteSync(recursive: true);
   }
+
+  // A handle that was disposed is invalid, and a new engine never inherits it
+  // (the allocator may reuse the native address).
+  final stale = await backend.load(model, useGpu: false);
+  await backend.dispose(stale);
+  final fresh = await backend.load(model, useGpu: false);
+  check(fresh != stale, 'a new engine gets a new handle id');
+  await expectError(
+    'transcribe on a disposed handle',
+    WhisperErrorCode.invalidHandle,
+    () => backend.transcribe(
+      stale,
+      audioPath: audio,
+      startMs: 0,
+      endMs: 1000,
+      language: lang,
+    ),
+  );
+  backend.cancel(stale); // must not touch the fresh engine
+  final onFresh = await backend.transcribe(
+    fresh,
+    audioPath: audio,
+    startMs: 0,
+    endMs: 5000,
+    language: lang,
+  );
+  check(onFresh.isNotEmpty, 'the new engine is unaffected by the stale handle');
+  await backend.dispose(fresh);
 
   // Dispose racing a just-started transcription, with the real backend: the
   // free must wait for the worker (no use-after-free), the transcription ends

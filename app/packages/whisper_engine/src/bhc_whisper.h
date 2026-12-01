@@ -29,7 +29,7 @@ enum {
 };
 
 // Bumped when this header changes incompatibly (checked by the Dart side).
-#define BHC_API_VERSION 1
+#define BHC_API_VERSION 2
 
 BHC_API int bhc_api_version(void);
 // The pinned whisper.cpp version, e.g. "1.9.6".
@@ -46,9 +46,11 @@ typedef struct bhc_result bhc_result;
 BHC_API int bhc_engine_load(const char* model_path, int use_gpu, bhc_engine** out,
                             char* err, int err_len);
 BHC_API void bhc_engine_free(bhc_engine* engine);
-// Aborts the transcription running on this engine (safe from any thread). The
-// flag is cleared when that call returns.
-BHC_API void bhc_engine_cancel(bhc_engine* engine);
+// Aborts the bhc_transcribe call that was given `op_id` (safe from any thread).
+// A cancel only ever concerns that operation: it works when issued just before
+// the call starts, and does nothing once the call has returned, so it can never
+// abort a later call. op_id must be non-zero and unique per call (0 = no id).
+BHC_API void bhc_engine_cancel(bhc_engine* engine, int64_t op_id);
 // 1 when the model runs on the GPU backend.
 BHC_API int bhc_engine_uses_gpu(const bhc_engine* engine);
 
@@ -59,7 +61,8 @@ typedef void (*bhc_progress_fn)(int percent, void* user);
 // transcribes it. end_ms < 0 means until the end of the file. Segment times in
 // the result are relative to start_ms. `language` is a whisper language code
 // ("en", "es", "ca"...) and is required. vad_model_path may be NULL (no VAD).
-BHC_API int bhc_transcribe(bhc_engine* engine, const char* audio_path, int64_t start_ms,
+// `op_id` names this call for bhc_engine_cancel.
+BHC_API int bhc_transcribe(bhc_engine* engine, int64_t op_id, const char* audio_path, int64_t start_ms,
                            int64_t end_ms, const char* language, int n_threads,
                            const char* vad_model_path, bhc_progress_fn progress,
                            void* progress_user, bhc_result** out, char* err, int err_len);
