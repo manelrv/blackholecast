@@ -219,17 +219,18 @@ func TestTranscriptsOnPostgres(t *testing.T) {
 	if rec := e.upload(tok, tid, raw); rec.Code != 201 {
 		t.Fatalf("PUT = %d %s", rec.Code, rec.Body)
 	}
-	if rec := e.upload(tok, tid, vtt("pg2")); rec.Code != 204 {
-		t.Fatalf("replacing PUT = %d", rec.Code)
+	if rec := e.upload(tok, tid, vtt("pg2")); rec.Code != 201 { // another version beside it
+		t.Fatalf("second version PUT = %d", rec.Code)
 	}
 	if rec := e.upload(tok, tid, raw); rec.Code != 204 {
 		t.Fatalf("PUT = %d", rec.Code)
 	}
+	e.wantError(e.getTranscript(tok, tid), 404, "not_found") // no live metadata yet
+	e.syncOK(tok, req(nil, changes("generated_transcript", transcriptMeta(tid, feed, "ep1", int64(len(raw)), sha(raw), false, nowMS, "mac"))))
 	if rec := e.getTranscript(tok, tid); rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), gz(t, raw)) || rec.Header().Get("X-Sha256") != sha(raw) {
 		t.Fatalf("GET = %d %v", rec.Code, rec.Header())
 	}
 	e.wantError(e.getTranscript(other, tid), 404, "not_found")
-	e.syncOK(tok, req(nil, changes("generated_transcript", transcriptMeta(tid, feed, "ep1", int64(len(raw)), sha(raw), false, nowMS, "mac"))))
 	if rec := e.getTranscript(tok, tid); rec.Code != 200 {
 		t.Fatalf("a live item keeps its blob: GET = %d", rec.Code)
 	}

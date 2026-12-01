@@ -35,7 +35,10 @@ CREATE INDEX sync_generated_transcripts_seq_idx ON sync_generated_transcripts (u
 -- transcript_blobs holds the bytes: the gzip-compressed WebVTT (body), apart
 -- from the metadata so the storage can move to object storage later without an
 -- API change (S10: the Go BlobStore interface hides the table). One blob per
--- (user, id); a new upload replaces it. size_raw is the decompressed length,
+-- (user, id, sha256): an upload happens before the metadata that decides which
+-- version is live (last writer wins), so uploads never replace each other and a
+-- losing edit cannot destroy the winning bytes; versions the live metadata does
+-- not name are cleaned after a sync, or purged. size_raw is the decompressed length,
 -- size_gz the compressed one (what the per-user quota counts) and sha256 the
 -- hash of the decompressed bytes, which the API verified. created_at is the
 -- upload time, so blobs that never got live metadata can be purged after a
@@ -49,6 +52,6 @@ CREATE TABLE transcript_blobs (
     size_gz    bigint NOT NULL CHECK (size_gz >= 0),
     sha256     text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     created_at timestamptz NOT NULL,
-    PRIMARY KEY (user_id, id)
+    PRIMARY KEY (user_id, id, sha256)
 );
 ALTER TABLE transcript_blobs ALTER COLUMN body SET STORAGE EXTERNAL;

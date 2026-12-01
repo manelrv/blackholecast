@@ -47,7 +47,7 @@ type Fake struct {
 	sessions map[string]*session
 	refresh  map[string]*refresh
 	sync     map[string]*syncData
-	blobs    map[string]map[string]store.Blob // user id -> blob id
+	blobs    map[string]map[blobKey]fakeBlob // user id -> (blob id, sha256)
 	fail     error
 	skip     int
 }

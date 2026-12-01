@@ -84,6 +84,7 @@ func TestTranscriptBlobRoundTrip(t *testing.T) {
 	if rec.Code != 201 || rec.Body.Len() != 0 {
 		t.Fatalf("first PUT = %d %q, want 201 with no body", rec.Code, rec.Body)
 	}
+	e.syncOK(phone, req(nil, changes("generated_transcript", transcriptMeta(tid, feed, "ep1", int64(len(raw)), sha(raw), false, nowMS, "phone"))))
 	rec = e.getTranscript(tablet, tid) // another device of the same account
 	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), body) {
 		t.Fatalf("GET = %d, body equal %v", rec.Code, bytes.Equal(rec.Body.Bytes(), body))
@@ -92,13 +93,22 @@ func TestTranscriptBlobRoundTrip(t *testing.T) {
 	if h.Get("X-Sha256") != sha(raw) || h.Get("Content-Type") != "application/octet-stream" || h.Get("Cache-Control") != "no-store" || h.Get("Content-Encoding") != "" {
 		t.Errorf("headers = %v", h)
 	}
-	// A second PUT replaces it: 204, and GET returns the new bytes.
+	// Without live metadata nothing is served, and a second PUT is another version beside the first.
+	size := int64(len(raw))
+	e.syncOK(phone, req(nil, changes("generated_transcript", transcriptMeta(tid, feed, "ep1", size, sha(raw), false, nowMS, "phone"))))
 	raw2 := vtt("second")
-	if rec := e.upload(phone, tid, raw2); rec.Code != 204 || rec.Body.Len() != 0 {
-		t.Fatalf("replacing PUT = %d %q, want 204", rec.Code, rec.Body)
+	if rec := e.upload(phone, tid, raw2); rec.Code != 201 || rec.Body.Len() != 0 {
+		t.Fatalf("second version PUT = %d %q, want 201", rec.Code, rec.Body)
 	}
+	if rec := e.upload(phone, tid, raw2); rec.Code != 204 || rec.Body.Len() != 0 {
+		t.Fatalf("repeated PUT = %d %q, want 204", rec.Code, rec.Body)
+	}
+	if rec := e.getTranscript(tablet, tid); !bytes.Equal(rec.Body.Bytes(), body) || rec.Header().Get("X-Sha256") != sha(raw) {
+		t.Errorf("before its metadata the second version is served: %d %v", rec.Code, rec.Header())
+	}
+	e.syncOK(phone, req("1", changes("generated_transcript", transcriptMeta(tid, feed, "ep1", int64(len(raw2)), sha(raw2), false, nowMS+1, "phone"))))
 	if rec := e.getTranscript(tablet, tid); !bytes.Equal(rec.Body.Bytes(), gz(t, raw2)) || rec.Header().Get("X-Sha256") != sha(raw2) {
-		t.Errorf("after replacement: %d %v", rec.Code, rec.Header())
+		t.Errorf("after its metadata: %d %v", rec.Code, rec.Header())
 	}
 }
 
@@ -263,9 +273,10 @@ func TestTranscriptQuota(t *testing.T) {
 	if rec := e.getTranscript(tok, id(3)); rec.Code != 404 {
 		t.Errorf("a refused blob was stored: GET = %d", rec.Code)
 	}
-	if rec := e.upload(tok, id(1), vtt("replacement")); rec.Code != 204 {
-		t.Errorf("replacing at the limit = %d", rec.Code)
+	if rec := e.upload(tok, id(1), vtt("x")); rec.Code != 204 {
+		t.Errorf("the same version again at the limit = %d", rec.Code)
 	}
+	e.wantError(e.upload(tok, id(1), vtt("another version")), 413, "quota_exceeded") // every version counts
 	if rec := e.upload(other, id(1), vtt("x")); rec.Code != 201 {
 		t.Errorf("another account is not affected = %d", rec.Code)
 	}

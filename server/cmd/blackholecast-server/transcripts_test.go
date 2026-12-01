@@ -142,3 +142,28 @@ func TestOrphanBlobPurgeLoopRunsOnScheduleAndStopsOnShutdown(t *testing.T) {
 		t.Errorf("grace = %s, want 24h", store.OrphanBlobGrace)
 	}
 }
+
+// Retention does not depend on the server staying up an hour: the purge also runs at start-up, before the first tick.
+func TestOrphanBlobPurgeRunsAtStartUp(t *testing.T) {
+	p := &orphanPurgerSpy{}
+	base := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		purgeOrphanBlobs(ctx, p, time.Hour, func() time.Time { return base })
+		close(done)
+	}()
+	deadline := time.After(5 * time.Second)
+	for len(p.calls()) < 1 {
+		select {
+		case <-deadline:
+			t.Fatal("no purge at start-up (the interval is one hour)")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	cancel()
+	<-done
+	if c := p.calls(); len(c) != 1 || !c[0].Equal(base.Add(-store.OrphanBlobGrace)) {
+		t.Errorf("start-up purge cutoffs = %v", c)
+	}
+}

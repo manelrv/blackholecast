@@ -50,6 +50,7 @@ type config struct {
 	store        store.Store
 	blobs        store.BlobStore
 	transcripts  TranscriptLimits
+	cleanupTime  time.Duration
 	mailer       mailer.Mailer
 	codePerEmail int
 	codePerIP    int

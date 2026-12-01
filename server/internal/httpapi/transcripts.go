@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"blackholecast/server/internal/store"
 )
@@ -41,6 +42,14 @@ func WithTranscripts(b store.BlobStore) Option { return func(c *config) { c.blob
 
 // WithTranscriptLimits sets the transcript limits (default DefaultTranscriptLimits).
 func WithTranscriptLimits(l TranscriptLimits) Option { return func(c *config) { c.transcripts = l } }
+
+// defaultBlobCleanupTimeout bounds the whole blob cleanup after one sync.
+const defaultBlobCleanupTimeout = 10 * time.Second
+
+// WithBlobCleanupTimeout sets how long the cleanup of stale transcript blobs
+// after a sync may take in total (default 10 s); the sync response never waits
+// longer, and what the cleanup did not finish is left to the orphan purge.
+func WithBlobCleanupTimeout(d time.Duration) Option { return func(c *config) { c.cleanupTime = d } }
 
 // transcriptsAvailable answers 503 transcripts_unavailable when no blob store is configured.
 func (a *accounts) transcriptsAvailable(next http.HandlerFunc) http.HandlerFunc {
@@ -153,9 +162,11 @@ func (a *accounts) putTranscript(w http.ResponseWriter, r *http.Request, s store
 	}
 }
 
-// getTranscript returns the stored gzip bytes as they are (no Content-Encoding,
+// getTranscript returns the live version's stored gzip bytes as they are (no Content-Encoding,
 // so clients do not inflate them behind the caller's back), with the SHA-256 of
-// the decompressed text in X-Sha256.
+// the decompressed text in X-Sha256. The live version is the one the current
+// metadata names; without live metadata, or when that version is not stored
+// yet, it is 404.
 func (a *accounts) getTranscript(w http.ResponseWriter, r *http.Request, s store.Session) {
 	id := r.PathValue("id")
 	if !validHex64(id) {
@@ -178,20 +189,20 @@ func (a *accounts) getTranscript(w http.ResponseWriter, r *http.Request, s store
 	}
 }
 
-// deleteStaleBlobs asks the store to drop the blob of each generated-transcript
-// id a sync stored, when the current metadata no longer names it (a tombstone,
-// or another hash); the store decides from the current metadata, so a batched
-// or late cleanup never removes the live blob. The sync is already committed,
-// so a failure is only logged, as a fixed line, and the orphan purge catches
-// the blob later.
+// deleteStaleBlobs asks the store, in one call, to drop every stored version of
+// each generated-transcript id a sync stored that the current metadata does not
+// name as live (a tombstone, or another hash); the store decides from the
+// current metadata, so a batched or late cleanup never removes the live
+// version. The sync is already committed, so the call is bounded by the cleanup
+// timeout and a failure is only logged once, as a fixed line; the orphan purge
+// catches what is left.
 func (a *accounts) deleteStaleBlobs(r *http.Request, userID string, ids []string) {
-	if a.cfg.blobs == nil {
+	if a.cfg.blobs == nil || len(ids) == 0 {
 		return
 	}
-	ctx := context.WithoutCancel(r.Context())
-	for _, id := range ids {
-		if err := a.cfg.blobs.DeleteIfStale(ctx, userID, id); err != nil {
-			a.cfg.logger.Error("store operation failed", "op", "delete stale transcript")
-		}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), a.cfg.cleanupTime)
+	defer cancel()
+	if err := a.cfg.blobs.DeleteIfStale(ctx, userID, ids, a.cfg.now().Add(-store.CleanupGrace)); err != nil {
+		a.cfg.logger.Error("store operation failed", "op", "delete stale transcript")
 	}
 }

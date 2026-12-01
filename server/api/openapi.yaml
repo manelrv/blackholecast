@@ -1207,20 +1207,25 @@ paths:
       operationId: putTranscript
       summary: Upload the gzip WebVTT of a generated transcript
       description: >
-        Stores (or replaces) the bytes of the transcript with that `id`: the
-        WebVTT text compressed with gzip, as the raw request body
+        Stores one version of the bytes of the transcript with that `id`,
+        identified by its `X-Sha256`: the WebVTT text compressed with gzip, as the raw request body
         (`application/octet-stream`). `X-Sha256` is the lower-case hexadecimal
         SHA-256 of the **decompressed** text; the server inflates the body with
         a hard limit of 5 MiB, so a gzip bomb is refused without being
-        inflated, and stores nothing unless the hash matches. `201` when the
-        blob is new, `204` when it replaced one. The metadata item
+        inflated, and stores nothing unless the hash matches. `201` when
+        this version is new, `204` when the same version was already stored
+        (idempotent); a version never replaces another one, so a late upload
+        from a device whose edit loses cannot destroy the bytes the winning item
+        names. The metadata item
         (`generated_transcript` of `POST /v1/sync`) is separate: a client
         uploads the blob first and then syncs the item, and the server accepts
-        a blob before its metadata exists. A blob that no live item with its
-        hash describes is deleted by the server: at once when a stored item is a
-        tombstone or has another hash, and by a periodic purge once it is older
-        than 24 hours (an upload whose item never came, or a late upload for a
-        deleted transcript).
+        a blob before its metadata exists. A version that no live item with
+        its hash names is deleted by the server: shortly after a sync stores an
+        item that is a tombstone or has another hash (a cleanup bounded in
+        time, so a failure is left to the purge), and by a purge that runs at
+        start-up and then hourly once the version is older than 24 hours (an
+        upload whose item never came, a late upload from a losing edit, or a late
+        upload for a deleted transcript).
 
 
         Limits (configurable on the server by environment variables; these are
@@ -1228,8 +1233,8 @@ paths:
         (`BLACKHOLECAST_TRANSCRIPT_MAX_BYTES`), at most 5 MiB decompressed, and
         per user at most 100 MiB of compressed bytes
         (`BLACKHOLECAST_TRANSCRIPT_QUOTA_BYTES`) and 1000 blobs
-        (`BLACKHOLECAST_TRANSCRIPT_QUOTA_COUNT`); a replacement counts only its
-        net size. A quota breach is `413` with code `quota_exceeded`. Privacy:
+        (`BLACKHOLECAST_TRANSCRIPT_QUOTA_COUNT`); every stored version counts,
+        and storing the same version again adds nothing. A quota breach is `413` with code `quota_exceeded`. Privacy:
         bodies are never logged, and the server logs only a short id prefix, the
         sizes and a hash prefix; blobs are never shared across users.
       tags: [transcripts]
@@ -1255,9 +1260,9 @@ paths:
               description: The gzip-compressed WebVTT.
       responses:
         "201":
-          description: Stored; there was no blob with this id.
+          description: Stored; this version of the blob was new.
         "204":
-          description: Stored; it replaced the blob with this id.
+          description: This version was already stored (nothing changed).
         "400":
           description: >
             Code `invalid_request`: `id` or `X-Sha256` is not 64 lower-case
@@ -1324,13 +1329,15 @@ paths:
       operationId: getTranscript
       summary: Download the gzip WebVTT of a generated transcript
       description: >
-        Returns the stored bytes exactly as uploaded (gzip, no
+        Returns the live version: the stored bytes whose `X-Sha256` is the `sha256`
+        of the current, not removed, metadata item with this `id`, exactly as
+        uploaded (gzip, no
         `Content-Encoding`, so a client does not inflate them behind the
         caller's back). `X-Sha256` carries the SHA-256 of the **decompressed**
         text, which the client compares with the `sha256` of the metadata item
-        after inflating. `404` when there is no blob with this id (never
-        uploaded, deleted with a tombstone, or replaced by an item with another
-        hash): a metadata item without a blob means "not downloaded yet".
+        after inflating. `404` when there is no live item or its version
+        is not stored (never uploaded, deleted with a tombstone, or the item
+        names a hash whose bytes are not on the server): a metadata item without a blob means "not downloaded yet".
         Blobs of other users are never visible. `Cache-Control: no-store`.
       tags: [transcripts]
       security:
@@ -1375,7 +1382,7 @@ paths:
                   code: unauthorized
                   message: missing or invalid access token
         "404":
-          description: No blob with this id for this user (code `not_found`).
+          description: No live version of this transcript for this user (code `not_found`).
           content:
             application/json:
               schema:

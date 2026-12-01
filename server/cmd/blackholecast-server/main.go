@@ -181,9 +181,16 @@ type orphanBlobPurger interface {
 }
 
 // purgeOrphanBlobs deletes transcript blobs without live metadata older than
-// store.OrphanBlobGrace every interval until ctx ends. A failure is logged as a
-// fixed line and retried at the next tick.
+// store.OrphanBlobGrace once at start-up and then every interval until ctx
+// ends, so a server that restarts more often than the interval still purges. A
+// failure is logged as a fixed line and retried at the next tick.
 func purgeOrphanBlobs(ctx context.Context, p orphanBlobPurger, interval time.Duration, now func() time.Time) {
+	purge := func() {
+		if _, err := p.PurgeOrphanBlobs(ctx, now().Add(-store.OrphanBlobGrace)); err != nil && ctx.Err() == nil {
+			slog.Warn("orphan transcript blob purge failed")
+		}
+	}
+	purge()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -191,9 +198,7 @@ func purgeOrphanBlobs(ctx context.Context, p orphanBlobPurger, interval time.Dur
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := p.PurgeOrphanBlobs(ctx, now().Add(-store.OrphanBlobGrace)); err != nil && ctx.Err() == nil {
-				slog.Warn("orphan transcript blob purge failed")
-			}
+			purge()
 		}
 	}
 }

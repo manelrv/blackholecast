@@ -22,7 +22,7 @@ func pgSHA(n int) string { return fmt.Sprintf("%064x", n) }
 func TestTranscriptTablesShape(t *testing.T) {
 	p := openSchema(t)
 	var pk, fk string
-	if err := p.pool.QueryRow(context.Background(), `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'transcript_blobs'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, id)" {
+	if err := p.pool.QueryRow(context.Background(), `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'transcript_blobs'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, id, sha256)" {
 		t.Errorf("transcript_blobs primary key = %q, %v", pk, err)
 	}
 	if err := p.pool.QueryRow(context.Background(), `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'transcript_blobs'::regclass AND contype = 'f'`).Scan(&fk); err != nil || !strings.Contains(fk, "REFERENCES users(id) ON DELETE CASCADE") {
@@ -133,9 +133,60 @@ func TestPurgeOrphanBlobs(t *testing.T) {
 		t.Fatalf("PurgeOrphanBlobs = %d, %v; want 3", n, err)
 	}
 	for id, want := range map[string]bool{pgBlobA: true, pgBlobB: false, pgBlobC: false, pgBlobD: false, pgBlobE: true} {
-		_, err := p.Get(ctx, u, id)
-		if (err == nil) != want {
-			t.Errorf("blob %.1s: present = %v, want %v", id, err == nil, want)
+		var n int
+		if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM transcript_blobs WHERE user_id = $1 AND id = $2", u, id).Scan(&n); err != nil {
+			t.Fatal(err)
 		}
+		if (n == 1) != want {
+			t.Errorf("blob %.1s: present = %v, want %v", id, n == 1, want)
+		}
+	}
+}
+
+// A sync that commits live metadata while the purge runs wins: the purge waits for the sync in flight (the user row lock) and then sees its metadata.
+func TestPurgeOrphanBlobsKeepsTheVersionAConcurrentSyncMakesLive(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	u := syncUser(t, p, "a@example.com")
+	if _, err := p.Put(ctx, PutBlobParams{UserID: u, Blob: Blob{ID: pgBlobA, Body: []byte("x"), SizeRaw: 1, SHA256: pgSHA(1)}, Limits: pgLimits, Now: time.UnixMilli(1000)}); err != nil {
+		t.Fatal(err)
+	}
+	// The sync in flight: it holds the user row FOR KEY SHARE (as Sync does) and has written the metadata, uncommitted.
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	var one int
+	if err := tx.QueryRow(ctx, "SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE", u).Scan(&one); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO sync_generated_transcripts (user_id, id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id, seq)
+		VALUES ($1, $2, 'https://f.example/rss', 'g', '', '', 1, $3, 1, false, 1, 'd', 1)`, u, pgBlobA, pgSHA(1)); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		n   int64
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		n, err := p.PurgeOrphanBlobs(ctx, time.UnixMilli(2_000_000))
+		done <- result{n, err}
+	}()
+	select {
+	case r := <-done:
+		t.Fatalf("the purge did not wait for the sync in flight: %+v", r)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil || r.n != 0 {
+		t.Fatalf("PurgeOrphanBlobs = %d, %v; want 0 (the concurrently committed metadata names the version)", r.n, r.err)
+	}
+	if got, err := p.Get(ctx, u, pgBlobA); err != nil || got.SHA256 != pgSHA(1) {
+		t.Fatalf("the live version was purged: %v", err)
 	}
 }
