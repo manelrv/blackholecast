@@ -783,5 +783,11 @@
   "generatedDeleteConfirm": "Esborra",
   "transcriptDeleteAction": "Esborra la transcripció",
   "transcriptDeleteTitle": "Vols esborrar aquesta transcripció?",
-  "transcriptDeleteBody": "S'esborra d'aquest dispositiu i de la cerca de transcripcions. Pots tornar-la a generar, però porta una estona."
+  "transcriptDeleteBody": "S'esborra d'aquest dispositiu i de la cerca de transcripcions. Pots tornar-la a generar, però porta una estona.",
+  "transcribeEpisodeAction": "Transcriu",
+  "transcribeDownloadFirst": "Cal baixar l'episodi per transcriure'l. Vols baixar-lo i transcriure'l?",
+  "transcribeDownloadFirstSize": "Cal baixar l'episodi ({size}) per transcriure'l. Vols baixar-lo i transcriure'l?",
+  "transcribeDownloadConfirm": "Baixa i transcriu",
+  "transcribeDownloadingFor": "Baixant per transcriure… {percent} %",
+  "transcribeDontTranscribe": "No el transcriguis"
 }

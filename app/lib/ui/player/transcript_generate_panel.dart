@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/download.dart';
 import '../../domain/network_status.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
@@ -11,6 +12,7 @@ import '../../domain/transcription_jobs.dart';
 import '../../domain/transcription_model.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../../state/transcribe_requests.dart';
 import '../episode/episode_detail_screen.dart';
 import '../settings/transcription_models_section.dart'
     show modelFailureText, modelName;
@@ -286,6 +288,30 @@ class _GenerateTranscriptPanelState
         );
       case TranscriptionJobPhase.idle:
         break;
+    }
+
+    final waiting = ref.watch(
+      pendingTranscriptionsProvider.select(
+        (m) => m.containsKey(
+          episodeKeyOf(widget.podcast.feedUrl, widget.episode.guid),
+        ),
+      ),
+    );
+    final download = ref.watch(
+      podcastDownloadsProvider(widget.podcast.feedUrl)
+          .select((v) => v.value?[widget.episode.guid]),
+    );
+    if (waiting && download?.status != DownloadStatus.downloaded) {
+      final total = download?.totalBytes;
+      return _WaitingDownload(
+        progress: download == null || total == null || total <= 0
+            ? 0
+            : (download.bytes / total).clamp(0.0, 1.0),
+        onCancel: () => ref
+            .read(pendingTranscriptionsProvider.notifier)
+            .remove(widget.podcast.feedUrl, widget.episode.guid),
+        onClose: widget.onClose,
+      );
     }
 
     final other = jobs.active;
@@ -850,6 +876,48 @@ class _Running extends StatelessWidget {
           key: const ValueKey('transcribe-cancel'),
           onPressed: onCancel,
           child: Text(l10n.transcribeCancel),
+        ),
+      ],
+    );
+  }
+}
+
+/// The episode is downloading because the user asked to transcribe it: the
+/// job starts when it is done (transcripts more S3).
+class _WaitingDownload extends StatelessWidget {
+  const _WaitingDownload({
+    required this.progress,
+    required this.onCancel,
+    required this.onClose,
+  });
+
+  final double progress;
+  final VoidCallback onCancel;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return _Scroll(
+      children: [
+        Text(
+          l10n.transcribeDownloadingFor(transcriptPercent(progress)),
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: BhcSpacing.sm),
+        LinearProgressIndicator(
+          key: const ValueKey('transcribe-waiting-progress'),
+          value: progress,
+        ),
+        const SizedBox(height: BhcSpacing.lg),
+        OutlinedButton(
+          key: const ValueKey('transcribe-waiting-cancel'),
+          onPressed: () {
+            onCancel();
+            onClose();
+          },
+          child: Text(l10n.transcribeDontTranscribe),
         ),
       ],
     );

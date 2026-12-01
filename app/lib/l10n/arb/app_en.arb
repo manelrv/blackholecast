@@ -3271,5 +3271,17 @@
   "transcriptDeleteTitle": "Delete this transcript?",
   "@transcriptDeleteTitle": {"description": "Title of the confirmation before deleting one generated transcript."},
   "transcriptDeleteBody": "It is deleted from this device and from transcript search. You can generate it again, but it takes a while.",
-  "@transcriptDeleteBody": {"description": "Body of that confirmation."}
+  "@transcriptDeleteBody": {"description": "Body of that confirmation."},
+  "transcribeEpisodeAction": "Transcribe",
+  "@transcribeEpisodeAction": {"description": "Button and menu entry that start the on-device transcription of an episode from its detail or a list."},
+  "transcribeDownloadFirst": "The episode has to be downloaded to transcribe it. Download and transcribe?",
+  "@transcribeDownloadFirst": {"description": "Confirmation before downloading an episode to transcribe it, when its size is unknown."},
+  "transcribeDownloadFirstSize": "The episode has to be downloaded ({size}) to transcribe it. Download and transcribe?",
+  "@transcribeDownloadFirstSize": {"description": "Confirmation before downloading an episode to transcribe it; size is a formatted size such as 48 MB.", "placeholders": {"size": {"type": "String"}}},
+  "transcribeDownloadConfirm": "Download and transcribe",
+  "@transcribeDownloadConfirm": {"description": "Confirm button of that dialog."},
+  "transcribeDownloadingFor": "Downloading to transcribe… {percent}%",
+  "@transcribeDownloadingFor": {"description": "Action and sheet line while the episode downloads before it is transcribed; percent is 0-100.", "placeholders": {"percent": {"type": "int"}}},
+  "transcribeDontTranscribe": "Don't transcribe",
+  "@transcribeDontTranscribe": {"description": "Button that cancels the pending transcription of an episode that is still downloading (the download goes on)."}
 }

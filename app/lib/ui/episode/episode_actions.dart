@@ -13,6 +13,7 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/download_control.dart';
 import 'episode_notes_parts.dart' show isLoadedEpisode;
+import 'transcribe_episode.dart';
 
 /// The primary Play / Resume / Pause button of an episode and its actions
 /// (play next, add to end, download, played, archive) with the download
@@ -119,6 +120,9 @@ class EpisodeActions extends ConsumerWidget {
         .watch(podcastDownloadsProvider(feed))
         .value?[episode.guid];
     final network = ref.watch(networkTypeProvider).value;
+    final transcribe = ref.watch(
+      transcribeActionProvider((podcast: podcast, episode: episode)),
+    );
     final wait = downloadWait(download, network);
     final manager = ref.read(downloadManagerProvider);
     final states = ref.read(episodeStateRepositoryProvider);
@@ -205,6 +209,12 @@ class EpisodeActions extends ConsumerWidget {
                   onDownload: () {},
                   onCancel: () => unawaited(manager.cancel(feed, episode.guid)),
                   onRetry: () => unawaited(manager.retry(feed, episode.guid)),
+                ),
+              if (transcribe.kind != TranscribeActionKind.hidden)
+                TranscribeActionButton(
+                  podcast: podcast,
+                  episode: episode,
+                  state: transcribe,
                 ),
               if (saved.played)
                 _action(

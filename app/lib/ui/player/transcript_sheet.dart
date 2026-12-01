@@ -13,6 +13,8 @@ import '../../domain/transcription_jobs.dart' show TranscriptionJobPhase;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../widgets/format_duration.dart';
+import '../episode/transcribe_episode.dart'
+    show episodeHasGeneratedTranscriptProvider;
 import 'transcript_entry.dart' show playingGeneratedTranscriptProvider;
 import 'transcript_generate_panel.dart';
 
@@ -21,15 +23,20 @@ import 'transcript_generate_panel.dart';
 bool hasReadableTranscript(Episode episode) =>
     episode.transcripts.any((ref) => transcriptFormatOf(ref) != null);
 
-/// Opens the transcript of the episode that is playing (S14).
-Future<void> showTranscriptSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const TranscriptSheet(),
-    );
+/// Opens the transcript of the episode that is playing (S14), or, with
+/// [podcast] and [episode], of that episode even when it is not playing
+/// (transcripts more S3).
+Future<void> showTranscriptSheet(
+  BuildContext context, {
+  Podcast? podcast,
+  Episode? episode,
+}) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => TranscriptSheet(podcast: podcast, episode: episode),
+);
 
 /// The transcript of the loaded episode. Among the files the feed lists the
 /// best one for the device language is shown first (see [rankTranscripts]) and
@@ -38,7 +45,11 @@ Future<void> showTranscriptSheet(BuildContext context) =>
 /// playback until the user scrolls (a "Follow" button resumes it) and tapping
 /// a segment seeks to it. HTML and plain text are shown as static text.
 class TranscriptSheet extends ConsumerStatefulWidget {
-  const TranscriptSheet({super.key});
+  const TranscriptSheet({super.key, this.podcast, this.episode});
+
+  /// The episode to show; null for the one that is playing.
+  final Podcast? podcast;
+  final Episode? episode;
 
   @override
   ConsumerState<TranscriptSheet> createState() => _TranscriptSheetState();
@@ -53,6 +64,9 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
   /// Which episode this is: the normalized feed URL and the GUID (a GUID is
   /// only unique within its feed).
   late final String? _episodeKey;
+
+  /// The sheet was opened for a given episode, not the one that is playing.
+  late final bool _fixed;
 
   /// The route this sheet is shown in, to dismiss it itself.
   ModalRoute<void>? _route;
@@ -72,9 +86,10 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
   void initState() {
     super.initState();
     final state = ref.read(playbackStateProvider).value ?? PlaybackState.idle;
-    _podcast = state.podcast;
-    _episode = state.episode;
-    _episodeKey = _keyOf(state.podcast, state.episode);
+    _fixed = widget.podcast != null && widget.episode != null;
+    _podcast = _fixed ? widget.podcast : state.podcast;
+    _episode = _fixed ? widget.episode : state.episode;
+    _episodeKey = _keyOf(_podcast, _episode);
     unawaited(_start());
   }
 
@@ -208,6 +223,7 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
         .deleteGenerated(podcast.feedUrl, episode);
     container
       ..invalidate(playingGeneratedTranscriptProvider)
+      ..invalidate(episodeHasGeneratedTranscriptProvider)
       ..invalidate(generatedTranscriptsUsageProvider);
     if (mounted) _dismiss();
   }
@@ -317,9 +333,16 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     final theme = Theme.of(context);
     // The episode changed (queue): this transcript is no longer the one playing.
     ref.listen(playbackStateProvider, (_, next) {
+      if (_fixed) return;
       final value = next.value;
       if (_keyOf(value?.podcast, value?.episode) != _episodeKey) _dismiss();
     });
+    // Playback follows and seeks the episode that plays: another episode's
+    // transcript is plain text.
+    final playingNow = _keyOf(
+      ref.watch(playbackStateProvider.select((v) => v.value?.podcast)),
+      ref.watch(playbackStateProvider.select((v) => v.value?.episode)),
+    );
     final selected = _selected;
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.85,
@@ -388,7 +411,9 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
           ),
           const SizedBox(height: 4),
           if (_generated && _phase == _Phase.ready) _generatedNote(l10n, theme),
-          Expanded(child: _body(l10n, theme)),
+          Expanded(
+            child: _body(l10n, theme, isPlaying: playingNow == _episodeKey),
+          ),
         ],
       ),
     );
@@ -420,7 +445,11 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     ),
   );
 
-  Widget _body(AppLocalizations l10n, ThemeData theme) {
+  Widget _body(
+    AppLocalizations l10n,
+    ThemeData theme, {
+    required bool isPlaying,
+  }) {
     switch (_phase) {
       case _Phase.generate:
         return GenerateTranscriptPanel(
@@ -479,7 +508,7 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
             ),
           );
         }
-        return transcript.synced
+        return transcript.synced && isPlaying
             ? _SyncedTranscript(
                 key: ObjectKey(transcript),
                 segments: transcript.segments,

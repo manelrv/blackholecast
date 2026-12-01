@@ -1,4 +1,6 @@
+import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -7,6 +9,7 @@ import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/podcast/episode_row.dart' show PlayControl;
 import 'package:blackholecast/ui/queue/queue_now_playing.dart';
 import 'package:blackholecast/ui/queue/queue_screen.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -65,6 +68,7 @@ Future<Setup> openLibrary(
   String locale = 'en',
   List<Podcast>? podcasts,
   PlaybackSettings? settings,
+  List<Override> overrides = const [],
 }) async {
   final player = FakeEpisodePlayer();
   final queue = FakeQueueRepository(
@@ -81,6 +85,7 @@ Future<Setup> openLibrary(
         ? null
         : FakePlaybackSettingsRepository(settings),
     locale: locale,
+    overrides: overrides,
   );
   if (playing) {
     player.emit(
@@ -809,6 +814,26 @@ void main() {
         expect(find.text('Move to end'), findsOneWidget);
         expect(find.text('Add to end'), findsNothing);
         expect(find.text('Remove from Up Next'), findsOneWidget);
+        // No on-device transcription on this platform: no entry.
+        expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+      });
+
+      testWidgets('on-device transcription: Transcribe is listed', (
+        tester,
+      ) async {
+        await openLibrary(
+          tester,
+          playing: true,
+          overrides: [
+            platformServicesProvider.overrideWithValue(
+              platformServicesFor(TargetPlatform.iOS),
+            ),
+          ],
+        );
+        await openQueueFromMini(tester);
+        await openMenu(tester, 'Q2');
+        expect(find.text(l10n.transcribeEpisodeAction), findsOneWidget);
+        expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
       });
 
       testWidgets('Play next moves the episode to the front', (tester) async {

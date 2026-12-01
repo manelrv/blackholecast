@@ -783,5 +783,11 @@
   "generatedDeleteConfirm": "Borrar",
   "transcriptDeleteAction": "Borrar transcripción",
   "transcriptDeleteTitle": "¿Borrar esta transcripción?",
-  "transcriptDeleteBody": "Se borra de este dispositivo y de la búsqueda de transcripciones. Puedes volver a generarla, pero lleva un rato."
+  "transcriptDeleteBody": "Se borra de este dispositivo y de la búsqueda de transcripciones. Puedes volver a generarla, pero lleva un rato.",
+  "transcribeEpisodeAction": "Transcribir",
+  "transcribeDownloadFirst": "Hay que descargar el episodio para transcribirlo. ¿Descargar y transcribir?",
+  "transcribeDownloadFirstSize": "Hay que descargar el episodio ({size}) para transcribirlo. ¿Descargar y transcribir?",
+  "transcribeDownloadConfirm": "Descargar y transcribir",
+  "transcribeDownloadingFor": "Descargando para transcribir… {percent} %",
+  "transcribeDontTranscribe": "No transcribir"
 }
