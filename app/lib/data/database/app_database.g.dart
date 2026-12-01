@@ -11009,6 +11009,755 @@ class PodcastFoldersCompanion extends UpdateCompanion<PodcastFolderRow> {
   }
 }
 
+class $GeneratedTranscriptsTable extends GeneratedTranscripts
+    with TableInfo<$GeneratedTranscriptsTable, GeneratedTranscriptRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $GeneratedTranscriptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _guidMeta = const VerificationMeta('guid');
+  @override
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _languageMeta = const VerificationMeta(
+    'language',
+  );
+  @override
+  late final GeneratedColumn<String> language = GeneratedColumn<String>(
+    'language',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _modelMeta = const VerificationMeta('model');
+  @override
+  late final GeneratedColumn<String> model = GeneratedColumn<String>(
+    'model',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+    'size',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sha256Meta = const VerificationMeta('sha256');
+  @override
+  late final GeneratedColumn<String> sha256 = GeneratedColumn<String>(
+    'sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _removedMeta = const VerificationMeta(
+    'removed',
+  );
+  @override
+  late final GeneratedColumn<bool> removed = GeneratedColumn<bool>(
+    'removed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("removed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _originDeviceIdMeta = const VerificationMeta(
+    'originDeviceId',
+  );
+  @override
+  late final GeneratedColumn<String> originDeviceId = GeneratedColumn<String>(
+    'origin_device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _downloadedMeta = const VerificationMeta(
+    'downloaded',
+  );
+  @override
+  late final GeneratedColumn<bool> downloaded = GeneratedColumn<bool>(
+    'downloaded',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("downloaded" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    feedUrl,
+    guid,
+    language,
+    model,
+    size,
+    sha256,
+    createdAt,
+    removed,
+    updatedAt,
+    deviceId,
+    originDeviceId,
+    downloaded,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'generated_transcripts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<GeneratedTranscriptRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('guid')) {
+      context.handle(
+        _guidMeta,
+        guid.isAcceptableOrUnknown(data['guid']!, _guidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_guidMeta);
+    }
+    if (data.containsKey('language')) {
+      context.handle(
+        _languageMeta,
+        language.isAcceptableOrUnknown(data['language']!, _languageMeta),
+      );
+    }
+    if (data.containsKey('model')) {
+      context.handle(
+        _modelMeta,
+        model.isAcceptableOrUnknown(data['model']!, _modelMeta),
+      );
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+        _sizeMeta,
+        size.isAcceptableOrUnknown(data['size']!, _sizeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeMeta);
+    }
+    if (data.containsKey('sha256')) {
+      context.handle(
+        _sha256Meta,
+        sha256.isAcceptableOrUnknown(data['sha256']!, _sha256Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_sha256Meta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('removed')) {
+      context.handle(
+        _removedMeta,
+        removed.isAcceptableOrUnknown(data['removed']!, _removedMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('origin_device_id')) {
+      context.handle(
+        _originDeviceIdMeta,
+        originDeviceId.isAcceptableOrUnknown(
+          data['origin_device_id']!,
+          _originDeviceIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('downloaded')) {
+      context.handle(
+        _downloadedMeta,
+        downloaded.isAcceptableOrUnknown(data['downloaded']!, _downloadedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  GeneratedTranscriptRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return GeneratedTranscriptRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      language: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}language'],
+      )!,
+      model: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}model'],
+      )!,
+      size: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size'],
+      )!,
+      sha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sha256'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      removed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}removed'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      originDeviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin_device_id'],
+      )!,
+      downloaded: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}downloaded'],
+      )!,
+    );
+  }
+
+  @override
+  $GeneratedTranscriptsTable createAlias(String alias) {
+    return $GeneratedTranscriptsTable(attachedDatabase, alias);
+  }
+}
+
+class GeneratedTranscriptRow extends DataClass
+    implements Insertable<GeneratedTranscriptRow> {
+  final String id;
+  final String feedUrl;
+  final String guid;
+  final String language;
+  final String model;
+  final int size;
+  final String sha256;
+  final DateTime createdAt;
+  final bool removed;
+  final DateTime updatedAt;
+  final String deviceId;
+  final String originDeviceId;
+  final bool downloaded;
+  const GeneratedTranscriptRow({
+    required this.id,
+    required this.feedUrl,
+    required this.guid,
+    required this.language,
+    required this.model,
+    required this.size,
+    required this.sha256,
+    required this.createdAt,
+    required this.removed,
+    required this.updatedAt,
+    required this.deviceId,
+    required this.originDeviceId,
+    required this.downloaded,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['language'] = Variable<String>(language);
+    map['model'] = Variable<String>(model);
+    map['size'] = Variable<int>(size);
+    map['sha256'] = Variable<String>(sha256);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['removed'] = Variable<bool>(removed);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['device_id'] = Variable<String>(deviceId);
+    map['origin_device_id'] = Variable<String>(originDeviceId);
+    map['downloaded'] = Variable<bool>(downloaded);
+    return map;
+  }
+
+  GeneratedTranscriptsCompanion toCompanion(bool nullToAbsent) {
+    return GeneratedTranscriptsCompanion(
+      id: Value(id),
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      language: Value(language),
+      model: Value(model),
+      size: Value(size),
+      sha256: Value(sha256),
+      createdAt: Value(createdAt),
+      removed: Value(removed),
+      updatedAt: Value(updatedAt),
+      deviceId: Value(deviceId),
+      originDeviceId: Value(originDeviceId),
+      downloaded: Value(downloaded),
+    );
+  }
+
+  factory GeneratedTranscriptRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return GeneratedTranscriptRow(
+      id: serializer.fromJson<String>(json['id']),
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      guid: serializer.fromJson<String>(json['guid']),
+      language: serializer.fromJson<String>(json['language']),
+      model: serializer.fromJson<String>(json['model']),
+      size: serializer.fromJson<int>(json['size']),
+      sha256: serializer.fromJson<String>(json['sha256']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      removed: serializer.fromJson<bool>(json['removed']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      originDeviceId: serializer.fromJson<String>(json['originDeviceId']),
+      downloaded: serializer.fromJson<bool>(json['downloaded']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'language': serializer.toJson<String>(language),
+      'model': serializer.toJson<String>(model),
+      'size': serializer.toJson<int>(size),
+      'sha256': serializer.toJson<String>(sha256),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'removed': serializer.toJson<bool>(removed),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'originDeviceId': serializer.toJson<String>(originDeviceId),
+      'downloaded': serializer.toJson<bool>(downloaded),
+    };
+  }
+
+  GeneratedTranscriptRow copyWith({
+    String? id,
+    String? feedUrl,
+    String? guid,
+    String? language,
+    String? model,
+    int? size,
+    String? sha256,
+    DateTime? createdAt,
+    bool? removed,
+    DateTime? updatedAt,
+    String? deviceId,
+    String? originDeviceId,
+    bool? downloaded,
+  }) => GeneratedTranscriptRow(
+    id: id ?? this.id,
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    language: language ?? this.language,
+    model: model ?? this.model,
+    size: size ?? this.size,
+    sha256: sha256 ?? this.sha256,
+    createdAt: createdAt ?? this.createdAt,
+    removed: removed ?? this.removed,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId ?? this.deviceId,
+    originDeviceId: originDeviceId ?? this.originDeviceId,
+    downloaded: downloaded ?? this.downloaded,
+  );
+  GeneratedTranscriptRow copyWithCompanion(GeneratedTranscriptsCompanion data) {
+    return GeneratedTranscriptRow(
+      id: data.id.present ? data.id.value : this.id,
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      language: data.language.present ? data.language.value : this.language,
+      model: data.model.present ? data.model.value : this.model,
+      size: data.size.present ? data.size.value : this.size,
+      sha256: data.sha256.present ? data.sha256.value : this.sha256,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      removed: data.removed.present ? data.removed.value : this.removed,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      originDeviceId: data.originDeviceId.present
+          ? data.originDeviceId.value
+          : this.originDeviceId,
+      downloaded: data.downloaded.present
+          ? data.downloaded.value
+          : this.downloaded,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GeneratedTranscriptRow(')
+          ..write('id: $id, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('language: $language, ')
+          ..write('model: $model, ')
+          ..write('size: $size, ')
+          ..write('sha256: $sha256, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('removed: $removed, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('originDeviceId: $originDeviceId, ')
+          ..write('downloaded: $downloaded')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    feedUrl,
+    guid,
+    language,
+    model,
+    size,
+    sha256,
+    createdAt,
+    removed,
+    updatedAt,
+    deviceId,
+    originDeviceId,
+    downloaded,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is GeneratedTranscriptRow &&
+          other.id == this.id &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.language == this.language &&
+          other.model == this.model &&
+          other.size == this.size &&
+          other.sha256 == this.sha256 &&
+          other.createdAt == this.createdAt &&
+          other.removed == this.removed &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId &&
+          other.originDeviceId == this.originDeviceId &&
+          other.downloaded == this.downloaded);
+}
+
+class GeneratedTranscriptsCompanion
+    extends UpdateCompanion<GeneratedTranscriptRow> {
+  final Value<String> id;
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<String> language;
+  final Value<String> model;
+  final Value<int> size;
+  final Value<String> sha256;
+  final Value<DateTime> createdAt;
+  final Value<bool> removed;
+  final Value<DateTime> updatedAt;
+  final Value<String> deviceId;
+  final Value<String> originDeviceId;
+  final Value<bool> downloaded;
+  final Value<int> rowid;
+  const GeneratedTranscriptsCompanion({
+    this.id = const Value.absent(),
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.language = const Value.absent(),
+    this.model = const Value.absent(),
+    this.size = const Value.absent(),
+    this.sha256 = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.removed = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.originDeviceId = const Value.absent(),
+    this.downloaded = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  GeneratedTranscriptsCompanion.insert({
+    required String id,
+    required String feedUrl,
+    required String guid,
+    this.language = const Value.absent(),
+    this.model = const Value.absent(),
+    required int size,
+    required String sha256,
+    required DateTime createdAt,
+    this.removed = const Value.absent(),
+    required DateTime updatedAt,
+    required String deviceId,
+    this.originDeviceId = const Value.absent(),
+    this.downloaded = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       size = Value(size),
+       sha256 = Value(sha256),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt),
+       deviceId = Value(deviceId);
+  static Insertable<GeneratedTranscriptRow> custom({
+    Expression<String>? id,
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<String>? language,
+    Expression<String>? model,
+    Expression<int>? size,
+    Expression<String>? sha256,
+    Expression<DateTime>? createdAt,
+    Expression<bool>? removed,
+    Expression<DateTime>? updatedAt,
+    Expression<String>? deviceId,
+    Expression<String>? originDeviceId,
+    Expression<bool>? downloaded,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (language != null) 'language': language,
+      if (model != null) 'model': model,
+      if (size != null) 'size': size,
+      if (sha256 != null) 'sha256': sha256,
+      if (createdAt != null) 'created_at': createdAt,
+      if (removed != null) 'removed': removed,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
+      if (originDeviceId != null) 'origin_device_id': originDeviceId,
+      if (downloaded != null) 'downloaded': downloaded,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  GeneratedTranscriptsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<String>? language,
+    Value<String>? model,
+    Value<int>? size,
+    Value<String>? sha256,
+    Value<DateTime>? createdAt,
+    Value<bool>? removed,
+    Value<DateTime>? updatedAt,
+    Value<String>? deviceId,
+    Value<String>? originDeviceId,
+    Value<bool>? downloaded,
+    Value<int>? rowid,
+  }) {
+    return GeneratedTranscriptsCompanion(
+      id: id ?? this.id,
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      language: language ?? this.language,
+      model: model ?? this.model,
+      size: size ?? this.size,
+      sha256: sha256 ?? this.sha256,
+      createdAt: createdAt ?? this.createdAt,
+      removed: removed ?? this.removed,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
+      originDeviceId: originDeviceId ?? this.originDeviceId,
+      downloaded: downloaded ?? this.downloaded,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (language.present) {
+      map['language'] = Variable<String>(language.value);
+    }
+    if (model.present) {
+      map['model'] = Variable<String>(model.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
+    if (sha256.present) {
+      map['sha256'] = Variable<String>(sha256.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (removed.present) {
+      map['removed'] = Variable<bool>(removed.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (originDeviceId.present) {
+      map['origin_device_id'] = Variable<String>(originDeviceId.value);
+    }
+    if (downloaded.present) {
+      map['downloaded'] = Variable<bool>(downloaded.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GeneratedTranscriptsCompanion(')
+          ..write('id: $id, ')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('language: $language, ')
+          ..write('model: $model, ')
+          ..write('size: $size, ')
+          ..write('sha256: $sha256, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('removed: $removed, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('originDeviceId: $originDeviceId, ')
+          ..write('downloaded: $downloaded, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -11054,6 +11803,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $FoldersTable folders = $FoldersTable(this);
   late final $PodcastFoldersTable podcastFolders = $PodcastFoldersTable(this);
+  late final $GeneratedTranscriptsTable generatedTranscripts =
+      $GeneratedTranscriptsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -11086,6 +11837,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     bookmarks,
     folders,
     podcastFolders,
+    generatedTranscripts,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -17046,6 +17798,390 @@ typedef $$PodcastFoldersTableProcessedTableManager =
       PodcastFolderRow,
       PrefetchHooks Function()
     >;
+typedef $$GeneratedTranscriptsTableCreateCompanionBuilder =
+    GeneratedTranscriptsCompanion Function({
+      required String id,
+      required String feedUrl,
+      required String guid,
+      Value<String> language,
+      Value<String> model,
+      required int size,
+      required String sha256,
+      required DateTime createdAt,
+      Value<bool> removed,
+      required DateTime updatedAt,
+      required String deviceId,
+      Value<String> originDeviceId,
+      Value<bool> downloaded,
+      Value<int> rowid,
+    });
+typedef $$GeneratedTranscriptsTableUpdateCompanionBuilder =
+    GeneratedTranscriptsCompanion Function({
+      Value<String> id,
+      Value<String> feedUrl,
+      Value<String> guid,
+      Value<String> language,
+      Value<String> model,
+      Value<int> size,
+      Value<String> sha256,
+      Value<DateTime> createdAt,
+      Value<bool> removed,
+      Value<DateTime> updatedAt,
+      Value<String> deviceId,
+      Value<String> originDeviceId,
+      Value<bool> downloaded,
+      Value<int> rowid,
+    });
+
+class $$GeneratedTranscriptsTableFilterComposer
+    extends Composer<_$AppDatabase, $GeneratedTranscriptsTable> {
+  $$GeneratedTranscriptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get language => $composableBuilder(
+    column: $table.language,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get model => $composableBuilder(
+    column: $table.model,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get removed => $composableBuilder(
+    column: $table.removed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originDeviceId => $composableBuilder(
+    column: $table.originDeviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get downloaded => $composableBuilder(
+    column: $table.downloaded,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$GeneratedTranscriptsTableOrderingComposer
+    extends Composer<_$AppDatabase, $GeneratedTranscriptsTable> {
+  $$GeneratedTranscriptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get language => $composableBuilder(
+    column: $table.language,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get model => $composableBuilder(
+    column: $table.model,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get removed => $composableBuilder(
+    column: $table.removed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originDeviceId => $composableBuilder(
+    column: $table.originDeviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get downloaded => $composableBuilder(
+    column: $table.downloaded,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$GeneratedTranscriptsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $GeneratedTranscriptsTable> {
+  $$GeneratedTranscriptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get guid =>
+      $composableBuilder(column: $table.guid, builder: (column) => column);
+
+  GeneratedColumn<String> get language =>
+      $composableBuilder(column: $table.language, builder: (column) => column);
+
+  GeneratedColumn<String> get model =>
+      $composableBuilder(column: $table.model, builder: (column) => column);
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
+
+  GeneratedColumn<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get removed =>
+      $composableBuilder(column: $table.removed, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<String> get originDeviceId => $composableBuilder(
+    column: $table.originDeviceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get downloaded => $composableBuilder(
+    column: $table.downloaded,
+    builder: (column) => column,
+  );
+}
+
+class $$GeneratedTranscriptsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $GeneratedTranscriptsTable,
+          GeneratedTranscriptRow,
+          $$GeneratedTranscriptsTableFilterComposer,
+          $$GeneratedTranscriptsTableOrderingComposer,
+          $$GeneratedTranscriptsTableAnnotationComposer,
+          $$GeneratedTranscriptsTableCreateCompanionBuilder,
+          $$GeneratedTranscriptsTableUpdateCompanionBuilder,
+          (
+            GeneratedTranscriptRow,
+            BaseReferences<
+              _$AppDatabase,
+              $GeneratedTranscriptsTable,
+              GeneratedTranscriptRow
+            >,
+          ),
+          GeneratedTranscriptRow,
+          PrefetchHooks Function()
+        > {
+  $$GeneratedTranscriptsTableTableManager(
+    _$AppDatabase db,
+    $GeneratedTranscriptsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$GeneratedTranscriptsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$GeneratedTranscriptsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$GeneratedTranscriptsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> guid = const Value.absent(),
+                Value<String> language = const Value.absent(),
+                Value<String> model = const Value.absent(),
+                Value<int> size = const Value.absent(),
+                Value<String> sha256 = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<bool> removed = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<String> originDeviceId = const Value.absent(),
+                Value<bool> downloaded = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => GeneratedTranscriptsCompanion(
+                id: id,
+                feedUrl: feedUrl,
+                guid: guid,
+                language: language,
+                model: model,
+                size: size,
+                sha256: sha256,
+                createdAt: createdAt,
+                removed: removed,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                originDeviceId: originDeviceId,
+                downloaded: downloaded,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String feedUrl,
+                required String guid,
+                Value<String> language = const Value.absent(),
+                Value<String> model = const Value.absent(),
+                required int size,
+                required String sha256,
+                required DateTime createdAt,
+                Value<bool> removed = const Value.absent(),
+                required DateTime updatedAt,
+                required String deviceId,
+                Value<String> originDeviceId = const Value.absent(),
+                Value<bool> downloaded = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => GeneratedTranscriptsCompanion.insert(
+                id: id,
+                feedUrl: feedUrl,
+                guid: guid,
+                language: language,
+                model: model,
+                size: size,
+                sha256: sha256,
+                createdAt: createdAt,
+                removed: removed,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                originDeviceId: originDeviceId,
+                downloaded: downloaded,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $GeneratedTranscriptsTable,
+                    GeneratedTranscriptRow
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $GeneratedTranscriptsTable,
+                    GeneratedTranscriptRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$GeneratedTranscriptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $GeneratedTranscriptsTable,
+      GeneratedTranscriptRow,
+      $$GeneratedTranscriptsTableFilterComposer,
+      $$GeneratedTranscriptsTableOrderingComposer,
+      $$GeneratedTranscriptsTableAnnotationComposer,
+      $$GeneratedTranscriptsTableCreateCompanionBuilder,
+      $$GeneratedTranscriptsTableUpdateCompanionBuilder,
+      (
+        GeneratedTranscriptRow,
+        BaseReferences<
+          _$AppDatabase,
+          $GeneratedTranscriptsTable,
+          GeneratedTranscriptRow
+        >,
+      ),
+      GeneratedTranscriptRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -17104,4 +18240,6 @@ class $AppDatabaseManager {
       $$FoldersTableTableManager(_db, _db.folders);
   $$PodcastFoldersTableTableManager get podcastFolders =>
       $$PodcastFoldersTableTableManager(_db, _db.podcastFolders);
+  $$GeneratedTranscriptsTableTableManager get generatedTranscripts =>
+      $$GeneratedTranscriptsTableTableManager(_db, _db.generatedTranscripts);
 }
