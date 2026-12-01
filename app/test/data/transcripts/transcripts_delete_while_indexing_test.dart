@@ -67,6 +67,10 @@ class _GatedIndex implements TranscriptIndex {
       inner.entry(feedUrl, guid);
 
   @override
+  Future<void> removeGenerated(Uri feedUrl, String guid) =>
+      inner.removeGenerated(feedUrl, guid);
+
+  @override
   Future<void> markOpened(Uri feedUrl, String guid) =>
       inner.markOpened(feedUrl, guid);
 }

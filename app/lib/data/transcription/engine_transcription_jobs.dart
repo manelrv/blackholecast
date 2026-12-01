@@ -129,7 +129,13 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     if (modelPath == null) return TranscriptionStart.modelNotReady;
     // Claim the slot before the first await: two requests in the same turn
     // cannot both pass.
-    final job = _Job(id, normalizeFeedUrl(feedUrl), episode, code);
+    final job = _Job(
+      id,
+      normalizeFeedUrl(feedUrl),
+      episode,
+      code,
+      modelId.name,
+    );
     _job = job;
     final String? audioPath;
     try {
@@ -440,12 +446,14 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       job.feedUrl,
       job.episode,
       segments,
+      language: job.language,
+      model: job.model,
     );
     return saved
         ? const TranscriptionJobState.done()
         : const TranscriptionJobState.failed(
             TranscriptionJobFailure.saveFailed,
-            'the transcript could not be saved with the download',
+            'the transcript could not be saved',
           );
   }
 
@@ -571,12 +579,15 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
 }
 
 class _Job {
-  _Job(this.id, this.feedUrl, this.episode, this.language);
+  _Job(this.id, this.feedUrl, this.episode, this.language, this.model);
 
   final String id;
   final Uri feedUrl;
   final Episode episode;
   final String language;
+
+  /// The model's id name, kept in the generated transcript's header.
+  final String model;
 
   String get guid => episode.guid;
 

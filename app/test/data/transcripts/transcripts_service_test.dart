@@ -913,6 +913,10 @@ class _RecordingStore implements EpisodeCompanionStore {
     saves++;
     return _inner.saveCompanion(feedUrl, guid, kind, bytes);
   }
+
+  @override
+  Future<void> deleteCompanion(Uri feedUrl, String guid, CompanionKind kind) =>
+      _inner.deleteCompanion(feedUrl, guid, kind);
 }
 
 /// Counts saves; each takes a tick, so unserialized saves overlap.
@@ -940,4 +944,8 @@ class _OverlapStore implements EpisodeCompanionStore {
     await Future<void>.delayed(Duration.zero);
     return _inner.saveCompanion(feedUrl, guid, kind, bytes);
   }
+
+  @override
+  Future<void> deleteCompanion(Uri feedUrl, String guid, CompanionKind kind) =>
+      _inner.deleteCompanion(feedUrl, guid, kind);
 }

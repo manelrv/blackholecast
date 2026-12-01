@@ -650,6 +650,16 @@ class DriftDownloadManager implements DownloadManager {
     }
   });
 
+  @override
+  Future<void> deleteCompanion(Uri feedUrl, String guid, CompanionKind kind) =>
+      _run(() async {
+        final dir = '${await _dir()}/$companionDirectoryName';
+        if (!_notLinked(dir)) return;
+        final name = companionFileName(feedUrl, guid, kind);
+        await _deleteFile(File('$dir/$name'));
+        await _deleteFile(File('$dir/$name.tmp'));
+      });
+
   // --- commands ---
 
   @override

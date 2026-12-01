@@ -774,5 +774,14 @@
   "transcribeBusyOpen": "Obre aquest episodi",
   "transcribeGeneratedLabel": "Transcripció generada en aquest dispositiu",
   "transcribeGeneratedNote": "Pot tenir errors",
-  "transcribeSearchable": "Ja es pot cercar: les seves frases apareixen a la cerca de transcripcions."
+  "transcribeSearchable": "Ja es pot cercar: les seves frases apareixen a la cerca de transcripcions.",
+  "settingsGeneratedTranscripts": "Transcripcions generades",
+  "settingsGeneratedTranscriptsUsage": "{count, plural, =0{Cap} =1{1 transcripció} other{{count} transcripcions}} · {size}",
+  "generatedDeleteAll": "Esborra-les totes",
+  "generatedDeleteAllTitle": "Vols esborrar totes les transcripcions generades?",
+  "generatedDeleteAllBody": "S'esborren d'aquest dispositiu i de la cerca de transcripcions. Alliberes {size}. Tornar-les a generar porta una estona.",
+  "generatedDeleteConfirm": "Esborra",
+  "transcriptDeleteAction": "Esborra la transcripció",
+  "transcriptDeleteTitle": "Vols esborrar aquesta transcripció?",
+  "transcriptDeleteBody": "S'esborra d'aquest dispositiu i de la cerca de transcripcions. Pots tornar-la a generar, però porta una estona."
 }

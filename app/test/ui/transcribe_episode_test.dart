@@ -1020,4 +1020,99 @@ void main() {
       expect(key('player-only-transcript'), findsNothing);
     });
   });
+  group('generated transcripts are kept (transcripts-more S4)', () {
+    final saved = [
+      const TranscriptSegment(start: Duration(seconds: 5), text: 'Hola'),
+    ];
+
+    testWidgets('a streamed episode (not downloaded) shows its generated '
+        'transcript: normal card, the sheet reads it', (tester) async {
+      final transcripts = FakeEpisodeTranscripts()..generated['Pilot'] = saved;
+      await open(tester, transcripts: transcripts, isDownloaded: false);
+      expect(plainCard, findsOneWidget);
+      expect(needsDownloadCard, findsNothing);
+      await openSheet(tester);
+      expect(inSheet(l10n.transcribeGeneratedLabel), findsOneWidget);
+      expect(inSheet('Hola'), findsOneWidget);
+    });
+
+    testWidgets('a feed transcript wins over a generated one', (tester) async {
+      final feedRef = TranscriptRef(
+        url: Uri.parse('https://example.com/t.vtt'),
+        mimeType: 'text/vtt',
+      );
+      final p = podcast(
+        episodes: [
+          episode('Pilot', transcripts: [feedRef]),
+        ],
+      );
+      final transcripts = FakeEpisodeTranscripts()
+        ..generated['Pilot'] = saved
+        ..set(
+          feedRef.url,
+          const Transcript(
+            segments: [
+              TranscriptSegment(start: Duration(seconds: 1), text: 'Del feed'),
+            ],
+            synced: true,
+          ),
+        );
+      await open(tester, podcastValue: p, transcripts: transcripts);
+      await openSheet(tester);
+      expect(inSheet('Del feed'), findsOneWidget);
+      expect(inSheet('Hola'), findsNothing);
+      expect(key('transcript-menu'), findsNothing);
+    });
+
+    testWidgets('a generated transcript has the delete menu', (tester) async {
+      final transcripts = FakeEpisodeTranscripts()..generated['Pilot'] = saved;
+      await open(tester, transcripts: transcripts);
+      await openSheet(tester);
+      expect(key('transcript-menu'), findsOneWidget);
+    });
+
+    testWidgets('"Delete transcript" asks first; cancelling keeps it', (
+      tester,
+    ) async {
+      final transcripts = FakeEpisodeTranscripts()..generated['Pilot'] = saved;
+      await open(tester, transcripts: transcripts);
+      await openSheet(tester);
+      await tester.tap(key('transcript-menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.transcriptDeleteAction));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.transcriptDeleteTitle), findsOneWidget);
+      expect(find.text(l10n.transcriptDeleteBody), findsOneWidget);
+      await tester.tap(find.text(l10n.dialogCancel));
+      await tester.pumpAndSettle();
+      expect(transcripts.deletedGenerated, isEmpty);
+      expect(inSheet('Hola'), findsOneWidget);
+    });
+
+    testWidgets('confirming deletes it and closes the sheet; the card goes '
+        'back to offering the transcription', (tester) async {
+      final transcripts = FakeEpisodeTranscripts()..generated['Pilot'] = saved;
+      final rig = await open(tester, transcripts: transcripts);
+      await openSheet(tester);
+      await tester.tap(key('transcript-menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.transcriptDeleteAction));
+      await tester.pumpAndSettle();
+      await tester.tap(key('transcript-delete-confirm'));
+      await tester.pumpAndSettle();
+      expect(transcripts.deletedGenerated, [(rig.podcast.feedUrl, 'Pilot')]);
+      expect(sheet, findsNothing);
+      expect(generateCard, findsOneWidget);
+      expect(plainCard, findsNothing);
+    });
+
+    testWidgets('strings exist in es and ca', (tester) async {
+      for (final locale in ['es', 'ca']) {
+        final t = lookupAppLocalizations(Locale(locale));
+        expect(t.transcriptDeleteAction, isNot(l10n.transcriptDeleteAction));
+        expect(t.transcriptDeleteTitle, isNot(l10n.transcriptDeleteTitle));
+        expect(t.transcriptDeleteBody, isNot(l10n.transcriptDeleteBody));
+      }
+    });
+  });
 }

@@ -13,6 +13,7 @@ import '../../domain/transcription_jobs.dart' show TranscriptionJobPhase;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../widgets/format_duration.dart';
+import 'transcript_entry.dart' show playingGeneratedTranscriptProvider;
 import 'transcript_generate_panel.dart';
 
 /// Whether the player has anything to show for [episode]: it lists at least
@@ -175,6 +176,42 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     });
   }
 
+  /// Asks, then deletes the generated transcript of this episode (file and
+  /// search rows) and closes the sheet (transcripts more S4).
+  Future<void> _confirmDelete() async {
+    final podcast = _podcast;
+    final episode = _episode;
+    if (podcast == null || episode == null) return;
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.transcriptDeleteTitle),
+        content: Text(l10n.transcriptDeleteBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.dialogCancel),
+          ),
+          TextButton(
+            key: const ValueKey('transcript-delete-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.generatedDeleteConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final container = ProviderScope.containerOf(context);
+    await container
+        .read(episodeTranscriptsProvider)
+        .deleteGenerated(podcast.feedUrl, episode);
+    container
+      ..invalidate(playingGeneratedTranscriptProvider)
+      ..invalidate(generatedTranscriptsUsageProvider);
+    if (mounted) _dismiss();
+  }
+
   /// Remembers the language of a file the user picked for this podcast (none
   /// declared: forgets, so the default rule applies again).
   void _remember(TranscriptRef picked) {
@@ -313,6 +350,18 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
                     ],
                   ),
                 ),
+                if (_generated && _phase == _Phase.ready)
+                  PopupMenuButton<String>(
+                    key: const ValueKey('transcript-menu'),
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (_) => unawaited(_confirmDelete()),
+                    itemBuilder: (_) => [
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        child: Text(l10n.transcriptDeleteAction),
+                      ),
+                    ],
+                  ),
                 if (_refs.length > 1)
                   PopupMenuButton<TranscriptRef>(
                     tooltip: l10n.transcriptSwitch,

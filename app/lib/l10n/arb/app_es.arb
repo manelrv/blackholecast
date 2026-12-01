@@ -774,5 +774,14 @@
   "transcribeBusyOpen": "Abrir ese episodio",
   "transcribeGeneratedLabel": "Transcripción generada en este dispositivo",
   "transcribeGeneratedNote": "Puede tener errores",
-  "transcribeSearchable": "Ya se puede buscar: sus frases aparecen en la búsqueda de transcripciones."
+  "transcribeSearchable": "Ya se puede buscar: sus frases aparecen en la búsqueda de transcripciones.",
+  "settingsGeneratedTranscripts": "Transcripciones generadas",
+  "settingsGeneratedTranscriptsUsage": "{count, plural, =0{Ninguna} =1{1 transcripción} other{{count} transcripciones}} · {size}",
+  "generatedDeleteAll": "Borrar todas",
+  "generatedDeleteAllTitle": "¿Borrar todas las transcripciones generadas?",
+  "generatedDeleteAllBody": "Se borran de este dispositivo y de la búsqueda de transcripciones. Liberas {size}. Volver a generarlas lleva un rato.",
+  "generatedDeleteConfirm": "Borrar",
+  "transcriptDeleteAction": "Borrar transcripción",
+  "transcriptDeleteTitle": "¿Borrar esta transcripción?",
+  "transcriptDeleteBody": "Se borra de este dispositivo y de la búsqueda de transcripciones. Puedes volver a generarla, pero lleva un rato."
 }

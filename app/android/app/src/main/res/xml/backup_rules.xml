@@ -9,4 +9,6 @@
     <!-- Whisper models for on-device transcription (up to 547 MiB): a
          re-download, never a backup (see docs/architecture.md, D34). -->
     <exclude domain="file" path="transcription_models/"/>
+    <!-- Transcripts generated on the device: regenerable, never a backup. -->
+    <exclude domain="file" path="generated_transcripts/"/>
 </full-backup-content>

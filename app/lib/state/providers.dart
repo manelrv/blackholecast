@@ -36,6 +36,7 @@ import '../data/search/itunes_search_repository.dart';
 import '../data/search/server_search_repository.dart';
 import '../data/sync/sync_engine.dart';
 import '../data/database/transcript_search_index.dart';
+import '../data/transcripts/generated_transcript_store.dart';
 import '../data/transcripts/transcripts_service.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
@@ -444,6 +445,19 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
     deviceLanguage: () => ref.read(deviceLanguageProvider),
     // Resolved on first use: building the service opens no database.
     index: _LazyTranscriptIndex(() => ref.read(transcriptIndexProvider)),
+    // Generated transcripts live outside the downloads (kept when a download
+    // is deleted), excluded from backups like the models.
+    generated: GeneratedTranscriptStore(
+      directory: () async {
+        final support = await getApplicationSupportDirectory();
+        return Directory('${support.path}/generated_transcripts');
+      },
+      storage: PlatformDeviceStorage(),
+    ),
+    downloadedEpisodes: () async => [
+      for (final d in await ref.read(downloadManagerProvider).watchAll().first)
+        if (d.status == DownloadStatus.downloaded) (d.feedUrl, d.guid),
+    ],
     isDownloaded: (feedUrl, guid) async {
       final download = await ref
           .read(downloadManagerProvider)
@@ -452,6 +466,13 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
     },
   );
 });
+
+/// How many generated transcripts are kept and the space they use (Settings >
+/// Storage). Invalidate after a deletion.
+final generatedTranscriptsUsageProvider =
+    FutureProvider.autoDispose<GeneratedTranscriptsUsage>(
+      (ref) => ref.read(episodeTranscriptsProvider).generatedUsage(),
+    );
 
 /// Saves the chapters file next to every finished download (S8), and the
 /// transcript (S14). Read by
@@ -1239,6 +1260,10 @@ class _LazyTranscriptIndex implements TranscriptIndex {
   @override
   Future<TranscriptIndexEntry?> entry(Uri feedUrl, String guid) =>
       _index.entry(feedUrl, guid);
+
+  @override
+  Future<void> removeGenerated(Uri feedUrl, String guid) =>
+      _index.removeGenerated(feedUrl, guid);
 
   @override
   Future<void> markOpened(Uri feedUrl, String guid) =>

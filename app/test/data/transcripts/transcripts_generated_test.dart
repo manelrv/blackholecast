@@ -7,10 +7,12 @@ import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/transcript_search_index.dart';
 import 'package:blackholecast/data/downloads/download_naming.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
+import 'package:blackholecast/data/transcripts/generated_transcript_store.dart';
 import 'package:blackholecast/data/transcripts/transcripts_service.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/episode_companions.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_repository.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/domain/transcript_index.dart';
 import 'package:drift/native.dart';
@@ -24,9 +26,11 @@ import '../../support/fake_downloader.dart';
 import '../../support/fake_playback_settings_repository.dart';
 import '../../support/fake_transcript_index.dart';
 
-/// T4 (S4, S7): a transcript generated on the device is saved beside the
-/// download as WebVTT marked as generated, indexed as the download's, found
-/// again by `generatedTranscript`, and yields to the feed's transcript.
+/// transcripts-more T2 (S4): a transcript generated on the device is kept in
+/// its own store (outside the download companion folder), indexed with source
+/// `generated`, found again whether or not the episode is downloaded, kept
+/// when the download goes, deleted per episode or all at once, and it yields
+/// to the feed's transcript.
 final _feed = Uri.parse('https://feed.example.com/rss');
 final _vtt = Uri.parse('https://feed.example.com/t/g1.vtt');
 
@@ -49,14 +53,36 @@ final _segments = [
   _seg(300000, 'Seguimos con la segunda parte.'),
 ];
 
+Uint8List _legacyCompanion(String vtt) => Uint8List.fromList([
+  ...utf8.encode(
+    jsonEncode({
+      'v': 1,
+      'url': generatedTranscriptUrl.toString(),
+      'mime': 'text/vtt',
+      'generated': true,
+    }),
+  ),
+  0x0A,
+  ...utf8.encode(vtt),
+]);
+
+const _legacyVtt =
+    'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nTexto antiguo generado.\n';
+
 void main() {
   group('with the in-memory store', () {
     late FakeDownloadManager downloads;
     late FakeTranscriptIndex index;
     late String feedBody;
+    late Directory dir;
+    late GeneratedTranscriptStore store;
     late TranscriptsService service;
 
-    setUp(() {
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('generated_store');
+      store = GeneratedTranscriptStore(
+        directory: () async => Directory('${dir.path}/generated_transcripts'),
+      );
       downloads = FakeDownloadManager();
       index = FakeTranscriptIndex();
       feedBody = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nFrom the feed\n';
@@ -72,10 +98,19 @@ void main() {
         credentials: FakeCredentialStore(),
         deviceLanguage: () => 'en',
         index: index,
+        generated: store,
+        downloadedEpisodes: () async => [
+          for (final d in downloads.all)
+            if (d.status == DownloadStatus.downloaded) (d.feedUrl, d.guid),
+        ],
         isDownloaded: (feed, guid) async =>
             (await downloads.get(feed, guid))?.status ==
             DownloadStatus.downloaded,
       );
+    });
+    tearDown(() async {
+      await service.idle;
+      await dir.delete(recursive: true);
     });
 
     void markDownloaded() => downloads.seed(
@@ -88,19 +123,39 @@ void main() {
       ),
     );
 
-    test('saves a WebVTT companion marked as generated, with the cues of '
-        'the segments', () async {
+    test('saves WebVTT in the generated store with a header (feed, guid, '
+        'language, model, created), not beside the download', () async {
       markDownloaded();
-      expect(await service.saveGenerated(_feed, _episode(), _segments), isTrue);
-      final file = downloads.companions.values.single;
-      final newline = file.indexOf(0x0A);
-      final header = jsonDecode(
-        utf8.decode(file.sublist(0, newline)),
+      expect(
+        await service.saveGenerated(
+          _feed,
+          _episode(),
+          _segments,
+          language: 'es',
+          model: 'standard',
+        ),
+        isTrue,
+      );
+      expect(downloads.companions, isEmpty);
+      final files = Directory(
+        '${dir.path}/generated_transcripts',
+      ).listSync().map((e) => e.uri.pathSegments.last).toList()..sort();
+      expect(files, hasLength(2));
+      expect(files[0], matches(RegExp(r'^[0-9a-f]{32}\.json$')));
+      expect(files[1], matches(RegExp(r'^[0-9a-f]{32}\.vtt$')));
+      expect(files[1].substring(0, 32), files[0].substring(0, 32));
+      final meta = jsonDecode(
+        File('${dir.path}/generated_transcripts/${files[0]}')
+            .readAsStringSync(),
       ) as Map<String, dynamic>;
-      expect(header['v'], 1);
-      expect(header['mime'], 'text/vtt');
-      expect(header['generated'], isTrue);
-      final body = utf8.decode(file.sublist(newline + 1));
+      expect(meta['v'], 1);
+      expect(meta['feed'], normalizeFeedUrl(_feed).toString());
+      expect(meta['guid'], 'g1');
+      expect(meta['language'], 'es');
+      expect(meta['model'], 'standard');
+      expect(DateTime.tryParse(meta['created'] as String), isNotNull);
+      final body = File('${dir.path}/generated_transcripts/${files[1]}')
+          .readAsStringSync();
       expect(body, startsWith('WEBVTT\n'));
       expect(body, contains('00:05:00.000 --> 00:05:02.000'));
     });
@@ -118,8 +173,15 @@ void main() {
       expect(back.segments.last.text, 'Seguimos con la segunda parte.');
     });
 
-    test('it is indexed with source download, so deleting the download '
-        'deletes it', () async {
+    test('an episode that is not downloaded (streaming) keeps and reads '
+        'its generated transcript', () async {
+      expect(await service.saveGenerated(_feed, _episode(), _segments), isTrue);
+      expect(await service.generatedTranscript(_feed, _episode()), isNotNull);
+      expect(downloads.companions, isEmpty);
+    });
+
+    test('it is indexed with source generated, which no download deletion '
+        'removes', () async {
       markDownloaded();
       await service.saveGenerated(_feed, _episode(), _segments);
       await service.idle;
@@ -127,20 +189,22 @@ void main() {
         'Bienvenidos al programa de hoy.',
         'Seguimos con la segunda parte.',
       ]);
-      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.download);
+      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.generated);
       expect(
         index.lines[(_feed, 'g1')]!.last.start,
         const Duration(minutes: 5),
       );
     });
 
-    test('reading it does not mark its lines as opened (S7)', () async {
+    test('reading it does not re-index it nor mark anything opened', () async {
       markDownloaded();
       await service.saveGenerated(_feed, _episode(), _segments);
+      final replaces = index.replaces;
       await service.generatedTranscript(_feed, _episode());
       await service.idle;
       expect(index.marks, 0);
-      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.download);
+      expect(index.replaces, replaces);
+      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.generated);
     });
 
     test('generating again replaces the lines, never adds to them', () async {
@@ -150,20 +214,8 @@ void main() {
       expect(index.texts(_feed, 'g1'), ['Solo esto.']);
       final back = await service.generatedTranscript(_feed, _episode());
       expect(back!.segments.length, 1);
+      expect((await store.list()).length, 1);
     });
-
-    test(
-      'an episode that is not downloaded saves and indexes nothing',
-      () async {
-        expect(
-          await service.saveGenerated(_feed, _episode(), _segments),
-          isFalse,
-        );
-        expect(downloads.companions, isEmpty);
-        expect(index.lines, isEmpty);
-        expect(await service.generatedTranscript(_feed, _episode()), isNull);
-      },
-    );
 
     test('no text is not saved', () async {
       markDownloaded();
@@ -172,59 +224,58 @@ void main() {
         await service.saveGenerated(_feed, _episode(), [_seg(0, '   ')]),
         isFalse,
       );
-      expect(downloads.companions, isEmpty);
+      expect(await store.list(), isEmpty);
     });
 
     test('a transcript too large for the cap is not saved', () async {
       markDownloaded();
       final big = [for (var i = 0; i < 40000; i++) _seg(i * 1000, 'x' * 150)];
       expect(await service.saveGenerated(_feed, _episode(), big), isFalse);
-      expect(downloads.companions, isEmpty);
+      expect(await store.list(), isEmpty);
     });
 
-    test('a transcript saved from the feed is never replaced by a generated '
-        'one', () async {
-      markDownloaded();
-      final episode = _episode(
-        transcripts: [TranscriptRef(url: _vtt, mimeType: 'text/vtt')],
-      );
-      await service.saveForDownload(_feed, episode);
-      final before = Uint8List.fromList(downloads.companions.values.single);
-      expect(await service.saveGenerated(_feed, episode, _segments), isFalse);
-      expect(downloads.companions.values.single, before);
-      expect(await service.generatedTranscript(_feed, episode), isNull);
-      expect(index.texts(_feed, 'g1'), ['From the feed']);
-    });
-
-    test('the feed\'s transcript wins when it appears later: saveForDownload '
-        'replaces the generated one, file and lines', () async {
+    test('the feed\'s transcript wins: it is indexed over the generated '
+        'one, the generated file is kept', () async {
       markDownloaded();
       await service.saveGenerated(_feed, _episode(), _segments);
       final later = _episode(
         transcripts: [TranscriptRef(url: _vtt, mimeType: 'text/vtt')],
       );
       await service.saveForDownload(_feed, later);
-      expect(await service.generatedTranscript(_feed, later), isNull);
       expect(index.texts(_feed, 'g1'), ['From the feed']);
+      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.download);
       expect((await service.savedTranscript(_feed, later))!.url, _vtt);
+      // Kept (S4), readable on its own.
+      expect(await service.generatedTranscript(_feed, later), isNotNull);
+      expect((await store.list()).length, 1);
     });
 
-    test('opening a feed file while a generated one is saved changes '
-        'nothing', () async {
+    test('generating while the feed already has a transcript indexed '
+        'leaves the feed\'s lines alone', () async {
       markDownloaded();
       final episode = _episode(
         transcripts: [TranscriptRef(url: _vtt, mimeType: 'text/vtt')],
       );
-      await service.saveGenerated(_feed, _episode(), _segments);
-      final before = Uint8List.fromList(downloads.companions.values.single);
+      await service.saveForDownload(_feed, episode);
+      expect(await service.saveGenerated(_feed, episode, _segments), isTrue);
+      await service.idle;
+      expect(index.texts(_feed, 'g1'), ['From the feed']);
+      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.download);
+      expect((await service.savedTranscript(_feed, episode))!.url, _vtt);
+    });
+
+    test('opening a feed file of a streamed episode wins over the generated '
+        'lines; the generated file stays', () async {
+      final episode = _episode(
+        transcripts: [TranscriptRef(url: _vtt, mimeType: 'text/vtt')],
+      );
+      await service.saveGenerated(_feed, episode, _segments);
       final opened = await service.load(_feed, episode, episode.transcripts[0]);
       await service.idle;
       expect(opened!.segments.single.text, 'From the feed');
-      expect(downloads.companions.values.single, before);
-      expect(
-        index.texts(_feed, 'g1')!.first,
-        'Bienvenidos al programa de hoy.',
-      );
+      expect(index.texts(_feed, 'g1'), ['From the feed']);
+      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.opened);
+      expect(await service.generatedTranscript(_feed, episode), isNotNull);
     });
 
     test(
@@ -245,33 +296,154 @@ void main() {
       expect(index.texts(_feed, 'g1')!.length, 2);
     });
 
-    test(
-      'a saved file claiming to be generated but not WebVTT is ignored',
-      () async {
-        markDownloaded();
-        await downloads.saveCompanion(_feed, 'g1', CompanionKind.transcript, [
-          ...utf8.encode(
-            jsonEncode({
-              'v': 1,
-              'url': 'https://x.invalid/t.txt',
-              'mime': 'text/plain',
-              'generated': true,
-            }),
-          ),
-          0x0A,
-          ...utf8.encode('plain'),
-        ]);
-        expect(await service.generatedTranscript(_feed, _episode()), isNull);
-      },
-    );
+    test('a legacy generated companion is not read as a feed transcript or '
+        'as a generated one before the migration', () async {
+      markDownloaded();
+      await downloads.saveCompanion(
+        _feed,
+        'g1',
+        CompanionKind.transcript,
+        _legacyCompanion(_legacyVtt),
+      );
+      expect(await service.savedTranscript(_feed, _episode()), isNull);
+      expect(await service.generatedTranscript(_feed, _episode()), isNull);
+    });
+
+    test('deleteGenerated removes the file and its rows, and only those of '
+        'that episode', () async {
+      markDownloaded();
+      await service.saveGenerated(_feed, _episode(), _segments);
+      final other = Episode(
+        guid: 'g2',
+        title: 'Other',
+        enclosure: Enclosure(url: Uri.parse('https://cdn.example.net/g2.mp3')),
+      );
+      await service.saveGenerated(_feed, other, [_seg(0, 'Otro episodio.')]);
+      await service.deleteGenerated(_feed, _episode());
+      expect(await service.generatedTranscript(_feed, _episode()), isNull);
+      expect(index.lines[(_feed, 'g1')], isNull);
+      expect(index.entryOf(_feed, 'g1'), isNull);
+      expect(await service.generatedTranscript(_feed, other), isNotNull);
+      expect(index.texts(_feed, 'g2'), ['Otro episodio.']);
+    });
+
+    test('deleteGenerated leaves the feed\'s indexed lines of the episode '
+        'alone', () async {
+      markDownloaded();
+      await service.saveGenerated(_feed, _episode(), _segments);
+      final later = _episode(
+        transcripts: [TranscriptRef(url: _vtt, mimeType: 'text/vtt')],
+      );
+      await service.saveForDownload(_feed, later);
+      await service.deleteGenerated(_feed, later);
+      expect(await service.generatedTranscript(_feed, later), isNull);
+      expect(index.texts(_feed, 'g1'), ['From the feed']);
+    });
+
+    test('usage counts the transcripts and their bytes; deleteAllGenerated '
+        'removes every file and row', () async {
+      expect(
+        (await service.generatedUsage()),
+        const GeneratedTranscriptsUsage(count: 0, bytes: 0),
+      );
+      markDownloaded();
+      await service.saveGenerated(_feed, _episode(), _segments);
+      final other = Episode(
+        guid: 'g2',
+        title: 'Other',
+        enclosure: Enclosure(url: Uri.parse('https://cdn.example.net/g2.mp3')),
+      );
+      await service.saveGenerated(_feed, other, [_seg(0, 'Otro episodio.')]);
+      final usage = await service.generatedUsage();
+      expect(usage.count, 2);
+      expect(usage.bytes, greaterThan(100));
+      await service.deleteAllGenerated();
+      expect(
+        await service.generatedUsage(),
+        const GeneratedTranscriptsUsage(count: 0, bytes: 0),
+      );
+      expect(index.lines, isEmpty);
+      expect(index.entries, isEmpty);
+      expect(await service.generatedTranscript(_feed, other), isNull);
+      expect(
+        Directory('${dir.path}/generated_transcripts').listSync(),
+        isEmpty,
+      );
+    });
+
+    test('syncGenerated moves legacy generated companions into the store '
+        'once: file gone from the download, rows indexed as generated, a '
+        'second run changes nothing', () async {
+      markDownloaded();
+      await downloads.saveCompanion(
+        _feed,
+        'g1',
+        CompanionKind.transcript,
+        _legacyCompanion(_legacyVtt),
+      );
+      await service.syncGenerated();
+      await service.idle;
+      expect(downloads.companions, isEmpty);
+      final back = await service.generatedTranscript(_feed, _episode());
+      expect(back!.segments.single.text, 'Texto antiguo generado.');
+      expect(index.texts(_feed, 'g1'), ['Texto antiguo generado.']);
+      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.generated);
+
+      final replaces = index.replaces;
+      final listed = await store.list();
+      await service.syncGenerated();
+      await service.idle;
+      expect(index.replaces, replaces);
+      expect(await store.list(), hasLength(1));
+      expect((await store.list()).single.created, listed.single.created);
+    });
+
+    test('syncGenerated never touches a companion that is the feed\'s '
+        'transcript', () async {
+      markDownloaded();
+      final episode = _episode(
+        transcripts: [TranscriptRef(url: _vtt, mimeType: 'text/vtt')],
+      );
+      await service.saveForDownload(_feed, episode);
+      final before = Uint8List.fromList(downloads.companions.values.single);
+      await service.syncGenerated();
+      expect(downloads.companions.values.single, before);
+      expect(await store.list(), isEmpty);
+    });
+
+    test('unsubscribing removes the rows but keeps the file; resubscribing '
+        'indexes it again at the next sync', () async {
+      markDownloaded();
+      await service.saveGenerated(_feed, _episode(), _segments);
+      index.clear(); // what an unsubscribe does to the index
+      expect(await service.generatedTranscript(_feed, _episode()), isNotNull);
+      await service.idle;
+      // Reading it indexes it again when the podcast is back.
+      expect(index.texts(_feed, 'g1'), hasLength(2));
+
+      index.clear();
+      await service.syncGenerated();
+      await service.idle;
+      expect(index.texts(_feed, 'g1'), hasLength(2));
+      expect(index.entryOf(_feed, 'g1')!.source, TranscriptSource.generated);
+    });
+
+    test('an index failure never loses the file', () async {
+      markDownloaded();
+      index.failing = true;
+      expect(await service.saveGenerated(_feed, _episode(), _segments), isTrue);
+      expect(await service.generatedTranscript(_feed, _episode()), isNotNull);
+    });
   });
 
-  group('with the real database and download manager (S7)', () {
+  group('with the real database and download manager', () {
     final now = DateTime.utc(2026, 5, 1, 10);
     late AppDatabase db;
     late Directory dir;
+    late Directory storeDir;
     late FakeDownloader downloader;
     late DriftDownloadManager manager;
+    late GeneratedTranscriptStore store;
     late TranscriptsService service;
 
     setUp(() async {
@@ -289,6 +461,7 @@ void main() {
             ),
           );
       dir = await Directory.systemTemp.createTemp('transcripts_generated');
+      storeDir = Directory('${dir.path}/generated_transcripts');
       downloader = FakeDownloader(dir.path);
       manager = DriftDownloadManager(
         db,
@@ -298,6 +471,7 @@ void main() {
         clock: () => now,
       );
       await manager.start();
+      store = GeneratedTranscriptStore(directory: () async => storeDir);
       service = TranscriptsService(
         http: CompanionHttp(
           client: MockClient((request) async => http.Response('', 404)),
@@ -307,6 +481,11 @@ void main() {
         credentials: FakeCredentialStore(),
         deviceLanguage: () => 'en',
         index: DriftTranscriptIndex(db),
+        generated: store,
+        downloadedEpisodes: () async => [
+          for (final d in await manager.watchAll().first)
+            if (d.status == DownloadStatus.downloaded) (d.feedUrl, d.guid),
+        ],
         isDownloaded: (feed, guid) async =>
             (await manager.get(feed, guid))?.status ==
             DownloadStatus.downloaded,
@@ -332,38 +511,98 @@ void main() {
         (await db.customSelect('SELECT count(*) AS n FROM $table').getSingle())
             .read<int>('n');
 
-    test('deleting the download removes the generated transcript and its '
-        'index rows', () async {
+    test('deleting the download keeps the generated transcript and its '
+        'search rows', () async {
       final e = _episode();
       await download(e);
       expect(await service.saveGenerated(_feed, e, _segments), isTrue);
       await service.idle;
-      expect(await count('transcript_lines'), greaterThan(0));
-      expect(await count('transcript_indexed'), 1);
-      expect(await service.generatedTranscript(_feed, e), isNotNull);
+      final lines = await count('transcript_lines');
+      expect(lines, greaterThan(0));
 
       await manager.delete(_feed, 'g1');
 
       expect(await manager.get(_feed, 'g1'), isNull);
+      expect(await count('transcript_lines'), lines);
+      expect(await count('transcript_indexed'), 1);
+      expect(
+        (await db
+                .customSelect('SELECT source FROM transcript_indexed')
+                .getSingle())
+            .read<String>('source'),
+        'generated',
+      );
+      expect(await service.generatedTranscript(_feed, e), isNotNull);
+    });
+
+    test('deleting every download keeps it as well', () async {
+      final e = _episode();
+      await download(e);
+      await service.saveGenerated(_feed, e, _segments);
+      await service.idle;
+      await manager.deleteAll();
+      expect(await count('transcript_indexed'), 1);
+      expect(await service.generatedTranscript(_feed, e), isNotNull);
+    });
+
+    test('an unsubscribe removes the rows, the file stays, and the next '
+        'sync indexes it again', () async {
+      final e = _episode();
+      await download(e);
+      await service.saveGenerated(_feed, e, _segments);
+      await service.idle;
+      await db.unindexTranscripts(normalizeFeedUrl(_feed).toString());
+      expect(await count('transcript_lines'), 0);
+      expect(await count('transcript_indexed'), 0);
+      expect(await store.list(), hasLength(1));
+
+      await service.syncGenerated();
+      await service.idle;
+      expect(await count('transcript_lines'), greaterThan(0));
+      expect(await count('transcript_indexed'), 1);
+    });
+
+    test('deleteGenerated removes the file and the rows', () async {
+      final e = _episode();
+      await download(e);
+      await service.saveGenerated(_feed, e, _segments);
+      await service.idle;
+      await service.deleteGenerated(_feed, e);
       expect(await count('transcript_lines'), 0);
       expect(await count('transcript_indexed'), 0);
       expect(await service.generatedTranscript(_feed, e), isNull);
+    });
+
+    test('the migration moves a legacy generated companion out of the '
+        'download folder', () async {
+      final e = _episode();
+      await download(e);
+      expect(
+        await manager.saveCompanion(
+          _feed,
+          'g1',
+          CompanionKind.transcript,
+          _legacyCompanion(_legacyVtt),
+        ),
+        isTrue,
+      );
+      await service.syncGenerated();
+      await service.idle;
       expect(
         await manager.readCompanion(_feed, 'g1', CompanionKind.transcript),
         isNull,
       );
-    });
-
-    test('opening the generated transcript in the sheet does not make its '
-        'lines survive the deletion', () async {
-      final e = _episode();
-      await download(e);
-      await service.saveGenerated(_feed, e, _segments);
-      await service.generatedTranscript(_feed, e);
-      await service.idle;
+      expect(
+        File(
+          '${dir.path}/companions/${companionFileName(_feed, 'g1', CompanionKind.transcript)}',
+        ).existsSync(),
+        isFalse,
+      );
+      expect(await service.generatedTranscript(_feed, e), isNotNull);
+      // Surviving the deletion of the download that held it.
       await manager.delete(_feed, 'g1');
-      expect(await count('transcript_lines'), 0);
-      expect(await count('transcript_indexed'), 0);
+      expect(await service.generatedTranscript(_feed, e), isNotNull);
+      expect(await count('transcript_indexed'), 1);
     });
   });
 }

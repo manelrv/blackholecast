@@ -52,6 +52,14 @@ class ChapterDownloads {
   }
 
   void start() {
+    // First on the transcripts queue: generated transcripts that earlier
+    // versions saved beside a download are moved to their own store, and the
+    // kept ones are indexed, before anything else reads those files.
+    if (_sub == null && _transcripts != null) {
+      _transcriptsTail = _transcriptsTail
+          .then((_) => _transcripts.syncGenerated())
+          .catchError((Object _) {});
+    }
     _sub ??= _downloads.watchAll().listen((downloads) {
       final fresh = [
         for (final d in downloads)
