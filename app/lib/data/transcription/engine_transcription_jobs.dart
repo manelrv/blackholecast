@@ -198,10 +198,8 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     TranscriptionJobState outcome;
     String? error;
     StackTrace? stack;
-    _say(
-      'job start id=${job.id.replaceAll('\u0000', ' ')} model=$modelPath '
-      'audio=$audioPath language=${job.language}',
-    );
+    // No ids or paths in the log (S5): only operational fields.
+    _say('job start language=${job.language} model=${job.model}');
     final foregroundSub = _foreground.changes.listen((foreground) {
       _say('app ${foreground ? 'foreground' : 'background'}');
       if (!foreground) job.backgrounds++;
@@ -218,7 +216,9 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     } on TranscriptionException catch (e, st) {
       error = '$e';
       stack = st;
-      outcome = job.cancelled || e.isCancelled
+      // Only a user cancel is idle: a cancellation nobody asked for (a stale
+      // native flag after an interruption) is a failure, never a silent drop.
+      outcome = job.cancelled
           ? const TranscriptionJobState.idle()
           : TranscriptionJobState.failed(_reasonOf(e.failure), e.toString());
     } catch (e, st) {
@@ -260,8 +260,8 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       case TranscriptionJobPhase.failed:
         _say(
           'job failed (${outcome.failure}) at $where: '
-          '${error ?? outcome.detail}'
-          '${stack == null ? '' : '\n$stack'}',
+          '${redactPaths(error ?? outcome.detail)}'
+          '${stack == null ? '' : '\n${redactPaths(stack.toString())}'}',
         );
       case TranscriptionJobPhase.done:
         _say('job done');
@@ -328,13 +328,25 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       }
 
       var retriedAfterFailure = false;
+      // The retry was just decided and has not run yet.
+      var retryPending = false;
       var level = ThermalLevel.unknown;
       var pace = ThermalPace.full;
-      late final List<TranscriptSegment> result;
+      late List<TranscriptSegment> result;
       while (true) {
         // The app must be in the foreground and the device cool; either can
         // change while waiting for the other, so check both again.
         while (true) {
+          // The app left while a failure retry waited to run: that failure
+          // was the background abort, so the retry is not spent.
+          void refundRetry() {
+            if (!retryPending) return;
+            retryPending = false;
+            retriedAfterFailure = false;
+            job.needsReload = true;
+          }
+
+          if (!_foreground.isForeground) refundRetry();
           await _waitForeground(
             job,
             () => at(0, phase: TranscriptionJobPhase.pausedBackground),
@@ -345,9 +357,16 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
             () => at(0, phase: TranscriptionJobPhase.pausedHot),
           );
           if (job.cancelled) return const TranscriptionJobState.idle();
-          if (!_foreground.isForeground) continue;
-          if (job.needsReload) await _reload(job, modelPath);
-          if (job.cancelled) return const TranscriptionJobState.idle();
+          if (!_foreground.isForeground) {
+            refundRetry();
+            continue;
+          }
+          if (job.needsReload) {
+            await _reload(job, modelPath);
+            if (job.cancelled) return const TranscriptionJobState.idle();
+            // The reload took time: the device may have heated up meanwhile.
+            continue;
+          }
           if (_foreground.isForeground) break;
           // Left again while the model loaded: nothing ran, wait once more.
         }
@@ -364,6 +383,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
           ..chunkStartedAt = _now()
           ..interrupted = false
           ..chunkActive = true;
+        retryPending = false;
         _say(
           'chunk ${job.chunkLabel} ${job.chunkRange} start '
           'level=${level.name} threads=${threads ?? 'default'}',
@@ -371,7 +391,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
         _emit(job.id, at(0));
         final epoch = job.backgrounds;
         try {
-          result = await _engine.transcribeChunk(
+          final chunkResult = await _engine.transcribeChunk(
             job.handle!,
             audioPath: audioPath,
             startMs: startMs,
@@ -385,6 +405,18 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
             },
           );
           job.chunkActive = false;
+          if (job.interrupted && !job.cancelled) {
+            // The app left after the native work finished but before this
+            // continuation: a cancel may be armed in the engine, so the
+            // result is dropped and the chunk runs again on a fresh engine.
+            _say(
+              'chunk ${job.chunkLabel} finished but interrupted by the '
+              'background',
+            );
+            job.needsReload = true;
+            continue;
+          }
+          result = chunkResult;
           break;
         } on TranscriptionException catch (e) {
           job.chunkActive = false;
@@ -406,6 +438,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
             }
             if (!retriedAfterFailure) {
               retriedAfterFailure = true;
+              retryPending = true;
               _say('chunk ${job.chunkLabel} failed, retrying once: $e');
               job.needsReload = true;
               continue;
@@ -636,3 +669,11 @@ class _Job {
     return since == null ? activeBefore : activeBefore + now.difference(since);
   }
 }
+
+/// Replaces absolute file paths (POSIX, Windows, `file://`) in [text] with
+/// `<path>`, so the device log never carries user or install locations.
+String redactPaths(String text) => text.replaceAll(_pathPattern, '<path>');
+
+final _pathPattern = RegExp(
+  r'(?:file://)?(?<![\w.])/[^\s\x27",;)\]]+|[A-Za-z]:\\[^\s\x27",;)\]]+',
+);

@@ -1,3 +1,6 @@
+import 'package:blackholecast/app/platform_services.dart';
+import 'package:blackholecast/domain/transcript.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -6,6 +9,7 @@ import 'package:blackholecast/ui/widgets/screen_header.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_episode_transcripts.dart';
 import '../support/fake_download_manager.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_podcast_repository.dart';
@@ -43,6 +47,8 @@ Future<({FakeDownloadManager manager, FakeEpisodePlayer player})> open(
   List<EpisodeDownload> downloads = const [],
   List<Podcast>? podcasts,
   String locale = 'en',
+  bool onDevice = false,
+  FakeEpisodeTranscripts? transcripts,
 }) async {
   final manager = FakeDownloadManager(downloads);
   final player = FakeEpisodePlayer();
@@ -52,6 +58,13 @@ Future<({FakeDownloadManager manager, FakeEpisodePlayer player})> open(
     downloads: manager,
     player: player,
     locale: locale,
+    transcripts: transcripts,
+    overrides: [
+      if (onDevice)
+        platformServicesProvider.overrideWithValue(
+          platformServicesFor(TargetPlatform.iOS),
+        ),
+    ],
   );
   await openHomeActivity(tester, 'downloads');
   return (manager: manager, player: player);
@@ -231,6 +244,52 @@ void main() {
       expect(s.manager.deleteCalls.single.$2, 'A1');
       expect(row('A1'), findsNothing);
       expect(find.text(l10n.downloadsTotalSize('2.0 MB')), findsOneWidget);
+    });
+  });
+
+  group('Transcribe in the row menu', () {
+    final downloads = [
+      dl(alpha, 'A1', DownloadStatus.downloaded, bytes: 10, total: 10),
+    ];
+
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(
+        find.descendant(
+          of: row('A1'),
+          matching: find.byTooltip(l10n.episodeOptions),
+        ),
+      );
+      await settle(tester);
+    }
+
+    testWidgets('offered when the episode has no transcript', (tester) async {
+      await open(tester, downloads: downloads, onDevice: true);
+      await openMenu(tester);
+      expect(find.text(l10n.episodeMenuDeleteDownload), findsOneWidget);
+      expect(find.text(l10n.transcribeEpisodeAction), findsOneWidget);
+    });
+
+    testWidgets('hidden without on-device transcription', (tester) async {
+      await open(tester, downloads: downloads);
+      await openMenu(tester);
+      expect(find.text(l10n.episodeMenuDeleteDownload), findsOneWidget);
+      expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+    });
+
+    testWidgets('hidden when a transcript exists', (tester) async {
+      await open(
+        tester,
+        downloads: downloads,
+        onDevice: true,
+        transcripts: FakeEpisodeTranscripts()
+          ..generated['A1'] = [
+            const TranscriptSegment(start: Duration.zero, text: 'Hi'),
+          ],
+      );
+      await settle(tester);
+      await openMenu(tester);
+      expect(find.text(l10n.episodeMenuDeleteDownload), findsOneWidget);
+      expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
     });
   });
 

@@ -693,6 +693,14 @@ void main() {
       expect(inSheet(l10n.transcribeThrottled), findsOneWidget);
     });
 
+    testWidgets('running: one heading only, not also the sheet title', (
+      tester,
+    ) async {
+      await openRunning(tester);
+      expect(inSheet(l10n.transcribeRunningTitle), findsOneWidget);
+      expect(inSheet(l10n.transcribeAction), findsNothing);
+    });
+
     testWidgets('running: progress, estimate, chunk and the three hints', (
       tester,
     ) async {

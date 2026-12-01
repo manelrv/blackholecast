@@ -14,6 +14,7 @@ import '../../domain/transcript.dart';
 import '../../domain/transcript_index.dart';
 import '../chapters/companion_auth.dart';
 import '../chapters/companion_http.dart';
+import '../transcription/device_log.dart';
 import 'generated_transcript_store.dart';
 import 'transcript_parsers.dart';
 import 'webvtt_writer.dart';
@@ -564,6 +565,7 @@ class TranscriptsService implements EpisodeTranscripts {
           bytes,
           language: language,
           model: model,
+          stamp: _generatedStamp(bytes),
         ),
       );
       if (!written) return false;
@@ -603,7 +605,7 @@ class TranscriptsService implements EpisodeTranscripts {
     final index = _index;
     if (index == null) return;
     try {
-      final stamp = _stamp(generatedTranscriptUrl, _fingerprint(bytes));
+      final stamp = _generatedStamp(bytes);
       final entry = await index.entry(feedUrl, guid);
       if (entry != null) {
         final same = entry.stamp == stamp;
@@ -688,42 +690,76 @@ class TranscriptsService implements EpisodeTranscripts {
     final store = _generated;
     if (store == null) return;
     try {
-      await _migrateLegacyGenerated(store);
+      // Only while legacy companions may exist: a finished scan is recorded
+      // in the store's directory, so later starts read no companion.
+      if (!await store.legacyMigrated() && await _migrateLegacyGenerated()) {
+        await store.markLegacyMigrated();
+      }
+      if (_index == null) return;
       for (final info in await store.list()) {
+        // The header's stamp is the one the index recorded: nothing to read.
+        final entry = await _index.entry(info.feedUrl, info.guid);
+        if (entry != null &&
+            info.stamp != null &&
+            entry.stamp == info.stamp &&
+            (entry.source == TranscriptSource.generated ||
+                entry.source == TranscriptSource.refused)) {
+          continue;
+        }
         final bytes = await store.read(info.feedUrl, info.guid);
         if (bytes != null) {
           await _indexGenerated(info.feedUrl, info.guid, bytes);
         }
       }
-    } catch (_) {
+    } catch (e) {
       // Optional: tried again at the next start.
+      deviceLog('Generated transcripts: sync failed (${e.runtimeType}).');
     }
   }
 
   /// Moves every generated transcript that earlier versions saved as the
   /// download's transcript companion into the store, then removes the old
   /// file. Once: with the old file gone there is nothing to move again; a
-  /// transcript already kept for the episode is not overwritten.
-  Future<void> _migrateLegacyGenerated(GeneratedTranscriptStore store) async {
-    final episodes = await _downloadedEpisodes?.call() ?? const [];
-    for (final (feedUrl, guid) in episodes) {
-      await _serialized(feedUrl, guid, () async {
-        try {
-          final legacy = await _readSaved(feedUrl, guid, legacyGenerated: true);
-          if (legacy == null ||
-              !legacy.generated ||
-              legacy.format != TranscriptFormat.vtt) {
-            return;
-          }
-          if (await store.read(feedUrl, guid) == null &&
-              !await store.write(feedUrl, guid, legacy.body)) {
-            return;
-          }
-          await _store.deleteCompanion(feedUrl, guid, CompanionKind.transcript);
-        } catch (_) {
-          // Tried again at the next start.
-        }
+  /// transcript already kept for the episode is not overwritten. True when
+  /// no legacy companion is left (the scan need not run again).
+  Future<bool> _migrateLegacyGenerated() async {
+    final downloaded = _downloadedEpisodes;
+    if (downloaded == null) return false;
+    var complete = true;
+    for (final (feedUrl, guid) in await downloaded()) {
+      final done = await _serialized(feedUrl, guid, () async {
+        final legacy = await _readSaved(feedUrl, guid, legacyGenerated: true);
+        if (legacy == null || !legacy.generated) return true;
+        return await _moveLegacy(feedUrl, guid, legacy);
       });
+      if (!done) complete = false;
+    }
+    return complete;
+  }
+
+  /// Moves one legacy generated companion into the store and deletes it. True
+  /// when it is gone (or never was one); false when it stays: it is then the
+  /// only copy and nothing may overwrite it. Runs inside the episode's
+  /// critical section. Never throws.
+  Future<bool> _moveLegacy(Uri feedUrl, String guid, _Saved legacy) async {
+    try {
+      final store = _generated;
+      if (store == null || legacy.format != TranscriptFormat.vtt) return false;
+      if (await store.read(feedUrl, guid) == null &&
+          !await store.write(
+            feedUrl,
+            guid,
+            legacy.body,
+            stamp: _generatedStamp(legacy.body),
+          )) {
+        return false;
+      }
+      await _store.deleteCompanion(feedUrl, guid, CompanionKind.transcript);
+      return true;
+    } catch (e) {
+      // Tried again at the next start.
+      deviceLog('Generated transcripts: migration failed (${e.runtimeType}).');
+      return false;
     }
   }
 
@@ -766,6 +802,14 @@ class TranscriptsService implements EpisodeTranscripts {
     Uint8List body, {
     required bool Function(_Saved? current) replaces,
   }) => _serialized(feedUrl, guid, () async {
+    // A legacy generated companion is the only copy of that transcript: it
+    // is moved first, and while it stays nothing is written into its slot.
+    final legacy = await _readSaved(feedUrl, guid, legacyGenerated: true);
+    if (legacy != null &&
+        legacy.generated &&
+        !await _moveLegacy(feedUrl, guid, legacy)) {
+      return false;
+    }
     if (!replaces(await _readSaved(feedUrl, guid))) return false;
     return _write(feedUrl, guid, ref, body);
   });
@@ -876,6 +920,11 @@ const _indexVersion = 1;
 /// indexed once more.
 String _stamp(Uri url, int fingerprint) =>
     '$_indexVersion|${sha256.convert(utf8.encode('$url|${fingerprint.toRadixString(16)}'))}';
+
+/// The stamp of a generated transcript's bytes, also kept in its header so a
+/// start-up can compare it without reading the transcript.
+String _generatedStamp(Uint8List bytes) =>
+    _stamp(generatedTranscriptUrl, _fingerprint(bytes));
 
 /// The earlier stamp format, recomputed only to recognise an unchanged file.
 String _legacyStamp(Uri url, int fingerprint) =>

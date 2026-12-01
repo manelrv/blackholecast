@@ -57,6 +57,7 @@ void main() {
       'guid': 'g1',
       'language': 'ca',
       'model': 'best',
+      'size': _vtt.length,
       'created': '2026-12-01T09:00:00.000Z',
     });
     expect(storage.excluded, contains(dir.path));

@@ -9,12 +9,13 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../episode/episode_notes_parts.dart' show isLoadedEpisode;
+import '../episode/transcribe_episode.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
 
-enum _CardAction { markPlayed, archive }
+enum _CardAction { markPlayed, archive, transcribe }
 
 /// The "Continue listening" block at the top of the library (S24, S4): the
 /// most recent started, unfinished, unarchived episode as a hero card, then the
@@ -142,13 +143,19 @@ class _EpisodeCardShell extends ConsumerWidget {
   final Episode episode;
   final Widget child;
 
-  Future<void> _run(WidgetRef ref, _CardAction action) {
+  Future<void> _run(BuildContext context, WidgetRef ref, _CardAction action) {
     final states = ref.read(episodeStateRepositoryProvider);
     final feed = podcast.feedUrl;
     final guid = episode.guid;
     return switch (action) {
       _CardAction.markPlayed => states.markPlayed(feed, guid),
       _CardAction.archive => states.archive(feed, guid),
+      _CardAction.transcribe => transcribeEpisode(
+        context,
+        ref,
+        podcast,
+        episode,
+      ),
     };
   }
 
@@ -158,6 +165,8 @@ class _EpisodeCardShell extends ConsumerWidget {
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final canTranscribe = await canTranscribeEpisode(ref, podcast, episode);
+    if (!context.mounted) return;
     final action = await showMenu<_CardAction>(
       context: context,
       position: RelativeRect.fromRect(
@@ -173,9 +182,14 @@ class _EpisodeCardShell extends ConsumerWidget {
           value: _CardAction.archive,
           child: Text(l10n.episodeMenuArchive),
         ),
+        if (canTranscribe)
+          PopupMenuItem(
+            value: _CardAction.transcribe,
+            child: Text(l10n.transcribeEpisodeAction),
+          ),
       ],
     );
-    if (action != null) await _run(ref, action);
+    if (action != null && context.mounted) await _run(context, ref, action);
   }
 
   @override
@@ -184,9 +198,9 @@ class _EpisodeCardShell extends ConsumerWidget {
     return Semantics(
       customSemanticsActions: {
         CustomSemanticsAction(label: l10n.episodeMenuMarkPlayed): () =>
-            unawaited(_run(ref, _CardAction.markPlayed)),
+            unawaited(_run(context, ref, _CardAction.markPlayed)),
         CustomSemanticsAction(label: l10n.episodeMenuArchive): () =>
-            unawaited(_run(ref, _CardAction.archive)),
+            unawaited(_run(context, ref, _CardAction.archive)),
       },
       child: InkWell(
         borderRadius: BorderRadius.circular(BhcRadius.row),

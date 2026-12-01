@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
 import '../downloads/download_naming.dart' show downloadKeyHash;
+import '../transcription/device_log.dart';
 import '../transcription/device_storage.dart';
 
 /// What the store knows of one kept transcript (its `.json` header plus the
@@ -17,6 +18,7 @@ class GeneratedTranscriptInfo {
     this.language,
     this.model,
     this.created,
+    this.stamp,
   });
 
   final Uri feedUrl;
@@ -25,6 +27,11 @@ class GeneratedTranscriptInfo {
   final String? language;
   final String? model;
   final DateTime? created;
+
+  /// The index stamp the writer recorded in the header, when the `.vtt` still
+  /// has the size recorded with it: a signature that costs no read of the
+  /// transcript. Null for a header without one or a `.vtt` of another size.
+  final String? stamp;
 }
 
 /// A minimal async mutex: [run] bodies execute one at a time, in call order.
@@ -50,9 +57,11 @@ final _headerName = RegExp(r'^([0-9a-f]{32})\.json$');
 /// directory is excluded from iCloud and device backups like the models (iOS
 /// through [DeviceStorage]; Android through the backup rules XML).
 ///
-/// The header is written first and the transcript last, both through a
-/// temporary file and a rename: a transcript is there only when its `.vtt`
-/// is, and [list] reports only a `.vtt` that has a valid header. Only
+/// Both files are first written to temporary files, then renamed (the
+/// transcript first, the header last): a write that fails while staging
+/// leaves the pair of an earlier transcript untouched. A transcript is there
+/// only when its `.vtt` is, and [list] reports only a `.vtt` that has a valid
+/// header. Only
 /// app-owned names are ever read, written or deleted; a link in place of the
 /// directory is never followed. Methods that read never throw (a failure is
 /// null or empty); [write] answers false on failure.
@@ -111,9 +120,10 @@ class GeneratedTranscriptStore {
     Uint8List vtt, {
     String? language,
     String? model,
+    String? stamp,
   }) async {
     if (vtt.isEmpty || vtt.length > transcriptMaxBytes) return false;
-    return _lock.run(() => _write(feedUrl, guid, vtt, language, model));
+    return _lock.run(() => _write(feedUrl, guid, vtt, language, model, stamp));
   }
 
   Future<bool> _write(
@@ -122,12 +132,21 @@ class GeneratedTranscriptStore {
     Uint8List vtt,
     String? language,
     String? model,
+    String? stamp,
   ) async {
     try {
       final dir = await _directory();
       if (!_notLinked(dir.path)) return false;
       await dir.create(recursive: true);
-      await _storage?.excludeFromBackup(dir.path);
+      try {
+        await _storage?.excludeFromBackup(dir.path);
+      } catch (e) {
+        // The platform call is not worth losing a finished transcript for.
+        deviceLog(
+          'Generated transcripts: backup exclusion failed '
+          '(${e.runtimeType}).',
+        );
+      }
       final header = utf8.encode(
         jsonEncode({
           'v': 1,
@@ -135,32 +154,76 @@ class GeneratedTranscriptStore {
           'guid': guid,
           'language': ?language,
           'model': ?model,
+          'size': vtt.length,
+          'stamp': ?stamp,
           'created': _clock().toUtc().toIso8601String(),
         }),
       );
       final hash = downloadKeyHash(feedUrl, guid);
-      await _atomic('${dir.path}/$hash.json', header);
-      await _atomic('${dir.path}/$hash.vtt', vtt);
+      final vttPath = '${dir.path}/$hash.vtt';
+      final headerPath = '${dir.path}/$hash.json';
+      // Everything that can fail for lack of space is staged before either
+      // file is replaced, so a failure never pairs a new header with an old
+      // transcript.
+      try {
+        await _stage(vttPath, vtt);
+        await _stage(headerPath, header);
+        await File('$vttPath.tmp').rename(vttPath);
+        await File('$headerPath.tmp').rename(headerPath);
+      } catch (_) {
+        _discard('$vttPath.tmp');
+        _discard('$headerPath.tmp');
+        rethrow;
+      }
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  Future<void> _atomic(String path, List<int> bytes) async {
-    final temp = File('$path.tmp');
+  Future<void> _stage(String path, List<int> bytes) =>
+      File('$path.tmp').writeAsBytes(bytes, flush: true);
+
+  void _discard(String path) {
     try {
-      await temp.writeAsBytes(bytes, flush: true);
-      await temp.rename(path);
-    } catch (_) {
-      try {
-        if (temp.existsSync()) temp.deleteSync();
-      } on FileSystemException {
-        // Swept by the next delete all.
+      if (FileSystemEntity.typeSync(path, followLinks: false) ==
+          FileSystemEntityType.file) {
+        File(path).deleteSync();
       }
-      rethrow;
+    } on FileSystemException {
+      // Swept by the next delete all.
     }
   }
+
+  static const _migratedMarker = 'legacy_migrated';
+
+  /// Whether the migration of legacy generated companions finished earlier
+  /// (see [markLegacyMigrated]). False when unknown. Never throws.
+  Future<bool> legacyMigrated() async {
+    try {
+      final dir = await _directory();
+      return FileSystemEntity.typeSync(
+            '${dir.path}/$_migratedMarker',
+            followLinks: false,
+          ) ==
+          FileSystemEntityType.file;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Records that no legacy generated companion is left, so later starts skip
+  /// the scan. Kept by [deleteAll] (it is not a transcript). Never throws.
+  Future<void> markLegacyMigrated() => _lock.run(() async {
+    try {
+      final dir = await _directory();
+      if (!_notLinked(dir.path)) return;
+      await dir.create(recursive: true);
+      await File('${dir.path}/$_migratedMarker').writeAsString('1');
+    } catch (_) {
+      // The scan runs again at the next start.
+    }
+  });
 
   /// Every transcript kept: a `.vtt` with a valid header whose name is the
   /// hash of the episode the header names.
@@ -212,13 +275,16 @@ class GeneratedTranscriptStore {
       final language = meta['language'];
       final model = meta['model'];
       final created = meta['created'];
+      final stamp = meta['stamp'];
+      final vttBytes = await vtt.length();
       return GeneratedTranscriptInfo(
         feedUrl: feedUrl,
         guid: guid,
-        bytes: await vtt.length() + await header.length(),
+        bytes: vttBytes + await header.length(),
         language: language is String ? language : null,
         model: model is String ? model : null,
         created: created is String ? DateTime.tryParse(created) : null,
+        stamp: stamp is String && meta['size'] == vttBytes ? stamp : null,
       );
     } catch (_) {
       return null;

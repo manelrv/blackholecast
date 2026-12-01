@@ -310,7 +310,7 @@ class DriftSearchService implements SearchService {
         .customSelect(
           transcriptRankingQuery,
           variables: [Variable.withString(match)],
-          readsFrom: {_db.transcriptLines, _db.episodeStates},
+          readsFrom: {_db.transcriptLines, _db.episodeStates, _db.downloads},
         )
         .get();
     if (found.isEmpty) return const SearchHits.empty();
@@ -473,6 +473,12 @@ const transcriptRankingQuery =
     'FROM (SELECT rowid AS id, rank '
     'FROM transcript_search WHERE transcript_search MATCH ?1) m '
     'JOIN transcript_lines l ON l.id = m.id '
+    // Rows only a deleted download held (its cleanup failed, R1-004 of #83)
+    // are not found, whatever the cleanup did.
+    "WHERE NOT EXISTS (SELECT 1 FROM transcript_indexed i "
+    "WHERE i.feed_url = l.feed_url AND i.guid = l.guid "
+    "AND i.source = 'download' AND NOT EXISTS (SELECT 1 FROM downloads d "
+    'WHERE d.feed_url = l.feed_url AND d.guid = l.guid)) '
     'GROUP BY l.feed_url, l.guid) '
     'SELECT u.feed_url AS feed_url, u.guid AS guid, u.key AS key, '
     'u.started AS started, t.text AS text, t.start_ms AS start_ms FROM ('

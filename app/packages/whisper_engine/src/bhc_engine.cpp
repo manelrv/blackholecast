@@ -88,7 +88,13 @@ void free_live_engines();
 
 struct bhc_engine {
   whisper_context* ctx = nullptr;
-  volatile int cancel = 0;  // read and written with __atomic builtins; decoders poll it too
+  // Read and written with __atomic builtins; decoders poll it too. It belongs to
+  // the running operation: every bhc_transcribe sets it from scratch at its
+  // start, so a cancel can never reach a later call.
+  volatile int cancel = 0;
+  volatile int closing = 0;  // the engine is being freed: every operation aborts
+  int64_t current_op = 0;    // operation running under run_mutex (atomic builtins)
+  int64_t cancelled_op = 0;  // latest operation a caller asked to cancel (atomic builtins)
   std::mutex run_mutex;  // one transcription at a time per engine
   bool gpu = false;
 };
@@ -180,6 +186,7 @@ void bhc_engine_free(bhc_engine* e) {
     if (g_live) g_live->erase(e);
   }
   // Wait for a running transcription (the caller cancels first) before freeing.
+  __atomic_store_n(&e->closing, 1, __ATOMIC_SEQ_CST);
   __atomic_store_n(&e->cancel, 1, __ATOMIC_SEQ_CST);
   {
     std::lock_guard<std::mutex> lock(e->run_mutex);
@@ -188,8 +195,15 @@ void bhc_engine_free(bhc_engine* e) {
   delete e;
 }
 
-void bhc_engine_cancel(bhc_engine* e) {
-  if (e) __atomic_store_n(&e->cancel, 1, __ATOMIC_SEQ_CST);
+void bhc_engine_cancel(bhc_engine* e, int64_t op_id) {
+  if (!e || op_id == 0) return;
+  // Record the request first, then look at the running operation: whichever of
+  // this and the start of bhc_transcribe comes second sees the other, so the
+  // cancel lands even when it is issued just before the call begins.
+  __atomic_store_n(&e->cancelled_op, op_id, __ATOMIC_SEQ_CST);
+  if (__atomic_load_n(&e->current_op, __ATOMIC_SEQ_CST) == op_id) {
+    __atomic_store_n(&e->cancel, 1, __ATOMIC_SEQ_CST);
+  }
 }
 
 int bhc_engine_uses_gpu(const bhc_engine* e) { return e && e->gpu ? 1 : 0; }
@@ -202,6 +216,7 @@ void free_live_engines() {
     if (g_live) engines.swap(*g_live);
   }
   for (bhc_engine* e : engines) {
+    __atomic_store_n(&e->closing, 1, __ATOMIC_SEQ_CST);
     __atomic_store_n(&e->cancel, 1, __ATOMIC_SEQ_CST);
     {
       std::lock_guard<std::mutex> lock(e->run_mutex);
@@ -227,7 +242,7 @@ void on_progress(whisper_context*, whisper_state*, int progress, void* user) {
 }
 }  // namespace
 
-int bhc_transcribe(bhc_engine* e, const char* audio_path, int64_t start_ms, int64_t end_ms,
+int bhc_transcribe(bhc_engine* e, int64_t op_id, const char* audio_path, int64_t start_ms, int64_t end_ms,
                    const char* language, int n_threads, const char* vad_model_path,
                    bhc_progress_fn progress, void* progress_user, bhc_result** out, char* err,
                    int err_len) {
@@ -260,10 +275,21 @@ int bhc_transcribe(bhc_engine* e, const char* audio_path, int64_t start_ms, int6
     bhc_set_error(err, err_len, "the engine is already transcribing");
     return BHC_ERR_BUSY;
   }
-  struct ClearCancel {
+  // The flag starts from this operation's own state, whatever an earlier call
+  // (finished, failed or returned early) left behind. Reset it BEFORE
+  // publishing the operation, then re-check: a cancel that sees current_op
+  // sets the flag after the reset, and one that ran earlier is caught by the
+  // cancelled_op check, so no cancel for this operation is ever overwritten.
+  __atomic_store_n(&e->cancel, __atomic_load_n(&e->closing, __ATOMIC_SEQ_CST) ? 1 : 0,
+                   __ATOMIC_SEQ_CST);
+  __atomic_store_n(&e->current_op, op_id, __ATOMIC_SEQ_CST);
+  if (op_id != 0 && __atomic_load_n(&e->cancelled_op, __ATOMIC_SEQ_CST) == op_id) {
+    __atomic_store_n(&e->cancel, 1, __ATOMIC_SEQ_CST);
+  }
+  struct EndOp {
     bhc_engine* e;
-    ~ClearCancel() { __atomic_store_n(&e->cancel, 0, __ATOMIC_SEQ_CST); }
-  } clear{e};
+    ~EndOp() { __atomic_store_n(&e->current_op, 0, __ATOMIC_SEQ_CST); }
+  } end_op{e};
 
   {
     std::lock_guard<std::mutex> l(g_last_error_mutex);

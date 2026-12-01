@@ -10,6 +10,7 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../domain/shortcuts.dart';
 import '../../state/providers.dart';
+import '../../state/transcribe_requests.dart';
 import '../add_podcast/add_podcast_screen.dart';
 import '../home/home_screen.dart';
 import '../home/new_episodes.dart';
@@ -17,6 +18,7 @@ import '../library/folder_screen.dart';
 import '../library/library_screen.dart';
 import '../player/mini_player.dart';
 import '../player/player_screen.dart';
+import '../player/transcript_sheet.dart' show showTranscriptSheet;
 import '../podcast/podcast_screen.dart';
 import '../opml/opml_flows.dart';
 import '../queue/queue_screen.dart';
@@ -361,6 +363,26 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
     ref.listen(shellOpenProvider, (_, request) {
       if (request != null) _runOpen(request);
+    });
+    ref.listen(transcribeNeedsChoiceProvider, (_, target) {
+      if (target == null) return;
+      ref.read(transcribeNeedsChoiceProvider.notifier).clear();
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.transcribeNeedsChoice),
+          action: SnackBarAction(
+            label: l10n.transcribeEpisodeAction,
+            onPressed: () => unawaited(
+              showTranscriptSheet(
+                context,
+                podcast: target.podcast,
+                episode: target.episode,
+              ),
+            ),
+          ),
+        ),
+      );
     });
     ref.listen(playerOnlyModeProvider, (_, on) {
       // Entered from the full player: close it (and anything over the shell).

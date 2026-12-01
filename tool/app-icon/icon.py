@@ -296,19 +296,64 @@ def macos(stage, root):
 PLATFORMS = {"ios": (ios, IOS), "android": (android, None), "macos": (macos, MACOS)}
 
 
+def _unique_temp(dest, tag):
+    """Exclusively creates an empty file beside dest with a unique name."""
+    fd, path = tempfile.mkstemp(dir=os.path.dirname(dest), prefix="." + os.path.basename(dest) + ".", suffix="." + tag)
+    os.close(fd)
+    return path
+
+
+def _remove_quietly(paths):
+    for p in paths:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+
+
 def commit(stage, root, targets):
-    """Moves the staged files into the repository. A destination file is
-    first copied beside its final place and then renamed over it, so no
-    output is ever half written. PNGs of an icon set that this run no longer
-    produces are removed last."""
+    """Moves the staged files into the repository, all or nothing as far as
+    the file system allows. Every destination is first copied beside its
+    final place under a unique temporary name and every file it will replace
+    is backed up; only then is each copy renamed over its destination. A
+    failure before the renames removes every temporary file and touches no
+    original; a failing rename restores the files already replaced. PNGs of
+    an icon set that this run no longer produces are removed last."""
+    pairs = []
     for dirpath, _, files in os.walk(stage):
         for name in files:
             src = os.path.join(dirpath, name)
-            dest = os.path.join(root, os.path.relpath(src, stage))
+            pairs.append((src, os.path.join(root, os.path.relpath(src, stage))))
+    temps, backups = {}, {}
+    try:
+        for src, dest in pairs:
             os.makedirs(os.path.dirname(dest), exist_ok=True)
-            tmp = dest + ".tmp"
-            shutil.copyfile(src, tmp)
-            os.replace(tmp, dest)
+            temps[dest] = _unique_temp(dest, "new")
+            shutil.copyfile(src, temps[dest])
+            shutil.copymode(src, temps[dest])
+            if os.path.exists(dest):
+                backups[dest] = _unique_temp(dest, "bak")
+                shutil.copy2(dest, backups[dest])
+    except BaseException:
+        _remove_quietly(list(temps.values()) + list(backups.values()))
+        raise
+    replaced = []
+    try:
+        for _, dest in pairs:
+            os.replace(temps[dest], dest)
+            replaced.append(dest)
+    except BaseException:
+        for dest in replaced:
+            try:
+                if dest in backups:
+                    os.replace(backups[dest], dest)
+                else:
+                    os.remove(dest)
+            except OSError:
+                pass
+        _remove_quietly(list(temps.values()) + list(backups.values()))
+        raise
+    _remove_quietly(backups.values())
     for t in targets:
         rel = PLATFORMS[t][1]
         if rel is None:

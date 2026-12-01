@@ -7,6 +7,7 @@ import '../../domain/download.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../episode/episode_detail_screen.dart';
+import '../episode/transcribe_episode.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../settings/settings_screen.dart';
 import '../../state/providers.dart';
@@ -27,7 +28,7 @@ class DownloadsScreen extends ConsumerStatefulWidget {
   ConsumerState<DownloadsScreen> createState() => _DownloadsScreenState();
 }
 
-enum _RowAction { delete }
+enum _RowAction { delete, transcribe }
 
 class _Group {
   _Group(this.feed, this.podcast, this.rows);
@@ -218,6 +219,18 @@ class _DownloadTile extends ConsumerWidget {
         ? formatBytes(download.bytes, locale)
         : downloadStatusText(l10n, download, progress: true, wait: wait);
     final failed = download.status == DownloadStatus.failed;
+    final canTranscribe =
+        podcast != null &&
+        episode != null &&
+        ref
+                .watch(
+                  transcribeActionProvider((
+                    podcast: podcast,
+                    episode: episode,
+                  )),
+                )
+                .kind !=
+            TranscribeActionKind.hidden;
     return Dismissible(
       key: ValueKey('dismiss-${download.feedUrl}|${download.guid}'),
       direction: DismissDirection.endToStart,
@@ -268,12 +281,25 @@ class _DownloadTile extends ConsumerWidget {
               ),
             PopupMenuButton<_RowAction>(
               tooltip: l10n.episodeOptions,
-              onSelected: (_) => unawaited(onDelete()),
+              onSelected: (action) => unawaited(switch (action) {
+                _RowAction.delete => onDelete(),
+                _RowAction.transcribe => transcribeEpisode(
+                  context,
+                  ref,
+                  podcast!,
+                  episode!,
+                ),
+              }),
               itemBuilder: (_) => [
                 PopupMenuItem(
                   value: _RowAction.delete,
                   child: Text(l10n.episodeMenuDeleteDownload),
                 ),
+                if (canTranscribe)
+                  PopupMenuItem(
+                    value: _RowAction.transcribe,
+                    child: Text(l10n.transcribeEpisodeAction),
+                  ),
               ],
             ),
           ],

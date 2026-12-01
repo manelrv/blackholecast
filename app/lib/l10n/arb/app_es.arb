@@ -789,6 +789,7 @@
   "transcribeDownloadFirstSize": "Hay que descargar el episodio ({size}) para transcribirlo. ¿Descargar y transcribir?",
   "transcribeDownloadConfirm": "Descargar y transcribir",
   "transcribeDownloadingFor": "Descargando para transcribir… {percent} %",
+  "transcribeNeedsChoice": "Descargado. Elige un modelo para transcribirlo",
   "transcribeDontTranscribe": "No transcribir",
   "transcriptShareAction": "Compartir",
   "transcriptShareText": "Texto (.txt)",

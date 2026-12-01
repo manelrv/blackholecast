@@ -789,6 +789,7 @@
   "transcribeDownloadFirstSize": "Cal baixar l'episodi ({size}) per transcriure'l. Vols baixar-lo i transcriure'l?",
   "transcribeDownloadConfirm": "Baixa i transcriu",
   "transcribeDownloadingFor": "Baixant per transcriure… {percent} %",
+  "transcribeNeedsChoice": "Baixat. Tria un model per transcriure'l",
   "transcribeDontTranscribe": "No el transcriguis",
   "transcriptShareAction": "Comparteix",
   "transcriptShareText": "Text (.txt)",
