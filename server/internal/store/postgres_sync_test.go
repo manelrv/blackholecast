@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists", "sync_bookmarks", "sync_folders", "sync_podcast_folders"}
+var syncTables = []string{"sync_cursors", "sync_subscriptions", "sync_episode_states", "sync_queues", "sync_settings", "sync_podcast_settings", "sync_history", "sync_listening_stats", "sync_episode_archive", "sync_smart_lists", "sync_bookmarks", "sync_folders", "sync_podcast_folders", "sync_generated_transcripts"}
 
 func syncUser(t *testing.T, p *Postgres, email string) string {
 	t.Helper()
@@ -51,6 +51,8 @@ func fullSync(p *Postgres, user string) SyncParams {
 		Bookmark:        []SyncBookmark{{ID: "5d1c0a7e-9b3f-4e21-8c64-7a2f1d9e0b35", FeedURL: "https://f.example/rss", GUID: "g", PositionMS: 7, Note: "n", CreatedAt: 3, SyncStamp: st}},
 		Folder:          []SyncFolder{{ID: "8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64", Name: "n", Colour: "sky", Icon: "news", Position: 1, SyncStamp: st}},
 		PodcastFolder:   []SyncPodcastFolder{{FeedURL: "https://f.example/rss", SyncStamp: st}},
+
+		GeneratedTranscript: []SyncGeneratedTranscript{{ID: strings.Repeat("ab", 32), FeedURL: "https://f.example/rss", GUID: "g", Language: "en", Model: "base", Size: 9, SHA256: strings.Repeat("cd", 32), CreatedAt: 3, SyncStamp: st}},
 	}}
 }
 

@@ -47,6 +47,7 @@ type Fake struct {
 	sessions map[string]*session
 	refresh  map[string]*refresh
 	sync     map[string]*syncData
+	blobs    map[string]map[string]store.Blob // user id -> blob id
 	fail     error
 	skip     int
 }
@@ -310,5 +311,6 @@ func (f *Fake) DeleteUser(_ context.Context, id string) error {
 	f.codes = kept
 	delete(f.users, id)
 	delete(f.sync, id)
+	delete(f.blobs, id)
 	return nil
 }

@@ -155,6 +155,28 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		var stale []StaleBlob
+		for _, g := range in.Changes.GeneratedTranscript {
+			g.UpdatedAt = ClampUpdatedAt(g.UpdatedAt, in.Now)
+			g.CreatedAt = ClampListenedAt(g.CreatedAt, in.Now)
+			var removed bool
+			var sha string
+			// A row comes back only when the item won the merge.
+			err := tx.QueryRow(ctx, upsertGeneratedTranscript, in.UserID, g.ID, g.FeedURL, g.GUID, g.Language, g.Model, g.Size, g.SHA256,
+				g.CreatedAt, g.Removed, g.UpdatedAt, g.DeviceID, last+1).Scan(&removed, &sha)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return false, fail("sync", err)
+			}
+			last++
+			sb := StaleBlob{ID: g.ID}
+			if !removed {
+				sb.KeepSHA256 = sha
+			}
+			stale = append(stale, sb)
+		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)
 		}
@@ -163,7 +185,7 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 		if err != nil {
 			return false, err
 		}
-		res = SyncResult{Cursor: in.Cursor, Changes: changes}
+		res = SyncResult{Cursor: in.Cursor, Changes: changes, StaleBlobs: stale}
 		if len(changes) > in.Limit {
 			res.Changes, res.More = changes[:in.Limit], true
 		}
@@ -256,6 +278,14 @@ VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (user_id, feed_url) DO UPDATE SET folder_id = EXCLUDED.folder_id, updated_at = EXCLUDED.updated_at,
   device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertGeneratedTranscript = `
+INSERT INTO sync_generated_transcripts AS t (user_id, id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+ON CONFLICT (user_id, id) DO UPDATE SET feed_url = EXCLUDED.feed_url, guid = EXCLUDED.guid, language = EXCLUDED.language,
+  model = EXCLUDED.model, size = EXCLUDED.size, sha256 = EXCLUDED.sha256, created_at = EXCLUDED.created_at, removed = EXCLUDED.removed,
+  updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)
+RETURNING t.removed, t.sha256`
 	upsertSetting = `
 INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
 VALUES ($1, $2, $3::jsonb, $4, $5, $6)
@@ -278,7 +308,7 @@ func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
 }
 
 // readSyncChanges returns up to limit items with seq > cursor, ordered by seq
-// across the twelve kinds: each kind's first limit items by seq, merged.
+// across the thirteen kinds: each kind's first limit items by seq, merged.
 func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
 	var out []SyncChange
 
@@ -528,6 +558,26 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 			return nil, fail("sync", err)
 		}
 		c.PodcastFolder = &f
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id
+		FROM sync_generated_transcripts WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var g SyncGeneratedTranscript
+		if err := rows.Scan(&c.Seq, &g.ID, &g.FeedURL, &g.GUID, &g.Language, &g.Model, &g.Size, &g.SHA256, &g.CreatedAt, &g.Removed, &g.UpdatedAt, &g.DeviceID); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.GeneratedTranscript = &g
 		out = append(out, c)
 	}
 	rows.Close()

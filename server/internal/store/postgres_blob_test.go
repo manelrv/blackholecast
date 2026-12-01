@@ -1,0 +1,141 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	pgBlobA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	pgBlobB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	pgBlobC = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+)
+
+var pgLimits = BlobLimits{MaxBytes: 1 << 20, MaxCount: 100}
+
+func pgSHA(n int) string { return fmt.Sprintf("%064x", n) }
+
+// transcript_blobs and sync_generated_transcripts have the shape migration 0018 documents.
+func TestTranscriptTablesShape(t *testing.T) {
+	p := openSchema(t)
+	var pk, fk string
+	if err := p.pool.QueryRow(context.Background(), `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'transcript_blobs'::regclass AND contype = 'p'`).Scan(&pk); err != nil || pk != "PRIMARY KEY (user_id, id)" {
+		t.Errorf("transcript_blobs primary key = %q, %v", pk, err)
+	}
+	if err := p.pool.QueryRow(context.Background(), `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'transcript_blobs'::regclass AND contype = 'f'`).Scan(&fk); err != nil || !strings.Contains(fk, "REFERENCES users(id) ON DELETE CASCADE") {
+		t.Errorf("transcript_blobs foreign key = %q, %v", fk, err)
+	}
+	want := "[user_id/uuid/NO/ id/text/NO/C body/bytea/NO/ size_raw/bigint/NO/ size_gz/bigint/NO/ sha256/text/NO/ created_at/timestamp with time zone/NO/]"
+	if got := tableShape(t, p, "transcript_blobs"); got != want {
+		t.Errorf("transcript_blobs columns = %s, want %s", got, want)
+	}
+	keysAndIndexes(t, p, "sync_generated_transcripts", "PRIMARY KEY (user_id, id)")
+	want = "[user_id/uuid/NO/ id/text/NO/C feed_url/text/NO/ guid/text/NO/ language/text/NO/ model/text/NO/ size/bigint/NO/ sha256/text/NO/ created_at/bigint/NO/ removed/boolean/NO/ updated_at/bigint/NO/ device_id/text/NO/C seq/bigint/NO/]"
+	if got := tableShape(t, p, "sync_generated_transcripts"); got != want {
+		t.Errorf("sync_generated_transcripts columns = %s, want %s", got, want)
+	}
+}
+
+// The database refuses rows the API never lets through (defence in depth).
+func TestTranscriptTablesConstraints(t *testing.T) {
+	p := openSchema(t)
+	u := syncUser(t, p, "a@example.com")
+	ctx := context.Background()
+	const insMeta = `INSERT INTO sync_generated_transcripts (user_id, id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id, seq)
+		VALUES ($1, $2, 'https://f.example/rss', 'g', $3, $4, $5, $6, 1, false, 1, 'd', 1)`
+	if _, err := p.pool.Exec(ctx, insMeta, u, pgBlobA, "", "", int64(0), pgSHA(1)); err != nil {
+		t.Fatalf("valid row (empty language and model, size 0): %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, insMeta, u, pgBlobB, strings.Repeat("é", 16), strings.Repeat("é", 64), int64(5<<20), pgSHA(2)); err != nil {
+		t.Fatalf("valid row (largest text, 5 MiB): %v", err)
+	}
+	for name, args := range map[string][]any{
+		"id not hex":         {u, strings.Repeat("g", 64), "en", "m", int64(1), pgSHA(3)},
+		"id upper case":      {u, strings.ToUpper(pgBlobC), "en", "m", int64(1), pgSHA(3)},
+		"id too short":       {u, "abc", "en", "m", int64(1), pgSHA(3)},
+		"language over 16":   {u, pgBlobC, strings.Repeat("é", 17), "m", int64(1), pgSHA(3)},
+		"model over 64":      {u, pgBlobC, "en", strings.Repeat("é", 65), int64(1), pgSHA(3)},
+		"negative size":      {u, pgBlobC, "en", "m", int64(-1), pgSHA(3)},
+		"sha256 upper case":  {u, pgBlobC, "en", "m", int64(1), strings.ToUpper(strings.Repeat("ab", 32))},
+		"sha256 not 64 long": {u, pgBlobC, "en", "m", int64(1), "abcd"},
+		"duplicate id":       {u, pgBlobA, "en", "m", int64(1), pgSHA(3)},
+	} {
+		if _, err := p.pool.Exec(ctx, insMeta, args...); err == nil {
+			t.Errorf("%s: row accepted", name)
+		}
+	}
+	const insBlob = `INSERT INTO transcript_blobs (user_id, id, body, size_raw, size_gz, sha256, created_at) VALUES ($1, $2, '\x00', $3, $4, $5, now())`
+	for name, args := range map[string][]any{
+		"negative raw size": {u, pgBlobC, int64(-1), int64(1), pgSHA(3)},
+		"negative gz size":  {u, pgBlobC, int64(1), int64(-1), pgSHA(3)},
+		"id not hex":        {u, "xyz", int64(1), int64(1), pgSHA(3)},
+		"sha256 not hex":    {u, pgBlobC, int64(1), int64(1), strings.Repeat("z", 64)},
+	} {
+		if _, err := p.pool.Exec(ctx, insBlob, args...); err == nil {
+			t.Errorf("blob %s: row accepted", name)
+		}
+	}
+}
+
+func TestBlobsGoWithTheUser(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	a, b := syncUser(t, p, "a@example.com"), syncUser(t, p, "b@example.com")
+	for _, id := range []string{a, b} {
+		if _, err := p.Put(ctx, PutBlobParams{UserID: id, Blob: Blob{ID: pgBlobA, Body: []byte("x"), SizeRaw: 1, SHA256: pgSHA(1)}, Limits: pgLimits, Now: time.UnixMilli(1000)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.DeleteUser(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, p, "transcript_blobs", a); n != 0 {
+		t.Errorf("%d blobs of the deleted user remain", n)
+	}
+	if n := countRows(t, p, "transcript_blobs", b); n != 1 {
+		t.Errorf("the other user has %d blobs, want 1", n)
+	}
+}
+
+// PurgeOrphanBlobs deletes the blobs no live metadata with the same hash describes, once they are older than the grace.
+func TestPurgeOrphanBlobs(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	u := syncUser(t, p, "a@example.com")
+	old, fresh := time.UnixMilli(1_000_000), time.UnixMilli(5_000_000)
+	cutoff := time.UnixMilli(2_000_000)
+	put := func(id string, n int, at time.Time) {
+		t.Helper()
+		if _, err := p.Put(ctx, PutBlobParams{UserID: u, Blob: Blob{ID: id, Body: []byte("x"), SizeRaw: 1, SHA256: pgSHA(n)}, Limits: pgLimits, Now: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	meta := func(id string, n int, removed bool) SyncGeneratedTranscript {
+		return SyncGeneratedTranscript{ID: id, FeedURL: "https://f.example/rss", GUID: "g", SHA256: pgSHA(n), Removed: removed, SyncStamp: SyncStamp{UpdatedAt: 1, DeviceID: "d"}}
+	}
+	// A: live metadata with the same hash (kept). B: no metadata, old (purged). C: tombstone, old (purged).
+	// D: live metadata with another hash, old (purged). E: no metadata but fresh (kept, an upload ahead of its metadata).
+	const pgBlobD, pgBlobE = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	for i, id := range []string{pgBlobA, pgBlobB, pgBlobC, pgBlobD} {
+		put(id, i+1, old)
+	}
+	put(pgBlobE, 5, fresh)
+	_, err := p.Sync(ctx, SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: SyncPageSize, Changes: SyncChanges{GeneratedTranscript: []SyncGeneratedTranscript{
+		meta(pgBlobA, 1, false), meta(pgBlobC, 3, true), meta(pgBlobD, 99, false)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := p.PurgeOrphanBlobs(ctx, cutoff)
+	if err != nil || n != 3 {
+		t.Fatalf("PurgeOrphanBlobs = %d, %v; want 3", n, err)
+	}
+	for id, want := range map[string]bool{pgBlobA: true, pgBlobB: false, pgBlobC: false, pgBlobD: false, pgBlobE: true} {
+		_, err := p.Get(ctx, u, id)
+		if (err == nil) != want {
+			t.Errorf("blob %.1s: present = %v, want %v", id, err == nil, want)
+		}
+	}
+}

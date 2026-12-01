@@ -203,6 +203,35 @@ type SyncPodcastFolder struct {
 	SyncStamp
 }
 
+// SyncGeneratedTranscript is the metadata of a transcript a device made from an
+// episode's audio (S9), keyed by ID (the lower-case hex SHA-256 of the
+// normalized feed URL, a line feed and the GUID; the caller checks only its
+// form), or its tombstone when Removed. Size is the byte length of the
+// decompressed WebVTT and SHA256 its lower-case hex SHA-256, which tell a
+// device which blob (see BlobStore) the item describes. CreatedAt is UTC
+// milliseconds (clamped like ListenedAt, see ClampListenedAt).
+type SyncGeneratedTranscript struct {
+	ID        string
+	FeedURL   string
+	GUID      string
+	Language  string
+	Model     string
+	Size      int64
+	SHA256    string
+	CreatedAt int64
+	Removed   bool
+	SyncStamp
+}
+
+// StaleBlob names a transcript blob that the metadata stored by a Sync has made
+// useless: the caller deletes it with BlobStore.Delete(ID, KeepSHA256). It is
+// set for every stored generated-transcript item (a tombstone has an empty
+// KeepSHA256: nothing is kept).
+type StaleBlob struct {
+	ID         string
+	KeepSHA256 string
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -218,6 +247,8 @@ type SyncChanges struct {
 	Bookmark        []SyncBookmark
 	Folder          []SyncFolder
 	PodcastFolder   []SyncPodcastFolder
+
+	GeneratedTranscript []SyncGeneratedTranscript
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -247,13 +278,18 @@ type SyncChange struct {
 	Bookmark        *SyncBookmark
 	Folder          *SyncFolder
 	PodcastFolder   *SyncPodcastFolder
+
+	GeneratedTranscript *SyncGeneratedTranscript
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the
 // highest Seq in it (the request cursor when the page is empty); More means
-// items remain after it.
+// items remain after it. StaleBlobs lists the blobs the request's stored
+// generated-transcript items made stale (see StaleBlob); it is not part of the
+// page.
 type SyncResult struct {
-	Cursor  int64
-	More    bool
-	Changes []SyncChange
+	Cursor     int64
+	More       bool
+	Changes    []SyncChange
+	StaleBlobs []StaleBlob
 }

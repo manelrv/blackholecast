@@ -48,6 +48,8 @@ type config struct {
 	trustCFIP  bool
 
 	store        store.Store
+	blobs        store.BlobStore
+	transcripts  TranscriptLimits
 	mailer       mailer.Mailer
 	codePerEmail int
 	codePerIP    int

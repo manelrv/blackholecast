@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -55,6 +56,15 @@ func run(addr string) error {
 	defer closeStore()
 	if st != nil {
 		extra = append(extra, httpapi.WithStore(st))
+		if ts, ok := st.(transcriptStore); ok {
+			extra = append(extra, httpapi.WithTranscripts(ts))
+			purgedBlobs := make(chan struct{})
+			go func() {
+				defer close(purgedBlobs)
+				purgeOrphanBlobs(ctx, ts, purgeInterval, time.Now)
+			}()
+			defer func() { stop(); <-purgedBlobs }()
+		}
 		// Retention does not depend on traffic: purge at start-up (in
 		// store.Open) and then every purgeInterval until shutdown.
 		purged := make(chan struct{})
@@ -159,6 +169,67 @@ func purgeLoginCodes(ctx context.Context, p loginCodePurger, interval time.Durat
 	}
 }
 
+// transcriptStore is what the server needs of the store for generated
+// transcripts: the blob storage and the purge of blobs nothing describes.
+type transcriptStore interface {
+	store.BlobStore
+	orphanBlobPurger
+}
+
+type orphanBlobPurger interface {
+	PurgeOrphanBlobs(ctx context.Context, olderThan time.Time) (int64, error)
+}
+
+// purgeOrphanBlobs deletes transcript blobs without live metadata older than
+// store.OrphanBlobGrace every interval until ctx ends. A failure is logged as a
+// fixed line and retried at the next tick.
+func purgeOrphanBlobs(ctx context.Context, p orphanBlobPurger, interval time.Duration, now func() time.Time) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if _, err := p.PurgeOrphanBlobs(ctx, now().Add(-store.OrphanBlobGrace)); err != nil && ctx.Err() == nil {
+				slog.Warn("orphan transcript blob purge failed")
+			}
+		}
+	}
+}
+
+// transcriptLimits reads the transcript limits (S10): the largest compressed
+// upload, and the compressed bytes and number of transcripts one user may keep,
+// from BLACKHOLECAST_TRANSCRIPT_MAX_BYTES, BLACKHOLECAST_TRANSCRIPT_QUOTA_BYTES
+// and BLACKHOLECAST_TRANSCRIPT_QUOTA_COUNT. A variable that is unset keeps the
+// default; one that is not a positive whole number keeps it too and logs a
+// warning that names the variable, never its value.
+func transcriptLimits(getenv func(string) string) httpapi.TranscriptLimits {
+	l := httpapi.DefaultTranscriptLimits()
+	read := func(name string) (int64, bool) {
+		v := strings.TrimSpace(getenv(name))
+		if v == "" {
+			return 0, false
+		}
+		n, err := strconv.ParseInt(v, 10, strconv.IntSize) // fits an int, the type of the count
+		if err != nil || n <= 0 {
+			slog.Warn("transcript limit ignored: not a positive whole number, the default applies", "var", name)
+			return 0, false
+		}
+		return n, true
+	}
+	if n, ok := read("BLACKHOLECAST_TRANSCRIPT_MAX_BYTES"); ok {
+		l.MaxBytes = n
+	}
+	if n, ok := read("BLACKHOLECAST_TRANSCRIPT_QUOTA_BYTES"); ok {
+		l.QuotaBytes = n
+	}
+	if n, ok := read("BLACKHOLECAST_TRANSCRIPT_QUOTA_COUNT"); ok {
+		l.QuotaCount = int(n)
+	}
+	return l
+}
+
 // openStore connects to Postgres and applies migrations when DATABASE_URL is
 // set. Without it accounts are disabled: it returns a nil store and the
 // account routes answer 503 accounts_unavailable. The URL is never logged and
@@ -186,7 +257,10 @@ func openStore(ctx context.Context, getenv func(string) string) (store.Store, fu
 // mail_unavailable. Accounts need a store passed in extra (see openStore). The
 // values are never logged.
 func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handler {
-	opts := []httpapi.Option{httpapi.WithTrustCFConnectingIP(getenv("BLACKHOLECAST_TRUST_CF_CONNECTING_IP") == "true")}
+	opts := []httpapi.Option{
+		httpapi.WithTrustCFConnectingIP(getenv("BLACKHOLECAST_TRUST_CF_CONNECTING_IP") == "true"),
+		httpapi.WithTranscriptLimits(transcriptLimits(getenv)),
+	}
 	if key := strings.TrimSpace(getenv("RESEND_API_KEY")); key != "" {
 		if !strings.HasPrefix(key, "re_") {
 			slog.Warn("RESEND_API_KEY does not start with re_; check for quotes or extra characters around the pasted value")

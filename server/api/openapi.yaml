@@ -626,7 +626,7 @@ paths:
 
 
         Response: up to 500 items with a sequence number above the request
-        cursor, ordered by sequence number across the twelve kinds. That includes
+        cursor, ordered by sequence number across the thirteen kinds. That includes
         the caller's own accepted items and the winners over the caller's lost
         items, so the device converges, but only those whose sequence number is
         above the request cursor: a winner older than the cursor was already
@@ -645,7 +645,7 @@ paths:
 
         Limits (`400 invalid_request` beyond them): body at most 1 MiB; at most
         1000 items in total (every subscription, episode state, setting,
-        podcast settings, history, listening stats, episode archive, smart list, bookmark, folder and podcast folder item counts one, the queue counts one); `feed_url` is an http or https URL
+        podcast settings, history, listening stats, episode archive, smart list, bookmark, folder, podcast folder and generated transcript item counts one, the queue counts one); `feed_url` is an http or https URL
         of at most 2048 bytes; `guid` 1 to 1024 bytes, and `feed_url` plus
         `guid` of an episode state at most 2500 bytes together; `title` at most
         512 characters; `device_id` 1 to 64 characters; `position_ms` at least
@@ -814,13 +814,39 @@ paths:
         Podcast folder items are applied after folder items.
 
 
+        Generated transcripts (`generated_transcript`, S6-S11, D35): the
+        metadata of a transcript a device made from an episode's audio, one
+        item per `id`, merged as a whole item like the other kinds (last write
+        wins by `updated_at`, then `device_id`); a deleted transcript is a
+        tombstone (`removed: true`, kept so the change reaches other devices).
+        The bytes travel apart, on `PUT` and `GET /v1/transcripts/{id}`; an item
+        whose blob is not on this device yet means "not downloaded yet". `id` is
+        64 lower-case hexadecimal characters, made by the client: the SHA-256
+        of the normalized feed URL, a line feed and the GUID (the server checks
+        the form, not the derivation). `feed_url` and `guid` follow the rules of
+        a bookmark (`feed_url` plus `guid` at most 2500 bytes). `language`
+        (at most 16 characters) and `model` (at most 64) are required, may be
+        empty, and have no control characters. `size` is the length in bytes of
+        the decompressed WebVTT, an integer from 0 to 5242880 (5 MiB, the
+        client cap), and `sha256` its lower-case hexadecimal SHA-256. A
+        tombstone carries the full item too. `created_at` is UTC milliseconds,
+        at least 0, and a value later than the server clock plus 2 minutes is
+        stored as that bound; `updated_at` and `device_id` as above. When a
+        stored item is a tombstone, or a live item whose `sha256` is not the
+        stored blob's, the server deletes that blob (a regeneration uploads its
+        blob first, so its own item keeps it). The server never deletes these
+        items except with the account. Generated transcript items are applied
+        after podcast folder items, and a server without this kind ignores the
+        key, so an older client keeps syncing.
+
+
         JSON shape: object keys match exactly, case-sensitively, at every
         level; a key the server does not know (including a case variant such as
         `TITLE`) is ignored and never mapped onto a known field. An omitted
         field means "none". Only `cursor`, `queue`, `played_at`,
         `published_at` and `speed` of podcast settings may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder` or `podcast_folder`, is `400 invalid_request`.
+        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder` or `generated_transcript`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -1176,7 +1202,223 @@ paths:
                 error:
                   code: submission_unavailable
                   message: submission is not configured on this server
+  /v1/transcripts/{id}:
+    put:
+      operationId: putTranscript
+      summary: Upload the gzip WebVTT of a generated transcript
+      description: >
+        Stores (or replaces) the bytes of the transcript with that `id`: the
+        WebVTT text compressed with gzip, as the raw request body
+        (`application/octet-stream`). `X-Sha256` is the lower-case hexadecimal
+        SHA-256 of the **decompressed** text; the server inflates the body with
+        a hard limit of 5 MiB, so a gzip bomb is refused without being
+        inflated, and stores nothing unless the hash matches. `201` when the
+        blob is new, `204` when it replaced one. The metadata item
+        (`generated_transcript` of `POST /v1/sync`) is separate: a client
+        uploads the blob first and then syncs the item, and the server accepts
+        a blob before its metadata exists. A blob that no live item with its
+        hash describes is deleted by the server: at once when a stored item is a
+        tombstone or has another hash, and by a periodic purge once it is older
+        than 24 hours (an upload whose item never came, or a late upload for a
+        deleted transcript).
+
+
+        Limits (configurable on the server by environment variables; these are
+        the defaults): at most 1 MiB compressed per body
+        (`BLACKHOLECAST_TRANSCRIPT_MAX_BYTES`), at most 5 MiB decompressed, and
+        per user at most 100 MiB of compressed bytes
+        (`BLACKHOLECAST_TRANSCRIPT_QUOTA_BYTES`) and 1000 blobs
+        (`BLACKHOLECAST_TRANSCRIPT_QUOTA_COUNT`); a replacement counts only its
+        net size. A quota breach is `413` with code `quota_exceeded`. Privacy:
+        bodies are never logged, and the server logs only a short id prefix, the
+        sizes and a hash prefix; blobs are never shared across users.
+      tags: [transcripts]
+      security:
+        - AppToken: []
+          BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TranscriptId"
+        - name: X-Sha256
+          in: header
+          required: true
+          description: Lower-case hexadecimal SHA-256 of the decompressed WebVTT.
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              description: The gzip-compressed WebVTT.
+      responses:
+        "201":
+          description: Stored; there was no blob with this id.
+        "204":
+          description: Stored; it replaced the blob with this id.
+        "400":
+          description: >
+            Code `invalid_request`: `id` or `X-Sha256` is not 64 lower-case
+            hexadecimal characters (or the header is repeated), the body is
+            not a valid gzip stream (empty, truncated, with trailing bytes), or
+            `X-Sha256` is not the hash of the decompressed body. Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_request
+                  message: X-Sha256 does not match the decompressed body
+        "401":
+          description: >
+            Unauthorized (code `unauthorized`): `X-App-Token` is missing or wrong,
+            or the access token is missing, invalid, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid access token
+        "413":
+          description: >
+            Too large. Code `payload_too_large`: the compressed body is over the
+            per-transcript limit, or it inflates past 5 MiB. Code
+            `quota_exceeded`: storing it would take the user over the byte or
+            count quota. Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: quota_exceeded
+                  message: transcript storage quota exceeded
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: >
+            Code `transcripts_unavailable` when the server has no transcript
+            storage, `accounts_unavailable` when it has no database.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: transcripts_unavailable
+                  message: transcript storage is not configured on this server
+    get:
+      operationId: getTranscript
+      summary: Download the gzip WebVTT of a generated transcript
+      description: >
+        Returns the stored bytes exactly as uploaded (gzip, no
+        `Content-Encoding`, so a client does not inflate them behind the
+        caller's back). `X-Sha256` carries the SHA-256 of the **decompressed**
+        text, which the client compares with the `sha256` of the metadata item
+        after inflating. `404` when there is no blob with this id (never
+        uploaded, deleted with a tombstone, or replaced by an item with another
+        hash): a metadata item without a blob means "not downloaded yet".
+        Blobs of other users are never visible. `Cache-Control: no-store`.
+      tags: [transcripts]
+      security:
+        - AppToken: []
+          BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TranscriptId"
+      responses:
+        "200":
+          description: The gzip-compressed WebVTT.
+          headers:
+            X-Sha256:
+              description: Lower-case hexadecimal SHA-256 of the decompressed WebVTT.
+              schema:
+                type: string
+                pattern: "^[0-9a-f]{64}$"
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: "`id` is not 64 lower-case hexadecimal characters (code `invalid_request`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: invalid_request
+                  message: id must be 64 lower-case hexadecimal characters
+        "401":
+          description: >
+            Unauthorized (code `unauthorized`): `X-App-Token` is missing or wrong,
+            or the access token is missing, invalid, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: unauthorized
+                  message: missing or invalid access token
+        "404":
+          description: No blob with this id for this user (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: not_found
+                  message: no such transcript
+        "500":
+          description: Unexpected server or database failure (code `internal_error`). The body never carries details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: internal_error
+                  message: internal error
+        "503":
+          description: >
+            Code `transcripts_unavailable` when the server has no transcript
+            storage, `accounts_unavailable` when it has no database.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: transcripts_unavailable
+                  message: transcript storage is not configured on this server
 components:
+  parameters:
+    TranscriptId:
+      name: id
+      in: path
+      required: true
+      description: >
+        Transcript id: the lower-case hexadecimal SHA-256 of the normalized feed
+        URL, a line feed and the GUID (64 characters), the `id` of the
+        `generated_transcript` item.
+      schema:
+        type: string
+        pattern: "^[0-9a-f]{64}$"
   securitySchemes:
     AppToken:
       type: apiKey
@@ -1376,10 +1618,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncPodcastFolder"
+        generated_transcript:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncGeneratedTranscript"
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All twelve keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder` and `podcast_folder` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+      description: The items of a response. All thirteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -1438,6 +1684,11 @@ components:
           description: Omitted means none (the server always sends it).
           items:
             $ref: "#/components/schemas/SyncPodcastFolder"
+        generated_transcript:
+          type: array
+          description: Omitted means none (the server always sends it).
+          items:
+            $ref: "#/components/schemas/SyncGeneratedTranscript"
     SyncSubscription:
       type: object
       additionalProperties: true
@@ -1903,6 +2154,68 @@ components:
           type: [string, "null"]
           pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           description: Lower-case canonical UUID of a folder, or `null` for a podcast outside any folder (an omitted key is `null`; the server always sends the key).
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncGeneratedTranscript:
+      type: object
+      additionalProperties: true
+      required: [id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id]
+      description: >
+        The metadata of a transcript a device generated (S9), or its tombstone
+        when `removed`. Merged whole by (`updated_at`, `device_id`). The
+        compressed bytes are on `/v1/transcripts/{id}`.
+      properties:
+        id:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: >
+            Lower-case hexadecimal SHA-256 of the normalized feed URL, a line
+            feed and the GUID, made by the client. The key, and the `{id}` of
+            the blob routes.
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Normalized feed URL (http or https) of the episode. A URL with
+            credentials (userinfo) is refused.
+        guid:
+          type: string
+          minLength: 1
+          description: At most 1024 bytes; with `feed_url` at most 2500 bytes.
+        language:
+          type: string
+          maxLength: 16
+          description: Language of the speech (for example `en`); may be empty, never `null`. At most 16 characters, no control characters.
+        model:
+          type: string
+          maxLength: 64
+          description: Name of the model that made it; may be empty, never `null`. At most 64 characters, no control characters.
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5242880
+          description: Length in bytes of the decompressed WebVTT (at most 5 MiB).
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: Lower-case hexadecimal SHA-256 of the decompressed WebVTT. The blob is the one with this hash.
+        created_at:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            UTC milliseconds. A value later than the server clock plus 2
+            minutes is stored as that bound.
+        removed:
+          type: boolean
+          description: "`true` is the tombstone of a deleted transcript; the server deletes its blob."
         updated_at:
           type: integer
           format: int64

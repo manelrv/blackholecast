@@ -90,7 +90,8 @@ func (c *syncChanges) UnmarshalJSON(b []byte) error {
 		jsonField{"listening_stats", &c.ListeningStats, false},
 		jsonField{"episode_archive", &c.EpisodeArchive, false},
 		jsonField{"smart_list", &c.SmartList, false}, jsonField{"bookmark", &c.Bookmark, false},
-		jsonField{"folder", &c.Folder, false}, jsonField{"podcast_folder", &c.PodcastFolder, false})
+		jsonField{"folder", &c.Folder, false}, jsonField{"podcast_folder", &c.PodcastFolder, false},
+		jsonField{"generated_transcript", &c.GeneratedTranscript, false})
 }
 
 func (s *syncSubscriptionIn) UnmarshalJSON(b []byte) error {
@@ -177,4 +178,12 @@ func (f *syncPodcastFolderIn) UnmarshalJSON(d []byte) error {
 	return decodeObject(d,
 		jsonField{"feed_url", &f.FeedURL, true}, jsonField{"folder_id", &f.FolderID, true},
 		jsonField{"updated_at", &f.UpdatedAt, true}, jsonField{"device_id", &f.DeviceID, true})
+}
+
+func (g *syncGeneratedTranscriptIn) UnmarshalJSON(d []byte) error {
+	return decodeObject(d,
+		jsonField{"id", &g.ID, true}, jsonField{"feed_url", &g.FeedURL, true}, jsonField{"guid", &g.GUID, true},
+		jsonField{"language", &g.Language, true}, jsonField{"model", &g.Model, true}, jsonField{"size", &g.Size, true},
+		jsonField{"sha256", &g.SHA256, true}, jsonField{"created_at", &g.CreatedAt, true}, jsonField{"removed", &g.Removed, true},
+		jsonField{"updated_at", &g.UpdatedAt, true}, jsonField{"device_id", &g.DeviceID, true})
 }

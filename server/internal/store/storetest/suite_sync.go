@@ -136,6 +136,23 @@ var syncKinds = []struct {
 			n, _ := strconv.ParseInt((*c.PodcastFolder.FolderID)[24:], 10, 64)
 			return n, true
 		}},
+	{"generated transcript",
+		func(n int64, st store.SyncStamp) store.SyncChanges {
+			return store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{transcriptEntry(blobIDA, n, st)}}
+		},
+		func(c store.SyncChange) (int64, bool) {
+			if c.GeneratedTranscript == nil {
+				return 0, false
+			}
+			return c.GeneratedTranscript.Size, true
+		}},
+}
+
+// transcriptEntry is generated-transcript metadata whose size is n and whose
+// hash is made from n, so two entries of different n describe different blobs.
+func transcriptEntry(id string, n int64, st store.SyncStamp) store.SyncGeneratedTranscript {
+	return store.SyncGeneratedTranscript{ID: id, FeedURL: "https://f.example/rss", GUID: "g1", Language: "en", Model: "base.en",
+		Size: n, SHA256: fmt.Sprintf("%064x", n), CreatedAt: 1000 + n, SyncStamp: st}
 }
 
 const folderID = "8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64"
@@ -201,6 +218,8 @@ func changeID(c store.SyncChange) string {
 		return "smartlist:" + c.SmartList.ID
 	case c.Bookmark != nil:
 		return "bookmark:" + c.Bookmark.ID
+	case c.GeneratedTranscript != nil:
+		return "transcript:" + c.GeneratedTranscript.ID
 	case c.Folder != nil:
 		return "folder:" + c.Folder.ID
 	case c.PodcastFolder != nil:
@@ -1180,6 +1199,84 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 		if got := pull(t, s, a); len(got) != 1 || got[0].Bookmark.Note != "a" {
 			t.Fatalf("a = %+v", got)
+		}
+	})
+	sub("generated transcripts are keyed by id, round trip their fields and never touch the other kinds", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		sync(t, s, u, 0, store.SyncChanges{Bookmark: []store.SyncBookmark{bookmarkEntry(bookmarkID, 5, "n", stamp(base, "d1"))}}, 500)
+		a := transcriptEntry(blobIDA, 5<<20, stamp(base+5, "d2"))
+		b := transcriptEntry(blobIDB, 0, stamp(base, "d1")) // same episode as a: its own id, its own item
+		b.Removed = true
+		b.Language, b.Model, b.CreatedAt = "", strings.Repeat("é", 64), 0
+		r := sync(t, s, u, 1, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{a, b}}, 500)
+		if len(r.Changes) != 2 || r.Cursor != 3 {
+			t.Fatalf("cursor %d, %d changes", r.Cursor, len(r.Changes))
+		}
+		for i, w := range []store.SyncGeneratedTranscript{a, b} {
+			if got := r.Changes[i].GeneratedTranscript; got == nil || *got != w || r.Changes[i].Seq != int64(i+2) {
+				t.Errorf("item %d = %+v seq %d, want %+v", i, got, r.Changes[i].Seq, w)
+			}
+		}
+		if changeID(r.Changes[0]) != "transcript:"+blobIDA {
+			t.Errorf("changeID = %s", changeID(r.Changes[0]))
+		}
+		if all := pull(t, s, u); len(all) != 3 || all[0].Bookmark == nil || all[0].Bookmark.PositionMS != 5 {
+			t.Errorf("bookmark changed: %+v", all)
+		}
+	})
+
+	sub("generated transcript updated_at and created_at are clamped to the server clock plus two minutes", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		e := transcriptEntry(blobIDA, 1, stamp(base+time.Hour.Milliseconds(), "d"))
+		e.CreatedAt = base + time.Hour.Milliseconds()
+		okAt := transcriptEntry(blobIDB, 1, stamp(base+store.SyncClockSkew.Milliseconds(), "d"))
+		okAt.CreatedAt = base + store.SyncClockSkew.Milliseconds()
+		r := sync(t, s, u, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{e, okAt}}, 500)
+		if len(r.Changes) != 2 {
+			t.Fatalf("changes = %+v", r.Changes)
+		}
+		if g := r.Changes[0].GeneratedTranscript; g.UpdatedAt != base || g.CreatedAt != base+store.SyncClockSkew.Milliseconds() {
+			t.Errorf("clamped = updated %d created %d", g.UpdatedAt, g.CreatedAt)
+		}
+		if g := r.Changes[1].GeneratedTranscript; g.UpdatedAt != okAt.UpdatedAt || g.CreatedAt != okAt.CreatedAt {
+			t.Errorf("at the limit changed: %+v", g)
+		}
+	})
+
+	sub("generated transcripts of one account are invisible to another", func(t *testing.T, s store.Store) {
+		a, b := user(t, s, "a@example.com"), user(t, s, "b@example.com")
+		sync(t, s, a, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{transcriptEntry(blobIDA, 1, stamp(base, "d"))}}, 500)
+		r := sync(t, s, b, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{transcriptEntry(blobIDA, 2, stamp(base-10, "d"))}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].GeneratedTranscript.Size != 2 || r.Cursor != 1 {
+			t.Fatalf("b = %+v", r)
+		}
+		if got := pull(t, s, a); len(got) != 1 || got[0].GeneratedTranscript.Size != 1 {
+			t.Fatalf("a = %+v", got)
+		}
+	})
+
+	sub("a stored generated transcript names the blob it makes stale: the other hashes of a live item, all of a tombstone", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		live := transcriptEntry(blobIDA, 7, stamp(base, "d"))
+		gone := transcriptEntry(blobIDB, 8, stamp(base, "d"))
+		gone.Removed = true
+		r := sync(t, s, u, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{live, gone}}, 500)
+		want := []store.StaleBlob{{ID: blobIDA, KeepSHA256: live.SHA256}, {ID: blobIDB}}
+		if !reflect.DeepEqual(r.StaleBlobs, want) {
+			t.Fatalf("StaleBlobs = %+v, want %+v", r.StaleBlobs, want)
+		}
+		// A loser (older stamp) is not stored, so it makes nothing stale; neither does a request without the kind.
+		old := transcriptEntry(blobIDA, 9, stamp(base-1, "d"))
+		if r := sync(t, s, u, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{old}}, 500); len(r.StaleBlobs) != 0 {
+			t.Errorf("loser: StaleBlobs = %+v", r.StaleBlobs)
+		}
+		if r := sync(t, s, u, 0, store.SyncChanges{}, 500); len(r.StaleBlobs) != 0 {
+			t.Errorf("pull: StaleBlobs = %+v", r.StaleBlobs)
+		}
+		// The winner of a later regeneration (another hash) names its own hash as the one to keep.
+		newer := transcriptEntry(blobIDA, 9, stamp(base+1, "e"))
+		if r := sync(t, s, u, 0, store.SyncChanges{GeneratedTranscript: []store.SyncGeneratedTranscript{newer}}, 500); !reflect.DeepEqual(r.StaleBlobs, []store.StaleBlob{{ID: blobIDA, KeepSHA256: newer.SHA256}}) {
+			t.Errorf("regeneration: StaleBlobs = %+v", r.StaleBlobs)
 		}
 	})
 	sub("folders are keyed by id, round trip their fields and never touch the other kinds", func(t *testing.T, s store.Store) {
