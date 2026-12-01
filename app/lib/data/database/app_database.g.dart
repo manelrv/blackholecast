@@ -7017,6 +7017,17 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
       'CHECK ("skip_sponsor_chapters" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _autoTranscribeMeta = const VerificationMeta(
+    'autoTranscribe',
+  );
+  @override
+  late final GeneratedColumn<String> autoTranscribe = GeneratedColumn<String>(
+    'auto_transcribe',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -7048,6 +7059,7 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
     trimLevel,
     voiceBoost,
     skipSponsorChapters,
+    autoTranscribe,
     updatedAt,
     deviceId,
   ];
@@ -7116,6 +7128,15 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
         ),
       );
     }
+    if (data.containsKey('auto_transcribe')) {
+      context.handle(
+        _autoTranscribeMeta,
+        autoTranscribe.isAcceptableOrUnknown(
+          data['auto_transcribe']!,
+          _autoTranscribeMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -7172,6 +7193,10 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
         DriftSqlType.bool,
         data['${effectivePrefix}skip_sponsor_chapters'],
       ),
+      autoTranscribe: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}auto_transcribe'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -7200,6 +7225,10 @@ class PodcastPlaybackSettingsRow extends DataClass
 
   /// Skip sponsor chapters (D23, v15): null is off.
   final bool? skipSponsorChapters;
+
+  /// Automatic transcription of new episodes (D35, v18): `always` or `never`;
+  /// null follows the general setting.
+  final String? autoTranscribe;
   final DateTime updatedAt;
   final String deviceId;
   const PodcastPlaybackSettingsRow({
@@ -7210,6 +7239,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     this.trimLevel,
     this.voiceBoost,
     this.skipSponsorChapters,
+    this.autoTranscribe,
     required this.updatedAt,
     required this.deviceId,
   });
@@ -7230,6 +7260,9 @@ class PodcastPlaybackSettingsRow extends DataClass
     }
     if (!nullToAbsent || skipSponsorChapters != null) {
       map['skip_sponsor_chapters'] = Variable<bool>(skipSponsorChapters);
+    }
+    if (!nullToAbsent || autoTranscribe != null) {
+      map['auto_transcribe'] = Variable<String>(autoTranscribe);
     }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     map['device_id'] = Variable<String>(deviceId);
@@ -7253,6 +7286,9 @@ class PodcastPlaybackSettingsRow extends DataClass
       skipSponsorChapters: skipSponsorChapters == null && nullToAbsent
           ? const Value.absent()
           : Value(skipSponsorChapters),
+      autoTranscribe: autoTranscribe == null && nullToAbsent
+          ? const Value.absent()
+          : Value(autoTranscribe),
       updatedAt: Value(updatedAt),
       deviceId: Value(deviceId),
     );
@@ -7273,6 +7309,7 @@ class PodcastPlaybackSettingsRow extends DataClass
       skipSponsorChapters: serializer.fromJson<bool?>(
         json['skipSponsorChapters'],
       ),
+      autoTranscribe: serializer.fromJson<String?>(json['autoTranscribe']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deviceId: serializer.fromJson<String>(json['deviceId']),
     );
@@ -7288,6 +7325,7 @@ class PodcastPlaybackSettingsRow extends DataClass
       'trimLevel': serializer.toJson<String?>(trimLevel),
       'voiceBoost': serializer.toJson<bool?>(voiceBoost),
       'skipSponsorChapters': serializer.toJson<bool?>(skipSponsorChapters),
+      'autoTranscribe': serializer.toJson<String?>(autoTranscribe),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deviceId': serializer.toJson<String>(deviceId),
     };
@@ -7301,6 +7339,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     Value<String?> trimLevel = const Value.absent(),
     Value<bool?> voiceBoost = const Value.absent(),
     Value<bool?> skipSponsorChapters = const Value.absent(),
+    Value<String?> autoTranscribe = const Value.absent(),
     DateTime? updatedAt,
     String? deviceId,
   }) => PodcastPlaybackSettingsRow(
@@ -7313,6 +7352,9 @@ class PodcastPlaybackSettingsRow extends DataClass
     skipSponsorChapters: skipSponsorChapters.present
         ? skipSponsorChapters.value
         : this.skipSponsorChapters,
+    autoTranscribe: autoTranscribe.present
+        ? autoTranscribe.value
+        : this.autoTranscribe,
     updatedAt: updatedAt ?? this.updatedAt,
     deviceId: deviceId ?? this.deviceId,
   );
@@ -7335,6 +7377,9 @@ class PodcastPlaybackSettingsRow extends DataClass
       skipSponsorChapters: data.skipSponsorChapters.present
           ? data.skipSponsorChapters.value
           : this.skipSponsorChapters,
+      autoTranscribe: data.autoTranscribe.present
+          ? data.autoTranscribe.value
+          : this.autoTranscribe,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
@@ -7350,6 +7395,7 @@ class PodcastPlaybackSettingsRow extends DataClass
           ..write('trimLevel: $trimLevel, ')
           ..write('voiceBoost: $voiceBoost, ')
           ..write('skipSponsorChapters: $skipSponsorChapters, ')
+          ..write('autoTranscribe: $autoTranscribe, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId')
           ..write(')'))
@@ -7365,6 +7411,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     trimLevel,
     voiceBoost,
     skipSponsorChapters,
+    autoTranscribe,
     updatedAt,
     deviceId,
   );
@@ -7379,6 +7426,7 @@ class PodcastPlaybackSettingsRow extends DataClass
           other.trimLevel == this.trimLevel &&
           other.voiceBoost == this.voiceBoost &&
           other.skipSponsorChapters == this.skipSponsorChapters &&
+          other.autoTranscribe == this.autoTranscribe &&
           other.updatedAt == this.updatedAt &&
           other.deviceId == this.deviceId);
 }
@@ -7392,6 +7440,7 @@ class PodcastPlaybackSettingsCompanion
   final Value<String?> trimLevel;
   final Value<bool?> voiceBoost;
   final Value<bool?> skipSponsorChapters;
+  final Value<String?> autoTranscribe;
   final Value<DateTime> updatedAt;
   final Value<String> deviceId;
   final Value<int> rowid;
@@ -7403,6 +7452,7 @@ class PodcastPlaybackSettingsCompanion
     this.trimLevel = const Value.absent(),
     this.voiceBoost = const Value.absent(),
     this.skipSponsorChapters = const Value.absent(),
+    this.autoTranscribe = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -7415,6 +7465,7 @@ class PodcastPlaybackSettingsCompanion
     this.trimLevel = const Value.absent(),
     this.voiceBoost = const Value.absent(),
     this.skipSponsorChapters = const Value.absent(),
+    this.autoTranscribe = const Value.absent(),
     required DateTime updatedAt,
     required String deviceId,
     this.rowid = const Value.absent(),
@@ -7429,6 +7480,7 @@ class PodcastPlaybackSettingsCompanion
     Expression<String>? trimLevel,
     Expression<bool>? voiceBoost,
     Expression<bool>? skipSponsorChapters,
+    Expression<String>? autoTranscribe,
     Expression<DateTime>? updatedAt,
     Expression<String>? deviceId,
     Expression<int>? rowid,
@@ -7442,6 +7494,7 @@ class PodcastPlaybackSettingsCompanion
       if (voiceBoost != null) 'voice_boost': voiceBoost,
       if (skipSponsorChapters != null)
         'skip_sponsor_chapters': skipSponsorChapters,
+      if (autoTranscribe != null) 'auto_transcribe': autoTranscribe,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
@@ -7456,6 +7509,7 @@ class PodcastPlaybackSettingsCompanion
     Value<String?>? trimLevel,
     Value<bool?>? voiceBoost,
     Value<bool?>? skipSponsorChapters,
+    Value<String?>? autoTranscribe,
     Value<DateTime>? updatedAt,
     Value<String>? deviceId,
     Value<int>? rowid,
@@ -7468,6 +7522,7 @@ class PodcastPlaybackSettingsCompanion
       trimLevel: trimLevel ?? this.trimLevel,
       voiceBoost: voiceBoost ?? this.voiceBoost,
       skipSponsorChapters: skipSponsorChapters ?? this.skipSponsorChapters,
+      autoTranscribe: autoTranscribe ?? this.autoTranscribe,
       updatedAt: updatedAt ?? this.updatedAt,
       deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
@@ -7498,6 +7553,9 @@ class PodcastPlaybackSettingsCompanion
     if (skipSponsorChapters.present) {
       map['skip_sponsor_chapters'] = Variable<bool>(skipSponsorChapters.value);
     }
+    if (autoTranscribe.present) {
+      map['auto_transcribe'] = Variable<String>(autoTranscribe.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -7520,6 +7578,7 @@ class PodcastPlaybackSettingsCompanion
           ..write('trimLevel: $trimLevel, ')
           ..write('voiceBoost: $voiceBoost, ')
           ..write('skipSponsorChapters: $skipSponsorChapters, ')
+          ..write('autoTranscribe: $autoTranscribe, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
@@ -11159,6 +11218,17 @@ class $GeneratedTranscriptsTable extends GeneratedTranscripts
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _originPlatformMeta = const VerificationMeta(
+    'originPlatform',
+  );
+  @override
+  late final GeneratedColumn<String> originPlatform = GeneratedColumn<String>(
+    'origin_platform',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -11174,6 +11244,7 @@ class $GeneratedTranscriptsTable extends GeneratedTranscripts
     deviceId,
     originDeviceId,
     downloaded,
+    originPlatform,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -11281,6 +11352,15 @@ class $GeneratedTranscriptsTable extends GeneratedTranscripts
         downloaded.isAcceptableOrUnknown(data['downloaded']!, _downloadedMeta),
       );
     }
+    if (data.containsKey('origin_platform')) {
+      context.handle(
+        _originPlatformMeta,
+        originPlatform.isAcceptableOrUnknown(
+          data['origin_platform']!,
+          _originPlatformMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -11342,6 +11422,10 @@ class $GeneratedTranscriptsTable extends GeneratedTranscripts
         DriftSqlType.bool,
         data['${effectivePrefix}downloaded'],
       )!,
+      originPlatform: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin_platform'],
+      ),
     );
   }
 
@@ -11366,6 +11450,7 @@ class GeneratedTranscriptRow extends DataClass
   final String deviceId;
   final String originDeviceId;
   final bool downloaded;
+  final String? originPlatform;
   const GeneratedTranscriptRow({
     required this.id,
     required this.feedUrl,
@@ -11380,6 +11465,7 @@ class GeneratedTranscriptRow extends DataClass
     required this.deviceId,
     required this.originDeviceId,
     required this.downloaded,
+    this.originPlatform,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -11397,6 +11483,9 @@ class GeneratedTranscriptRow extends DataClass
     map['device_id'] = Variable<String>(deviceId);
     map['origin_device_id'] = Variable<String>(originDeviceId);
     map['downloaded'] = Variable<bool>(downloaded);
+    if (!nullToAbsent || originPlatform != null) {
+      map['origin_platform'] = Variable<String>(originPlatform);
+    }
     return map;
   }
 
@@ -11415,6 +11504,9 @@ class GeneratedTranscriptRow extends DataClass
       deviceId: Value(deviceId),
       originDeviceId: Value(originDeviceId),
       downloaded: Value(downloaded),
+      originPlatform: originPlatform == null && nullToAbsent
+          ? const Value.absent()
+          : Value(originPlatform),
     );
   }
 
@@ -11437,6 +11529,7 @@ class GeneratedTranscriptRow extends DataClass
       deviceId: serializer.fromJson<String>(json['deviceId']),
       originDeviceId: serializer.fromJson<String>(json['originDeviceId']),
       downloaded: serializer.fromJson<bool>(json['downloaded']),
+      originPlatform: serializer.fromJson<String?>(json['originPlatform']),
     );
   }
   @override
@@ -11456,6 +11549,7 @@ class GeneratedTranscriptRow extends DataClass
       'deviceId': serializer.toJson<String>(deviceId),
       'originDeviceId': serializer.toJson<String>(originDeviceId),
       'downloaded': serializer.toJson<bool>(downloaded),
+      'originPlatform': serializer.toJson<String?>(originPlatform),
     };
   }
 
@@ -11473,6 +11567,7 @@ class GeneratedTranscriptRow extends DataClass
     String? deviceId,
     String? originDeviceId,
     bool? downloaded,
+    Value<String?> originPlatform = const Value.absent(),
   }) => GeneratedTranscriptRow(
     id: id ?? this.id,
     feedUrl: feedUrl ?? this.feedUrl,
@@ -11487,6 +11582,9 @@ class GeneratedTranscriptRow extends DataClass
     deviceId: deviceId ?? this.deviceId,
     originDeviceId: originDeviceId ?? this.originDeviceId,
     downloaded: downloaded ?? this.downloaded,
+    originPlatform: originPlatform.present
+        ? originPlatform.value
+        : this.originPlatform,
   );
   GeneratedTranscriptRow copyWithCompanion(GeneratedTranscriptsCompanion data) {
     return GeneratedTranscriptRow(
@@ -11507,6 +11605,9 @@ class GeneratedTranscriptRow extends DataClass
       downloaded: data.downloaded.present
           ? data.downloaded.value
           : this.downloaded,
+      originPlatform: data.originPlatform.present
+          ? data.originPlatform.value
+          : this.originPlatform,
     );
   }
 
@@ -11525,7 +11626,8 @@ class GeneratedTranscriptRow extends DataClass
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId, ')
           ..write('originDeviceId: $originDeviceId, ')
-          ..write('downloaded: $downloaded')
+          ..write('downloaded: $downloaded, ')
+          ..write('originPlatform: $originPlatform')
           ..write(')'))
         .toString();
   }
@@ -11545,6 +11647,7 @@ class GeneratedTranscriptRow extends DataClass
     deviceId,
     originDeviceId,
     downloaded,
+    originPlatform,
   );
   @override
   bool operator ==(Object other) =>
@@ -11562,7 +11665,8 @@ class GeneratedTranscriptRow extends DataClass
           other.updatedAt == this.updatedAt &&
           other.deviceId == this.deviceId &&
           other.originDeviceId == this.originDeviceId &&
-          other.downloaded == this.downloaded);
+          other.downloaded == this.downloaded &&
+          other.originPlatform == this.originPlatform);
 }
 
 class GeneratedTranscriptsCompanion
@@ -11580,6 +11684,7 @@ class GeneratedTranscriptsCompanion
   final Value<String> deviceId;
   final Value<String> originDeviceId;
   final Value<bool> downloaded;
+  final Value<String?> originPlatform;
   final Value<int> rowid;
   const GeneratedTranscriptsCompanion({
     this.id = const Value.absent(),
@@ -11595,6 +11700,7 @@ class GeneratedTranscriptsCompanion
     this.deviceId = const Value.absent(),
     this.originDeviceId = const Value.absent(),
     this.downloaded = const Value.absent(),
+    this.originPlatform = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   GeneratedTranscriptsCompanion.insert({
@@ -11611,6 +11717,7 @@ class GeneratedTranscriptsCompanion
     required String deviceId,
     this.originDeviceId = const Value.absent(),
     this.downloaded = const Value.absent(),
+    this.originPlatform = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        feedUrl = Value(feedUrl),
@@ -11634,6 +11741,7 @@ class GeneratedTranscriptsCompanion
     Expression<String>? deviceId,
     Expression<String>? originDeviceId,
     Expression<bool>? downloaded,
+    Expression<String>? originPlatform,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -11650,6 +11758,7 @@ class GeneratedTranscriptsCompanion
       if (deviceId != null) 'device_id': deviceId,
       if (originDeviceId != null) 'origin_device_id': originDeviceId,
       if (downloaded != null) 'downloaded': downloaded,
+      if (originPlatform != null) 'origin_platform': originPlatform,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11668,6 +11777,7 @@ class GeneratedTranscriptsCompanion
     Value<String>? deviceId,
     Value<String>? originDeviceId,
     Value<bool>? downloaded,
+    Value<String?>? originPlatform,
     Value<int>? rowid,
   }) {
     return GeneratedTranscriptsCompanion(
@@ -11684,6 +11794,7 @@ class GeneratedTranscriptsCompanion
       deviceId: deviceId ?? this.deviceId,
       originDeviceId: originDeviceId ?? this.originDeviceId,
       downloaded: downloaded ?? this.downloaded,
+      originPlatform: originPlatform ?? this.originPlatform,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11730,6 +11841,9 @@ class GeneratedTranscriptsCompanion
     if (downloaded.present) {
       map['downloaded'] = Variable<bool>(downloaded.value);
     }
+    if (originPlatform.present) {
+      map['origin_platform'] = Variable<String>(originPlatform.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11752,6 +11866,7 @@ class GeneratedTranscriptsCompanion
           ..write('deviceId: $deviceId, ')
           ..write('originDeviceId: $originDeviceId, ')
           ..write('downloaded: $downloaded, ')
+          ..write('originPlatform: $originPlatform, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -15645,6 +15760,7 @@ typedef $$PodcastPlaybackSettingsTableCreateCompanionBuilder =
       Value<String?> trimLevel,
       Value<bool?> voiceBoost,
       Value<bool?> skipSponsorChapters,
+      Value<String?> autoTranscribe,
       required DateTime updatedAt,
       required String deviceId,
       Value<int> rowid,
@@ -15658,6 +15774,7 @@ typedef $$PodcastPlaybackSettingsTableUpdateCompanionBuilder =
       Value<String?> trimLevel,
       Value<bool?> voiceBoost,
       Value<bool?> skipSponsorChapters,
+      Value<String?> autoTranscribe,
       Value<DateTime> updatedAt,
       Value<String> deviceId,
       Value<int> rowid,
@@ -15704,6 +15821,11 @@ class $$PodcastPlaybackSettingsTableFilterComposer
 
   ColumnFilters<bool> get skipSponsorChapters => $composableBuilder(
     column: $table.skipSponsorChapters,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get autoTranscribe => $composableBuilder(
+    column: $table.autoTranscribe,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15762,6 +15884,11 @@ class $$PodcastPlaybackSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get autoTranscribe => $composableBuilder(
+    column: $table.autoTranscribe,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -15808,6 +15935,11 @@ class $$PodcastPlaybackSettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get skipSponsorChapters => $composableBuilder(
     column: $table.skipSponsorChapters,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get autoTranscribe => $composableBuilder(
+    column: $table.autoTranscribe,
     builder: (column) => column,
   );
 
@@ -15871,6 +16003,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 Value<String?> trimLevel = const Value.absent(),
                 Value<bool?> voiceBoost = const Value.absent(),
                 Value<bool?> skipSponsorChapters = const Value.absent(),
+                Value<String?> autoTranscribe = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -15882,6 +16015,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 trimLevel: trimLevel,
                 voiceBoost: voiceBoost,
                 skipSponsorChapters: skipSponsorChapters,
+                autoTranscribe: autoTranscribe,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
                 rowid: rowid,
@@ -15895,6 +16029,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 Value<String?> trimLevel = const Value.absent(),
                 Value<bool?> voiceBoost = const Value.absent(),
                 Value<bool?> skipSponsorChapters = const Value.absent(),
+                Value<String?> autoTranscribe = const Value.absent(),
                 required DateTime updatedAt,
                 required String deviceId,
                 Value<int> rowid = const Value.absent(),
@@ -15906,6 +16041,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 trimLevel: trimLevel,
                 voiceBoost: voiceBoost,
                 skipSponsorChapters: skipSponsorChapters,
+                autoTranscribe: autoTranscribe,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
                 rowid: rowid,
@@ -17813,6 +17949,7 @@ typedef $$GeneratedTranscriptsTableCreateCompanionBuilder =
       required String deviceId,
       Value<String> originDeviceId,
       Value<bool> downloaded,
+      Value<String?> originPlatform,
       Value<int> rowid,
     });
 typedef $$GeneratedTranscriptsTableUpdateCompanionBuilder =
@@ -17830,6 +17967,7 @@ typedef $$GeneratedTranscriptsTableUpdateCompanionBuilder =
       Value<String> deviceId,
       Value<String> originDeviceId,
       Value<bool> downloaded,
+      Value<String?> originPlatform,
       Value<int> rowid,
     });
 
@@ -17904,6 +18042,11 @@ class $$GeneratedTranscriptsTableFilterComposer
 
   ColumnFilters<bool> get downloaded => $composableBuilder(
     column: $table.downloaded,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originPlatform => $composableBuilder(
+    column: $table.originPlatform,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -17981,6 +18124,11 @@ class $$GeneratedTranscriptsTableOrderingComposer
     column: $table.downloaded,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get originPlatform => $composableBuilder(
+    column: $table.originPlatform,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$GeneratedTranscriptsTableAnnotationComposer
@@ -18032,6 +18180,11 @@ class $$GeneratedTranscriptsTableAnnotationComposer
 
   GeneratedColumn<bool> get downloaded => $composableBuilder(
     column: $table.downloaded,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get originPlatform => $composableBuilder(
+    column: $table.originPlatform,
     builder: (column) => column,
   );
 }
@@ -18092,6 +18245,7 @@ class $$GeneratedTranscriptsTableTableManager
                 Value<String> deviceId = const Value.absent(),
                 Value<String> originDeviceId = const Value.absent(),
                 Value<bool> downloaded = const Value.absent(),
+                Value<String?> originPlatform = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => GeneratedTranscriptsCompanion(
                 id: id,
@@ -18107,6 +18261,7 @@ class $$GeneratedTranscriptsTableTableManager
                 deviceId: deviceId,
                 originDeviceId: originDeviceId,
                 downloaded: downloaded,
+                originPlatform: originPlatform,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -18124,6 +18279,7 @@ class $$GeneratedTranscriptsTableTableManager
                 required String deviceId,
                 Value<String> originDeviceId = const Value.absent(),
                 Value<bool> downloaded = const Value.absent(),
+                Value<String?> originPlatform = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => GeneratedTranscriptsCompanion.insert(
                 id: id,
@@ -18139,6 +18295,7 @@ class $$GeneratedTranscriptsTableTableManager
                 deviceId: deviceId,
                 originDeviceId: originDeviceId,
                 downloaded: downloaded,
+                originPlatform: originPlatform,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

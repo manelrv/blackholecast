@@ -6100,7 +6100,7 @@ final class Schema18 extends i0.VersionedSchema {
     ),
     alias: null,
   );
-  late final Shape26 podcastPlaybackSettings = Shape26(
+  late final Shape31 podcastPlaybackSettings = Shape31(
     source: i0.VersionedTable(
       entityName: 'podcast_playback_settings',
       withoutRowId: false,
@@ -6114,6 +6114,7 @@ final class Schema18 extends i0.VersionedSchema {
         _column_77,
         _column_78,
         _column_84,
+        _column_96,
         _column_10,
         _column_11,
       ],
@@ -6247,7 +6248,7 @@ final class Schema18 extends i0.VersionedSchema {
     ),
     alias: null,
   );
-  late final Shape31 generatedTranscripts = Shape31(
+  late final Shape32 generatedTranscripts = Shape32(
     source: i0.VersionedTable(
       entityName: 'generated_transcripts',
       withoutRowId: false,
@@ -6257,16 +6258,17 @@ final class Schema18 extends i0.VersionedSchema {
         _column_71,
         _column_0,
         _column_12,
-        _column_96,
         _column_97,
         _column_98,
         _column_99,
+        _column_100,
         _column_39,
         _column_9,
         _column_10,
         _column_11,
-        _column_100,
         _column_101,
+        _column_102,
+        _column_103,
       ],
       attachedDatabase: database,
     ),
@@ -6276,6 +6278,39 @@ final class Schema18 extends i0.VersionedSchema {
 
 class Shape31 extends i0.VersionedTable {
   Shape31({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get feedUrl =>
+      columnsByName['feed_url']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<double> get speed =>
+      columnsByName['speed']! as i1.GeneratedColumn<double>;
+  i1.GeneratedColumn<int> get skipIntroSeconds =>
+      columnsByName['skip_intro_seconds']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get skipOutroSeconds =>
+      columnsByName['skip_outro_seconds']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get trimLevel =>
+      columnsByName['trim_level']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get voiceBoost =>
+      columnsByName['voice_boost']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get skipSponsorChapters =>
+      columnsByName['skip_sponsor_chapters']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get autoTranscribe =>
+      columnsByName['auto_transcribe']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get updatedAt =>
+      columnsByName['updated_at']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get deviceId =>
+      columnsByName['device_id']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<String> _column_96(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'auto_transcribe',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+
+class Shape32 extends i0.VersionedTable {
+  Shape32({required super.source, required super.alias}) : super.aliased();
   i1.GeneratedColumn<String> get id =>
       columnsByName['id']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get feedUrl =>
@@ -6302,9 +6337,11 @@ class Shape31 extends i0.VersionedTable {
       columnsByName['origin_device_id']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<int> get downloaded =>
       columnsByName['downloaded']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get originPlatform =>
+      columnsByName['origin_platform']! as i1.GeneratedColumn<String>;
 }
 
-i1.GeneratedColumn<String> _column_96(String aliasedName) =>
+i1.GeneratedColumn<String> _column_97(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'language',
       aliasedName,
@@ -6313,7 +6350,7 @@ i1.GeneratedColumn<String> _column_96(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'\'',
       defaultValue: const i1.CustomExpression('\'\''),
     );
-i1.GeneratedColumn<String> _column_97(String aliasedName) =>
+i1.GeneratedColumn<String> _column_98(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'model',
       aliasedName,
@@ -6322,7 +6359,7 @@ i1.GeneratedColumn<String> _column_97(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'\'',
       defaultValue: const i1.CustomExpression('\'\''),
     );
-i1.GeneratedColumn<int> _column_98(String aliasedName) =>
+i1.GeneratedColumn<int> _column_99(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'size',
       aliasedName,
@@ -6330,7 +6367,7 @@ i1.GeneratedColumn<int> _column_98(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_99(String aliasedName) =>
+i1.GeneratedColumn<String> _column_100(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'sha256',
       aliasedName,
@@ -6338,7 +6375,7 @@ i1.GeneratedColumn<String> _column_99(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<String> _column_100(String aliasedName) =>
+i1.GeneratedColumn<String> _column_101(String aliasedName) =>
     i1.GeneratedColumn<String>(
       'origin_device_id',
       aliasedName,
@@ -6347,7 +6384,7 @@ i1.GeneratedColumn<String> _column_100(String aliasedName) =>
       $customConstraints: 'NOT NULL DEFAULT \'\'',
       defaultValue: const i1.CustomExpression('\'\''),
     );
-i1.GeneratedColumn<int> _column_101(String aliasedName) =>
+i1.GeneratedColumn<int> _column_102(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'downloaded',
       aliasedName,
@@ -6355,6 +6392,14 @@ i1.GeneratedColumn<int> _column_101(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL DEFAULT 0 CHECK (downloaded IN (0, 1))',
       defaultValue: const i1.CustomExpression('0'),
+    );
+i1.GeneratedColumn<String> _column_103(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'origin_platform',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
     );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,

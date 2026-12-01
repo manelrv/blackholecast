@@ -2,6 +2,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'sync_generated_transcript_platform.dart';
+
 part 'sync_generated_transcript.g.dart';
 
 /// The metadata of a transcript a device generated (S9), or its tombstone when `removed`. Merged whole by (`updated_at`, `device_id`). The compressed bytes are on `/v1/transcripts/{id}`.
@@ -40,6 +42,9 @@ class SyncGeneratedTranscript {
     required this.removed,
     required this.updatedAt,
     required this.deviceId,
+
+    /// Platform of the device that made the transcript; `null` means unknown. Optional on input (omitted = `null`), always present in responses.
+    this.platform,
     this.additionalProperties = const {},
   });
 
@@ -105,6 +110,14 @@ class SyncGeneratedTranscript {
   @JsonKey(name: "device_id", required: true, disallowNullValue: true)
   final String deviceId;
 
+  /// Platform of the device that made the transcript; `null` means unknown. Optional on input (omitted = `null`), always present in responses.
+  @JsonKey(
+    includeIfNull: false,
+    fromJson: SyncGeneratedTranscript._read_platform,
+    toJson: SyncGeneratedTranscript._write_platform,
+  )
+  final SyncGeneratedTranscriptPlatform? platform;
+
   static const _knownKeys = <String>{
     "id",
     "feed_url",
@@ -117,6 +130,7 @@ class SyncGeneratedTranscript {
     "removed",
     "updated_at",
     "device_id",
+    "platform",
   };
 
   @JsonKey(
@@ -137,6 +151,12 @@ class SyncGeneratedTranscript {
   static int _read_updatedAt(Object? value) => value as int;
 
   static Object? _write_updatedAt(int value) => value;
+
+  static SyncGeneratedTranscriptPlatform? _read_platform(Object? value) =>
+      value == null ? null : SyncGeneratedTranscriptPlatform.fromJson(value);
+
+  static Object? _write_platform(SyncGeneratedTranscriptPlatform? value) =>
+      value?.toJson();
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

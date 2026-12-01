@@ -50,6 +50,7 @@ SyncGeneratedTranscript _$SyncGeneratedTranscriptFromJson(
     removed: json['removed'] as bool,
     updatedAt: SyncGeneratedTranscript._read_updatedAt(json['updated_at']),
     deviceId: json['device_id'] as String,
+    platform: SyncGeneratedTranscript._read_platform(json['platform']),
     additionalProperties:
         SyncGeneratedTranscript._extras(json, 'additionalProperties') == null
         ? const {}
@@ -73,4 +74,5 @@ Map<String, dynamic> _$SyncGeneratedTranscriptToJson(
   'removed': instance.removed,
   'updated_at': ?SyncGeneratedTranscript._write_updatedAt(instance.updatedAt),
   'device_id': instance.deviceId,
+  'platform': ?SyncGeneratedTranscript._write_platform(instance.platform),
 };

@@ -1443,6 +1443,16 @@
             "dsl_features": []
           },
           {
+            "name": "auto_transcribe",
+            "getter_name": "autoTranscribe",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "updated_at",
             "getter_name": "updatedAt",
             "moor_type": "dateTime",
@@ -2289,6 +2299,16 @@
             "default_dart": "const CustomExpression('0')",
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "origin_platform",
+            "getter_name": "originPlatform",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
           }
         ],
         "is_virtual": false,
@@ -2477,7 +2497,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"podcast_playback_settings\" (\"feed_url\" TEXT NOT NULL, \"speed\" REAL NULL, \"skip_intro_seconds\" INTEGER NOT NULL DEFAULT 0, \"skip_outro_seconds\" INTEGER NOT NULL DEFAULT 0, \"trim_level\" TEXT NULL, \"voice_boost\" INTEGER NULL CHECK (\"voice_boost\" IN (0, 1)), \"skip_sponsor_chapters\" INTEGER NULL CHECK (\"skip_sponsor_chapters\" IN (0, 1)), \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, PRIMARY KEY (\"feed_url\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"podcast_playback_settings\" (\"feed_url\" TEXT NOT NULL, \"speed\" REAL NULL, \"skip_intro_seconds\" INTEGER NOT NULL DEFAULT 0, \"skip_outro_seconds\" INTEGER NOT NULL DEFAULT 0, \"trim_level\" TEXT NULL, \"voice_boost\" INTEGER NULL CHECK (\"voice_boost\" IN (0, 1)), \"skip_sponsor_chapters\" INTEGER NULL CHECK (\"skip_sponsor_chapters\" IN (0, 1)), \"auto_transcribe\" TEXT NULL, \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, PRIMARY KEY (\"feed_url\"));"
         }
       ]
     },
@@ -2549,7 +2569,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"generated_transcripts\" (\"id\" TEXT NOT NULL, \"feed_url\" TEXT NOT NULL, \"guid\" TEXT NOT NULL, \"language\" TEXT NOT NULL DEFAULT '', \"model\" TEXT NOT NULL DEFAULT '', \"size\" INTEGER NOT NULL, \"sha256\" TEXT NOT NULL, \"created_at\" TEXT NOT NULL, \"removed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"removed\" IN (0, 1)), \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, \"origin_device_id\" TEXT NOT NULL DEFAULT '', \"downloaded\" INTEGER NOT NULL DEFAULT 0 CHECK (\"downloaded\" IN (0, 1)), PRIMARY KEY (\"id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"generated_transcripts\" (\"id\" TEXT NOT NULL, \"feed_url\" TEXT NOT NULL, \"guid\" TEXT NOT NULL, \"language\" TEXT NOT NULL DEFAULT '', \"model\" TEXT NOT NULL DEFAULT '', \"size\" INTEGER NOT NULL, \"sha256\" TEXT NOT NULL, \"created_at\" TEXT NOT NULL, \"removed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"removed\" IN (0, 1)), \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, \"origin_device_id\" TEXT NOT NULL DEFAULT '', \"downloaded\" INTEGER NOT NULL DEFAULT 0 CHECK (\"downloaded\" IN (0, 1)), \"origin_platform\" TEXT NULL, PRIMARY KEY (\"id\"));"
         }
       ]
     }
