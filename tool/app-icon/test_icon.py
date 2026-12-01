@@ -1,5 +1,5 @@
 """Tests for icon.py: python3 -m unittest discover -s tool/app-icon (no browser or ImageMagick needed)."""
-import contextlib, io, os, sys, tempfile, unittest
+import contextlib, io, os, shutil, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -90,6 +90,69 @@ class AtomicGenerationTest(unittest.TestCase):
         self.assertIn("<vector", files[f"{icon.RES}/drawable/ic_launcher_foreground.xml"])
         self.assertEqual(files[f"{icon.MACOS}/app_icon_16.png"], "old")  # not a target
         self.assertFalse([f for f in files if f.endswith(".tmp")])
+
+
+class CommitAtomicityTest(unittest.TestCase):
+    """commit() as a whole: all files replaced, or none and no temp files."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.stage = os.path.join(self.tmp.name, "stage")
+        self.root = os.path.join(self.tmp.name, "root")
+        for i in range(4):
+            for base, content in ((self.stage, "new"), (self.root, "old")):
+                os.makedirs(os.path.join(base, "d"), exist_ok=True)
+                with open(os.path.join(base, "d", f"f{i}.txt"), "w") as f:
+                    f.write(content)
+        # A file that merely looks like the old fixed temp suffix.
+        with open(os.path.join(self.root, "d", "f0.txt.tmp"), "w") as f:
+            f.write("mine")
+
+    def run_commit(self):
+        icon.commit(self.stage, self.root, [])
+
+    def assert_untouched(self):
+        files = snapshot(self.root)
+        self.assertEqual(files, {**{f"d/f{i}.txt": "old" for i in range(4)}, "d/f0.txt.tmp": "mine"})
+
+    def test_success_replaces_all_and_leaves_no_temp_files(self):
+        self.run_commit()
+        files = snapshot(self.root)
+        self.assertEqual(files, {**{f"d/f{i}.txt": "new" for i in range(4)}, "d/f0.txt.tmp": "mine"})
+
+    def test_copy_failure_on_nth_file_leaves_originals_and_no_temp_files(self):
+        real, calls = shutil.copyfile, []
+
+        def flaky(src, dst, **kw):
+            calls.append(dst)
+            if len(calls) == 3:
+                raise OSError("disk full")
+            return real(src, dst, **kw)
+
+        with mock.patch.object(icon.shutil, "copyfile", flaky), self.assertRaisesRegex(OSError, "disk full"):
+            self.run_commit()
+        self.assertEqual(len(calls), 3)
+        self.assert_untouched()
+
+    def test_rename_failure_midway_restores_originals(self):
+        real, calls = os.replace, []
+
+        def flaky(src, dst):
+            calls.append(dst)
+            if len(calls) == 3:
+                raise OSError("read-only")
+            return real(src, dst)
+
+        with mock.patch.object(icon.os, "replace", flaky), self.assertRaisesRegex(OSError, "read-only"):
+            self.run_commit()
+        self.assertGreaterEqual(len(calls), 3)
+        self.assert_untouched()
+
+    def test_preexisting_file_with_old_temp_suffix_is_untouched_on_success(self):
+        self.run_commit()
+        with open(os.path.join(self.root, "d", "f0.txt.tmp")) as f:
+            self.assertEqual(f.read(), "mine")
 
 
 class ChromeLookupTest(unittest.TestCase):
