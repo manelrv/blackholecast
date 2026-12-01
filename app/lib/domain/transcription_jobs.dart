@@ -24,6 +24,43 @@ enum ThermalLevel {
   bool get isHot => this == serious || this == critical;
 }
 
+/// How a job paces its chunks at a thermal level (S9): see [thermalPaceFor].
+class ThermalPace {
+  const ThermalPace({required this.threadDivisor, required this.gapFactor});
+
+  /// The engine runs with this fraction of its full thread count: 1 is full
+  /// speed, 2 is half.
+  final int threadDivisor;
+
+  /// After a chunk the job idles for the chunk's measured duration times this
+  /// (0: no gap; 1: about a 50 % duty cycle).
+  final double gapFactor;
+
+  /// Slower than full speed, to let the phone cool down.
+  bool get throttled => threadDivisor > 1 || gapFactor > 0;
+
+  /// Threads for an engine whose full speed is [full]; at least one.
+  int threadsFor(int full) =>
+      full ~/ threadDivisor < 1 ? 1 : full ~/ threadDivisor;
+
+  /// Nominal (and unknown): as fast as possible.
+  static const full = ThermalPace(threadDivisor: 1, gapFactor: 0);
+
+  /// Fair: half the threads and a cool-down gap as long as each chunk took.
+  static const reduced = ThermalPace(threadDivisor: 2, gapFactor: 1);
+}
+
+/// The pace a job runs at, read before each chunk: nominal and unknown full
+/// speed; fair [ThermalPace.reduced]. Serious and critical pause the job
+/// (S9), so a chunk that still starts on one of them (it heated up in
+/// between) runs reduced.
+ThermalPace thermalPaceFor(ThermalLevel level) => switch (level) {
+  ThermalLevel.unknown || ThermalLevel.nominal => ThermalPace.full,
+  ThermalLevel.fair ||
+  ThermalLevel.serious ||
+  ThermalLevel.critical => ThermalPace.reduced,
+};
+
 /// Reads the device's thermal state.
 abstract interface class ThermalMonitor {
   /// The level now. Never throws ([ThermalLevel.unknown] on failure).
@@ -105,6 +142,7 @@ class TranscriptionJobState {
       chunk = 0,
       chunkCount = 0,
       remaining = null,
+      throttled = false,
       failure = null,
       detail = '';
 
@@ -113,6 +151,7 @@ class TranscriptionJobState {
     required this.chunk,
     required this.chunkCount,
     this.remaining,
+    this.throttled = false,
   }) : phase = TranscriptionJobPhase.running,
        failure = null,
        detail = '';
@@ -123,6 +162,7 @@ class TranscriptionJobState {
     required this.chunkCount,
     this.remaining,
   }) : phase = TranscriptionJobPhase.pausedHot,
+       throttled = false,
        failure = null,
        detail = '';
 
@@ -132,6 +172,7 @@ class TranscriptionJobState {
     required this.chunkCount,
     this.remaining,
   }) : phase = TranscriptionJobPhase.pausedBackground,
+       throttled = false,
        failure = null,
        detail = '';
 
@@ -140,7 +181,8 @@ class TranscriptionJobState {
       progress = 0,
       chunk = 0,
       chunkCount = 0,
-      remaining = null;
+      remaining = null,
+      throttled = false;
 
   const TranscriptionJobState.done()
     : phase = TranscriptionJobPhase.done,
@@ -148,6 +190,7 @@ class TranscriptionJobState {
       chunk = 0,
       chunkCount = 0,
       remaining = null,
+      throttled = false,
       failure = null,
       detail = '';
 
@@ -166,6 +209,10 @@ class TranscriptionJobState {
   /// not pauses); null until there is a measurement.
   final Duration? remaining;
 
+  /// Running slower than full speed (fewer threads, gaps between chunks) so
+  /// the phone does not heat up; the state stays `running`.
+  final bool throttled;
+
   final TranscriptionJobFailure? failure;
   final String detail;
 
@@ -182,6 +229,7 @@ class TranscriptionJobState {
       other.chunk == chunk &&
       other.chunkCount == chunkCount &&
       other.remaining == remaining &&
+      other.throttled == throttled &&
       other.failure == failure &&
       other.detail == detail;
 
@@ -192,6 +240,7 @@ class TranscriptionJobState {
     chunk,
     chunkCount,
     remaining,
+    throttled,
     failure,
     detail,
   );

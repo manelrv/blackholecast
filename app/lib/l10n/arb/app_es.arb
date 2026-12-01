@@ -746,6 +746,7 @@
   "transcribeRunningTitle": "Transcribiendo este episodio",
   "transcribePreparing": "Preparando…",
   "transcribeChunk": "Parte {current} de {total}",
+  "transcribeThrottled": "Yendo más despacio para no calentar el teléfono",
   "transcribeHintListening": "Puedes seguir escuchando. El audio no se interrumpe.",
   "transcribeHintOpen": "Mantén la app abierta: se pausa si sales de ella y sigue cuando vuelves.",
   "transcribeHintPlugged": "Enchufa el teléfono si puedes: gasta batería.",

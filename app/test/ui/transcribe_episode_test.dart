@@ -680,6 +680,19 @@ void main() {
       return rig;
     }
 
+    testWidgets('throttled: a quiet hint; not throttled: none', (tester) async {
+      await openRunning(
+        tester,
+        const TranscriptionJobState.running(
+          progress: 0.38,
+          chunk: 3,
+          chunkCount: 8,
+          throttled: true,
+        ),
+      );
+      expect(inSheet(l10n.transcribeThrottled), findsOneWidget);
+    });
+
     testWidgets('running: progress, estimate, chunk and the three hints', (
       tester,
     ) async {
@@ -688,6 +701,7 @@ void main() {
       expect(inSheet('38%'), findsOneWidget);
       expect(inSheet(l10n.transcribeRemaining(10)), findsOneWidget);
       expect(inSheet(l10n.transcribeChunk(3, 8)), findsOneWidget);
+      expect(inSheet(l10n.transcribeThrottled), findsNothing);
       expect(inSheet(l10n.transcribeHintListening), findsOneWidget);
       expect(inSheet(l10n.transcribeHintOpen), findsOneWidget);
       expect(inSheet(l10n.transcribeHintPlugged), findsOneWidget);

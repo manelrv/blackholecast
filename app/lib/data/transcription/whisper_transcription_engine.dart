@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+import 'dart:math' show min;
+
 import 'package:whisper_engine/whisper_engine.dart';
 
 import '../../domain/transcript.dart';
@@ -19,6 +22,10 @@ class WhisperTranscriptionEngine implements TranscriptionEngine {
 
   /// CPU threads; 0 picks min(4, cores).
   final int threads;
+
+  @override
+  int get fullSpeedThreads =>
+      threads > 0 ? threads : min(4, Platform.numberOfProcessors);
 
   /// Metal on iOS and macOS (ignored on Android).
   final bool useGpu;
@@ -56,6 +63,7 @@ class WhisperTranscriptionEngine implements TranscriptionEngine {
     required int endMs,
     required String language,
     void Function(double progress)? onProgress,
+    int? threads,
   }) async {
     final state = _stateOf(handle);
     if (audioPath.isEmpty) {
@@ -92,7 +100,7 @@ class WhisperTranscriptionEngine implements TranscriptionEngine {
         startMs: startMs,
         endMs: endMs,
         language: language.trim(),
-        threads: threads,
+        threads: threads ?? this.threads,
         vadModelPath: vadModelPath,
         onProgress: onProgress == null
             ? null

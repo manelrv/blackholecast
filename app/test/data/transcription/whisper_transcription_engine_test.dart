@@ -273,6 +273,31 @@ void main() {
       expect(backend.transcribed.single['vad'], '/models/silero.bin');
     });
 
+    test('a per-chunk thread count overrides the constructor one for that '
+        'chunk only; fullSpeedThreads is the constructor one', () async {
+      engine = WhisperTranscriptionEngine(backend: backend, threads: 6);
+      expect(engine.fullSpeedThreads, 6);
+      final handle = await engine.load('/m.bin');
+      for (final threads in [2, null]) {
+        await engine.transcribeChunk(
+          handle,
+          audioPath: '/a.mp3',
+          startMs: 0,
+          endMs: 1000,
+          language: 'es',
+          threads: threads,
+        );
+      }
+      expect([for (final t in backend.transcribed) t['threads']], [2, 6]);
+    });
+
+    test('fullSpeedThreads is min(4, cores) when threads is 0', () {
+      expect(
+        WhisperTranscriptionEngine(backend: backend).fullSpeedThreads,
+        inInclusiveRange(1, 4),
+      );
+    });
+
     test('VAD is off unless a model is given', () async {
       final handle = await engine.load('/m.bin');
       await engine.transcribeChunk(

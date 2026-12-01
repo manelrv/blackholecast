@@ -10,14 +10,18 @@ class FakeChunkCall {
     this.audioPath,
     this.startMs,
     this.endMs,
-    this.language,
-  );
+    this.language, [
+    this.threads,
+  ]);
 
   final TranscriptionHandle handle;
   final String audioPath;
   final int startMs;
   final int endMs;
   final String language;
+
+  /// The per-chunk thread override; null: none.
+  final int? threads;
 
   @override
   String toString() => 'chunk($audioPath, $startMs..$endMs, $language)';
@@ -30,6 +34,9 @@ class FakeChunkCall {
 /// it with [segmentsFor], make a chunk wait with [gate] (to test cancel and
 /// pause), or make calls fail with [loadError] / [chunkError].
 class FakeTranscriptionEngine implements TranscriptionEngine {
+  @override
+  int fullSpeedThreads = 4;
+
   /// Duration [audioDurationMs] answers.
   int durationMs = 20 * 60 * 1000;
 
@@ -79,6 +86,7 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
     required int endMs,
     required String language,
     void Function(double progress)? onProgress,
+    int? threads,
   }) async {
     if (!_live.contains(handle.id)) {
       throw const TranscriptionException(TranscriptionFailure.invalidHandle);
@@ -89,7 +97,14 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
     if (_cancelling.containsKey(handle.id)) {
       throw const TranscriptionException(TranscriptionFailure.busy);
     }
-    final call = FakeChunkCall(handle, audioPath, startMs, endMs, language);
+    final call = FakeChunkCall(
+      handle,
+      audioPath,
+      startMs,
+      endMs,
+      language,
+      threads,
+    );
     chunks.add(call);
     final cancel = Completer<void>();
     _cancelling[handle.id] = cancel;

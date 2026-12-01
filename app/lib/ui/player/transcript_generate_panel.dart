@@ -833,6 +833,12 @@ class _Running extends StatelessWidget {
             l10n.transcribeChunk(job.chunk, job.chunkCount),
             style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
           ),
+        if (!hot && job.throttled)
+          Text(
+            l10n.transcribeThrottled,
+            key: const ValueKey('transcribe-throttled'),
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+          ),
         const SizedBox(height: BhcSpacing.lg),
         if (!hot) ...[
           hint(Icons.headphones_outlined, l10n.transcribeHintListening),

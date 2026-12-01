@@ -23,6 +23,12 @@ import 'device_log.dart';
 /// chunk is done is the transcript handed to [EpisodeTranscripts.saveGenerated]
 /// (beside the download, indexed), so a partial transcript never exists.
 ///
+/// Adaptive throttling ([thermalPaceFor]): at nominal a chunk runs at full
+/// speed; at fair it runs with half the threads and, after it, the job idles
+/// for as long as the chunk took (about a 50 % duty cycle) before the next
+/// one, so the phone does not reach serious. The gap ends early on cancel or
+/// when the app leaves the foreground, and its time counts in the estimate.
+///
 /// S3: it runs while the app is in the foreground ([TranscriptionForeground]). iOS
 /// aborts GPU work submitted from the background and ggml-metal then stays in
 /// an error state, so when the app leaves the foreground the running chunk is
@@ -45,7 +51,9 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     required this._foreground,
     DateTime Function()? now,
     void Function(String line)? log,
+    Timer Function(Duration delay, void Function() callback)? timer,
   }) : _now = now ?? DateTime.now,
+       _timer = timer ?? Timer.new,
        _log = log ?? _debugLog;
 
   final TranscriptionEngine _engine;
@@ -55,6 +63,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
   final ThermalMonitor _thermal;
   final TranscriptionForeground _foreground;
   final DateTime Function() _now;
+  final Timer Function(Duration delay, void Function() callback) _timer;
   final void Function(String line) _log;
 
   /// Also reaches the device log in release builds (the UI shows no detail, so
@@ -307,11 +316,14 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
             chunk: i + 1,
             chunkCount: chunks.length,
             remaining: remaining,
+            throttled: job.throttled,
           ),
         };
       }
 
       var retriedAfterFailure = false;
+      var level = ThermalLevel.unknown;
+      var pace = ThermalPace.full;
       late final List<TranscriptSegment> result;
       while (true) {
         // The app must be in the foreground and the device cool; either can
@@ -322,7 +334,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
             () => at(0, phase: TranscriptionJobPhase.pausedBackground),
           );
           if (job.cancelled) return const TranscriptionJobState.idle();
-          await _waitUntilCool(
+          level = await _waitUntilCool(
             job,
             () => at(0, phase: TranscriptionJobPhase.pausedHot),
           );
@@ -334,13 +346,22 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
           // Left again while the model loaded: nothing ran, wait once more.
         }
         job.resumedAt ??= _now();
+        pace = thermalPaceFor(level);
+        job.throttled = pace.throttled;
+        // Nominal: the engine's own thread count, untouched.
+        final threads = pace.throttled
+            ? pace.threadsFor(_engine.fullSpeedThreads)
+            : null;
         job
           ..chunkLabel = '${i + 1}/${chunks.length}'
           ..chunkRange = '$startMs..$endMs'
           ..chunkStartedAt = _now()
           ..interrupted = false
           ..chunkActive = true;
-        _say('chunk ${job.chunkLabel} ${job.chunkRange} start');
+        _say(
+          'chunk ${job.chunkLabel} ${job.chunkRange} start '
+          'level=${level.name} threads=${threads ?? 'default'}',
+        );
         _emit(job.id, at(0));
         final epoch = job.backgrounds;
         try {
@@ -350,6 +371,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
             startMs: startMs,
             endMs: endMs,
             language: job.language,
+            threads: threads,
             onProgress: (p) {
               if (!job.cancelled && !job.interrupted) {
                 _emit(job.id, at(p.clamp(0.0, 1.0)));
@@ -394,6 +416,18 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       if (job.cancelled) return const TranscriptionJobState.idle();
       segments.addAll(result);
       doneMs = endMs;
+      if (pace.gapFactor > 0 && i < chunks.length - 1) {
+        final took = _now().difference(job.chunkStartedAt!);
+        final gap = Duration(
+          microseconds: (took.inMicroseconds * pace.gapFactor).round(),
+        );
+        _say(
+          'chunk ${job.chunkLabel} cool-down level=${level.name} '
+          'gap=${gap.inMilliseconds} ms',
+        );
+        await _cooldown(job, gap);
+        if (job.cancelled) return const TranscriptionJobState.idle();
+      }
     }
     if (segments.every((s) => s.text.trim().isEmpty)) {
       return const TranscriptionJobState.failed(
@@ -462,12 +496,13 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
   /// [paused] while it waits; also returns when the job is cancelled. The wait
   /// ends on the monitor's next reading, which is checked again (a reading
   /// that is still hot keeps the job paused).
-  Future<void> _waitUntilCool(
+  Future<ThermalLevel> _waitUntilCool(
     _Job job,
     TranscriptionJobState Function() paused,
   ) async {
-    if (!(await _thermal.current()).isHot || job.cancelled) return;
-    if (!_foreground.isForeground) return;
+    var level = await _thermal.current();
+    if (!level.isHot || job.cancelled) return level;
+    if (!_foreground.isForeground) return level;
     // Working time stops counting while paused.
     _stopClock(job);
     _emit(job.id, paused());
@@ -480,7 +515,8 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       // Leaving the foreground ends this wait too: the caller waits for the
       // app first.
       while (!job.cancelled && _foreground.isForeground) {
-        if (!(await _thermal.current()).isHot) break;
+        level = await _thermal.current();
+        if (!level.isHot) break;
         if (job.cancelled || !_foreground.isForeground) break;
         if (!poked) {
           final waiter = Completer<void>();
@@ -493,6 +529,26 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     } finally {
       job.wake = null;
       await sub.cancel();
+    }
+    return level;
+  }
+
+  /// The cool-down gap between chunks: returns after [gap], or earlier when
+  /// the job is cancelled or the app leaves the foreground (the caller then
+  /// waits for the app). The state stays `running`.
+  Future<void> _cooldown(_Job job, Duration gap) async {
+    if (gap <= Duration.zero) return;
+    final timer = _timer(gap, job.poke);
+    try {
+      while (timer.isActive && !job.cancelled && _foreground.isForeground) {
+        final waiter = Completer<void>();
+        job.wake = waiter;
+        await waiter.future;
+        job.wake = null;
+      }
+    } finally {
+      job.wake = null;
+      timer.cancel();
     }
   }
 
@@ -532,6 +588,9 @@ class _Job {
   DateTime? chunkStartedAt;
   var cancelled = false;
   var saving = false;
+
+  /// The chunk runs below full speed (fair).
+  var throttled = false;
 
   /// Completes the pause wait early (a thermal reading arrived or the job was
   /// cancelled).

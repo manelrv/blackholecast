@@ -3196,6 +3196,8 @@
   "@transcribePreparing": {"description": "Shown while the model loads and before the first estimate."},
   "transcribeChunk": "Part {current} of {total}",
   "@transcribeChunk": {"description": "Which part of the audio is being transcribed.", "placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
+  "transcribeThrottled": "Going slower so the phone doesn't heat up",
+  "@transcribeThrottled": {"description": "Quiet hint while a transcription runs at a reduced pace (fewer threads, pauses between parts) because the phone is getting warm."},
   "transcribeHintListening": "You can keep listening. The audio isn't interrupted.",
   "@transcribeHintListening": {"description": "Hint while transcribing."},
   "transcribeHintOpen": "Keep the app open: it pauses if you leave it and continues when you come back.",

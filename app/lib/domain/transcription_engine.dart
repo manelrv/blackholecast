@@ -73,7 +73,8 @@ abstract interface class TranscriptionEngine {
   /// auto-detected, because a wrong guess on a music intro derails a whole
   /// episode. The returned segments are in time order with times in the whole
   /// file's timeline (absolute, not relative to [startMs]), clamped to the
-  /// chunk. [onProgress] gets 0 to 1 for this chunk.
+  /// chunk. [onProgress] gets 0 to 1 for this chunk. [threads] overrides the
+  /// engine's CPU thread count for this chunk only (null: [fullSpeedThreads]).
   ///
   /// Throws [TranscriptionException]; a [cancel] surfaces as
   /// [TranscriptionFailure.cancelled].
@@ -84,7 +85,12 @@ abstract interface class TranscriptionEngine {
     required int endMs,
     required String language,
     void Function(double progress)? onProgress,
+    int? threads,
   });
+
+  /// CPU threads a chunk uses when it is not given [threads]; a job derives
+  /// its throttled thread count from it.
+  int get fullSpeedThreads;
 
   /// Stops the chunk running on [handle], if any; its future fails with
   /// [TranscriptionFailure.cancelled]. Does nothing when idle.

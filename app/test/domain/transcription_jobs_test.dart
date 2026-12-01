@@ -16,6 +16,29 @@ void main() {
     );
   });
 
+  test('thermalPaceFor: nominal and unknown full speed, fair half the '
+      'threads and a gap as long as the chunk, hotter the same', () {
+    for (final level in [ThermalLevel.nominal, ThermalLevel.unknown]) {
+      final pace = thermalPaceFor(level);
+      expect(pace.threadsFor(4), 4);
+      expect(pace.gapFactor, 0);
+      expect(pace.throttled, isFalse);
+    }
+    for (final level in [
+      ThermalLevel.fair,
+      ThermalLevel.serious,
+      ThermalLevel.critical,
+    ]) {
+      final pace = thermalPaceFor(level);
+      expect(pace.threadsFor(4), 2);
+      expect(pace.threadsFor(6), 3);
+      expect(pace.threadsFor(3), 1);
+      expect(pace.threadsFor(1), 1, reason: 'never fewer than one');
+      expect(pace.gapFactor, 1);
+      expect(pace.throttled, isTrue);
+    }
+  });
+
   group('whisperLanguageCode', () {
     test('takes the primary subtag, ignoring case and underscores', () {
       expect(whisperLanguageCode('es'), 'es');

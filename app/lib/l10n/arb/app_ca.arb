@@ -746,6 +746,7 @@
   "transcribeRunningTitle": "Transcrivint aquest episodi",
   "transcribePreparing": "Preparant…",
   "transcribeChunk": "Part {current} de {total}",
+  "transcribeThrottled": "Anant més a poc a poc per no escalfar el telèfon",
   "transcribeHintListening": "Pots seguir escoltant. L'àudio no s'interromp.",
   "transcribeHintOpen": "Mantén l'app oberta: es pausa si en surts i continua quan hi tornes.",
   "transcribeHintPlugged": "Endolla el telèfon si pots: gasta bateria.",

@@ -15,6 +15,30 @@ import '../../support/fake_model_manager.dart';
 import '../../support/fake_thermal_monitor.dart';
 import '../../support/fake_transcription_engine.dart';
 
+/// A [Timer] the test fires by hand.
+class _FakeTimer implements Timer {
+  _FakeTimer(this.duration, this._callback);
+
+  final Duration duration;
+  final void Function() _callback;
+  var fired = false;
+  var cancelled = false;
+
+  void fire() {
+    fired = true;
+    _callback();
+  }
+
+  @override
+  void cancel() => cancelled = true;
+
+  @override
+  bool get isActive => !fired && !cancelled;
+
+  @override
+  int get tick => fired ? 1 : 0;
+}
+
 /// T4 (S3, S4, S7, S9): the job runner, over the fake engine, model manager,
 /// transcripts store and thermal monitor.
 final _feed = Uri.parse('https://feed.example.com/rss');
@@ -36,9 +60,11 @@ void main() {
   late DateTime clock;
   late EngineTranscriptionJobs jobs;
   late List<String> logs;
+  late List<_FakeTimer> timers;
 
   setUp(() {
     logs = [];
+    timers = [];
     engine = FakeTranscriptionEngine(); // 20 minutes: four chunks
     models = FakeModelManager()
       ..paths[TranscriptionModelId.standard] = '/models/small.bin'
@@ -60,6 +86,11 @@ void main() {
       foreground: foreground,
       now: () => clock,
       log: logs.add,
+      timer: (d, f) {
+        final t = _FakeTimer(d, f);
+        timers.add(t);
+        return t;
+      },
     );
   });
 
@@ -339,6 +370,238 @@ void main() {
       );
       expect(second.remaining, const Duration(minutes: 3));
     });
+  });
+
+  group('adaptive throttling (S9: fair runs slower with gaps, before it '
+      'gets hot)', () {
+    const minute = Duration(minutes: 1);
+
+    /// Every chunk takes [wall] of wall time on the fake clock.
+    void chunksTake(Duration wall) {
+      engine.segmentsFor = (call) {
+        clock = clock.add(wall);
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 't${call.startMs}',
+          ),
+        ];
+      };
+    }
+
+    Future<void> armed(int n) async {
+      for (var i = 0; i < 10000 && timers.length < n; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(timers.length, greaterThanOrEqualTo(n));
+    }
+
+    /// Lets every gap pass (the clock moves with it) until the job ends.
+    Future<TranscriptionJobState> throughGaps(String guid) async {
+      var end = false;
+      final done = finished(guid).whenComplete(() => end = true);
+      while (!end) {
+        for (final t in timers.where((t) => t.isActive)) {
+          clock = clock.add(t.duration);
+          t.fire();
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      return done;
+    }
+
+    test('nominal: full speed, no engine override and no gap', () async {
+      chunksTake(minute);
+      await start('g1');
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect({for (final c in engine.chunks) c.threads}, {null});
+      expect(timers, isEmpty);
+    });
+
+    test('unknown never throttles either', () async {
+      thermal.level = ThermalLevel.unknown;
+      await start('g1');
+      await finished('g1');
+      expect({for (final c in engine.chunks) c.threads}, {null});
+      expect(timers, isEmpty);
+    });
+
+    test('fair: half the threads reach the engine and a gap as long as the '
+        'chunk follows each chunk but the last', () async {
+      thermal.level = ThermalLevel.fair;
+      chunksTake(const Duration(minutes: 2));
+      await start('g1');
+      await armed(1);
+      expect(engine.chunks.length, 1);
+      expect(engine.chunks.single.threads, 2);
+      expect(timers.single.duration, const Duration(minutes: 2));
+      // The gap: no new chunk, and the state is still running (throttled).
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(engine.chunks.length, 1);
+      final during = jobs.stateOf(_feed, 'g1');
+      expect(during.phase, TranscriptionJobPhase.running);
+      expect(during.throttled, isTrue);
+
+      expect((await throughGaps('g1')).phase, TranscriptionJobPhase.done);
+      expect({for (final c in engine.chunks) c.threads}, {2});
+      expect(timers.length, 3, reason: 'four chunks, a gap after each of 3');
+      expect(
+        timers.every((t) => t.duration == const Duration(minutes: 2)),
+        isTrue,
+      );
+      expect(transcripts.generated['g1']!.length, 4);
+    });
+
+    test(
+      'threads follow the engine: 6 at full speed give 3, 1 stays 1',
+      () async {
+        thermal.level = ThermalLevel.fair;
+        engine.fullSpeedThreads = 6;
+        await start('g1');
+        await throughGaps('g1');
+        expect({for (final c in engine.chunks) c.threads}, {3});
+
+        engine.chunks.clear();
+        engine.fullSpeedThreads = 1;
+        await start('g2');
+        await throughGaps('g2');
+        expect({for (final c in engine.chunks) c.threads}, {1});
+      },
+    );
+
+    test('not throttled while nominal, throttled from the chunk after the '
+        'phone gets to fair', () async {
+      engine.segmentsFor = (call) {
+        clock = clock.add(minute);
+        if (call.startMs == 0) thermal.setSilently(ThermalLevel.fair);
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 't',
+          ),
+        ];
+      };
+      final seen = record('g1');
+      await start('g1');
+      await throughGaps('g1');
+      expect([for (final c in engine.chunks) c.threads], [null, 2, 2, 2]);
+      expect(
+        seen
+            .where(
+              (s) => s.chunk == 1 && s.phase == TranscriptionJobPhase.running,
+            )
+            .every((s) => !s.throttled),
+        isTrue,
+      );
+      expect(seen.where((s) => s.chunk == 2).every((s) => s.throttled), isTrue);
+      expect(
+        timers.length,
+        2,
+        reason:
+            'chunk 1 ran nominal (the gap follows the level read before '
+            'its chunk): only chunks 2 and 3 leave one',
+      );
+    });
+
+    test('serious pauses; at fair it goes on at the reduced pace', () async {
+      engine.segmentsFor = (call) {
+        clock = clock.add(minute);
+        if (call.startMs == _chunk) {
+          thermal.setSilently(ThermalLevel.serious);
+        }
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 't',
+          ),
+        ];
+      };
+      await start('g1');
+      await until('g1', (s) => s.phase == TranscriptionJobPhase.pausedHot);
+      expect(engine.chunks.length, 2);
+      thermal.set(ThermalLevel.fair);
+      expect((await throughGaps('g1')).phase, TranscriptionJobPhase.done);
+      expect([for (final c in engine.chunks) c.threads], [null, null, 2, 2]);
+      expect(timers.length, 1, reason: 'only chunk 3 has a gap after it');
+    });
+
+    test('the estimate counts the gaps: wall time, not working time', () async {
+      thermal.level = ThermalLevel.fair;
+      chunksTake(minute);
+      final seen = record('g1');
+      await start('g1');
+      await throughGaps('g1');
+      final second = seen.firstWhere(
+        (s) => s.phase == TranscriptionJobPhase.running && s.chunk == 2,
+      );
+      // 5 of 20 audio minutes took 1 min of work + 1 min of gap.
+      expect(second.remaining, const Duration(minutes: 6));
+    });
+
+    test(
+      'cancel during a gap discards everything and drops the timer',
+      () async {
+        thermal.level = ThermalLevel.fair;
+        chunksTake(minute);
+        await start('g1');
+        await armed(1);
+        await jobs.cancel(_feed, 'g1');
+        expect(jobs.stateOf(_feed, 'g1'), const TranscriptionJobState.idle());
+        expect(timers.single.cancelled, isTrue);
+        expect(transcripts.generatedSaves, 0);
+        expect(engine.chunks.length, 1);
+        expect(jobs.active, isNull);
+      },
+    );
+
+    test('background during a gap pauses: no chunk runs, even when the gap '
+        'ends; the foreground goes on', () async {
+      thermal.level = ThermalLevel.fair;
+      chunksTake(minute);
+      await start('g1');
+      await armed(1);
+      foreground.set(false);
+      await until(
+        'g1',
+        (s) => s.phase == TranscriptionJobPhase.pausedBackground,
+      );
+      timers.single.fire();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(engine.chunks.length, 1);
+      expect(
+        jobs.stateOf(_feed, 'g1').phase,
+        TranscriptionJobPhase.pausedBackground,
+      );
+      foreground.set(true);
+      expect((await throughGaps('g1')).phase, TranscriptionJobPhase.done);
+      expect(transcripts.generated['g1']!.length, 4);
+    });
+
+    test(
+      'the device log has the level, threads and gap of each chunk',
+      () async {
+        thermal.level = ThermalLevel.fair;
+        chunksTake(minute);
+        await start('g1');
+        await throughGaps('g1');
+        expect(
+          logs,
+          containsAllInOrder([
+            allOf(
+              contains('chunk 1/4'),
+              contains('level=fair'),
+              contains('threads=2'),
+              contains('start'),
+            ),
+            allOf(contains('chunk 1/4'), contains('gap=60000 ms')),
+            allOf(contains('chunk 2/4'), contains('level=fair')),
+          ]),
+        );
+      },
+    );
   });
 
   group('the app leaves the foreground (S3: GPU work is refused in the '
