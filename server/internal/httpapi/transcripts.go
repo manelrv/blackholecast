@@ -178,17 +178,19 @@ func (a *accounts) getTranscript(w http.ResponseWriter, r *http.Request, s store
 	}
 }
 
-// deleteStaleBlobs removes the blobs the stored generated-transcript items of a
-// sync made stale (a tombstone, or another hash). The sync is already
-// committed, so a failure is only logged, as a fixed line, and the purge of
-// orphan blobs catches the blob later.
-func (a *accounts) deleteStaleBlobs(r *http.Request, userID string, stale []store.StaleBlob) {
+// deleteStaleBlobs asks the store to drop the blob of each generated-transcript
+// id a sync stored, when the current metadata no longer names it (a tombstone,
+// or another hash); the store decides from the current metadata, so a batched
+// or late cleanup never removes the live blob. The sync is already committed,
+// so a failure is only logged, as a fixed line, and the orphan purge catches
+// the blob later.
+func (a *accounts) deleteStaleBlobs(r *http.Request, userID string, ids []string) {
 	if a.cfg.blobs == nil {
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())
-	for _, sb := range stale {
-		if err := a.cfg.blobs.Delete(ctx, userID, sb.ID, sb.KeepSHA256); err != nil {
+	for _, id := range ids {
+		if err := a.cfg.blobs.DeleteIfStale(ctx, userID, id); err != nil {
 			a.cfg.logger.Error("store operation failed", "op", "delete stale transcript")
 		}
 	}
