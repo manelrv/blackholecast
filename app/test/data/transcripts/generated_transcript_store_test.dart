@@ -124,9 +124,10 @@ void main() {
     File('${dir.path}/notes.txt').writeAsStringSync('mine');
     final removed = await store.deleteAll();
     expect(removed.map((i) => i.guid), ['g1']);
-    expect([for (final e in dir.listSync()) e.uri.pathSegments.last], [
-      'notes.txt',
-    ]);
+    expect(
+      [for (final e in dir.listSync()) e.uri.pathSegments.last],
+      ['notes.txt'],
+    );
   });
 
   test('a write requested while deleteAll runs completes after it', () async {
