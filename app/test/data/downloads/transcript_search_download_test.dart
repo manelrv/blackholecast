@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_search_service.dart';
 import 'package:blackholecast/data/database/transcript_search_index.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
 import 'package:blackholecast/domain/download_manager.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_downloader.dart';
 import '../../support/fake_playback_settings_repository.dart';
+import '../../support/fake_search_repository.dart';
 
 /// Deleting a download (T1 of `odd/tasks/transcripts.md`, S4, privacy): the
 /// transcript lines that came from the download and that the listener never
@@ -227,5 +229,24 @@ void main() {
     await manager.deleteAll();
     expect(await db.select(db.downloads).get(), isEmpty);
     expect(await markers(), isEmpty);
+  });
+
+  test('rows whose cleanup failed are not found once their download is gone '
+      '(R1-004 of #83)', () async {
+    await seed();
+    await breakIndex();
+    await manager.delete(feed, 'g1');
+    expect(await manager.get(feed, 'g1'), isNull);
+    // The transaction restored the rows: they are still stored...
+    expect(await lines(), ['g1', 'g2', 'g3']);
+    // ...but search hides what only the deleted download held.
+    final found = await DriftSearchService(
+      db,
+      FakeSearchRepository(),
+    ).search('hola', includeDirectory: false).last;
+    expect([for (final h in found.transcripts.items) h.episode.guid]..sort(), [
+      'g2',
+      'g3',
+    ]);
   });
 }
