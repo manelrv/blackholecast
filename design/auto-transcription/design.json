@@ -1,0 +1,28 @@
+{
+  "title": "Transcripción automática",
+  "brief": "Transcripción automática hecha por el Mac y compartida con tus otros dispositivos (S6, S7, S10 de odd/tasks/auto-transcription.md). Cada tablero muestra: (a) Ajustes del Mac › Transcripción con el interruptor «Transcribir automáticamente los episodios nuevos» (desactivado por defecto), explicación (lo hace el Mac con la app abierta, audio temporal borrado, modelo, se comparte), abrir al iniciar sesión y línea de cola; (b) anulación por podcast «Usar el ajuste general / Siempre / Nunca» en el Mac; (c) iPhone con estado de sincronización, espacio en el servidor (12 MB de 100 MB) y anulación editable; (d) marcas «Transcrito por tu Mac» / «En cola en tu Mac» y etiqueta «Transcripción generada en tu Mac»; (e) estados límite: servidor lleno, Mac sin conexión varios días, sin cuenta. Sistema Event edition, oscuro; interfaz en español (tú).",
+  "feature": "odd/tasks/auto-transcription.md",
+  "artboards": [
+    {
+      "file": "01-todo-en-ajustes.html",
+      "title": "01 · Todo en Ajustes",
+      "tradeoff": "Un solo sitio y casi nada nuevo que aprender; no hay vista de lo ya transcrito y para borrar hay que hacerlo por podcast",
+      "width": 2300,
+      "height": 2480
+    },
+    {
+      "file": "02-seccion-transcripciones.html",
+      "title": "02 · Sección Transcripciones",
+      "tradeoff": "Control total del espacio y de lo generado (origen, tamaño, borrar una a una); añade una pantalla y un concepto más que mantener",
+      "width": 2300,
+      "height": 3140
+    },
+    {
+      "file": "03-en-la-pantalla-del-podcast.html",
+      "title": "03 · En la pantalla del podcast",
+      "tradeoff": "El control está donde decides qué te interesa y Ajustes queda mínimo; el estado global (cola, espacio) queda repartido y borrar es podcast a podcast",
+      "width": 2300,
+      "height": 2570
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "02-seccion-transcripciones.html",
+  "handoffs": {
+    "02-seccion-transcripciones.html": {
+      "status": "sent",
+      "queued": false,
+      "sentAt": "2026-12-01T14:45:56.479Z",
+      "startedAt": null,
+      "implementedAt": null,
+      "feature": "odd/tasks/auto-transcription.md"
+    }
+  }
+}
