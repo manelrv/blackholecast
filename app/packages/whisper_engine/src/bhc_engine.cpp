@@ -276,11 +276,16 @@ int bhc_transcribe(bhc_engine* e, int64_t op_id, const char* audio_path, int64_t
     return BHC_ERR_BUSY;
   }
   // The flag starts from this operation's own state, whatever an earlier call
-  // (finished, failed or returned early) left behind.
+  // (finished, failed or returned early) left behind. Reset it BEFORE
+  // publishing the operation, then re-check: a cancel that sees current_op
+  // sets the flag after the reset, and one that ran earlier is caught by the
+  // cancelled_op check, so no cancel for this operation is ever overwritten.
+  __atomic_store_n(&e->cancel, __atomic_load_n(&e->closing, __ATOMIC_SEQ_CST) ? 1 : 0,
+                   __ATOMIC_SEQ_CST);
   __atomic_store_n(&e->current_op, op_id, __ATOMIC_SEQ_CST);
-  const bool cancel_now = __atomic_load_n(&e->closing, __ATOMIC_SEQ_CST) ||
-                          (op_id != 0 && __atomic_load_n(&e->cancelled_op, __ATOMIC_SEQ_CST) == op_id);
-  __atomic_store_n(&e->cancel, cancel_now ? 1 : 0, __ATOMIC_SEQ_CST);
+  if (op_id != 0 && __atomic_load_n(&e->cancelled_op, __ATOMIC_SEQ_CST) == op_id) {
+    __atomic_store_n(&e->cancel, 1, __ATOMIC_SEQ_CST);
+  }
   struct EndOp {
     bhc_engine* e;
     ~EndOp() { __atomic_store_n(&e->current_op, 0, __ATOMIC_SEQ_CST); }
