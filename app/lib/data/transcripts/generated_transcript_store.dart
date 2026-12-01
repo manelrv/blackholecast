@@ -225,9 +225,10 @@ class GeneratedTranscriptStore {
     }
   }
 
-  /// Removes every app-owned file in the directory; anything else in it
-  /// stays.
-  Future<void> deleteAll() async {
+  /// Removes the `.vtt` files that have no valid header. Never a valid pair
+  /// (saved since [list]), nor a temporary file or a header alone (a save in
+  /// progress).
+  Future<void> deleteStray() async {
     try {
       final dir = await _directory();
       if (FileSystemEntity.typeSync(dir.path, followLinks: false) !=
@@ -235,13 +236,16 @@ class GeneratedTranscriptStore {
         return;
       }
       await for (final entity in dir.list(followLinks: false)) {
-        if (entity is File &&
-            _ownedName.hasMatch(entity.uri.pathSegments.last)) {
-          try {
-            await entity.delete();
-          } on FileSystemException {
-            // Best effort.
-          }
+        final name = entity.uri.pathSegments.last;
+        if (entity is! File || !_ownedName.hasMatch(name)) continue;
+        if (!name.endsWith('.vtt')) continue;
+        try {
+          final hash = name.substring(0, 32);
+          final header = File('${dir.path}/$hash.json');
+          if (await _info(dir, hash, header) != null) continue;
+          await entity.delete();
+        } on FileSystemException {
+          // Best effort.
         }
       }
     } catch (_) {

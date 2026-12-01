@@ -114,26 +114,25 @@ void main() {
     await store.delete(_feed, 'nothing');
   });
 
-  test(
-    'deleteAll removes the app-owned files, leaves any other file',
-    () async {
-      await store.write(_feed, 'g1', _vtt);
-      await store.write(_feed, 'g2', _vtt);
-      File('${dir.path}/notes.txt').writeAsStringSync('mine');
-      await store.deleteAll();
-      expect(await store.list(), isEmpty);
-      expect(dir.listSync().map((e) => e.uri.pathSegments.last).toList(), [
-        'notes.txt',
-      ]);
-    },
-  );
+  test('deleteStray removes unmatched files; keeps pairs, saves in progress '
+      'and foreign files', () async {
+    await store.write(_feed, 'g1', _vtt);
+    File('${dir.path}/${'a' * 32}.vtt').writeAsBytesSync(_vtt);
+    File('${dir.path}/${'d' * 32}.json').writeAsStringSync('{}');
+    File('${dir.path}/${'e' * 32}.vtt.tmp').writeAsBytesSync(_vtt);
+    File('${dir.path}/notes.txt').writeAsStringSync('mine');
+    await store.deleteStray();
+    expect((await store.list()).map((i) => i.guid), ['g1']);
+    expect(dir.listSync(), hasLength(5));
+    expect(File('${dir.path}/${'a' * 32}.vtt').existsSync(), isFalse);
+  });
 
   test('a link in place of the directory is never followed', () async {
     final target = Directory('${root.path}/elsewhere')..createSync();
     File('${target.path}/${'c' * 32}.vtt').writeAsBytesSync(_vtt);
     Link(dir.path).createSync(target.path);
     expect(await store.write(_feed, 'g1', _vtt), isFalse);
-    await store.deleteAll();
+    await store.deleteStray();
     expect(File('${target.path}/${'c' * 32}.vtt').existsSync(), isTrue);
     expect(target.listSync(), hasLength(1));
   });

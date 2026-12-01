@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -69,20 +70,50 @@ Uint8List _legacyCompanion(String vtt) => Uint8List.fromList([
 const _legacyVtt =
     'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nTexto antiguo generado.\n';
 
+/// A store whose read or list can be paused (after it read) until [gate].
+class _GatedStore extends GeneratedTranscriptStore {
+  _GatedStore(Directory dir)
+    : super(
+        directory: () async => Directory('${dir.path}/generated_transcripts'),
+      );
+  bool pauseRead = false;
+  bool pauseList = false;
+  final gate = Completer<void>();
+  final reached = Completer<void>();
+
+  Future<T> _pause<T>(T value) async {
+    if (!reached.isCompleted) {
+      reached.complete();
+      await gate.future;
+    }
+    return value;
+  }
+
+  @override
+  Future<Uint8List?> read(Uri feedUrl, String guid) async {
+    final bytes = await super.read(feedUrl, guid);
+    return pauseRead ? _pause(bytes) : bytes;
+  }
+
+  @override
+  Future<List<GeneratedTranscriptInfo>> list() async {
+    final all = await super.list();
+    return pauseList ? _pause(all) : all;
+  }
+}
+
 void main() {
   group('with the in-memory store', () {
     late FakeDownloadManager downloads;
     late FakeTranscriptIndex index;
     late String feedBody;
     late Directory dir;
-    late GeneratedTranscriptStore store;
+    late _GatedStore store;
     late TranscriptsService service;
 
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('generated_store');
-      store = GeneratedTranscriptStore(
-        directory: () async => Directory('${dir.path}/generated_transcripts'),
-      );
+      store = _GatedStore(dir);
       downloads = FakeDownloadManager();
       index = FakeTranscriptIndex();
       feedBody = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nFrom the feed\n';
@@ -338,6 +369,42 @@ void main() {
       await service.deleteGenerated(_feed, later);
       expect(await service.generatedTranscript(_feed, later), isNull);
       expect(index.texts(_feed, 'g1'), ['From the feed']);
+    });
+
+    test('a read paused after its snapshot does not put rows back when the '
+        'transcript is deleted meanwhile', () async {
+      await service.saveGenerated(_feed, _episode(), _segments);
+      store.pauseRead = true;
+      final read = service.generatedTranscript(_feed, _episode());
+      await store.reached.future;
+      await service.deleteGenerated(_feed, _episode());
+      store.gate.complete();
+      await read;
+      await service.idle;
+      expect(index.entries, isEmpty);
+      expect(index.lines, isEmpty);
+    });
+
+    test('deleteAllGenerated keeps a transcript saved after its listing, '
+        'file and rows', () async {
+      await service.saveGenerated(_feed, _episode(), _segments);
+      store.pauseList = true;
+      final all = service.deleteAllGenerated();
+      await store.reached.future;
+      final other = Episode(
+        guid: 'g2',
+        title: 'Other',
+        enclosure: Enclosure(url: Uri.parse('https://cdn.example.net/g2.mp3')),
+      );
+      expect(
+        await service.saveGenerated(_feed, other, [_seg(0, 'Otro.')]),
+        isTrue,
+      );
+      store.gate.complete();
+      await all;
+      expect((await store.list()).map((i) => i.guid), ['g2']);
+      expect(index.texts(_feed, 'g2'), ['Otro.']);
+      expect(index.texts(_feed, 'g1'), isNull);
     });
 
     test('usage counts the transcripts and their bytes; deleteAllGenerated '

@@ -619,6 +619,12 @@ class TranscriptsService implements EpisodeTranscripts {
           return;
         }
       }
+      // Deleted or replaced since [bytes] were read: those lines would
+      // outlive their file.
+      final current = await _generated?.read(feedUrl, guid);
+      if (current == null || _fingerprint(current) != _fingerprint(bytes)) {
+        return;
+      }
       final transcript = known ?? await _parse(bytes, TranscriptFormat.vtt);
       await index.replace(
         feedUrl,
@@ -663,8 +669,9 @@ class TranscriptsService implements EpisodeTranscripts {
           }
         });
       }
-      // Whatever is left (a file without a valid header).
-      await store.deleteAll();
+      // Whatever is left that is not a kept transcript; one saved since the
+      // listing stays with its rows.
+      await store.deleteStray();
     } catch (_) {
       // Nothing more to do.
     }
