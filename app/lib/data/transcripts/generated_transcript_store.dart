@@ -27,6 +27,17 @@ class GeneratedTranscriptInfo {
   final DateTime? created;
 }
 
+/// A minimal async mutex: [run] bodies execute one at a time, in call order.
+class _Lock {
+  Future<void> _tail = Future<void>.value();
+
+  Future<T> run<T>(Future<T> Function() body) {
+    final result = _tail.then((_) => body());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+}
+
 final _ownedName = RegExp(r'^[0-9a-f]{32}\.(vtt|json)(\.tmp)?$');
 final _headerName = RegExp(r'^([0-9a-f]{32})\.json$');
 
@@ -45,6 +56,11 @@ final _headerName = RegExp(r'^([0-9a-f]{32})\.json$');
 /// app-owned names are ever read, written or deleted; a link in place of the
 /// directory is never followed. Methods that read never throw (a failure is
 /// null or empty); [write] answers false on failure.
+///
+/// Every mutation ([write], [delete], [deleteAll]) runs under one store
+/// lock, so a bulk delete never interleaves with a save. Lock order for
+/// callers: a per-episode section first, then this lock; the store never
+/// calls back out while holding it, so there is no cycle.
 class GeneratedTranscriptStore {
   GeneratedTranscriptStore({
     required this._directory,
@@ -55,6 +71,7 @@ class GeneratedTranscriptStore {
   final Future<Directory> Function() _directory;
   final DeviceStorage? _storage;
   final DateTime Function() _clock;
+  final _lock = _Lock();
 
   /// Whether [path] is a real directory or not there yet (never a link or a
   /// file).
@@ -96,6 +113,16 @@ class GeneratedTranscriptStore {
     String? model,
   }) async {
     if (vtt.isEmpty || vtt.length > transcriptMaxBytes) return false;
+    return _lock.run(() => _write(feedUrl, guid, vtt, language, model));
+  }
+
+  Future<bool> _write(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt,
+    String? language,
+    String? model,
+  ) async {
     try {
       final dir = await _directory();
       if (!_notLinked(dir.path)) return false;
@@ -208,7 +235,10 @@ class GeneratedTranscriptStore {
   }
 
   /// Removes the files of one episode. Nothing if there are none.
-  Future<void> delete(Uri feedUrl, String guid) async {
+  Future<void> delete(Uri feedUrl, String guid) =>
+      _lock.run(() => _delete(feedUrl, guid));
+
+  Future<void> _delete(Uri feedUrl, String guid) async {
     for (final extension in const ['vtt', 'json']) {
       try {
         final file = await _file(feedUrl, guid, extension);
@@ -225,31 +255,32 @@ class GeneratedTranscriptStore {
     }
   }
 
-  /// Removes the `.vtt` files that have no valid header. Never a valid pair
-  /// (saved since [list]), nor a temporary file or a header alone (a save in
-  /// progress).
-  Future<void> deleteStray() async {
+  /// Removes every transcript and every other app-owned file (orphan
+  /// headers, stray `.vtt`, temporary files) in one step no save can
+  /// interleave with. Answers the transcripts that were kept at that moment,
+  /// so the caller can forget them elsewhere.
+  Future<List<GeneratedTranscriptInfo>> deleteAll() => _lock.run(() async {
+    final removed = await list();
     try {
       final dir = await _directory();
       if (FileSystemEntity.typeSync(dir.path, followLinks: false) !=
           FileSystemEntityType.directory) {
-        return;
+        return removed;
       }
       await for (final entity in dir.list(followLinks: false)) {
-        final name = entity.uri.pathSegments.last;
-        if (entity is! File || !_ownedName.hasMatch(name)) continue;
-        if (!name.endsWith('.vtt')) continue;
+        if (entity is! File ||
+            !_ownedName.hasMatch(entity.uri.pathSegments.last)) {
+          continue;
+        }
         try {
-          final hash = name.substring(0, 32);
-          final header = File('${dir.path}/$hash.json');
-          if (await _info(dir, hash, header) != null) continue;
           await entity.delete();
         } on FileSystemException {
           // Best effort.
         }
       }
     } catch (_) {
-      // Nothing to remove.
+      // Nothing more to remove.
     }
-  }
+    return removed;
+  });
 }

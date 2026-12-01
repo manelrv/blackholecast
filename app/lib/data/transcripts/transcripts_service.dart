@@ -659,9 +659,13 @@ class TranscriptsService implements EpisodeTranscripts {
     final store = _generated;
     if (store == null) return;
     try {
-      for (final info in await store.list()) {
+      // Lock order: episode section, then the store lock (taken inside
+      // write/delete). The bulk delete holds only the store lock; the index
+      // rows go afterwards, one episode section each.
+      for (final info in await store.deleteAll()) {
         await _serialized(info.feedUrl, info.guid, () async {
-          await store.delete(info.feedUrl, info.guid);
+          // Saved again since: its file and rows stay.
+          if (await store.read(info.feedUrl, info.guid) != null) return;
           try {
             await _index?.removeGenerated(info.feedUrl, info.guid);
           } catch (_) {
@@ -669,9 +673,6 @@ class TranscriptsService implements EpisodeTranscripts {
           }
         });
       }
-      // Whatever is left that is not a kept transcript; one saved since the
-      // listing stays with its rows.
-      await store.deleteStray();
     } catch (_) {
       // Nothing more to do.
     }

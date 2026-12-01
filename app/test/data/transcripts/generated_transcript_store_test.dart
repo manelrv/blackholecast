@@ -114,17 +114,28 @@ void main() {
     await store.delete(_feed, 'nothing');
   });
 
-  test('deleteStray removes unmatched files; keeps pairs, saves in progress '
-      'and foreign files', () async {
+  test('deleteAll removes transcripts, orphan headers, strays and temporary '
+      'files, answers what was kept, and keeps foreign files', () async {
     await store.write(_feed, 'g1', _vtt);
     File('${dir.path}/${'a' * 32}.vtt').writeAsBytesSync(_vtt);
     File('${dir.path}/${'d' * 32}.json').writeAsStringSync('{}');
     File('${dir.path}/${'e' * 32}.vtt.tmp').writeAsBytesSync(_vtt);
+    File('${dir.path}/${'f' * 32}.json.tmp').writeAsStringSync('{}');
     File('${dir.path}/notes.txt').writeAsStringSync('mine');
-    await store.deleteStray();
-    expect((await store.list()).map((i) => i.guid), ['g1']);
-    expect(dir.listSync(), hasLength(5));
-    expect(File('${dir.path}/${'a' * 32}.vtt').existsSync(), isFalse);
+    final removed = await store.deleteAll();
+    expect(removed.map((i) => i.guid), ['g1']);
+    expect([for (final e in dir.listSync()) e.uri.pathSegments.last], [
+      'notes.txt',
+    ]);
+  });
+
+  test('a write requested while deleteAll runs completes after it', () async {
+    await store.write(_feed, 'g1', _vtt);
+    final all = store.deleteAll();
+    final write = store.write(_feed, 'g2', _vtt);
+    expect((await all).map((i) => i.guid), ['g1']);
+    expect(await write, isTrue);
+    expect((await store.list()).map((i) => i.guid), ['g2']);
   });
 
   test('a link in place of the directory is never followed', () async {
@@ -132,7 +143,7 @@ void main() {
     File('${target.path}/${'c' * 32}.vtt').writeAsBytesSync(_vtt);
     Link(dir.path).createSync(target.path);
     expect(await store.write(_feed, 'g1', _vtt), isFalse);
-    await store.deleteStray();
+    await store.deleteAll();
     expect(File('${target.path}/${'c' * 32}.vtt').existsSync(), isTrue);
     expect(target.listSync(), hasLength(1));
   });

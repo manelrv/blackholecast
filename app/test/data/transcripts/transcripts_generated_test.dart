@@ -385,26 +385,69 @@ void main() {
       expect(index.lines, isEmpty);
     });
 
-    test('deleteAllGenerated keeps a transcript saved after its listing, '
-        'file and rows', () async {
+    Episode other() => Episode(
+      guid: 'g2',
+      title: 'Other',
+      enclosure: Enclosure(url: Uri.parse('https://cdn.example.net/g2.mp3')),
+    );
+
+    test('a save requested during deleteAllGenerated waits and completes '
+        'after it, file and rows', () async {
       await service.saveGenerated(_feed, _episode(), _segments);
       store.pauseList = true;
       final all = service.deleteAllGenerated();
       await store.reached.future;
-      final other = Episode(
-        guid: 'g2',
-        title: 'Other',
-        enclosure: Enclosure(url: Uri.parse('https://cdn.example.net/g2.mp3')),
-      );
-      expect(
-        await service.saveGenerated(_feed, other, [_seg(0, 'Otro.')]),
-        isTrue,
-      );
+      var saved = false;
+      final save = service
+          .saveGenerated(_feed, other(), [_seg(0, 'Otro.')])
+          .then((ok) => saved = ok);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect((await store.list()).map((i) => i.guid), ['g1']);
+      expect(saved, isFalse);
       store.gate.complete();
       await all;
+      await save;
+      await service.idle;
+      expect(saved, isTrue);
       expect((await store.list()).map((i) => i.guid), ['g2']);
       expect(index.texts(_feed, 'g2'), ['Otro.']);
       expect(index.texts(_feed, 'g1'), isNull);
+    });
+
+    test('deleteAllGenerated removes orphan headers and temporary files and '
+        'their rows', () async {
+      await service.saveGenerated(_feed, _episode(), _segments);
+      final generated = Directory('${dir.path}/generated_transcripts');
+      File('${generated.path}/${'a' * 32}.json').writeAsStringSync('{}');
+      File('${generated.path}/${'b' * 32}.vtt.tmp').writeAsStringSync('x');
+      File('${generated.path}/${'c' * 32}.vtt').writeAsStringSync('x');
+      File('${generated.path}/notes.txt').writeAsStringSync('mine');
+      await service.deleteAllGenerated();
+      expect(
+        [for (final e in generated.listSync()) e.uri.pathSegments.last],
+        ['notes.txt'],
+      );
+      expect(index.entries, isEmpty);
+      expect(index.lines, isEmpty);
+    });
+
+    test('saves, deletes and deleteAllGenerated together finish (no '
+        'deadlock) and leave file and rows consistent', () async {
+      await service.saveGenerated(_feed, _episode(), _segments);
+      await Future.wait([
+        service.deleteAllGenerated(),
+        service.saveGenerated(_feed, other(), [_seg(0, 'Otro.')]),
+        service.deleteGenerated(_feed, _episode()),
+        service.saveGenerated(_feed, _episode(), _segments),
+        service.deleteAllGenerated(),
+        service.saveGenerated(_feed, other(), [_seg(0, 'Otro.')]),
+      ]).timeout(const Duration(seconds: 20));
+      await service.idle;
+      // Whatever the order, a file and its rows are there together.
+      final kept = (await store.list()).map((i) => i.guid).toSet();
+      for (final guid in ['g1', 'g2']) {
+        expect(index.texts(_feed, guid) != null, kept.contains(guid));
+      }
     });
 
     test('usage counts the transcripts and their bytes; deleteAllGenerated '
