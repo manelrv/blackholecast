@@ -12,8 +12,7 @@ import '../../domain/podcast_repository.dart';
 import '../../domain/queue_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
-import '../player/transcript_sheet.dart'
-    show hasReadableTranscript, showTranscriptSheet;
+import '../player/transcript_card.dart' show TranscriptIconButton;
 import '../player/player_controls.dart';
 import '../player/player_cover.dart';
 import '../player/player_screen.dart';
@@ -133,16 +132,11 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                                 ),
                               ),
                             ),
-                            if (hasReadableTranscript(episode))
-                              IconButton(
-                                key: const ValueKey('now-playing-transcript'),
-                                tooltip: l10n.playerTranscript,
-                                visualDensity: VisualDensity.compact,
-                                iconSize: 20,
-                                icon: const Icon(Icons.subject),
-                                onPressed: () =>
-                                    unawaited(showTranscriptSheet(context)),
-                              ),
+                            const TranscriptIconButton(
+                              buttonKey: ValueKey('now-playing-transcript'),
+                              compact: true,
+                              iconSize: 20,
+                            ),
                             // S6: the player-only layout.
                             IconButton(
                               key: const ValueKey('player-only-enter'),

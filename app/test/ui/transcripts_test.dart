@@ -586,7 +586,9 @@ void main() {
         );
         opened.player.emit(PlaybackState(podcast: podcast, episode: episode));
         await tester.pumpAndSettle();
-        expect(find.text(l10n.playerTranscript), findsNothing);
+        // The sheet is gone (the player's own card for an episode with no
+        // transcript is still there, muted).
+        expect(find.byType(TranscriptSheet), findsNothing);
         expect(menuItem('HTML'), findsNothing);
         expect(find.text('line 0'), findsNothing);
       });

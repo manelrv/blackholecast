@@ -237,6 +237,7 @@ void main() {
       desktopWindow: true,
       menuBar: false,
       unifiedTitleBar: true,
+      onDeviceTranscription: false,
     );
     final barField = find.byKey(const ValueKey('top-bar-search'));
 

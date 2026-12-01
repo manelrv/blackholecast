@@ -40,6 +40,7 @@ const withBar = PlatformServices(
   desktopWindow: true,
   menuBar: false,
   unifiedTitleBar: true,
+  onDeviceTranscription: false,
 );
 
 Future<FakeDesktopWindow> pump(

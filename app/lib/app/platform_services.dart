@@ -22,6 +22,7 @@ class PlatformServices {
     required this.desktopWindow,
     required this.menuBar,
     required this.unifiedTitleBar,
+    required this.onDeviceTranscription,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -56,6 +57,13 @@ class PlatformServices {
   /// transparent title bar and the shell draws its own top bar there.
   final bool unifiedTitleBar;
 
+  /// "Transcribe this episode" on the device (whisper.cpp, D34): the entries
+  /// in the player, the transcript sheet's generate flow and the model rows
+  /// in Settings. Off on Android: the engine is not yet verified on a real
+  /// Android device; enable it after the Redmi check. Transcripts from the
+  /// feed, and ones already generated, work wherever this is false.
+  final bool onDeviceTranscription;
+
   @override
   bool operator ==(Object other) =>
       other is PlatformServices &&
@@ -68,7 +76,8 @@ class PlatformServices {
       other.homeWidget == homeWidget &&
       other.desktopWindow == desktopWindow &&
       other.menuBar == menuBar &&
-      other.unifiedTitleBar == unifiedTitleBar;
+      other.unifiedTitleBar == unifiedTitleBar &&
+      other.onDeviceTranscription == onDeviceTranscription;
 
   @override
   int get hashCode => Object.hash(
@@ -82,6 +91,7 @@ class PlatformServices {
     desktopWindow,
     menuBar,
     unifiedTitleBar,
+    onDeviceTranscription,
   );
 }
 
@@ -100,6 +110,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     desktopWindow: platform == TargetPlatform.macOS,
     menuBar: platform == TargetPlatform.macOS,
     unifiedTitleBar: platform == TargetPlatform.macOS,
+    onDeviceTranscription: ios || platform == TargetPlatform.macOS,
   );
 }
 

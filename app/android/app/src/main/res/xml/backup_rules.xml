@@ -6,4 +6,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml"/>
+    <!-- Whisper models for on-device transcription (up to 547 MiB): a
+         re-download, never a backup (see docs/architecture.md, D34). -->
+    <exclude domain="file" path="transcription_models/"/>
 </full-backup-content>

@@ -20,6 +20,7 @@ import '../widgets/readable_width.dart';
 import 'about_screen.dart';
 import 'account_screen.dart';
 import 'effects_choices.dart';
+import 'transcription_models_section.dart';
 
 /// Opens [SettingsScreen] scrolled to its Downloads section (the mobile data
 /// switch).
@@ -390,6 +391,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       rule,
                       GroupLabel(l10n.settingsStorage),
+                      if (ref
+                          .watch(platformServicesProvider)
+                          .onDeviceTranscription)
+                        const TranscriptionModelsSection(),
+                      GroupLabel(l10n.settingsStorageImages),
                       ListTile(
                         key: const ValueKey('settings-clear-image-cache'),
                         contentPadding: const EdgeInsets.symmetric(

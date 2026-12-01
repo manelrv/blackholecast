@@ -147,6 +147,11 @@ abstract final class LocalSettings {
   /// only until T3d syncs it.
   static const voiceBoost = 'voice_boost';
 
+  /// The model the "Transcribe" action uses (on-device transcription, S2): a
+  /// `TranscriptionModelId` name; anything else reads as `standard`. A device
+  /// preference, never in [SyncedSettings.keys].
+  static const transcriptionModel = 'transcription_model';
+
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].
   static const libraryView = 'library_view';

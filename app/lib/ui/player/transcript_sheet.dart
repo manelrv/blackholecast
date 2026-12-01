@@ -9,9 +9,11 @@ import '../../domain/episode_player.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
+import '../../domain/transcription_jobs.dart' show TranscriptionJobPhase;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../widgets/format_duration.dart';
+import 'transcript_generate_panel.dart';
 
 /// Whether the player has anything to show for [episode]: it lists at least
 /// one transcript in a format the app reads.
@@ -41,7 +43,7 @@ class TranscriptSheet extends ConsumerStatefulWidget {
   ConsumerState<TranscriptSheet> createState() => _TranscriptSheetState();
 }
 
-enum _Phase { loading, error, ready }
+enum _Phase { loading, error, ready, generate }
 
 class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
   late final Podcast? _podcast;
@@ -58,6 +60,9 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
   TranscriptRef? _selected;
   var _phase = _Phase.loading;
   Transcript? _transcript;
+
+  /// The transcript shown was generated on this device (D34).
+  var _generated = false;
 
   /// Tells a load that was overtaken by another (a switch, a retry).
   var _token = 0;
@@ -78,6 +83,12 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     final podcast = _podcast;
     final episode = _episode;
     if (podcast == null || episode == null) return;
+    if (!hasReadableTranscript(episode)) {
+      // Nothing from the feed: the transcript made on this device, or the
+      // way to make one (D34).
+      await _openGenerated();
+      return;
+    }
     String? remembered;
     try {
       remembered = await ref
@@ -95,6 +106,73 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     if (refs.isEmpty) return;
     setState(() => _refs = refs);
     unawaited(_load(refs.first, fallbackToSaved: true));
+  }
+
+  /// The episode has no feed transcript: shows a running, failed or finished
+  /// job or the transcript saved by an earlier one, else the way to start.
+  Future<void> _openGenerated() async {
+    final podcast = _podcast;
+    final episode = _episode;
+    if (podcast == null || episode == null) return;
+    final jobs = ref.read(transcriptionJobsProvider);
+    final phase = jobs.stateOf(podcast.feedUrl, episode.guid).phase;
+    if (phase == TranscriptionJobPhase.done) {
+      await _showGenerated();
+      return;
+    }
+    if (phase == TranscriptionJobPhase.idle) {
+      Transcript? saved;
+      try {
+        saved = await ref
+            .read(episodeTranscriptsProvider)
+            .generatedTranscript(podcast.feedUrl, episode);
+      } catch (_) {
+        saved = null;
+      }
+      if (!mounted) return;
+      if (saved != null && saved.segments.isNotEmpty) {
+        setState(() {
+          _generated = true;
+          _transcript = saved;
+          _phase = _Phase.ready;
+        });
+        return;
+      }
+    }
+    if (!mounted) return;
+    if (!ref.read(platformServicesProvider).onDeviceTranscription) {
+      // Nothing to read and no way to make one here.
+      _dismiss();
+      return;
+    }
+    setState(() => _phase = _Phase.generate);
+  }
+
+  /// The job finished: shows what it saved, then lets the job go idle.
+  Future<void> _showGenerated() async {
+    final podcast = _podcast;
+    final episode = _episode;
+    if (podcast == null || episode == null) return;
+    final token = ++_token;
+    setState(() {
+      _generated = true;
+      _phase = _Phase.loading;
+      _transcript = null;
+    });
+    Transcript? result;
+    try {
+      result = await ref
+          .read(episodeTranscriptsProvider)
+          .generatedTranscript(podcast.feedUrl, episode);
+    } catch (_) {
+      result = null;
+    }
+    if (!mounted || token != _token) return;
+    ref.read(transcriptionJobsProvider).dismiss(podcast.feedUrl, episode.guid);
+    setState(() {
+      _transcript = result;
+      _phase = result == null ? _Phase.error : _Phase.ready;
+    });
   }
 
   /// Remembers the language of a file the user picked for this podcast (none
@@ -220,7 +298,9 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        l10n.playerTranscript,
+                        _phase == _Phase.generate
+                            ? l10n.transcribeAction
+                            : l10n.playerTranscript,
                         style: theme.textTheme.titleMedium,
                       ),
                       if (selected != null && _refs.length > 1)
@@ -258,14 +338,49 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
             ),
           ),
           const SizedBox(height: 4),
+          if (_generated && _phase == _Phase.ready) _generatedNote(l10n, theme),
           Expanded(child: _body(l10n, theme)),
         ],
       ),
     );
   }
 
+  /// What a transcript made on this device says about itself (design 01
+  /// frame d): where it comes from, that it can be wrong, and that it is in
+  /// the transcript search.
+  Widget _generatedNote(AppLocalizations l10n, ThemeData theme) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    child: Column(
+      key: const ValueKey('transcript-generated-note'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.transcribeGeneratedLabel,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(l10n.transcribeGeneratedNote, style: theme.textTheme.bodySmall),
+        Text(
+          l10n.transcribeSearchable,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _body(AppLocalizations l10n, ThemeData theme) {
     switch (_phase) {
+      case _Phase.generate:
+        return GenerateTranscriptPanel(
+          podcast: _podcast!,
+          episode: _episode!,
+          appLocale: Localizations.localeOf(context).toLanguageTag(),
+          onGenerated: () => unawaited(_showGenerated()),
+          onClose: _dismiss,
+        );
       case _Phase.loading:
         return Center(
           child: Column(
@@ -293,7 +408,11 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
                 OutlinedButton(
                   onPressed: () {
                     final selected = _selected;
-                    if (selected != null) unawaited(_load(selected));
+                    if (_generated) {
+                      unawaited(_showGenerated());
+                    } else if (selected != null) {
+                      unawaited(_load(selected));
+                    }
                   },
                   child: Text(l10n.transcriptRetry),
                 ),

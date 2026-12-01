@@ -1,0 +1,6 @@
+.dart_tool/
+.build/
+.swiftpm/
+.cxx/
+build/
+pubspec.lock

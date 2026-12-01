@@ -43,6 +43,32 @@ class FakeEpisodeTranscripts implements EpisodeTranscripts {
     if (error != null) throw error;
   }
 
+  /// What [saveGenerated] was given, per episode GUID; [generatedSaves] counts
+  /// the calls, [saveGeneratedResult] is what it answers.
+  final generated = <String, List<TranscriptSegment>>{};
+  var generatedSaves = 0;
+  var saveGeneratedResult = true;
+
+  @override
+  Future<bool> saveGenerated(
+    Uri feedUrl,
+    Episode episode,
+    List<TranscriptSegment> segments,
+  ) async {
+    generatedSaves++;
+    if (!saveGeneratedResult) return false;
+    generated[episode.guid] = segments;
+    return true;
+  }
+
+  @override
+  Future<Transcript?> generatedTranscript(Uri feedUrl, Episode episode) async {
+    final segments = generated[episode.guid];
+    return segments == null
+        ? null
+        : Transcript(segments: segments, synced: true);
+  }
+
   @override
   Future<TranscriptRef?> savedTranscript(Uri feedUrl, Episode episode) async =>
       saved[episode.guid];
