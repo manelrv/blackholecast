@@ -11,6 +11,10 @@ class FakeThermalMonitor implements ThermalMonitor {
   final _changes = StreamController<ThermalLevel>.broadcast();
   var currentCalls = 0;
 
+  /// Runs after [current] read the level (and before it answers), with the
+  /// number of the call: lets a test change things at an exact moment.
+  void Function(int call)? onCurrent;
+
   /// Moves to [next] and emits it.
   void set(ThermalLevel next) {
     level = next;
@@ -23,7 +27,9 @@ class FakeThermalMonitor implements ThermalMonitor {
   @override
   Future<ThermalLevel> current() async {
     currentCalls++;
-    return level;
+    final read = level;
+    onCurrent?.call(currentCalls);
+    return read;
   }
 
   @override

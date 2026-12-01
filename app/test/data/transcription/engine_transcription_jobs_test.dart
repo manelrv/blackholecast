@@ -919,7 +919,120 @@ void main() {
     });
   });
 
+  group('races and retry budget (maintenance S4)', () {
+    test('a background event between the native result and its continuation '
+        'discards the chunk, reloads and reruns it after the foreground; '
+        'the job is not dropped', () async {
+      var fired = false;
+      engine.segmentsFor = (call) {
+        if (!fired && call.startMs == 0) {
+          fired = true;
+          foreground.set(false); // delivered before the continuation
+        }
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 'text ${call.startMs}',
+          ),
+        ];
+      };
+      await start('g1');
+      await until(
+        'g1',
+        (s) => s.phase == TranscriptionJobPhase.pausedBackground,
+      );
+      expect(engine.chunks.length, 1);
+      foreground.set(true);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(engine.loads.length, 2);
+      expect(
+        [for (final c in engine.chunks) c.startMs],
+        [0, 0, _chunk, 2 * _chunk, 3 * _chunk],
+      );
+      expect(transcripts.generated['g1']!.length, 4);
+    });
+
+    test('a cancellation nobody asked for is a failure, not a silent idle; '
+        'a user cancel stays idle', () async {
+      engine.chunkError = const TranscriptionException(
+        TranscriptionFailure.cancelled,
+      );
+      await start('g1');
+      final end = await finished('g1');
+      expect(end.phase, TranscriptionJobPhase.failed);
+      expect(transcripts.generated, isEmpty);
+    });
+
+    test('an early abort that lands before the background is noticed does '
+        'not spend the chunk retry', () async {
+      engine.chunkError = const TranscriptionException(
+        TranscriptionFailure.engineFailed,
+      );
+      engine.chunkErrorTimes = 2;
+      // Call 1: before the chunk. Call 2: right after the failure, when the
+      // app is found in the background.
+      thermal.onCurrent = (call) {
+        if (call == 2) foreground.set(false);
+      };
+      await start('g1');
+      await until(
+        'g1',
+        (s) => s.phase == TranscriptionJobPhase.pausedBackground,
+      );
+      expect(engine.chunks.length, 1);
+      foreground.set(true);
+      // The retry fails once more (a genuine foreground failure) and is still
+      // allowed one retry, which works.
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(engine.chunks.length, 3 + 3);
+      expect(transcripts.generated['g1']!.length, 4);
+    });
+
+    test('the thermal level is read again after the engine reload, before '
+        'inference', () async {
+      engine.chunkError = const TranscriptionException(
+        TranscriptionFailure.engineFailed,
+      );
+      engine.chunkErrorTimes = 1;
+      // Call 2 is the read before the reload: it heats up right after it.
+      thermal.onCurrent = (call) {
+        if (call == 2) thermal.setSilently(ThermalLevel.serious);
+      };
+      await start('g1');
+      await until('g1', (s) => s.phase == TranscriptionJobPhase.pausedHot);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(engine.loads.length, 2);
+      expect(engine.chunks.length, 1); // no inference while hot
+      thermal.set(ThermalLevel.nominal);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+    });
+  });
+
   group('device log', () {
+    test('no file path, model path or job id is logged, not even in a '
+        'failure or its stack', () async {
+      engine.segmentsFor = (call) {
+        throw TranscriptionException(
+          TranscriptionFailure.audioUnreadable,
+          'cannot open /downloads/g1.mp3 and file:///Users/me/a b.mp3 '
+          'with C:\\Users\\me\\m.bin',
+        );
+      };
+      await start('g1');
+      await finished('g1');
+      final all = logs.join('\n');
+      expect(all, contains('job failed'));
+      expect(all, contains('<path>'));
+      expect(all, isNot(contains('/downloads')));
+      expect(all, isNot(contains('/models')));
+      expect(all, isNot(contains('/Users')));
+      expect(all, isNot(contains('C:\\')));
+      expect(all, isNot(contains('feed.example.com')));
+      expect(all, isNot(contains('g1')));
+      expect(RegExp(r'(^|[\s(=])/[\w.]').hasMatch(all), isFalse);
+    });
+
     test('every line is prefixed and each chunk logs its index, range and '
         'timings', () async {
       await start('g1');
