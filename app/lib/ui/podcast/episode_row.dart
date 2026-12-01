@@ -11,6 +11,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../episode/episode_detail_screen.dart';
+import '../episode/transcribe_episode.dart';
 import '../settings/settings_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -22,6 +23,7 @@ import '../widgets/format_bytes.dart';
 
 enum _EpisodeAction {
   notes,
+  transcribe,
   download,
   markPlayed,
   markUnplayed,
@@ -180,6 +182,8 @@ class EpisodeRow extends ConsumerWidget {
         onSelect?.call();
       case _EpisodeAction.notes:
         await openEpisodeDetail(context, podcast, episode);
+      case _EpisodeAction.transcribe:
+        await transcribeEpisode(context, ref, podcast, episode);
       case _EpisodeAction.archive:
         await states.archive(feed, episode.guid);
       case _EpisodeAction.unarchive:
@@ -210,6 +214,8 @@ class EpisodeRow extends ConsumerWidget {
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final canTranscribe = await canTranscribeEpisode(ref, podcast, episode);
+    if (!context.mounted) return;
     final action = await showMenu<_EpisodeAction>(
       context: context,
       position: RelativeRect.fromRect(
@@ -257,6 +263,11 @@ class EpisodeRow extends ConsumerWidget {
           PopupMenuItem(
             value: _EpisodeAction.archive,
             child: Text(l10n.episodeMenuArchive),
+          ),
+        if (canTranscribe)
+          PopupMenuItem(
+            value: _EpisodeAction.transcribe,
+            child: Text(l10n.transcribeEpisodeAction),
           ),
         PopupMenuItem(
           value: _EpisodeAction.notes,

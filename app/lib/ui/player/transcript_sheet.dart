@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/transcripts/transcript_export.dart';
 import '../../domain/episode_player.dart';
+import '../../domain/opml_files.dart' show ShareOrigin;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
@@ -13,6 +17,9 @@ import '../../domain/transcription_jobs.dart' show TranscriptionJobPhase;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../widgets/format_duration.dart';
+import '../episode/transcribe_episode.dart'
+    show episodeHasGeneratedTranscriptProvider;
+import 'transcript_entry.dart' show playingGeneratedTranscriptProvider;
 import 'transcript_generate_panel.dart';
 
 /// Whether the player has anything to show for [episode]: it lists at least
@@ -20,15 +27,20 @@ import 'transcript_generate_panel.dart';
 bool hasReadableTranscript(Episode episode) =>
     episode.transcripts.any((ref) => transcriptFormatOf(ref) != null);
 
-/// Opens the transcript of the episode that is playing (S14).
-Future<void> showTranscriptSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const TranscriptSheet(),
-    );
+/// Opens the transcript of the episode that is playing (S14), or, with
+/// [podcast] and [episode], of that episode even when it is not playing
+/// (transcripts more S3).
+Future<void> showTranscriptSheet(
+  BuildContext context, {
+  Podcast? podcast,
+  Episode? episode,
+}) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => TranscriptSheet(podcast: podcast, episode: episode),
+);
 
 /// The transcript of the loaded episode. Among the files the feed lists the
 /// best one for the device language is shown first (see [rankTranscripts]) and
@@ -37,7 +49,11 @@ Future<void> showTranscriptSheet(BuildContext context) =>
 /// playback until the user scrolls (a "Follow" button resumes it) and tapping
 /// a segment seeks to it. HTML and plain text are shown as static text.
 class TranscriptSheet extends ConsumerStatefulWidget {
-  const TranscriptSheet({super.key});
+  const TranscriptSheet({super.key, this.podcast, this.episode});
+
+  /// The episode to show; null for the one that is playing.
+  final Podcast? podcast;
+  final Episode? episode;
 
   @override
   ConsumerState<TranscriptSheet> createState() => _TranscriptSheetState();
@@ -52,6 +68,9 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
   /// Which episode this is: the normalized feed URL and the GUID (a GUID is
   /// only unique within its feed).
   late final String? _episodeKey;
+
+  /// The sheet was opened for a given episode, not the one that is playing.
+  late final bool _fixed;
 
   /// The route this sheet is shown in, to dismiss it itself.
   ModalRoute<void>? _route;
@@ -71,9 +90,10 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
   void initState() {
     super.initState();
     final state = ref.read(playbackStateProvider).value ?? PlaybackState.idle;
-    _podcast = state.podcast;
-    _episode = state.episode;
-    _episodeKey = _keyOf(state.podcast, state.episode);
+    _fixed = widget.podcast != null && widget.episode != null;
+    _podcast = _fixed ? widget.podcast : state.podcast;
+    _episode = _fixed ? widget.episode : state.episode;
+    _episodeKey = _keyOf(_podcast, _episode);
     unawaited(_start());
   }
 
@@ -173,6 +193,117 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
       _transcript = result;
       _phase = result == null ? _Phase.error : _Phase.ready;
     });
+  }
+
+  /// Asks, then deletes the generated transcript of this episode (file and
+  /// search rows) and closes the sheet (transcripts more S4).
+  Future<void> _confirmDelete() async {
+    final podcast = _podcast;
+    final episode = _episode;
+    if (podcast == null || episode == null) return;
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.transcriptDeleteTitle),
+        content: Text(l10n.transcriptDeleteBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.dialogCancel),
+          ),
+          TextButton(
+            key: const ValueKey('transcript-delete-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.generatedDeleteConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final container = ProviderScope.containerOf(context);
+    await container
+        .read(episodeTranscriptsProvider)
+        .deleteGenerated(podcast.feedUrl, episode);
+    container
+      ..invalidate(playingGeneratedTranscriptProvider)
+      ..invalidate(episodeHasGeneratedTranscriptProvider)
+      ..invalidate(generatedTranscriptsUsageProvider);
+    if (mounted) _dismiss();
+  }
+
+  /// Asks which way to share the transcript shown (transcripts more S5), then
+  /// does it: a file in the system share sheet (`.txt`, and `.srt` / `.vtt`
+  /// when the transcript is timed) or the text on the clipboard.
+  Future<void> _share() async {
+    final transcript = _transcript;
+    final podcast = _podcast;
+    final episode = _episode;
+    if (transcript == null || podcast == null || episode == null) return;
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final box = context.findRenderObject();
+    final origin = box is RenderBox && box.hasSize
+        ? () {
+            final topLeft = box.localToGlobal(Offset.zero);
+            return ShareOrigin(
+              topLeft.dx,
+              topLeft.dy,
+              box.size.width,
+              box.size.height,
+            );
+          }()
+        : null;
+    final sharer = ref.read(fileSharerProvider);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.transcriptShareAction),
+        children: [
+          for (final (id, label) in [
+            ('txt', l10n.transcriptShareText),
+            if (transcript.synced) ('srt', l10n.transcriptShareSrt),
+            if (transcript.synced) ('vtt', l10n.transcriptShareVtt),
+            ('copy', l10n.transcriptCopyText),
+          ])
+            SimpleDialogOption(
+              key: ValueKey('transcript-share-$id'),
+              onPressed: () => Navigator.of(context).pop(id),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    final segments = transcript.segments;
+    final text = toPlainText(
+      segments,
+      episodeTitle: episode.title,
+      podcastTitle: podcast.title,
+    );
+    if (choice == 'copy') {
+      // Only the text: a header on a pasted text is noise.
+      await Clipboard.setData(ClipboardData(text: toPlainText(segments)));
+      messenger.showSnackBar(SnackBar(content: Text(l10n.transcriptCopied)));
+      return;
+    }
+    final (extension, mimeType, content) = switch (choice) {
+      'srt' => ('srt', 'application/x-subrip', toSrt(segments)),
+      'vtt' => ('vtt', 'text/vtt', toVtt(segments)),
+      _ => ('txt', 'text/plain', text),
+    };
+    try {
+      await sharer.shareFile(
+        fileName: exportFileName(episode.title, extension),
+        bytes: utf8.encode(content),
+        mimeType: mimeType,
+        origin: origin,
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.transcriptShareFailed)),
+      );
+    }
   }
 
   /// Remembers the language of a file the user picked for this podcast (none
@@ -280,9 +411,16 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     final theme = Theme.of(context);
     // The episode changed (queue): this transcript is no longer the one playing.
     ref.listen(playbackStateProvider, (_, next) {
+      if (_fixed) return;
       final value = next.value;
       if (_keyOf(value?.podcast, value?.episode) != _episodeKey) _dismiss();
     });
+    // Playback follows and seeks the episode that plays: another episode's
+    // transcript is plain text.
+    final playingNow = _keyOf(
+      ref.watch(playbackStateProvider.select((v) => v.value?.podcast)),
+      ref.watch(playbackStateProvider.select((v) => v.value?.episode)),
+    );
     final selected = _selected;
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.85,
@@ -313,6 +451,27 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
                     ],
                   ),
                 ),
+                if (_phase == _Phase.ready &&
+                    (_transcript?.segments.isNotEmpty ?? false))
+                  PopupMenuButton<String>(
+                    key: const ValueKey('transcript-menu'),
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (value) => unawaited(
+                      value == 'share' ? _share() : _confirmDelete(),
+                    ),
+                    itemBuilder: (_) => [
+                      PopupMenuItem<String>(
+                        key: const ValueKey('transcript-menu-share'),
+                        value: 'share',
+                        child: Text(l10n.transcriptShareAction),
+                      ),
+                      if (_generated)
+                        PopupMenuItem<String>(
+                          value: 'delete',
+                          child: Text(l10n.transcriptDeleteAction),
+                        ),
+                    ],
+                  ),
                 if (_refs.length > 1)
                   PopupMenuButton<TranscriptRef>(
                     tooltip: l10n.transcriptSwitch,
@@ -339,7 +498,9 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
           ),
           const SizedBox(height: 4),
           if (_generated && _phase == _Phase.ready) _generatedNote(l10n, theme),
-          Expanded(child: _body(l10n, theme)),
+          Expanded(
+            child: _body(l10n, theme, isPlaying: playingNow == _episodeKey),
+          ),
         ],
       ),
     );
@@ -371,7 +532,11 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     ),
   );
 
-  Widget _body(AppLocalizations l10n, ThemeData theme) {
+  Widget _body(
+    AppLocalizations l10n,
+    ThemeData theme, {
+    required bool isPlaying,
+  }) {
     switch (_phase) {
       case _Phase.generate:
         return GenerateTranscriptPanel(
@@ -430,7 +595,7 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
             ),
           );
         }
-        return transcript.synced
+        return transcript.synced && isPlaying
             ? _SyncedTranscript(
                 key: ObjectKey(transcript),
                 segments: transcript.segments,

@@ -21,7 +21,11 @@ import 'app_database.dart';
 ///   listener never opened in the transcript sheet
 ///   ([unindexDownloadedTranscript], called wherever a download row goes);
 ///   the rows of a transcript they opened stay, the text is known to them
-///   (the source rule, see `TranscriptSource`).
+///   (the source rule, see `TranscriptSource`);
+/// - the rows of a transcript generated on the device (source `generated`)
+///   are not tied to a download: deleting a download leaves them, only
+///   [unindexGeneratedTranscript] (deleting that transcript) or an
+///   unsubscribe removes them.
 ///
 /// Every statement here is a lookup on `transcript_indexed`'s primary key or
 /// on `transcript_lines_episode` (see [transcriptHotStatements]); the FTS5
@@ -80,6 +84,14 @@ extension TranscriptSearchIndex on DatabaseConnectionUser {
   /// file with no lines is recorded with line count 0 (both are the negative
   /// cache: the caller sees the entry with the same [stamp] and does not read
   /// the file again).
+  /// Removes the lines and the entry of an episode whose rows are a generated
+  /// transcript's (source `generated`); other sources stay.
+  Future<void> unindexGeneratedTranscript(String feedUrl, String guid) =>
+      transaction(() async {
+        await customStatement(_generatedLines, [feedUrl, guid]);
+        await customStatement(_generatedEntry, [feedUrl, guid]);
+      });
+
   Future<void> replaceTranscriptLines(
     String feedUrl,
     String guid,
@@ -173,6 +185,13 @@ const _downloadLines =
 const _downloadEntry =
     'DELETE FROM transcript_indexed WHERE feed_url = ?1 AND guid = ?2 AND '
     "source = 'download'";
+const _generatedLines =
+    'DELETE FROM transcript_lines WHERE feed_url = ?1 AND guid = ?2 AND '
+    'EXISTS (SELECT 1 FROM transcript_indexed i WHERE i.feed_url = ?1 AND '
+    "i.guid = ?2 AND i.source = 'generated')";
+const _generatedEntry =
+    'DELETE FROM transcript_indexed WHERE feed_url = ?1 AND guid = ?2 AND '
+    "source = 'generated'";
 const _markOpened =
     "UPDATE transcript_indexed SET source = 'opened' WHERE feed_url = ?1 AND "
     "guid = ?2 AND source = 'download'";
@@ -189,6 +208,8 @@ const transcriptHotStatements = [
   _pruneEntries,
   _downloadLines,
   _downloadEntry,
+  _generatedLines,
+  _generatedEntry,
   _markOpened,
   'SELECT 1 FROM transcript_indexed WHERE feed_url = ?1 LIMIT 1',
   'DELETE FROM transcript_lines WHERE feed_url = ?1',
@@ -221,6 +242,10 @@ class DriftTranscriptIndex implements TranscriptIndex {
   @override
   Future<TranscriptIndexEntry?> entry(Uri feedUrl, String guid) =>
       _db.transcriptEntry(_key(feedUrl), guid);
+
+  @override
+  Future<void> removeGenerated(Uri feedUrl, String guid) =>
+      _db.unindexGeneratedTranscript(_key(feedUrl), guid);
 
   @override
   Future<void> markOpened(Uri feedUrl, String guid) =>

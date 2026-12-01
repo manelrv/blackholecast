@@ -191,6 +191,26 @@ int transcriptSegmentIndexAt(
 }
 
 /// Finds the transcripts of an episode (S14). Nothing here throws.
+/// What the generated transcripts take: the count and the bytes on disk.
+class GeneratedTranscriptsUsage {
+  const GeneratedTranscriptsUsage({required this.count, required this.bytes});
+
+  final int count;
+  final int bytes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GeneratedTranscriptsUsage &&
+      other.count == count &&
+      other.bytes == bytes;
+
+  @override
+  int get hashCode => Object.hash(count, bytes);
+
+  @override
+  String toString() => 'GeneratedTranscriptsUsage($count, $bytes)';
+}
+
 abstract interface class EpisodeTranscripts {
   /// The transcript [ref] of [episode] of the podcast [feedUrl]: what was
   /// saved with the download if it is that file, else the memory cache, else
@@ -210,24 +230,44 @@ abstract interface class EpisodeTranscripts {
   /// preferred file cannot be had.
   Future<TranscriptRef?> savedTranscript(Uri feedUrl, Episode episode);
 
-  /// Saves a transcript generated on this device (D34) beside the download of
-  /// [episode], as a WebVTT file marked as generated, and indexes it (source
-  /// download: deleting the download deletes it and its search lines).
-  /// Replaces an earlier generated one; never replaces a transcript from the
-  /// feed. False, saving nothing, when the episode is not downloaded, the
-  /// transcript has no text or is too large, a feed transcript is saved, or
-  /// the disk refuses. Nothing here throws.
+  /// Keeps a transcript generated on this device (D34) as a WebVTT file in the
+  /// generated store, outside the download's companion folder (transcripts
+  /// more S4: it survives the deletion of the download), with the [language]
+  /// and [model] that made it, and indexes it (source `generated`). Replaces
+  /// an earlier generated one. The feed's transcript, when there is one,
+  /// still wins: it is what is shown and keeps the search lines. False,
+  /// saving nothing, when the transcript has no text or is too large or the
+  /// disk refuses. Nothing here throws.
   Future<bool> saveGenerated(
     Uri feedUrl,
     Episode episode,
-    List<TranscriptSegment> segments,
-  );
+    List<TranscriptSegment> segments, {
+    String? language,
+    String? model,
+  });
 
-  /// The transcript generated on this device and saved beside the download of
-  /// [episode], or null when there is none (the one saved is the feed's, or
-  /// nothing is). Reading it does not mark its search lines as opened (S7:
-  /// deleting the download still deletes them).
+  /// The transcript generated on this device for [episode], or null when there
+  /// is none. Works whether or not the episode is downloaded. Reading it does
+  /// not mark anything opened; it indexes it again when its rows are missing
+  /// (after an unsubscribe and a resubscribe).
   Future<Transcript?> generatedTranscript(Uri feedUrl, Episode episode);
+
+  /// Deletes the generated transcript of [episode]: the file and its search
+  /// rows (the feed's rows are never touched). Nothing here throws.
+  Future<void> deleteGenerated(Uri feedUrl, Episode episode);
+
+  /// Deletes every generated transcript, files and search rows. Nothing here
+  /// throws.
+  Future<void> deleteAllGenerated();
+
+  /// How many generated transcripts are kept and how much space they use.
+  Future<GeneratedTranscriptsUsage> generatedUsage();
+
+  /// Start-up pass: moves generated transcripts that earlier versions saved
+  /// beside a download into the generated store (once: the old file is
+  /// removed), and indexes every kept transcript whose rows are missing.
+  /// Nothing here throws.
+  Future<void> syncGenerated();
 }
 
 /// The transcript language the user chose for a podcast, kept on this device.

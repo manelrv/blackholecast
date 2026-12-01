@@ -14,6 +14,7 @@ import '../../domain/transcript.dart';
 import '../../domain/transcript_index.dart';
 import '../chapters/companion_auth.dart';
 import '../chapters/companion_http.dart';
+import 'generated_transcript_store.dart';
 import 'transcript_parsers.dart';
 import 'webvtt_writer.dart';
 
@@ -63,6 +64,16 @@ import 'webvtt_writer.dart';
 ///   is recorded with 0 lines, so a start-up does not read it again; it is
 ///   tried again when the saved file changes (another URL or other bytes) or
 ///   the parser version is bumped.
+///
+/// Generated transcripts (transcripts more S4) are not companions: they live
+/// in the [GeneratedTranscriptStore], outside the download's folder, so
+/// deleting the download keeps them. They are indexed with source `generated`
+/// (which no download deletion removes). The feed's transcript wins: while
+/// the index holds the feed's lines for the episode, the generated ones are
+/// not written over them, and the sheet shows the feed's file; the kept file
+/// stays and is indexed again by the next [syncGenerated] if the feed's rows
+/// go. A companion that earlier versions marked as generated is invisible to
+/// every read here and is moved to the store by [syncGenerated].
 class TranscriptsService implements EpisodeTranscripts {
   TranscriptsService({
     required this._http,
@@ -72,6 +83,8 @@ class TranscriptsService implements EpisodeTranscripts {
     this._cacheSize = 8,
     this._isDownloaded,
     this._index,
+    this._generated,
+    this._downloadedEpisodes,
     Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)?
     parse,
   }) : _parse = parse ?? _parseOffIsolate;
@@ -88,6 +101,14 @@ class TranscriptsService implements EpisodeTranscripts {
 
   /// The search index of transcript lines; null: nothing is indexed.
   final TranscriptIndex? _index;
+
+  /// Where generated transcripts are kept; null: none can be saved.
+  final GeneratedTranscriptStore? _generated;
+
+  /// The downloaded episodes (feed URL, GUID), for the migration of
+  /// generated transcripts that earlier versions saved beside a download;
+  /// null: none to migrate.
+  final Future<List<(Uri, String)>> Function()? _downloadedEpisodes;
 
   /// Parses a file; by default off the UI isolate.
   final Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)
@@ -522,40 +543,31 @@ class TranscriptsService implements EpisodeTranscripts {
   Future<bool> saveGenerated(
     Uri feedUrl,
     Episode episode,
-    List<TranscriptSegment> segments,
-  ) async {
+    List<TranscriptSegment> segments, {
+    String? language,
+    String? model,
+  }) async {
     try {
-      final check = _isDownloaded;
-      if (check != null && !await check(feedUrl, episode.guid)) return false;
+      final store = _generated;
+      if (store == null) return false;
       final bytes = Uint8List.fromList(utf8.encode(encodeWebVtt(segments)));
       if (bytes.length > transcriptMaxBytes) return false;
       // What the file reads back as is what is indexed.
       final transcript = await _parse(bytes, TranscriptFormat.vtt);
       if (transcript.segments.isEmpty) return false;
-      final ref = TranscriptRef(
-        url: generatedTranscriptUrl,
-        mimeType: 'text/vtt',
-      );
-      // Only an empty slot or an earlier generated file is replaced: a
-      // transcript from the feed is never overwritten.
-      final written = await _save(
+      final written = await _serialized(
         feedUrl,
         episode.guid,
-        ref,
-        bytes,
-        generated: true,
-        replaces: (current) => current == null || current.generated,
+        () => store.write(
+          feedUrl,
+          episode.guid,
+          bytes,
+          language: language,
+          model: model,
+        ),
       );
       if (!written) return false;
-      // The download's lines, not "opened": the listener has not seen this
-      // text yet, and deleting the download deletes it (S7).
-      await _indexSaved(
-        feedUrl,
-        episode.guid,
-        opened: false,
-        known: transcript,
-        knownFingerprint: _fingerprint(bytes),
-      );
+      await _indexGenerated(feedUrl, episode.guid, bytes, known: transcript);
       return true;
     } catch (_) {
       return false;
@@ -565,16 +577,153 @@ class TranscriptsService implements EpisodeTranscripts {
   @override
   Future<Transcript?> generatedTranscript(Uri feedUrl, Episode episode) async {
     try {
-      final saved = await _readSaved(feedUrl, episode.guid);
-      if (saved == null ||
-          !saved.generated ||
-          saved.format != TranscriptFormat.vtt) {
-        return null;
-      }
-      final transcript = await _parse(saved.body, saved.format);
-      return transcript.segments.isEmpty ? null : transcript;
+      final bytes = await _generated?.read(feedUrl, episode.guid);
+      if (bytes == null) return null;
+      final transcript = await _parse(bytes, TranscriptFormat.vtt);
+      if (transcript.segments.isEmpty) return null;
+      // Its rows are missing after an unsubscribe and a resubscribe.
+      _track(_indexGenerated(feedUrl, episode.guid, bytes, known: transcript));
+      return transcript;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Makes the index hold the lines of the generated transcript [bytes],
+  /// inside the episode's critical section (source `generated`). Does nothing
+  /// when the index already has them (or refused them for the same bytes: a
+  /// refresh of a subscribed feed forgets a refusal), and never writes over
+  /// the lines of the feed's transcript. Never throws.
+  Future<void> _indexGenerated(
+    Uri feedUrl,
+    String guid,
+    Uint8List bytes, {
+    Transcript? known,
+  }) => _serialized(feedUrl, guid, () async {
+    final index = _index;
+    if (index == null) return;
+    try {
+      final stamp = _stamp(generatedTranscriptUrl, _fingerprint(bytes));
+      final entry = await index.entry(feedUrl, guid);
+      if (entry != null) {
+        final same = entry.stamp == stamp;
+        final feeds =
+            entry.source == TranscriptSource.download ||
+            entry.source == TranscriptSource.opened;
+        // The feed's lines win; a row of the same bytes as download or
+        // opened is the earlier layout of this very transcript: converted.
+        if (feeds && entry.lineCount > 0 && !same) return;
+        if (same &&
+            (entry.source == TranscriptSource.generated ||
+                entry.source == TranscriptSource.refused)) {
+          return;
+        }
+      }
+      // Deleted or replaced since [bytes] were read: those lines would
+      // outlive their file.
+      final current = await _generated?.read(feedUrl, guid);
+      if (current == null || _fingerprint(current) != _fingerprint(bytes)) {
+        return;
+      }
+      final transcript = known ?? await _parse(bytes, TranscriptFormat.vtt);
+      await index.replace(
+        feedUrl,
+        guid,
+        transcript,
+        source: TranscriptSource.generated,
+        stamp: stamp,
+      );
+    } catch (_) {
+      // Search is optional: the file is kept.
+    }
+  });
+
+  @override
+  Future<void> deleteGenerated(Uri feedUrl, Episode episode) async {
+    try {
+      await _serialized(feedUrl, episode.guid, () async {
+        await _generated?.delete(feedUrl, episode.guid);
+        try {
+          await _index?.removeGenerated(feedUrl, episode.guid);
+        } catch (_) {
+          // Search is optional.
+        }
+      });
+    } catch (_) {
+      // Nothing more to do.
+    }
+  }
+
+  @override
+  Future<void> deleteAllGenerated() async {
+    final store = _generated;
+    if (store == null) return;
+    try {
+      // Lock order: episode section, then the store lock (taken inside
+      // write/delete). The bulk delete holds only the store lock; the index
+      // rows go afterwards, one episode section each.
+      for (final info in await store.deleteAll()) {
+        await _serialized(info.feedUrl, info.guid, () async {
+          // Saved again since: its file and rows stay.
+          if (await store.read(info.feedUrl, info.guid) != null) return;
+          try {
+            await _index?.removeGenerated(info.feedUrl, info.guid);
+          } catch (_) {
+            // Search is optional.
+          }
+        });
+      }
+    } catch (_) {
+      // Nothing more to do.
+    }
+  }
+
+  @override
+  Future<GeneratedTranscriptsUsage> generatedUsage() async =>
+      await _generated?.usage() ??
+      const GeneratedTranscriptsUsage(count: 0, bytes: 0);
+
+  @override
+  Future<void> syncGenerated() async {
+    final store = _generated;
+    if (store == null) return;
+    try {
+      await _migrateLegacyGenerated(store);
+      for (final info in await store.list()) {
+        final bytes = await store.read(info.feedUrl, info.guid);
+        if (bytes != null) {
+          await _indexGenerated(info.feedUrl, info.guid, bytes);
+        }
+      }
+    } catch (_) {
+      // Optional: tried again at the next start.
+    }
+  }
+
+  /// Moves every generated transcript that earlier versions saved as the
+  /// download's transcript companion into the store, then removes the old
+  /// file. Once: with the old file gone there is nothing to move again; a
+  /// transcript already kept for the episode is not overwritten.
+  Future<void> _migrateLegacyGenerated(GeneratedTranscriptStore store) async {
+    final episodes = await _downloadedEpisodes?.call() ?? const [];
+    for (final (feedUrl, guid) in episodes) {
+      await _serialized(feedUrl, guid, () async {
+        try {
+          final legacy = await _readSaved(feedUrl, guid, legacyGenerated: true);
+          if (legacy == null ||
+              !legacy.generated ||
+              legacy.format != TranscriptFormat.vtt) {
+            return;
+          }
+          if (await store.read(feedUrl, guid) == null &&
+              !await store.write(feedUrl, guid, legacy.body)) {
+            return;
+          }
+          await _store.deleteCompanion(feedUrl, guid, CompanionKind.transcript);
+        } catch (_) {
+          // Tried again at the next start.
+        }
+      });
     }
   }
 
@@ -615,29 +764,21 @@ class TranscriptsService implements EpisodeTranscripts {
     String guid,
     TranscriptRef ref,
     Uint8List body, {
-    bool generated = false,
     required bool Function(_Saved? current) replaces,
   }) => _serialized(feedUrl, guid, () async {
     if (!replaces(await _readSaved(feedUrl, guid))) return false;
-    return _write(feedUrl, guid, ref, body, generated: generated);
+    return _write(feedUrl, guid, ref, body);
   });
 
   Future<bool> _write(
     Uri feedUrl,
     String guid,
     TranscriptRef ref,
-    Uint8List body, {
-    bool generated = false,
-  }) async {
+    Uint8List body,
+  ) async {
     try {
       final header = utf8.encode(
-        jsonEncode({
-          'v': 1,
-          'url': ref.url.toString(),
-          'mime': ref.mimeType,
-          // Written only for a transcript generated on this device.
-          if (generated) 'generated': true,
-        }),
+        jsonEncode({'v': 1, 'url': ref.url.toString(), 'mime': ref.mimeType}),
       );
       if (header.length >= transcriptHeaderBytes) return false;
       final file = Uint8List(header.length + 1 + body.length)
@@ -660,7 +801,14 @@ class TranscriptsService implements EpisodeTranscripts {
   /// [transcriptHeaderBytes]), valid JSON with `v` 1, an http(s) `url` and a
   /// `mime` that makes a readable format, and the body must be non-empty and
   /// at most [transcriptMaxBytes], whatever the store allows.
-  Future<_Saved?> _readSaved(Uri feedUrl, String guid) async {
+  ///
+  /// A file that earlier versions marked as generated is not "saved" for any
+  /// reader (it is the migration's to move, [legacyGenerated]).
+  Future<_Saved?> _readSaved(
+    Uri feedUrl,
+    String guid, {
+    bool legacyGenerated = false,
+  }) async {
     try {
       final file = await _store.readCompanion(
         feedUrl,
@@ -694,11 +842,13 @@ class TranscriptsService implements EpisodeTranscripts {
       if (format == null || bodyLength < 1 || bodyLength > transcriptMaxBytes) {
         return null;
       }
+      final generated = header['generated'] == true;
+      if (generated && !legacyGenerated) return null;
       return _Saved(
         ref,
         format,
         Uint8List.sublistView(file, end + 1),
-        generated: header['generated'] == true,
+        generated: generated,
       );
     } catch (_) {
       return null;
@@ -775,7 +925,8 @@ Future<Transcript> _parseOffIsolate(
 class _Saved {
   const _Saved(this.ref, this.format, this.body, {this.generated = false});
 
-  /// Generated on this device (D34), not a file of the feed.
+  /// Marked as generated on this device (D34) by an earlier version: only the
+  /// migration reads such a file.
   final bool generated;
 
   final TranscriptRef ref;

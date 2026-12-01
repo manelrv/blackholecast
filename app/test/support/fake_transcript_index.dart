@@ -52,6 +52,15 @@ class FakeTranscriptIndex implements TranscriptIndex {
   }
 
   @override
+  Future<void> removeGenerated(Uri feedUrl, String guid) async {
+    if (failing) throw StateError('index down');
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    if (entries[key]?.source != TranscriptSource.generated) return;
+    lines.remove(key);
+    entries.remove(key);
+  }
+
+  @override
   Future<TranscriptIndexEntry?> entry(Uri feedUrl, String guid) async {
     if (failing) throw StateError('index down');
     return entries[(normalizeFeedUrl(feedUrl), guid)];

@@ -11,10 +11,19 @@ import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../episode/episode_detail_screen.dart';
+import '../episode/transcribe_episode.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 
-enum _RowAction { notes, playNext, moveToEnd, remove, markPlayed, archive }
+enum _RowAction {
+  notes,
+  playNext,
+  moveToEnd,
+  remove,
+  markPlayed,
+  archive,
+  transcribe,
+}
 
 /// One queued episode (S6): drag handle, thumbnail, title without the
 /// repeated podcast name, podcast, meta line, progress when started. A tap
@@ -40,6 +49,12 @@ class QueueRow extends ConsumerWidget {
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final canTranscribe = await canTranscribeEpisode(
+      ref,
+      entry.podcast,
+      entry.episode,
+    );
+    if (!context.mounted) return;
     final action = await showMenu<_RowAction>(
       context: context,
       position: RelativeRect.fromRect(
@@ -67,6 +82,11 @@ class QueueRow extends ConsumerWidget {
           value: _RowAction.archive,
           child: Text(l10n.episodeMenuArchive),
         ),
+        if (canTranscribe)
+          PopupMenuItem(
+            value: _RowAction.transcribe,
+            child: Text(l10n.transcribeEpisodeAction),
+          ),
         PopupMenuItem(
           value: _RowAction.notes,
           child: Text(l10n.episodeMenuDetails),
@@ -91,6 +111,8 @@ class QueueRow extends ConsumerWidget {
         await states.archive(feed, guid);
       case _RowAction.notes:
         await openEpisodeDetail(context, entry.podcast, entry.episode);
+      case _RowAction.transcribe:
+        await transcribeEpisode(context, ref, entry.podcast, entry.episode);
     }
   }
 

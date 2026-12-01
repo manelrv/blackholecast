@@ -73,6 +73,15 @@ void main() {
     await watcher.idle;
   }
 
+  test('start-up runs the generated transcripts pass once, before the saves '
+      '(transcripts-more S4)', () async {
+    await settle();
+    expect(transcripts.syncCalls, 1);
+    downloads.seed(_download('t', DownloadStatus.downloaded));
+    await settle();
+    expect(transcripts.syncCalls, 1);
+  });
+
   test('a finished download gets its transcript saved', () async {
     downloads.seed(_download('t', DownloadStatus.downloading));
     await settle();

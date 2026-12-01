@@ -54,4 +54,8 @@ abstract interface class EpisodeCompanionStore {
     CompanionKind kind,
     List<int> bytes,
   );
+
+  /// Deletes the companion file of [kind] of the episode, whatever the state
+  /// of its download. Nothing if there is none; never follows a link.
+  Future<void> deleteCompanion(Uri feedUrl, String guid, CompanionKind kind);
 }

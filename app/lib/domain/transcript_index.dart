@@ -51,6 +51,14 @@ enum TranscriptSource {
   /// not subscribed). Dropped by the next refresh of a subscribed feed, so the
   /// file is tried again.
   refused,
+
+  /// A transcript generated on this device, kept in the generated store
+  /// (transcripts more S4). Deleting a download never removes these lines;
+  /// an unsubscribe does (the index follows the subscriptions) and the next
+  /// start-up pass, or opening the transcript, indexes the kept file again.
+  /// Stored in the existing text column `transcript_indexed.source`: no schema
+  /// change.
+  generated,
 }
 
 /// What the index knows of one episode (its row in `transcript_indexed`):
@@ -86,6 +94,10 @@ abstract interface class TranscriptIndex {
 
   /// What is known of the episode, null when it was never looked at.
   Future<TranscriptIndexEntry?> entry(Uri feedUrl, String guid);
+
+  /// Removes the rows of the episode when they are the generated
+  /// transcript's ([TranscriptSource.generated]); any other source stays.
+  Future<void> removeGenerated(Uri feedUrl, String guid);
 
   /// The listener opened the transcript the lines are from: they now count as
   /// known to them ([TranscriptSource.opened]).

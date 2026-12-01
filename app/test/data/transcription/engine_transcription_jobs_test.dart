@@ -154,6 +154,13 @@ void main() {
     );
   });
 
+  test('the language and the model of the job go with the saved transcript '
+      '(transcripts-more S4)', () async {
+    await start('g1', model: TranscriptionModelId.best, language: 'ca');
+    await finished('g1');
+    expect(transcripts.generatedMeta['g1'], ('ca', 'best'));
+  });
+
   test('the segments keep their absolute times, in order, and are what '
       'is saved', () async {
     await start('g1');

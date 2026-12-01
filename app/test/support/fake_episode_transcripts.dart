@@ -47,17 +47,23 @@ class FakeEpisodeTranscripts implements EpisodeTranscripts {
   /// the calls, [saveGeneratedResult] is what it answers.
   final generated = <String, List<TranscriptSegment>>{};
   var generatedSaves = 0;
+
+  /// The language and model [saveGenerated] was given, per episode GUID.
+  final generatedMeta = <String, (String?, String?)>{};
   var saveGeneratedResult = true;
 
   @override
   Future<bool> saveGenerated(
     Uri feedUrl,
     Episode episode,
-    List<TranscriptSegment> segments,
-  ) async {
+    List<TranscriptSegment> segments, {
+    String? language,
+    String? model,
+  }) async {
     generatedSaves++;
     if (!saveGeneratedResult) return false;
     generated[episode.guid] = segments;
+    generatedMeta[episode.guid] = (language, model);
     return true;
   }
 
@@ -68,6 +74,37 @@ class FakeEpisodeTranscripts implements EpisodeTranscripts {
         ? null
         : Transcript(segments: segments, synced: true);
   }
+
+  /// The episodes [deleteGenerated] was called for, and how many times
+  /// [deleteAllGenerated] and [syncGenerated] ran.
+  final deletedGenerated = <(Uri, String)>[];
+  var deleteAllCalls = 0;
+  var syncCalls = 0;
+
+  @override
+  Future<void> deleteGenerated(Uri feedUrl, Episode episode) async {
+    deletedGenerated.add((normalizeFeedUrl(feedUrl), episode.guid));
+    generated.remove(episode.guid);
+  }
+
+  @override
+  Future<void> deleteAllGenerated() async {
+    deleteAllCalls++;
+    generated.clear();
+  }
+
+  @override
+  Future<GeneratedTranscriptsUsage> generatedUsage() async =>
+      GeneratedTranscriptsUsage(
+        count: generated.length,
+        bytes: generated.values.fold<int>(
+          0,
+          (sum, segments) => sum + segments.length * 1000,
+        ),
+      );
+
+  @override
+  Future<void> syncGenerated() async => syncCalls++;
 
   @override
   Future<TranscriptRef?> savedTranscript(Uri feedUrl, Episode episode) async =>

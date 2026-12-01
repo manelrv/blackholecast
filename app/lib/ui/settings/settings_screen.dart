@@ -20,6 +20,7 @@ import '../widgets/readable_width.dart';
 import 'about_screen.dart';
 import 'account_screen.dart';
 import 'effects_choices.dart';
+import 'generated_transcripts_section.dart';
 import 'transcription_models_section.dart';
 
 /// Opens [SettingsScreen] scrolled to its Downloads section (the mobile data
@@ -395,6 +396,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           .watch(platformServicesProvider)
                           .onDeviceTranscription)
                         const TranscriptionModelsSection(),
+                      // Kept transcripts are listed wherever there are some,
+                      // even where this platform cannot generate more.
+                      if (ref
+                              .watch(platformServicesProvider)
+                              .onDeviceTranscription ||
+                          (ref
+                                      .watch(generatedTranscriptsUsageProvider)
+                                      .value
+                                      ?.count ??
+                                  0) >
+                              0)
+                        const GeneratedTranscriptsRow(),
                       GroupLabel(l10n.settingsStorageImages),
                       ListTile(
                         key: const ValueKey('settings-clear-image-cache'),

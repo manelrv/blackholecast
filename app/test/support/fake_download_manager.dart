@@ -114,6 +114,15 @@ class FakeDownloadManager implements DownloadManager {
     return true;
   }
 
+  @override
+  Future<void> deleteCompanion(
+    Uri feedUrl,
+    String guid,
+    CompanionKind kind,
+  ) async {
+    companions.remove((normalizeFeedUrl(feedUrl), guid, kind));
+  }
+
   /// Sets a download without recording a call.
   void seed(EpisodeDownload download) {
     _items[(normalizeFeedUrl(download.feedUrl), download.guid)] = download;
