@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "04-mezcla.html",
+  "handoffs": {
+    "04-mezcla.html": {
+      "status": "sent",
+      "queued": false,
+      "sentAt": "2026-12-02T09:52:16.840Z",
+      "startedAt": null,
+      "implementedAt": null,
+      "feature": "odd/tasks/discovery.md"
+    }
+  }
+}

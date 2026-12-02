@@ -38,6 +38,7 @@ import '../data/player/listening_progress_tracker.dart';
 import '../data/player/native_effects_engine.dart';
 import '../data/widget/widget_publisher.dart';
 import '../domain/background_refresh.dart';
+import '../domain/clip_player.dart';
 import '../domain/chapter.dart' show EpisodeChapters;
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
@@ -234,11 +235,22 @@ Future<List<Override>> bootstrapAudio({
   final player = createPlayer != null
       ? createPlayer(states, downloads, podcastSettings)
       : _createPlayer(states, downloads, podcastSettings, chapters, effects);
-  final tracker = ListeningProgressTracker(player, states);
+  // Highlight clips are previews: the three observers ignore the player while
+  // one plays.
+  final clips = ClipController(player, states: () => states);
+  final tracker = ListeningProgressTracker(player, states, clips: clips);
   final history = DriftHistoryRepository(db);
-  final historyRecorder = ListeningHistoryRecorder(player, history);
+  final historyRecorder = ListeningHistoryRecorder(
+    player,
+    history,
+    clips: clips,
+  );
   final stats = DriftListeningStatsRepository(db);
-  final statsAccumulator = ListeningStatsAccumulator(player, stats);
+  final statsAccumulator = ListeningStatsAccumulator(
+    player,
+    stats,
+    clips: clips,
+  );
   final queue = DriftQueueRepository(db);
   final bookmarks = DriftBookmarkRepository(db);
   final podcasts = DriftPodcastRepository(
@@ -336,6 +348,7 @@ Future<List<Override>> bootstrapAudio({
     episodeChaptersProvider.overrideWithValue(chapters),
     episodeStateRepositoryProvider.overrideWithValue(states),
     episodePlayerProvider.overrideWithValue(player),
+    clipControllerProvider.overrideWithValue(clips),
     listeningProgressProvider.overrideWithValue(tracker),
     historyRepositoryProvider.overrideWithValue(history),
     listeningHistoryRecorderProvider.overrideWithValue(historyRecorder),

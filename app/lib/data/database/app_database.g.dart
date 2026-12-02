@@ -11873,6 +11873,1404 @@ class GeneratedTranscriptsCompanion
   }
 }
 
+class $PodcastPodrollTable extends PodcastPodroll
+    with TableInfo<$PodcastPodrollTable, PodrollItemRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastPodrollTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _feedGuidMeta = const VerificationMeta(
+    'feedGuid',
+  );
+  @override
+  late final GeneratedColumn<String> feedGuid = GeneratedColumn<String>(
+    'feed_guid',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _remoteFeedUrlMeta = const VerificationMeta(
+    'remoteFeedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> remoteFeedUrl = GeneratedColumn<String>(
+    'remote_feed_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _mediumMeta = const VerificationMeta('medium');
+  @override
+  late final GeneratedColumn<String> medium = GeneratedColumn<String>(
+    'medium',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    position,
+    feedGuid,
+    remoteFeedUrl,
+    title,
+    medium,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_podroll';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodrollItemRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('feed_guid')) {
+      context.handle(
+        _feedGuidMeta,
+        feedGuid.isAcceptableOrUnknown(data['feed_guid']!, _feedGuidMeta),
+      );
+    }
+    if (data.containsKey('remote_feed_url')) {
+      context.handle(
+        _remoteFeedUrlMeta,
+        remoteFeedUrl.isAcceptableOrUnknown(
+          data['remote_feed_url']!,
+          _remoteFeedUrlMeta,
+        ),
+      );
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    if (data.containsKey('medium')) {
+      context.handle(
+        _mediumMeta,
+        medium.isAcceptableOrUnknown(data['medium']!, _mediumMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, position};
+  @override
+  PodrollItemRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodrollItemRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      feedGuid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_guid'],
+      ),
+      remoteFeedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}remote_feed_url'],
+      ),
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      ),
+      medium: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}medium'],
+      ),
+    );
+  }
+
+  @override
+  $PodcastPodrollTable createAlias(String alias) {
+    return $PodcastPodrollTable(attachedDatabase, alias);
+  }
+}
+
+class PodrollItemRow extends DataClass implements Insertable<PodrollItemRow> {
+  final String feedUrl;
+  final int position;
+  final String? feedGuid;
+
+  /// The recommended feed's URL (http or https); null for a GUID-only item.
+  final String? remoteFeedUrl;
+  final String? title;
+  final String? medium;
+  const PodrollItemRow({
+    required this.feedUrl,
+    required this.position,
+    this.feedGuid,
+    this.remoteFeedUrl,
+    this.title,
+    this.medium,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['position'] = Variable<int>(position);
+    if (!nullToAbsent || feedGuid != null) {
+      map['feed_guid'] = Variable<String>(feedGuid);
+    }
+    if (!nullToAbsent || remoteFeedUrl != null) {
+      map['remote_feed_url'] = Variable<String>(remoteFeedUrl);
+    }
+    if (!nullToAbsent || title != null) {
+      map['title'] = Variable<String>(title);
+    }
+    if (!nullToAbsent || medium != null) {
+      map['medium'] = Variable<String>(medium);
+    }
+    return map;
+  }
+
+  PodcastPodrollCompanion toCompanion(bool nullToAbsent) {
+    return PodcastPodrollCompanion(
+      feedUrl: Value(feedUrl),
+      position: Value(position),
+      feedGuid: feedGuid == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feedGuid),
+      remoteFeedUrl: remoteFeedUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteFeedUrl),
+      title: title == null && nullToAbsent
+          ? const Value.absent()
+          : Value(title),
+      medium: medium == null && nullToAbsent
+          ? const Value.absent()
+          : Value(medium),
+    );
+  }
+
+  factory PodrollItemRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodrollItemRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      position: serializer.fromJson<int>(json['position']),
+      feedGuid: serializer.fromJson<String?>(json['feedGuid']),
+      remoteFeedUrl: serializer.fromJson<String?>(json['remoteFeedUrl']),
+      title: serializer.fromJson<String?>(json['title']),
+      medium: serializer.fromJson<String?>(json['medium']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'position': serializer.toJson<int>(position),
+      'feedGuid': serializer.toJson<String?>(feedGuid),
+      'remoteFeedUrl': serializer.toJson<String?>(remoteFeedUrl),
+      'title': serializer.toJson<String?>(title),
+      'medium': serializer.toJson<String?>(medium),
+    };
+  }
+
+  PodrollItemRow copyWith({
+    String? feedUrl,
+    int? position,
+    Value<String?> feedGuid = const Value.absent(),
+    Value<String?> remoteFeedUrl = const Value.absent(),
+    Value<String?> title = const Value.absent(),
+    Value<String?> medium = const Value.absent(),
+  }) => PodrollItemRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    position: position ?? this.position,
+    feedGuid: feedGuid.present ? feedGuid.value : this.feedGuid,
+    remoteFeedUrl: remoteFeedUrl.present
+        ? remoteFeedUrl.value
+        : this.remoteFeedUrl,
+    title: title.present ? title.value : this.title,
+    medium: medium.present ? medium.value : this.medium,
+  );
+  PodrollItemRow copyWithCompanion(PodcastPodrollCompanion data) {
+    return PodrollItemRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      position: data.position.present ? data.position.value : this.position,
+      feedGuid: data.feedGuid.present ? data.feedGuid.value : this.feedGuid,
+      remoteFeedUrl: data.remoteFeedUrl.present
+          ? data.remoteFeedUrl.value
+          : this.remoteFeedUrl,
+      title: data.title.present ? data.title.value : this.title,
+      medium: data.medium.present ? data.medium.value : this.medium,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodrollItemRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('position: $position, ')
+          ..write('feedGuid: $feedGuid, ')
+          ..write('remoteFeedUrl: $remoteFeedUrl, ')
+          ..write('title: $title, ')
+          ..write('medium: $medium')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(feedUrl, position, feedGuid, remoteFeedUrl, title, medium);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodrollItemRow &&
+          other.feedUrl == this.feedUrl &&
+          other.position == this.position &&
+          other.feedGuid == this.feedGuid &&
+          other.remoteFeedUrl == this.remoteFeedUrl &&
+          other.title == this.title &&
+          other.medium == this.medium);
+}
+
+class PodcastPodrollCompanion extends UpdateCompanion<PodrollItemRow> {
+  final Value<String> feedUrl;
+  final Value<int> position;
+  final Value<String?> feedGuid;
+  final Value<String?> remoteFeedUrl;
+  final Value<String?> title;
+  final Value<String?> medium;
+  final Value<int> rowid;
+  const PodcastPodrollCompanion({
+    this.feedUrl = const Value.absent(),
+    this.position = const Value.absent(),
+    this.feedGuid = const Value.absent(),
+    this.remoteFeedUrl = const Value.absent(),
+    this.title = const Value.absent(),
+    this.medium = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastPodrollCompanion.insert({
+    required String feedUrl,
+    required int position,
+    this.feedGuid = const Value.absent(),
+    this.remoteFeedUrl = const Value.absent(),
+    this.title = const Value.absent(),
+    this.medium = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       position = Value(position);
+  static Insertable<PodrollItemRow> custom({
+    Expression<String>? feedUrl,
+    Expression<int>? position,
+    Expression<String>? feedGuid,
+    Expression<String>? remoteFeedUrl,
+    Expression<String>? title,
+    Expression<String>? medium,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (position != null) 'position': position,
+      if (feedGuid != null) 'feed_guid': feedGuid,
+      if (remoteFeedUrl != null) 'remote_feed_url': remoteFeedUrl,
+      if (title != null) 'title': title,
+      if (medium != null) 'medium': medium,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastPodrollCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<int>? position,
+    Value<String?>? feedGuid,
+    Value<String?>? remoteFeedUrl,
+    Value<String?>? title,
+    Value<String?>? medium,
+    Value<int>? rowid,
+  }) {
+    return PodcastPodrollCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      position: position ?? this.position,
+      feedGuid: feedGuid ?? this.feedGuid,
+      remoteFeedUrl: remoteFeedUrl ?? this.remoteFeedUrl,
+      title: title ?? this.title,
+      medium: medium ?? this.medium,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (feedGuid.present) {
+      map['feed_guid'] = Variable<String>(feedGuid.value);
+    }
+    if (remoteFeedUrl.present) {
+      map['remote_feed_url'] = Variable<String>(remoteFeedUrl.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (medium.present) {
+      map['medium'] = Variable<String>(medium.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastPodrollCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('position: $position, ')
+          ..write('feedGuid: $feedGuid, ')
+          ..write('remoteFeedUrl: $remoteFeedUrl, ')
+          ..write('title: $title, ')
+          ..write('medium: $medium, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PodcastPeopleTable extends PodcastPeople
+    with TableInfo<$PodcastPeopleTable, PersonRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastPeopleTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _guidMeta = const VerificationMeta('guid');
+  @override
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameKeyMeta = const VerificationMeta(
+    'nameKey',
+  );
+  @override
+  late final GeneratedColumn<String> nameKey = GeneratedColumn<String>(
+    'name_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _personGroupMeta = const VerificationMeta(
+    'personGroup',
+  );
+  @override
+  late final GeneratedColumn<String> personGroup = GeneratedColumn<String>(
+    'person_group',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _imageUrlMeta = const VerificationMeta(
+    'imageUrl',
+  );
+  @override
+  late final GeneratedColumn<String> imageUrl = GeneratedColumn<String>(
+    'image_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hrefMeta = const VerificationMeta('href');
+  @override
+  late final GeneratedColumn<String> href = GeneratedColumn<String>(
+    'href',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    guid,
+    position,
+    name,
+    nameKey,
+    role,
+    personGroup,
+    imageUrl,
+    href,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_people';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PersonRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('guid')) {
+      context.handle(
+        _guidMeta,
+        guid.isAcceptableOrUnknown(data['guid']!, _guidMeta),
+      );
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('name_key')) {
+      context.handle(
+        _nameKeyMeta,
+        nameKey.isAcceptableOrUnknown(data['name_key']!, _nameKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameKeyMeta);
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+        _roleMeta,
+        role.isAcceptableOrUnknown(data['role']!, _roleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    if (data.containsKey('person_group')) {
+      context.handle(
+        _personGroupMeta,
+        personGroup.isAcceptableOrUnknown(
+          data['person_group']!,
+          _personGroupMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_personGroupMeta);
+    }
+    if (data.containsKey('image_url')) {
+      context.handle(
+        _imageUrlMeta,
+        imageUrl.isAcceptableOrUnknown(data['image_url']!, _imageUrlMeta),
+      );
+    }
+    if (data.containsKey('href')) {
+      context.handle(
+        _hrefMeta,
+        href.isAcceptableOrUnknown(data['href']!, _hrefMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, guid, position};
+  @override
+  PersonRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PersonRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      nameKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_key'],
+      )!,
+      role: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}role'],
+      )!,
+      personGroup: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}person_group'],
+      )!,
+      imageUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_url'],
+      ),
+      href: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}href'],
+      ),
+    );
+  }
+
+  @override
+  $PodcastPeopleTable createAlias(String alias) {
+    return $PodcastPeopleTable(attachedDatabase, alias);
+  }
+}
+
+class PersonRow extends DataClass implements Insertable<PersonRow> {
+  final String feedUrl;
+  final String guid;
+  final int position;
+  final String name;
+  final String nameKey;
+  final String role;
+  final String personGroup;
+  final String? imageUrl;
+  final String? href;
+  const PersonRow({
+    required this.feedUrl,
+    required this.guid,
+    required this.position,
+    required this.name,
+    required this.nameKey,
+    required this.role,
+    required this.personGroup,
+    this.imageUrl,
+    this.href,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['position'] = Variable<int>(position);
+    map['name'] = Variable<String>(name);
+    map['name_key'] = Variable<String>(nameKey);
+    map['role'] = Variable<String>(role);
+    map['person_group'] = Variable<String>(personGroup);
+    if (!nullToAbsent || imageUrl != null) {
+      map['image_url'] = Variable<String>(imageUrl);
+    }
+    if (!nullToAbsent || href != null) {
+      map['href'] = Variable<String>(href);
+    }
+    return map;
+  }
+
+  PodcastPeopleCompanion toCompanion(bool nullToAbsent) {
+    return PodcastPeopleCompanion(
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      position: Value(position),
+      name: Value(name),
+      nameKey: Value(nameKey),
+      role: Value(role),
+      personGroup: Value(personGroup),
+      imageUrl: imageUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageUrl),
+      href: href == null && nullToAbsent ? const Value.absent() : Value(href),
+    );
+  }
+
+  factory PersonRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PersonRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      guid: serializer.fromJson<String>(json['guid']),
+      position: serializer.fromJson<int>(json['position']),
+      name: serializer.fromJson<String>(json['name']),
+      nameKey: serializer.fromJson<String>(json['nameKey']),
+      role: serializer.fromJson<String>(json['role']),
+      personGroup: serializer.fromJson<String>(json['personGroup']),
+      imageUrl: serializer.fromJson<String?>(json['imageUrl']),
+      href: serializer.fromJson<String?>(json['href']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'position': serializer.toJson<int>(position),
+      'name': serializer.toJson<String>(name),
+      'nameKey': serializer.toJson<String>(nameKey),
+      'role': serializer.toJson<String>(role),
+      'personGroup': serializer.toJson<String>(personGroup),
+      'imageUrl': serializer.toJson<String?>(imageUrl),
+      'href': serializer.toJson<String?>(href),
+    };
+  }
+
+  PersonRow copyWith({
+    String? feedUrl,
+    String? guid,
+    int? position,
+    String? name,
+    String? nameKey,
+    String? role,
+    String? personGroup,
+    Value<String?> imageUrl = const Value.absent(),
+    Value<String?> href = const Value.absent(),
+  }) => PersonRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    position: position ?? this.position,
+    name: name ?? this.name,
+    nameKey: nameKey ?? this.nameKey,
+    role: role ?? this.role,
+    personGroup: personGroup ?? this.personGroup,
+    imageUrl: imageUrl.present ? imageUrl.value : this.imageUrl,
+    href: href.present ? href.value : this.href,
+  );
+  PersonRow copyWithCompanion(PodcastPeopleCompanion data) {
+    return PersonRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      position: data.position.present ? data.position.value : this.position,
+      name: data.name.present ? data.name.value : this.name,
+      nameKey: data.nameKey.present ? data.nameKey.value : this.nameKey,
+      role: data.role.present ? data.role.value : this.role,
+      personGroup: data.personGroup.present
+          ? data.personGroup.value
+          : this.personGroup,
+      imageUrl: data.imageUrl.present ? data.imageUrl.value : this.imageUrl,
+      href: data.href.present ? data.href.value : this.href,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PersonRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('position: $position, ')
+          ..write('name: $name, ')
+          ..write('nameKey: $nameKey, ')
+          ..write('role: $role, ')
+          ..write('personGroup: $personGroup, ')
+          ..write('imageUrl: $imageUrl, ')
+          ..write('href: $href')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    feedUrl,
+    guid,
+    position,
+    name,
+    nameKey,
+    role,
+    personGroup,
+    imageUrl,
+    href,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PersonRow &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.position == this.position &&
+          other.name == this.name &&
+          other.nameKey == this.nameKey &&
+          other.role == this.role &&
+          other.personGroup == this.personGroup &&
+          other.imageUrl == this.imageUrl &&
+          other.href == this.href);
+}
+
+class PodcastPeopleCompanion extends UpdateCompanion<PersonRow> {
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<int> position;
+  final Value<String> name;
+  final Value<String> nameKey;
+  final Value<String> role;
+  final Value<String> personGroup;
+  final Value<String?> imageUrl;
+  final Value<String?> href;
+  final Value<int> rowid;
+  const PodcastPeopleCompanion({
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.position = const Value.absent(),
+    this.name = const Value.absent(),
+    this.nameKey = const Value.absent(),
+    this.role = const Value.absent(),
+    this.personGroup = const Value.absent(),
+    this.imageUrl = const Value.absent(),
+    this.href = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastPeopleCompanion.insert({
+    required String feedUrl,
+    this.guid = const Value.absent(),
+    required int position,
+    required String name,
+    required String nameKey,
+    required String role,
+    required String personGroup,
+    this.imageUrl = const Value.absent(),
+    this.href = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       position = Value(position),
+       name = Value(name),
+       nameKey = Value(nameKey),
+       role = Value(role),
+       personGroup = Value(personGroup);
+  static Insertable<PersonRow> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<int>? position,
+    Expression<String>? name,
+    Expression<String>? nameKey,
+    Expression<String>? role,
+    Expression<String>? personGroup,
+    Expression<String>? imageUrl,
+    Expression<String>? href,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (position != null) 'position': position,
+      if (name != null) 'name': name,
+      if (nameKey != null) 'name_key': nameKey,
+      if (role != null) 'role': role,
+      if (personGroup != null) 'person_group': personGroup,
+      if (imageUrl != null) 'image_url': imageUrl,
+      if (href != null) 'href': href,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastPeopleCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<int>? position,
+    Value<String>? name,
+    Value<String>? nameKey,
+    Value<String>? role,
+    Value<String>? personGroup,
+    Value<String?>? imageUrl,
+    Value<String?>? href,
+    Value<int>? rowid,
+  }) {
+    return PodcastPeopleCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      position: position ?? this.position,
+      name: name ?? this.name,
+      nameKey: nameKey ?? this.nameKey,
+      role: role ?? this.role,
+      personGroup: personGroup ?? this.personGroup,
+      imageUrl: imageUrl ?? this.imageUrl,
+      href: href ?? this.href,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (nameKey.present) {
+      map['name_key'] = Variable<String>(nameKey.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (personGroup.present) {
+      map['person_group'] = Variable<String>(personGroup.value);
+    }
+    if (imageUrl.present) {
+      map['image_url'] = Variable<String>(imageUrl.value);
+    }
+    if (href.present) {
+      map['href'] = Variable<String>(href.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastPeopleCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('position: $position, ')
+          ..write('name: $name, ')
+          ..write('nameKey: $nameKey, ')
+          ..write('role: $role, ')
+          ..write('personGroup: $personGroup, ')
+          ..write('imageUrl: $imageUrl, ')
+          ..write('href: $href, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $EpisodeSoundbitesTable extends EpisodeSoundbites
+    with TableInfo<$EpisodeSoundbitesTable, SoundbiteRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EpisodeSoundbitesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _guidMeta = const VerificationMeta('guid');
+  @override
+  late final GeneratedColumn<String> guid = GeneratedColumn<String>(
+    'guid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startMsMeta = const VerificationMeta(
+    'startMs',
+  );
+  @override
+  late final GeneratedColumn<int> startMs = GeneratedColumn<int>(
+    'start_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    feedUrl,
+    guid,
+    position,
+    startMs,
+    durationMs,
+    title,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'episode_soundbites';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SoundbiteRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('guid')) {
+      context.handle(
+        _guidMeta,
+        guid.isAcceptableOrUnknown(data['guid']!, _guidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_guidMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('start_ms')) {
+      context.handle(
+        _startMsMeta,
+        startMs.isAcceptableOrUnknown(data['start_ms']!, _startMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startMsMeta);
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_durationMsMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, guid, position};
+  @override
+  SoundbiteRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SoundbiteRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      guid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}guid'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      startMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_ms'],
+      )!,
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      ),
+    );
+  }
+
+  @override
+  $EpisodeSoundbitesTable createAlias(String alias) {
+    return $EpisodeSoundbitesTable(attachedDatabase, alias);
+  }
+}
+
+class SoundbiteRow extends DataClass implements Insertable<SoundbiteRow> {
+  final String feedUrl;
+  final String guid;
+  final int position;
+  final int startMs;
+  final int durationMs;
+  final String? title;
+  const SoundbiteRow({
+    required this.feedUrl,
+    required this.guid,
+    required this.position,
+    required this.startMs,
+    required this.durationMs,
+    this.title,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['guid'] = Variable<String>(guid);
+    map['position'] = Variable<int>(position);
+    map['start_ms'] = Variable<int>(startMs);
+    map['duration_ms'] = Variable<int>(durationMs);
+    if (!nullToAbsent || title != null) {
+      map['title'] = Variable<String>(title);
+    }
+    return map;
+  }
+
+  EpisodeSoundbitesCompanion toCompanion(bool nullToAbsent) {
+    return EpisodeSoundbitesCompanion(
+      feedUrl: Value(feedUrl),
+      guid: Value(guid),
+      position: Value(position),
+      startMs: Value(startMs),
+      durationMs: Value(durationMs),
+      title: title == null && nullToAbsent
+          ? const Value.absent()
+          : Value(title),
+    );
+  }
+
+  factory SoundbiteRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SoundbiteRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      guid: serializer.fromJson<String>(json['guid']),
+      position: serializer.fromJson<int>(json['position']),
+      startMs: serializer.fromJson<int>(json['startMs']),
+      durationMs: serializer.fromJson<int>(json['durationMs']),
+      title: serializer.fromJson<String?>(json['title']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'guid': serializer.toJson<String>(guid),
+      'position': serializer.toJson<int>(position),
+      'startMs': serializer.toJson<int>(startMs),
+      'durationMs': serializer.toJson<int>(durationMs),
+      'title': serializer.toJson<String?>(title),
+    };
+  }
+
+  SoundbiteRow copyWith({
+    String? feedUrl,
+    String? guid,
+    int? position,
+    int? startMs,
+    int? durationMs,
+    Value<String?> title = const Value.absent(),
+  }) => SoundbiteRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    guid: guid ?? this.guid,
+    position: position ?? this.position,
+    startMs: startMs ?? this.startMs,
+    durationMs: durationMs ?? this.durationMs,
+    title: title.present ? title.value : this.title,
+  );
+  SoundbiteRow copyWithCompanion(EpisodeSoundbitesCompanion data) {
+    return SoundbiteRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      guid: data.guid.present ? data.guid.value : this.guid,
+      position: data.position.present ? data.position.value : this.position,
+      startMs: data.startMs.present ? data.startMs.value : this.startMs,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      title: data.title.present ? data.title.value : this.title,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SoundbiteRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('position: $position, ')
+          ..write('startMs: $startMs, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('title: $title')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(feedUrl, guid, position, startMs, durationMs, title);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SoundbiteRow &&
+          other.feedUrl == this.feedUrl &&
+          other.guid == this.guid &&
+          other.position == this.position &&
+          other.startMs == this.startMs &&
+          other.durationMs == this.durationMs &&
+          other.title == this.title);
+}
+
+class EpisodeSoundbitesCompanion extends UpdateCompanion<SoundbiteRow> {
+  final Value<String> feedUrl;
+  final Value<String> guid;
+  final Value<int> position;
+  final Value<int> startMs;
+  final Value<int> durationMs;
+  final Value<String?> title;
+  final Value<int> rowid;
+  const EpisodeSoundbitesCompanion({
+    this.feedUrl = const Value.absent(),
+    this.guid = const Value.absent(),
+    this.position = const Value.absent(),
+    this.startMs = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.title = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EpisodeSoundbitesCompanion.insert({
+    required String feedUrl,
+    required String guid,
+    required int position,
+    required int startMs,
+    required int durationMs,
+    this.title = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       guid = Value(guid),
+       position = Value(position),
+       startMs = Value(startMs),
+       durationMs = Value(durationMs);
+  static Insertable<SoundbiteRow> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? guid,
+    Expression<int>? position,
+    Expression<int>? startMs,
+    Expression<int>? durationMs,
+    Expression<String>? title,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (guid != null) 'guid': guid,
+      if (position != null) 'position': position,
+      if (startMs != null) 'start_ms': startMs,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (title != null) 'title': title,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EpisodeSoundbitesCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String>? guid,
+    Value<int>? position,
+    Value<int>? startMs,
+    Value<int>? durationMs,
+    Value<String?>? title,
+    Value<int>? rowid,
+  }) {
+    return EpisodeSoundbitesCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      guid: guid ?? this.guid,
+      position: position ?? this.position,
+      startMs: startMs ?? this.startMs,
+      durationMs: durationMs ?? this.durationMs,
+      title: title ?? this.title,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (guid.present) {
+      map['guid'] = Variable<String>(guid.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (startMs.present) {
+      map['start_ms'] = Variable<int>(startMs.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EpisodeSoundbitesCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('guid: $guid, ')
+          ..write('position: $position, ')
+          ..write('startMs: $startMs, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('title: $title, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -11920,6 +13318,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PodcastFoldersTable podcastFolders = $PodcastFoldersTable(this);
   late final $GeneratedTranscriptsTable generatedTranscripts =
       $GeneratedTranscriptsTable(this);
+  late final $PodcastPodrollTable podcastPodroll = $PodcastPodrollTable(this);
+  late final $PodcastPeopleTable podcastPeople = $PodcastPeopleTable(this);
+  late final $EpisodeSoundbitesTable episodeSoundbites =
+      $EpisodeSoundbitesTable(this);
+  late final Index personNameKey = Index(
+    'person_name_key',
+    'CREATE INDEX person_name_key ON podcast_people (name_key)',
+  );
+  late final Index personHref = Index(
+    'person_href',
+    'CREATE INDEX person_href ON podcast_people (href)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -11953,6 +13363,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     folders,
     podcastFolders,
     generatedTranscripts,
+    podcastPodroll,
+    podcastPeople,
+    episodeSoundbites,
+    personNameKey,
+    personHref,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -18339,6 +19754,764 @@ typedef $$GeneratedTranscriptsTableProcessedTableManager =
       GeneratedTranscriptRow,
       PrefetchHooks Function()
     >;
+typedef $$PodcastPodrollTableCreateCompanionBuilder =
+    PodcastPodrollCompanion Function({
+      required String feedUrl,
+      required int position,
+      Value<String?> feedGuid,
+      Value<String?> remoteFeedUrl,
+      Value<String?> title,
+      Value<String?> medium,
+      Value<int> rowid,
+    });
+typedef $$PodcastPodrollTableUpdateCompanionBuilder =
+    PodcastPodrollCompanion Function({
+      Value<String> feedUrl,
+      Value<int> position,
+      Value<String?> feedGuid,
+      Value<String?> remoteFeedUrl,
+      Value<String?> title,
+      Value<String?> medium,
+      Value<int> rowid,
+    });
+
+class $$PodcastPodrollTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastPodrollTable> {
+  $$PodcastPodrollTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get feedGuid => $composableBuilder(
+    column: $table.feedGuid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get remoteFeedUrl => $composableBuilder(
+    column: $table.remoteFeedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get medium => $composableBuilder(
+    column: $table.medium,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastPodrollTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastPodrollTable> {
+  $$PodcastPodrollTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get feedGuid => $composableBuilder(
+    column: $table.feedGuid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get remoteFeedUrl => $composableBuilder(
+    column: $table.remoteFeedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get medium => $composableBuilder(
+    column: $table.medium,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastPodrollTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastPodrollTable> {
+  $$PodcastPodrollTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get feedGuid =>
+      $composableBuilder(column: $table.feedGuid, builder: (column) => column);
+
+  GeneratedColumn<String> get remoteFeedUrl => $composableBuilder(
+    column: $table.remoteFeedUrl,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get medium =>
+      $composableBuilder(column: $table.medium, builder: (column) => column);
+}
+
+class $$PodcastPodrollTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastPodrollTable,
+          PodrollItemRow,
+          $$PodcastPodrollTableFilterComposer,
+          $$PodcastPodrollTableOrderingComposer,
+          $$PodcastPodrollTableAnnotationComposer,
+          $$PodcastPodrollTableCreateCompanionBuilder,
+          $$PodcastPodrollTableUpdateCompanionBuilder,
+          (
+            PodrollItemRow,
+            BaseReferences<_$AppDatabase, $PodcastPodrollTable, PodrollItemRow>,
+          ),
+          PodrollItemRow,
+          PrefetchHooks Function()
+        > {
+  $$PodcastPodrollTableTableManager(
+    _$AppDatabase db,
+    $PodcastPodrollTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastPodrollTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PodcastPodrollTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PodcastPodrollTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<String?> feedGuid = const Value.absent(),
+                Value<String?> remoteFeedUrl = const Value.absent(),
+                Value<String?> title = const Value.absent(),
+                Value<String?> medium = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastPodrollCompanion(
+                feedUrl: feedUrl,
+                position: position,
+                feedGuid: feedGuid,
+                remoteFeedUrl: remoteFeedUrl,
+                title: title,
+                medium: medium,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                required int position,
+                Value<String?> feedGuid = const Value.absent(),
+                Value<String?> remoteFeedUrl = const Value.absent(),
+                Value<String?> title = const Value.absent(),
+                Value<String?> medium = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastPodrollCompanion.insert(
+                feedUrl: feedUrl,
+                position: position,
+                feedGuid: feedGuid,
+                remoteFeedUrl: remoteFeedUrl,
+                title: title,
+                medium: medium,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PodcastPodrollTable, PodrollItemRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastPodrollTable,
+                    PodrollItemRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastPodrollTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastPodrollTable,
+      PodrollItemRow,
+      $$PodcastPodrollTableFilterComposer,
+      $$PodcastPodrollTableOrderingComposer,
+      $$PodcastPodrollTableAnnotationComposer,
+      $$PodcastPodrollTableCreateCompanionBuilder,
+      $$PodcastPodrollTableUpdateCompanionBuilder,
+      (
+        PodrollItemRow,
+        BaseReferences<_$AppDatabase, $PodcastPodrollTable, PodrollItemRow>,
+      ),
+      PodrollItemRow,
+      PrefetchHooks Function()
+    >;
+typedef $$PodcastPeopleTableCreateCompanionBuilder =
+    PodcastPeopleCompanion Function({
+      required String feedUrl,
+      Value<String> guid,
+      required int position,
+      required String name,
+      required String nameKey,
+      required String role,
+      required String personGroup,
+      Value<String?> imageUrl,
+      Value<String?> href,
+      Value<int> rowid,
+    });
+typedef $$PodcastPeopleTableUpdateCompanionBuilder =
+    PodcastPeopleCompanion Function({
+      Value<String> feedUrl,
+      Value<String> guid,
+      Value<int> position,
+      Value<String> name,
+      Value<String> nameKey,
+      Value<String> role,
+      Value<String> personGroup,
+      Value<String?> imageUrl,
+      Value<String?> href,
+      Value<int> rowid,
+    });
+
+class $$PodcastPeopleTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastPeopleTable> {
+  $$PodcastPeopleTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get personGroup => $composableBuilder(
+    column: $table.personGroup,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get href => $composableBuilder(
+    column: $table.href,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastPeopleTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastPeopleTable> {
+  $$PodcastPeopleTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get personGroup => $composableBuilder(
+    column: $table.personGroup,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get href => $composableBuilder(
+    column: $table.href,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastPeopleTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastPeopleTable> {
+  $$PodcastPeopleTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get guid =>
+      $composableBuilder(column: $table.guid, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get nameKey =>
+      $composableBuilder(column: $table.nameKey, builder: (column) => column);
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get personGroup => $composableBuilder(
+    column: $table.personGroup,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get imageUrl =>
+      $composableBuilder(column: $table.imageUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get href =>
+      $composableBuilder(column: $table.href, builder: (column) => column);
+}
+
+class $$PodcastPeopleTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastPeopleTable,
+          PersonRow,
+          $$PodcastPeopleTableFilterComposer,
+          $$PodcastPeopleTableOrderingComposer,
+          $$PodcastPeopleTableAnnotationComposer,
+          $$PodcastPeopleTableCreateCompanionBuilder,
+          $$PodcastPeopleTableUpdateCompanionBuilder,
+          (
+            PersonRow,
+            BaseReferences<_$AppDatabase, $PodcastPeopleTable, PersonRow>,
+          ),
+          PersonRow,
+          PrefetchHooks Function()
+        > {
+  $$PodcastPeopleTableTableManager(_$AppDatabase db, $PodcastPeopleTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastPeopleTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PodcastPeopleTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PodcastPeopleTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> guid = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> nameKey = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<String> personGroup = const Value.absent(),
+                Value<String?> imageUrl = const Value.absent(),
+                Value<String?> href = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastPeopleCompanion(
+                feedUrl: feedUrl,
+                guid: guid,
+                position: position,
+                name: name,
+                nameKey: nameKey,
+                role: role,
+                personGroup: personGroup,
+                imageUrl: imageUrl,
+                href: href,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                Value<String> guid = const Value.absent(),
+                required int position,
+                required String name,
+                required String nameKey,
+                required String role,
+                required String personGroup,
+                Value<String?> imageUrl = const Value.absent(),
+                Value<String?> href = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastPeopleCompanion.insert(
+                feedUrl: feedUrl,
+                guid: guid,
+                position: position,
+                name: name,
+                nameKey: nameKey,
+                role: role,
+                personGroup: personGroup,
+                imageUrl: imageUrl,
+                href: href,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PodcastPeopleTable, PersonRow>(table),
+                  BaseReferences<_$AppDatabase, $PodcastPeopleTable, PersonRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastPeopleTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastPeopleTable,
+      PersonRow,
+      $$PodcastPeopleTableFilterComposer,
+      $$PodcastPeopleTableOrderingComposer,
+      $$PodcastPeopleTableAnnotationComposer,
+      $$PodcastPeopleTableCreateCompanionBuilder,
+      $$PodcastPeopleTableUpdateCompanionBuilder,
+      (
+        PersonRow,
+        BaseReferences<_$AppDatabase, $PodcastPeopleTable, PersonRow>,
+      ),
+      PersonRow,
+      PrefetchHooks Function()
+    >;
+typedef $$EpisodeSoundbitesTableCreateCompanionBuilder =
+    EpisodeSoundbitesCompanion Function({
+      required String feedUrl,
+      required String guid,
+      required int position,
+      required int startMs,
+      required int durationMs,
+      Value<String?> title,
+      Value<int> rowid,
+    });
+typedef $$EpisodeSoundbitesTableUpdateCompanionBuilder =
+    EpisodeSoundbitesCompanion Function({
+      Value<String> feedUrl,
+      Value<String> guid,
+      Value<int> position,
+      Value<int> startMs,
+      Value<int> durationMs,
+      Value<String?> title,
+      Value<int> rowid,
+    });
+
+class $$EpisodeSoundbitesTableFilterComposer
+    extends Composer<_$AppDatabase, $EpisodeSoundbitesTable> {
+  $$EpisodeSoundbitesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startMs => $composableBuilder(
+    column: $table.startMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$EpisodeSoundbitesTableOrderingComposer
+    extends Composer<_$AppDatabase, $EpisodeSoundbitesTable> {
+  $$EpisodeSoundbitesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get guid => $composableBuilder(
+    column: $table.guid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get startMs => $composableBuilder(
+    column: $table.startMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$EpisodeSoundbitesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $EpisodeSoundbitesTable> {
+  $$EpisodeSoundbitesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get guid =>
+      $composableBuilder(column: $table.guid, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<int> get startMs =>
+      $composableBuilder(column: $table.startMs, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+}
+
+class $$EpisodeSoundbitesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $EpisodeSoundbitesTable,
+          SoundbiteRow,
+          $$EpisodeSoundbitesTableFilterComposer,
+          $$EpisodeSoundbitesTableOrderingComposer,
+          $$EpisodeSoundbitesTableAnnotationComposer,
+          $$EpisodeSoundbitesTableCreateCompanionBuilder,
+          $$EpisodeSoundbitesTableUpdateCompanionBuilder,
+          (
+            SoundbiteRow,
+            BaseReferences<
+              _$AppDatabase,
+              $EpisodeSoundbitesTable,
+              SoundbiteRow
+            >,
+          ),
+          SoundbiteRow,
+          PrefetchHooks Function()
+        > {
+  $$EpisodeSoundbitesTableTableManager(
+    _$AppDatabase db,
+    $EpisodeSoundbitesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EpisodeSoundbitesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$EpisodeSoundbitesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$EpisodeSoundbitesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<String> guid = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<int> startMs = const Value.absent(),
+                Value<int> durationMs = const Value.absent(),
+                Value<String?> title = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EpisodeSoundbitesCompanion(
+                feedUrl: feedUrl,
+                guid: guid,
+                position: position,
+                startMs: startMs,
+                durationMs: durationMs,
+                title: title,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                required String guid,
+                required int position,
+                required int startMs,
+                required int durationMs,
+                Value<String?> title = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EpisodeSoundbitesCompanion.insert(
+                feedUrl: feedUrl,
+                guid: guid,
+                position: position,
+                startMs: startMs,
+                durationMs: durationMs,
+                title: title,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$EpisodeSoundbitesTable, SoundbiteRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $EpisodeSoundbitesTable,
+                    SoundbiteRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$EpisodeSoundbitesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $EpisodeSoundbitesTable,
+      SoundbiteRow,
+      $$EpisodeSoundbitesTableFilterComposer,
+      $$EpisodeSoundbitesTableOrderingComposer,
+      $$EpisodeSoundbitesTableAnnotationComposer,
+      $$EpisodeSoundbitesTableCreateCompanionBuilder,
+      $$EpisodeSoundbitesTableUpdateCompanionBuilder,
+      (
+        SoundbiteRow,
+        BaseReferences<_$AppDatabase, $EpisodeSoundbitesTable, SoundbiteRow>,
+      ),
+      SoundbiteRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -18399,4 +20572,10 @@ class $AppDatabaseManager {
       $$PodcastFoldersTableTableManager(_db, _db.podcastFolders);
   $$GeneratedTranscriptsTableTableManager get generatedTranscripts =>
       $$GeneratedTranscriptsTableTableManager(_db, _db.generatedTranscripts);
+  $$PodcastPodrollTableTableManager get podcastPodroll =>
+      $$PodcastPodrollTableTableManager(_db, _db.podcastPodroll);
+  $$PodcastPeopleTableTableManager get podcastPeople =>
+      $$PodcastPeopleTableTableManager(_db, _db.podcastPeople);
+  $$EpisodeSoundbitesTableTableManager get episodeSoundbites =>
+      $$EpisodeSoundbitesTableTableManager(_db, _db.episodeSoundbites);
 }

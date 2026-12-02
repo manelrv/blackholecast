@@ -6401,6 +6401,679 @@ i1.GeneratedColumn<String> _column_103(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
+
+final class Schema19 extends i0.VersionedSchema {
+  Schema19({required super.database}) : super(version: 19);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    transcriptLines,
+    transcriptLinesEpisode,
+    transcriptSearch,
+    transcriptLinesInsert,
+    transcriptLinesDelete,
+    transcriptIndexed,
+    episodeSearch,
+    podcasts,
+    episodes,
+    episodeStates,
+    settings,
+    queueItems,
+    queueMeta,
+    downloads,
+    podcastDownloadSettings,
+    autoDownloadDecisions,
+    syncOutbox,
+    settingStamps,
+    syncQueueRetained,
+    podcastPlaybackSettings,
+    listeningHistory,
+    listeningStats,
+    episodeArchive,
+    smartLists,
+    bookmarks,
+    folders,
+    podcastFolders,
+    generatedTranscripts,
+    podcastPodroll,
+    podcastPeople,
+    episodeSoundbites,
+    personNameKey,
+    personHref,
+  ];
+  late final Shape28 transcriptLines = Shape28(
+    source: i0.VersionedTable(
+      entityName: 'transcript_lines',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_89, _column_0, _column_12, _column_90, _column_91],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index transcriptLinesEpisode = i1.Index(
+    'transcript_lines_episode',
+    'CREATE INDEX transcript_lines_episode ON transcript_lines (feed_url, guid)',
+  );
+  late final Shape29 transcriptSearch = Shape29(
+    source: i0.VersionedVirtualTable(
+      entityName: 'transcript_search',
+      moduleAndArgs: 'fts5(text, content = \'transcript_lines\', content_rowid = \'id\', tokenize = \'unicode61 remove_diacritics 2\', prefix = \'2 3\')',
+      columns: [_column_92],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Trigger transcriptLinesInsert = i1.Trigger(
+    'CREATE TRIGGER transcript_lines_insert AFTER INSERT ON transcript_lines BEGIN INSERT INTO transcript_search ("rowid", text) VALUES (new.id, new.text);END',
+    'transcript_lines_insert',
+  );
+  final i1.Trigger transcriptLinesDelete = i1.Trigger(
+    'CREATE TRIGGER transcript_lines_delete AFTER DELETE ON transcript_lines BEGIN INSERT INTO transcript_search (transcript_search, "rowid", text) VALUES (\'delete\', old.id, old.text);END',
+    'transcript_lines_delete',
+  );
+  late final Shape30 transcriptIndexed = Shape30(
+    source: i0.VersionedTable(
+      entityName: 'transcript_indexed',
+      withoutRowId: true,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [_column_0, _column_12, _column_93, _column_94, _column_95],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape27 episodeSearch = Shape27(
+    source: i0.VersionedVirtualTable(
+      entityName: 'episode_search',
+      moduleAndArgs: 'fts5(feed_url UNINDEXED, guid UNINDEXED, title, notes, tokenize = \'unicode61 remove_diacritics 2\')',
+      columns: [_column_85, _column_86, _column_87, _column_88],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape25 podcasts = Shape25(
+    source: i0.VersionedTable(
+      entityName: 'podcasts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url)'],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_3,
+        _column_4,
+        _column_5,
+        _column_6,
+        _column_7,
+        _column_8,
+        _column_9,
+        _column_10,
+        _column_11,
+        _column_41,
+        _column_42,
+        _column_43,
+        _column_44,
+        _column_45,
+        _column_46,
+        _column_47,
+        _column_82,
+        _column_83,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape8 episodes = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'episodes',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [
+        _column_0,
+        _column_12,
+        _column_13,
+        _column_1,
+        _column_3,
+        _column_4,
+        _column_5,
+        _column_14,
+        _column_15,
+        _column_16,
+        _column_17,
+        _column_18,
+        _column_19,
+        _column_20,
+        _column_21,
+        _column_22,
+        _column_7,
+        _column_23,
+        _column_24,
+        _column_25,
+        _column_26,
+        _column_48,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape2 episodeStates = Shape2(
+    source: i0.VersionedTable(
+      entityName: 'episode_states',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [
+        _column_0,
+        _column_12,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_10,
+        _column_11,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape3 settings = Shape3(
+    source: i0.VersionedTable(
+      entityName: 'settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY("key")'],
+      columns: [_column_30, _column_31],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape4 queueItems = Shape4(
+    source: i0.VersionedTable(
+      entityName: 'queue_items',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [_column_0, _column_12, _column_32, _column_8],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape5 queueMeta = Shape5(
+    source: i0.VersionedTable(
+      entityName: 'queue_meta',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(id)'],
+      columns: [_column_33, _column_10, _column_11],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape9 downloads = Shape9(
+    source: i0.VersionedTable(
+      entityName: 'downloads',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [
+        _column_0,
+        _column_12,
+        _column_34,
+        _column_35,
+        _column_36,
+        _column_37,
+        _column_38,
+        _column_39,
+        _column_40,
+        _column_49,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape10 podcastDownloadSettings = Shape10(
+    source: i0.VersionedTable(
+      entityName: 'podcast_download_settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url)'],
+      columns: [_column_0, _column_50, _column_51, _column_52, _column_53],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape11 autoDownloadDecisions = Shape11(
+    source: i0.VersionedTable(
+      entityName: 'auto_download_decisions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [_column_0, _column_12, _column_54],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape12 syncOutbox = Shape12(
+    source: i0.VersionedTable(
+      entityName: 'sync_outbox',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(kind, item_key)'],
+      columns: [_column_55, _column_56, _column_57],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape13 settingStamps = Shape13(
+    source: i0.VersionedTable(
+      entityName: 'setting_stamps',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY("key")'],
+      columns: [_column_30, _column_10, _column_11],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape14 syncQueueRetained = Shape14(
+    source: i0.VersionedTable(
+      entityName: 'sync_queue_retained',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [_column_0, _column_12],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape31 podcastPlaybackSettings = Shape31(
+    source: i0.VersionedTable(
+      entityName: 'podcast_playback_settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url)'],
+      columns: [
+        _column_0,
+        _column_58,
+        _column_59,
+        _column_60,
+        _column_77,
+        _column_78,
+        _column_84,
+        _column_96,
+        _column_10,
+        _column_11,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape16 listeningHistory = Shape16(
+    source: i0.VersionedTable(
+      entityName: 'listening_history',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [
+        _column_0,
+        _column_12,
+        _column_61,
+        _column_62,
+        _column_63,
+        _column_64,
+        _column_14,
+        _column_65,
+        _column_17,
+        _column_9,
+        _column_10,
+        _column_11,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape22 listeningStats = Shape22(
+    source: i0.VersionedTable(
+      entityName: 'listening_stats',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(day, feed_url, device_id)'],
+      columns: [
+        _column_66,
+        _column_0,
+        _column_11,
+        _column_67,
+        _column_68,
+        _column_69,
+        _column_79,
+        _column_10,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape18 episodeArchive = Shape18(
+    source: i0.VersionedTable(
+      entityName: 'episode_archive',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid)'],
+      columns: [_column_0, _column_12, _column_70, _column_10, _column_11],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape19 smartLists = Shape19(
+    source: i0.VersionedTable(
+      entityName: 'smart_lists',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(id)'],
+      columns: [
+        _column_71,
+        _column_72,
+        _column_73,
+        _column_74,
+        _column_9,
+        _column_10,
+        _column_11,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape20 bookmarks = Shape20(
+    source: i0.VersionedTable(
+      entityName: 'bookmarks',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(id)'],
+      columns: [
+        _column_71,
+        _column_0,
+        _column_12,
+        _column_75,
+        _column_76,
+        _column_39,
+        _column_9,
+        _column_10,
+        _column_11,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape23 folders = Shape23(
+    source: i0.VersionedTable(
+      entityName: 'folders',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(id)'],
+      columns: [
+        _column_71,
+        _column_72,
+        _column_73,
+        _column_80,
+        _column_32,
+        _column_9,
+        _column_10,
+        _column_11,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape24 podcastFolders = Shape24(
+    source: i0.VersionedTable(
+      entityName: 'podcast_folders',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url)'],
+      columns: [_column_0, _column_81, _column_10, _column_11],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape32 generatedTranscripts = Shape32(
+    source: i0.VersionedTable(
+      entityName: 'generated_transcripts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(id)'],
+      columns: [
+        _column_71,
+        _column_0,
+        _column_12,
+        _column_97,
+        _column_98,
+        _column_99,
+        _column_100,
+        _column_39,
+        _column_9,
+        _column_10,
+        _column_11,
+        _column_101,
+        _column_102,
+        _column_103,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape33 podcastPodroll = Shape33(
+    source: i0.VersionedTable(
+      entityName: 'podcast_podroll',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, position)'],
+      columns: [
+        _column_0,
+        _column_32,
+        _column_104,
+        _column_105,
+        _column_106,
+        _column_107,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape34 podcastPeople = Shape34(
+    source: i0.VersionedTable(
+      entityName: 'podcast_people',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid, position)'],
+      columns: [
+        _column_0,
+        _column_108,
+        _column_32,
+        _column_72,
+        _column_109,
+        _column_110,
+        _column_111,
+        _column_5,
+        _column_112,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape35 episodeSoundbites = Shape35(
+    source: i0.VersionedTable(
+      entityName: 'episode_soundbites',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, guid, position)'],
+      columns: [
+        _column_0,
+        _column_12,
+        _column_32,
+        _column_113,
+        _column_114,
+        _column_106,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personNameKey = i1.Index(
+    'person_name_key',
+    'CREATE INDEX person_name_key ON podcast_people (name_key)',
+  );
+  final i1.Index personHref = i1.Index(
+    'person_href',
+    'CREATE INDEX person_href ON podcast_people (href)',
+  );
+}
+
+class Shape33 extends i0.VersionedTable {
+  Shape33({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get feedUrl =>
+      columnsByName['feed_url']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get position =>
+      columnsByName['position']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get feedGuid =>
+      columnsByName['feed_guid']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get remoteFeedUrl =>
+      columnsByName['remote_feed_url']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get title =>
+      columnsByName['title']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get medium =>
+      columnsByName['medium']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<String> _column_104(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'feed_guid',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<String> _column_105(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'remote_feed_url',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<String> _column_106(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'title',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<String> _column_107(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'medium',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+
+class Shape34 extends i0.VersionedTable {
+  Shape34({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get feedUrl =>
+      columnsByName['feed_url']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get guid =>
+      columnsByName['guid']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get position =>
+      columnsByName['position']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get name =>
+      columnsByName['name']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get nameKey =>
+      columnsByName['name_key']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get role =>
+      columnsByName['role']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get personGroup =>
+      columnsByName['person_group']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get imageUrl =>
+      columnsByName['image_url']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get href =>
+      columnsByName['href']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<String> _column_108(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'guid',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL DEFAULT \'\'',
+      defaultValue: const i1.CustomExpression('\'\''),
+    );
+i1.GeneratedColumn<String> _column_109(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'name_key',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_110(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'role',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_111(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'person_group',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_112(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'href',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+
+class Shape35 extends i0.VersionedTable {
+  Shape35({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get feedUrl =>
+      columnsByName['feed_url']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get guid =>
+      columnsByName['guid']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get position =>
+      columnsByName['position']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get startMs =>
+      columnsByName['start_ms']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get durationMs =>
+      columnsByName['duration_ms']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get title =>
+      columnsByName['title']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<int> _column_113(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'start_ms',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_114(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'duration_ms',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
@@ -6419,6 +7092,7 @@ i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema16 schema) from15To16,
   required Future<void> Function(i1.Migrator m, Schema17 schema) from16To17,
   required Future<void> Function(i1.Migrator m, Schema18 schema) from17To18,
+  required Future<void> Function(i1.Migrator m, Schema19 schema) from18To19,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -6507,6 +7181,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from17To18(migrator, schema);
         return 18;
+      case 18:
+        final schema = Schema19(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from18To19(migrator, schema);
+        return 19;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -6531,6 +7210,7 @@ i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema16 schema) from15To16,
   required Future<void> Function(i1.Migrator m, Schema17 schema) from16To17,
   required Future<void> Function(i1.Migrator m, Schema18 schema) from17To18,
+  required Future<void> Function(i1.Migrator m, Schema19 schema) from18To19,
 }) => i0.VersionedSchema.stepByStepHelper(
   step: migrationSteps(
     from1To2: from1To2,
@@ -6550,5 +7230,6 @@ i1.OnUpgrade stepByStep({
     from15To16: from15To16,
     from16To17: from16To17,
     from17To18: from17To18,
+    from18To19: from18To19,
   ),
 );

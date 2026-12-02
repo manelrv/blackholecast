@@ -1,0 +1,35 @@
+{
+  "title": "Descubrir (fase 4)",
+  "brief": "Mejor Discover para BlackholeCast (S1–S3 de odd/tasks/discovery.md; estudio en docs/research/discovery.md). Primera tanda: (1) Explorar: tendencias por idioma y categoría (chips); (2) «Porque sigues X» con su explicación, calculado en el dispositivo; (3) fragmentos destacados (soundbites con play del clip) y tráilers de shows nuevos; (4) en la pantalla del podcast: «Recomendados por este podcast» (podroll) y personas (anfitriones/invitados); (5) página de persona: sus otros podcasts y los episodios en los que aparece. Sin agregados de co-suscripción. Tres direcciones que difieren en estructura: 01 un solo feed de estantes en Buscar; 02 pestaña Explorar con categorías primero y personalización dentro; 03 descubrimiento tejido en Inicio, podcast y episodio con un Discover ligero. Cada una trae pantallas de móvil, estados (cargando, sin conexión o directorio caído, sin suscripciones) y un marco de Mac. Datos inventados en español, catalán e inglés. Sistema Event edition, oscuro; interfaz en español (tú).",
+  "feature": "odd/tasks/discovery.md",
+  "artboards": [
+    {
+      "file": "01-un-solo-feed.html",
+      "title": "01 · Un solo feed en Buscar",
+      "tradeoff": "Un único sitio y fácil de entender: todo Discover se lee de arriba abajo; a cambio Buscar carga más antes de escribir y las categorías quedan en chips, no como destino",
+      "width": 2300,
+      "height": 1800
+    },
+    {
+      "file": "02-explorar-por-categorias.html",
+      "title": "02 · Explorar: categorías primero",
+      "tradeoff": "Entrada clara por categorías, que funcionan sin red, y personalización fila a fila; a cambio cambia la barra de pestañas (Buscar pasa a Explorar) y el podcast gana una pestaña",
+      "width": 2300,
+      "height": 1800
+    },
+    {
+      "file": "03-tejido-en-lo-existente.html",
+      "title": "03 · Tejido en lo existente",
+      "tradeoff": "Descubres donde ya estás y casi no hay pantallas nuevas; a cambio no hay un sitio único para explorar y la persona queda en una hoja",
+      "width": 2300,
+      "height": 1800
+    },
+    {
+      "file": "04-mezcla.html",
+      "title": "04 · Mezcla: feed en Buscar + contexto",
+      "tradeoff": "Híbrido de S4: Discover en Buscar sin cambiar pestañas, más personas y recomendados donde ya estás; a cambio Buscar carga más antes de escribir y hay que mantener dos puntos de entrada (Buscar y la pantalla del podcast)",
+      "width": 2300,
+      "height": 2500
+    }
+  ]
+}

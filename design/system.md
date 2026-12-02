@@ -84,11 +84,11 @@ The full player is the exception to 720: its content column (cover, titles, chap
 
 ## Radius
 
-Circle only for the player cover and the play button. Flutter: `BhcRadius`.
+Circle only for the player cover, the play button and person avatars (circle = person, rounded square = podcast: see `PersonAvatar`). Flutter: `BhcRadius`.
 
 | Token | Value | Usage |
 | --- | --- | --- |
-| `hero` | `50%` | Player cover, play button. |
+| `hero` | `50%` | Player cover, play button, person avatar. |
 | `tile` | `15` | Library covers: hero, continue cards and the subscription grid. |
 | `row` | `10` | List thumbnail. |
 | `card` | `14` | Transcript quote card, chip, snackbar. |
@@ -134,6 +134,12 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 | --- | --- |
 | `OrbitRing` | Player only. Track in muted at 40%, arc in amber from 12 o'clock clockwise, value clamped 0..1. Circle (a rounded-square variant exists but nothing uses it). Optional 60 s satellite drift, off under reduced motion. |
 | `HairlineRule` | 1 px hairline; `masthead` variant is two lines in text color. |
+| `PersonAvatar` | **Exception to "podcasts are rounded squares": a person is a circle** (circle = person, rounded square = podcast; discovery, `design/discovery/04-mezcla.html`). The image from the feed clipped to a circle, or the initials (first letter of the first and last word, `label` weight, 36% of the size) in `--muted` on `surfaceContainerHighest`, while there is no image, it loads or it fails; same disk cache as `CoverImage`. 64 px in a `PeopleRow`, 72 px in the person page header. Never amber, never a border. |
+| `PeopleRow` | A horizontal row of 88 px tiles: `PersonAvatar` 64, the name in `labelLarge` (two lines at most, centred), the role in `bodySmall` muted (one line). The whole tile is a 44 px+ target that opens the person page. Under a `DiscoverySectionHeader`. Podcast screen: "People"; episode detail: "In this episode". Hidden when empty. |
+| `DiscoverySectionHeader` | `titleLarge` heading with an optional muted `bodySmall` line, 24 px above and 8 below, side inset 24 (0 inside the episode detail, which pads its own content). Used by the people, recommendations, highlight and person page blocks. |
+| Recommendation row | `PodrollSection` rows: a plain `ListTile` (48 px cover with the `row` radius, title up to two lines, muted host as subtitle) with a muted `chevron_right`, or the muted label "Following" when the podcast is followed. Not amber: following happens in the preview. Hidden when the creator names no openable feed. |
+| Highlight card | `SoundbitesSection`: `--raised` card (`card` radius, hairline border, `md` padding): 40 px cover (`row` radius) and the muted line "Picked by the creator", the clip's title in `titleMedium`, a 3 px progress bar (amber, it is progress: `EpisodeProgressBar`), the muted "0:52 · from 12:40" and an outlined circular play / pause `IconButton` (32 px icon, tooltips "Play highlight" / "Pause highlight"; not amber: the episode's own Play stays the one primary action). |
+| Person page note | Under the header of `PersonScreen`: matched by link, a quiet `--raised` card with a `link` icon and one muted line; matched by name, the same card with an `info_outline` icon, `titleSmall` "By name only; it may be someone else" and a muted body. Not amber and never hidden: it is a warning, not a detail. |
 | `CoverImage` | Rounded square (default radius 8; use `BhcRadius.row` / `tile`), or `circle`. Placeholder icon (podcasts, on `surfaceContainerHighest`) on missing, loading or failed image; 150 ms fade-in. Loads through the disk cache of 600 px thumbnails and decodes at size x pixel ratio (see `docs/architecture.md`, Images). |
 | AppBar | Detail and editor screens only (folder, podcast, episode detail, smart list and editor, podcast settings). Flat, background color, display title, no scroll tint. The podcast screen's shows no title until the cover header scrolls out of view, then the podcast title. |
 | `ScreenHeader` | Collection screens (Home, Library, Up Next, Search, You, History, Statistics, Downloads, Bookmarks and more): back arrow when pushed, display title at 30, optional end-aligned date line, muted subtitle and trailing actions. |

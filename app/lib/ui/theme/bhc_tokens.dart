@@ -99,7 +99,8 @@ abstract final class BhcSpacing {
   static const double touch = 44;
 }
 
-/// Corner radii. Circle only for the player cover and the play button.
+/// Corner radii. Circle only for the player cover, the play button and person
+/// avatars.
 abstract final class BhcRadius {
   /// Library "continue listening" tile.
   static const double tile = 15;

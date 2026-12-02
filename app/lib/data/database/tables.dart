@@ -487,3 +487,62 @@ class ListeningStats extends Table {
   @override
   Set<Column> get primaryKey => {day, feedUrl, deviceId};
 }
+
+/// The shows the creator recommends (v19, `podcast:podroll`): one row per
+/// `podcast:remoteItem` of a feed, in feed order. Rewritten with the feed on
+/// every subscribe and refresh, deleted with nothing else. Device-local, never
+/// synced: every device reads it from the feed.
+@DataClassName('PodrollItemRow')
+class PodcastPodroll extends Table {
+  TextColumn get feedUrl => text()();
+  IntColumn get position => integer()();
+  TextColumn get feedGuid => text().nullable()();
+
+  /// The recommended feed's URL (http or https); null for a GUID-only item.
+  TextColumn get remoteFeedUrl => text().nullable()();
+  TextColumn get title => text().nullable()();
+  TextColumn get medium => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, position};
+}
+
+/// The people of a podcast or an episode (v19, `podcast:person`), in feed
+/// order. [guid] is the episode's, or the empty string for the people of the
+/// whole show (an episode GUID is never empty). [nameKey] is the name as
+/// `personNameKey` spells it and [href] the link as `personLinkKey` spells it:
+/// the keys people are matched by, indexed. Rewritten with the feed; people of
+/// an episode the feed dropped go with it. Device-local, never synced.
+@DataClassName('PersonRow')
+@TableIndex(name: 'person_name_key', columns: {#nameKey})
+@TableIndex(name: 'person_href', columns: {#href})
+class PodcastPeople extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text().withDefault(const Constant(''))();
+  IntColumn get position => integer()();
+  TextColumn get name => text()();
+  TextColumn get nameKey => text()();
+  TextColumn get role => text()();
+  TextColumn get personGroup => text()();
+  TextColumn get imageUrl => text().nullable()();
+  TextColumn get href => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, guid, position};
+}
+
+/// The highlight clips of an episode (v19, `podcast:soundbite`), in feed
+/// order, already within the bounds the parser keeps. Rewritten with the
+/// feed. Device-local, never synced.
+@DataClassName('SoundbiteRow')
+class EpisodeSoundbites extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get guid => text()();
+  IntColumn get position => integer()();
+  IntColumn get startMs => integer()();
+  IntColumn get durationMs => integer()();
+  TextColumn get title => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, guid, position};
+}

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../domain/clip_player.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
 
@@ -16,12 +17,21 @@ const saveInterval = Duration(seconds: 5);
 /// known yet, and saving would overwrite the stored one. [flush] saves the
 /// current position on demand under the same rules.
 class ListeningProgressTracker {
-  ListeningProgressTracker(this._player, this._states) {
+  ListeningProgressTracker(this._player, this._states, {ClipActivity? clips})
+    : _clips = clips {
     final player = _player;
     _previous = player.state;
     _start(player.state);
     _sub = player.states.listen(_onState);
+    _clipSub = clips?.changes.listen((clip) {
+      if (clip == null) _resync();
+    });
   }
+
+  /// While a clip plays (a preview) the player is not followed: nothing is
+  /// saved, and the position it ends at is the resume point, not progress.
+  final ClipActivity? _clips;
+  StreamSubscription<Object?>? _clipSub;
 
   final EpisodePlayer _player;
   final EpisodeStateRepository _states;
@@ -62,8 +72,27 @@ class ListeningProgressTracker {
     _write(() => _states.savePosition(feed, guid, position));
   }
 
-  void _onState(PlaybackState s) {
+  /// A clip ended: the player is followed again from where it is now. The same
+  /// load goes on from the current position without a save (the clip changed
+  /// nothing); anything else is handled as the switch it is.
+  void _resync() {
     if (_disposed) return;
+    final s = _player.state;
+    final same =
+        s.episode != null &&
+        s.podcast?.feedUrl == _feed &&
+        s.episode?.guid == _guid &&
+        s.loadId == _loadId;
+    if (same) {
+      _previous = s;
+      _anchor = s.position;
+    } else {
+      _onState(s);
+    }
+  }
+
+  void _onState(PlaybackState s) {
+    if (_disposed || _clips?.active != null) return;
     final previous = _previous;
     _previous = s;
 
@@ -120,6 +149,7 @@ class ListeningProgressTracker {
     final s = _player.state;
     final current =
         !_disposed &&
+        _clips?.active == null &&
         _playable &&
         !_finished &&
         s.episode != null &&
@@ -135,5 +165,6 @@ class ListeningProgressTracker {
   Future<void> dispose() async {
     _disposed = true;
     await _sub.cancel();
+    await _clipSub?.cancel();
   }
 }
