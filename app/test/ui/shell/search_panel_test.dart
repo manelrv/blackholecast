@@ -434,7 +434,7 @@ void main() {
       local = FakeDiscoveryRepository()
         ..categories[alpha.feedUrl] = ['History'];
       api.categoryList = [history];
-      api.trendingBy['|'] = [
+      api.trendingBy['es|'] = [
         discoverPodcastOf('Hoy', author: 'Sergio', categories: [history]),
         discoverPodcastOf('Otro', author: 'Eva'),
         DiscoverPodcast(feedUrl: alpha.feedUrl, title: 'Alpha'),
@@ -504,7 +504,7 @@ void main() {
         tester.getCenter(discoverPanel).dx,
         closeTo(tester.getCenter(barField).dx, 1),
       );
-      expect(api.trendingCalls.where((k) => k == '|'), hasLength(1));
+      expect(api.trendingCalls.where((k) => k == 'es|'), hasLength(1));
     });
 
     testWidgets('typing replaces it with the search panel as today; '
@@ -517,7 +517,7 @@ void main() {
       expect(discoverPanel, findsNothing);
       expect(panel, findsOneWidget);
       // Typing asked nothing more of Discover.
-      expect(api.trendingCalls.where((k) => k == '|'), hasLength(1));
+      expect(api.trendingCalls.where((k) => k == 'es|'), hasLength(1));
 
       await tester.tap(find.byKey(const ValueKey('top-bar-search-clear')));
       await tester.pumpAndSettle();

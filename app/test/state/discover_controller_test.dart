@@ -86,6 +86,27 @@ void main() {
     final state = await opened(container());
     expect(state.languages, ['es', 'ca', 'en']);
     expect(state.language, isNull);
+    expect(api.trendingCalls, ['ca,en,es|']);
+  });
+
+  test('Todos asks trending with the languages of the library, cached under '
+      'them; with none known it asks with no language', () async {
+    subscriptions = [followed('A', language: 'ca')];
+    api.trendingBy['ca,es|'] = [discoverPodcastOf('Mix')];
+    final state = await opened(container());
+    expect(state.language, isNull);
+    expect(api.trendingCalls, ['ca,es|']);
+    expect(state.trending!.value.single.title, 'Mix');
+
+    final again = await opened(container());
+    expect(api.trendingCalls, hasLength(1), reason: 'cached under ca,es');
+    expect(again.trending!.value.single.title, 'Mix');
+
+    device = '';
+    subscriptions = [];
+    api = FakeDiscoverApi();
+    cache = MemoryDiscoverCache();
+    await opened(container());
     expect(api.trendingCalls, ['|']);
   });
 
@@ -331,7 +352,7 @@ void main() {
         score: 5,
       ),
     ];
-    api.trendingBy['|99'] = [
+    api.trendingBy['es|99'] = [
       discoverPodcastOf(
         'Libros',
         categories: [const DiscoverCategory(99, 'Books')],
@@ -353,9 +374,9 @@ void main() {
     expect(why.categories, ['Comedy']);
     expect(why.language, 'es');
     // The three top categories (Comedy, TV & Film, Arts) and nothing else;
-    // the chip's category only feeds Trending.
-    final asked = api.trendingCalls.where((k) => k.startsWith('es|')).toSet();
-    expect(asked, {'es|12', 'es|10', 'es|11', 'es|15'});
+    // the chips (All, then Books) only feed Trending.
+    final asked = api.trendingCalls.toSet();
+    expect(asked, {'es|12', 'es|10', 'es|11', 'es|15', 'es|', 'es|99'});
     expect(state.trending!.value.single.title, 'Libros');
   });
 
@@ -377,19 +398,19 @@ void main() {
 
   group('new shows', () {
     test('open asks for the new shows in the chosen language, else the '
-        "device's", () async {
+        'languages of the library', () async {
       subscriptions = [followed('A', language: 'ca')];
-      api.newShowsBy['es'] = [discoverPodcastOf('Nou')];
+      api.newShowsBy['ca,es'] = [discoverPodcastOf('Nou')];
       api.newShowsBy['ca'] = [discoverPodcastOf('Nova', language: 'ca')];
       final c = container();
       var state = await opened(c);
       expect(state.language, isNull);
-      expect(api.newShowsCalls, ['es']);
+      expect(api.newShowsCalls, ['ca,es']);
       expect(state.newShows!.value.map((p) => p.title), ['Nou']);
 
       await c.read(discoverControllerProvider.notifier).selectLanguage('ca');
       state = c.read(discoverControllerProvider);
-      expect(api.newShowsCalls, ['es', 'ca']);
+      expect(api.newShowsCalls, ['ca,es', 'ca']);
       expect(state.newShows!.value.map((p) => p.title), ['Nova']);
     });
 

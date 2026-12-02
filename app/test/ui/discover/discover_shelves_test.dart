@@ -82,7 +82,7 @@ void main() {
     final sub = followed('Café');
     local.categories[sub.feedUrl] = ['History'];
     api.categoryList = [history, science];
-    api.trendingBy['|'] = [
+    api.trendingBy['es|'] = [
       discoverPodcastOf('Hoy', author: 'Sergio', categories: [history]),
       discoverPodcastOf('Fisica', categories: [science]),
       DiscoverPodcast(
@@ -93,7 +93,7 @@ void main() {
       ),
     ];
     // Para ti asks the trending of the library's own categories, not the chips'.
-    api.trendingBy['es|62'] = api.trendingBy['|']!;
+    api.trendingBy['es|62'] = api.trendingBy['es|']!;
     await open(tester, subscriptions: [sub]);
 
     expect(key('discover-for-you'), findsOneWidget);
@@ -121,7 +121,7 @@ void main() {
       '(Todas first) choose what trending asks', (tester) async {
     final sub = followed('Café');
     api.categoryList = [history, science];
-    api.trendingBy['|62'] = [discoverPodcastOf('Hoy')];
+    api.trendingBy['es|62'] = [discoverPodcastOf('Hoy')];
     await open(tester, subscriptions: [sub]);
 
     expect(key('discover-language-all'), findsOneWidget);
@@ -134,7 +134,7 @@ void main() {
     await tester.tap(key('discover-category-62'));
     await tester.pumpAndSettle();
 
-    expect(api.trendingCalls.last, '|62');
+    expect(api.trendingCalls.last, 'es|62');
     expect(find.text('${l10n.discoverTrending} · History'), findsOneWidget);
     expect(find.text('Hoy'), findsOneWidget);
 
@@ -385,10 +385,10 @@ void main() {
     final sub = followed('Café');
     local.categories[sub.feedUrl] = ['History'];
     api.categoryList = [history];
-    api.trendingBy['|'] = [
+    api.trendingBy['es|'] = [
       discoverPodcastOf('Hoy', categories: [history]),
     ];
-    api.trendingBy['es|62'] = api.trendingBy['|']!;
+    api.trendingBy['es|62'] = api.trendingBy['es|']!;
     await open(tester, subscriptions: [sub]);
 
     final forYou = tester.getTopLeft(key('discover-for-you'));
@@ -425,7 +425,6 @@ void main() {
       api.trendingBy['es|62'] = [
         discoverPodcastOf('Hoy', categories: [history]),
       ];
-      api.trendingBy['|62'] = api.trendingBy['es|62']!;
       await open(tester, subscriptions: [sub], locale: 'es');
 
       expect(
@@ -451,7 +450,7 @@ void main() {
 
       await tester.tap(key('discover-category-62'));
       await tester.pumpAndSettle();
-      expect(api.trendingCalls.last, '|62');
+      expect(api.trendingCalls.last, 'es|62');
       expect(find.text('${es.discoverTrending} · Historia'), findsOneWidget);
     });
 
@@ -505,7 +504,7 @@ void main() {
       tester,
     ) async {
       final sub = followed('Café');
-      api.newShowsBy['es'] = [discoverPodcastOf('Nuevecito')];
+      api.newShowsBy['en,es'] = [discoverPodcastOf('Nuevecito')];
       api.newShowsBy['en'] = [discoverPodcastOf('Freshly', language: 'en')];
       final other = Podcast(
         feedUrl: Uri.parse('https://example.com/en.xml'),

@@ -93,11 +93,12 @@ class DiscoverState {
   /// The chosen category id; null is "Todas".
   final int? category;
 
-  /// For the chosen language and category; null while there is no copy.
+  /// For the chosen language (with "Todos", the [languages] of the library)
+  /// and category; null while there is no copy.
   final Cached<List<DiscoverPodcast>>? trending;
 
   /// The newest podcasts of the directory in the chosen language (the
-  /// device's when none is chosen); null while there is no copy.
+  /// [languages] when none is chosen); null while there is no copy.
   final Cached<List<DiscoverPodcast>>? newShows;
   final List<ForYouEntry> forYou;
 
@@ -278,7 +279,7 @@ class DiscoverController extends Notifier<DiscoverState> {
     final selection = ++_selection;
     final language = state.language;
     final category = state.category;
-    final languages = language == null ? const <String>[] : [language];
+    final languages = language == null ? state.languages : [language];
     final cached = await _repo.cachedTrending(
       languages: languages,
       category: category,
@@ -313,15 +314,14 @@ class DiscoverController extends Notifier<DiscoverState> {
     }
   }
 
-  /// The new shows in the chosen language, else the device's (any language
-  /// when it is not known): the cached copy first, the directory when there
+  /// The new shows in the chosen language, else the languages of the library
+  /// (any language when there are none): the cached copy first, the directory when there
   /// is none or it is older than an hour. A failed ask keeps the copy; the
   /// trending shelf reports the failure.
   Future<void> _loadNewShows({bool force = false}) async {
     final selection = ++_newShowsSelection;
-    final language =
-        state.language ?? primaryLanguage(ref.read(deviceLanguageProvider));
-    final languages = language == null ? const <String>[] : [language];
+    final language = state.language;
+    final languages = language == null ? state.languages : [language];
     final cached = await _repo.cachedNewShows(languages: languages);
     if (selection != _newShowsSelection) return;
     state = state.copyWith(newShows: () => cached);
