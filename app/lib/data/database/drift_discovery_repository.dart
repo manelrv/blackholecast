@@ -19,6 +19,9 @@ extension DiscoveryStore on AppDatabase {
     await (delete(
       podcastPodroll,
     )..where((t) => t.feedUrl.equals(feedKey))).go();
+    await (delete(
+      podcastCategories,
+    )..where((t) => t.feedUrl.equals(feedKey))).go();
     await (delete(podcastPeople)..where((t) => t.feedUrl.equals(feedKey))).go();
     await (delete(
       episodeSoundbites,
@@ -47,6 +50,14 @@ extension DiscoveryStore on AppDatabase {
             remoteFeedUrl: Value(item.feedUrl?.toString()),
             title: Value(item.title),
             medium: Value(item.medium),
+          ),
+      ]);
+      batch.insertAll(podcastCategories, [
+        for (final (i, name) in podcast.categories.indexed)
+          PodcastCategoriesCompanion.insert(
+            feedUrl: feedKey,
+            position: i,
+            name: name,
           ),
       ]);
       batch.insertAll(podcastPeople, [
@@ -140,6 +151,57 @@ class DriftDiscoveryRepository implements DiscoveryRepository {
           ),
       ],
     );
+  }
+
+  @override
+  Stream<List<SoundbiteEntry>> watchRecentSoundbites({int limit = 12}) => _db
+      .customSelect(
+        'SELECT s.feed_url, s.guid, s.start_ms, s.duration_ms, s.title '
+        'FROM episode_soundbites s '
+        'JOIN podcasts p ON p.feed_url = s.feed_url AND p.removed = 0 '
+        'JOIN episodes e ON e.feed_url = s.feed_url AND e.guid = s.guid '
+        'WHERE s.position = 0 '
+        'ORDER BY e.published_at DESC, s.feed_url, s.guid LIMIT ?1',
+        variables: [Variable.withInt(limit)],
+        readsFrom: {_db.episodeSoundbites, _db.podcasts, _db.episodes},
+      )
+      .watch()
+      .map(
+        (rows) => [
+          for (final r in rows)
+            SoundbiteEntry(
+              feedUrl: Uri.parse(r.read<String>('feed_url')),
+              guid: r.read<String>('guid'),
+              soundbite: Soundbite(
+                start: Duration(milliseconds: r.read<int>('start_ms')),
+                duration: Duration(milliseconds: r.read<int>('duration_ms')),
+                title: r.read<String?>('title'),
+              ),
+            ),
+        ],
+      );
+
+  @override
+  Stream<Map<Uri, List<String>>> watchFeedCategories() {
+    final query =
+        _db.select(_db.podcastCategories).join([
+          innerJoin(
+            _db.podcasts,
+            _db.podcasts.feedUrl.equalsExp(_db.podcastCategories.feedUrl) &
+                _db.podcasts.removed.equals(false),
+          ),
+        ])..orderBy([
+          OrderingTerm.asc(_db.podcastCategories.feedUrl),
+          OrderingTerm.asc(_db.podcastCategories.position),
+        ]);
+    return query.watch().map((rows) {
+      final byFeed = <Uri, List<String>>{};
+      for (final r in rows) {
+        final c = r.readTable(_db.podcastCategories);
+        (byFeed[Uri.parse(c.feedUrl)] ??= []).add(c.name);
+      }
+      return byFeed;
+    });
   }
 
   @override

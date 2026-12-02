@@ -2587,6 +2587,54 @@
     },
     {
       "id": 31,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "podcast_categories",
+        "was_declared_in_moor": false,
+        "columns": [
+          {
+            "name": "feed_url",
+            "getter_name": "feedUrl",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "position",
+            "getter_name": "position",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "explicit_pk": [
+          "feed_url",
+          "position"
+        ]
+      }
+    },
+    {
+      "id": 32,
       "references": [
         29
       ],
@@ -2605,7 +2653,7 @@
       }
     },
     {
-      "id": 32,
+      "id": 33,
       "references": [
         29
       ],
@@ -2901,6 +2949,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE TABLE IF NOT EXISTS \"episode_soundbites\" (\"feed_url\" TEXT NOT NULL, \"guid\" TEXT NOT NULL, \"position\" INTEGER NOT NULL, \"start_ms\" INTEGER NOT NULL, \"duration_ms\" INTEGER NOT NULL, \"title\" TEXT NULL, PRIMARY KEY (\"feed_url\", \"guid\", \"position\"));"
+        }
+      ]
+    },
+    {
+      "name": "podcast_categories",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"podcast_categories\" (\"feed_url\" TEXT NOT NULL, \"position\" INTEGER NOT NULL, \"name\" TEXT NOT NULL, PRIMARY KEY (\"feed_url\", \"position\"));"
         }
       ]
     },

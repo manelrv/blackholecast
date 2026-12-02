@@ -56,6 +56,19 @@ String? personLinkKey(Uri? href) {
   ).toString();
 }
 
+/// A highlight clip with the episode it is in.
+class SoundbiteEntry {
+  const SoundbiteEntry({
+    required this.feedUrl,
+    required this.guid,
+    required this.soundbite,
+  });
+
+  final Uri feedUrl;
+  final String guid;
+  final Soundbite soundbite;
+}
+
 abstract interface class DiscoveryRepository {
   /// The shows the creator of [feedUrl] recommends, in feed order; every item
   /// the feed named (the UI decides which it can open).
@@ -69,6 +82,14 @@ abstract interface class DiscoveryRepository {
 
   /// The highlight clips of one episode, in feed order.
   Stream<List<Soundbite>> watchSoundbites(Uri feedUrl, String guid);
+
+  /// The first clip of each of the newest episodes (by publication date) of
+  /// the followed podcasts that have one, at most [limit].
+  Stream<List<SoundbiteEntry>> watchRecentSoundbites({int limit = 12});
+
+  /// The category names of every followed podcast, by its normalized feed
+  /// URL; a podcast whose feed has none is absent.
+  Stream<Map<Uri, List<String>>> watchFeedCategories();
 
   /// Where [person] shows up in the podcasts the user follows: by link when
   /// [person] has one, else by name ([personNameKey]).

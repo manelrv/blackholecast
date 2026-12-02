@@ -11052,6 +11052,241 @@ class EpisodeSoundbitesCompanion
   }
 }
 
+class PodcastCategories extends Table
+    with TableInfo<PodcastCategories, PodcastCategoriesData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  PodcastCategories(this.attachedDatabase, [this._alias]);
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [feedUrl, position, name];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_categories';
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, position};
+  @override
+  PodcastCategoriesData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastCategoriesData(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+    );
+  }
+
+  @override
+  PodcastCategories createAlias(String alias) {
+    return PodcastCategories(attachedDatabase, alias);
+  }
+
+  @override
+  List<String> get customConstraints => const [
+    'PRIMARY KEY(feed_url, position)',
+  ];
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class PodcastCategoriesData extends DataClass
+    implements Insertable<PodcastCategoriesData> {
+  final String feedUrl;
+  final int position;
+  final String name;
+  const PodcastCategoriesData({
+    required this.feedUrl,
+    required this.position,
+    required this.name,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['position'] = Variable<int>(position);
+    map['name'] = Variable<String>(name);
+    return map;
+  }
+
+  PodcastCategoriesCompanion toCompanion(bool nullToAbsent) {
+    return PodcastCategoriesCompanion(
+      feedUrl: Value(feedUrl),
+      position: Value(position),
+      name: Value(name),
+    );
+  }
+
+  factory PodcastCategoriesData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastCategoriesData(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      position: serializer.fromJson<int>(json['position']),
+      name: serializer.fromJson<String>(json['name']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'position': serializer.toJson<int>(position),
+      'name': serializer.toJson<String>(name),
+    };
+  }
+
+  PodcastCategoriesData copyWith({
+    String? feedUrl,
+    int? position,
+    String? name,
+  }) => PodcastCategoriesData(
+    feedUrl: feedUrl ?? this.feedUrl,
+    position: position ?? this.position,
+    name: name ?? this.name,
+  );
+  PodcastCategoriesData copyWithCompanion(PodcastCategoriesCompanion data) {
+    return PodcastCategoriesData(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      position: data.position.present ? data.position.value : this.position,
+      name: data.name.present ? data.name.value : this.name,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastCategoriesData(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('position: $position, ')
+          ..write('name: $name')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, position, name);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastCategoriesData &&
+          other.feedUrl == this.feedUrl &&
+          other.position == this.position &&
+          other.name == this.name);
+}
+
+class PodcastCategoriesCompanion
+    extends UpdateCompanion<PodcastCategoriesData> {
+  final Value<String> feedUrl;
+  final Value<int> position;
+  final Value<String> name;
+  final Value<int> rowid;
+  const PodcastCategoriesCompanion({
+    this.feedUrl = const Value.absent(),
+    this.position = const Value.absent(),
+    this.name = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastCategoriesCompanion.insert({
+    required String feedUrl,
+    required int position,
+    required String name,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       position = Value(position),
+       name = Value(name);
+  static Insertable<PodcastCategoriesData> custom({
+    Expression<String>? feedUrl,
+    Expression<int>? position,
+    Expression<String>? name,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (position != null) 'position': position,
+      if (name != null) 'name': name,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastCategoriesCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<int>? position,
+    Value<String>? name,
+    Value<int>? rowid,
+  }) {
+    return PodcastCategoriesCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      position: position ?? this.position,
+      name: name ?? this.name,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastCategoriesCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('position: $position, ')
+          ..write('name: $name, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class DatabaseAtV19 extends GeneratedDatabase {
   DatabaseAtV19(QueryExecutor e) : super(e);
   late final TranscriptLines transcriptLines = TranscriptLines(this);
@@ -11099,6 +11334,7 @@ class DatabaseAtV19 extends GeneratedDatabase {
   late final PodcastPodroll podcastPodroll = PodcastPodroll(this);
   late final PodcastPeople podcastPeople = PodcastPeople(this);
   late final EpisodeSoundbites episodeSoundbites = EpisodeSoundbites(this);
+  late final PodcastCategories podcastCategories = PodcastCategories(this);
   late final Index personNameKey = Index(
     'person_name_key',
     'CREATE INDEX person_name_key ON podcast_people (name_key)',
@@ -11143,6 +11379,7 @@ class DatabaseAtV19 extends GeneratedDatabase {
     podcastPodroll,
     podcastPeople,
     episodeSoundbites,
+    podcastCategories,
     personNameKey,
     personHref,
   ];

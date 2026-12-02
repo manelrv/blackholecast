@@ -202,6 +202,12 @@ abstract final class LocalSettings {
   /// The shell's sidebar folded to the rail: `true`; anything else is
   /// expanded. Never in [SyncedSettings.keys].
   static const sidebarCollapsed = 'sidebar_collapsed';
+
+  /// Prefix of the keys that hold the Discover cache (T5): `discover_cache:`
+  /// plus a name, the value JSON text (trending, categories, podcasts by
+  /// GUID). Everything in it comes from the directory; a device cache, never
+  /// in [SyncedSettings.keys].
+  static const discoverCachePrefix = 'discover_cache:';
 }
 
 /// The playback settings that sync (D14): everything else in `settings`

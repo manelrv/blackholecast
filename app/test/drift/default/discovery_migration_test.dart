@@ -5,12 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'generated/schema.dart';
 
 /// v18 to v19 (discovery, D22 phase 4): the podroll, people and soundbite
-/// tables. The migration creates them empty and clears the feed cache
+/// and category tables. The migration creates them empty and clears the feed cache
 /// validators, so the next refresh stores what the feeds say.
 void main() {
   final verifier = SchemaVerifier(GeneratedHelper());
 
-  test('populated v18 to v19 keeps every row, adds three empty tables with '
+  test('populated v18 to v19 keeps every row, adds four empty tables with '
       'their indexes and clears only the feed validators', () async {
     final schema = await verifier.schemaAt(18);
     final raw = schema.rawDatabase;
@@ -55,6 +55,7 @@ void main() {
       'podcast_podroll',
       'podcast_people',
       'episode_soundbites',
+      'podcast_categories',
     });
     expect(names.toSet().difference(after.toSet()), isEmpty);
 
@@ -79,6 +80,7 @@ void main() {
     expect(await db.select(db.podcastPodroll).get(), isEmpty);
     expect(await db.select(db.podcastPeople).get(), isEmpty);
     expect(await db.select(db.episodeSoundbites).get(), isEmpty);
+    expect(await db.select(db.podcastCategories).get(), isEmpty);
     final indexes =
         (await db
                 .customSelect(

@@ -20,6 +20,38 @@ String _item(String body, {String guid = 'g1', String extra = ''}) =>
     '$extra$body</item>';
 
 void main() {
+  group('itunes:category', () {
+    Podcast withCategories(String body) => _parser.parse(
+      '<rss version="2.0" '
+      'xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">'
+      '<channel><title>T</title>$body</channel></rss>',
+      feedUrl: _feedUrl,
+    );
+
+    test(
+      'reads the names, nested ones after their parent, without repeats',
+      () {
+        final p = withCategories('''
+<itunes:category text="Arts"><itunes:category text="Books"/></itunes:category>
+<itunes:category text="History"/>
+<itunes:category text=" history "/>
+<itunes:category text=""/>''');
+        expect(p.categories, ['Arts', 'Books', 'History']);
+      },
+    );
+
+    test('keeps at most ten', () {
+      final p = withCategories(
+        [for (var i = 0; i < 15; i++) '<itunes:category text="C$i"/>'].join(),
+      );
+      expect(p.categories, hasLength(10));
+    });
+
+    test('a feed without any has none', () {
+      expect(withCategories('').categories, isEmpty);
+    });
+  });
+
   group('podcast:podroll', () {
     test('reads the remote items of the channel in feed order', () {
       final p = _parse('''

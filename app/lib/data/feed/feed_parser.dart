@@ -67,6 +67,7 @@ const _maxPodroll = 50;
 const _maxPeople = 50;
 const _maxSoundbites = 10;
 const _maxLabel = 200;
+const _maxCategories = 10;
 
 class _ChannelReader {
   _ChannelReader(this.feedUrl);
@@ -103,8 +104,32 @@ class _ChannelReader {
       fundingText: funding?.$2,
       podroll: _readPodroll(channel),
       people: _readPeople(channel),
+      categories: _readCategories(channel),
       episodes: episodes,
     );
+  }
+
+  /// The `itunes:category` names of the channel (trimmed, a nested one after
+  /// its parent), without repeats ignoring case, up to [_maxCategories].
+  List<String> _readCategories(XmlElement channel) {
+    final names = <String>[];
+    final seen = <String>{};
+    void visit(XmlElement element) {
+      final name = _nonEmpty(element.getAttribute('text'));
+      if (name != null &&
+          names.length < _maxCategories &&
+          seen.add(name.toLowerCase())) {
+        names.add(String.fromCharCodes(name.runes.take(_maxLabel)));
+      }
+      for (final child in _children(element, _Ns.itunes, 'category')) {
+        visit(child);
+      }
+    }
+
+    for (final category in _children(channel, _Ns.itunes, 'category')) {
+      visit(category);
+    }
+    return names;
   }
 
   /// The first `podcast:funding` of the channel with an absolute http(s) URL:

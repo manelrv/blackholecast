@@ -1,5 +1,7 @@
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:blackholecast/domain/discover.dart';
 import 'package:blackholecast/domain/discovery.dart';
+import 'package:blackholecast/domain/search_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -13,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_discover.dart';
 import '../support/fake_discovery_repository.dart';
 import '../support/fake_episode_player.dart';
 import '../support/fake_episode_state_repository.dart';
@@ -69,11 +72,17 @@ Future<void> _openPodcast(
   List<Podcast>? podcasts,
   FakeEpisodePlayer? player,
   FakeEpisodeStateRepository? states,
+  FakeDiscoverApi? directory,
+  FakePodcastRepository? repository,
 }) async {
   await pumpApp(
     tester,
-    FakePodcastRepository(podcasts ?? [_alpha, _beta]),
+    repository ?? FakePodcastRepository(podcasts ?? [_alpha, _beta]),
     discovery: discovery,
+    discover: DiscoverRepository(
+      api: directory ?? FakeDiscoverApi(),
+      cache: MemoryDiscoverCache(),
+    ),
     locale: locale,
     player: player,
     episodeStates: states,
@@ -89,6 +98,25 @@ Future<void> _openDetail(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('tab-all')));
   await tester.pumpAndSettle();
   await tester.tap(find.widgetWithText(ListTile, 'Pilot'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openPodcastPerson(
+  WidgetTester tester,
+  Person person,
+  FakeDiscoverApi directory,
+  FakePodcastRepository podcasts,
+) async {
+  final discovery = FakeDiscoveryRepository()
+    ..podcastPeople[_alphaFeed] = [person]
+    ..match = (_) => const PersonMatch(byLink: false, appearances: []);
+  await _openPodcast(
+    tester,
+    discovery,
+    directory: directory,
+    repository: podcasts,
+  );
+  await tester.tap(find.byKey(ValueKey('person-${person.name}')));
   await tester.pumpAndSettle();
 }
 
@@ -191,9 +219,35 @@ void main() {
       expect(find.text('Gamma'), findsOneWidget);
       expect(find.text('Only a guid'), findsNothing);
       expect(find.text('A music feed'), findsNothing);
-      // Without a title the feed's host stands in.
+      // Without a title from the feed or the directory it is not shown.
       expect(find.byKey(const ValueKey('podroll-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('podroll-3')), findsOneWidget);
+      expect(find.byKey(const ValueKey('podroll-3')), findsNothing);
+      expect(find.byKey(const ValueKey('podroll-1')), findsNothing);
+    });
+
+    testWidgets('an item with a GUID and no title shows what the directory '
+        'says; one the directory does not know and the feed does not name '
+        'is hidden', (tester) async {
+      final directory = FakeDiscoverApi()
+        ..guids['g1'] = DiscoverPodcast(
+          feedUrl: Uri.parse('https://podnews.net/rss'),
+          title: 'Podnews',
+          podcastGuid: 'g1',
+        );
+      final discovery = FakeDiscoveryRepository()
+        ..podroll[_alphaFeed] = [
+          PodrollItem(
+            feedGuid: 'g1',
+            feedUrl: Uri.parse('https://podnews.net/rss'),
+          ),
+          PodrollItem(
+            feedGuid: 'g2',
+            feedUrl: Uri.parse('https://podnews.net/sitemap/trailers.xml'),
+          ),
+        ];
+      await _openPodcast(tester, discovery, directory: directory);
+      expect(find.text('Podnews'), findsOneWidget);
+      expect(find.byKey(const ValueKey('podroll-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('podroll-1')), findsNothing);
     });
 
@@ -201,6 +255,36 @@ void main() {
       final discovery = FakeDiscoveryRepository()
         ..podroll[_alphaFeed] = [const PodrollItem(feedGuid: 'g2', title: 'X')];
       await _openPodcast(tester, discovery);
+      expect(find.text(en.discoveryPodrollTitle), findsNothing);
+    });
+
+    testWidgets('a GUID-only item is resolved through the directory and '
+        'shows with its title; an unknown or unreachable one does not', (
+      tester,
+    ) async {
+      final directory = FakeDiscoverApi()
+        ..guids['g2'] = discoverPodcastOf('Resolved', guid: 'g2');
+      final discovery = FakeDiscoveryRepository()
+        ..podroll[_alphaFeed] = [
+          const PodrollItem(feedGuid: 'g2', title: 'Only a guid'),
+          const PodrollItem(feedGuid: 'nobody'),
+        ];
+      await _openPodcast(tester, discovery, directory: directory);
+
+      expect(find.text(en.discoveryPodrollTitle), findsOneWidget);
+      expect(find.text('Resolved'), findsOneWidget);
+      expect(find.byKey(const ValueKey('podroll-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('podroll-1')), findsNothing);
+      expect(directory.guidCalls, ['g2', 'nobody']);
+    });
+
+    testWidgets('a GUID-only item stays hidden while the directory cannot '
+        'be reached', (tester) async {
+      final directory = FakeDiscoverApi()
+        ..failure = const SearchException(SearchErrorKind.network, 'down');
+      final discovery = FakeDiscoveryRepository()
+        ..podroll[_alphaFeed] = [const PodrollItem(feedGuid: 'g2')];
+      await _openPodcast(tester, discovery, directory: directory);
       expect(find.text(en.discoveryPodrollTitle), findsNothing);
     });
 
@@ -273,8 +357,9 @@ void main() {
       expect(find.text(en.discoveryClipTitle), findsOneWidget);
       expect(find.text('A map drawn with a ruler'), findsOneWidget);
       expect(find.text(en.discoveryClipMeta('0:52', '12:40')), findsOneWidget);
-      // A clip without a title gets the default one.
-      expect(find.text(en.discoveryClipDefaultTitle), findsOneWidget);
+      // A clip without a title is named after its episode.
+      expect(find.text('Pilot'), findsWidgets);
+      expect(find.text('Episode highlight'), findsNothing);
       expect(find.text(en.discoveryClipMeta('0:20', '0:05')), findsOneWidget);
     });
 
@@ -419,6 +504,52 @@ void main() {
       // Pilot and Beta one are of the same day; Two is the oldest.
       expect(order[2], greaterThan(order[0]));
       expect(order[2], greaterThan(order[1]));
+    });
+
+    group('more from this person', () {
+      testWidgets('the directory podcasts that credit the name, not the '
+          'followed ones, each with Follow; the match note stays', (
+        tester,
+      ) async {
+        final directory = FakeDiscoverApi()
+          ..people['Joan Ferrer'] = [
+            discoverPodcastOf('Otro show'),
+            DiscoverPodcast(feedUrl: _alphaFeed, title: 'Alpha'),
+          ];
+        final podcasts = FakePodcastRepository([_alpha, _beta]);
+        await _openPodcastPerson(tester, _joan, directory, podcasts);
+
+        expect(find.text(en.discoverPersonMoreTitle), findsOneWidget);
+        expect(find.text(en.discoverPersonMoreSubtitle), findsOneWidget);
+        expect(find.text('Otro show'), findsOneWidget);
+        expect(find.byKey(ValueKey('person-more-$_alphaFeed')), findsNothing);
+        expect(directory.personCalls, ['Joan Ferrer']);
+        // By name: the warning is still there.
+        expect(find.text(en.personMatchedByNameBody), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Otro show'));
+        await tester.tap(find.widgetWithText(OutlinedButton, en.searchFollow));
+        await tester.pumpAndSettle();
+        expect(
+          podcasts.subscribeCalls.single.feedUrl,
+          Uri.parse('https://feeds.example.com/otro show.xml'),
+        );
+        expect(find.text(en.searchFollowing), findsOneWidget);
+      });
+
+      testWidgets('nothing shows when the directory has nobody else or '
+          'cannot be reached', (tester) async {
+        final directory = FakeDiscoverApi()
+          ..failure = const SearchException(SearchErrorKind.network, 'down');
+        await _openPodcastPerson(
+          tester,
+          _joan,
+          directory,
+          FakePodcastRepository([_alpha, _beta]),
+        );
+        expect(find.byKey(const ValueKey('person-more')), findsNothing);
+        expect(find.byKey(const ValueKey('person-screen')), findsOneWidget);
+      });
     });
 
     testWidgets('matched by name only: the visible warning, never the link '
