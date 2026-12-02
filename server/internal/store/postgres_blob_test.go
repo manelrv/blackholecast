@@ -190,3 +190,113 @@ func TestPurgeOrphanBlobsKeepsTheVersionAConcurrentSyncMakesLive(t *testing.T) {
 		t.Fatalf("the live version was purged: %v", err)
 	}
 }
+
+// One row the database refuses to delete must not stop the cleanup of the other
+// ids of the batch: the rest is deleted and the failure is reported.
+func TestDeleteIfStaleMakesProgressPastAFailingRow(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	u := syncUser(t, p, "a@example.com")
+	for i, id := range []string{pgBlobA, pgBlobB, pgBlobC} {
+		if _, err := p.Put(ctx, PutBlobParams{UserID: u, Blob: Blob{ID: id, Body: []byte("x"), SizeRaw: 1, SHA256: pgSHA(i + 1)}, Limits: pgLimits, Now: time.UnixMilli(1000)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Every version is stale (no metadata, older than the cutoff); B cannot be deleted.
+	if _, err := p.pool.Exec(ctx, `CREATE FUNCTION refuse_b() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN IF OLD.id = '`+pgBlobB+`' THEN RAISE EXCEPTION 'refused'; END IF; RETURN OLD; END $$`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.pool.Exec(ctx, "CREATE TRIGGER refuse_b BEFORE DELETE ON transcript_blobs FOR EACH ROW EXECUTE FUNCTION refuse_b()"); err != nil {
+		t.Fatal(err)
+	}
+	err := p.DeleteIfStale(ctx, u, []string{pgBlobA, pgBlobB, pgBlobC}, time.UnixMilli(2_000_000))
+	if err == nil {
+		t.Error("DeleteIfStale = nil, want the failure of the row it could not delete")
+	}
+	for id, want := range map[string]int{pgBlobA: 0, pgBlobB: 1, pgBlobC: 0} {
+		var n int
+		if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM transcript_blobs WHERE user_id = $1 AND id = $2", u, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != want {
+			t.Errorf("blob %.1s: %d versions left, want %d", id, n, want)
+		}
+	}
+}
+
+// waitFor polls until cond holds, failing the test after a few seconds.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A sync that writes generated transcripts in the order B, A and a cleanup that
+// locks A, B used to deadlock: both take the metadata rows in id order now.
+// The interleaving is forced: the sync is held (by an advisory lock taken in a
+// trigger) right after it locked B, and the cleanup is started only once it
+// holds A and waits.
+func TestSyncAndCleanupLockTranscriptMetadataInTheSameOrder(t *testing.T) {
+	p := openSchema(t)
+	ctx := context.Background()
+	u := syncUser(t, p, "a@example.com")
+	meta := func(id string, n int, at int64) SyncGeneratedTranscript {
+		return SyncGeneratedTranscript{ID: id, FeedURL: "https://f.example/rss", GUID: "g", SHA256: pgSHA(n), SyncStamp: SyncStamp{UpdatedAt: at, DeviceID: "d"}}
+	}
+	if _, err := p.Sync(ctx, SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: SyncPageSize, Changes: SyncChanges{GeneratedTranscript: []SyncGeneratedTranscript{
+		meta(pgBlobA, 1, 1), meta(pgBlobB, 2, 1)}}}); err != nil {
+		t.Fatal(err)
+	}
+	// Writing B's row takes advisory lock 4242 first, which the test holds.
+	if _, err := p.pool.Exec(ctx, `CREATE FUNCTION hold_b() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN IF NEW.id = '`+pgBlobB+`' THEN PERFORM pg_advisory_xact_lock(4242); END IF; RETURN NEW; END $$`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.pool.Exec(ctx, "CREATE TRIGGER hold_b BEFORE UPDATE ON sync_generated_transcripts FOR EACH ROW EXECUTE FUNCTION hold_b()"); err != nil {
+		t.Fatal(err)
+	}
+	gate, err := p.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Rollback(ctx) //nolint:errcheck
+	if _, err := gate.Exec(ctx, "SELECT pg_advisory_xact_lock(4242)"); err != nil {
+		t.Fatal(err)
+	}
+	waiting := func(advisory bool) bool {
+		var n int
+		if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+			AND (wait_event = 'advisory') = $1`, advisory).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n > 0
+	}
+	syncDone, cleanDone := make(chan error, 1), make(chan error, 1)
+	go func() { // wins both rows; asks for B first
+		_, err := p.Sync(ctx, SyncParams{UserID: u, Now: time.UnixMilli(1000), Limit: SyncPageSize, Changes: SyncChanges{GeneratedTranscript: []SyncGeneratedTranscript{
+			meta(pgBlobB, 4, 2), meta(pgBlobA, 3, 2)}}})
+		syncDone <- err
+	}()
+	waitFor(t, "the sync to be held after locking B", func() bool { return waiting(true) })
+	go func() { cleanDone <- p.DeleteIfStale(ctx, u, []string{pgBlobA, pgBlobB}, time.UnixMilli(2_000_000)) }()
+	waitFor(t, "the cleanup to wait for a row lock", func() bool { return waiting(false) })
+	if err := gate.Rollback(ctx); err != nil { // let the sync go on
+		t.Fatal(err)
+	}
+	for name, ch := range map[string]chan error{"sync": syncDone, "cleanup": cleanDone} {
+		select {
+		case err := <-ch:
+			if err != nil {
+				t.Errorf("%s: %v (deadlock?)", name, err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s did not finish", name)
+		}
+	}
+}

@@ -95,20 +95,20 @@ func TestTranscriptGetIs404WithoutLiveMetadata(t *testing.T) {
 	e.wantError(e.getTranscript(tok, tid), 404, "not_found") // metadata names a version that is not stored
 }
 
-func TestTranscriptQuotaCountsEveryVersion(t *testing.T) {
-	e := newEnv(t, httpapi.WithTranscriptLimits(httpapi.TranscriptLimits{MaxBytes: 1 << 20, QuotaBytes: 1 << 20, QuotaCount: 2}))
+func TestTranscriptCountQuotaCountsTranscriptsNotVersions(t *testing.T) {
+	e := newEnv(t, httpapi.WithTranscriptLimits(httpapi.TranscriptLimits{MaxBytes: 1 << 20, QuotaBytes: 1 << 20, QuotaCount: 1}))
 	tr := e.signIn("a@example.com", "mac")
 	tok, uid := tr.AccessToken, tr.User.ID
 	if rec := e.upload(tok, tid, vtt("1")); rec.Code != 201 {
 		t.Fatalf("first = %d", rec.Code)
 	}
-	if rec := e.upload(tok, tid, vtt("2")); rec.Code != 201 {
+	if rec := e.upload(tok, tid, vtt("2")); rec.Code != 201 { // a second version of the same transcript at the limit
 		t.Fatalf("second version = %d", rec.Code)
 	}
-	if rec := e.upload(tok, tid, vtt("1")); rec.Code != 204 { // same version again: idempotent, no new quota
+	if rec := e.upload(tok, tid, vtt("1")); rec.Code != 204 { // same version again: idempotent
 		t.Fatalf("same version = %d, want 204", rec.Code)
 	}
-	e.wantError(e.upload(tok, tid, vtt("3")), 413, "quota_exceeded")
+	e.wantError(e.upload(tok, transcriptID(feed, "another"), vtt("1")), 413, "quota_exceeded")
 	if u := e.usage(uid); u.Count != 2 {
 		t.Errorf("usage = %+v, want 2 versions", u)
 	}
