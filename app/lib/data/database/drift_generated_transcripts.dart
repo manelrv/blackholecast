@@ -86,6 +86,7 @@ class DriftGeneratedTranscripts
                 originDeviceId: Value(deviceId),
                 originPlatform: Value(_platform),
                 downloaded: const Value(true),
+                removed: const Value(false),
               ),
             );
         await _db.enqueueSync(SyncKind.generatedTranscript, id);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -49,7 +50,10 @@ void main() {
   late TranscriptsService service;
   var now = DateTime.utc(2026, 5, 1, 8);
 
-  TranscriptsService build({bool withLedger = true}) => TranscriptsService(
+  TranscriptsService build({
+    bool withLedger = true,
+    FakeTranscriptIndex? index,
+  }) => TranscriptsService(
     http: CompanionHttp(
       client: MockClient.streaming(
         (request, _) async => http.StreamedResponse(const Stream.empty(), 404),
@@ -59,7 +63,7 @@ void main() {
     store: FakeDownloadManager(),
     credentials: FakeCredentialStore(),
     deviceLanguage: () => 'en',
-    index: FakeTranscriptIndex(),
+    index: index ?? FakeTranscriptIndex(),
     generated: store,
     ledger: withLedger ? ledger : null,
   );
@@ -160,6 +164,49 @@ void main() {
     expect(await outbox(), {(SyncKind.generatedTranscript, idOf('g1'))});
     expect(await ledger.info(feed, 'g1'), isNull);
   });
+
+  test('regenerating a deleted transcript makes its row live again', () async {
+    await service.saveGenerated(feed, episode('g1'), segments);
+    now = now.add(const Duration(minutes: 1));
+    await service.deleteGenerated(feed, episode('g1'));
+    await db.delete(db.syncOutbox).go();
+    now = now.add(const Duration(minutes: 1));
+    await service.saveGenerated(feed, episode('g1'), [
+      TranscriptSegment(
+        start: Duration.zero,
+        end: const Duration(seconds: 1),
+        text: 'Otro texto.',
+      ),
+    ]);
+    final row = (await rows()).single;
+    expect(row.removed, isFalse);
+    expect(row.updatedAt, now);
+    expect(row.size, (await store.read(feed, 'g1'))!.length);
+    expect(await outbox(), {(SyncKind.generatedTranscript, idOf('g1'))});
+    expect(await ledger.info(feed, 'g1'), isNotNull);
+  });
+
+  test(
+    'delete all does not tombstone an episode saved again meanwhile',
+    () async {
+      await service.saveGenerated(feed, episode('g1'), segments);
+      await service.saveGenerated(feed, episode('g2'), segments);
+      final paused = _PausingIndex();
+      service = build(index: paused);
+      final bulk = service.deleteAllGenerated();
+      final held = await paused.reached.future;
+      // The first one is done (its section is free); the bulk delete is
+      // inside the section of [held].
+      final other = paused.first!;
+      now = now.add(const Duration(minutes: 1));
+      await service.saveGenerated(feed, episode(other), segments);
+      paused.release.complete();
+      await bulk;
+      final byId = {for (final r in await rows()) r.id: r};
+      expect(byId[idOf(other)]!.removed, isFalse);
+      expect(byId[idOf(held)]!.removed, isTrue);
+    },
+  );
 
   test('delete all tombstones every transcript', () async {
     await service.saveGenerated(feed, episode('g1'), segments);
@@ -282,4 +329,24 @@ void main() {
     await db.clearTranscriptQuotaFull();
     expect(await ledger.watchQuotaFull().first, isFalse);
   });
+}
+
+/// Holds the second index removal of a bulk delete (inside that guid's
+/// section) until [release]; [reached] completes with its guid and [first]
+/// is the guid of the first removal, already finished.
+class _PausingIndex extends FakeTranscriptIndex {
+  final reached = Completer<String>();
+  final release = Completer<void>();
+  String? first;
+
+  @override
+  Future<void> removeGenerated(Uri feedUrl, String guid) async {
+    if (first == null) {
+      first = guid;
+    } else if (!reached.isCompleted) {
+      reached.complete(guid);
+      await release.future;
+    }
+    await super.removeGenerated(feedUrl, guid);
+  }
 }

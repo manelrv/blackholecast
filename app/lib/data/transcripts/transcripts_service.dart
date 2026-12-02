@@ -717,7 +717,6 @@ class TranscriptsService
   Future<void> deleteAllGenerated() async {
     final store = _generated;
     if (store == null) return;
-    final gone = <(Uri, String)>[];
     try {
       // Lock order: episode section, then the store lock (taken inside
       // write/delete). The bulk delete holds only the store lock; the index
@@ -726,7 +725,8 @@ class TranscriptsService
         await _serialized(info.feedUrl, info.guid, () async {
           // Saved again since: its file and rows stay.
           if (await store.read(info.feedUrl, info.guid) != null) return;
-          gone.add((info.feedUrl, info.guid));
+          // Tombstoned in the same section: a later save stays live.
+          await _ledger?.recordDeleted(info.feedUrl, info.guid);
           try {
             await _index?.removeGenerated(info.feedUrl, info.guid);
           } catch (_) {
@@ -737,7 +737,6 @@ class TranscriptsService
     } catch (_) {
       // Nothing more to do.
     }
-    await _ledger?.recordAllDeleted(gone);
   }
 
   @override
