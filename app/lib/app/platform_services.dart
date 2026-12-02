@@ -23,6 +23,7 @@ class PlatformServices {
     required this.menuBar,
     required this.unifiedTitleBar,
     required this.onDeviceTranscription,
+    this.autoTranscription = false,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -64,6 +65,11 @@ class PlatformServices {
   /// feed, and ones already generated, work wherever this is false.
   final bool onDeviceTranscription;
 
+  /// The automatic transcription queue (D35, S7): the Mac downloads the
+  /// audio of the new episodes of the chosen podcasts, transcribes them and
+  /// deletes the audio. macOS only; elsewhere the queue is inert.
+  final bool autoTranscription;
+
   @override
   bool operator ==(Object other) =>
       other is PlatformServices &&
@@ -77,7 +83,8 @@ class PlatformServices {
       other.desktopWindow == desktopWindow &&
       other.menuBar == menuBar &&
       other.unifiedTitleBar == unifiedTitleBar &&
-      other.onDeviceTranscription == onDeviceTranscription;
+      other.onDeviceTranscription == onDeviceTranscription &&
+      other.autoTranscription == autoTranscription;
 
   @override
   int get hashCode => Object.hash(
@@ -92,6 +99,7 @@ class PlatformServices {
     menuBar,
     unifiedTitleBar,
     onDeviceTranscription,
+    autoTranscription,
   );
 }
 
@@ -111,8 +119,20 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     menuBar: platform == TargetPlatform.macOS,
     unifiedTitleBar: platform == TargetPlatform.macOS,
     onDeviceTranscription: ios || platform == TargetPlatform.macOS,
+    autoTranscription: platform == TargetPlatform.macOS,
   );
 }
+
+/// The name of [platform] in the sync API (`macos`, `ios`, `android`,
+/// `windows` or `linux`), null for a platform the API does not know.
+String? syncPlatformName(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.macOS => 'macos',
+  TargetPlatform.iOS => 'ios',
+  TargetPlatform.android => 'android',
+  TargetPlatform.windows => 'windows',
+  TargetPlatform.linux => 'linux',
+  TargetPlatform.fuchsia => null,
+};
 
 /// The services of the platform the app runs on.
 PlatformServices get currentPlatformServices =>

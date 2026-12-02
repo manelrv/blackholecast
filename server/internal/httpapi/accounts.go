@@ -67,6 +67,8 @@ func registerAccountRoutes(mux *http.ServeMux, cfg config) {
 	mux.HandleFunc("GET /v1/account", a.available(a.authed(a.getAccount)))
 	mux.HandleFunc("DELETE /v1/account", a.available(a.authed(a.deleteAccount)))
 	mux.HandleFunc("POST /v1/sync", a.available(a.authed(a.sync)))
+	mux.HandleFunc("PUT /v1/transcripts/{id}", a.available(a.transcriptsAvailable(a.authed(a.putTranscript))))
+	mux.HandleFunc("GET /v1/transcripts/{id}", a.available(a.transcriptsAvailable(a.authed(a.getTranscript))))
 	mux.HandleFunc("POST /v1/podcasts/submit", a.available(a.authed(a.submitPodcast)))
 }
 

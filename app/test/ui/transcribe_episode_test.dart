@@ -1118,6 +1118,36 @@ void main() {
       expect(plainCard, findsNothing);
     });
 
+    testWidgets('the dialog says it is deleted on all your devices', (
+      tester,
+    ) async {
+      final transcripts = FakeEpisodeTranscripts()..generated['Pilot'] = saved;
+      await open(tester, transcripts: transcripts);
+      await openSheet(tester);
+      await tester.tap(key('transcript-menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.transcriptDeleteAction));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('all your devices'), findsOneWidget);
+    });
+
+    testWidgets('a failed sync tombstone shows an error; the transcript is '
+        'gone here and the sheet closes', (tester) async {
+      final transcripts = _ThrowingDeleteTranscripts()
+        ..generated['Pilot'] = saved;
+      await open(tester, transcripts: transcripts);
+      await openSheet(tester);
+      await tester.tap(key('transcript-menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.transcriptDeleteAction));
+      await tester.pumpAndSettle();
+      await tester.tap(key('transcript-delete-confirm'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10n.transcriptsDeleteFailed), findsOneWidget);
+      expect(sheet, findsNothing);
+    });
+
     testWidgets('strings exist in es and ca', (tester) async {
       for (final locale in ['es', 'ca']) {
         final t = lookupAppLocalizations(Locale(locale));
@@ -1127,4 +1157,12 @@ void main() {
       }
     });
   });
+}
+
+class _ThrowingDeleteTranscripts extends FakeEpisodeTranscripts {
+  @override
+  Future<void> deleteGenerated(Uri feedUrl, Episode episode) async {
+    await super.deleteGenerated(feedUrl, episode);
+    throw StateError('tombstone failed');
+  }
 }

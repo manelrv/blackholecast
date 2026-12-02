@@ -35,6 +35,17 @@ enum SyncFailureKind {
   /// getting its credentials: not a sign-out; the run is tried once more.
   sessionChanged,
 
+  /// A transcript upload would take the user over the storage quota
+  /// (`413 quota_exceeded`).
+  quotaExceeded,
+
+  /// A transcript is over the size limit of the server (`413
+  /// payload_too_large`): it can never be uploaded.
+  payloadTooLarge,
+
+  /// The server has no such transcript blob (`404`).
+  notFound,
+
   /// Anything else (unreadable answer, local database error).
   unknown,
 }

@@ -6,6 +6,7 @@ import 'sync_bookmark.dart';
 import 'sync_episode_archive.dart';
 import 'sync_episode_state.dart';
 import 'sync_folder.dart';
+import 'sync_generated_transcript.dart';
 import 'sync_history.dart';
 import 'sync_listening_stat.dart';
 import 'sync_podcast_folder.dart';
@@ -37,6 +38,7 @@ class SyncChanges {
     this.bookmark,
     this.folder,
     this.podcastFolder,
+    this.generatedTranscript,
     this.additionalProperties = const {},
   });
 
@@ -99,6 +101,13 @@ class SyncChanges {
   )
   final List<SyncPodcastFolder>? podcastFolder;
 
+  @JsonKey(
+    name: "generated_transcript",
+    disallowNullValue: true,
+    includeIfNull: false,
+  )
+  final List<SyncGeneratedTranscript>? generatedTranscript;
+
   static const _knownKeys = <String>{
     "subscriptions",
     "episode_states",
@@ -112,6 +121,7 @@ class SyncChanges {
     "bookmark",
     "folder",
     "podcast_folder",
+    "generated_transcript",
   };
 
   @JsonKey(

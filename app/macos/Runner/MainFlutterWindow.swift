@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import ServiceManagement
 
 /// The main window (T3b): title, minimum and first-launch size, the remembered
 /// frame (AppKit's frame autosave, stored locally in UserDefaults, never
@@ -79,6 +80,42 @@ class MainFlutterWindow: NSWindow {
       case .serious: result(2)
       case .critical: result(3)
       @unknown default: result(-1)
+      }
+    }
+
+    // `blackholecast/login_item`: opening the app at login (S14), the app's
+    // own login item (`SMAppService.mainApp`, macOS 13+). `isEnabled` and the
+    // result of `setEnabled` are what the system says, not what was asked.
+    let loginItem = FlutterMethodChannel(
+      name: "blackholecast/login_item",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    loginItem.setMethodCallHandler { call, result in
+      guard #available(macOS 13.0, *) else {
+        // macOS 12: no login item.
+        return result(call.method == "isSupported" || call.method == "isEnabled" ? false : FlutterMethodNotImplemented)
+      }
+      let service = SMAppService.mainApp
+      switch call.method {
+      case "isSupported":
+        result(true)
+      case "isEnabled":
+        result(service.status == .enabled)
+      case "setEnabled":
+        guard let enabled = call.arguments as? Bool else {
+          return result(FlutterError(code: "bad-args", message: "bool expected", details: nil))
+        }
+        do {
+          if enabled {
+            try service.register()
+          } else {
+            try service.unregister()
+          }
+          result(service.status == .enabled)
+        } catch {
+          result(FlutterError(code: "login-item-failed", message: error.localizedDescription, details: nil))
+        }
+      default:
+        result(FlutterMethodNotImplemented)
       }
     }
 

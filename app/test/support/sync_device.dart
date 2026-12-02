@@ -2,6 +2,8 @@ import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
 import 'package:blackholecast/data/database/drift_bookmark_repository.dart';
 import 'package:blackholecast/data/database/drift_folder_repository.dart';
+import 'package:blackholecast/data/database/drift_generated_transcripts.dart';
+import 'package:blackholecast/domain/generated_transcript_sync.dart';
 import 'package:blackholecast/data/database/drift_history_repository.dart';
 import 'package:blackholecast/data/database/drift_listening_stats_repository.dart';
 import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
@@ -15,6 +17,8 @@ import 'package:blackholecast/domain/account_repository.dart';
 import 'package:blackholecast/data/sync/sync_transport.dart';
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show QueryExecutor;
 import 'package:drift/native.dart';
@@ -39,6 +43,7 @@ class SyncDevice {
     this.transport,
     Map<String, List<String>>? feeds,
     QueryExecutor? executor,
+    String? platform,
   }) : now = start ?? syncEpoch,
        feeds = feeds ?? {} {
     db = AppDatabase(executor ?? NativeDatabase.memory());
@@ -77,6 +82,11 @@ class SyncDevice {
     smartLists = DriftSmartListRepository(db, clock: () => now);
     bookmarks = DriftBookmarkRepository(db, clock: () => now);
     folders = DriftFolderRepository(db, clock: () => now);
+    transcripts = DriftGeneratedTranscripts(
+      db,
+      clock: () => now,
+      platform: platform,
+    );
     engine = engineWith();
   }
 
@@ -88,6 +98,7 @@ class SyncDevice {
     Future<T> Function<T>(int generation, Future<T> Function() body)? commit,
     Future<void> Function(Uri feedUrl, int revision)? onRemoteUnsubscribed,
     Future<void> Function()? afterCommit,
+    TranscriptTransport? transcriptTransport,
   }) => SyncEngine(
     db: db,
     transport: transport ?? server,
@@ -106,6 +117,8 @@ class SyncDevice {
     },
     onRemoteUnsubscribed:
         onRemoteUnsubscribed ?? podcasts.cleanUpRemoteUnsubscribe,
+    transcripts: transcriptTransport ?? server,
+    generatedFiles: files,
     afterCommit: afterCommit,
   );
 
@@ -131,6 +144,9 @@ class SyncDevice {
 
   final FakeSyncServer server;
   final SyncTransport? transport;
+
+  /// The transcript files of this device (what the transcript store holds).
+  final files = FakeTranscriptFiles();
   String userId;
 
   final downloads = FakeDownloadManager();
@@ -153,6 +169,7 @@ class SyncDevice {
   late final DriftSmartListRepository smartLists;
   late final DriftBookmarkRepository bookmarks;
   late final DriftFolderRepository folders;
+  late final DriftGeneratedTranscripts transcripts;
   late final SyncEngine engine;
 
   /// Feeds the engine asked to refresh, and those it asked to clean up.
@@ -166,6 +183,33 @@ class SyncDevice {
   Future<void> sync() async {
     await engine.run();
     await engine.refreshesDone;
+    await engine.downloadsDone;
+  }
+
+  /// Generates a transcript here the way the app does: the file, then the
+  /// sync metadata.
+  Future<void> generate(
+    Uri feedUrl,
+    String guid,
+    String vtt, {
+    String language = 'es',
+    String model = 'standard',
+  }) async {
+    final bytes = Uint8List.fromList(utf8.encode(vtt));
+    await files.write(feedUrl, guid, bytes, language: language, model: model);
+    await transcripts.recordSaved(
+      feedUrl,
+      guid,
+      bytes,
+      language: language,
+      model: model,
+    );
+  }
+
+  /// Deletes it here the way the app does.
+  Future<void> deleteGenerated(Uri feedUrl, String guid) async {
+    await files.delete(feedUrl, guid);
+    await transcripts.recordDeleted(feedUrl, guid);
   }
 
   Future<Set<(String, String)>> outbox() async => {
@@ -178,3 +222,62 @@ class SyncDevice {
 }
 
 int ms(DateTime t) => t.millisecondsSinceEpoch;
+
+/// The generated transcript files of a device, in memory.
+class FakeTranscriptFiles implements GeneratedTranscriptFiles {
+  final kept = <String, Uint8List>{};
+
+  /// What [write] refuses (a full disk).
+  bool failWrites = false;
+
+  /// Awaited at the start of [write] and [writeDownloaded] when set: a test
+  /// pauses a download right before it touches the file.
+  Future<void> Function()? beforeWrite;
+
+  static String _key(Uri feedUrl, String guid) =>
+      generatedTranscriptId(feedUrl, guid);
+
+  @override
+  Future<Uint8List?> read(Uri feedUrl, String guid) async =>
+      kept[_key(feedUrl, guid)];
+
+  @override
+  Future<bool> write(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    String? language,
+    String? model,
+  }) async {
+    await beforeWrite?.call();
+    if (failWrites) return false;
+    kept[_key(feedUrl, guid)] = vtt;
+    return true;
+  }
+
+  @override
+  Future<bool> writeDownloaded(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    required Future<bool> Function() stillExpected,
+    String? language,
+    String? model,
+  }) async {
+    await beforeWrite?.call();
+    if (!await stillExpected()) return false;
+    if (failWrites) return false;
+    kept[_key(feedUrl, guid)] = vtt;
+    return true;
+  }
+
+  @override
+  Future<void> delete(Uri feedUrl, String guid) async {
+    kept.remove(_key(feedUrl, guid));
+  }
+
+  String? text(Uri feedUrl, String guid) {
+    final bytes = kept[_key(feedUrl, guid)];
+    return bytes == null ? null : utf8.decode(bytes);
+  }
+}

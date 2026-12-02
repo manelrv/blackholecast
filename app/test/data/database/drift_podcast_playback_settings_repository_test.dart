@@ -180,6 +180,41 @@ void main() {
     expect(settings.speed, 1.3);
   });
 
+  test('auto transcribe is stored, stamped, queued; null follows the general '
+      'setting and the other fields stay', () async {
+    expect((await repository.watch(feed).first).autoTranscribe, isNull);
+    await repository.setSpeed(feed, 1.3);
+    await repository.setAutoTranscribe(feed, AutoTranscribe.always);
+    var settings = await repository.watch(feed).first;
+    expect(settings.autoTranscribe, AutoTranscribe.always);
+    expect(settings.speed, 1.3);
+    var row = await db.select(db.podcastPlaybackSettings).getSingle();
+    expect(row.autoTranscribe, 'always');
+    expect(row.updatedAt.isAfter(now), isTrue, reason: 'stamped again');
+    expect(row.deviceId, await db.deviceId());
+    expect(await outbox(), {(SyncKind.podcastSettings, feedKey)});
+    await repository.setAutoTranscribe(feed, AutoTranscribe.never);
+    expect(
+      (await repository.watch(feed).first).autoTranscribe,
+      AutoTranscribe.never,
+    );
+    await repository.setAutoTranscribe(feed, null);
+    settings = await repository.watch(feed).first;
+    expect(settings.autoTranscribe, isNull);
+    expect(settings.speed, 1.3);
+    row = await db.select(db.podcastPlaybackSettings).getSingle();
+    expect(row.autoTranscribe, isNull);
+  });
+
+  test('an unknown stored auto transcribe name reads as the general '
+      'setting', () async {
+    await repository.setSpeed(feed, 1.3);
+    await (db.update(db.podcastPlaybackSettings)).write(
+      const PodcastPlaybackSettingsCompanion(autoTranscribe: Value('maybe')),
+    );
+    expect((await repository.watch(feed).first).autoTranscribe, isNull);
+  });
+
   test('skips outside 0..180 or not a multiple of 5 are rejected', () async {
     await repository.setSkipIntro(feed, 10);
     final before = await outbox();

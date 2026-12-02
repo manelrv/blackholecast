@@ -73,6 +73,46 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
         .setVoiceBoost(podcast.feedUrl, picked.value);
   }
 
+  /// "Automatic transcription": follow the general setting, Always or Never
+  /// (D35, S12). The Mac does the work; the choice syncs.
+  Future<void> _pickAutoTranscribe(AutoTranscribe? selected) async {
+    final l10n = AppLocalizations.of(context);
+    final picked = await showDialog<_AutoChoice>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.podcastAutoTranscribeTitle),
+        children: [
+          for (final choice in _AutoChoice.values)
+            SimpleDialogOption(
+              key: ValueKey('podcast-auto-transcribe-${choice.key}'),
+              onPressed: () => Navigator.of(context).pop(choice),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(choice.label(l10n)),
+                        Text(
+                          choice.hint(l10n),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (choice.value == selected) const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    await ref
+        .read(podcastPlaybackSettingsRepositoryProvider)
+        .setAutoTranscribe(podcast.feedUrl, picked.value);
+  }
+
   Future<void> _pickKeepLimit(int selected) async {
     final l10n = AppLocalizations.of(context);
     final picked = await showDialog<int>(
@@ -227,6 +267,23 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
               ),
             ),
             const Divider(),
+            _header(context, l10n.settingsTranscription),
+            ListTile(
+              key: const ValueKey('podcast-auto-transcribe'),
+              title: Text(l10n.podcastAutoTranscribeTitle),
+              subtitle: Text(
+                _AutoChoice.of(playback.autoTranscribe).label(l10n),
+              ),
+              onTap: () => _pickAutoTranscribe(playback.autoTranscribe),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                l10n.podcastAutoTranscribeNote,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            const Divider(),
             _header(context, l10n.podcastSettingsDownloads),
             SwitchListTile(
               title: Text(l10n.podcastAutoDownload),
@@ -252,4 +309,31 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
       ),
     );
   }
+}
+
+/// The three choices of "Automatic transcription" of a podcast.
+enum _AutoChoice {
+  general('general', null),
+  always('always', AutoTranscribe.always),
+  never('never', AutoTranscribe.never);
+
+  const _AutoChoice(this.key, this.value);
+
+  final String key;
+  final AutoTranscribe? value;
+
+  static _AutoChoice of(AutoTranscribe? value) =>
+      values.firstWhere((c) => c.value == value);
+
+  String label(AppLocalizations l10n) => switch (this) {
+    general => l10n.podcastAutoTranscribeUseGeneral,
+    always => l10n.podcastAutoTranscribeAlways,
+    never => l10n.podcastAutoTranscribeNever,
+  };
+
+  String hint(AppLocalizations l10n) => switch (this) {
+    general => l10n.podcastAutoTranscribeGeneralHint,
+    always => l10n.podcastAutoTranscribeAlwaysHint,
+    never => l10n.podcastAutoTranscribeNeverHint,
+  };
 }

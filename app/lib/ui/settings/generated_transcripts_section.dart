@@ -22,6 +22,7 @@ class GeneratedTranscriptsRow extends ConsumerWidget {
   ) async {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
+    final messenger = ScaffoldMessenger.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -43,11 +44,22 @@ class GeneratedTranscriptsRow extends ConsumerWidget {
       ),
     );
     if (confirmed != true) return;
-    await ref.read(episodeTranscriptsProvider).deleteAllGenerated();
+    var failed = false;
+    try {
+      await ref.read(episodeTranscriptsProvider).deleteAllGenerated();
+    } catch (_) {
+      // The files are gone here but a sync tombstone failed.
+      failed = true;
+    }
     // The user may have left the screen while it ran.
     if (!context.mounted) return;
     ref.invalidate(generatedTranscriptsUsageProvider);
     ref.invalidate(playingGeneratedTranscriptProvider);
+    if (failed) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.transcriptsDeleteFailed)),
+      );
+    }
   }
 
   @override

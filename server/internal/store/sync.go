@@ -84,7 +84,9 @@ type SyncSetting struct {
 // TrimLevel (silence trimming: off, light, medium or strong) and VoiceBoost
 // are nil when the podcast follows the global setting; the caller has already
 // checked the level. SkipSponsorChapters (skip chapters that look like
-// sponsor reads, D23) is nil when unset, which reads as off.
+// sponsor reads, D23) is nil when unset, which reads as off. AutoTranscribe
+// ("always" or "never"; the caller has checked it, D35) is nil when the
+// podcast follows the general setting.
 type SyncPodcastSettings struct {
 	FeedURL             string
 	SpeedTenths         *int
@@ -93,6 +95,7 @@ type SyncPodcastSettings struct {
 	TrimLevel           *string
 	VoiceBoost          *bool
 	SkipSponsorChapters *bool
+	AutoTranscribe      *string
 	SyncStamp
 }
 
@@ -203,6 +206,29 @@ type SyncPodcastFolder struct {
 	SyncStamp
 }
 
+// SyncGeneratedTranscript is the metadata of a transcript a device made from an
+// episode's audio (S9), keyed by ID (the lower-case hex SHA-256 of the
+// normalized feed URL, a line feed and the GUID; the caller checks only its
+// form), or its tombstone when Removed. Size is the byte length of the
+// decompressed WebVTT and SHA256 its lower-case hex SHA-256, which tell a
+// device which blob (see BlobStore) the item describes. CreatedAt is UTC
+// milliseconds (clamped like ListenedAt, see ClampListenedAt). Platform
+// (macos, ios, android, windows or linux; the caller has checked it) is that of
+// the device that made the transcript, nil when unknown.
+type SyncGeneratedTranscript struct {
+	ID        string
+	FeedURL   string
+	GUID      string
+	Language  string
+	Model     string
+	Size      int64
+	SHA256    string
+	CreatedAt int64
+	Removed   bool
+	Platform  *string
+	SyncStamp
+}
+
 // SyncChanges are the items a request carries.
 type SyncChanges struct {
 	Subscriptions []SyncSubscription
@@ -218,6 +244,8 @@ type SyncChanges struct {
 	Bookmark        []SyncBookmark
 	Folder          []SyncFolder
 	PodcastFolder   []SyncPodcastFolder
+
+	GeneratedTranscript []SyncGeneratedTranscript
 }
 
 // SyncParams describes one sync. Cursor is the last sequence number the
@@ -247,13 +275,18 @@ type SyncChange struct {
 	Bookmark        *SyncBookmark
 	Folder          *SyncFolder
 	PodcastFolder   *SyncPodcastFolder
+
+	GeneratedTranscript *SyncGeneratedTranscript
 }
 
 // SyncResult is a page of changes ordered by Seq across kinds. Cursor is the
 // highest Seq in it (the request cursor when the page is empty); More means
-// items remain after it.
+// items remain after it. StaleBlobs lists once each the ids of the
+// generated transcripts the request stored, for BlobStore.DeleteIfStale; it is
+// not part of the page.
 type SyncResult struct {
-	Cursor  int64
-	More    bool
-	Changes []SyncChange
+	Cursor     int64
+	More       bool
+	Changes    []SyncChange
+	StaleBlobs []string
 }

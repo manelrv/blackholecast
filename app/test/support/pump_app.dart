@@ -1,6 +1,7 @@
 import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/data/images/cover_cache_manager.dart';
 import 'package:blackholecast/domain/auto_downloader.dart';
+import 'package:blackholecast/domain/auto_transcription.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/chapter.dart';
@@ -23,6 +24,7 @@ import 'package:blackholecast/domain/smart_list.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/domain/transcription_jobs.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
+import 'package:blackholecast/state/auto_transcription.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart'
     show ShellTab, shellTabIcons;
@@ -35,6 +37,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_appearance_repository.dart';
 import 'fake_auto_downloader.dart';
+import 'fake_auto_transcription_support.dart';
 import 'fake_bookmark_repository.dart';
 import 'fake_cover_cache_manager.dart';
 import 'fake_download_manager.dart';
@@ -92,6 +95,13 @@ Future<void> pumpApp(
   ListeningStatsRepository? stats,
   CoverCacheManager? coverCache,
   SearchService? searchService,
+  // The synced transcript ledger, the "server transcript quota is full" flag,
+  // the sync stamp of the podcast settings and the Mac's general setting:
+  // database reads in production, so never real here.
+  List<GeneratedTranscriptEntry> generatedTranscripts = const [],
+  bool transcriptQuotaFull = false,
+  DateTime? podcastAutoStamp,
+  AutoTranscriptionPreferences? autoTranscriptionPreferences,
   List<Override> overrides = const [],
 }) async {
   // The shell's bottom bar (and the mini player) take height the screens used
@@ -181,6 +191,20 @@ Future<void> pumpApp(
           (ref) =>
               searchService ??
               FakeSearchService(directory: ref.watch(searchRepositoryProvider)),
+        ),
+        // The synced transcript ledger and the quota flag are database reads:
+        // none here unless a test brings its own.
+        generatedTranscriptEntriesProvider.overrideWith(
+          (ref) => Stream.value(generatedTranscripts),
+        ),
+        podcastAutoTranscribeStampProvider.overrideWith(
+          (ref, feed) => Stream.value(podcastAutoStamp),
+        ),
+        transcriptQuotaFullProvider.overrideWith(
+          (ref) => Stream.value(transcriptQuotaFull),
+        ),
+        autoTranscriptionPreferencesProvider.overrideWithValue(
+          autoTranscriptionPreferences ?? FakeAutoTranscriptionPreferences(),
         ),
         ...overrides,
         if (onEpisodeTap != null)

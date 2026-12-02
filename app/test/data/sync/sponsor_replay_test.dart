@@ -59,7 +59,10 @@ void main() {
     };
     await expectLater(device.sync(), throwsA(isA<SyncException>()));
     expect(server.requests.first['cursor'], isNull);
-    expect(await device.setting(SyncKeys.historyPulled), '8');
+    expect(
+      await device.setting(SyncKeys.historyPulled),
+      SyncKeys.fullPullLevel,
+    );
     expect(await device.setting(SyncKeys.fullPullInProgress), '1');
     expect(
       (await device.podcastSettings.watch(feed).first).skipsSponsors,

@@ -186,9 +186,12 @@ class FakeDownloadManager implements DownloadManager {
     Podcast podcast,
     Episode episode, {
     bool auto = false,
+    bool temporary = false,
     AutoEnqueueGuard? guard,
   }) async {
     enqueueCalls.add((podcast, episode));
+    final tempKey = (normalizeFeedUrl(podcast.feedUrl), episode.guid);
+    if (!temporary) temporaryKeys.remove(tempKey);
     if (auto) {
       autoEnqueueCalls.add((normalizeFeedUrl(podcast.feedUrl), episode.guid));
     }
@@ -202,6 +205,7 @@ class FakeDownloadManager implements DownloadManager {
     final old = _items[key];
     if (auto && old != null) return;
     if (old != null && old.status != DownloadStatus.failed) return;
+    if (temporary) temporaryKeys.add(tempKey);
     seed(
       EpisodeDownload(
         feedUrl: key.$1,
@@ -316,10 +320,26 @@ class FakeDownloadManager implements DownloadManager {
     );
   }
 
+  /// The episodes marked temporary by [enqueue], as (feed, guid).
+  final temporaryKeys = <(Uri, String)>{};
+
+  /// Every [deleteTemporary] call that deleted, as (feed, guid).
+  final temporaryDeletes = <(Uri, String)>[];
+
+  @override
+  Future<bool> deleteTemporary(Uri feedUrl, String guid) async {
+    final key = (normalizeFeedUrl(feedUrl), guid);
+    if (!temporaryKeys.remove(key)) return false;
+    temporaryDeletes.add(key);
+    if (_items.remove(key) != null) _changes.add(null);
+    return true;
+  }
+
   @override
   Future<void> delete(Uri feedUrl, String guid) async {
     deleteCalls.add((feedUrl, guid));
     final key = (normalizeFeedUrl(feedUrl), guid);
+    temporaryKeys.remove(key);
     _dropCompanions((f, g) => (f, g) == key);
     if (_items.remove(key) != null) {
       _changes.add(null);

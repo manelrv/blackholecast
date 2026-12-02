@@ -218,10 +218,17 @@ class _Manager extends DriftDownloadManager {
     Podcast podcast,
     Episode episode, {
     bool auto = false,
+    bool temporary = false,
     AutoEnqueueGuard? guard,
   }) async {
     if (auto) attempts.add(episode.guid);
     if (failFor.contains(episode.guid)) throw StateError('queue');
-    return super.enqueue(podcast, episode, auto: auto, guard: guard);
+    return super.enqueue(
+      podcast,
+      episode,
+      auto: auto,
+      temporary: temporary,
+      guard: guard,
+    );
   }
 }

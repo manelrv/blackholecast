@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -91,7 +92,7 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 		for _, c := range in.Changes.PodcastSettings {
 			c.UpdatedAt = ClampUpdatedAt(c.UpdatedAt, in.Now)
 			if err := next(upsertPodcastSettings, func(seq int64) []any {
-				return []any{in.UserID, c.FeedURL, c.SpeedTenths, c.SkipIntroSeconds, c.SkipOutroSeconds, c.TrimLevel, c.VoiceBoost, c.SkipSponsorChapters, c.UpdatedAt, c.DeviceID, seq}
+				return []any{in.UserID, c.FeedURL, c.SpeedTenths, c.SkipIntroSeconds, c.SkipOutroSeconds, c.TrimLevel, c.VoiceBoost, c.SkipSponsorChapters, c.AutoTranscribe, c.UpdatedAt, c.DeviceID, seq}
 			}); err != nil {
 				return false, err
 			}
@@ -155,6 +156,26 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 				return false, err
 			}
 		}
+		var stale []string
+		for _, g := range in.Changes.GeneratedTranscript {
+			g.UpdatedAt = ClampUpdatedAt(g.UpdatedAt, in.Now)
+			g.CreatedAt = ClampListenedAt(g.CreatedAt, in.Now)
+			var removed bool
+			var sha string
+			// A row comes back only when the item won the merge.
+			err := tx.QueryRow(ctx, upsertGeneratedTranscript, in.UserID, g.ID, g.FeedURL, g.GUID, g.Language, g.Model, g.Size, g.SHA256,
+				g.CreatedAt, g.Removed, g.UpdatedAt, g.DeviceID, last+1, g.Platform).Scan(&removed, &sha)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return false, fail("sync", err)
+			}
+			last++
+			if !slices.Contains(stale, g.ID) {
+				stale = append(stale, g.ID)
+			}
+		}
 		if _, err := tx.Exec(ctx, "UPDATE sync_cursors SET last_seq = $2 WHERE user_id = $1 AND last_seq <> $2", in.UserID, last); err != nil {
 			return false, fail("sync", err)
 		}
@@ -163,7 +184,7 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 		if err != nil {
 			return false, err
 		}
-		res = SyncResult{Cursor: in.Cursor, Changes: changes}
+		res = SyncResult{Cursor: in.Cursor, Changes: changes, StaleBlobs: stale}
 		if len(changes) > in.Limit {
 			res.Changes, res.More = changes[:in.Limit], true
 		}
@@ -203,10 +224,10 @@ ON CONFLICT (user_id) DO UPDATE SET items = EXCLUDED.items, updated_at = EXCLUDE
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	// speed travels as tenths (smallint) so the number is exact end to end.
 	upsertPodcastSettings = `
-INSERT INTO sync_podcast_settings AS t (user_id, feed_url, speed, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, updated_at, device_id, seq)
-VALUES ($1, $2, $3::smallint / 10.0, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO sync_podcast_settings AS t (user_id, feed_url, speed, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, auto_transcribe, updated_at, device_id, seq)
+VALUES ($1, $2, $3::smallint / 10.0, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (user_id, feed_url) DO UPDATE SET speed = EXCLUDED.speed, skip_intro_seconds = EXCLUDED.skip_intro_seconds,
-  skip_outro_seconds = EXCLUDED.skip_outro_seconds, trim_level = EXCLUDED.trim_level, voice_boost = EXCLUDED.voice_boost, skip_sponsor_chapters = EXCLUDED.skip_sponsor_chapters, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
+  skip_outro_seconds = EXCLUDED.skip_outro_seconds, trim_level = EXCLUDED.trim_level, voice_boost = EXCLUDED.voice_boost, skip_sponsor_chapters = EXCLUDED.skip_sponsor_chapters, auto_transcribe = EXCLUDED.auto_transcribe, updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
 	upsertHistory = `
 INSERT INTO sync_history AS t (user_id, feed_url, guid, listened_at, episode_title, podcast_title, image_url, enclosure_url,
@@ -256,6 +277,14 @@ VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (user_id, feed_url) DO UPDATE SET folder_id = EXCLUDED.folder_id, updated_at = EXCLUDED.updated_at,
   device_id = EXCLUDED.device_id, seq = EXCLUDED.seq
 WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)`
+	upsertGeneratedTranscript = `
+INSERT INTO sync_generated_transcripts AS t (user_id, id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id, seq, platform)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+ON CONFLICT (user_id, id) DO UPDATE SET feed_url = EXCLUDED.feed_url, guid = EXCLUDED.guid, language = EXCLUDED.language,
+  model = EXCLUDED.model, size = EXCLUDED.size, sha256 = EXCLUDED.sha256, created_at = EXCLUDED.created_at, removed = EXCLUDED.removed,
+  updated_at = EXCLUDED.updated_at, device_id = EXCLUDED.device_id, seq = EXCLUDED.seq, platform = EXCLUDED.platform
+WHERE (t.updated_at, t.device_id) < (EXCLUDED.updated_at, EXCLUDED.device_id)
+RETURNING t.removed, t.sha256`
 	upsertSetting = `
 INSERT INTO sync_settings AS t (user_id, key, value, updated_at, device_id, seq)
 VALUES ($1, $2, $3::jsonb, $4, $5, $6)
@@ -278,7 +307,7 @@ func queueJSON(items []SyncQueueEntry) []queueEntryJSON {
 }
 
 // readSyncChanges returns up to limit items with seq > cursor, ordered by seq
-// across the twelve kinds: each kind's first limit items by seq, merged.
+// across the thirteen kinds: each kind's first limit items by seq, merged.
 func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, limit int) ([]SyncChange, error) {
 	var out []SyncChange
 
@@ -366,7 +395,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 		return nil, fail("sync", err)
 	}
 
-	rows, err = tx.Query(ctx, `SELECT seq, feed_url, (speed * 10)::smallint, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, updated_at, device_id
+	rows, err = tx.Query(ctx, `SELECT seq, feed_url, (speed * 10)::smallint, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, auto_transcribe, updated_at, device_id
 		FROM sync_podcast_settings WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
 	if err != nil {
 		return nil, fail("sync", err)
@@ -375,7 +404,7 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 		var c SyncChange
 		var p SyncPodcastSettings
 		var tenths *int16
-		if err := rows.Scan(&c.Seq, &p.FeedURL, &tenths, &p.SkipIntroSeconds, &p.SkipOutroSeconds, &p.TrimLevel, &p.VoiceBoost, &p.SkipSponsorChapters, &p.UpdatedAt, &p.DeviceID); err != nil {
+		if err := rows.Scan(&c.Seq, &p.FeedURL, &tenths, &p.SkipIntroSeconds, &p.SkipOutroSeconds, &p.TrimLevel, &p.VoiceBoost, &p.SkipSponsorChapters, &p.AutoTranscribe, &p.UpdatedAt, &p.DeviceID); err != nil {
 			rows.Close()
 			return nil, fail("sync", err)
 		}
@@ -528,6 +557,26 @@ func readSyncChanges(ctx context.Context, tx pgx.Tx, user string, cursor int64, 
 			return nil, fail("sync", err)
 		}
 		c.PodcastFolder = &f
+		out = append(out, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fail("sync", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT seq, id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at, device_id, platform
+		FROM sync_generated_transcripts WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`, user, cursor, limit)
+	if err != nil {
+		return nil, fail("sync", err)
+	}
+	for rows.Next() {
+		var c SyncChange
+		var g SyncGeneratedTranscript
+		if err := rows.Scan(&c.Seq, &g.ID, &g.FeedURL, &g.GUID, &g.Language, &g.Model, &g.Size, &g.SHA256, &g.CreatedAt, &g.Removed, &g.UpdatedAt, &g.DeviceID, &g.Platform); err != nil {
+			rows.Close()
+			return nil, fail("sync", err)
+		}
+		c.GeneratedTranscript = &g
 		out = append(out, c)
 	}
 	rows.Close()

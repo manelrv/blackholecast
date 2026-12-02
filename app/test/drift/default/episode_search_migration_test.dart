@@ -54,7 +54,7 @@ void main() {
 
     final db = AppDatabase(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 17);
+    await verifier.migrateAndValidate(db, 18);
 
     final rows = [
       for (final r in await db.customSelect(indexRows).get()) r.data,
@@ -99,7 +99,7 @@ void main() {
     final schema = await verifier.schemaAt(15);
     final db = AppDatabase(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 17);
+    await verifier.migrateAndValidate(db, 18);
     expect(await db.customSelect(indexRows).get(), isEmpty);
   });
 
@@ -108,7 +108,7 @@ void main() {
     () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 17);
+      await verifier.migrateAndValidate(db, 18);
       expect(await db.customSelect(indexRows).get(), isEmpty);
     },
   );

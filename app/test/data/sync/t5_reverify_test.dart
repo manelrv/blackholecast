@@ -114,10 +114,14 @@ void main() {
           updatedAt: t0 + 5,
         );
         await gated.states.markPlayed(feed, 'g1');
-        // Hold the apply transaction (the second read of the outbox) mid-body.
+        // Hold the apply transaction (the second whole read of the outbox:
+        // the plan reads it all, the apply reads it all) mid-body. The
+        // generated transcript reads are filtered by kind and not counted.
         var reads = 0;
         gate.match = (sql, _) =>
-            sql.contains('FROM "sync_outbox"') && ++reads == 2;
+            sql.contains('FROM "sync_outbox"') &&
+            !sql.contains('WHERE') &&
+            ++reads == 2;
         final outcome = engine.run().then<Object?>(
           (_) => null,
           onError: (Object e) => e,

@@ -18,6 +18,9 @@ func NewHandler(opts ...Option) http.Handler {
 		rateLimit:  defaultRateLimit,
 		rateWindow: defaultRateWindow,
 
+		transcripts: DefaultTranscriptLimits(),
+		cleanupTime: defaultBlobCleanupTimeout,
+
 		codePerEmail: defaultCodePerEmail,
 		codePerIP:    defaultCodePerIP,
 		codeRateWin:  defaultCodeRateWindow,

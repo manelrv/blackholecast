@@ -55,7 +55,7 @@ void main() {
 
     final db = AppDatabase(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 17);
+    await verifier.migrateAndValidate(db, 18);
 
     expect(await db.customSelect(lines).get(), isEmpty);
     expect(
@@ -99,11 +99,11 @@ void main() {
     }
   });
 
-  test('a fresh install creates exactly the v17 schema with an empty '
+  test('a fresh install creates exactly the v18 schema with an empty '
       'transcript index', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 17);
+    await verifier.migrateAndValidate(db, 18);
     expect(await db.customSelect(lines).get(), isEmpty);
   });
 

@@ -35,6 +35,9 @@ abstract final class SyncKind {
 
   /// Key: the normalized feed URL of the podcast.
   static const podcastFolder = 'podcast_folder';
+
+  /// Key: the transcript id ([generatedTranscriptId]).
+  static const generatedTranscript = 'generated_transcript';
 }
 
 /// `sync_outbox.item_key` of an episode state: feed URL, a line feed, GUID.
@@ -103,7 +106,8 @@ abstract final class SyncKeys {
   /// history and listening statistics, `3` also archived episodes, `4` also
   /// smart lists, `5` also bookmarks, `6` also the trim fields of
   /// `listening_stats` and `podcast_settings`, `7` also folders and podcast
-  /// folders, `8` also `skip_sponsor_chapters` of `podcast_settings`. A lower (or no) value pulls
+  /// folders, `8` also `skip_sponsor_chapters` of `podcast_settings`, `9` also generated
+  /// transcripts. A lower (or no) value pulls
   /// again once: an older build may also have moved the cursor past other
   /// devices' `listening_stats`, `episode_archive`, `smart_list`, `bookmark`,
   /// `folder` or `podcast_folder` rows (another device may have archived, made a
@@ -113,7 +117,7 @@ abstract final class SyncKeys {
   static const historyPulled = 'sync_history_full_pull_done';
 
   /// The level this build needs (see [historyPulled]).
-  static const fullPullLevel = '8';
+  static const fullPullLevel = '9';
 
   /// Set while the full pull that a level bump started has not reached its
   /// last page: every pass until then applies in replay mode, even when it
@@ -152,6 +156,11 @@ abstract final class LocalSettings {
   /// preference, never in [SyncedSettings.keys].
   static const transcriptionModel = 'transcription_model';
 
+  /// The general setting of automatic transcription (D35, S12): the time it
+  /// was turned on, in UTC milliseconds; absent (or anything else) is off.
+  /// Device only, never in [SyncedSettings.keys].
+  static const autoTranscription = 'auto_transcription';
+
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].
   static const libraryView = 'library_view';
@@ -177,6 +186,12 @@ abstract final class LocalSettings {
   /// The normalized feed URL of History's podcast filter; absent shows every
   /// podcast. Never in [SyncedSettings.keys].
   static const historyFeed = 'history_feed';
+
+  /// `true` while the server refused a transcript upload for the user's
+  /// storage quota (D35): uploads wait until a transcript is deleted. Device
+  /// state, cleared with the account and never in [SyncedSettings.keys].
+  static const generatedTranscriptsQuotaFull =
+      'generated_transcripts_quota_full';
 
   /// The shell's sidebar folded to the rail: `true`; anything else is
   /// expanded. Never in [SyncedSettings.keys].

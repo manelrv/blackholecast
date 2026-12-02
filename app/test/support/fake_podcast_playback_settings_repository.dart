@@ -17,6 +17,7 @@ class FakePodcastPlaybackSettingsRepository
   final trimCalls = <(Uri, TrimLevel?)>[];
   final boostCalls = <(Uri, bool?)>[];
   final sponsorCalls = <(Uri, bool?)>[];
+  final autoTranscribeCalls = <(Uri, AutoTranscribe?)>[];
 
   /// Number of [watch] streams currently listened to.
   int get activeWatchers => _watchers;
@@ -66,6 +67,7 @@ class FakePodcastPlaybackSettingsRepository
         trimLevel: old.trimLevel,
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
+        autoTranscribe: old.autoTranscribe,
       ),
     );
   }
@@ -84,6 +86,7 @@ class FakePodcastPlaybackSettingsRepository
         trimLevel: old.trimLevel,
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
+        autoTranscribe: old.autoTranscribe,
       ),
     );
   }
@@ -102,6 +105,7 @@ class FakePodcastPlaybackSettingsRepository
         trimLevel: old.trimLevel,
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
+        autoTranscribe: old.autoTranscribe,
       ),
     );
   }
@@ -119,6 +123,7 @@ class FakePodcastPlaybackSettingsRepository
         trimLevel: level,
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
+        autoTranscribe: old.autoTranscribe,
       ),
     );
   }
@@ -136,6 +141,7 @@ class FakePodcastPlaybackSettingsRepository
         trimLevel: old.trimLevel,
         voiceBoost: enabled,
         skipSponsorChapters: old.skipSponsorChapters,
+        autoTranscribe: old.autoTranscribe,
       ),
     );
   }
@@ -153,6 +159,25 @@ class FakePodcastPlaybackSettingsRepository
         trimLevel: old.trimLevel,
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: enabled,
+        autoTranscribe: old.autoTranscribe,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setAutoTranscribe(Uri feedUrl, AutoTranscribe? choice) async {
+    autoTranscribeCalls.add((feedUrl, choice));
+    final old = of(feedUrl);
+    seed(
+      feedUrl,
+      PodcastPlaybackSettings(
+        speed: old.speed,
+        skipIntroSeconds: old.skipIntroSeconds,
+        skipOutroSeconds: old.skipOutroSeconds,
+        trimLevel: old.trimLevel,
+        voiceBoost: old.voiceBoost,
+        skipSponsorChapters: old.skipSponsorChapters,
+        autoTranscribe: choice,
       ),
     );
   }

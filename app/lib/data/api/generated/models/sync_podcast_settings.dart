@@ -2,6 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'sync_podcast_settings_auto_transcribe.dart';
 import 'sync_podcast_settings_trim_level.dart';
 
 part 'sync_podcast_settings.g.dart';
@@ -33,6 +34,9 @@ class SyncPodcastSettings {
 
     /// Skip chapters of this podcast whose title is a sponsor or ad word; `null` (unset) means off. Optional on input (omitted = `null`), always present in responses.
     this.skipSponsorChapters,
+
+    /// Automatic transcription of new episodes of this podcast; `null` means it follows the general setting. Optional on input (omitted = `null`), always present in responses.
+    this.autoTranscribe,
     required this.updatedAt,
     required this.deviceId,
     this.additionalProperties = const {},
@@ -86,6 +90,15 @@ class SyncPodcastSettings {
   @JsonKey(name: "skip_sponsor_chapters", includeIfNull: false)
   final bool? skipSponsorChapters;
 
+  /// Automatic transcription of new episodes of this podcast; `null` means it follows the general setting. Optional on input (omitted = `null`), always present in responses.
+  @JsonKey(
+    name: "auto_transcribe",
+    includeIfNull: false,
+    fromJson: SyncPodcastSettings._read_autoTranscribe,
+    toJson: SyncPodcastSettings._write_autoTranscribe,
+  )
+  final SyncPodcastSettingsAutoTranscribe? autoTranscribe;
+
   @JsonKey(
     name: "updated_at",
     required: true,
@@ -106,6 +119,7 @@ class SyncPodcastSettings {
     "trim_level",
     "voice_boost",
     "skip_sponsor_chapters",
+    "auto_transcribe",
     "updated_at",
     "device_id",
   };
@@ -130,6 +144,14 @@ class SyncPodcastSettings {
 
   static Object? _write_trimLevel(SyncPodcastSettingsTrimLevel? value) =>
       value?.toJson();
+
+  static SyncPodcastSettingsAutoTranscribe? _read_autoTranscribe(
+    Object? value,
+  ) => value == null ? null : SyncPodcastSettingsAutoTranscribe.fromJson(value);
+
+  static Object? _write_autoTranscribe(
+    SyncPodcastSettingsAutoTranscribe? value,
+  ) => value?.toJson();
 
   static int _read_updatedAt(Object? value) => value as int;
 

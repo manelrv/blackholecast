@@ -113,12 +113,26 @@ abstract interface class DownloadManager
   /// and the episode's decision row are written together, so an accepted
   /// request is decided whatever happens to it later. The engine request
   /// follows the commit.
+  ///
+  /// With [temporary] (the automatic transcription queue) the download is
+  /// marked as made only to transcribe the episode, when this call creates it
+  /// (an episode that is already downloaded or downloading is not marked).
+  /// Any later request without [temporary] for the same episode (the user
+  /// asking for it) removes the mark. The mark is in memory: after a restart
+  /// the download is a normal one and is never deleted for this reason.
   Future<void> enqueue(
     Podcast podcast,
     Episode episode, {
     bool auto = false,
+    bool temporary = false,
     AutoEnqueueGuard? guard,
   });
+
+  /// Deletes the download of the episode only while it is still marked
+  /// temporary (see [enqueue]), without remembering a deletion by the user.
+  /// Returns whether it was deleted; false (nothing changes) when it is not
+  /// marked, because the user asked for it too or it is not ours.
+  Future<bool> deleteTemporary(Uri feedUrl, String guid);
 
   /// Deletes the download of an episode for the declared [reason]; the manager
   /// decides in ONE transaction that reads the current row, settings and

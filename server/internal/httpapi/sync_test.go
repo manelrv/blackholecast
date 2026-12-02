@@ -35,6 +35,8 @@ type syncResp struct {
 		Bookmark        []map[string]any `json:"bookmark"`
 		Folder          []map[string]any `json:"folder"`
 		PodcastFolder   []map[string]any `json:"podcast_folder"`
+
+		GeneratedTranscript []map[string]any `json:"generated_transcript"`
 	} `json:"changes"`
 }
 
@@ -173,7 +175,7 @@ func TestSyncEmptyResponseShape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := e.syncCall(tok, body)
-			want := fmt.Sprintf(`{"cursor":"0","server_time":%d,"more":false,"changes":{"subscriptions":[],"episode_states":[],"queue":null,"settings":[],"podcast_settings":[],"history":[],"listening_stats":[],"episode_archive":[],"smart_list":[],"bookmark":[],"folder":[],"podcast_folder":[]}}`+"\n", nowMS)
+			want := fmt.Sprintf(`{"cursor":"0","server_time":%d,"more":false,"changes":{"subscriptions":[],"episode_states":[],"queue":null,"settings":[],"podcast_settings":[],"history":[],"listening_stats":[],"episode_archive":[],"smart_list":[],"bookmark":[],"folder":[],"podcast_folder":[],"generated_transcript":[]}}`+"\n", nowMS)
 			if rec.Code != 200 || rec.Body.String() != want {
 				t.Errorf("= %d %q\nwant %q", rec.Code, rec.Body, want)
 			}

@@ -15,6 +15,8 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/transcript.dart';
 import '../../domain/transcription_jobs.dart' show TranscriptionJobPhase;
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/auto_transcription.dart'
+    show TranscriptOrigin, generatedTranscriptEntryProvider;
 import '../../state/providers.dart';
 import '../widgets/format_duration.dart';
 import '../episode/transcribe_episode.dart'
@@ -222,9 +224,21 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     );
     if (confirmed != true || !mounted) return;
     final container = ProviderScope.containerOf(context);
-    await container
-        .read(episodeTranscriptsProvider)
-        .deleteGenerated(podcast.feedUrl, episode);
+    final messenger = ScaffoldMessenger.of(context);
+    var failed = false;
+    try {
+      await container
+          .read(episodeTranscriptsProvider)
+          .deleteGenerated(podcast.feedUrl, episode);
+    } catch (_) {
+      // Gone here, but the sync tombstone failed.
+      failed = true;
+    }
+    if (failed) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.transcriptsDeleteFailed)),
+      );
+    }
     container
       ..invalidate(playingGeneratedTranscriptProvider)
       ..invalidate(episodeHasGeneratedTranscriptProvider)
@@ -523,6 +537,17 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     );
   }
 
+  /// The transcript shown was made by a Mac that is not this device (S12).
+  bool _madeOnOtherMac() {
+    final podcast = _podcast;
+    final episode = _episode;
+    if (podcast == null || episode == null) return false;
+    final entry = ref.watch(
+      generatedTranscriptEntryProvider((podcast.feedUrl, episode.guid)),
+    );
+    return entry?.origin == TranscriptOrigin.yourMac;
+  }
+
   /// What a transcript made on this device says about itself (design 01
   /// frame d): where it comes from, that it can be wrong, and that it is in
   /// the transcript search.
@@ -533,7 +558,9 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          l10n.transcribeGeneratedLabel,
+          _madeOnOtherMac()
+              ? l10n.transcriptGeneratedOnMac
+              : l10n.transcribeGeneratedLabel,
           style: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.bold,
           ),

@@ -85,7 +85,7 @@ func newEnv(t *testing.T, opts ...httpapi.Option) *env {
 	e := &env{t: t, st: storetest.NewFake(), mail: &fakeMailer{}, clock: &testClock{t: t0}, logs: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	all := append([]httpapi.Option{
-		httpapi.WithStore(e.st), httpapi.WithMailer(e.mail), httpapi.WithClock(e.clock.now), httpapi.WithLogger(logger),
+		httpapi.WithStore(e.st), httpapi.WithTranscripts(e.st), httpapi.WithMailer(e.mail), httpapi.WithClock(e.clock.now), httpapi.WithLogger(logger),
 	}, opts...)
 	e.h = httpapi.NewHandler(all...)
 	return e

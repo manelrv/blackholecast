@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"blackholecast/server/internal/store"
@@ -22,6 +23,7 @@ type syncData struct {
 	marks  map[string]seqd[store.SyncBookmark]
 	flds   map[string]seqd[store.SyncFolder]
 	pfs    map[string]seqd[store.SyncPodcastFolder]
+	gts    map[string]seqd[store.SyncGeneratedTranscript]
 }
 
 type seqd[T any] struct {
@@ -46,7 +48,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}, flds: map[string]seqd[store.SyncFolder]{}, pfs: map[string]seqd[store.SyncPodcastFolder]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}, flds: map[string]seqd[store.SyncFolder]{}, pfs: map[string]seqd[store.SyncPodcastFolder]{}, gts: map[string]seqd[store.SyncGeneratedTranscript]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -88,6 +90,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		c.UpdatedAt = store.ClampUpdatedAt(c.UpdatedAt, p.Now)
 		c.SpeedTenths = copyInt(c.SpeedTenths)
 		c.TrimLevel, c.VoiceBoost, c.SkipSponsorChapters = copyString(c.TrimLevel), copyBool(c.VoiceBoost), copyBool(c.SkipSponsorChapters)
+		c.AutoTranscribe = copyString(c.AutoTranscribe)
 		if old, ok := d.pods[c.FeedURL]; !ok || c.SyncStamp.After(old.item.SyncStamp) {
 			d.last++
 			d.pods[c.FeedURL] = seqd[store.SyncPodcastSettings]{d.last, c}
@@ -156,6 +159,20 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 
+	var stale []string
+	for _, g := range p.Changes.GeneratedTranscript {
+		g.UpdatedAt = store.ClampUpdatedAt(g.UpdatedAt, p.Now)
+		g.CreatedAt = store.ClampListenedAt(g.CreatedAt, p.Now)
+		g.Platform = copyString(g.Platform)
+		if old, ok := d.gts[g.ID]; !ok || g.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.gts[g.ID] = seqd[store.SyncGeneratedTranscript]{d.last, g}
+			if !slices.Contains(stale, g.ID) {
+				stale = append(stale, g.ID)
+			}
+		}
+	}
+
 	var all []store.SyncChange
 	for _, v := range d.subs {
 		if v.seq > p.Cursor {
@@ -185,6 +202,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			c := v.item
 			c.SpeedTenths = copyInt(c.SpeedTenths)
 			c.TrimLevel, c.VoiceBoost, c.SkipSponsorChapters = copyString(c.TrimLevel), copyBool(c.VoiceBoost), copyBool(c.SkipSponsorChapters)
+			c.AutoTranscribe = copyString(c.AutoTranscribe)
 			all = append(all, store.SyncChange{Seq: v.seq, PodcastSettings: &c})
 		}
 	}
@@ -232,8 +250,15 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			all = append(all, store.SyncChange{Seq: v.seq, PodcastFolder: &x})
 		}
 	}
+	for _, v := range d.gts {
+		if v.seq > p.Cursor {
+			x := v.item
+			x.Platform = copyString(x.Platform)
+			all = append(all, store.SyncChange{Seq: v.seq, GeneratedTranscript: &x})
+		}
+	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })
-	res := store.SyncResult{Cursor: p.Cursor, Changes: all}
+	res := store.SyncResult{Cursor: p.Cursor, Changes: all, StaleBlobs: stale}
 	if len(all) > p.Limit {
 		res.Changes, res.More = all[:p.Limit], true
 	}

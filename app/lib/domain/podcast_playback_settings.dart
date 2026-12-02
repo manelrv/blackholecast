@@ -23,6 +23,17 @@ final skipSecondsOptions = List<int>.unmodifiable([
 bool isSkipSeconds(int seconds) =>
     seconds >= 0 && seconds <= maxSkipSeconds && seconds % skipSecondsStep == 0;
 
+/// Whether new episodes of a podcast are transcribed automatically (D35, S7):
+/// its own choice, which overrides the general setting. No choice (null) follows
+/// the general setting.
+enum AutoTranscribe {
+  /// Always transcribe the new episodes of this podcast.
+  always,
+
+  /// Never transcribe them automatically.
+  never,
+}
+
 /// The playback settings of one podcast. The defaults apply when nothing is
 /// stored: the global speed and no intro or outro skipping.
 class PodcastPlaybackSettings {
@@ -33,6 +44,7 @@ class PodcastPlaybackSettings {
     this.trimLevel,
     this.voiceBoost,
     this.skipSponsorChapters,
+    this.autoTranscribe,
   });
 
   /// The podcast's own speed, `0.5..3.0` in 0.1 steps; null uses the global
@@ -55,6 +67,10 @@ class PodcastPlaybackSettings {
   /// Whether the player jumps over chapters whose title is a sponsor or ad
   /// word (D23, S2); null is off.
   final bool? skipSponsorChapters;
+
+  /// The podcast's own choice about automatic transcription of its new
+  /// episodes (D35); null follows the general setting.
+  final AutoTranscribe? autoTranscribe;
 
   /// [skipSponsorChapters] as a plain flag.
   bool get skipsSponsors => skipSponsorChapters ?? false;
@@ -79,7 +95,8 @@ class PodcastPlaybackSettings {
       other.skipOutroSeconds == skipOutroSeconds &&
       other.trimLevel == trimLevel &&
       other.voiceBoost == voiceBoost &&
-      other.skipSponsorChapters == skipSponsorChapters;
+      other.skipSponsorChapters == skipSponsorChapters &&
+      other.autoTranscribe == autoTranscribe;
 
   @override
   int get hashCode => Object.hash(
@@ -89,6 +106,7 @@ class PodcastPlaybackSettings {
     trimLevel,
     voiceBoost,
     skipSponsorChapters,
+    autoTranscribe,
   );
 
   @override
@@ -97,7 +115,8 @@ class PodcastPlaybackSettings {
       'skipIntroSeconds: $skipIntroSeconds, '
       'skipOutroSeconds: $skipOutroSeconds, '
       'trimLevel: $trimLevel, voiceBoost: $voiceBoost, '
-      'skipSponsorChapters: $skipSponsorChapters)';
+      'skipSponsorChapters: $skipSponsorChapters, '
+      'autoTranscribe: $autoTranscribe)';
 }
 
 abstract interface class PodcastPlaybackSettingsRepository {
@@ -125,4 +144,8 @@ abstract interface class PodcastPlaybackSettingsRepository {
 
   /// Sets whether the podcast's sponsor chapters are skipped; null is off.
   Future<void> setSkipSponsorChapters(Uri feedUrl, bool? enabled);
+
+  /// Sets whether the podcast's new episodes are transcribed automatically;
+  /// null follows the general setting.
+  Future<void> setAutoTranscribe(Uri feedUrl, AutoTranscribe? choice);
 }

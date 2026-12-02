@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http/httptest"
@@ -153,7 +154,7 @@ func TestSmartListOnPostgres(t *testing.T) {
 	rec := e.syncCall(tablet, req(nil, nil))
 	want := fmt.Sprintf(`"smart_list":[{"id":%q,"name":"Commute","colour":"sky","definition":{"podcasts":[%q],"states":["unplayed","in_progress"],`+
 		`"downloaded_only":false,"include_archived":false,"min_minutes":5,"max_minutes":null,"published_within_days":null,"include_words":["Café"],`+
-		`"exclude_words":[],"sort":"newest","limit":10,"auto_download":true,"keep":2,"notify_new":false},"removed":false,"updated_at":%d,"device_id":"phone"}],"bookmark":[],"folder":[],"podcast_folder":[]}`, slID, feed, nowMS)
+		`"exclude_words":[],"sort":"newest","limit":10,"auto_download":true,"keep":2,"notify_new":false},"removed":false,"updated_at":%d,"device_id":"phone"}],"bookmark":[],"folder":[],"podcast_folder":[],"generated_transcript":[]}`, slID, feed, nowMS)
 	if !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("pull = %s\nwant it to contain %s", rec.Body, want)
 	}
@@ -202,4 +203,37 @@ func TestSmartListNearSizeLimitComesBackCanonicalOnPostgres(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"definition":`+def+`,"removed"`) {
 		t.Errorf("definition not returned canonical (body %d bytes)", rec.Body.Len())
 	}
+}
+
+// Transcript blobs and their metadata through the handler on Postgres: upload, sync, download, tombstone.
+func TestTranscriptsOnPostgres(t *testing.T) {
+	s, err := store.Open(context.Background(), pgtest.SchemaURL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	e := newEnv(t, httpapi.WithStore(s), httpapi.WithTranscripts(s))
+	tok := e.signIn("a@example.com", "mac").AccessToken
+	other := e.signIn("b@example.com", "mac").AccessToken
+	raw := vtt("pg")
+	if rec := e.upload(tok, tid, raw); rec.Code != 201 {
+		t.Fatalf("PUT = %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.upload(tok, tid, vtt("pg2")); rec.Code != 201 { // another version beside it
+		t.Fatalf("second version PUT = %d", rec.Code)
+	}
+	if rec := e.upload(tok, tid, raw); rec.Code != 204 {
+		t.Fatalf("PUT = %d", rec.Code)
+	}
+	e.wantError(e.getTranscript(tok, tid), 404, "not_found") // no live metadata yet
+	e.syncOK(tok, req(nil, changes("generated_transcript", transcriptMeta(tid, feed, "ep1", int64(len(raw)), sha(raw), false, nowMS, "mac"))))
+	if rec := e.getTranscript(tok, tid); rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), gz(t, raw)) || rec.Header().Get("X-Sha256") != sha(raw) {
+		t.Fatalf("GET = %d %v", rec.Code, rec.Header())
+	}
+	e.wantError(e.getTranscript(other, tid), 404, "not_found")
+	if rec := e.getTranscript(tok, tid); rec.Code != 200 {
+		t.Fatalf("a live item keeps its blob: GET = %d", rec.Code)
+	}
+	e.syncOK(tok, req("1", changes("generated_transcript", transcriptMeta(tid, feed, "ep1", int64(len(raw)), sha(raw), true, nowMS+1, "mac"))))
+	e.wantError(e.getTranscript(tok, tid), 404, "not_found")
 }

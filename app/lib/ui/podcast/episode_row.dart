@@ -20,6 +20,7 @@ import '../widgets/download_control.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/episode_selection.dart' show SelectionCheck;
 import '../widgets/format_bytes.dart';
+import '../widgets/transcript_mark.dart';
 
 enum _EpisodeAction {
   notes,
@@ -408,6 +409,7 @@ class EpisodeRow extends ConsumerWidget {
                 ),
             ],
           ),
+          TranscriptMarkLine(podcast: podcast, episode: episode),
           if (fraction != null)
             Padding(
               padding: const EdgeInsets.only(top: BhcSpacing.xs),

@@ -37,6 +37,9 @@ SyncPodcastSettings _$SyncPodcastSettingsFromJson(Map<String, dynamic> json) {
     trimLevel: SyncPodcastSettings._read_trimLevel(json['trim_level']),
     voiceBoost: json['voice_boost'] as bool?,
     skipSponsorChapters: json['skip_sponsor_chapters'] as bool?,
+    autoTranscribe: SyncPodcastSettings._read_autoTranscribe(
+      json['auto_transcribe'],
+    ),
     updatedAt: SyncPodcastSettings._read_updatedAt(json['updated_at']),
     deviceId: json['device_id'] as String,
     additionalProperties:
@@ -62,6 +65,9 @@ Map<String, dynamic> _$SyncPodcastSettingsToJson(
   'trim_level': ?SyncPodcastSettings._write_trimLevel(instance.trimLevel),
   'voice_boost': ?instance.voiceBoost,
   'skip_sponsor_chapters': ?instance.skipSponsorChapters,
+  'auto_transcribe': ?SyncPodcastSettings._write_autoTranscribe(
+    instance.autoTranscribe,
+  ),
   'updated_at': ?SyncPodcastSettings._write_updatedAt(instance.updatedAt),
   'device_id': instance.deviceId,
 };

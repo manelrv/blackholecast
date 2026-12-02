@@ -15,6 +15,7 @@ import '../../domain/transcript_index.dart';
 import '../chapters/companion_auth.dart';
 import '../chapters/companion_http.dart';
 import '../transcription/device_log.dart';
+import '../../domain/generated_transcript_sync.dart';
 import 'generated_transcript_store.dart';
 import 'transcript_parsers.dart';
 import 'webvtt_writer.dart';
@@ -75,7 +76,8 @@ import 'webvtt_writer.dart';
 /// stays and is indexed again by the next [syncGenerated] if the feed's rows
 /// go. A companion that earlier versions marked as generated is invisible to
 /// every read here and is moved to the store by [syncGenerated].
-class TranscriptsService implements EpisodeTranscripts {
+class TranscriptsService
+    implements EpisodeTranscripts, GeneratedTranscriptFiles {
   TranscriptsService({
     required this._http,
     required this._store,
@@ -85,6 +87,7 @@ class TranscriptsService implements EpisodeTranscripts {
     this._isDownloaded,
     this._index,
     this._generated,
+    this._ledger,
     this._downloadedEpisodes,
     Future<Transcript> Function(Uint8List bytes, TranscriptFormat format)?
     parse,
@@ -105,6 +108,11 @@ class TranscriptsService implements EpisodeTranscripts {
 
   /// Where generated transcripts are kept; null: none can be saved.
   final GeneratedTranscriptStore? _generated;
+
+  /// Records what this device saves and deletes of the generated transcripts
+  /// for sync (D35); null: nothing is recorded. The [GeneratedTranscriptFiles]
+  /// methods, which a pulled transcript uses, never record.
+  final GeneratedTranscriptLedger? _ledger;
 
   /// The downloaded episodes (feed URL, GUID), for the migration of
   /// generated transcripts that earlier versions saved beside a download;
@@ -549,31 +557,118 @@ class TranscriptsService implements EpisodeTranscripts {
     String? model,
   }) async {
     try {
-      final store = _generated;
-      if (store == null) return false;
       final bytes = Uint8List.fromList(utf8.encode(encodeWebVtt(segments)));
-      if (bytes.length > transcriptMaxBytes) return false;
-      // What the file reads back as is what is indexed.
-      final transcript = await _parse(bytes, TranscriptFormat.vtt);
-      if (transcript.segments.isEmpty) return false;
-      final written = await _serialized(
+      // Recorded in the section of the file write: a delete cannot run
+      // between them and leave a live row for a missing file.
+      return await _keep(
         feedUrl,
         episode.guid,
-        () => store.write(
+        bytes,
+        language,
+        model,
+        afterWrite: () async => await _ledger?.recordSaved(
           feedUrl,
           episode.guid,
           bytes,
           language: language,
           model: model,
-          stamp: _generatedStamp(bytes),
         ),
       );
-      if (!written) return false;
-      await _indexGenerated(feedUrl, episode.guid, bytes, known: transcript);
-      return true;
     } catch (_) {
       return false;
     }
+  }
+
+  @override
+  Future<Uint8List?> read(Uri feedUrl, String guid) async =>
+      _generated?.read(feedUrl, guid);
+
+  @override
+  Future<bool> write(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    String? language,
+    String? model,
+  }) async {
+    try {
+      return await _keep(feedUrl, guid, vtt, language, model);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> writeDownloaded(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    required Future<bool> Function() stillExpected,
+    String? language,
+    String? model,
+  }) async {
+    try {
+      return await _keep(
+        feedUrl,
+        guid,
+        vtt,
+        language,
+        model,
+        guard: stillExpected,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> delete(Uri feedUrl, String guid) => _deleteFiles(feedUrl, guid);
+
+  /// Writes [bytes] to the store and indexes them, inside the episode's
+  /// critical section; false when they are too large or have no text, or the
+  /// disk refuses.
+  ///
+  /// [guard], asked first inside the section, says whether to write at all;
+  /// [afterWrite] runs inside the same section once the file is written (the
+  /// sync record of a transcript generated here).
+  Future<bool> _keep(
+    Uri feedUrl,
+    String guid,
+    Uint8List bytes,
+    String? language,
+    String? model, {
+    Future<bool> Function()? guard,
+    Future<void> Function()? afterWrite,
+  }) async {
+    final store = _generated;
+    if (store == null || bytes.length > transcriptMaxBytes) return false;
+    // What the file reads back as is what is indexed.
+    final transcript = await _parse(bytes, TranscriptFormat.vtt);
+    if (transcript.segments.isEmpty) return false;
+    final written = await _serialized(feedUrl, guid, () async {
+      if (guard != null && !await guard()) return false;
+      final ok = await store.write(
+        feedUrl,
+        guid,
+        bytes,
+        language: language,
+        model: model,
+        stamp: _generatedStamp(bytes),
+      );
+      if (ok) {
+        try {
+          await afterWrite?.call();
+        } catch (e) {
+          // The transcript is on disk: it is indexed anyway, and the start-up
+          // backfill records it for sync later.
+          _logLedgerFailure(e);
+        }
+      }
+      return ok;
+    });
+    if (!written) return false;
+    await _indexGenerated(feedUrl, guid, bytes, known: transcript);
+    return true;
   }
 
   @override
@@ -641,18 +736,51 @@ class TranscriptsService implements EpisodeTranscripts {
   });
 
   @override
-  Future<void> deleteGenerated(Uri feedUrl, Episode episode) async {
+  Future<void> deleteGenerated(Uri feedUrl, Episode episode) =>
+      _deleteFiles(feedUrl, episode.guid, tombstone: true);
+
+  static void _logLedgerFailure(Object error) => deviceLog(
+    'Generated transcripts: ledger write failed (${error.runtimeType}).',
+  );
+
+  /// Deletes the file and the index rows inside the episode's section; with
+  /// [tombstone], the sync tombstone goes in the same section, so a save
+  /// cannot land between them and be tombstoned. A failed tombstone is logged
+  /// and then thrown (the deletion is local only until it is recorded); the
+  /// file and the index rows are gone either way.
+  Future<void> _deleteFiles(
+    Uri feedUrl,
+    String guid, {
+    bool tombstone = false,
+  }) async {
+    Object? ledgerError;
+    StackTrace? ledgerTrace;
     try {
-      await _serialized(feedUrl, episode.guid, () async {
-        await _generated?.delete(feedUrl, episode.guid);
+      await _serialized(feedUrl, guid, () async {
         try {
-          await _index?.removeGenerated(feedUrl, episode.guid);
-        } catch (_) {
-          // Search is optional.
+          await _generated?.delete(feedUrl, guid);
+          try {
+            await _index?.removeGenerated(feedUrl, guid);
+          } catch (_) {
+            // Search is optional.
+          }
+        } finally {
+          if (tombstone) {
+            try {
+              await _ledger?.recordDeleted(feedUrl, guid);
+            } catch (e, st) {
+              _logLedgerFailure(e);
+              ledgerError = e;
+              ledgerTrace = st;
+            }
+          }
         }
       });
     } catch (_) {
       // Nothing more to do.
+    }
+    if (ledgerError != null) {
+      Error.throwWithStackTrace(ledgerError!, ledgerTrace!);
     }
   }
 
@@ -660,6 +788,10 @@ class TranscriptsService implements EpisodeTranscripts {
   Future<void> deleteAllGenerated() async {
     final store = _generated;
     if (store == null) return;
+    // The first failed tombstone: every episode is still handled, then it is
+    // thrown.
+    Object? ledgerError;
+    StackTrace? ledgerTrace;
     try {
       // Lock order: episode section, then the store lock (taken inside
       // write/delete). The bulk delete holds only the store lock; the index
@@ -668,6 +800,14 @@ class TranscriptsService implements EpisodeTranscripts {
         await _serialized(info.feedUrl, info.guid, () async {
           // Saved again since: its file and rows stay.
           if (await store.read(info.feedUrl, info.guid) != null) return;
+          // Tombstoned in the same section: a later save stays live.
+          try {
+            await _ledger?.recordDeleted(info.feedUrl, info.guid);
+          } catch (e, st) {
+            _logLedgerFailure(e);
+            ledgerError ??= e;
+            ledgerTrace ??= st;
+          }
           try {
             await _index?.removeGenerated(info.feedUrl, info.guid);
           } catch (_) {
@@ -677,6 +817,9 @@ class TranscriptsService implements EpisodeTranscripts {
       }
     } catch (_) {
       // Nothing more to do.
+    }
+    if (ledgerError != null) {
+      Error.throwWithStackTrace(ledgerError!, ledgerTrace!);
     }
   }
 
@@ -695,8 +838,10 @@ class TranscriptsService implements EpisodeTranscripts {
       if (!await store.legacyMigrated() && await _migrateLegacyGenerated()) {
         await store.markLegacyMigrated();
       }
+      final kept = await store.list();
+      await _recordKept(store, kept);
       if (_index == null) return;
-      for (final info in await store.list()) {
+      for (final info in kept) {
         // The header's stamp is the one the index recorded: nothing to read.
         final entry = await _index.entry(info.feedUrl, info.guid);
         if (entry != null &&
@@ -714,6 +859,37 @@ class TranscriptsService implements EpisodeTranscripts {
     } catch (e) {
       // Optional: tried again at the next start.
       deviceLog('Generated transcripts: sync failed (${e.runtimeType}).');
+    }
+  }
+
+  /// Gives the sync metadata a row for every kept transcript that has none
+  /// (made before transcripts synced, or moved from a companion): the files
+  /// are read only for those. Never throws.
+  Future<void> _recordKept(
+    GeneratedTranscriptStore store,
+    List<GeneratedTranscriptInfo> kept,
+  ) async {
+    final ledger = _ledger;
+    if (ledger == null) return;
+    try {
+      final recorded = await ledger.recordedIds();
+      for (final info in kept) {
+        if (recorded.contains(generatedTranscriptId(info.feedUrl, info.guid))) {
+          continue;
+        }
+        final bytes = await store.read(info.feedUrl, info.guid);
+        if (bytes == null) continue;
+        await ledger.recordExisting(
+          info.feedUrl,
+          info.guid,
+          bytes,
+          language: info.language,
+          model: info.model,
+          created: info.created,
+        );
+      }
+    } catch (e) {
+      deviceLog('Generated transcripts: recording failed (${e.runtimeType}).');
     }
   }
 

@@ -21,7 +21,7 @@ import (
 // any of them is a 400 invalid_request and nothing is applied.
 const (
 	maxSyncBody          = 1 << 20
-	maxSyncItems         = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + bookmarks + folders + podcast folders + (queue ? 1 : 0)
+	maxSyncItems         = 1000 // subscriptions + episode states + settings + podcast settings + history + listening stats + episode archive + smart lists + bookmarks + folders + podcast folders + generated transcripts + (queue ? 1 : 0)
 	maxFeedURLBytes      = 2048
 	maxGUIDBytes         = 1024
 	maxEpisodeKeyBytes   = 2500 // feed URL + GUID: the primary key must fit a btree row
@@ -30,6 +30,9 @@ const (
 	maxQueueEntries      = 500
 	maxBookmarkNoteRunes = 1000
 	maxStatCounter       = 1<<53 - 1 // the largest integer every JSON client reads exactly
+
+	maxTranscriptLanguageRunes = 16
+	maxTranscriptModelRunes    = 64
 )
 
 // ---- request ----
@@ -53,6 +56,8 @@ type syncChanges struct {
 	Bookmark        []syncBookmarkIn        `json:"bookmark"`
 	Folder          []syncFolderIn          `json:"folder"`
 	PodcastFolder   []syncPodcastFolderIn   `json:"podcast_folder"`
+
+	GeneratedTranscript []syncGeneratedTranscriptIn `json:"generated_transcript"`
 }
 
 type syncSubscriptionIn struct {
@@ -98,6 +103,8 @@ type syncSettingIn struct {
 // and VoiceBoost are optional: an omitted key and an explicit null both mean
 // "follow the global setting", so an app from before them keeps syncing.
 // SkipSponsorChapters is optional the same way: omitted or null means off.
+// AutoTranscribe too: omitted or null means the podcast follows the general
+// setting; otherwise always or never.
 type syncPodcastSettingsIn struct {
 	FeedURL             *string         `json:"feed_url"`
 	Speed               optionalNumber  `json:"speed"`
@@ -106,6 +113,7 @@ type syncPodcastSettingsIn struct {
 	TrimLevel           *string         `json:"trim_level"`
 	VoiceBoost          *bool           `json:"voice_boost"`
 	SkipSponsorChapters *bool           `json:"skip_sponsor_chapters"`
+	AutoTranscribe      *string         `json:"auto_transcribe"`
 	UpdatedAt           *int64          `json:"updated_at"`
 	DeviceID            *string         `json:"device_id"`
 }
@@ -176,6 +184,24 @@ type syncBookmarkIn struct {
 	DeviceID   *string `json:"device_id"`
 }
 
+// syncGeneratedTranscriptIn is the metadata of a generated transcript (S9), or
+// its tombstone. The key is id. Language and model may be empty but never null.
+// Platform is optional: omitted or null means unknown.
+type syncGeneratedTranscriptIn struct {
+	ID        *string `json:"id"`
+	FeedURL   *string `json:"feed_url"`
+	GUID      *string `json:"guid"`
+	Language  *string `json:"language"`
+	Model     *string `json:"model"`
+	Size      *int64  `json:"size"`
+	SHA256    *string `json:"sha256"`
+	CreatedAt *int64  `json:"created_at"`
+	Removed   *bool   `json:"removed"`
+	UpdatedAt *int64  `json:"updated_at"`
+	DeviceID  *string `json:"device_id"`
+	Platform  *string `json:"platform"`
+}
+
 // syncFolderIn is a folder (D24), or its tombstone. The key is id.
 type syncFolderIn struct {
 	ID        *string `json:"id"`
@@ -234,6 +260,8 @@ type syncChangesJSON struct {
 	Bookmark        []syncBookmarkOut        `json:"bookmark"`
 	Folder          []syncFolderOut          `json:"folder"`
 	PodcastFolder   []syncPodcastFolderOut   `json:"podcast_folder"`
+
+	GeneratedTranscript []syncGeneratedTranscriptOut `json:"generated_transcript"`
 }
 
 type syncSubscriptionOut struct {
@@ -281,6 +309,7 @@ type syncPodcastSettingsOut struct {
 	TrimLevel           *string  `json:"trim_level"`
 	VoiceBoost          *bool    `json:"voice_boost"`
 	SkipSponsorChapters *bool    `json:"skip_sponsor_chapters"`
+	AutoTranscribe      *string  `json:"auto_transcribe"`
 	UpdatedAt           int64    `json:"updated_at"`
 	DeviceID            string   `json:"device_id"`
 }
@@ -341,6 +370,21 @@ type syncBookmarkOut struct {
 	DeviceID   string `json:"device_id"`
 }
 
+type syncGeneratedTranscriptOut struct {
+	ID        string  `json:"id"`
+	FeedURL   string  `json:"feed_url"`
+	GUID      string  `json:"guid"`
+	Language  string  `json:"language"`
+	Model     string  `json:"model"`
+	Size      int64   `json:"size"`
+	SHA256    string  `json:"sha256"`
+	CreatedAt int64   `json:"created_at"`
+	Removed   bool    `json:"removed"`
+	UpdatedAt int64   `json:"updated_at"`
+	DeviceID  string  `json:"device_id"`
+	Platform  *string `json:"platform"`
+}
+
 type syncFolderOut struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
@@ -394,6 +438,7 @@ func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session)
 	case err != nil:
 		a.internal(w, r, "sync")
 	default:
+		a.deleteStaleBlobs(r, s.UserID, res.StaleBlobs)
 		writeNoStore(w, http.StatusOK, toSyncResponse(res, now.UnixMilli(), a.cfg.logger))
 	}
 }
@@ -422,7 +467,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{}, GeneratedTranscript: []syncGeneratedTranscriptOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -446,7 +491,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			out.Changes.Settings = append(out.Changes.Settings, syncSettingOut{Name: x.Key, Value: x.Value, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.PodcastSettings != nil:
 			x := c.PodcastSettings
-			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
+			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, AutoTranscribe: x.AutoTranscribe, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
 			if x.SpeedTenths != nil {
 				v := float64(*x.SpeedTenths) / 10
 				o.Speed = &v
@@ -485,6 +530,11 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			x := c.PodcastFolder
 			out.Changes.PodcastFolder = append(out.Changes.PodcastFolder, syncPodcastFolderOut{
 				FeedURL: x.FeedURL, FolderID: x.FolderID, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.GeneratedTranscript != nil:
+			x := c.GeneratedTranscript
+			out.Changes.GeneratedTranscript = append(out.Changes.GeneratedTranscript, syncGeneratedTranscriptOut{
+				ID: x.ID, FeedURL: x.FeedURL, GUID: x.GUID, Language: x.Language, Model: x.Model, Size: x.Size, SHA256: x.SHA256,
+				CreatedAt: x.CreatedAt, Removed: x.Removed, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID, Platform: x.Platform})
 		}
 	}
 	return out
@@ -498,7 +548,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark) + len(c.Folder) + len(c.PodcastFolder)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark) + len(c.Folder) + len(c.PodcastFolder) + len(c.GeneratedTranscript)
 	if c.Queue != nil {
 		total++
 	}
@@ -617,6 +667,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if p.TrimLevel != nil && !validTrimLevel(*p.TrimLevel) {
 			return out, at + ".trim_level must be null, off, light, medium or strong"
 		}
+		if p.AutoTranscribe != nil && !validAutoTranscribe(*p.AutoTranscribe) {
+			return out, at + ".auto_transcribe must be null, always or never"
+		}
 		if *p.UpdatedAt < 0 {
 			return out, at + ".updated_at must not be negative"
 		}
@@ -626,7 +679,8 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		out.PodcastSettings = append(out.PodcastSettings, store.SyncPodcastSettings{
 			FeedURL: *p.FeedURL, SpeedTenths: tenths, SkipIntroSeconds: intro, SkipOutroSeconds: outro,
 			TrimLevel: p.TrimLevel, VoiceBoost: p.VoiceBoost, SkipSponsorChapters: p.SkipSponsorChapters,
-			SyncStamp: store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
+			AutoTranscribe: p.AutoTranscribe,
+			SyncStamp:      store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
 	}
 	for i, h := range c.History {
 		at := fmt.Sprintf("changes.history[%d]", i)
@@ -834,7 +888,57 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 			FeedURL: *f.FeedURL, FolderID: f.FolderID,
 			SyncStamp: store.SyncStamp{UpdatedAt: *f.UpdatedAt, DeviceID: *f.DeviceID}})
 	}
+	for i, g := range c.GeneratedTranscript {
+		at := fmt.Sprintf("changes.generated_transcript[%d]", i)
+		if g.ID == nil || g.FeedURL == nil || g.GUID == nil || g.Language == nil || g.Model == nil || g.Size == nil || g.SHA256 == nil ||
+			g.CreatedAt == nil || g.Removed == nil || g.UpdatedAt == nil || g.DeviceID == nil {
+			return out, at + " needs id, feed_url, guid, language, model, size, sha256, created_at, removed, updated_at and device_id"
+		}
+		if !validHex64(*g.ID) {
+			return out, at + ".id must be 64 lower-case hexadecimal characters"
+		}
+		if !validFeedURL(*g.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if !validGUID(*g.GUID) {
+			return out, at + ".guid must be 1 to 1024 bytes without NUL"
+		}
+		if len(*g.FeedURL)+len(*g.GUID) > maxEpisodeKeyBytes {
+			return out, at + ": feed_url and guid together must be at most 2500 bytes"
+		}
+		if !validShortText(*g.Language, maxTranscriptLanguageRunes) {
+			return out, at + ".language must be at most 16 characters without control characters"
+		}
+		if !validShortText(*g.Model, maxTranscriptModelRunes) {
+			return out, at + ".model must be at most 64 characters without control characters"
+		}
+		if *g.Size < 0 || *g.Size > maxTranscriptRawBytes {
+			return out, at + ".size must be an integer from 0 to 5242880"
+		}
+		if !validHex64(*g.SHA256) {
+			return out, at + ".sha256 must be 64 lower-case hexadecimal characters"
+		}
+		if g.Platform != nil && !validPlatform(*g.Platform) {
+			return out, at + ".platform must be null, macos, ios, android, windows or linux"
+		}
+		if *g.CreatedAt < 0 || *g.UpdatedAt < 0 {
+			return out, at + " times must not be negative"
+		}
+		if !validDeviceID(*g.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.GeneratedTranscript = append(out.GeneratedTranscript, store.SyncGeneratedTranscript{
+			ID: *g.ID, FeedURL: *g.FeedURL, GUID: *g.GUID, Language: *g.Language, Model: *g.Model, Size: *g.Size, SHA256: *g.SHA256,
+			CreatedAt: *g.CreatedAt, Removed: *g.Removed, Platform: g.Platform,
+			SyncStamp: store.SyncStamp{UpdatedAt: *g.UpdatedAt, DeviceID: *g.DeviceID}})
+	}
 	return out, ""
+}
+
+// validShortText is at most max characters (not bytes) of valid UTF-8 without
+// control characters (NUL included); it may be empty.
+func validShortText(s string, max int) bool {
+	return utf8.RuneCountInString(s) <= max && utf8.ValidString(s) && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
 // validBookmarkNote is 0 to 1000 characters (not bytes) of valid UTF-8. The note
@@ -945,6 +1049,19 @@ func validTitle(s string) bool {
 func validTrimLevel(s string) bool {
 	switch s {
 	case "off", "light", "medium", "strong":
+		return true
+	}
+	return false
+}
+
+// validAutoTranscribe is the per-podcast automatic transcription choice; a
+// podcast that follows the general setting has none (null), never "".
+func validAutoTranscribe(s string) bool { return s == "always" || s == "never" }
+
+// validPlatform is a platform a device can report; an unknown one is null.
+func validPlatform(s string) bool {
+	switch s {
+	case "macos", "ios", "android", "windows", "linux":
 		return true
 	}
 	return false

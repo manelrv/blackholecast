@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory;
+import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart'
@@ -49,6 +50,7 @@ import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
 import '../data/database/drift_bookmark_repository.dart';
+import '../data/database/drift_generated_transcripts.dart';
 import '../data/database/drift_folder_repository.dart';
 import '../data/database/drift_smart_list_repository.dart';
 import '../data/database/sync_keys.dart' show LocalSettings;
@@ -112,6 +114,7 @@ import '../domain/search_service.dart';
 import '../domain/sleep_timer.dart';
 import '../domain/feed_submission.dart';
 import '../domain/sync.dart';
+import '../domain/generated_transcript_sync.dart';
 import '../domain/transcript_index.dart';
 import '../domain/transcript.dart';
 import 'chapter_downloads.dart';
@@ -227,9 +230,14 @@ final syncEngineProvider = Provider<SyncRunner?>((ref) {
   final session = ref.watch(authSessionProvider);
   if (api == null || session == null) return null;
   final podcasts = ref.watch(podcastRepositoryProvider);
+  final transcripts = ref.watch(episodeTranscriptsProvider);
   return SyncEngine(
     db: ref.watch(databaseProvider),
     transport: api,
+    transcripts: api,
+    generatedFiles: transcripts is GeneratedTranscriptFiles
+        ? transcripts as GeneratedTranscriptFiles
+        : null,
     credentials: session.credentials,
     commit: session.commit,
     refreshFeed: (feedUrl) async {
@@ -454,6 +462,8 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
       },
       storage: PlatformDeviceStorage(),
     ),
+    // What this device generates and deletes is recorded for sync (D35).
+    ledger: _LazyLedger(() => ref.read(generatedTranscriptsProvider)),
     downloadedEpisodes: () async => [
       for (final d in await ref.read(downloadManagerProvider).watchAll().first)
         if (d.status == DownloadStatus.downloaded) (d.feedUrl, d.guid),
@@ -466,6 +476,32 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
     },
   );
 });
+
+/// The sync metadata of the generated transcripts (D35, schema v18): what
+/// this device records when it saves or deletes one, the "transcript quota
+/// full" state and where a transcript comes from.
+final generatedTranscriptsProvider = Provider<DriftGeneratedTranscripts>(
+  (ref) => DriftGeneratedTranscripts(
+    ref.watch(databaseProvider),
+    platform: syncPlatformName(defaultTargetPlatform),
+  ),
+);
+
+/// Whether the server's transcript quota is full (T6 tells the user): this
+/// device uploads no transcript until one is deleted.
+final transcriptQuotaFullProvider = StreamProvider<bool>(
+  (ref) => ref.watch(generatedTranscriptsProvider).watchQuotaFull(),
+);
+
+/// Where the generated transcript of an episode (feed URL, GUID) comes from:
+/// null when there is none. `fromOtherDevice` is true for one a different
+/// device generated (that device's id is opaque: nothing says it is a Mac) and
+/// `downloaded` is false while it waits to be fetched.
+final generatedTranscriptSyncInfoProvider = FutureProvider.autoDispose
+    .family<GeneratedTranscriptSyncInfo?, (Uri, String)>(
+      (ref, episode) =>
+          ref.watch(generatedTranscriptsProvider).info(episode.$1, episode.$2),
+    );
 
 /// How many generated transcripts are kept and the space they use (Settings >
 /// Storage). Invalidate after a deletion.
@@ -1268,6 +1304,52 @@ class _LazyTranscriptIndex implements TranscriptIndex {
   @override
   Future<void> markOpened(Uri feedUrl, String guid) =>
       _index.markOpened(feedUrl, guid);
+}
+
+/// A [GeneratedTranscriptLedger] that resolves the real one on first use.
+class _LazyLedger implements GeneratedTranscriptLedger {
+  _LazyLedger(this._resolve);
+
+  final GeneratedTranscriptLedger Function() _resolve;
+  late final GeneratedTranscriptLedger _ledger = _resolve();
+
+  @override
+  Future<void> recordSaved(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    String? language,
+    String? model,
+  }) =>
+      _ledger.recordSaved(feedUrl, guid, vtt, language: language, model: model);
+
+  @override
+  Future<void> recordDeleted(Uri feedUrl, String guid) =>
+      _ledger.recordDeleted(feedUrl, guid);
+
+  @override
+  Future<void> recordAllDeleted(List<(Uri, String)> episodes) =>
+      _ledger.recordAllDeleted(episodes);
+
+  @override
+  Future<Set<String>> recordedIds() => _ledger.recordedIds();
+
+  @override
+  Future<void> recordExisting(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    String? language,
+    String? model,
+    DateTime? created,
+  }) => _ledger.recordExisting(
+    feedUrl,
+    guid,
+    vtt,
+    language: language,
+    model: model,
+    created: created,
+  );
 }
 
 /// A [HistoryRepository] that resolves the real one on first use.
