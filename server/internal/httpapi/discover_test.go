@@ -1,0 +1,499 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"blackholecast/server/internal/httpapi"
+	"blackholecast/server/internal/podcastindex"
+)
+
+type fakeDiscoverer struct {
+	mu    sync.Mutex
+	calls map[string]int
+	err   error
+	gate  chan struct{} // when set, every call waits for it to close
+
+	langs []string
+	cat   string
+	max   int
+	guid  string
+	q     string
+
+	trending []podcastindex.DiscoverPodcast
+	cats     []podcastindex.Category
+	byGUID   *podcastindex.DiscoverPodcast // nil: ErrNotFound
+	persons  []podcastindex.PersonEpisode
+}
+
+func (f *fakeDiscoverer) enter(name string) error {
+	f.mu.Lock()
+	if f.calls == nil {
+		f.calls = map[string]int{}
+	}
+	f.calls[name]++
+	gate, err := f.gate, f.err
+	f.mu.Unlock()
+	if gate != nil {
+		<-gate
+	}
+	return err
+}
+
+func (f *fakeDiscoverer) count(name string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls[name]
+}
+
+func (f *fakeDiscoverer) total() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, c := range f.calls {
+		n += c
+	}
+	return n
+}
+
+func (f *fakeDiscoverer) setErr(err error) { f.mu.Lock(); f.err = err; f.mu.Unlock() }
+
+func (f *fakeDiscoverer) Trending(_ context.Context, langs []string, cat string, max int) ([]podcastindex.DiscoverPodcast, error) {
+	err := f.enter("trending")
+	f.mu.Lock()
+	f.langs, f.cat, f.max = langs, cat, max
+	f.mu.Unlock()
+	return f.trending, err
+}
+
+func (f *fakeDiscoverer) Categories(context.Context) ([]podcastindex.Category, error) {
+	err := f.enter("categories")
+	return f.cats, err
+}
+
+func (f *fakeDiscoverer) PodcastByGUID(_ context.Context, guid string) (*podcastindex.DiscoverPodcast, error) {
+	err := f.enter("byguid")
+	f.mu.Lock()
+	f.guid = guid
+	f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if f.byGUID == nil {
+		return nil, podcastindex.ErrNotFound
+	}
+	return f.byGUID, nil
+}
+
+func (f *fakeDiscoverer) SearchByPerson(_ context.Context, q string, max int) ([]podcastindex.PersonEpisode, error) {
+	err := f.enter("byperson")
+	f.mu.Lock()
+	f.q, f.max = q, max
+	f.mu.Unlock()
+	return f.persons, err
+}
+
+var errUpstream429 = errors.New("podcastindex: upstream failure: status 429")
+
+func newDiscoverHandler(f *fakeDiscoverer, clock *testClock, opts ...httpapi.Option) http.Handler {
+	all := append([]httpapi.Option{httpapi.WithDiscoverer(f), httpapi.WithClock(clock.now)}, opts...)
+	return httpapi.NewHandler(all...)
+}
+
+const (
+	trendingURL   = "/v1/discover/trending"
+	categoriesURL = "/v1/discover/categories"
+	byGUIDURL     = "/v1/podcasts/byguid?guid=g-1"
+	byPersonURL   = "/v1/discover/byperson?q=Ana+Ruiz"
+)
+
+var allDiscoverURLs = []string{trendingURL, categoriesURL, byGUIDURL, byPersonURL}
+
+func TestTrendingMapsParamsAndResponse(t *testing.T) {
+	f := &fakeDiscoverer{trending: []podcastindex.DiscoverPodcast{{
+		FeedURL: "https://a/feed", Title: "A", Author: ptr("Au"), Artwork: ptr("https://art"), Language: ptr("es"),
+		Categories: []podcastindex.Category{{ID: 62, Name: "History"}}, PodcastGUID: ptr("g-1"), TrendScore: ptr(58.0),
+	}, {FeedURL: "https://b/feed", Title: "B", Categories: []podcastindex.Category{}}}}
+	rec := do(newDiscoverHandler(f, &testClock{t: t0}), trendingURL+"?lang=ES,ca,es&cat=62&max=12", "")
+	if rec.Code != 200 {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	want := `{"podcasts":[{"feedUrl":"https://a/feed","title":"A","author":"Au","artwork":"https://art","language":"es","categories":[{"id":62,"name":"History"}],"podcastGuid":"g-1","trendScore":58},` +
+		`{"feedUrl":"https://b/feed","title":"B","author":null,"artwork":null,"language":null,"categories":[],"podcastGuid":null,"trendScore":null}]}`
+	if got := strings.TrimSpace(rec.Body.String()); got != want {
+		t.Fatalf("body = %s\nwant   %s", got, want)
+	}
+	if strings.Join(f.langs, ",") != "ca,es" || f.cat != "62" || f.max != 12 {
+		t.Errorf("upstream args = %v %q %d, want sorted deduplicated lowercase langs", f.langs, f.cat, f.max)
+	}
+	if rec.Header().Get("X-Cache") != "" {
+		t.Error("fresh answer marked stale")
+	}
+}
+
+func TestTrendingDefaultsAndEmptyIsEmptyArray(t *testing.T) {
+	f := &fakeDiscoverer{}
+	rec := do(newDiscoverHandler(f, &testClock{t: t0}), trendingURL+"?lang=&cat=", "")
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"podcasts":[]}` {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+	if len(f.langs) != 0 || f.cat != "" || f.max != 30 {
+		t.Errorf("upstream args = %v %q %d", f.langs, f.cat, f.max)
+	}
+}
+
+func TestCategoriesResponse(t *testing.T) {
+	f := &fakeDiscoverer{cats: []podcastindex.Category{{ID: 1, Name: "Arts"}, {ID: 2, Name: "Books"}}}
+	rec := do(newDiscoverHandler(f, &testClock{t: t0}), categoriesURL, "")
+	want := `{"categories":[{"id":1,"name":"Arts"},{"id":2,"name":"Books"}]}`
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+}
+
+func TestByGUIDFoundAndNotFound(t *testing.T) {
+	f := &fakeDiscoverer{byGUID: &podcastindex.DiscoverPodcast{FeedURL: "https://a/feed", Title: "A", Categories: []podcastindex.Category{}, PodcastGUID: ptr("g-1")}}
+	h := newDiscoverHandler(f, &testClock{t: t0})
+	rec := do(h, "/v1/podcasts/byguid?guid=+g-1+", "")
+	want := `{"feedUrl":"https://a/feed","title":"A","author":null,"artwork":null,"language":null,"categories":[],"podcastGuid":"g-1","trendScore":null}`
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+	if f.guid != "g-1" {
+		t.Errorf("upstream guid = %q, want trimmed", f.guid)
+	}
+
+	f2 := &fakeDiscoverer{}
+	rec = do(newDiscoverHandler(f2, &testClock{t: t0}), byGUIDURL, "")
+	if rec.Code != 404 || errorCode(t, rec) != "not_found" {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+}
+
+func TestByPersonTrimmedResponse(t *testing.T) {
+	f := &fakeDiscoverer{persons: []podcastindex.PersonEpisode{
+		{GUID: "e1", Title: "Ep1", EnclosureURL: ptr("https://e/1.mp3"), DatePublished: ptr(int64(1700000000)), DurationSeconds: ptr(600), FeedID: 42, FeedTitle: ptr("Show"), FeedURL: ptr("https://show/feed"), FeedImage: ptr("https://fi"), FeedLanguage: ptr("es")},
+		{GUID: "e2", Title: "Ep2", FeedID: 42, FeedTitle: ptr("Show")},
+		{GUID: "e3", Title: "Ep3", FeedID: 7},
+	}}
+	rec := do(newDiscoverHandler(f, &testClock{t: t0}), byPersonURL, "")
+	if rec.Code != 200 {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Podcasts []map[string]any
+		Episodes []map[string]any
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Episodes) != 3 || len(got.Podcasts) != 2 {
+		t.Fatalf("episodes = %d podcasts = %d: %s", len(got.Episodes), len(got.Podcasts), rec.Body)
+	}
+	p := got.Podcasts[0]
+	if p["feedId"] != float64(42) || p["title"] != "Show" || p["feedUrl"] != "https://show/feed" || p["imageUrl"] != "https://fi" || p["language"] != "es" {
+		t.Errorf("podcast 0 = %v", p)
+	}
+	if got.Podcasts[1]["feedId"] != float64(7) || got.Podcasts[1]["feedUrl"] != nil {
+		t.Errorf("podcast 1 = %v", got.Podcasts[1])
+	}
+	e := got.Episodes[0]
+	if e["guid"] != "e1" || e["enclosureUrl"] != "https://e/1.mp3" || e["datePublished"] != float64(1700000000) || e["durationSeconds"] != float64(600) || e["feedId"] != float64(42) {
+		t.Errorf("episode 0 = %v", e)
+	}
+	if f.q != "Ana Ruiz" || f.max != 30 {
+		t.Errorf("upstream args = %q %d", f.q, f.max)
+	}
+}
+
+func TestByPersonEmptyIsEmptyArrays(t *testing.T) {
+	rec := do(newDiscoverHandler(&fakeDiscoverer{}, &testClock{t: t0}), byPersonURL, "")
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"podcasts":[],"episodes":[]}` {
+		t.Fatalf("body = %s", got)
+	}
+}
+
+func TestDiscoverValidation(t *testing.T) {
+	cases := map[string]string{
+		"lang 4 entries":   trendingURL + "?lang=en,es,ca,fr",
+		"lang region":      trendingURL + "?lang=en-US",
+		"lang digits":      trendingURL + "?lang=e1",
+		"lang empty item":  trendingURL + "?lang=en,,es",
+		"lang repeated":    trendingURL + "?lang=en&lang=es",
+		"cat text":         trendingURL + "?cat=history",
+		"cat negative":     trendingURL + "?cat=-1",
+		"cat repeated":     trendingURL + "?cat=1&cat=2",
+		"max zero":         trendingURL + "?max=0",
+		"max 51":           trendingURL + "?max=51",
+		"max text":         trendingURL + "?max=abc",
+		"max empty":        trendingURL + "?max=",
+		"max repeated":     trendingURL + "?max=1&max=2",
+		"trending bad esc": trendingURL + "?lang=%zz",
+		"guid missing":     "/v1/podcasts/byguid",
+		"guid blank":       "/v1/podcasts/byguid?guid=+",
+		"guid 201":         "/v1/podcasts/byguid?guid=" + strings.Repeat("a", 201),
+		"guid inner space": "/v1/podcasts/byguid?guid=a+b",
+		"guid control":     "/v1/podcasts/byguid?guid=a%00b",
+		"guid repeated":    "/v1/podcasts/byguid?guid=a&guid=b",
+		"person missing":   "/v1/discover/byperson",
+		"person blank":     "/v1/discover/byperson?q=+++",
+		"person 201":       "/v1/discover/byperson?q=" + strings.Repeat("a", 201),
+		"person 201 runes": "/v1/discover/byperson?q=" + strings.Repeat("%C3%B1", 201),
+		"person repeated":  "/v1/discover/byperson?q=a&q=b",
+		"categories junk":  categoriesURL + "?x=%zz",
+	}
+	for name, target := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeDiscoverer{}
+			rec := do(newDiscoverHandler(f, &testClock{t: t0}), target, "")
+			if rec.Code != 400 || errorCode(t, rec) != "invalid_request" {
+				t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+			}
+			if f.total() != 0 {
+				t.Error("upstream called for invalid request")
+			}
+		})
+	}
+}
+
+func TestDiscoverAcceptsBoundaries(t *testing.T) {
+	for _, target := range []string{
+		trendingURL + "?lang=en,es,ca&max=1",
+		trendingURL + "?lang=eng&max=50&cat=1234",
+		"/v1/podcasts/byguid?guid=" + strings.Repeat("a", 200),
+		"/v1/discover/byperson?q=" + strings.Repeat("%C3%B1", 200),
+	} {
+		rec := do(newDiscoverHandler(&fakeDiscoverer{}, &testClock{t: t0}), target, "")
+		if rec.Code != 200 && rec.Code != 404 {
+			t.Errorf("%.60s: status = %d", target, rec.Code)
+		}
+	}
+}
+
+func TestDiscoverCachesHitExpiryAndKeys(t *testing.T) {
+	cases := []struct {
+		name, kind, target, other string
+		ttl                       time.Duration
+	}{
+		{"trending", "trending", trendingURL + "?lang=es,ca&max=5", trendingURL + "?lang=es&max=5", time.Hour},
+		{"categories", "categories", categoriesURL, "", 24 * time.Hour},
+		{"byguid", "byguid", byGUIDURL, "/v1/podcasts/byguid?guid=g-2", 24 * time.Hour},
+		{"byperson", "byperson", byPersonURL, "/v1/discover/byperson?q=Other", time.Hour},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeDiscoverer{byGUID: &podcastindex.DiscoverPodcast{FeedURL: "https://a/feed", Title: "A"}}
+			clock := &testClock{t: t0}
+			h := newDiscoverHandler(f, clock)
+			do(h, tc.target, "")
+			do(h, tc.target, "")
+			if f.count(tc.kind) != 1 {
+				t.Fatalf("calls after hit = %d, want 1", f.count(tc.kind))
+			}
+			if tc.name == "trending" { // same key whatever the lang order or case
+				do(h, trendingURL+"?lang=CA,es&max=5", "")
+				if f.count(tc.kind) != 1 {
+					t.Errorf("reordered lang missed the cache")
+				}
+			}
+			if tc.other != "" {
+				do(h, tc.other, "")
+				if f.count(tc.kind) != 2 {
+					t.Errorf("different key hit the cache")
+				}
+			}
+			before := f.count(tc.kind)
+			clock.advance(tc.ttl - time.Second)
+			do(h, tc.target, "")
+			if f.count(tc.kind) != before {
+				t.Errorf("expired %v early", tc.ttl)
+			}
+			clock.advance(time.Second)
+			do(h, tc.target, "")
+			if f.count(tc.kind) != before+1 {
+				t.Errorf("not refetched after %v", tc.ttl)
+			}
+		})
+	}
+}
+
+func TestByGUIDNotFoundCachedForAnHour(t *testing.T) {
+	f := &fakeDiscoverer{}
+	clock := &testClock{t: t0}
+	h := newDiscoverHandler(f, clock)
+	do(h, byGUIDURL, "")
+	do(h, byGUIDURL, "")
+	if f.count("byguid") != 1 {
+		t.Fatalf("negative answer not cached: %d calls", f.count("byguid"))
+	}
+	clock.advance(time.Hour - time.Second)
+	do(h, byGUIDURL, "")
+	if f.count("byguid") != 1 {
+		t.Error("negative answer expired early")
+	}
+	clock.advance(time.Second)
+	f.byGUID = &podcastindex.DiscoverPodcast{FeedURL: "https://a/feed", Title: "A"}
+	if rec := do(h, byGUIDURL, ""); rec.Code != 200 || f.count("byguid") != 2 {
+		t.Errorf("after 1 h: status = %d calls = %d", rec.Code, f.count("byguid"))
+	}
+}
+
+func TestDiscoverServesStaleWhenUpstreamFails(t *testing.T) {
+	for _, target := range allDiscoverURLs {
+		t.Run(target, func(t *testing.T) {
+			f := &fakeDiscoverer{byGUID: &podcastindex.DiscoverPodcast{FeedURL: "https://a/feed", Title: "A"}}
+			clock := &testClock{t: t0}
+			h := newDiscoverHandler(f, clock)
+			fresh := do(h, target, "")
+			if fresh.Code != 200 {
+				t.Fatalf("fresh status = %d", fresh.Code)
+			}
+			clock.advance(48 * time.Hour)
+			f.setErr(errUpstream429)
+			rec := do(h, target, "")
+			if rec.Code != 200 || rec.Header().Get("X-Cache") != "stale" {
+				t.Fatalf("status = %d X-Cache = %q", rec.Code, rec.Header().Get("X-Cache"))
+			}
+			if rec.Body.String() != fresh.Body.String() {
+				t.Errorf("stale body = %s, want %s", rec.Body, fresh.Body)
+			}
+			// Upstream recovers: fresh again, no stale mark.
+			f.setErr(nil)
+			if rec := do(h, target, ""); rec.Code != 200 || rec.Header().Get("X-Cache") != "" {
+				t.Errorf("after recovery: status = %d X-Cache = %q", rec.Code, rec.Header().Get("X-Cache"))
+			}
+		})
+	}
+}
+
+func TestDiscover503WhenUpstreamFailsAndNothingCached(t *testing.T) {
+	for _, target := range allDiscoverURLs {
+		t.Run(target, func(t *testing.T) {
+			f := &fakeDiscoverer{err: errUpstream429}
+			clock := &testClock{t: t0}
+			h := newDiscoverHandler(f, clock)
+			rec := do(h, target, "")
+			if rec.Code != 503 || errorCode(t, rec) != "discover_upstream_failed" {
+				t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+			}
+			// Failures are not cached: the next request tries upstream again.
+			do(h, target, "")
+			if f.total() != 2 {
+				t.Errorf("upstream calls = %d, want 2", f.total())
+			}
+		})
+	}
+}
+
+func TestDiscoverSingleflightCollapsesConcurrentMisses(t *testing.T) {
+	for _, target := range allDiscoverURLs {
+		t.Run(target, func(t *testing.T) {
+			f := &fakeDiscoverer{gate: make(chan struct{}), byGUID: &podcastindex.DiscoverPodcast{FeedURL: "https://a/feed", Title: "A"}}
+			h := newDiscoverHandler(f, &testClock{t: t0}, httpapi.WithRateLimit(1000, time.Minute))
+			const n = 8
+			codes := make(chan int, n)
+			for i := 0; i < n; i++ {
+				go func() { codes <- do(h, target, "").Code }()
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for f.total() == 0 && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			time.Sleep(50 * time.Millisecond) // let the others join the flight
+			close(f.gate)
+			for i := 0; i < n; i++ {
+				if c := <-codes; c != 200 {
+					t.Errorf("status = %d", c)
+				}
+			}
+			if f.total() != 1 {
+				t.Errorf("upstream calls = %d, want 1", f.total())
+			}
+		})
+	}
+}
+
+func TestDiscoverRateLimitSharedAndPerIP(t *testing.T) {
+	f := &fakeDiscoverer{}
+	h := newDiscoverHandler(f, &testClock{t: t0}, httpapi.WithRateLimit(2, time.Minute))
+	if do(h, trendingURL, "1.2.3.4:1").Code != 200 || do(h, categoriesURL, "1.2.3.4:1").Code != 200 {
+		t.Fatal("first two requests must pass")
+	}
+	rec := do(h, byGUIDURL, "1.2.3.4:1")
+	if rec.Code != 429 || errorCode(t, rec) != "rate_limited" || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("status = %d retry = %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if do(h, byPersonURL, "1.2.3.4:1").Code != 429 {
+		t.Error("limit not shared across discover endpoints")
+	}
+	if do(h, trendingURL, "5.6.7.8:1").Code != 200 {
+		t.Error("another IP must have its own budget")
+	}
+}
+
+func TestDiscoverRateLimitIndependentFromSearch(t *testing.T) {
+	h := httpapi.NewHandler(httpapi.WithDiscoverer(&fakeDiscoverer{}), httpapi.WithSearcher(&fakeSearcher{}), httpapi.WithRateLimit(1, time.Minute))
+	if do(h, "/v1/search/podcasts?q=x", "1.2.3.4:1").Code != 200 {
+		t.Fatal("search")
+	}
+	if do(h, trendingURL, "1.2.3.4:1").Code != 200 {
+		t.Error("search must not consume the discover budget")
+	}
+}
+
+func TestDiscoverUnavailableWithoutCredentials(t *testing.T) {
+	h := httpapi.NewHandler()
+	for _, target := range allDiscoverURLs {
+		rec := do(h, target, "")
+		if rec.Code != 503 || errorCode(t, rec) != "discover_unavailable" {
+			t.Errorf("%s: status = %d body = %s", target, rec.Code, rec.Body)
+		}
+	}
+	if do(h, "/health", "").Code != 200 {
+		t.Error("/health must still serve")
+	}
+}
+
+func TestDiscoverRequiresAppToken(t *testing.T) {
+	f := &fakeDiscoverer{}
+	h := newDiscoverHandler(f, &testClock{t: t0}, httpapi.WithAppToken(testToken))
+	for _, target := range allDiscoverURLs {
+		if rec := do(h, target, ""); rec.Code != 401 {
+			t.Errorf("%s without token: status = %d", target, rec.Code)
+		}
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Header.Set("X-App-Token", testToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code == 401 {
+			t.Errorf("%s with token: status = 401", target)
+		}
+	}
+}
+
+func TestDiscoverNeverLogsQueryOrForwardsIdentity(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	f := &fakeDiscoverer{err: errUpstream429}
+	h := newDiscoverHandler(f, &testClock{t: t0}, httpapi.WithLogger(logger))
+	do(h, "/v1/discover/byperson?q=SecretName", "9.9.9.9:1")
+	do(h, "/v1/podcasts/byguid?guid=secret-guid", "9.9.9.9:1")
+	do(h, trendingURL+"?lang=es&cat=77", "9.9.9.9:1")
+	for _, s := range []string{"SecretName", "secret-guid", "9.9.9.9", "77"} {
+		if strings.Contains(buf.String(), s) {
+			t.Errorf("log contains %q: %s", s, buf.String())
+		}
+	}
+	if buf.Len() == 0 {
+		t.Error("upstream failure should be logged (fixed text)")
+	}
+}

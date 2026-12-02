@@ -1,5 +1,5 @@
 // Package podcastindex is a minimal client for the Podcast Index API
-// (https://podcastindex-org.github.io/docs-api/), limited to search/byterm, podcasts/byfeedurl and add/byfeedurl.
+// (https://podcastindex-org.github.io/docs-api/), limited to search/byterm, search/byperson, podcasts/byfeedurl, podcasts/byguid, podcasts/trending, categories/list and add/byfeedurl.
 //
 // Errors returned by this package never contain the API secret, the
 // authorization headers or the search text.
