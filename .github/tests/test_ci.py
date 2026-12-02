@@ -305,5 +305,39 @@ class AppChecksTests(unittest.TestCase):
         self.assertLess(pkg[0], analyze[0])
 
 
+class LinuxBuildTests(unittest.TestCase):
+    """The Linux build job installs its system packages before the build, only
+    when the app changed, and gates the CI result."""
+
+    @staticmethod
+    def text():
+        with open(WORKFLOW, encoding="utf-8") as f:
+            return f.read()
+
+    def job(self):
+        block = re.search(r"^  linux-build:\n(.*?)(?=^  \S|\Z)", self.text(), re.S | re.M)
+        self.assertIsNotNone(block, "job linux-build not found in ci.yml")
+        return block.group(1)
+
+    def test_runs_on_the_app_runner_when_the_app_changed(self):
+        job = self.job()
+        self.assertIn("runs-on: [self-hosted, linux, bhc]", job)
+        self.assertIn("if: needs.changes.outputs.app == 'true'", job)
+
+    def test_installs_the_packages_before_the_build_and_only_when_missing(self):
+        job = self.job()
+        install = job.index("dpkg -s")
+        self.assertIn("apt-get install -y", job)
+        self.assertLess(install, job.index("apt-get install -y"))
+        self.assertLess(install, job.index("flutter build linux --debug"))
+        for package in ("clang", "cmake", "ninja-build", "pkg-config",
+                        "libgtk-3-dev", "liblzma-dev", "libsecret-1-dev",
+                        "libmpv-dev"):
+            self.assertRegex(job, r"\b%s\b" % re.escape(package))
+
+    def test_the_ci_result_waits_for_it(self):
+        self.assertRegex(self.text(), r"needs: \[[^\]]*\blinux-build\b[^\]]*\]")
+
+
 if __name__ == "__main__":
     unittest.main()

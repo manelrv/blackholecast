@@ -72,12 +72,28 @@ void main() {
       }
     });
 
-    test('Windows, Linux and Fuchsia have no platform services yet', () {
-      for (final p in [
-        TargetPlatform.windows,
-        TargetPlatform.linux,
-        TargetPlatform.fuchsia,
-      ]) {
+    test('Linux: plain just_audio on libmpv, desktop window; no menu bar, '
+        'no unified title bar, no background refresh, no transcription '
+        '(slice 2)', () {
+      const s = PlatformServices(
+        nativeAudioEngine: false,
+        androidEffects: false,
+        backgroundRefresh: false,
+        quickActions: false,
+        appIntents: false,
+        windowControls: false,
+        homeWidget: false,
+        desktopWindow: true,
+        menuBar: false,
+        unifiedTitleBar: false,
+        onDeviceTranscription: false,
+        autoTranscription: false,
+      );
+      expect(platformServicesFor(TargetPlatform.linux), s);
+    });
+
+    test('Windows and Fuchsia have no platform services yet', () {
+      for (final p in [TargetPlatform.windows, TargetPlatform.fuchsia]) {
         expect(
           platformServicesFor(p),
           const PlatformServices(

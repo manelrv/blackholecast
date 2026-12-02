@@ -1,7 +1,8 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugPrint, defaultTargetPlatform;
 import 'package:flutter/painting.dart';
 import 'package:flutter_cache_manager/file.dart' show File;
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -93,6 +94,18 @@ Uint8List? coverThumbnailJpeg(Uint8List encoded) {
   return img.encodeJpg(opaque, quality: coverJpegQuality);
 }
 
+/// The metadata store of the cover cache on [platform]: a JSON file on Linux
+/// and Windows, where `sqflite` (the package's store on Android, iOS and
+/// macOS) has no implementation; null elsewhere, which keeps the package's
+/// own choice and so the mobile and macOS behaviour as it was.
+CacheInfoRepository? coverCacheRepoFor(TargetPlatform platform) =>
+    switch (platform) {
+      TargetPlatform.linux || TargetPlatform.windows => JsonCacheInfoRepository(
+        databaseName: CoverCacheManager.cacheKey,
+      ),
+      _ => null,
+    };
+
 /// The app-wide disk cache of cover images (S2): one folder of resized
 /// thumbnails, never the originals, bounded by count and age.
 ///
@@ -126,6 +139,17 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
         fileService: service,
         repo: repo,
         fileSystem: fileSystem,
+      );
+    }
+    // Null on mobile and macOS: the package's own default, as before.
+    final desktopRepo = coverCacheRepoFor(defaultTargetPlatform);
+    if (desktopRepo != null) {
+      return Config(
+        cacheKey,
+        stalePeriod: stale,
+        maxNrOfCacheObjects: maxObjects,
+        fileService: service,
+        repo: desktopRepo,
       );
     }
     return Config(

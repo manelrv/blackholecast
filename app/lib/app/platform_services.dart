@@ -7,8 +7,8 @@ import 'package:flutter/foundation.dart'
 /// (the local audio engine, `workmanager`, `quick_actions`, App Intents, the
 /// iPadOS window controls, `home_widget`). Where a flag is false the service
 /// is not created, so no platform channel is called and nothing throws
-/// `MissingPluginException`. Desktop platforms run with every flag false
-/// until they get their own implementation.
+/// `MissingPluginException`. Windows runs with every flag false until it gets
+/// its own implementation; Linux has only the desktop window.
 @immutable
 class PlatformServices {
   const PlatformServices({
@@ -48,7 +48,9 @@ class PlatformServices {
   /// The home-screen widget (Android).
   final bool homeWidget;
 
-  /// The native desktop window (macOS): player-only shrink, keep on top.
+  /// The native desktop window (macOS, Linux): player-only shrink, keep on
+  /// top. On Linux the channel has no native side yet (slice 1b), and the
+  /// Dart side ignores the missing plugin: the window keeps its size.
   final bool desktopWindow;
 
   /// The native menu bar with keyboard shortcuts (macOS).
@@ -116,7 +118,8 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     appIntents: ios,
     windowControls: ios,
     homeWidget: android,
-    desktopWindow: platform == TargetPlatform.macOS,
+    desktopWindow:
+        platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
     menuBar: platform == TargetPlatform.macOS,
     unifiedTitleBar: platform == TargetPlatform.macOS,
     onDeviceTranscription: ios || android || platform == TargetPlatform.macOS,

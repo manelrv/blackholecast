@@ -174,6 +174,51 @@ jobs:
         # 4-CPU runner. Use all of them.
         run: flutter test --concurrency=4
 
+  linux-build:
+    name: Linux build
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: [self-hosted, linux, bhc]
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Linux build dependencies
+        # The runner image (myoung34/github-runner) runs as root and keeps its
+        # packages between jobs: install only what is missing, so a warm runner
+        # makes no network call here. libmpv-dev is the audio backend
+        # (media_kit), libsecret-1-dev the credentials (flutter_secure_storage).
+        run: |
+          packages="clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libmpv-dev"
+          missing=""
+          for package in $packages; do
+            dpkg -s "$package" > /dev/null 2>&1 || missing="$missing $package"
+          done
+          if [ -n "$missing" ]; then
+            if [ "$(id -u)" != "0" ]; then
+              echo "::error::missing packages and not root:$missing"
+              exit 1
+            fi
+            apt-get update
+            apt-get install -y --no-install-recommends $missing
+          fi
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
+          # channel master with a tag clones that release from git.
+          channel: master
+          flutter-version: 3.50.0
+          # The runner keeps Flutter and the pub cache in its toolcache volume:
+          # no GitHub cache download or upload per job.
+          cache: false
+          pub-cache-path: /opt/hostedtoolcache/pub-cache
+      - name: Install dependencies (also generates localizations)
+        run: flutter pub get
+      - name: Build
+        run: flutter build linux --debug
+
   server:
     name: Server (Go)
     needs: changes
@@ -207,7 +252,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, codegen, app-checks, app-tests, server]
+    needs: [changes, codegen, app-checks, app-tests, linux-build, server]
     runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 5
     steps:
