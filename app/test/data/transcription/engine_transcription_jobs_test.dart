@@ -9,11 +9,24 @@ import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_transcription_foreground.dart';
+import '../../support/fake_transcription_speed_store.dart';
 import '../../support/fake_episode_transcripts.dart';
 import '../../support/fake_local_episode_files.dart';
 import '../../support/fake_model_manager.dart';
 import '../../support/fake_thermal_monitor.dart';
 import '../../support/fake_transcription_engine.dart';
+
+class _GatedSpeedStore extends FakeTranscriptionSpeedStore {
+  final entered = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<double> record(TranscriptionModelId id, double sample) async {
+    entered.complete();
+    await release.future;
+    return super.record(id, sample);
+  }
+}
 
 /// A [Timer] the test fires by hand.
 class _FakeTimer implements Timer {
@@ -57,6 +70,7 @@ void main() {
   late FakeEpisodeTranscripts transcripts;
   late FakeThermalMonitor thermal;
   late FakeTranscriptionForeground foreground;
+  late FakeTranscriptionSpeedStore speed;
   late DateTime clock;
   late EngineTranscriptionJobs jobs;
   late List<String> logs;
@@ -76,6 +90,7 @@ void main() {
     transcripts = FakeEpisodeTranscripts();
     thermal = FakeThermalMonitor();
     foreground = FakeTranscriptionForeground();
+    speed = FakeTranscriptionSpeedStore();
     clock = DateTime.utc(2026, 11, 30, 10);
     jobs = EngineTranscriptionJobs(
       engine: engine,
@@ -84,6 +99,7 @@ void main() {
       transcripts: transcripts,
       thermal: thermal,
       foreground: foreground,
+      speed: speed,
       now: () => clock,
       log: logs.add,
       timer: (d, f) {
@@ -95,6 +111,57 @@ void main() {
   });
 
   tearDown(() => jobs.dispose());
+
+  test(
+    'cancel during the final speed write does not save a transcript',
+    () async {
+      final store = _GatedSpeedStore();
+      engine.durationMs = _chunk;
+      final runner = EngineTranscriptionJobs(
+        engine: engine,
+        models: models,
+        files: files,
+        transcripts: transcripts,
+        thermal: thermal,
+        foreground: foreground,
+        speed: store,
+        now: () => clock,
+        log: logs.add,
+      );
+      engine.segmentsFor = (_) {
+        clock = clock.add(const Duration(seconds: 1));
+        return const [
+          TranscriptSegment(
+            start: Duration.zero,
+            end: Duration(seconds: 1),
+            text: 'Speech',
+          ),
+        ];
+      };
+
+      try {
+        expect(
+          await runner.start(
+            _feed,
+            _episode('g1'),
+            modelId: TranscriptionModelId.standard,
+            language: 'es',
+          ),
+          TranscriptionStart.started,
+        );
+        await store.entered.future.timeout(const Duration(seconds: 2));
+        final cancelled = runner.cancel(_feed, 'g1');
+        store.release.complete();
+        await cancelled;
+        expect(transcripts.generatedSaves, 0);
+        expect(runner.stateOf(_feed, 'g1').phase, TranscriptionJobPhase.idle);
+        expect(engine.liveHandles, 0);
+      } finally {
+        if (!store.release.isCompleted) store.release.complete();
+        await runner.dispose();
+      }
+    },
+  );
 
   Future<TranscriptionStart> start(
     String guid, {
@@ -376,6 +443,98 @@ void main() {
         (s) => s.phase == TranscriptionJobPhase.running && s.chunk == 2,
       );
       expect(second.remaining, const Duration(minutes: 3));
+    });
+  });
+
+  group('measured speed (android-transcription T3)', () {
+    /// Every chunk takes [wall] of wall time on the fake clock.
+    void chunksTake(Duration wall) {
+      engine.segmentsFor = (call) {
+        clock = clock.add(wall);
+        return [
+          TranscriptSegment(
+            start: Duration(milliseconds: call.startMs),
+            end: Duration(milliseconds: call.endMs),
+            text: 't${call.startMs}',
+          ),
+        ];
+      };
+    }
+
+    test('every finished chunk records its real-time factor (processing '
+        'ms / audio ms) for the model of the job', () async {
+      chunksTake(const Duration(milliseconds: 455077));
+      await start('g1', model: TranscriptionModelId.best);
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(speed.records.length, 4);
+      for (final (id, sample) in speed.records) {
+        expect(id, TranscriptionModelId.best);
+        expect(sample, closeTo(455077 / _chunk, 1e-9));
+      }
+      expect(speed.factors.keys, [TranscriptionModelId.best]);
+    });
+
+    test('a chunk run at a throttled level is not recorded', () async {
+      thermal.level = ThermalLevel.fair;
+      chunksTake(const Duration(minutes: 1));
+      await start('g1');
+      var end = false;
+      final done = finished('g1').whenComplete(() => end = true);
+      while (!end) {
+        for (final t in timers.where((t) => t.isActive)) {
+          clock = clock.add(t.duration);
+          t.fire();
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect((await done).phase, TranscriptionJobPhase.done);
+      expect(speed.records, isEmpty);
+    });
+
+    test('a failed chunk records nothing', () async {
+      engine.chunkError = const TranscriptionException(
+        TranscriptionFailure.audioUnreadable,
+      );
+      await start('g1');
+      expect((await finished('g1')).phase, TranscriptionJobPhase.failed);
+      expect(speed.records, isEmpty);
+    });
+
+    test('the estimate uses the stored factor when there is one', () async {
+      speed.factors[TranscriptionModelId.standard] = 1.52;
+      engine.gate = Completer<void>();
+      final seen = record('g1');
+      await start('g1');
+      await chunksStarted(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // Chunk 1 just began, nothing measured in this job yet: the stored
+      // factor answers for the whole 20 minutes of audio.
+      final first = seen.lastWhere(
+        (s) => s.phase == TranscriptionJobPhase.running && s.chunk == 1,
+      );
+      expect(
+        first.remaining,
+        Duration(milliseconds: (20 * 60 * 1000 * 1.52).round()),
+      );
+      engine.gate!.complete();
+      await finished('g1');
+    });
+
+    test('without a stored factor the estimate is what it was (none before '
+        'any time has passed)', () async {
+      engine.gate = Completer<void>();
+      final seen = record('g1');
+      await start('g1');
+      await chunksStarted(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(
+        seen
+            .where((s) => s.phase == TranscriptionJobPhase.running)
+            .every((s) => s.remaining == null),
+        isTrue,
+      );
+      engine.gate!.complete();
+      await finished('g1');
     });
   });
 

@@ -7,6 +7,7 @@ import '../../domain/transcript.dart';
 import '../../domain/transcription_engine.dart';
 import '../../domain/transcription_jobs.dart';
 import '../../domain/transcription_model.dart';
+import '../../domain/transcription_speed.dart';
 import 'device_log.dart';
 
 /// [TranscriptionJobs] over a [TranscriptionEngine] (D34, T4 of
@@ -49,6 +50,8 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     required this._transcripts,
     required this._thermal,
     required this._foreground,
+    this._speed,
+    this._benchmarkInProgress,
     DateTime Function()? now,
     void Function(String line)? log,
     Timer Function(Duration delay, void Function() callback)? timer,
@@ -62,6 +65,11 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
   final EpisodeTranscripts _transcripts;
   final ThermalMonitor _thermal;
   final TranscriptionForeground _foreground;
+
+  /// Where the measured speed is kept (null: not measured, estimate from this
+  /// job only).
+  final TranscriptionSpeedStore? _speed;
+  final Future<void>? Function()? _benchmarkInProgress;
   final DateTime Function() _now;
   final Timer Function(Duration delay, void Function() callback) _timer;
   final void Function(String line) _log;
@@ -135,6 +143,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       episode,
       code,
       modelId.name,
+      modelId,
     );
     _job = job;
     final String? audioPath;
@@ -275,6 +284,13 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     String modelPath,
     String audioPath,
   ) async {
+    // The job already owns its slot, so no benchmark can start while this
+    // job is waiting for a benchmark that was already using the engine.
+    final pending = _benchmarkInProgress?.call();
+    if (pending != null) {
+      await pending;
+      if (job.cancelled) return const TranscriptionJobState.idle();
+    }
     job.handle = await _engine.load(modelPath);
     if (job.cancelled) return const TranscriptionJobState.idle();
     final durationMs = await _engine.audioDurationMs(audioPath);
@@ -284,6 +300,11 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
         TranscriptionJobFailure.audioUnreadable,
         'the audio has no duration',
       );
+    }
+    try {
+      job.factor = await _speed?.factorOf(job.modelId);
+    } catch (_) {
+      // Without it the estimate comes from this job's own pace.
     }
     final segments = <TranscriptSegment>[];
     var doneMs = 0;
@@ -296,7 +317,14 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
         final processed = doneMs + fraction * (endMs - startMs);
         final active = job.activeTime(_now());
         Duration? remaining;
-        if (processed > 0 && active.inMilliseconds > 0) {
+        final known = job.factor;
+        if (known != null && !job.throttled) {
+          // The measured speed of the model on this device; a throttled pace
+          // (with its gaps) is only known from this job's own clock.
+          remaining = Duration(
+            milliseconds: ((durationMs - processed) * known).round(),
+          );
+        } else if (processed > 0 && active.inMilliseconds > 0) {
           final speed = processed / active.inMilliseconds;
           remaining = Duration(
             milliseconds: ((durationMs - processed) / speed).round(),
@@ -453,6 +481,10 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
         '${result.length} segments',
       );
       if (job.cancelled) return const TranscriptionJobState.idle();
+      if (!pace.throttled) {
+        await _recordSpeed(job, endMs - startMs);
+        if (job.cancelled) return const TranscriptionJobState.idle();
+      }
       segments.addAll(result);
       doneMs = endMs;
       if (pace.gapFactor > 0 && i < chunks.length - 1) {
@@ -488,6 +520,19 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
             TranscriptionJobFailure.saveFailed,
             'the transcript could not be saved',
           );
+  }
+
+  /// Keeps the real-time factor of the chunk that just finished (processing
+  /// ms / audio ms) in the store; never fails the job.
+  Future<void> _recordSpeed(_Job job, int audioMs) async {
+    final store = _speed;
+    final took = _now().difference(job.chunkStartedAt!).inMilliseconds;
+    if (store == null || audioMs <= 0 || took <= 0) return;
+    try {
+      job.factor = await store.record(job.modelId, took / audioMs);
+    } catch (_) {
+      // Only the estimate suffers.
+    }
   }
 
   /// Stops the working-time clock (a pause does not count in the estimate).
@@ -612,7 +657,14 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
 }
 
 class _Job {
-  _Job(this.id, this.feedUrl, this.episode, this.language, this.model);
+  _Job(
+    this.id,
+    this.feedUrl,
+    this.episode,
+    this.language,
+    this.model,
+    this.modelId,
+  );
 
   final String id;
   final Uri feedUrl;
@@ -621,6 +673,11 @@ class _Job {
 
   /// The model's id name, kept in the generated transcript's header.
   final String model;
+  final TranscriptionModelId modelId;
+
+  /// The real-time factor known for the model (stored, then updated with every
+  /// chunk of this job); null while none is.
+  double? factor;
 
   String get guid => episode.guid;
 
