@@ -184,22 +184,62 @@ func RunBlobs(t *testing.T, newStore func(t *testing.T) BlobFixture) {
 		}
 	})
 
-	sub("the count quota counts every version, refuses a new one over the limit and still allows a repeated put", func(t *testing.T, s BlobFixture) {
+	sub("the count quota counts transcripts, refuses a new one over the limit and still allows another version of a stored one", func(t *testing.T, s BlobFixture) {
 		u := newUser(t, s, "a@example.com")
 		l := store.BlobLimits{MaxBytes: 1 << 20, MaxCount: 2}
 		put(t, s, u, blobOf(blobIDA, 1, "a"), l)
-		put(t, s, u, blobOf(blobIDA, 1, "b"), l) // a second version of the same id
+		put(t, s, u, blobOf(blobIDA, 1, "b"), l) // a second version of the same id is not a new transcript
+		put(t, s, u, blobOf(blobIDB, 1, "b"), l)
 		if _, err := put(t, s, u, blobOf(blobIDC, 1, "c"), l); !errors.Is(err, store.ErrQuotaExceeded) {
-			t.Fatalf("third version = %v, want ErrQuotaExceeded", err)
-		}
-		if _, err := put(t, s, u, blobOf(blobIDA, 1, "e"), l); !errors.Is(err, store.ErrQuotaExceeded) {
-			t.Fatalf("third version of the same id = %v, want ErrQuotaExceeded", err)
+			t.Fatalf("third transcript = %v, want ErrQuotaExceeded", err)
 		}
 		if created, err := put(t, s, u, blobOf(blobIDA, 2, "a"), l); err != nil || created {
 			t.Errorf("repeated put at the limit = %v, %v", created, err)
 		}
-		if g := usage(t, s, u); g != (store.BlobUsage{Count: 2, Bytes: 3}) {
+		if g := usage(t, s, u); g != (store.BlobUsage{Count: 3, Bytes: 4}) {
 			t.Errorf("usage = %+v", g)
+		}
+	})
+
+	sub("a regeneration at the count limit succeeds and a new transcript at the limit is still refused", func(t *testing.T, s BlobFixture) {
+		u := newUser(t, s, "a@example.com")
+		l := store.BlobLimits{MaxBytes: 1 << 20, MaxCount: 2}
+		ga, gb := gt(blobIDA, 1, 0, false), gt(blobIDB, 2, 0, false)
+		syncGT(t, s, u, ga, gb)
+		put(t, s, u, blobFor(ga), l)
+		put(t, s, u, blobFor(gb), l)
+		regen := gt(blobIDA, 3, 10, false) // another hash for A: a regeneration
+		if created, err := put(t, s, u, blobFor(regen), l); err != nil || !created {
+			t.Fatalf("regeneration at the limit = %v, %v", created, err)
+		}
+		if _, err := put(t, s, u, blobOf(blobIDC, 1, "c"), l); !errors.Is(err, store.ErrQuotaExceeded) {
+			t.Fatalf("new transcript at the limit = %v, want ErrQuotaExceeded", err)
+		}
+		syncGT(t, s, u, regen)
+		cleanupAt(t, s, u, t0.Add(time.Hour), blobIDA)
+		if g := usage(t, s, u); g != (store.BlobUsage{Count: 2, Bytes: 2}) {
+			t.Errorf("usage after the regeneration = %+v", g)
+		}
+	})
+
+	sub("a regeneration is judged by its size change against the byte quota", func(t *testing.T, s BlobFixture) {
+		u := newUser(t, s, "a@example.com")
+		l := store.BlobLimits{MaxBytes: 10, MaxCount: 100}
+		ga, gb := gt(blobIDA, 1, 0, false), gt(blobIDB, 2, 0, false)
+		syncGT(t, s, u, ga, gb)
+		sized := func(g store.SyncGeneratedTranscript, n int) store.Blob {
+			return store.Blob{ID: g.ID, Body: bytes.Repeat([]byte{'x'}, n), SHA256: g.SHA256}
+		}
+		put(t, s, u, sized(ga, 6), l)
+		put(t, s, u, sized(gb, 4), l) // exactly at the limit
+		if _, err := put(t, s, u, sized(gt(blobIDA, 3, 10, false), 7), l); !errors.Is(err, store.ErrQuotaExceeded) {
+			t.Fatalf("regeneration growing 6 to 7 (4+7 > 10) = %v, want ErrQuotaExceeded", err)
+		}
+		if g := usage(t, s, u); g != (store.BlobUsage{Count: 2, Bytes: 10}) {
+			t.Fatalf("usage after the refusal = %+v", g)
+		}
+		if _, err := put(t, s, u, sized(gt(blobIDA, 4, 10, false), 5), l); err != nil { // 4+5 = 9
+			t.Fatalf("regeneration shrinking 6 to 5 at the limit = %v", err)
 		}
 	})
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -16,7 +17,11 @@ import (
 // user serialize here) -> item rows (taken by the upserts). DeleteUser takes
 // the user row FOR UPDATE and then the cascade deletes the cursor and item
 // rows: the same order, so the two cannot deadlock. A sync never takes the
-// per-address advisory lock, session or refresh token locks.
+// per-address advisory lock, session or refresh token locks. The generated
+// transcript upserts run in id order (stable, so repeats of one id keep their
+// request order) and DeleteIfStale locks the same metadata rows in id order
+// without the cursor row: every transaction takes those rows in ascending id,
+// so a sync and a cleanup cannot wait on each other's rows in a cycle.
 func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) {
 	if in.Limit <= 0 {
 		in.Limit = SyncPageSize
@@ -157,7 +162,9 @@ func (p *Postgres) Sync(ctx context.Context, in SyncParams) (SyncResult, error) 
 			}
 		}
 		var stale []string
-		for _, g := range in.Changes.GeneratedTranscript {
+		gts := slices.Clone(in.Changes.GeneratedTranscript)
+		slices.SortStableFunc(gts, func(a, b SyncGeneratedTranscript) int { return strings.Compare(a.ID, b.ID) })
+		for _, g := range gts {
 			g.UpdatedAt = ClampUpdatedAt(g.UpdatedAt, in.Now)
 			g.CreatedAt = ClampListenedAt(g.CreatedAt, in.Now)
 			var removed bool

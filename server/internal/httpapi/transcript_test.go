@@ -276,7 +276,9 @@ func TestTranscriptQuota(t *testing.T) {
 	if rec := e.upload(tok, id(1), vtt("x")); rec.Code != 204 {
 		t.Errorf("the same version again at the limit = %d", rec.Code)
 	}
-	e.wantError(e.upload(tok, id(1), vtt("another version")), 413, "quota_exceeded") // every version counts
+	if rec := e.upload(tok, id(1), vtt("another version")); rec.Code != 201 { // a regeneration is not a new transcript
+		t.Errorf("a regeneration at the count limit = %d %s", rec.Code, rec.Body)
+	}
 	if rec := e.upload(other, id(1), vtt("x")); rec.Code != 201 {
 		t.Errorf("another account is not affected = %d", rec.Code)
 	}

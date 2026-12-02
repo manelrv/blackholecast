@@ -67,7 +67,10 @@ type PutBlobParams struct {
 type BlobStore interface {
 	// Put stores the version (ID, SHA256) of a blob, leaving the other versions
 	// of that ID alone, and reports whether the version was new; storing the same
-	// version again is idempotent. Every stored version counts against the quota.
+	// version again is idempotent. The count quota counts transcripts (ids), so
+	// another version of a stored id is a regeneration and adds none; the byte
+	// quota counts every stored version except the live one of this id, which
+	// the regeneration replaces.
 	// Errors: ErrNotFound (no such user), ErrQuotaExceeded.
 	Put(ctx context.Context, p PutBlobParams) (created bool, err error)
 	// Get returns the live version: the blob whose SHA-256 is the one the
@@ -82,8 +85,10 @@ type BlobStore interface {
 	// olderThan (callers pass now minus CleanupGrace); every version of an id
 	// whose metadata is removed goes regardless of age. It runs in one
 	// transaction that locks those metadata rows: decided at deletion time and
-	// serialized with the metadata's writes, so a batched or delayed cleanup (see
-	// SyncResult.StaleBlobs) never deletes a live version. Missing blobs are fine.
+	// serialized with the metadata's writes (rows taken in id order, like Sync), so a
+	// batched or delayed cleanup (see SyncResult.StaleBlobs) never deletes a live
+	// version. An id whose deletion fails does not stop the others: the rest of
+	// the batch is cleaned and the failures are returned. Missing blobs are fine.
 	DeleteIfStale(ctx context.Context, userID string, ids []string, olderThan time.Time) error
 	// Usage reports what all the user's stored versions take.
 	Usage(ctx context.Context, userID string) (BlobUsage, error)

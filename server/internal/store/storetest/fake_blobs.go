@@ -49,14 +49,17 @@ func (f *Fake) Put(_ context.Context, p store.PutBlobParams) (bool, error) {
 		return false, store.ErrNotFound
 	}
 	key := blobKey{p.Blob.ID, p.Blob.SHA256}
-	count, bytesUsed := 0, int64(0)
+	ids, bytesUsed := map[string]bool{}, int64(0)
 	for k, b := range f.blobs[p.UserID] {
-		if k != key {
-			count++
+		if k.id != p.Blob.ID {
+			ids[k.id] = true
+		}
+		// The live version of this id is the one a regeneration replaces.
+		if k != key && !(k.id == p.Blob.ID && f.live(p.UserID, k.id, k.sha)) {
 			bytesUsed += int64(len(b.blob.Body))
 		}
 	}
-	if count+1 > p.Limits.MaxCount || bytesUsed+int64(len(p.Blob.Body)) > p.Limits.MaxBytes {
+	if len(ids)+1 > p.Limits.MaxCount || bytesUsed+int64(len(p.Blob.Body)) > p.Limits.MaxBytes {
 		return false, store.ErrQuotaExceeded
 	}
 	if f.blobs == nil {
