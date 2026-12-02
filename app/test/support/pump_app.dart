@@ -5,6 +5,7 @@ import 'package:blackholecast/domain/auto_transcription.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/chapter.dart';
+import 'package:blackholecast/domain/discovery.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
@@ -41,6 +42,7 @@ import 'fake_auto_downloader.dart';
 import 'fake_auto_transcription_support.dart';
 import 'fake_bookmark_repository.dart';
 import 'fake_cover_cache_manager.dart';
+import 'fake_discovery_repository.dart';
 import 'fake_download_manager.dart';
 import 'fake_model_manager.dart';
 import 'fake_transcription_jobs.dart';
@@ -97,6 +99,7 @@ Future<void> pumpApp(
   HistoryRepository? history,
   ListeningStatsRepository? stats,
   CoverCacheManager? coverCache,
+  DiscoveryRepository? discovery,
   SearchService? searchService,
   // The synced transcript ledger, the "server transcript quota is full" flag,
   // the sync stamp of the podcast settings and the Mac's general setting:
@@ -182,6 +185,9 @@ Future<void> pumpApp(
         ),
         bookmarkRepositoryProvider.overrideWithValue(
           bookmarks ?? FakeBookmarkRepository(),
+        ),
+        discoveryRepositoryProvider.overrideWithValue(
+          discovery ?? FakeDiscoveryRepository(),
         ),
         folderRepositoryProvider.overrideWithValue(
           folders ?? FakeFolderRepository(),

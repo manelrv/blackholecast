@@ -27,6 +27,8 @@ class Podcast {
     this.type = PodcastType.episodic,
     this.fundingUrl,
     this.fundingText,
+    this.podroll = const [],
+    this.people = const [],
     this.addedAt,
     this.episodes = const [],
   });
@@ -50,6 +52,13 @@ class Podcast {
   /// the feed has none.
   final String? fundingUrl;
   final String? fundingText;
+
+  /// The shows the creator recommends (`podcast:podroll` of the channel), in
+  /// feed order. Empty when the feed has none.
+  final List<PodrollItem> podroll;
+
+  /// The people of the show (`podcast:person` of the channel), in feed order.
+  final List<Person> people;
 
   /// When the user subscribed, as stored; null when unknown (a podcast read
   /// from a feed and not yet stored).
@@ -77,6 +86,8 @@ class Episode {
     this.explicit,
     this.transcripts = const [],
     this.chapters,
+    this.people = const [],
+    this.soundbites = const [],
   });
 
   /// Identifier unique within its feed. With the feed URL, the sync key
@@ -107,7 +118,77 @@ class Episode {
 
   final List<TranscriptRef> transcripts;
   final ChaptersRef? chapters;
+
+  /// The people of this episode (`podcast:person` of the item), in feed order.
+  final List<Person> people;
+
+  /// The highlight clips of the episode (`podcast:soundbite`), in feed order.
+  final List<Soundbite> soundbites;
 }
+
+/// A show the creator recommends: a `podcast:remoteItem` of the channel's
+/// `podcast:podroll`. At least one of [feedGuid] and [feedUrl] is set. An item
+/// with only a GUID cannot be opened without a directory lookup.
+class PodrollItem {
+  const PodrollItem({this.feedGuid, this.feedUrl, this.title, this.medium});
+
+  final String? feedGuid;
+
+  /// Always http or https.
+  final Uri? feedUrl;
+  final String? title;
+
+  /// As written (`podcast`, `music`...); null when the feed does not say.
+  final String? medium;
+}
+
+/// A person of a podcast or an episode (`podcast:person`).
+class Person {
+  const Person({
+    required this.name,
+    this.role = 'host',
+    this.group = 'cast',
+    this.imageUrl,
+    this.href,
+  });
+
+  final String name;
+
+  /// Lower case, as the feed wrote it (`host`, `guest`, `co-host`...).
+  final String role;
+
+  /// Lower case; `cast` unless the feed says otherwise.
+  final String group;
+  final Uri? imageUrl;
+
+  /// The person's own page, as the feed gives it (always http or https).
+  final Uri? href;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Person &&
+      other.name == name &&
+      other.role == role &&
+      other.group == group &&
+      other.imageUrl == imageUrl &&
+      other.href == href;
+
+  @override
+  int get hashCode => Object.hash(name, role, group, imageUrl, href);
+}
+
+/// A highlight clip of an episode (`podcast:soundbite`): [duration] of the
+/// episode's own audio from [start]. Never longer than [maxSoundbite].
+class Soundbite {
+  const Soundbite({required this.start, required this.duration, this.title});
+
+  final Duration start;
+  final Duration duration;
+  final String? title;
+}
+
+/// The longest soundbite kept (the Podcasting 2.0 guidance is 30 to 120 s).
+const maxSoundbite = Duration(seconds: 120);
 
 /// The media file of an episode.
 class Enclosure {

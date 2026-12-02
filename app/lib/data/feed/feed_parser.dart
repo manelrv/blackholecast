@@ -60,6 +60,14 @@ class FeedParser {
 /// Longest `podcast:funding` text kept, in characters.
 const _maxFundingText = 128;
 
+/// Most podroll items, people per podcast or episode, and soundbites per
+/// episode kept, and the longest name or title kept, in characters: a feed
+/// cannot make the database grow without bound.
+const _maxPodroll = 50;
+const _maxPeople = 50;
+const _maxSoundbites = 10;
+const _maxLabel = 200;
+
 class _ChannelReader {
   _ChannelReader(this.feedUrl);
 
@@ -93,6 +101,8 @@ class _ChannelReader {
           : PodcastType.episodic,
       fundingUrl: funding?.$1,
       fundingText: funding?.$2,
+      podroll: _readPodroll(channel),
+      people: _readPeople(channel),
       episodes: episodes,
     );
   }
@@ -121,6 +131,91 @@ class _ChannelReader {
     return null;
   }
 
+  /// The `podcast:remoteItem`s of the channel's first `podcast:podroll` that
+  /// name a feed (a GUID or an http(s) URL), without repeated feeds.
+  List<PodrollItem> _readPodroll(XmlElement channel) {
+    final podroll = _child(channel, _Ns.podcast, 'podroll');
+    if (podroll == null) return const [];
+    final items = <PodrollItem>[];
+    final seen = <String>{};
+    for (final element in _children(podroll, _Ns.podcast, 'remoteItem')) {
+      final guid = _nonEmpty(element.getAttribute('feedGuid'));
+      final url = _url(element.getAttribute('feedUrl'));
+      if (guid == null && url == null) continue;
+      if (!seen.add(url?.toString() ?? guid!)) continue;
+      items.add(
+        PodrollItem(
+          feedGuid: guid,
+          feedUrl: url,
+          title: _label(element.getAttribute('title')),
+          medium: _nonEmpty(element.getAttribute('medium')),
+        ),
+      );
+      if (items.length == _maxPodroll) break;
+    }
+    return items;
+  }
+
+  /// The `podcast:person`s of [parent] that have a name.
+  List<Person> _readPeople(XmlElement parent) {
+    final people = <Person>[];
+    for (final element in _children(parent, _Ns.podcast, 'person')) {
+      final name = _label(element.innerText);
+      if (name == null) continue;
+      people.add(
+        Person(
+          name: name,
+          role:
+              _nonEmpty(element.getAttribute('role'))?.toLowerCase() ?? 'host',
+          group:
+              _nonEmpty(element.getAttribute('group'))?.toLowerCase() ?? 'cast',
+          imageUrl: _url(element.getAttribute('img')),
+          href: _url(element.getAttribute('href')),
+        ),
+      );
+      if (people.length == _maxPeople) break;
+    }
+    return people;
+  }
+
+  /// The `podcast:soundbite`s of [item] with a start of zero or more seconds
+  /// before the episode's [length] (when known) and a duration above zero up
+  /// to [maxSoundbite].
+  List<Soundbite> _readSoundbites(XmlElement item, Duration? length) {
+    final bites = <Soundbite>[];
+    for (final element in _children(item, _Ns.podcast, 'soundbite')) {
+      final start = _seconds(element.getAttribute('startTime'));
+      final duration = _seconds(element.getAttribute('duration'));
+      if (start == null || duration == null) continue;
+      if (duration <= Duration.zero || duration > maxSoundbite) continue;
+      if (length != null && start >= length) continue;
+      bites.add(
+        Soundbite(
+          start: start,
+          duration: duration,
+          title: _label(element.innerText),
+        ),
+      );
+      if (bites.length == _maxSoundbites) break;
+    }
+    return bites;
+  }
+
+  /// [value] as seconds, null when it is not a finite number of zero or more.
+  Duration? _seconds(String? value) {
+    final seconds = double.tryParse(value?.trim() ?? '');
+    if (seconds == null || !seconds.isFinite || seconds < 0) return null;
+    return Duration(milliseconds: (seconds * 1000).round());
+  }
+
+  /// [value] trimmed and cut at [_maxLabel] characters; null when empty.
+  String? _label(String? value) {
+    final text = _nonEmpty(value);
+    return text == null
+        ? null
+        : String.fromCharCodes(text.runes.take(_maxLabel));
+  }
+
   Episode? _readItem(XmlElement item) {
     final enclosureElement = _child(item, _Ns.none, 'enclosure');
     final enclosureUrl = _url(enclosureElement?.getAttribute('url'));
@@ -128,6 +223,10 @@ class _ChannelReader {
 
     final podcastSeason = _child(item, _Ns.podcast, 'season');
     final podcastEpisode = _child(item, _Ns.podcast, 'episode');
+    final duration = _map(
+      _text(item, _Ns.itunes, 'duration'),
+      parseFeedDuration,
+    );
 
     return Episode(
       guid: _text(item, _Ns.none, 'guid') ?? enclosureUrl.toString(),
@@ -149,7 +248,7 @@ class _ChannelReader {
         mimeType: _nonEmpty(enclosureElement.getAttribute('type')),
       ),
       publishedAt: _map(_text(item, _Ns.none, 'pubDate'), parseFeedDate),
-      duration: _map(_text(item, _Ns.itunes, 'duration'), parseFeedDuration),
+      duration: duration,
       season:
           _map(_nonEmpty(podcastSeason?.innerText), int.tryParse) ??
           _map(_text(item, _Ns.itunes, 'season'), int.tryParse),
@@ -177,6 +276,8 @@ class _ChannelReader {
         _Ns.podcast,
         'chapters',
       ).map(_readChapters).nonNulls.firstOrNull,
+      people: _readPeople(item),
+      soundbites: _readSoundbites(item, duration),
     );
   }
 

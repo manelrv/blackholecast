@@ -18,6 +18,8 @@ import 'episode_unfold.dart';
 import '../shell/window_size.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../library/folder_sheets.dart';
+import '../discovery/person_widgets.dart';
+import '../discovery/podroll_section.dart';
 import 'podcast_header.dart';
 import 'podcast_settings_screen.dart';
 import '../../state/providers.dart';
@@ -348,6 +350,8 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         ),
         if (description != null) PodcastAbout(description: description),
         if (podcast.fundingUrl != null) SupportLink(podcast: podcast),
+        PodcastPeopleSection(podcast: podcast),
+        PodrollSection(podcast: podcast),
         EpisodeFilterBar(
           filter: prefs.podcastFilter,
           unplayed: unplayedCount(podcast.episodes, effective),

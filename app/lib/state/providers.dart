@@ -50,6 +50,7 @@ import '../data/database/drift_podcast_download_settings_repository.dart';
 import '../data/database/drift_podcast_repository.dart';
 import '../data/database/drift_queue_repository.dart';
 import '../data/database/drift_bookmark_repository.dart';
+import '../data/database/drift_discovery_repository.dart';
 import '../data/database/drift_generated_transcripts.dart';
 import '../data/database/drift_folder_repository.dart';
 import '../data/database/drift_smart_list_repository.dart';
@@ -81,6 +82,7 @@ import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
+import '../domain/clip_player.dart';
 import '../domain/episode_player.dart';
 import '../domain/episode_list.dart';
 import '../domain/episode_state_repository.dart';
@@ -805,6 +807,7 @@ final listeningProgressProvider = Provider<ListeningProgressTracker>((ref) {
   final tracker = ListeningProgressTracker(
     ref.watch(episodePlayerProvider),
     ref.watch(episodeStateRepositoryProvider),
+    clips: ref.watch(clipControllerProvider),
   );
   ref.onDispose(tracker.dispose);
   return tracker;
@@ -831,6 +834,7 @@ final listeningHistoryRecorderProvider = Provider<ListeningHistoryRecorder>((
   final recorder = ListeningHistoryRecorder(
     ref.watch(episodePlayerProvider),
     _LazyHistoryRepository(() => ref.read(historyRepositoryProvider)),
+    clips: ref.watch(clipControllerProvider),
   );
   ref.onDispose(recorder.dispose);
   return recorder;
@@ -871,6 +875,7 @@ final listeningStatsAccumulatorProvider = Provider<ListeningStatsAccumulator>((
     _LazyListeningStatsRepository(
       () => ref.read(listeningStatsRepositoryProvider),
     ),
+    clips: ref.watch(clipControllerProvider),
   );
   ref.onDispose(accumulator.dispose);
   return accumulator;
@@ -2179,3 +2184,62 @@ class PlayerOnlyMode extends Notifier<bool> {
     unawaited(ref.read(desktopWindowProvider)?.setPlayerOnly(false));
   }
 }
+
+// --- discovery: recommendations, people, highlights (D22 phase 4) --------------
+
+/// What the stored feeds say about recommendations, people and highlights;
+/// local only, never synced.
+final discoveryRepositoryProvider = Provider<DiscoveryRepository>(
+  (ref) => DriftDiscoveryRepository(ref.watch(databaseProvider)),
+);
+
+/// The shows the creator of a podcast recommends.
+final podrollProvider = StreamProvider.family<List<PodrollItem>, Uri>(
+  (ref, feed) => ref.watch(discoveryRepositoryProvider).watchPodroll(feed),
+);
+
+/// The people of a podcast.
+final podcastPeopleProvider = StreamProvider.family<List<Person>, Uri>(
+  (ref, feed) =>
+      ref.watch(discoveryRepositoryProvider).watchPodcastPeople(feed),
+);
+
+/// The people of an episode (feed URL, GUID).
+final episodePeopleProvider =
+    StreamProvider.family<List<Person>, (Uri, String)>(
+      (ref, episode) => ref
+          .watch(discoveryRepositoryProvider)
+          .watchEpisodePeople(episode.$1, episode.$2),
+    );
+
+/// The highlight clips of an episode (feed URL, GUID).
+final episodeSoundbitesProvider =
+    StreamProvider.family<List<Soundbite>, (Uri, String)>(
+      (ref, episode) => ref
+          .watch(discoveryRepositoryProvider)
+          .watchSoundbites(episode.$1, episode.$2),
+    );
+
+/// Where a person is found in the followed podcasts.
+final personMatchProvider = StreamProvider.family<PersonMatch, Person>(
+  (ref, person) => ref.watch(discoveryRepositoryProvider).watchPerson(person),
+);
+
+/// Plays highlight clips: the episode from the clip's start, paused when its
+/// length has played.
+final clipControllerProvider = Provider<ClipController>((ref) {
+  final player = ref.watch(episodePlayerProvider);
+  final controller = ClipController(
+    player,
+    states: () => ref.read(episodeStateRepositoryProvider),
+  );
+  ref.onDispose(controller.dispose);
+  return controller;
+});
+
+/// The clip playing now; null when none.
+final activeClipProvider = StreamProvider<ActiveClip?>((ref) async* {
+  final controller = ref.watch(clipControllerProvider);
+  yield controller.active;
+  yield* controller.changes;
+});

@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'clip_player.dart';
 import 'episode_player.dart';
 import 'listening_stats.dart';
 import 'podcast_repository.dart' show normalizeFeedUrl;
@@ -52,12 +53,22 @@ class ListeningStatsAccumulator {
   ListeningStatsAccumulator(
     this._player,
     this._repo, {
+    ClipActivity? clips,
     DateTime Function()? now,
     this.flushInterval = statsFlushInterval,
-  }) : _now = now ?? DateTime.now {
+  }) : _now = now ?? DateTime.now,
+       _clips = clips {
     _previous = _player.state;
     _sub = _player.states.listen(_onState);
+    _clipSub = clips?.changes.listen((clip) {
+      if (clip == null) _previous = _player.state;
+    });
   }
+
+  /// While a clip plays (a preview) nothing is counted; when it ends the
+  /// player is followed again from where it is.
+  final ClipActivity? _clips;
+  StreamSubscription<Object?>? _clipSub;
 
   final EpisodePlayer _player;
   final ListeningStatsRepository _repo;
@@ -91,7 +102,7 @@ class ListeningStatsAccumulator {
           normalizeFeedUrl(b.podcast!.feedUrl);
 
   void _onState(PlaybackState s) {
-    if (_disposed) return;
+    if (_disposed || _clips?.active != null) return;
     final previous = _previous;
     _previous = s;
     if (!_sameLoad(previous, s)) {
@@ -236,6 +247,7 @@ class ListeningStatsAccumulator {
     _timer?.cancel();
     _timer = null;
     await _sub.cancel();
+    await _clipSub?.cancel();
     await flush();
   }
 }

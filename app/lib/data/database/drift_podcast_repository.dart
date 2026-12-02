@@ -10,6 +10,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
 import 'app_database.dart';
+import 'drift_discovery_repository.dart';
 import 'episode_search_index.dart';
 import 'row_mapping.dart';
 import 'sync_keys.dart';
@@ -685,6 +686,10 @@ class DriftPodcastRepository implements PodcastRepository {
       // The full-text index follows the episodes, in the same transaction
       // (the podcast row is already active here).
       await _db.reindexEpisodes(key);
+      // What the feed says about recommendations, people and highlights
+      // follows the feed too (the episodes kept without being in it lose
+      // their people and soundbites).
+      await _db.replaceDiscoveryData(key, podcast);
       return [
         for (final e in podcast.episodes)
           if (!firstSeen.containsKey(e.guid)) e,

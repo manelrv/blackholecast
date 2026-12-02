@@ -8,6 +8,8 @@ import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../discovery/person_widgets.dart';
+import '../discovery/soundbite_section.dart';
 import '../player/player_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
@@ -143,6 +145,8 @@ class EpisodeDetailScreen extends ConsumerWidget {
                 onStarted: () => _openPlayer(context),
               ),
               EpisodeTranscriptCard(podcast: podcast, episode: episode),
+              EpisodePeopleSection(podcast: podcast, episode: episode),
+              SoundbitesSection(podcast: podcast, episode: episode),
               const SizedBox(height: BhcSpacing.md),
               if (podcast.fundingUrl != null)
                 SupportLink(podcast: podcast, inset: 0),
