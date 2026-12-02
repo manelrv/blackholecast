@@ -13,6 +13,7 @@ import '../../state/transcribe_requests.dart';
 import '../player/transcript_sheet.dart'
     show hasReadableTranscript, showTranscriptSheet;
 import '../widgets/format_bytes.dart';
+import 'transcribe_advice.dart';
 
 /// Whether a transcript made on this device is saved for the episode. Read
 /// again when its job finishes. Loading counts as none.
@@ -177,6 +178,8 @@ Future<void> transcribeEpisode(
     await showTranscriptSheet(context, podcast: podcast, episode: episode);
     return;
   }
+  if (!await confirmTranscriptionSpeed(context, ref, podcast, episode)) return;
+  if (!context.mounted) return;
   final l10n = AppLocalizations.of(context);
   final locale = Localizations.localeOf(context).toString();
   final bytes = episode.enclosure.lengthBytes;

@@ -14,6 +14,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../../state/transcribe_requests.dart';
 import '../episode/episode_detail_screen.dart';
+import '../episode/transcribe_advice.dart';
 import '../settings/transcription_models_section.dart'
     show modelFailureText, modelName;
 import '../theme/bhc_colors.dart';
@@ -195,7 +196,22 @@ class _GenerateTranscriptPanelState
     });
   }
 
-  void _onStartPressed(TranscriptionModelId id, ModelStatus status) {
+  Future<void> _onStartPressed(
+    TranscriptionModelId id,
+    ModelStatus status,
+  ) async {
+    // Slower than the audio on this device: say so first (T4); the user can
+    // still go on.
+    if (!await confirmTranscriptionSpeed(
+      context,
+      ref,
+      widget.podcast,
+      widget.episode,
+      model: id,
+    )) {
+      return;
+    }
+    if (!mounted) return;
     if (status.phase == ModelPhase.ready) {
       unawaited(_start(id));
       return;
@@ -342,9 +358,11 @@ class _GenerateTranscriptPanelState
         _askLanguage = false;
         _refusal = null;
       }),
-      onStart: () => _onStartPressed(
-        selected,
-        statuses[selected] ?? const ModelStatus.absent(),
+      onStart: () => unawaited(
+        _onStartPressed(
+          selected,
+          statuses[selected] ?? const ModelStatus.absent(),
+        ),
       ),
       onCancelDownload: () => unawaited(
         ref.read(transcriptionModelManagerProvider).cancel(selected),

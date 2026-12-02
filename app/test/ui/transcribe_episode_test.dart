@@ -29,6 +29,7 @@ import '../support/fake_network_status.dart';
 import '../support/fake_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_transcription_jobs.dart';
+import '../support/fake_transcription_speed_store.dart';
 import '../support/pump_app.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
@@ -588,6 +589,9 @@ void main() {
           overrides: [
             transcriptionJobsProvider.overrideWithValue(jobs),
             transcriptionModelManagerProvider.overrideWithValue(manager),
+            transcriptionSpeedStoreProvider.overrideWithValue(
+              FakeTranscriptionSpeedStore(),
+            ),
             transcriptionModelPreferencesProvider.overrideWithValue(
               FakeTranscriptionModelPreferences(),
             ),

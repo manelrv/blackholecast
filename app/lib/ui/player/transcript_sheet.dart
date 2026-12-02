@@ -16,7 +16,7 @@ import '../../domain/transcript.dart';
 import '../../domain/transcription_jobs.dart' show TranscriptionJobPhase;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/auto_transcription.dart'
-    show TranscriptOrigin, generatedTranscriptEntryProvider;
+    show DesktopKind, TranscriptOrigin, generatedTranscriptEntryProvider;
 import '../../state/providers.dart';
 import '../widgets/format_duration.dart';
 import '../episode/transcribe_episode.dart'
@@ -537,15 +537,21 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     );
   }
 
-  /// The transcript shown was made by a Mac that is not this device (S12).
-  bool _madeOnOtherMac() {
+  /// The desktop device (a Mac, or a Windows or Linux computer that is not
+  /// this device) that made the transcript shown (S12); null when this device
+  /// or a phone did.
+  DesktopKind? _madeOnOtherDesktop() {
     final podcast = _podcast;
     final episode = _episode;
-    if (podcast == null || episode == null) return false;
+    if (podcast == null || episode == null) return null;
     final entry = ref.watch(
       generatedTranscriptEntryProvider((podcast.feedUrl, episode.guid)),
     );
-    return entry?.origin == TranscriptOrigin.yourMac;
+    return switch (entry?.origin) {
+      TranscriptOrigin.yourMac => DesktopKind.mac,
+      TranscriptOrigin.yourComputer => DesktopKind.computer,
+      _ => null,
+    };
   }
 
   /// What a transcript made on this device says about itself (design 01
@@ -558,9 +564,11 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _madeOnOtherMac()
-              ? l10n.transcriptGeneratedOnMac
-              : l10n.transcribeGeneratedLabel,
+          switch (_madeOnOtherDesktop()) {
+            DesktopKind.mac => l10n.transcriptGeneratedOnMac,
+            DesktopKind.computer => l10n.transcriptGeneratedOnComputer,
+            null => l10n.transcribeGeneratedLabel,
+          },
           style: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.bold,
           ),

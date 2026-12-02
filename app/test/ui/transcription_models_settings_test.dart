@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_model_manager.dart';
 import '../support/fake_podcast_repository.dart';
+import '../support/fake_transcription_speed_store.dart';
 import '../support/pump_app.dart';
 
 AppLocalizations l(String locale) => lookupAppLocalizations(Locale(locale));
@@ -25,6 +26,7 @@ Future<void> open(
   FakeTranscriptionModelPreferences? prefs,
   String locale = 'en',
   TargetPlatform platform = TargetPlatform.iOS,
+  Map<TranscriptionModelId, double> speeds = const {},
 }) async {
   await pumpApp(
     tester,
@@ -34,6 +36,7 @@ Future<void> open(
       platformServicesProvider.overrideWithValue(platformServicesFor(platform)),
     ],
     modelManager: manager,
+    speedStore: FakeTranscriptionSpeedStore(speeds),
     modelPreferences: prefs ?? FakeTranscriptionModelPreferences(),
   );
   await openYouEntry(tester, l(locale).settingsTitle);
@@ -47,6 +50,77 @@ Future<void> open(
 
 void main() {
   final en = l('en');
+
+  group('measured speed (android-transcription T3/T4)', () {
+    FakeModelManager ready() =>
+        FakeModelManager()
+          ..set(TranscriptionModelId.standard, const ModelStatus.ready());
+
+    testWidgets('slower than the audio: "~1.5× the audio length"', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        ready(),
+        speeds: {TranscriptionModelId.standard: 1.52},
+      );
+      expect(
+        find.text(
+          '190.1 MB · ${en.modelStateReady} · ${en.modelDefaultMark} · '
+          '${en.modelSpeedSlower('1.5')}',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('faster than the audio: "about 10× faster"', (tester) async {
+      await open(tester, ready(), speeds: {TranscriptionModelId.standard: 0.1});
+      expect(find.textContaining(en.modelSpeedFaster('10')), findsOneWidget);
+    });
+
+    testWidgets('a couple of times faster keeps a decimal', (tester) async {
+      await open(tester, ready(), speeds: {TranscriptionModelId.standard: 0.4});
+      expect(find.textContaining(en.modelSpeedFaster('2.5')), findsOneWidget);
+    });
+
+    testWidgets('no measurement, or a model that is not on the device: no '
+        'speed', (tester) async {
+      await open(tester, ready());
+      expect(
+        find.text('190.1 MB · ${en.modelStateReady} · ${en.modelDefaultMark}'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a speed of a model that is not downloaded is not shown', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        FakeModelManager(),
+        speeds: {TranscriptionModelId.standard: 1.52},
+      );
+      expect(
+        find.text('190.1 MB · ${en.modelStateAbsent} · ${en.modelDefaultMark}'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('in Spanish: decimal comma and the Spanish words', (
+      tester,
+    ) async {
+      final es = l('es');
+      await open(
+        tester,
+        ready(),
+        locale: 'es',
+        speeds: {TranscriptionModelId.standard: 1.52},
+      );
+      expect(find.textContaining(es.modelSpeedSlower('1,5')), findsOneWidget);
+      expect(es.modelSpeedSlower('1,5'), '~1,5× la duración del audio');
+      expect(es.modelSpeedFaster('10'), 'unas 10× más rápido que el audio');
+    });
+  });
 
   testWidgets('Android: the section is not in Settings', (tester) async {
     await pumpApp(

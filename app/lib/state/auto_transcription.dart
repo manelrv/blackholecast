@@ -94,9 +94,29 @@ enum TranscriptOrigin {
   /// Another device of the account that is a Mac made it (`macos`).
   yourMac,
 
+  /// Another device of the account that is a Windows or Linux computer made
+  /// it.
+  yourComputer,
+
   /// Another device made it, not a Mac or one that did not say.
   otherDevice,
 }
+
+/// The kind of desktop device a sync platform name is, for the words the UI
+/// uses: a Mac is "your Mac", Windows and Linux are "your computer".
+enum DesktopKind { mac, computer }
+
+/// [DesktopKind] of an `originPlatform` (`macos`, `windows`, `linux`); null for
+/// a phone, an unknown platform or none.
+DesktopKind? desktopKindOf(String? originPlatform) => switch (originPlatform) {
+  'macos' => DesktopKind.mac,
+  'windows' || 'linux' => DesktopKind.computer,
+  _ => null,
+};
+
+/// The sync platform names of the desktop devices that can transcribe on
+/// their own (D35 on the Mac; Windows and Linux when they get the queue).
+const desktopPlatforms = ['macos', 'windows', 'linux'];
 
 /// One live generated transcript of the local synced ledger
 /// (`generated_transcripts`, rows not removed).
@@ -132,11 +152,20 @@ class GeneratedTranscriptEntry {
   /// Made by a Mac, this one or another.
   bool get madeOnMac => originPlatform == 'macos';
 
+  /// What kind of desktop made it (a Mac, or a Windows or Linux computer);
+  /// null when a phone or an unknown device did.
+  DesktopKind? get desktop => desktopKindOf(originPlatform);
+
+  /// Made by a desktop device, this one or another.
+  bool get madeOnDesktop => desktop != null;
+
   TranscriptOrigin get origin => !fromOtherDevice
       ? TranscriptOrigin.thisDevice
-      : madeOnMac
-      ? TranscriptOrigin.yourMac
-      : TranscriptOrigin.otherDevice;
+      : switch (desktop) {
+          DesktopKind.mac => TranscriptOrigin.yourMac,
+          DesktopKind.computer => TranscriptOrigin.yourComputer,
+          null => TranscriptOrigin.otherDevice,
+        };
 }
 
 /// The live generated transcripts of the synced ledger, newest first. The
@@ -206,6 +235,13 @@ enum EpisodeTranscriptMark {
 
   /// Waiting for the Mac.
   pendingOnMac,
+
+  /// A Windows or Linux computer made its transcript.
+  transcribedByComputer,
+
+  /// Waiting for the desktop computer (the desktops known to the account are
+  /// not only Macs).
+  pendingOnComputer,
 }
 
 /// What [episodeTranscriptMarkProvider] needs to know about an episode.
@@ -240,9 +276,11 @@ final episodeTranscriptMarkProvider = Provider.autoDispose
         generatedTranscriptEntryProvider((key.feedUrl, key.guid)),
       );
       if (entry != null) {
-        return entry.madeOnMac
-            ? EpisodeTranscriptMark.transcribedByMac
-            : EpisodeTranscriptMark.none;
+        return switch (entry.desktop) {
+          DesktopKind.mac => EpisodeTranscriptMark.transcribedByMac,
+          DesktopKind.computer => EpisodeTranscriptMark.transcribedByComputer,
+          null => EpisodeTranscriptMark.none,
+        };
       }
       if (key.hasFeedTranscript) return EpisodeTranscriptMark.none;
       if (ref.watch(platformServicesProvider).autoTranscription) {
@@ -257,6 +295,9 @@ final episodeTranscriptMarkProvider = Provider.autoDispose
             : EpisodeTranscriptMark.none;
       }
       final published = key.publishedAt;
+      final pendingMark = ref.watch(desktopKindProvider) == DesktopKind.computer
+          ? EpisodeTranscriptMark.pendingOnComputer
+          : EpisodeTranscriptMark.pendingOnMac;
       final stamp = ref.watch(podcastAutoTranscribeStampProvider(key.feedUrl));
       final choice = ref
           .watch(podcastPlaybackSettingsProvider(key.feedUrl))
@@ -266,7 +307,7 @@ final episodeTranscriptMarkProvider = Provider.autoDispose
               published != null &&
               stamp.value != null &&
               published.isAfter(stamp.value!)
-          ? EpisodeTranscriptMark.pendingOnMac
+          ? pendingMark
           : EpisodeTranscriptMark.none;
     });
 
@@ -311,13 +352,48 @@ final macQueueEstimateProvider = Provider<List<AutoTranscriptionItem>>((ref) {
   return List.unmodifiable([for (final e in indexed) e.$2]);
 });
 
-/// When a Mac of this account last showed signs of life, null when none ever
-/// did (S13). Nothing is sent for it: it is the latest of the stamp of a live
-/// generated transcript made on a Mac, and the stamp of a podcast setting
-/// written by a device that made one.
+/// What the account's desktop devices are called, from the live generated
+/// transcripts they made: a Mac while it is the only kind (or none is known),
+/// "computer" as soon as a Windows or Linux one shows up.
+final desktopKindProvider = Provider<DesktopKind>((ref) {
+  final entries =
+      ref.watch(generatedTranscriptEntriesProvider).value ??
+      const <GeneratedTranscriptEntry>[];
+  final kinds = {for (final e in entries) ?e.desktop};
+  return kinds.isEmpty || (kinds.length == 1 && kinds.contains(DesktopKind.mac))
+      ? DesktopKind.mac
+      : DesktopKind.computer;
+});
+
+/// Completes when the database reads behind [macLastSeenProvider] have their
+/// first answer, so a one-off read of it is not an empty "not yet". Tests
+/// override it.
+final desktopSignsLoadedProvider = FutureProvider<void>((ref) async {
+  await ref.watch(_desktopTranscriptRowsProvider.future);
+  await ref.watch(_settingsStampsProvider.future);
+});
+
+/// Whether the account has another desktop device that transcribes on its own
+/// (Mac, Windows or Linux): it made a live generated transcript, or showed
+/// signs of life ([macLastSeenProvider]). Always false on a desktop device
+/// itself (it is the one that transcribes).
+final transcribingDesktopAvailableProvider = Provider<bool>((ref) {
+  if (ref.watch(platformServicesProvider).autoTranscription) return false;
+  final entries =
+      ref.watch(generatedTranscriptEntriesProvider).value ??
+      const <GeneratedTranscriptEntry>[];
+  return entries.any((e) => e.madeOnDesktop && e.fromOtherDevice) ||
+      ref.watch(macLastSeenProvider) != null;
+});
+
+/// When a desktop device (a Mac, or a Windows or Linux computer) of this
+/// account last showed signs of life, null when none ever did (S13). The name
+/// stays from when only the Mac existed. Nothing is sent for it: it is the
+/// latest of the stamp of a live generated transcript made on a desktop, and
+/// the stamp of a podcast setting written by a device that made one.
 final macLastSeenProvider = Provider<DateTime?>((ref) {
   final transcripts =
-      ref.watch(_macTranscriptRowsProvider).value ??
+      ref.watch(_desktopTranscriptRowsProvider).value ??
       const <GeneratedTranscriptRow>[];
   final settings =
       ref.watch(_settingsStampsProvider).value ??
@@ -341,16 +417,15 @@ final macLastSeenProvider = Provider<DateTime?>((ref) {
   return latest;
 });
 
-/// Every ledger row made on a Mac, tombstones too (they still name the Mac's
-/// device id).
-final _macTranscriptRowsProvider = StreamProvider<List<GeneratedTranscriptRow>>(
-  (ref) {
-    final db = ref.watch(databaseProvider);
-    return (db.select(
-      db.generatedTranscripts,
-    )..where((t) => t.originPlatform.equals('macos'))).watch();
-  },
-);
+/// Every ledger row made on a desktop device, tombstones too (they still name
+/// its device id).
+final _desktopTranscriptRowsProvider =
+    StreamProvider<List<GeneratedTranscriptRow>>((ref) {
+      final db = ref.watch(databaseProvider);
+      return (db.select(
+        db.generatedTranscripts,
+      )..where((t) => t.originPlatform.isIn(desktopPlatforms))).watch();
+    });
 
 final _settingsStampsProvider =
     StreamProvider<List<PodcastPlaybackSettingsRow>>((ref) {

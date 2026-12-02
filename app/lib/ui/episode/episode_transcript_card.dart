@@ -33,7 +33,9 @@ class EpisodeTranscriptCard extends ConsumerWidget {
     );
     final icon = transcriptMarkIcon(mark);
     if (icon == null) return const SizedBox.shrink();
-    final done = mark == EpisodeTranscriptMark.transcribedByMac;
+    final done =
+        mark == EpisodeTranscriptMark.transcribedByMac ||
+        mark == EpisodeTranscriptMark.transcribedByComputer;
     return Container(
       key: const ValueKey('episode-transcript-mark'),
       margin: const EdgeInsets.only(top: BhcSpacing.md),

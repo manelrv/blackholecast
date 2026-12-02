@@ -12,15 +12,21 @@ IconData? transcriptMarkIcon(EpisodeTranscriptMark mark) => switch (mark) {
   EpisodeTranscriptMark.none => null,
   EpisodeTranscriptMark.transcribedByMac => Icons.desktop_mac_outlined,
   EpisodeTranscriptMark.pendingOnMac => Icons.schedule,
+  EpisodeTranscriptMark.transcribedByComputer => Icons.computer_outlined,
+  EpisodeTranscriptMark.pendingOnComputer => Icons.schedule,
 };
 
 /// The text of an automatic transcription [mark]; null for none.
-String? transcriptMarkText(AppLocalizations l10n, EpisodeTranscriptMark mark) =>
-    switch (mark) {
-      EpisodeTranscriptMark.none => null,
-      EpisodeTranscriptMark.transcribedByMac => l10n.transcriptMarkByMac,
-      EpisodeTranscriptMark.pendingOnMac => l10n.transcriptMarkPending,
-    };
+String? transcriptMarkText(
+  AppLocalizations l10n,
+  EpisodeTranscriptMark mark,
+) => switch (mark) {
+  EpisodeTranscriptMark.none => null,
+  EpisodeTranscriptMark.transcribedByMac => l10n.transcriptMarkByMac,
+  EpisodeTranscriptMark.pendingOnMac => l10n.transcriptMarkPending,
+  EpisodeTranscriptMark.transcribedByComputer => l10n.transcriptMarkByComputer,
+  EpisodeTranscriptMark.pendingOnComputer => l10n.transcriptMarkPendingComputer,
+};
 
 /// The discreet mark of an episode row (design 02, frame d): a small muted
 /// icon and "Transcribed by your Mac" or "Queued on your Mac"; nothing for an

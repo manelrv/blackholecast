@@ -24,6 +24,7 @@ import 'package:blackholecast/domain/smart_list.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/domain/transcription_jobs.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
+import 'package:blackholecast/domain/transcription_speed.dart';
 import 'package:blackholecast/state/auto_transcription.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart'
@@ -62,6 +63,7 @@ import 'fake_transcript_preferences.dart';
 import 'fake_search_service.dart';
 import 'fake_smart_list_repository.dart';
 import 'fake_sync_controller.dart';
+import 'fake_transcription_speed_store.dart';
 
 Future<void> pumpApp(
   WidgetTester tester,
@@ -81,6 +83,7 @@ Future<void> pumpApp(
   ModelManager? modelManager,
   TranscriptionModelPreferences? modelPreferences,
   TranscriptionJobs? jobs,
+  TranscriptionSpeedStore? speedStore,
   NewEpisodeNotifier? notifier,
   AutoDownloader? autoDownloader,
   PodcastDownloadSettingsRepository? downloadSettings,
@@ -101,6 +104,7 @@ Future<void> pumpApp(
   List<GeneratedTranscriptEntry> generatedTranscripts = const [],
   bool transcriptQuotaFull = false,
   DateTime? podcastAutoStamp,
+  DateTime? macSeen,
   AutoTranscriptionPreferences? autoTranscriptionPreferences,
   List<Override> overrides = const [],
 }) async {
@@ -147,6 +151,9 @@ Future<void> pumpApp(
         ),
         transcriptionJobsProvider.overrideWithValue(
           jobs ?? FakeTranscriptionJobs(),
+        ),
+        transcriptionSpeedStoreProvider.overrideWithValue(
+          speedStore ?? FakeTranscriptionSpeedStore(),
         ),
         transcriptionModelPreferencesProvider.overrideWithValue(
           modelPreferences ?? FakeTranscriptionModelPreferences(),
@@ -206,6 +213,10 @@ Future<void> pumpApp(
         autoTranscriptionPreferencesProvider.overrideWithValue(
           autoTranscriptionPreferences ?? FakeAutoTranscriptionPreferences(),
         ),
+        // A database read in production: no desktop seen unless a test says
+        // (`macSeen`, or an override).
+        macLastSeenProvider.overrideWithValue(macSeen),
+        desktopSignsLoadedProvider.overrideWith((ref) async {}),
         ...overrides,
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),
