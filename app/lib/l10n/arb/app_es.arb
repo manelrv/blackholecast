@@ -809,6 +809,7 @@
   "autoTranscribeStatusWorking": "{count} en cola · transcribiendo {title}…",
   "autoTranscribePausedSignedOut": "En pausa · sin sesión iniciada",
   "autoTranscribePausedQuota": "En pausa · espacio de transcripciones lleno en el servidor",
+  "autoTranscribePausedModel": "En pausa · primero descarga el modelo de transcripción",
   "autoTranscribeReadOnlyTitle": "Las transcripciones las hace tu Mac y aparecen aquí solas.",
   "autoTranscribeReadOnlyBody": "Se activa en los ajustes de BlackholeCast en tu Mac. Aquí solo eliges por podcast, en los ajustes de cada podcast.",
   "autoTranscribeSyncLabel": "Sincronización",

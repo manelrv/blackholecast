@@ -655,7 +655,15 @@ class TranscriptsService
         model: model,
         stamp: _generatedStamp(bytes),
       );
-      if (ok) await afterWrite?.call();
+      if (ok) {
+        try {
+          await afterWrite?.call();
+        } catch (e) {
+          // The transcript is on disk: it is indexed anyway, and the start-up
+          // backfill records it for sync later.
+          _logLedgerFailure(e);
+        }
+      }
       return ok;
     });
     if (!written) return false;
@@ -731,14 +739,22 @@ class TranscriptsService
   Future<void> deleteGenerated(Uri feedUrl, Episode episode) =>
       _deleteFiles(feedUrl, episode.guid, tombstone: true);
 
+  static void _logLedgerFailure(Object error) => deviceLog(
+    'Generated transcripts: ledger write failed (${error.runtimeType}).',
+  );
+
   /// Deletes the file and the index rows inside the episode's section; with
   /// [tombstone], the sync tombstone goes in the same section, so a save
-  /// cannot land between them and be tombstoned.
+  /// cannot land between them and be tombstoned. A failed tombstone is logged
+  /// and then thrown (the deletion is local only until it is recorded); the
+  /// file and the index rows are gone either way.
   Future<void> _deleteFiles(
     Uri feedUrl,
     String guid, {
     bool tombstone = false,
   }) async {
+    Object? ledgerError;
+    StackTrace? ledgerTrace;
     try {
       await _serialized(feedUrl, guid, () async {
         try {
@@ -749,11 +765,22 @@ class TranscriptsService
             // Search is optional.
           }
         } finally {
-          if (tombstone) await _ledger?.recordDeleted(feedUrl, guid);
+          if (tombstone) {
+            try {
+              await _ledger?.recordDeleted(feedUrl, guid);
+            } catch (e, st) {
+              _logLedgerFailure(e);
+              ledgerError = e;
+              ledgerTrace = st;
+            }
+          }
         }
       });
     } catch (_) {
       // Nothing more to do.
+    }
+    if (ledgerError != null) {
+      Error.throwWithStackTrace(ledgerError!, ledgerTrace!);
     }
   }
 
@@ -761,6 +788,10 @@ class TranscriptsService
   Future<void> deleteAllGenerated() async {
     final store = _generated;
     if (store == null) return;
+    // The first failed tombstone: every episode is still handled, then it is
+    // thrown.
+    Object? ledgerError;
+    StackTrace? ledgerTrace;
     try {
       // Lock order: episode section, then the store lock (taken inside
       // write/delete). The bulk delete holds only the store lock; the index
@@ -770,7 +801,13 @@ class TranscriptsService
           // Saved again since: its file and rows stay.
           if (await store.read(info.feedUrl, info.guid) != null) return;
           // Tombstoned in the same section: a later save stays live.
-          await _ledger?.recordDeleted(info.feedUrl, info.guid);
+          try {
+            await _ledger?.recordDeleted(info.feedUrl, info.guid);
+          } catch (e, st) {
+            _logLedgerFailure(e);
+            ledgerError ??= e;
+            ledgerTrace ??= st;
+          }
           try {
             await _index?.removeGenerated(info.feedUrl, info.guid);
           } catch (_) {
@@ -780,6 +817,9 @@ class TranscriptsService
       }
     } catch (_) {
       // Nothing more to do.
+    }
+    if (ledgerError != null) {
+      Error.throwWithStackTrace(ledgerError!, ledgerTrace!);
     }
   }
 

@@ -66,14 +66,18 @@ enum AutoTranscriptionPauseReason {
   /// The server's transcript quota is full: a new transcript could not be
   /// shared. Resumes when it is cleared.
   quotaFull,
+
+  /// Something is waiting to be transcribed (the general setting is on or a
+  /// podcast is on Always) but the default model is not ready.
+  modelNotReady,
 }
 
 sealed class AutoTranscriptionState {
   const AutoTranscriptionState();
 }
 
-/// Nothing to do, not active (platform, setting, no ready model), or waiting
-/// for a manual transcription to end.
+/// Nothing to do, not wanted (platform, setting), or waiting for a manual
+/// transcription to end.
 class AutoTranscriptionIdle extends AutoTranscriptionState {
   const AutoTranscriptionIdle();
 
@@ -123,9 +127,12 @@ class AutoTranscriptionWorking extends AutoTranscriptionState {
 
 /// The automatic transcription queue of this device.
 ///
-/// Active only when the platform has it, the general setting is on and a
-/// default model is ready; while active it is [AutoTranscriptionPaused] when
-/// signed out or the transcript quota is full. Inactive: idle, no pending.
+/// Wanted only when the platform has it and the general setting is on or a
+/// podcast is on Always (S14: Always rules over the general setting). Wanted
+/// without a ready default model: [AutoTranscriptionPaused] with
+/// [AutoTranscriptionPauseReason.modelNotReady], no pending. Active: paused
+/// when signed out or the transcript quota is full. Not wanted: idle, no
+/// pending.
 /// Never preempts a manual transcription: it waits for it.
 abstract interface class AutoTranscriptionQueue {
   AutoTranscriptionState get state;

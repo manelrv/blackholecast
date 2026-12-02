@@ -14,6 +14,7 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -382,6 +383,94 @@ void main() {
     });
   });
 
+  group('ledger failures', () {
+    late List<String> logs;
+    setUp(() {
+      logs = [];
+      final previous = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) =>
+          logs.add(message ?? '');
+      addTearDown(() => debugPrint = previous);
+    });
+
+    test('a save whose ledger write throws is kept and indexed, and the '
+        'failure is logged without paths', () async {
+      final index = FakeTranscriptIndex();
+      final gated = _GatedLedger(ledger)..failSaved = true;
+      service = build(using: gated, index: index);
+      expect(
+        await service.saveGenerated(feed, episode('g1'), segments),
+        isTrue,
+      );
+      expect(await store.read(feed, 'g1'), isNotNull);
+      expect(index.texts(feed, 'g1'), isNotNull, reason: 'still indexed');
+      expect(await rows(), isEmpty);
+      final line = logs.singleWhere((l) => l.contains('ledger'));
+      expect(line, contains('StateError'));
+      expect(line, isNot(contains(dir.path)));
+      expect(line, isNot(contains('feed.example.com')));
+    });
+
+    test('a delete whose tombstone fails removes the file and the index rows, '
+        'logs, and throws to the caller', () async {
+      final index = FakeTranscriptIndex();
+      service = build(index: index);
+      await service.saveGenerated(feed, episode('g1'), segments);
+      final gated = _GatedLedger(ledger)..failDeleted = true;
+      service = build(using: gated, index: index);
+      await expectLater(
+        service.deleteGenerated(feed, episode('g1')),
+        throwsA(isA<StateError>()),
+      );
+      expect(await store.read(feed, 'g1'), isNull);
+      expect(index.texts(feed, 'g1'), isNull);
+      expect((await rows()).single.removed, isFalse, reason: 'not synced');
+      final line = logs.singleWhere((l) => l.contains('ledger'));
+      expect(line, contains('StateError'));
+      expect(line, isNot(contains(dir.path)));
+    });
+
+    test('the lock is released after a failed tombstone: the next save '
+        'works', () async {
+      await service.saveGenerated(feed, episode('g1'), segments);
+      final gated = _GatedLedger(ledger)..failDeleted = true;
+      service = build(using: gated);
+      await expectLater(
+        service.deleteGenerated(feed, episode('g1')),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        await service.saveGenerated(feed, episode('g1'), segments),
+        isTrue,
+      );
+    });
+
+    test('delete all with a failing tombstone: every file goes, the other '
+        'episodes are still handled, and it throws', () async {
+      final index = FakeTranscriptIndex();
+      service = build(index: index);
+      await service.saveGenerated(feed, episode('g1'), segments);
+      await service.saveGenerated(feed, episode('g2'), segments);
+      final gated = _GatedLedger(ledger)..failDeleted = true;
+      service = build(using: gated, index: index);
+      await expectLater(
+        service.deleteAllGenerated(),
+        throwsA(isA<StateError>()),
+      );
+      expect(await store.read(feed, 'g1'), isNull);
+      expect(await store.read(feed, 'g2'), isNull);
+      expect(index.texts(feed, 'g1'), isNull);
+      expect(index.texts(feed, 'g2'), isNull);
+    });
+
+    test('a delete with a healthy ledger still completes and tombstones '
+        '(preserved)', () async {
+      await service.saveGenerated(feed, episode('g1'), segments);
+      await service.deleteGenerated(feed, episode('g1'));
+      expect((await rows()).single.removed, isTrue);
+    });
+  });
+
   group('writeDownloaded', () {
     Uint8List vtt(String text) => Uint8List.fromList(
       utf8.encode('WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n$text\n'),
@@ -469,6 +558,10 @@ class _GatedLedger implements GeneratedTranscriptLedger {
   final GeneratedTranscriptLedger _inner;
   Completer<void>? holdSaved;
   Completer<void>? holdDeleted;
+
+  /// Makes `recordSaved` / `recordDeleted` throw (the ledger is down).
+  var failSaved = false;
+  var failDeleted = false;
   final savedReached = Completer<void>();
   final deletedReached = Completer<void>();
 
@@ -480,6 +573,7 @@ class _GatedLedger implements GeneratedTranscriptLedger {
     String? language,
     String? model,
   }) async {
+    if (failSaved) throw StateError('ledger down');
     if (holdSaved case final hold?) {
       savedReached.complete();
       await hold.future;
@@ -495,6 +589,7 @@ class _GatedLedger implements GeneratedTranscriptLedger {
 
   @override
   Future<void> recordDeleted(Uri feedUrl, String guid) async {
+    if (failDeleted) throw StateError('ledger down');
     if (holdDeleted case final hold?) {
       deletedReached.complete();
       await hold.future;

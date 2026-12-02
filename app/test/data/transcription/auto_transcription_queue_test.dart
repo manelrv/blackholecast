@@ -73,6 +73,12 @@ class Harness {
       modelPreferences: FakeTranscriptionModelPreferences(),
       manualRequested: manual.stream,
       deviceLanguage: () => locale,
+      settingsStamp: (feed) async* {
+        yield _stamps[feed];
+        await for (final changed in _stampChanges.stream) {
+          if (changed == feed) yield _stamps[feed];
+        }
+      },
     );
     states = [];
     sub = queue.watch().listen(states.add);
@@ -87,11 +93,19 @@ class Harness {
   final jobs = FakeTranscriptionJobs();
   final models = FakeModelManager();
   final manual = StreamController<bool>.broadcast();
+  final _stamps = <Uri, DateTime>{};
+  final _stampChanges = StreamController<Uri>.broadcast();
   late final EngineAutoTranscriptionQueue queue;
   late final List<AutoTranscriptionState> states;
   late final StreamSubscription<AutoTranscriptionState> sub;
 
   Uri feed(String name) => Uri.parse('https://$name.example/feed');
+
+  /// The settings of [name] last changed at [at] (their sync stamp).
+  void stamp(String name, DateTime at) {
+    _stamps[feed(name)] = at;
+    _stampChanges.add(feed(name));
+  }
 
   /// The download of [guid] reaches `downloaded`.
   void finishDownload(String name, String guid) => downloads.seed(
@@ -214,24 +228,23 @@ void main() {
       expect(h.jobs.starts, isEmpty);
     });
 
-    test(
-      'general setting off: nothing happens, even for an always podcast',
-      () async {
-        h = Harness(
-          podcasts: [
-            pod('p', [ep('a')]),
-          ],
-        );
-        h.podcastSettings.seed(
-          h.feed('p'),
-          const PodcastPlaybackSettings(autoTranscribe: AutoTranscribe.always),
-        );
-        await settle();
-        expect(h.queue.state, isA<AutoTranscriptionIdle>());
-        expect(h.queue.pending, isEmpty);
-        expect(h.downloads.enqueueCalls, isEmpty);
-      },
-    );
+    test('general setting off: nothing happens for podcasts that follow it, '
+        'and for an always podcast without a stamp', () async {
+      h = Harness(
+        podcasts: [
+          pod('p', [ep('a')]),
+          pod('q', [ep('b')]),
+        ],
+      );
+      h.podcastSettings.seed(
+        h.feed('p'),
+        const PodcastPlaybackSettings(autoTranscribe: AutoTranscribe.always),
+      );
+      await settle();
+      expect(h.queue.state, isA<AutoTranscriptionIdle>());
+      expect(h.queue.pending, isEmpty);
+      expect(h.downloads.enqueueCalls, isEmpty);
+    });
 
     test('no default model ready: nothing happens until it is', () async {
       h = Harness(
@@ -242,11 +255,166 @@ void main() {
         modelReady: false,
       );
       await settle();
-      expect(h.queue.state, isA<AutoTranscriptionIdle>());
+      expect(
+        h.queue.state,
+        const AutoTranscriptionPaused(
+          AutoTranscriptionPauseReason.modelNotReady,
+        ),
+      );
+      expect(h.queue.pending, isEmpty);
       expect(h.downloads.enqueueCalls, isEmpty);
       h.models.set(TranscriptionModelId.standard, const ModelStatus.ready());
       await settle();
       expect(h.downloads.enqueueCalls, hasLength(1));
+    });
+  });
+
+  group('always rules (S14)', () {
+    const always = PodcastPlaybackSettings(
+      autoTranscribe: AutoTranscribe.always,
+    );
+    const never = PodcastPlaybackSettings(autoTranscribe: AutoTranscribe.never);
+    final stamped = DateTime.utc(2026, 12, 1, 12);
+    final published = DateTime.utc(2026, 12, 1, 18);
+    final early = DateTime.utc(2026, 12, 1, 6);
+
+    List<String> guids() => h.queue.pending.map((i) => i.episode.guid).toList();
+
+    test('general off, always + stamp: only episodes after the stamp, and '
+        'the queue works', () async {
+      h = Harness(
+        podcasts: [
+          pod('p', [
+            ep('new', published: published),
+            ep('old', published: early),
+          ]),
+        ],
+      );
+      h.podcastSettings.seed(h.feed('p'), always);
+      h.stamp('p', stamped);
+      await settle();
+      expect(guids(), ['new']);
+      expect(h.downloads.enqueueCalls, hasLength(1));
+    });
+
+    test('general on, stamp later than enabledAt: the stamp is the reference '
+        '(turning Always on does not queue the back catalogue)', () async {
+      h = Harness(
+        podcasts: [
+          pod('p', [
+            ep('new', published: published),
+            ep('mid', published: early),
+          ]),
+        ],
+        on: enabledAt,
+      );
+      h.podcastSettings.seed(h.feed('p'), always);
+      h.stamp('p', stamped);
+      await settle();
+      expect(guids(), ['new']);
+    });
+
+    test('general on, stamp earlier than enabledAt: enabledAt is the '
+        'reference', () async {
+      h = Harness(
+        podcasts: [
+          pod('p', [
+            ep('new', published: after),
+            ep('mid', published: DateTime.utc(2026, 11, 25)),
+          ]),
+        ],
+        on: enabledAt,
+      );
+      h.podcastSettings.seed(h.feed('p'), always);
+      h.stamp('p', DateTime.utc(2026, 11, 22));
+      await settle();
+      expect(guids(), ['new']);
+    });
+
+    test('general on, always without a stamp: enabledAt is the '
+        'reference', () async {
+      h = Harness(
+        podcasts: [
+          pod('p', [ep('new'), ep('old', published: before)]),
+        ],
+        on: enabledAt,
+      );
+      h.podcastSettings.seed(h.feed('p'), always);
+      await settle();
+      expect(guids(), ['new']);
+    });
+
+    test('general off: a podcast that follows it and a never podcast stay '
+        'out while another is always', () async {
+      h = Harness(
+        podcasts: [
+          pod('al', [ep('a1', published: published)]),
+          pod('fo', [ep('f1', published: published)]),
+          pod('ne', [ep('n1', published: published)]),
+        ],
+      );
+      h.podcastSettings.seed(h.feed('al'), always);
+      h.stamp('al', stamped);
+      h.podcastSettings.seed(h.feed('ne'), never);
+      h.stamp('ne', stamped);
+      await settle();
+      expect(guids(), ['a1']);
+    });
+
+    test('general on: never stays out even with a stamp; null follows the '
+        'general reference', () async {
+      h = Harness(
+        podcasts: [
+          pod('ne', [ep('n1')]),
+          pod('fo', [ep('f1'), ep('fold', published: before)]),
+        ],
+        on: enabledAt,
+      );
+      h.podcastSettings.seed(h.feed('ne'), never);
+      h.stamp('ne', stamped);
+      h.stamp('fo', stamped);
+      await settle();
+      expect(guids(), ['f1']);
+    });
+
+    test('turning always on later, with the general setting off, starts '
+        'the queue', () async {
+      h = Harness(
+        podcasts: [
+          pod('p', [ep('new', published: published)]),
+        ],
+      );
+      await settle();
+      expect(h.queue.pending, isEmpty);
+      h.stamp('p', stamped);
+      h.podcastSettings.seed(h.feed('p'), always);
+      await settle();
+      expect(guids(), ['new']);
+      h.podcastSettings.seed(h.feed('p'), const PodcastPlaybackSettings());
+      await settle();
+      expect(h.queue.pending, isEmpty);
+    });
+
+    test('model not ready with an always podcast (general off): paused '
+        'modelNotReady; with nothing wanted: idle', () async {
+      h = Harness(
+        podcasts: [
+          pod('p', [ep('new', published: published)]),
+        ],
+        modelReady: false,
+      );
+      await settle();
+      expect(h.queue.state, isA<AutoTranscriptionIdle>());
+      h.stamp('p', stamped);
+      h.podcastSettings.seed(h.feed('p'), always);
+      await settle();
+      expect(
+        h.queue.state,
+        const AutoTranscriptionPaused(
+          AutoTranscriptionPauseReason.modelNotReady,
+        ),
+      );
+      expect(h.queue.pending, isEmpty);
     });
   });
 

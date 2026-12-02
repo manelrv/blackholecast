@@ -21,6 +21,8 @@ String? autoTranscriptionStatusText(
       AutoTranscriptionPauseReason.notSignedIn =>
         l10n.autoTranscribePausedSignedOut,
       AutoTranscriptionPauseReason.quotaFull => l10n.autoTranscribePausedQuota,
+      AutoTranscriptionPauseReason.modelNotReady =>
+        l10n.autoTranscribePausedModel,
     },
     AutoTranscriptionWorking(:final episode) =>
       l10n.autoTranscribeStatusWorking(

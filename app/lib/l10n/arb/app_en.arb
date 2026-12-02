@@ -3321,6 +3321,8 @@
   "autoTranscribePausedSignedOut": "Paused · you are signed out",
   "@autoTranscribePausedSignedOut": {"description": "Queue status line when paused because there is no account."},
   "autoTranscribePausedQuota": "Paused · the transcript space on the server is full",
+  "autoTranscribePausedModel": "Paused · download the transcription model first",
+  "@autoTranscribePausedModel": {"description": "Mac automatic transcription status when the default model is not downloaded."},
   "@autoTranscribePausedQuota": {"description": "Queue status line when paused because the server quota is full."},
   "autoTranscribeReadOnlyTitle": "Your Mac makes the transcripts and they appear here by themselves.",
   "@autoTranscribeReadOnlyTitle": {"description": "Read-only status on devices that are not the Mac."},

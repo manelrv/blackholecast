@@ -41,6 +41,7 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
     required TranscriptionModelPreferences modelPreferences,
     required Stream<bool> manualRequested,
     required this._deviceLanguage,
+    required this._settingsStamp,
   }) : _podcastSettingsRepository = podcastSettings {
     if (!platformEnabled) return;
     _subs.addAll([
@@ -81,9 +82,16 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
   final ModelManager _models;
   final String Function() _deviceLanguage;
 
+  /// When the settings of the podcast with this normalized feed URL last
+  /// changed (their sync stamp); null when it has none. For a podcast on
+  /// Always, it is the earliest moment the choice can have been made.
+  final Stream<DateTime?> Function(Uri feedUrl) _settingsStamp;
+
   final _subs = <StreamSubscription<Object?>>[];
   final _settingSubs = <Uri, StreamSubscription<PodcastPlaybackSettings>>{};
   final _settings = <Uri, PodcastPlaybackSettings>{};
+  final _stampSubs = <Uri, StreamSubscription<DateTime?>>{};
+  final _stamps = <Uri, DateTime>{};
 
   var _setting = const AutoTranscriptionSetting();
   AccountState? _account;
@@ -159,10 +167,20 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
         in _settingSubs.keys.where((k) => !keys.contains(k)).toList()) {
       unawaited(_settingSubs.remove(gone)!.cancel());
       _settings.remove(gone);
+      unawaited(_stampSubs.remove(gone)?.cancel());
+      _stamps.remove(gone);
     }
     for (final key in keys) {
       _settingSubs[key] ??= _podcastSettingsRepository.watch(key).listen((s) {
         _settings[key] = s;
+        _poke();
+      });
+      _stampSubs[key] ??= _settingsStamp(key).listen((at) {
+        if (at == null) {
+          _stamps.remove(key);
+        } else {
+          _stamps[key] = at;
+        }
         _poke();
       });
     }
@@ -190,15 +208,28 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
     }
   }
 
-  bool get _active =>
-      _setting.enabled &&
+  /// Something is to be transcribed: the general setting is on, or a podcast
+  /// is on Always (which rules over the general setting, S14).
+  bool get _wanted =>
+      _setting.enabled ||
+      _settings.values.any((s) => s.autoTranscribe == AutoTranscribe.always);
+
+  bool get _modelReady =>
       _models.status(_defaultModel).phase == ModelPhase.ready;
 
   Future<void> _recompute() async {
-    if (!_active) {
+    if (!_wanted || !_modelReady) {
       if (_current != null && !_abort.isCompleted) _abort.complete();
       _setPending(const []);
-      if (_current == null) _setState(const AutoTranscriptionIdle());
+      if (_current == null) {
+        _setState(
+          _wanted
+              ? const AutoTranscriptionPaused(
+                  AutoTranscriptionPauseReason.modelNotReady,
+                )
+              : const AutoTranscriptionIdle(),
+        );
+      }
       return;
     }
     final pending = await _computePending();
@@ -247,15 +278,29 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
   }
 
   Future<List<AutoTranscriptionItem>> _computePending() async {
-    final since = _setting.enabledAt!;
+    final general = _setting.enabledAt;
     final found = <AutoTranscriptionItem>[];
     for (final podcast in _podcasts) {
       final feed = normalizeFeedUrl(podcast.feedUrl);
       final settings = _settings[feed];
       if (settings == null) continue;
-      // always / never are the podcast's own choice; no choice follows the
-      // general setting, which is on here.
-      if (settings.autoTranscribe == AutoTranscribe.never) continue;
+      // Always and never are the podcast's own choice; no choice follows the
+      // general setting. Always counts only what was published after the
+      // later of the general setting's start and the podcast's own setting
+      // change, so choosing it does not queue the back catalogue.
+      final DateTime? since;
+      switch (settings.autoTranscribe) {
+        case AutoTranscribe.never:
+          continue;
+        case AutoTranscribe.always:
+          final own = _stamps[feed];
+          since = general == null
+              ? own
+              : (own != null && own.isAfter(general) ? own : general);
+        case null:
+          since = general;
+      }
+      if (since == null) continue;
       for (final episode in podcast.episodes) {
         final published = episode.publishedAt;
         if (published == null || !published.isAfter(since)) continue;
@@ -419,7 +464,12 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
     if (!_abort.isCompleted) _abort.complete();
     // Not awaited: cancelling a generator-based stream that is waiting for
     // its next event only completes at that event.
-    for (final sub in [..._subs, ..._settingSubs.values, ?_activeWatch]) {
+    for (final sub in [
+      ..._subs,
+      ..._settingSubs.values,
+      ..._stampSubs.values,
+      ?_activeWatch,
+    ]) {
       unawaited(sub.cancel());
     }
     await _work;

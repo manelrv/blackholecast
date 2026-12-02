@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/database/app_database.dart';
 import '../data/transcription/auto_transcription_preferences.dart';
 import '../data/transcription/auto_transcription_queue.dart';
 import '../domain/auto_transcription.dart';
@@ -55,6 +56,8 @@ final autoTranscriptionQueueProvider = Provider<AutoTranscriptionQueue>((ref) {
     modelPreferences: ref.watch(transcriptionModelPreferencesProvider),
     manualRequested: manualRequested(),
     deviceLanguage: () => ref.read(deviceLanguageProvider),
+    settingsStamp: (feed) =>
+        _watchSettingsStamp(ref.watch(databaseProvider), feed),
   );
   ref.onDispose(() {
     unawaited(queue.dispose());
@@ -180,14 +183,17 @@ final generatedTranscriptEntryProvider = Provider.autoDispose
 /// it has none. Other devices read it as the earliest moment "Always" can have
 /// been chosen (S13). Tests override it.
 final podcastAutoTranscribeStampProvider =
-    StreamProvider.family<DateTime?, Uri>((ref, feedUrl) {
-      final db = ref.watch(databaseProvider);
-      return (db.select(db.podcastPlaybackSettings)..where(
-            (t) => t.feedUrl.equals(normalizeFeedUrl(feedUrl).toString()),
-          ))
-          .watchSingleOrNull()
-          .map((row) => row?.updatedAt);
-    });
+    StreamProvider.family<DateTime?, Uri>(
+      (ref, feedUrl) =>
+          _watchSettingsStamp(ref.watch(databaseProvider), feedUrl),
+    );
+
+Stream<DateTime?> _watchSettingsStamp(AppDatabase db, Uri feedUrl) =>
+    (db.select(
+          db.podcastPlaybackSettings,
+        )..where((t) => t.feedUrl.equals(normalizeFeedUrl(feedUrl).toString())))
+        .watchSingleOrNull()
+        .map((row) => row?.updatedAt);
 
 /// What an episode row says about automatic transcription.
 enum EpisodeTranscriptMark {
@@ -260,4 +266,92 @@ final episodeTranscriptMarkProvider = Provider.autoDispose
               published.isAfter(stamp.value!)
           ? EpisodeTranscriptMark.pendingOnMac
           : EpisodeTranscriptMark.none;
+    });
+
+/// The episodes the Mac is expected to be queueing, as another device infers
+/// them (S13, S14): podcasts whose own choice is Always, published after that
+/// podcast's settings last changed, with neither a feed nor a generated
+/// transcript; newest first. The general switch is Mac-only and not synced, so
+/// it is not part of this list. Empty on the Mac itself (the queue has the real
+/// list, `autoTranscriptionPendingProvider`).
+final macQueueEstimateProvider = Provider<List<AutoTranscriptionItem>>((ref) {
+  if (ref.watch(platformServicesProvider).autoTranscription) return const [];
+  final podcasts = ref.watch(subscriptionsProvider).value ?? const <Podcast>[];
+  final entries =
+      ref.watch(generatedTranscriptEntriesProvider).value ??
+      const <GeneratedTranscriptEntry>[];
+  final done = {for (final e in entries) (normalizeFeedUrl(e.feedUrl), e.guid)};
+  final found = <AutoTranscriptionItem>[];
+  for (final podcast in podcasts) {
+    final feed = normalizeFeedUrl(podcast.feedUrl);
+    final choice = ref
+        .watch(podcastPlaybackSettingsProvider(feed))
+        .value
+        ?.autoTranscribe;
+    final since = ref.watch(podcastAutoTranscribeStampProvider(feed)).value;
+    if (choice != AutoTranscribe.always || since == null) continue;
+    for (final episode in podcast.episodes) {
+      final published = episode.publishedAt;
+      if (published == null || !published.isAfter(since)) continue;
+      if (episode.transcripts.isNotEmpty) continue;
+      if (done.contains((feed, episode.guid))) continue;
+      found.add(AutoTranscriptionItem(podcast, episode));
+    }
+  }
+  // Newest first; a stable sort keeps the subscription order for ties.
+  final indexed = found.indexed.toList()
+    ..sort((a, b) {
+      final byDate = b.$2.episode.publishedAt!.compareTo(
+        a.$2.episode.publishedAt!,
+      );
+      return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+    });
+  return List.unmodifiable([for (final e in indexed) e.$2]);
+});
+
+/// When a Mac of this account last showed signs of life, null when none ever
+/// did (S13). Nothing is sent for it: it is the latest of the stamp of a live
+/// generated transcript made on a Mac, and the stamp of a podcast setting
+/// written by a device that made one.
+final macLastSeenProvider = Provider<DateTime?>((ref) {
+  final transcripts =
+      ref.watch(_macTranscriptRowsProvider).value ??
+      const <GeneratedTranscriptRow>[];
+  final settings =
+      ref.watch(_settingsStampsProvider).value ??
+      const <PodcastPlaybackSettingsRow>[];
+  DateTime? latest;
+  void see(DateTime at) {
+    if (latest == null || at.isAfter(latest!)) latest = at;
+  }
+
+  final macs = <String>{};
+  for (final r in transcripts) {
+    if (r.originDeviceId.isEmpty) continue;
+    macs.add(r.originDeviceId);
+    // Stamped by the Mac itself and live: a later delete or edit elsewhere
+    // says nothing about the Mac.
+    if (!r.removed && r.deviceId == r.originDeviceId) see(r.updatedAt);
+  }
+  for (final r in settings) {
+    if (macs.contains(r.deviceId)) see(r.updatedAt);
+  }
+  return latest;
+});
+
+/// Every ledger row made on a Mac, tombstones too (they still name the Mac's
+/// device id).
+final _macTranscriptRowsProvider = StreamProvider<List<GeneratedTranscriptRow>>(
+  (ref) {
+    final db = ref.watch(databaseProvider);
+    return (db.select(
+      db.generatedTranscripts,
+    )..where((t) => t.originPlatform.equals('macos'))).watch();
+  },
+);
+
+final _settingsStampsProvider =
+    StreamProvider<List<PodcastPlaybackSettingsRow>>((ref) {
+      final db = ref.watch(databaseProvider);
+      return db.select(db.podcastPlaybackSettings).watch();
     });
