@@ -673,8 +673,7 @@ final transcriptionJobsProvider = Provider<TranscriptionJobs>((ref) {
     thermal: ref.watch(thermalMonitorProvider),
     foreground: ref.watch(transcriptionForegroundProvider),
     speed: ref.watch(transcriptionSpeedStoreProvider),
-    benchmarkInProgress: () =>
-        ref.read(transcriptionBenchmarkProvider).engineInUse,
+    preemptBenchmark: () => ref.read(transcriptionBenchmarkProvider).preempt(),
   );
   ref.onDispose(jobs.dispose);
   return jobs;

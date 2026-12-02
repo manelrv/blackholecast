@@ -30,6 +30,8 @@ EpisodeDownload _downloaded(String guid) => EpisodeDownload(
   createdAt: DateTime(2026),
 );
 
+final _epoch = DateTime.utc(2026, 12, 2, 10);
+
 void main() {
   late FakeTranscriptionEngine engine;
   late FakeModelManager models;
@@ -48,7 +50,9 @@ void main() {
     engine = FakeTranscriptionEngine()..durationMs = 60 * 60 * 1000;
     models = FakeModelManager()
       ..paths[TranscriptionModelId.standard] = '/models/small.bin';
-    files = FakeLocalEpisodeFiles({(_feed, 'g1'): '/downloads/g1.mp3'});
+    files = FakeLocalEpisodeFiles({
+      for (final g in ['g1', 'g2', 'g3', 'g4']) (_feed, g): '/downloads/$g.mp3',
+    });
     thermal = FakeThermalMonitor();
     speed = FakeTranscriptionSpeedStore();
     clock = DateTime.utc(2026, 12, 2, 10);
@@ -63,7 +67,7 @@ void main() {
       transcripts: FakeEpisodeTranscripts(),
       thermal: thermal,
       foreground: FakeTranscriptionForeground(),
-      benchmarkInProgress: () => benchmark.engineInUse,
+      preemptBenchmark: () => benchmark.preempt(),
       log: logs.add,
     );
     // A chunk takes 45 s of wall time: factor 1.5 over 30 s of audio.
@@ -80,7 +84,7 @@ void main() {
       thermal: thermal,
       jobActive: () => jobActive || jobs.active != null,
       language: () => 'es',
-      now: () => clock,
+      elapsed: () => clock.difference(_epoch),
       log: logs.add,
     );
   });
@@ -265,4 +269,135 @@ void main() {
     expect(engine.liveHandles, 0);
     expect(logs.join('\n'), contains('benchmark'));
   });
+
+  group('candidates (S1)', () {
+    test('an episode under 10 s is passed over for the next one, with no '
+        'skip logged', () async {
+      downloaded = [_downloaded('g1'), _downloaded('g2')];
+      engine.durationByPath['/downloads/g1.mp3'] = 9000;
+      await started();
+      await becomesReady();
+      expect(engine.chunks.single.audioPath, '/downloads/g2.mp3');
+      expect(speed.records, [(TranscriptionModelId.standard, 1.5)]);
+      expect(logs.join('\n'), isNot(contains('skipped')));
+      expect(engine.liveHandles, 0);
+    });
+
+    test('an unreadable file is passed over for the next one', () async {
+      downloaded = [_downloaded('g1'), _downloaded('g2')];
+      engine.unreadable.add('/downloads/g1.mp3');
+      await started();
+      await becomesReady();
+      expect(engine.chunks.single.audioPath, '/downloads/g2.mp3');
+      expect(speed.records, hasLength(1));
+      expect(logs.join('\n'), isNot(contains('skipped')));
+    });
+
+    test('three unusable candidates: one skip is logged, the fourth is not '
+        'tried and nothing loads', () async {
+      downloaded = [
+        for (final g in ['g1', 'g2', 'g3', 'g4']) _downloaded(g),
+      ];
+      for (final g in ['g1', 'g2']) {
+        engine.durationByPath['/downloads/$g.mp3'] = 9000;
+      }
+      engine.unreadable.add('/downloads/g3.mp3');
+      await started();
+      await becomesReady();
+      expect(engine.loads, isEmpty);
+      expect(engine.chunks, isEmpty);
+      expect(speed.records, isEmpty);
+      expect(
+        logs.where((l) => l.contains('skipped')),
+        hasLength(1),
+        reason: logs.join('\n'),
+      );
+    });
+  });
+
+  group('preemption (S2)', () {
+    test('a job that starts while the sample runs cancels it and waits only '
+        'for the disposal; nothing is recorded', () async {
+      final work = engine.gate = Completer<void>();
+      await started();
+      final measurement = becomesReady();
+      Future<void>? cancellation;
+      try {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(engine.chunks, hasLength(1));
+        final benchmarkHandle = engine.chunks.single.handle;
+        expect(await startJob(), TranscriptionStart.started);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        // The gate is still closed: the sample did not finish by itself.
+        expect(engine.cancelled.first, benchmarkHandle);
+        expect(engine.disposed.first, benchmarkHandle);
+        expect(engine.loads, hasLength(2), reason: 'the job loaded');
+        expect(engine.liveHandles, 1);
+        expect(speed.records, isEmpty);
+        expect(logs.join('\n'), isNot(contains('failed')));
+        cancellation = jobs.cancel(_feed, 'g1');
+      } finally {
+        work.complete();
+        await measurement;
+        await cancellation;
+      }
+      expect(speed.records, isEmpty);
+    });
+
+    test('the speed write happens after the engine is released', () async {
+      final store = _BlockedStore();
+      final slow = TranscriptionBenchmark(
+        engine: engine,
+        models: models,
+        files: files,
+        downloads: () => readDownloads(),
+        speed: store,
+        thermal: thermal,
+        jobActive: () => false,
+        language: () => 'es',
+        elapsed: () => clock.difference(DateTime.utc(2026, 12, 2, 10)),
+        log: logs.add,
+      );
+      await benchmark.dispose();
+      benchmark = slow;
+      await started();
+      final measurement = becomesReady();
+      try {
+        await store.entered.future;
+        expect(engine.liveHandles, 0, reason: 'handle disposed first');
+        expect(benchmark.engineInUse, isNull);
+        expect(benchmark.preempt(), isNull);
+      } finally {
+        store.release.complete();
+        await measurement;
+      }
+      expect(store.records, [(TranscriptionModelId.standard, 1.5)]);
+    });
+  });
+
+  group('monotonic samples (S3)', () {
+    test('a sample above a factor of 50 is ignored and logged', () async {
+      // 30 min over 30 s of audio: 60x (a clock correction would do this).
+      engine.segmentsFor = (call) {
+        clock = clock.add(const Duration(minutes: 30));
+        return const [];
+      };
+      await started();
+      await becomesReady();
+      expect(speed.records, isEmpty);
+      expect(logs.join('\n'), contains('ignored'));
+    });
+  });
+}
+
+class _BlockedStore extends FakeTranscriptionSpeedStore {
+  final entered = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<double> record(TranscriptionModelId id, double sample) async {
+    entered.complete();
+    await release.future;
+    return super.record(id, sample);
+  }
 }
