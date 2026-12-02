@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -134,79 +135,164 @@ func toPersonResponse(eps []podcastindex.PersonEpisode) personResponse {
 	return out
 }
 
+// Upstream fetch bounds: at most maxDiscoverFetches run at once across all
+// discover caches (a request that finds no free slot does not wait), each with
+// a deadline; after a failed refresh of an expired entry that key is not
+// fetched again for discoverBackoff.
+const (
+	maxDiscoverFetches   = 8
+	discoverFetchTimeout = 10 * time.Second
+	discoverBackoff      = 60 * time.Second
+)
+
+var errDiscoverBusy = errors.New("discover: too many upstream fetches in flight")
+
+// fetchGuard holds what the discover caches share: the in-flight slots, the
+// per-fetch deadline and the capped failure log.
+type fetchGuard struct {
+	slots   chan struct{}
+	timeout time.Duration
+	backoff time.Duration
+	logger  *slog.Logger
+	logCap  *rejectLog
+}
+
+func newFetchGuard(cfg config) *fetchGuard {
+	return &fetchGuard{
+		slots: make(chan struct{}, maxDiscoverFetches), timeout: discoverFetchTimeout, backoff: discoverBackoff,
+		logger: cfg.logger, logCap: &rejectLog{now: cfg.now},
+	}
+}
+
+func (g *fetchGuard) acquire() bool {
+	select {
+	case g.slots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (g *fetchGuard) release() { <-g.slots }
+
+// fail logs one failed fetch: fixed category, never the query. Lines are
+// capped like app-token rejections (rejectLogLimit per rejectLogWindow, then
+// one summary line).
+func (g *fetchGuard) fail(endpoint string, err error) {
+	reason := "busy"
+	if !errors.Is(err, errDiscoverBusy) {
+		reason = podcastindex.FailureCategory(err)
+	}
+	if log, summary := g.logCap.next(); log {
+		g.logger.Warn("discover upstream failed", "endpoint", endpoint, "reason", reason)
+	} else if summary {
+		g.logger.Warn("discover failures suppressed",
+			"limit", rejectLogLimit, "window_seconds", int(rejectLogWindow/time.Second))
+	}
+}
+
 // flightCache is a TTL cache bounded by entry count (the oldest entry is
-// evicted when full) with one upstream call in flight per key. Expired entries
-// stay until evicted so they can be served stale when upstream fails.
+// evicted when full) with one upstream call in flight per key. An expired
+// entry stays until evicted and is served at once while one background fetch
+// refreshes it; if that fetch fails the key is left alone for the backoff.
 type flightCache[V any] struct {
 	mu      sync.Mutex
+	name    string // endpoint, for the failure log
 	max     int
 	now     func() time.Time
+	guard   *fetchGuard
 	entries map[string]flightEntry[V]
 	calls   map[string]*call[V]
 }
 
 type flightEntry[V any] struct {
-	v       V
-	stored  time.Time
-	expires time.Time
+	v          V
+	stored     time.Time
+	expires    time.Time
+	retryAfter time.Time // set after a failed refresh
 }
 
 type call[V any] struct {
-	done     chan struct{}
-	v        V
-	err      error
-	hasStale bool // err != nil and an older answer exists: v is that answer
+	done chan struct{}
+	v    V
+	err  error
 }
 
-func newFlightCache[V any](max int, now func() time.Time) *flightCache[V] {
-	return &flightCache[V]{max: max, now: now, entries: make(map[string]flightEntry[V]), calls: make(map[string]*call[V])}
+func newFlightCache[V any](name string, max int, now func() time.Time, guard *fetchGuard) *flightCache[V] {
+	return &flightCache[V]{name: name, max: max, now: now, guard: guard, entries: make(map[string]flightEntry[V]), calls: make(map[string]*call[V])}
 }
 
-// do returns the fresh cached value for key, or runs fetch (once for all
-// concurrent callers of key) and caches its value for the ttl it returns. When
-// fetch fails and an older value exists it is returned with stale true and a
-// nil error. Waiting stops with ctx.Err() when ctx ends; the shared fetch is
-// not tied to any caller's context.
+// do returns the cached value for key. Fresh: as is. Expired: the old value
+// with stale true, and a background refresh unless one runs, the key is in
+// backoff or no fetch slot is free. Missing: runs fetch (once for all
+// concurrent callers of key) and caches its value for the ttl it returns;
+// waiting stops with ctx.Err() when ctx ends. Fetches are not tied to any
+// caller's context but have the guard's deadline.
 func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.Context) (V, time.Duration, error)) (v V, stale bool, err error) {
 	c.mu.Lock()
-	if e, ok := c.entries[key]; ok && c.now().Before(e.expires) {
+	now := c.now()
+	e, have := c.entries[key]
+	if have && now.Before(e.expires) {
 		c.mu.Unlock()
 		return e.v, false, nil
 	}
 	f, running := c.calls[key]
-	if !running {
-		f = &call[V]{done: make(chan struct{})}
-		c.calls[key] = f
-		go c.run(context.WithoutCancel(ctx), key, f, fetch)
+	busy := false
+	if !running && !(have && now.Before(e.retryAfter)) {
+		if c.guard.acquire() {
+			f, running = &call[V]{done: make(chan struct{})}, true
+			c.calls[key] = f
+			go c.run(context.WithoutCancel(ctx), key, f, fetch)
+		} else {
+			busy = true
+		}
 	}
 	c.mu.Unlock()
 
+	if busy {
+		c.guard.fail(c.name, errDiscoverBusy)
+	}
+	if have {
+		return e.v, true, nil
+	}
+	if busy {
+		return v, false, errDiscoverBusy
+	}
 	select {
 	case <-f.done:
 	case <-ctx.Done():
 		return v, false, ctx.Err()
 	}
-	if f.err != nil && !f.hasStale {
-		return v, false, f.err
-	}
-	return f.v, f.err != nil, nil
+	return f.v, false, f.err
 }
 
 func (c *flightCache[V]) run(ctx context.Context, key string, f *call[V], fetch func(context.Context) (V, time.Duration, error)) {
+	defer c.guard.release()
+	ctx, cancel := context.WithTimeout(ctx, c.guard.timeout)
+	defer cancel()
 	v, ttl, err := fetch(ctx)
+	c.store(key, f, v, ttl, err)
+	// State is settled; log once per failed fetch, before the waiters wake.
+	if err != nil {
+		c.guard.fail(c.name, err)
+	}
+	close(f.done)
+}
+
+func (c *flightCache[V]) store(key string, f *call[V], v V, ttl time.Duration, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	defer close(f.done)
 	delete(c.calls, key)
+	now := c.now()
 	if err != nil {
 		f.err = err
 		if e, ok := c.entries[key]; ok {
-			f.v, f.hasStale = e.v, true
+			e.retryAfter = now.Add(c.guard.backoff)
+			c.entries[key] = e
 		}
 		return
 	}
 	f.v = v
-	now := c.now()
 	if _, exists := c.entries[key]; !exists && len(c.entries) >= c.max {
 		var oldestKey string
 		var oldest time.Time
@@ -231,13 +317,14 @@ type discoverHandler struct {
 }
 
 func registerDiscoverRoutes(mux *http.ServeMux, cfg config) {
+	guard := newFetchGuard(cfg)
 	h := &discoverHandler{
 		cfg:        cfg,
 		limit:      newRateLimiter(cfg.rateLimit, cfg.rateWindow, cfg.now),
-		trending:   newFlightCache[[]discoverPodcast](cfg.cacheSize, cfg.now),
-		categories: newFlightCache[[]discoverCategory](cfg.cacheSize, cfg.now),
-		byGUID:     newFlightCache[*discoverPodcast](cfg.cacheSize, cfg.now),
-		byPerson:   newFlightCache[personResponse](cfg.cacheSize, cfg.now),
+		trending:   newFlightCache[[]discoverPodcast]("trending", cfg.cacheSize, cfg.now, guard),
+		categories: newFlightCache[[]discoverCategory]("categories", cfg.cacheSize, cfg.now, guard),
+		byGUID:     newFlightCache[*discoverPodcast]("byguid", cfg.cacheSize, cfg.now, guard),
+		byPerson:   newFlightCache[personResponse]("byperson", cfg.cacheSize, cfg.now, guard),
 	}
 	mux.HandleFunc("GET /v1/discover/trending", h.guard(h.serveTrending))
 	mux.HandleFunc("GET /v1/discover/categories", h.guard(h.serveCategories))
@@ -282,16 +369,15 @@ func (h *discoverHandler) ready(w http.ResponseWriter) bool {
 	return true
 }
 
-// respond writes the cache answer. A failure carries only a fixed category in
-// the log (never the parameters) and is a 503; a caller that went away is not
-// a failure.
-func respond[V any](h *discoverHandler, w http.ResponseWriter, r *http.Request, endpoint string, v V, stale bool, err error, ok func(V) any) {
+// respond writes the cache answer. A failure is a 503 (the failed fetch was
+// already logged once, with only a fixed category, by the cache); a caller
+// that went away is not a failure.
+func respond[V any](h *discoverHandler, w http.ResponseWriter, r *http.Request, v V, stale bool, err error, ok func(V) any) {
 	if err != nil {
 		if r.Context().Err() != nil {
 			h.cfg.logger.Debug("discover canceled by client")
 			return
 		}
-		h.cfg.logger.Warn("discover upstream failed", "endpoint", endpoint, "reason", podcastindex.FailureCategory(err))
 		writeError(w, http.StatusServiceUnavailable, "discover_upstream_failed", "discovery provider failed")
 		return
 	}
@@ -367,7 +453,7 @@ func (h *discoverHandler) serveTrending(w http.ResponseWriter, r *http.Request, 
 		}
 		return out, trendingCacheTTL, err
 	})
-	respond(h, w, r, "trending", v, stale, err, func(v []discoverPodcast) any { return trendingResponse{Podcasts: v} })
+	respond(h, w, r, v, stale, err, func(v []discoverPodcast) any { return trendingResponse{Podcasts: v} })
 }
 
 func (h *discoverHandler) serveCategories(w http.ResponseWriter, r *http.Request, _ url.Values) {
@@ -382,7 +468,7 @@ func (h *discoverHandler) serveCategories(w http.ResponseWriter, r *http.Request
 		}
 		return out, categoriesCacheTTL, err
 	})
-	respond(h, w, r, "categories", v, stale, err, func(v []discoverCategory) any { return categoriesResponse{Categories: v} })
+	respond(h, w, r, v, stale, err, func(v []discoverCategory) any { return categoriesResponse{Categories: v} })
 }
 
 func validPodcastGUID(s string) bool {
@@ -417,7 +503,7 @@ func (h *discoverHandler) serveByGUID(w http.ResponseWriter, r *http.Request, qu
 		out := toDiscoverPodcast(*p)
 		return &out, byGUIDCacheTTL, nil
 	})
-	respond(h, w, r, "byguid", v, stale, err, func(v *discoverPodcast) any {
+	respond(h, w, r, v, stale, err, func(v *discoverPodcast) any {
 		if v == nil {
 			return nil
 		}
@@ -439,5 +525,5 @@ func (h *discoverHandler) serveByPerson(w http.ResponseWriter, r *http.Request, 
 		found, err := h.cfg.discoverer.SearchByPerson(ctx, q, personMax)
 		return toPersonResponse(found), byPersonCacheTTL, err
 	})
-	respond(h, w, r, "byperson", v, stale, err, func(v personResponse) any { return v })
+	respond(h, w, r, v, stale, err, func(v personResponse) any { return v })
 }

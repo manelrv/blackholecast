@@ -171,8 +171,9 @@ func (c *Client) Categories(ctx context.Context) ([]Category, error) {
 }
 
 // PodcastByGUID calls GET /podcasts/byguid?guid=. ErrNotFound when Podcast
-// Index does not know the GUID (it answers 400 or 404 then), or the feed is
-// not a podcast with an http(s) feed URL.
+// Index does not know the GUID (it answers 400 or 404, or an empty feed list,
+// then), or the feed is not a podcast with an http(s) feed URL. A null or
+// missing feed object is a bad body (errDecode), not an unknown GUID.
 func (c *Client) PodcastByGUID(ctx context.Context, guid string) (*DiscoverPodcast, error) {
 	var body struct {
 		Feed json.RawMessage `json:"feed"`
@@ -191,7 +192,7 @@ func (c *Client) PodcastByGUID(ctx context.Context, guid string) (*DiscoverPodca
 	switch {
 	case strings.TrimSpace(string(body.Feed)) == "[]":
 		return nil, ErrNotFound
-	case json.Unmarshal(body.Feed, &f) != nil:
+	case strings.TrimSpace(string(body.Feed)) == "null", json.Unmarshal(body.Feed, &f) != nil:
 		return nil, errDecode
 	}
 	p, ok := f.podcast()

@@ -184,3 +184,18 @@ func TestListEndpointsRejectMissingList(t *testing.T) {
 		t.Errorf("byperson err = %v", err)
 	}
 }
+
+func TestPodcastByGUIDNullOrMissingFeedIsDecodeFailure(t *testing.T) {
+	for name, body := range map[string]string{
+		"null feed":    `{"status":"true","feed":null}`,
+		"missing feed": `{"status":"true"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _, _ := capture(body, 200)
+			got, err := newClient(t, h).PodcastByGUID(context.Background(), "g")
+			if errors.Is(err, podcastindex.ErrNotFound) || got != nil || podcastindex.FailureCategory(err) != "decode" {
+				t.Fatalf("got %+v, %v (%s)", got, err, podcastindex.FailureCategory(err))
+			}
+		})
+	}
+}

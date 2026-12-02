@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -65,7 +66,39 @@ func (f *fakeDiscoverer) total() int {
 	return n
 }
 
-func (f *fakeDiscoverer) setErr(err error) { f.mu.Lock(); f.err = err; f.mu.Unlock() }
+func (f *fakeDiscoverer) setErr(err error)        { f.mu.Lock(); f.err = err; f.mu.Unlock() }
+func (f *fakeDiscoverer) setGate(g chan struct{}) { f.mu.Lock(); f.gate = g; f.mu.Unlock() }
+
+// syncBuffer is a log sink safe to read while background fetches write.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+func (s *syncBuffer) String() string       { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
+func (s *syncBuffer) count(sub string) int { return strings.Count(s.String(), sub) }
+
+func newSyncLogger() (*slog.Logger, *syncBuffer) {
+	buf := &syncBuffer{}
+	return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})), buf
+}
+
+// eventually polls cond (background fetches finish on their own goroutine).
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
 
 func (f *fakeDiscoverer) Trending(_ context.Context, langs []string, cat string, max int) ([]podcastindex.DiscoverPodcast, error) {
 	err := f.enter("trending")
@@ -319,9 +352,7 @@ func TestDiscoverCachesHitExpiryAndKeys(t *testing.T) {
 			}
 			clock.advance(time.Second)
 			do(h, tc.target, "")
-			if f.count(tc.kind) != before+1 {
-				t.Errorf("not refetched after %v", tc.ttl)
-			}
+			eventually(t, "refetch after ttl", func() bool { return f.count(tc.kind) == before+1 })
 		})
 	}
 }
@@ -342,8 +373,13 @@ func TestByGUIDNotFoundCachedForAnHour(t *testing.T) {
 	}
 	clock.advance(time.Second)
 	f.byGUID = &podcastindex.DiscoverPodcast{FeedURL: "https://a/feed", Title: "A"}
-	if rec := do(h, byGUIDURL, ""); rec.Code != 200 || f.count("byguid") != 2 {
-		t.Errorf("after 1 h: status = %d calls = %d", rec.Code, f.count("byguid"))
+	// The expired negative entry is served while it refreshes in background.
+	if rec := do(h, byGUIDURL, ""); rec.Code != 404 {
+		t.Errorf("after 1 h: status = %d, want the stale 404", rec.Code)
+	}
+	eventually(t, "byguid refresh", func() bool { return do(h, byGUIDURL, "").Code == 200 })
+	if f.count("byguid") != 2 {
+		t.Errorf("calls = %d, want 2", f.count("byguid"))
 	}
 }
 
@@ -352,7 +388,8 @@ func TestDiscoverServesStaleWhenUpstreamFails(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			f := &fakeDiscoverer{byGUID: &podcastindex.DiscoverPodcast{FeedURL: "https://a/feed", Title: "A"}}
 			clock := &testClock{t: t0}
-			h := newDiscoverHandler(f, clock)
+			logger, logs := newSyncLogger()
+			h := newDiscoverHandler(f, clock, httpapi.WithLogger(logger))
 			fresh := do(h, target, "")
 			if fresh.Code != 200 {
 				t.Fatalf("fresh status = %d", fresh.Code)
@@ -366,11 +403,18 @@ func TestDiscoverServesStaleWhenUpstreamFails(t *testing.T) {
 			if rec.Body.String() != fresh.Body.String() {
 				t.Errorf("stale body = %s, want %s", rec.Body, fresh.Body)
 			}
-			// Upstream recovers: fresh again, no stale mark.
+			eventually(t, "failed refresh", func() bool { return logs.count("discover upstream failed") == 1 })
+			// Upstream recovers: after the backoff the entry refreshes in
+			// background, then it is fresh again with no stale mark.
 			f.setErr(nil)
-			if rec := do(h, target, ""); rec.Code != 200 || rec.Header().Get("X-Cache") != "" {
-				t.Errorf("after recovery: status = %d X-Cache = %q", rec.Code, rec.Header().Get("X-Cache"))
+			clock.advance(time.Minute)
+			if rec := do(h, target, ""); rec.Code != 200 || rec.Header().Get("X-Cache") != "stale" {
+				t.Errorf("refreshing: status = %d X-Cache = %q", rec.Code, rec.Header().Get("X-Cache"))
 			}
+			eventually(t, "fresh again", func() bool {
+				rec := do(h, target, "")
+				return rec.Code == 200 && rec.Header().Get("X-Cache") == ""
+			})
 		})
 	}
 }
@@ -481,8 +525,7 @@ func TestDiscoverRequiresAppToken(t *testing.T) {
 }
 
 func TestDiscoverNeverLogsQueryOrForwardsIdentity(t *testing.T) {
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	logger, buf := newSyncLogger()
 	f := &fakeDiscoverer{err: errUpstream429}
 	h := newDiscoverHandler(f, &testClock{t: t0}, httpapi.WithLogger(logger))
 	do(h, "/v1/discover/byperson?q=SecretName", "9.9.9.9:1")
@@ -493,7 +536,167 @@ func TestDiscoverNeverLogsQueryOrForwardsIdentity(t *testing.T) {
 			t.Errorf("log contains %q: %s", s, buf.String())
 		}
 	}
-	if buf.Len() == 0 {
+	if buf.String() == "" {
 		t.Error("upstream failure should be logged (fixed text)")
+	}
+}
+
+func TestDiscoverServesExpiredEntryAtOnceAndRefreshesOncePerKey(t *testing.T) {
+	f := &fakeDiscoverer{trending: []podcastindex.DiscoverPodcast{{FeedURL: "https://old/feed", Title: "Old"}}}
+	clock := &testClock{t: t0}
+	h := newDiscoverHandler(f, clock, httpapi.WithRateLimit(1000, time.Minute))
+	do(h, trendingURL, "")
+	clock.advance(2 * time.Hour)
+	f.mu.Lock()
+	f.trending = []podcastindex.DiscoverPodcast{{FeedURL: "https://new/feed", Title: "New"}}
+	f.mu.Unlock()
+	gate := make(chan struct{})
+	f.setGate(gate)
+	for i := 0; i < 3; i++ { // upstream is stuck: every caller still answers at once
+		rec := do(h, trendingURL, "")
+		if rec.Code != 200 || rec.Header().Get("X-Cache") != "stale" || !strings.Contains(rec.Body.String(), "Old") {
+			t.Fatalf("request %d: status = %d X-Cache = %q body = %s", i, rec.Code, rec.Header().Get("X-Cache"), rec.Body)
+		}
+	}
+	eventually(t, "background refresh to start", func() bool { return f.count("trending") == 2 })
+	if f.count("trending") != 2 {
+		t.Errorf("upstream calls = %d, want 1 initial + 1 background", f.count("trending"))
+	}
+	close(gate)
+	eventually(t, "fresh answer", func() bool {
+		rec := do(h, trendingURL, "")
+		return rec.Header().Get("X-Cache") == "" && strings.Contains(rec.Body.String(), "New")
+	})
+	if f.count("trending") != 2 {
+		t.Errorf("upstream calls = %d, want 2", f.count("trending"))
+	}
+}
+
+func TestDiscoverBacksOffAfterFailedRefresh(t *testing.T) {
+	f := &fakeDiscoverer{}
+	clock := &testClock{t: t0}
+	logger, logs := newSyncLogger()
+	h := newDiscoverHandler(f, clock, httpapi.WithLogger(logger), httpapi.WithRateLimit(1000, time.Minute))
+	do(h, categoriesURL, "")
+	clock.advance(25 * time.Hour)
+	f.setErr(errUpstream429)
+	do(h, categoriesURL, "")
+	eventually(t, "failed refresh", func() bool { return logs.count("discover upstream failed") == 1 })
+	if f.count("categories") != 2 {
+		t.Fatalf("calls = %d, want 2", f.count("categories"))
+	}
+	clock.advance(59 * time.Second)
+	if rec := do(h, categoriesURL, ""); rec.Code != 200 || rec.Header().Get("X-Cache") != "stale" {
+		t.Fatalf("in backoff: status = %d X-Cache = %q", rec.Code, rec.Header().Get("X-Cache"))
+	}
+	time.Sleep(20 * time.Millisecond)
+	if f.count("categories") != 2 {
+		t.Errorf("refetched %d times inside the 60 s backoff", f.count("categories"))
+	}
+	clock.advance(time.Second)
+	do(h, categoriesURL, "")
+	eventually(t, "refetch after backoff", func() bool { return f.count("categories") == 3 })
+}
+
+func TestDiscoverLogsEachFailedFetchOnceWithOnlyTheCategory(t *testing.T) {
+	// Stale answer: the failure is still logged.
+	f := &fakeDiscoverer{}
+	clock := &testClock{t: t0}
+	logger, logs := newSyncLogger()
+	h := newDiscoverHandler(f, clock, httpapi.WithLogger(logger))
+	do(h, "/v1/discover/byperson?q=SecretName", "")
+	clock.advance(2 * time.Hour)
+	f.setErr(errUpstream429)
+	if rec := do(h, "/v1/discover/byperson?q=SecretName", ""); rec.Header().Get("X-Cache") != "stale" {
+		t.Fatalf("not stale: %d", rec.Code)
+	}
+	eventually(t, "log line", func() bool { return logs.count("discover upstream failed") == 1 })
+	if !strings.Contains(logs.String(), "reason=other") || !strings.Contains(logs.String(), "endpoint=byperson") || strings.Contains(logs.String(), "SecretName") {
+		t.Errorf("log = %s", logs)
+	}
+
+	// Many callers share one failed fetch: one line, not one per waiter.
+	f2 := &fakeDiscoverer{gate: make(chan struct{}), err: errUpstream429}
+	logger2, logs2 := newSyncLogger()
+	h2 := newDiscoverHandler(f2, &testClock{t: t0}, httpapi.WithLogger(logger2), httpapi.WithRateLimit(1000, time.Minute))
+	const n = 6
+	codes := make(chan int, n)
+	for i := 0; i < n; i++ {
+		go func() { codes <- do(h2, trendingURL, "").Code }()
+	}
+	eventually(t, "fetch start", func() bool { return f2.total() == 1 })
+	time.Sleep(50 * time.Millisecond)
+	close(f2.gate)
+	for i := 0; i < n; i++ {
+		if c := <-codes; c != 503 {
+			t.Errorf("status = %d", c)
+		}
+	}
+	if got := logs2.count("discover upstream failed"); got != 1 {
+		t.Errorf("failure lines = %d, want 1: %s", got, logs2)
+	}
+}
+
+func TestDiscoverFailureLogsAreCapped(t *testing.T) {
+	f := &fakeDiscoverer{err: errUpstream429}
+	clock := &testClock{t: t0}
+	logger, logs := newSyncLogger()
+	h := newDiscoverHandler(f, clock, httpapi.WithLogger(logger), httpapi.WithRateLimit(1000, time.Minute))
+	fail := func(n int) {
+		for i := 0; i < n; i++ {
+			do(h, "/v1/podcasts/byguid?guid=g-"+strconv.Itoa(int(clock.now().Unix()))+"-"+strconv.Itoa(i), "")
+		}
+	}
+	fail(40)
+	if got := logs.count("discover upstream failed"); got != 10 {
+		t.Errorf("failure lines = %d, want 10", got)
+	}
+	if got := logs.count("discover failures suppressed"); got != 1 {
+		t.Errorf("suppression lines = %d, want 1: %s", got, logs)
+	}
+	clock.advance(time.Minute)
+	fail(1)
+	if got := logs.count("discover upstream failed"); got != 11 {
+		t.Errorf("failure lines after the window = %d, want 11", got)
+	}
+}
+
+func TestDiscoverBoundsConcurrentUpstreamFetches(t *testing.T) {
+	f := &fakeDiscoverer{}
+	clock := &testClock{t: t0}
+	h := newDiscoverHandler(f, clock, httpapi.WithRateLimit(1000, time.Minute))
+	do(h, "/v1/discover/byperson?q=warm", "")
+	clock.advance(2 * time.Hour)
+	f.setGate(make(chan struct{}))
+	gate := f.gate
+
+	const limit = 8
+	codes := make(chan int, limit)
+	for i := 0; i < limit; i++ {
+		q := "/v1/discover/byperson?q=key" + strconv.Itoa(i)
+		go func() { codes <- do(h, q, "").Code }()
+	}
+	eventually(t, "slots to fill", func() bool { return f.count("byperson") == 1+limit })
+
+	// One more distinct key: no slot, fails at once without calling upstream.
+	if rec := do(h, "/v1/discover/byperson?q=extra", ""); rec.Code != 503 || errorCode(t, rec) != "discover_upstream_failed" {
+		t.Errorf("extra key: status = %d body = %s", rec.Code, rec.Body)
+	}
+	// A key with an expired entry gets it, stale.
+	if rec := do(h, "/v1/discover/byperson?q=warm", ""); rec.Code != 200 || rec.Header().Get("X-Cache") != "stale" {
+		t.Errorf("warm key: status = %d X-Cache = %q", rec.Code, rec.Header().Get("X-Cache"))
+	}
+	if f.count("byperson") != 1+limit {
+		t.Errorf("upstream calls = %d, want %d", f.count("byperson"), 1+limit)
+	}
+	close(gate)
+	for i := 0; i < limit; i++ {
+		if c := <-codes; c != 200 {
+			t.Errorf("status = %d", c)
+		}
+	}
+	// Slots are released: a new key goes through.
+	if rec := do(h, "/v1/discover/byperson?q=extra", ""); rec.Code != 200 {
+		t.Errorf("after release: status = %d", rec.Code)
 	}
 }
