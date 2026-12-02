@@ -22,23 +22,26 @@ void main() {
       expect(platformServicesFor(TargetPlatform.iOS), s);
     });
 
-    test('Android: standard engine effects, refresh, quick actions, widgets; '
-        'no on-device transcription until it is tested on a device', () {
-      const s = PlatformServices(
-        nativeAudioEngine: false,
-        androidEffects: true,
-        backgroundRefresh: true,
-        quickActions: true,
-        appIntents: false,
-        windowControls: false,
-        homeWidget: true,
-        desktopWindow: false,
-        menuBar: false,
-        unifiedTitleBar: false,
-        onDeviceTranscription: false,
-      );
-      expect(platformServicesFor(TargetPlatform.android), s);
-    });
+    test(
+      'Android: standard engine effects, refresh, quick actions, widgets; '
+      'on-device transcription (tested on a Redmi 13C), automatic stays off',
+      () {
+        const s = PlatformServices(
+          nativeAudioEngine: false,
+          androidEffects: true,
+          backgroundRefresh: true,
+          quickActions: true,
+          appIntents: false,
+          windowControls: false,
+          homeWidget: true,
+          desktopWindow: false,
+          menuBar: false,
+          unifiedTitleBar: false,
+          onDeviceTranscription: true,
+        );
+        expect(platformServicesFor(TargetPlatform.android), s);
+      },
+    );
 
     test('macOS: plain just_audio, desktop window, on-device and automatic '
         'transcription', () {

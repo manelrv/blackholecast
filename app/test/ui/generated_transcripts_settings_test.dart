@@ -85,10 +85,10 @@ void main() {
     expect(byKey('generated-transcripts-delete-all'), findsNothing);
   });
 
-  testWidgets('Android without the feature but with transcripts: still '
+  testWidgets('a platform without the feature but with transcripts: still '
       'listed', (tester) async {
     final transcripts = FakeEpisodeTranscripts()..generated['a'] = [_line];
-    await open(tester, transcripts, platform: TargetPlatform.android);
+    await open(tester, transcripts, platform: TargetPlatform.windows);
     expect(find.text(en.settingsGeneratedTranscripts), findsOneWidget);
   });
 

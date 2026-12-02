@@ -112,7 +112,16 @@ Method: whisper.cpp, 10-minute excerpts (from minute 5) of three real episodes c
 | 5 | turbo q5_0 | ca | 176 s | 18 min | 851 MB | nominal → **serious** | 60 → 60 |
 | 6 | small q5_1 + VAD | ca | 69 s | 7 min | 595 MB | serious → serious | 60 → 60 |
 
-**Redmi (Android):** not measured yet (device unavailable); the APK is built.
+**Redmi 13C (Android, 2026-12-02, `odd/tasks/android-transcription.md` S3)**: Xiaomi 23108RN04Y, MediaTek Helio G85 (MT6769: 2x Cortex-A75 at 2.0 GHz and 6x Cortex-A55 at 1.8 GHz), 6 GB RAM with about 340 MB free and 1.7 GB of swap in use, Android SDK 35, no media performance class; the app (whisper.cpp through our binding, CPU) with the small q5_1 model, 4 threads, a debug-signed test build with the gate flipped locally.
+
+| Run | Model | Threads | Audio | Wall | Real-time factor | Thermal | Memory |
+|---|---|---|---|---|---|---|---|
+| chunk 1 of a real episode (about 65 min) | small q5_1 | 4 | 300 s | 455 077 ms | **1.52** | nominal, 45 °C | tight (about 340 MB free) |
+| whole episode, 63 min 31 s (13 chunks) | small q5_1 | 4 | 3811 s | 7 361 s (2 h 2 min 41 s) | **1.93** (chunks 1.52 to 2.43) | nominal throughout | tight |
+
+An hour of audio therefore takes about 2 hours on this phone (chunks took 455 to 729 s per 300 s of audio), against 5 to 7 minutes on the iPhone 13 Pro: roughly 20 times slower. The app's first estimate said 141 minutes for a 65-minute episode because it extrapolated from the first progress ticks; it now uses the measured factor (see On-device transcription speed in `docs/architecture.md`). Thermal state stayed nominal (45 °C), there was no crash, and memory is tight (about 340 MB free with swap in use). One phone only; the background behaviour and the sync of the result were not recorded here.
+
+Consequence: Android is enabled (the engine works), but the app does not promise speed: it measures this device (a short benchmark after a model download, and every real chunk) and warns before a transcription that would take longer than the audio, offering to leave new episodes to a desktop device when the account has one (S4).
 
 **Quality (judged on the same excerpt):**
 - Spanish: turbo best (punctuation, interjections); small and small q5_1 close behind and usable; base makes word errors; tiny falls into repetition loops.
@@ -126,7 +135,8 @@ Method: whisper.cpp, 10-minute excerpts (from minute 5) of three real episodes c
 - **Model as an optional download, never bundled** (app size unchanged): "Standard" small q5_1, 181 MiB, default; "Best quality" turbo q5_0, 547 MiB, for Catalan or users who want it, with a warning that it is slower and warms the phone.
 - **Turbo needs thermal care**: it reached the "serious" thermal state within 3 minutes; a full episode needs chunking with pauses when the state is serious, or running only while charging and idle.
 - **Engine**: whisper.cpp stays the recommendation, but at a current version through our own thin binding (or a plugin we can update), with repetition safeguards (no conditioning on previous text, entropy/log-prob thresholds) and a verified VAD; the tested plugin lags upstream.
-- **Open**: Android numbers (Redmi), Apple SpeechAnalyzer on iOS 26 (Catalan support), and a check of the Whisper weights licence at the primary source.
+- **Android (Redmi 13C)**: works but slow (real-time factor 1.93 with small q5_1 over a whole 63-minute episode, see the measurements): enabled with a measured-speed notice instead of a promise.
+- **Open**: Apple SpeechAnalyzer on iOS 26 (Catalan support), and a check of the Whisper weights licence at the primary source.
 
 ## Sources
 

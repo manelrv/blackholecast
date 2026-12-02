@@ -122,14 +122,22 @@ void main() {
     });
   });
 
-  testWidgets('Android: the section is not in Settings', (tester) async {
+  testWidgets('Android: the section is in Settings (it has on-device '
+      'transcription)', (tester) async {
+    await open(tester, FakeModelManager(), platform: TargetPlatform.android);
+    expect(find.text(en.settingsTranscriptionModels), findsOneWidget);
+    expect(byKey('model-row-standard'), findsOneWidget);
+  });
+
+  testWidgets('a platform without on-device transcription: the section is '
+      'not in Settings', (tester) async {
     await pumpApp(
       tester,
       FakePodcastRepository(),
       modelManager: FakeModelManager(),
       overrides: [
         platformServicesProvider.overrideWithValue(
-          platformServicesFor(TargetPlatform.android),
+          platformServicesFor(TargetPlatform.windows),
         ),
       ],
     );

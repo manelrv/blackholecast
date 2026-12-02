@@ -74,10 +74,11 @@ void main() {
       onEpisodeTap: onTap,
       transcripts: transcripts,
       overrides: [
-        if (onDevice)
-          platformServicesProvider.overrideWithValue(
-            platformServicesFor(TargetPlatform.iOS),
+        platformServicesProvider.overrideWithValue(
+          platformServicesFor(
+            onDevice ? TargetPlatform.iOS : TargetPlatform.windows,
           ),
+        ),
       ],
       tab: ShellTab.home,
     );

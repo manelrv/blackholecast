@@ -797,7 +797,15 @@ void main() {
       }
 
       testWidgets('has the five actions', (tester) async {
-        await openLibrary(tester, playing: true);
+        await openLibrary(
+          tester,
+          playing: true,
+          overrides: [
+            platformServicesProvider.overrideWithValue(
+              platformServicesFor(TargetPlatform.windows),
+            ),
+          ],
+        );
         await openQueueFromMini(tester);
         await openMenu(tester, 'Q2');
         for (final label in [
