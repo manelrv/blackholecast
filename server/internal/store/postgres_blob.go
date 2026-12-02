@@ -14,7 +14,8 @@ var _ BlobStore = (*Postgres)(nil)
 // Put stores the blob. In one transaction it takes the user row FOR NO KEY
 // UPDATE, so the quota check and the write of one user's uploads serialize
 // (syncs only take FOR KEY SHARE and do not wait; DeleteUser waits for the
-// upload), then checks the limits. The count quota counts transcripts (ids with
+// upload). A version already stored is returned as is, before any quota
+// check: a retry is idempotent. Otherwise it checks the limits. The count quota counts transcripts (ids with
 // a stored blob): another version of an id that already has one is a
 // regeneration, not a new transcript. The byte quota counts every stored
 // version, except that the live version of this id, the one a regeneration is
@@ -33,28 +34,34 @@ func (p *Postgres) Put(ctx context.Context, in PutBlobParams) (bool, error) {
 		if err != nil {
 			return false, fail("put blob", err)
 		}
+		// A version already stored is done: no quota check, no write.
+		var stored bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM transcript_blobs WHERE user_id = $1 AND id = $2 AND sha256 = $3)",
+			in.UserID, in.Blob.ID, in.Blob.SHA256).Scan(&stored); err != nil {
+			return false, fail("put blob", err)
+		}
+		if stored {
+			return true, nil
+		}
 		var others int
 		var otherBytes int64
 		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT b.id) FILTER (WHERE b.id <> $2),
-			coalesce(sum(b.size_gz) FILTER (WHERE NOT (b.id = $2 AND (b.sha256 = $3 OR m.id IS NOT NULL))), 0)::bigint
+			coalesce(sum(b.size_gz) FILTER (WHERE NOT (b.id = $2 AND m.id IS NOT NULL)), 0)::bigint
 			FROM transcript_blobs b
 			LEFT JOIN sync_generated_transcripts m ON m.user_id = b.user_id AND m.id = b.id AND m.sha256 = b.sha256 AND NOT m.removed
 			WHERE b.user_id = $1`,
-			in.UserID, in.Blob.ID, in.Blob.SHA256).Scan(&others, &otherBytes); err != nil {
+			in.UserID, in.Blob.ID).Scan(&others, &otherBytes); err != nil {
 			return false, fail("put blob", err)
 		}
 		if others+1 > in.Limits.MaxCount || otherBytes+int64(len(in.Blob.Body)) > in.Limits.MaxBytes {
 			return false, ErrQuotaExceeded
 		}
-		// xmax is 0 for a row that was inserted, not updated.
-		if err := tx.QueryRow(ctx, `INSERT INTO transcript_blobs (user_id, id, body, size_raw, size_gz, sha256, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
-			ON CONFLICT (user_id, id, sha256) DO UPDATE SET body = EXCLUDED.body, size_raw = EXCLUDED.size_raw, size_gz = EXCLUDED.size_gz,
-			  created_at = EXCLUDED.created_at
-			RETURNING xmax = 0`,
-			in.UserID, in.Blob.ID, in.Blob.Body, in.Blob.SizeRaw, len(in.Blob.Body), in.Blob.SHA256, in.Now).Scan(&created); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO transcript_blobs (user_id, id, body, size_raw, size_gz, sha256, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			in.UserID, in.Blob.ID, in.Blob.Body, in.Blob.SizeRaw, len(in.Blob.Body), in.Blob.SHA256, in.Now); err != nil {
 			return false, fail("put blob", err)
 		}
+		created = true
 		return true, nil
 	})
 	return created, err

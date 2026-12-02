@@ -49,13 +49,16 @@ func (f *Fake) Put(_ context.Context, p store.PutBlobParams) (bool, error) {
 		return false, store.ErrNotFound
 	}
 	key := blobKey{p.Blob.ID, p.Blob.SHA256}
+	if _, ok := f.blobs[p.UserID][key]; ok { // already stored: idempotent, no quota check, no write
+		return false, nil
+	}
 	ids, bytesUsed := map[string]bool{}, int64(0)
 	for k, b := range f.blobs[p.UserID] {
 		if k.id != p.Blob.ID {
 			ids[k.id] = true
 		}
 		// The live version of this id is the one a regeneration replaces.
-		if k != key && !(k.id == p.Blob.ID && f.live(p.UserID, k.id, k.sha)) {
+		if !(k.id == p.Blob.ID && f.live(p.UserID, k.id, k.sha)) {
 			bytesUsed += int64(len(b.blob.Body))
 		}
 	}
@@ -68,11 +71,10 @@ func (f *Fake) Put(_ context.Context, p store.PutBlobParams) (bool, error) {
 	if f.blobs[p.UserID] == nil {
 		f.blobs[p.UserID] = map[blobKey]fakeBlob{}
 	}
-	_, existed := f.blobs[p.UserID][key]
 	b := p.Blob
 	b.Body = bytes.Clone(b.Body)
 	f.blobs[p.UserID][key] = fakeBlob{blob: b, created: p.Now}
-	return !existed, nil
+	return true, nil
 }
 
 func (f *Fake) Get(_ context.Context, userID, id string) (store.Blob, error) {

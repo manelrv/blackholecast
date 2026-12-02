@@ -196,7 +196,7 @@ func RunBlobs(t *testing.T, newStore func(t *testing.T) BlobFixture) {
 		if created, err := put(t, s, u, blobOf(blobIDA, 2, "a"), l); err != nil || created {
 			t.Errorf("repeated put at the limit = %v, %v", created, err)
 		}
-		if g := usage(t, s, u); g != (store.BlobUsage{Count: 3, Bytes: 4}) {
+		if g := usage(t, s, u); g != (store.BlobUsage{Count: 3, Bytes: 3}) { // the stored version is not rewritten
 			t.Errorf("usage = %+v", g)
 		}
 	})
@@ -259,11 +259,40 @@ func RunBlobs(t *testing.T, newStore func(t *testing.T) BlobFixture) {
 		if _, err := put(t, s, u, blobOf(blobIDA, 1, "a2"), l); !errors.Is(err, store.ErrQuotaExceeded) { // another version adds 1
 			t.Fatalf("another version over the limit = %v", err)
 		}
-		if _, err := put(t, s, u, blobOf(blobIDA, 7, "a"), l); !errors.Is(err, store.ErrQuotaExceeded) { // the same version grown
-			t.Fatalf("growing repeat over the limit = %v", err)
+		if created, err := put(t, s, u, blobOf(blobIDA, 7, "a"), l); err != nil || created { // a stored version is never checked or rewritten
+			t.Fatalf("repeat of a stored version over the limit = %v, %v", created, err)
 		}
 		if g := usage(t, s, u); g != (store.BlobUsage{Count: 2, Bytes: 10}) {
 			t.Errorf("usage = %+v (a refused put must change nothing)", g)
+		}
+	})
+
+	sub("a repeated put of a stored version is idempotent whatever the quota says", func(t *testing.T, s BlobFixture) {
+		u := newUser(t, s, "a@example.com")
+		l := store.BlobLimits{MaxBytes: 10, MaxCount: 100}
+		sized := func(g store.SyncGeneratedTranscript, n int) store.Blob {
+			return store.Blob{ID: g.ID, Body: bytes.Repeat([]byte{'x'}, n), SHA256: g.SHA256}
+		}
+		ga, gb := gt(blobIDA, 1, 0, false), gt(blobIDB, 2, 0, false)
+		syncGT(t, s, u, ga, gb)
+		put(t, s, u, sized(ga, 6), l)
+		put(t, s, u, sized(gb, 4), l)
+		regen := gt(blobIDA, 3, 10, false)
+		if _, err := put(t, s, u, sized(regen, 5), l); err != nil { // 4+5: the live 6 is being replaced
+			t.Fatal(err)
+		}
+		// The pending 5 and the live 6 are both stored: re-uploading the live one adds nothing.
+		if created, err := put(t, s, u, sized(ga, 6), l); err != nil || created {
+			t.Fatalf("retry of the live version while a regeneration is pending = %v, %v", created, err)
+		}
+		// The regeneration became live; the cleanup keeps the old version inside its grace.
+		syncGT(t, s, u, regen)
+		cleanupAt(t, s, u, t0.Add(-time.Minute), blobIDA)
+		if created, err := put(t, s, u, sized(regen, 5), l); err != nil || created {
+			t.Fatalf("retry of the regeneration with the old version retained = %v, %v", created, err)
+		}
+		if g := usage(t, s, u); g != (store.BlobUsage{Count: 3, Bytes: 15}) {
+			t.Errorf("usage = %+v (retries must change nothing)", g)
 		}
 	})
 
