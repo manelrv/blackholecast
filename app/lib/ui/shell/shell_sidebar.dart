@@ -28,6 +28,7 @@ class ShellSidebar extends ConsumerStatefulWidget {
     required this.onSelect,
     required this.onCollapse,
     required this.onOpenAll,
+    required this.onOpenTranscripts,
     required this.onOpenFolder,
     required this.onOpenPodcast,
   });
@@ -39,6 +40,9 @@ class ShellSidebar extends ConsumerStatefulWidget {
   final ValueChanged<ShellTab> onSelect;
   final VoidCallback onCollapse;
   final VoidCallback onOpenAll;
+
+  /// Opens the Transcripts section (only where the Mac queue exists).
+  final VoidCallback onOpenTranscripts;
   final ValueChanged<Folder> onOpenFolder;
   final ValueChanged<Podcast> onOpenPodcast;
 
@@ -110,6 +114,13 @@ class _ShellSidebarState extends ConsumerState<ShellSidebar> {
                       label: widget.labels[tab.index],
                       selected: tab == widget.selected,
                       onTap: () => widget.onSelect(tab),
+                    ),
+                  if (ref.watch(platformServicesProvider).autoTranscription)
+                    _Item(
+                      key: const ValueKey('sidebar-transcripts'),
+                      icon: Icons.subtitles_outlined,
+                      label: l10n.transcriptsTitle,
+                      onTap: widget.onOpenTranscripts,
                     ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(

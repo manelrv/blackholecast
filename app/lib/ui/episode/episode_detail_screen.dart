@@ -18,6 +18,7 @@ import '../widgets/support_link.dart';
 import '../widgets/readable_width.dart';
 import 'episode_actions.dart';
 import 'episode_notes_parts.dart';
+import 'episode_transcript_card.dart';
 
 /// Opens the detail screen of [episode] of [podcast].
 Future<void> openEpisodeDetail(
@@ -141,6 +142,7 @@ class EpisodeDetailScreen extends ConsumerWidget {
                 episode: episode,
                 onStarted: () => _openPlayer(context),
               ),
+              EpisodeTranscriptCard(podcast: podcast, episode: episode),
               const SizedBox(height: BhcSpacing.md),
               if (podcast.fundingUrl != null)
                 SupportLink(podcast: podcast, inset: 0),

@@ -9,6 +9,7 @@ import '../../domain/library_view.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../domain/shortcuts.dart';
+import '../../state/auto_transcription.dart';
 import '../../state/providers.dart';
 import '../../state/transcribe_requests.dart';
 import '../add_podcast/add_podcast_screen.dart';
@@ -23,6 +24,7 @@ import '../podcast/podcast_screen.dart';
 import '../opml/opml_flows.dart';
 import '../queue/queue_screen.dart';
 import '../settings/settings_screen.dart';
+import '../transcripts/generated_transcripts_screen.dart';
 import '../you/you_screen.dart';
 import 'now_playing_column.dart';
 import 'player_only_view.dart';
@@ -398,6 +400,13 @@ class _AppShellState extends ConsumerState<AppShell> {
       if (!loaded) ref.read(playerOnlyModeProvider.notifier).exit();
     });
     final playerOnly = ref.watch(playerOnlyModeProvider) && loaded;
+    // The Mac's automatic transcription queue runs for as long as it is read:
+    // the shell reads it (D35, S6); elsewhere it is never created.
+    if (ref.watch(
+      platformServicesProvider.select((s) => s.autoTranscription),
+    )) {
+      ref.watch(autoTranscriptionQueueProvider);
+    }
     // macOS: our own bar under the transparent native title bar (T3d).
     final topBar = ref.watch(
       platformServicesProvider.select((s) => s.unifiedTitleBar),
@@ -514,6 +523,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                   onSelect: (tab) => _select(tab.index),
                   onCollapse: () => _setCollapsed(true),
                   onOpenAll: () => _openInLibrary(null),
+                  onOpenTranscripts: () =>
+                      _openInLibrary(() => const GeneratedTranscriptsScreen()),
                   onOpenFolder: (Folder folder) =>
                       _openInLibrary(() => FolderScreen(folderId: folder.id)),
                   onOpenPodcast: (Podcast podcast) =>

@@ -1,0 +1,90 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/auto_transcription.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../state/auto_transcription.dart';
+import '../theme/bhc_colors.dart';
+import '../theme/bhc_tokens.dart';
+
+/// What the queue of this Mac is doing, as one line; null when the setting is
+/// off (nothing to say). Paused says why (signed out, quota full).
+String? autoTranscriptionStatusText(
+  AppLocalizations l10n, {
+  required bool enabled,
+  required AutoTranscriptionState state,
+  required List<AutoTranscriptionItem> pending,
+}) {
+  if (!enabled) return null;
+  return switch (state) {
+    AutoTranscriptionPaused(:final reason) => switch (reason) {
+      AutoTranscriptionPauseReason.notSignedIn =>
+        l10n.autoTranscribePausedSignedOut,
+      AutoTranscriptionPauseReason.quotaFull => l10n.autoTranscribePausedQuota,
+    },
+    AutoTranscriptionWorking(:final episode) =>
+      l10n.autoTranscribeStatusWorking(
+        pending.isEmpty ? 1 : pending.length,
+        episode.episode.title,
+      ),
+    AutoTranscriptionIdle() =>
+      pending.isEmpty
+          ? l10n.autoTranscribeStatusIdle
+          : l10n.autoTranscribeStatusQueued(pending.length),
+  };
+}
+
+/// The queue status line of the Mac (design 02 frame a): a small icon and the
+/// text of [autoTranscriptionStatusText]; nothing while the setting is off.
+/// Only built where the queue exists (`PlatformServices.autoTranscription`).
+class AutoTranscriptionStatusLine extends ConsumerWidget {
+  const AutoTranscriptionStatusLine({super.key, this.padding});
+
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled =
+        ref.watch(autoTranscriptionSettingProvider).value?.enabled ?? false;
+    final state =
+        ref.watch(autoTranscriptionStateProvider).value ??
+        const AutoTranscriptionIdle();
+    final pending =
+        ref.watch(autoTranscriptionPendingProvider).value ?? const [];
+    final text = autoTranscriptionStatusText(
+      AppLocalizations.of(context),
+      enabled: enabled,
+      state: state,
+      pending: pending,
+    );
+    if (text == null) return const SizedBox.shrink();
+    final paused = state is AutoTranscriptionPaused;
+    final muted = BhcColors.of(context).muted;
+    return Padding(
+      padding:
+          padding ??
+          const EdgeInsets.symmetric(
+            horizontal: BhcSpacing.edge,
+            vertical: BhcSpacing.sm,
+          ),
+      child: Row(
+        children: [
+          Icon(
+            paused ? Icons.pause_circle_outline : Icons.sync,
+            size: 16,
+            color: muted,
+          ),
+          const SizedBox(width: BhcSpacing.sm),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: paused ? BhcColors.of(context).text : muted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

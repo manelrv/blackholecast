@@ -22,6 +22,7 @@ import 'account_screen.dart';
 import 'effects_choices.dart';
 import 'generated_transcripts_section.dart';
 import 'transcription_models_section.dart';
+import 'transcription_settings_section.dart';
 
 /// Opens [SettingsScreen] scrolled to its Downloads section (the mobile data
 /// switch).
@@ -390,6 +391,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         value: settings.deleteAfterListening,
                         onChanged: repository.setDeleteAfterListening,
                       ),
+                      rule,
+                      GroupLabel(l10n.settingsTranscription),
+                      const TranscriptionSettingsSection(),
                       rule,
                       GroupLabel(l10n.settingsStorage),
                       if (ref
