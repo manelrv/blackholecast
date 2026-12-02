@@ -18,11 +18,11 @@ import 'person_widgets.dart';
 
 /// "Recommended by this podcast": the shows the creator picked
 /// (`podcast:podroll`), only podcasts (a `medium` of music, video... is
-/// skipped). An item that names a feed URL shows at once; one with just a GUID
-/// shows once the directory resolves it (kept on the device for 7 days) and
-/// not at all when it cannot (offline, unknown). A followed podcast says so and
-/// opens; any other opens its preview, where it can be followed. Nothing when
-/// no item can be shown.
+/// skipped). An item with a GUID is resolved through the directory (kept on
+/// the device for 7 days) and shows its title and cover; when it cannot be
+/// (offline, unknown) it shows only if the feed gave a title. A followed
+/// podcast says so and opens; any other opens its preview, where it can be
+/// followed. An item nothing can name is hidden; nothing when none is shown.
 class PodrollSection extends ConsumerWidget {
   const PodrollSection({super.key, required this.podcast});
 
@@ -36,25 +36,34 @@ class PodrollSection extends ConsumerWidget {
       if (item.medium != null && item.medium!.toLowerCase() != 'podcast') {
         continue;
       }
+      final guid = item.feedGuid?.trim();
       final feed = item.feedUrl;
-      if (feed != null) {
-        shown.add((i, _Shown(feed, item.title, null)));
-        continue;
-      }
-      final guid = item.feedGuid;
-      if (guid == null) continue;
-      final found = ref.watch(podcastByGuidProvider(guid)).value;
-      if (found != null) {
+      final feedTitle = item.title?.trim();
+      final found = guid == null || guid.isEmpty
+          ? null
+          : ref.watch(podcastByGuidProvider(guid)).value;
+      if (found != null && found.title.trim().isNotEmpty) {
         shown.add((i, _Shown(found.feedUrl, found.title, found.imageUrl)));
+      } else if (feed != null && feedTitle != null && feedTitle.isNotEmpty) {
+        shown.add((i, _Shown(feed, feedTitle, null)));
+      } else if (feed != null) {
+        // No title from the directory or the feed: only a followed podcast
+        // can name it.
+        shown.add((i, _Shown(feed, null, null)));
       }
     }
-    if (shown.isEmpty) return const SizedBox.shrink();
-    final l10n = AppLocalizations.of(context);
     final followed = {
       for (final p
           in ref.watch(subscriptionsProvider).value ?? const <Podcast>[])
         normalizeFeedUrl(p.feedUrl): p,
     };
+    shown.removeWhere(
+      (e) =>
+          e.$2.title == null &&
+          followed[normalizeFeedUrl(e.$2.feedUrl)] == null,
+    );
+    if (shown.isEmpty) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
     return Column(
       key: const ValueKey('podcast-podroll'),
       crossAxisAlignment: CrossAxisAlignment.start,

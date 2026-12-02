@@ -201,4 +201,97 @@ void main() {
       isEmpty,
     );
   });
+
+  test('a recommendation is listed once by GUID and once by normalized feed '
+      'URL', () {
+    final out = rankForYou(
+      subscriptions: [cafe],
+      categoriesByFeed: categories,
+      trending: const [],
+      podroll: [
+        PodrollCandidate(
+          from: cafe,
+          podcast: DiscoverPodcast(
+            feedUrl: Uri.parse('https://a.example.com/rss'),
+            title: 'One',
+            podcastGuid: 'g1',
+          ),
+        ),
+        PodrollCandidate(
+          from: cafe,
+          podcast: DiscoverPodcast(
+            feedUrl: Uri.parse('https://b.example.com/rss'),
+            title: 'Same GUID',
+            podcastGuid: 'g1',
+          ),
+        ),
+        PodrollCandidate(
+          from: cafe,
+          podcast: DiscoverPodcast(
+            feedUrl: Uri.parse('HTTPS://A.example.com/rss'),
+            title: 'Same URL',
+          ),
+        ),
+      ],
+    );
+    expect(out.map((e) => e.podcast.title), ['One']);
+  });
+
+  test('one source cannot fill the shelf: at most 2 rows per recommending '
+      'podcast and per category, podroll and trending interleaved', () {
+    DiscoverPodcast rec(int i) => discoverPodcastOf('Rec$i');
+    final out = rankForYou(
+      subscriptions: [cafe],
+      categoriesByFeed: categories,
+      trending: [
+        for (var i = 0; i < 5; i++)
+          discoverPodcastOf('Hist$i', categories: [history], score: 50.0 - i),
+      ],
+      podroll: [
+        for (var i = 0; i < 5; i++)
+          PodrollCandidate(from: cafe, podcast: rec(i)),
+      ],
+    );
+    final titles = out.map((e) => e.podcast.title).toList();
+    expect(titles, ['Rec0', 'Hist0', 'Rec1', 'Hist1']);
+  });
+
+  test('two recommending podcasts and two categories share the shelf', () {
+    final two = sub('Dos');
+    final out = rankForYou(
+      subscriptions: [cafe, two],
+      categoriesByFeed: {
+        cafe.feedUrl: ['History'],
+        two.feedUrl: ['Science'],
+      },
+      trending: [
+        for (var i = 0; i < 3; i++)
+          discoverPodcastOf('Hist$i', categories: [history], score: 90.0 - i),
+        for (var i = 0; i < 3; i++)
+          discoverPodcastOf('Sci$i', categories: [science], score: 10.0 - i),
+      ],
+      podroll: [
+        for (var i = 0; i < 3; i++)
+          PodrollCandidate(from: cafe, podcast: discoverPodcastOf('A$i')),
+        for (var i = 0; i < 3; i++)
+          PodrollCandidate(from: two, podcast: discoverPodcastOf('B$i')),
+      ],
+    );
+    expect(out.map((e) => e.podcast.title).toSet(), {
+      'A0',
+      'A1',
+      'B0',
+      'B1',
+      'Hist0',
+      'Hist1',
+      'Sci0',
+      'Sci1',
+    });
+    expect(out.first.reason, isA<RecommendedBy>());
+    expect(
+      out.take(3).any((e) => e.reason is BecauseYouFollow),
+      isTrue,
+      reason: 'the podroll is not all first',
+    );
+  });
 }

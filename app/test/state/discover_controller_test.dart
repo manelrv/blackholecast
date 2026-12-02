@@ -209,7 +209,8 @@ void main() {
     final cafe = followed('Café');
     subscriptions = [cafe];
     local.categories[cafe.feedUrl] = ['History'];
-    api.trendingBy['|'] = [
+    api.categoryList = [history, science];
+    api.trendingBy['es|62'] = [
       discoverPodcastOf('Hoy', categories: [history], score: 9),
       discoverPodcastOf('Física', categories: [science], score: 99),
       discoverPodcastOf('Café', categories: [history], score: 50),
@@ -246,5 +247,131 @@ void main() {
       'Café',
     ]);
     expect(api.guidCalls, ['guid-1', 'guid-unknown']);
+  });
+
+  test('a podroll item is resolved through the directory and shows its title, '
+      'author and cover; one that cannot be resolved is not shown', () async {
+    final cafe = followed('Café');
+    subscriptions = [cafe];
+    local.podroll[cafe.feedUrl] = [
+      PodrollItem(
+        feedGuid: 'g-news',
+        feedUrl: Uri.parse('https://podnews.net/rss'),
+      ),
+      // Same GUID under another URL: one row.
+      PodrollItem(
+        feedGuid: 'g-news',
+        feedUrl: Uri.parse('https://podnews.net/rss2'),
+      ),
+      // Not a podcast: the directory does not know it.
+      PodrollItem(
+        feedGuid: 'g-trailers',
+        feedUrl: Uri.parse('https://podnews.net/sitemap/trailers.xml'),
+      ),
+      // The feed gave a title but the directory does not know the GUID.
+      PodrollItem(
+        feedGuid: 'g-lost',
+        feedUrl: Uri.parse('https://lost.example.com/rss'),
+        title: 'Lost',
+      ),
+      // No title anywhere.
+      PodrollItem(feedUrl: Uri.parse('https://mp3s.nashownotes.com/pc20rss')),
+      // The same feed as the first, spelled differently.
+      PodrollItem(feedUrl: Uri.parse('HTTPS://podnews.net/rss'), title: 'Dup'),
+      // A title from the feed and no GUID: kept.
+      PodrollItem(
+        feedUrl: Uri.parse('https://x.example.com/rss'),
+        title: 'Directo',
+      ),
+    ];
+    final image = Uri.parse('https://img.example.com/podnews.jpg');
+    api.guids['g-news'] = DiscoverPodcast(
+      feedUrl: Uri.parse('https://podnews.net/rss'),
+      title: 'Podnews',
+      author: 'James Cridland',
+      imageUrl: image,
+      podcastGuid: 'g-news',
+    );
+    final state = await opened(container());
+    expect(state.forYou.map((e) => e.podcast.title), ['Podnews', 'Directo']);
+    expect(state.forYou.first.podcast.author, 'James Cridland');
+    expect(state.forYou.first.podcast.imageUrl, image);
+  });
+
+  test('Para ti does not depend on the chips: it is built from the top '
+      'categories of the library in its main language', () async {
+    final cafe = followed('Café');
+    final risas = followed('Risas');
+    final pelis = followed('Pelis');
+    final gente = followed('Gente');
+    final arte = followed('Arte');
+    subscriptions = [cafe, risas, pelis, gente, arte];
+    local.categories
+      ..[cafe.feedUrl] = ['TV & Film', 'Comedy']
+      ..[risas.feedUrl] = ['Comedy']
+      ..[pelis.feedUrl] = ['TV & Film']
+      ..[gente.feedUrl] = ['Society & Culture']
+      ..[arte.feedUrl] = ['Arts'];
+    api.categoryList = [
+      const DiscoverCategory(10, 'TV'),
+      const DiscoverCategory(11, 'Film'),
+      comedy,
+      const DiscoverCategory(13, 'Society'),
+      const DiscoverCategory(14, 'Culture'),
+      const DiscoverCategory(15, 'Arts'),
+      const DiscoverCategory(99, 'Books'),
+    ];
+    api.trendingBy['es|12'] = [
+      discoverPodcastOf('Chistes', categories: [comedy], score: 5),
+    ];
+    api.trendingBy['es|10'] = [
+      discoverPodcastOf(
+        'Series',
+        categories: [const DiscoverCategory(10, 'TV')],
+        score: 5,
+      ),
+    ];
+    api.trendingBy['|99'] = [
+      discoverPodcastOf(
+        'Libros',
+        categories: [const DiscoverCategory(99, 'Books')],
+      ),
+    ];
+    final c = container();
+    final controller = c.read(discoverControllerProvider.notifier);
+    await controller.open();
+    await controller.selectCategory(99);
+    final state = c.read(discoverControllerProvider);
+
+    expect(state.forYou.map((e) => e.podcast.title).toSet(), {
+      'Chistes',
+      'Series',
+    });
+    final byTitle = {for (final e in state.forYou) e.podcast.title: e.reason};
+    final why = byTitle['Chistes'] as BecauseYouFollow;
+    expect(why.followed.title, anyOf('Café', 'Risas'));
+    expect(why.categories, ['Comedy']);
+    expect(why.language, 'es');
+    // The three top categories (Comedy, TV & Film, Arts) and nothing else;
+    // the chip's category only feeds Trending.
+    final asked = api.trendingCalls.where((k) => k.startsWith('es|')).toSet();
+    expect(asked, {'es|12', 'es|10', 'es|11', 'es|15'});
+    expect(state.trending!.value.single.title, 'Libros');
+  });
+
+  test('the trending behind Para ti is cached and served offline', () async {
+    final cafe = followed('Café');
+    subscriptions = [cafe];
+    local.categories[cafe.feedUrl] = ['Comedy'];
+    api.categoryList = [comedy];
+    api.trendingBy['es|12'] = [
+      discoverPodcastOf('Chistes', categories: [comedy]),
+    ];
+    await opened(container());
+
+    now = now.add(const Duration(hours: 3));
+    api.failure = const SearchException(SearchErrorKind.network, 'down');
+    final state = await opened(container());
+    expect(state.forYou.map((e) => e.podcast.title), ['Chistes']);
   });
 }

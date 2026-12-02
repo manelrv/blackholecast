@@ -90,6 +90,8 @@ void main() {
         categories: [history],
       ),
     ];
+    // Para ti asks the trending of the library's own categories, not the chips'.
+    api.trendingBy['es|62'] = api.trendingBy['|']!;
     await open(tester, subscriptions: [sub]);
 
     expect(key('discover-for-you'), findsOneWidget);
@@ -325,6 +327,30 @@ void main() {
     expect(key('search-field'), findsOneWidget);
   });
 
+  testWidgets('Fragmentos destacados: a clip without a title is named after '
+      'its episode, with the podcast as the small line', (tester) async {
+    final episode = episodeOf(
+      'Tordesillas',
+      duration: const Duration(minutes: 47),
+    );
+    final sub = followed('Café', episodes: [episode]);
+    local.recentSoundbites = [
+      SoundbiteEntry(
+        feedUrl: sub.feedUrl,
+        guid: episode.guid,
+        soundbite: const Soundbite(
+          start: Duration(minutes: 1),
+          duration: Duration(seconds: 30),
+        ),
+      ),
+    ];
+    await open(tester, subscriptions: [sub]);
+
+    expect(find.text('Episode highlight'), findsNothing);
+    expect(find.text('Tordesillas'), findsOneWidget);
+    expect(find.text('Café'), findsOneWidget);
+  });
+
   testWidgets('Tráilers: trailer episodes of the followed podcasts', (
     tester,
   ) async {
@@ -356,9 +382,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final sub = followed('Café');
     local.categories[sub.feedUrl] = ['History'];
+    api.categoryList = [history];
     api.trendingBy['|'] = [
       discoverPodcastOf('Hoy', categories: [history]),
     ];
+    api.trendingBy['es|62'] = api.trendingBy['|']!;
     await open(tester, subscriptions: [sub]);
 
     final forYou = tester.getTopLeft(key('discover-for-you'));

@@ -219,9 +219,35 @@ void main() {
       expect(find.text('Gamma'), findsOneWidget);
       expect(find.text('Only a guid'), findsNothing);
       expect(find.text('A music feed'), findsNothing);
-      // Without a title the feed's host stands in.
+      // Without a title from the feed or the directory it is not shown.
       expect(find.byKey(const ValueKey('podroll-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('podroll-3')), findsOneWidget);
+      expect(find.byKey(const ValueKey('podroll-3')), findsNothing);
+      expect(find.byKey(const ValueKey('podroll-1')), findsNothing);
+    });
+
+    testWidgets('an item with a GUID and no title shows what the directory '
+        'says; one the directory does not know and the feed does not name '
+        'is hidden', (tester) async {
+      final directory = FakeDiscoverApi()
+        ..guids['g1'] = DiscoverPodcast(
+          feedUrl: Uri.parse('https://podnews.net/rss'),
+          title: 'Podnews',
+          podcastGuid: 'g1',
+        );
+      final discovery = FakeDiscoveryRepository()
+        ..podroll[_alphaFeed] = [
+          PodrollItem(
+            feedGuid: 'g1',
+            feedUrl: Uri.parse('https://podnews.net/rss'),
+          ),
+          PodrollItem(
+            feedGuid: 'g2',
+            feedUrl: Uri.parse('https://podnews.net/sitemap/trailers.xml'),
+          ),
+        ];
+      await _openPodcast(tester, discovery, directory: directory);
+      expect(find.text('Podnews'), findsOneWidget);
+      expect(find.byKey(const ValueKey('podroll-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('podroll-1')), findsNothing);
     });
 
@@ -331,8 +357,9 @@ void main() {
       expect(find.text(en.discoveryClipTitle), findsOneWidget);
       expect(find.text('A map drawn with a ruler'), findsOneWidget);
       expect(find.text(en.discoveryClipMeta('0:52', '12:40')), findsOneWidget);
-      // A clip without a title gets the default one.
-      expect(find.text(en.discoveryClipDefaultTitle), findsOneWidget);
+      // A clip without a title is named after its episode.
+      expect(find.text('Pilot'), findsWidgets);
+      expect(find.text('Episode highlight'), findsNothing);
       expect(find.text(en.discoveryClipMeta('0:20', '0:05')), findsOneWidget);
     });
 

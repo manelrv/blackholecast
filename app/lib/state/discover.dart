@@ -133,8 +133,8 @@ class DiscoverState {
 /// Most languages offered besides "Todos".
 const discoverMaxLanguages = 3;
 
-/// Most GUID-only podroll items looked up in one go.
-const _maxGuidLookups = 12;
+/// Most podroll items looked up by GUID in one go.
+const _maxGuidLookups = 24;
 
 /// Most followed podcasts whose podroll is read in one go.
 const _maxPodrollFeeds = 40;
@@ -191,9 +191,12 @@ class DiscoverController extends Notifier<DiscoverState> {
       state = state.copyWith(categories: cachedCategories.value);
     }
     _podroll = _loadPodroll(subs, run);
+    final categoriesReady = cachedCategories == null
+        ? _fetchCategories(run)
+        : Future<void>.value();
     await Future.wait([
       _loadTrending(subs, categoriesByFeed),
-      if (cachedCategories == null) _fetchCategories(run),
+      _loadForYou(subs, categoriesByFeed, run, after: categoriesReady),
     ]);
   }
 
@@ -210,9 +213,18 @@ class DiscoverController extends Notifier<DiscoverState> {
   /// Asks the directory again for the chosen selection (Retry).
   Future<void> retry() async {
     if (state.categories.isEmpty) unawaited(_fetchCategories(_run));
-    await _reload(force: true);
+    await Future.wait([
+      _reload(force: true),
+      _loadForYou(
+        ref.read(subscriptionsProvider).value ?? const <Podcast>[],
+        ref.read(feedCategoriesProvider).value ?? const <Uri, List<String>>{},
+        _run,
+        force: true,
+      ),
+    ]);
   }
 
+  /// The chips: only Trending depends on them.
   Future<void> _reload({bool force = false}) {
     final subs = ref.read(subscriptionsProvider).value ?? const <Podcast>[];
     final byFeed =
@@ -268,7 +280,6 @@ class DiscoverController extends Notifier<DiscoverState> {
       refreshing: stale,
       error: stale ? null : () => null,
     );
-    await _rank(subs, categoriesByFeed, selection);
     if (!stale) return;
     try {
       final fresh = await _repo.fetchTrending(
@@ -281,7 +292,6 @@ class DiscoverController extends Notifier<DiscoverState> {
         refreshing: false,
         error: () => null,
       );
-      await _rank(subs, categoriesByFeed, selection);
     } on SearchException catch (e) {
       if (selection != _selection) return;
       final notConfigured = e.kind == SearchErrorKind.notConfigured;
@@ -293,64 +303,121 @@ class DiscoverController extends Notifier<DiscoverState> {
     }
   }
 
-  Future<void> _rank(
+  /// The language most subscriptions are in, else the device's.
+  static String? _mainLanguage(List<Podcast> subs, String? device) {
+    final counts = <String, int>{};
+    for (final p in subs) {
+      final l = primaryLanguage(p.language);
+      if (l != null) counts[l] = (counts[l] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return device;
+    return counts.keys.reduce((a, b) {
+      final c = counts[b]!.compareTo(counts[a]!);
+      return c > 0 || (c == 0 && b.compareTo(a) < 0) ? b : a;
+    });
+  }
+
+  /// "Para ti": the podroll of the followed podcasts and the trending of the
+  /// top categories of the library, in its main language; whatever the chips
+  /// say. The cached trending shows first, the directory refreshes it.
+  Future<void> _loadForYou(
     List<Podcast> subs,
     Map<Uri, List<String>> categoriesByFeed,
-    int selection,
-  ) async {
+    int run, {
+    Future<void>? after,
+    bool force = false,
+  }) async {
     if (subs.isEmpty) {
       state = state.copyWith(forYou: const []);
       return;
     }
-    final List<PodrollCandidate> candidates =
+    await after;
+    final podroll =
         await (_podroll ?? Future.value(const <PodrollCandidate>[]));
-    if (selection != _selection) return;
-    state = state.copyWith(
+    if (run != _run) return;
+    final language = _mainLanguage(
+      subs,
+      primaryLanguage(ref.read(deviceLanguageProvider)),
+    );
+    final languages = language == null ? const <String>[] : [language];
+    final categories = topLibraryCategories(categoriesByFeed, state.categories);
+    final byFeed = {
+      for (final e in categoriesByFeed.entries)
+        normalizeFeedUrl(e.key): e.value,
+    };
+    final pool = <int, List<DiscoverPodcast>>{};
+    final stale = <DiscoverCategory>[];
+    for (final c in categories) {
+      final cached = await _repo.cachedTrending(
+        languages: languages,
+        category: c.id,
+      );
+      if (run != _run) return;
+      if (cached != null) pool[c.id] = cached.value;
+      if (cached == null || force || _repo.trendingNeedsRefresh(cached)) {
+        stale.add(c);
+      }
+    }
+    void rank() => state = state.copyWith(
       forYou: rankForYou(
         subscriptions: subs,
-        categoriesByFeed: {
-          for (final entry in categoriesByFeed.entries)
-            normalizeFeedUrl(entry.key): entry.value,
-        },
-        trending: state.trending?.value ?? const [],
-        podroll: candidates,
+        categoriesByFeed: byFeed,
+        trending: [for (final c in categories) ...?pool[c.id]],
+        podroll: podroll,
       ),
     );
+    rank();
+    if (stale.isEmpty) return;
+    await Future.wait([
+      for (final c in stale)
+        () async {
+          try {
+            final fresh = await _repo.fetchTrending(
+              languages: languages,
+              category: c.id,
+            );
+            pool[c.id] = fresh.value;
+          } on SearchException {
+            // Whatever is cached stays; the chips report the failure.
+          }
+        }(),
+    ]);
+    if (run == _run) rank();
   }
 
-  /// What the followed creators recommend: a podroll item with a feed URL as
-  /// it is, a GUID-only one resolved through the directory (the cache first).
-  /// Podcasts only; at most [_maxGuidLookups] lookups.
+  /// What the followed creators recommend, as the directory describes it: an
+  /// item with a GUID is looked up (the cache first) and shown with the
+  /// directory's title, author and cover; one without a GUID only when its
+  /// feed names it. Podcasts only, and never one that cannot be resolved to a
+  /// titled podcast; at most [_maxGuidLookups] lookups.
   Future<List<PodrollCandidate>> _loadPodroll(List<Podcast> subs, int run) =>
       () async {
         final discovery = ref.read(discoveryRepositoryProvider);
         final out = <PodrollCandidate>[];
-        var lookups = 0;
+        final resolved = <String, DiscoverPodcast?>{};
         for (final sub in subs.take(_maxPodrollFeeds)) {
           final items = await discovery.watchPodroll(sub.feedUrl).first;
           for (final item in items) {
             if (run != _run) return out;
             final medium = item.medium?.toLowerCase();
             if (medium != null && medium != 'podcast') continue;
+            final guid = item.feedGuid?.trim();
             final feed = item.feedUrl;
-            if (feed != null) {
-              out.add(
-                PodrollCandidate(
-                  from: sub,
-                  podcast: DiscoverPodcast(
-                    feedUrl: feed,
-                    title: item.title ?? feed.host,
-                    podcastGuid: item.feedGuid,
-                  ),
-                ),
-              );
-            } else if (item.feedGuid != null && lookups < _maxGuidLookups) {
-              lookups++;
-              final found = await _repo.podcastByGuid(item.feedGuid!);
-              if (found != null) {
-                out.add(PodrollCandidate(from: sub, podcast: found));
+            final feedTitle = item.title?.trim();
+            DiscoverPodcast? podcast;
+            if (guid != null && guid.isNotEmpty) {
+              if (!resolved.containsKey(guid) &&
+                  resolved.length < _maxGuidLookups) {
+                resolved[guid] = await _repo.podcastByGuid(guid);
               }
+              podcast = resolved[guid];
+            } else if (feed != null &&
+                feedTitle != null &&
+                feedTitle.isNotEmpty) {
+              podcast = DiscoverPodcast(feedUrl: feed, title: feedTitle);
             }
+            if (podcast == null || podcast.title.trim().isEmpty) continue;
+            out.add(PodrollCandidate(from: sub, podcast: podcast));
           }
         }
         return out;

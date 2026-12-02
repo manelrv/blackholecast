@@ -378,7 +378,10 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
             podcast: podcast,
             episode: episode,
             clip: entry.soundbite,
-            source: '${podcast.title} · ${episode.title}',
+            // A clip without a title is named after its episode.
+            source: entry.soundbite.title == null
+                ? podcast.title
+                : '${podcast.title} · ${episode.title}',
             onOpen: () =>
                 unawaited(openEpisodeDetail(context, podcast, episode)),
           ),

@@ -76,10 +76,12 @@ DiscoverPodcast discoverPodcastOf(
   List<DiscoverCategory> categories = const [],
   String? guid,
   num? score,
+  Uri? image,
 }) => DiscoverPodcast(
   feedUrl: Uri.parse('https://feeds.example.com/${title.toLowerCase()}.xml'),
   title: title,
   author: author,
+  imageUrl: image,
   language: language,
   categories: categories,
   podcastGuid: guid,
@@ -88,3 +90,4 @@ DiscoverPodcast discoverPodcastOf(
 
 const history = DiscoverCategory(62, 'History');
 const science = DiscoverCategory(77, 'Science');
+const comedy = DiscoverCategory(12, 'Comedy');

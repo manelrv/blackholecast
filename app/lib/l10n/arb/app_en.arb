@@ -3454,8 +3454,6 @@
   "@discoveryInThisEpisode": {"description": "Heading of the people block on an episode detail."},
   "discoveryClipTitle": "Highlight",
   "@discoveryClipTitle": {"description": "Heading of the highlight clips (podcast:soundbite) on an episode detail."},
-  "discoveryClipDefaultTitle": "Episode highlight",
-  "@discoveryClipDefaultTitle": {"description": "Title of a highlight clip whose feed gives it no title."},
   "discoveryClipByCreator": "Picked by the creator",
   "@discoveryClipByCreator": {"description": "Muted line of a highlight clip card."},
   "discoveryClipMeta": "{length} · from {start}",

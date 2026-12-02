@@ -875,7 +875,6 @@
   "discoveryFollowing": "Siguiendo",
   "discoveryInThisEpisode": "En este episodio",
   "discoveryClipTitle": "Fragmento destacado",
-  "discoveryClipDefaultTitle": "Fragmento del episodio",
   "discoveryClipByCreator": "Destacado por el creador",
   "discoveryClipMeta": "{length} · desde {start}",
   "discoveryClipPlay": "Reproducir fragmento",

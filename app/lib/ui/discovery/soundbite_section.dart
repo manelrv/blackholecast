@@ -121,7 +121,7 @@ class SoundbiteCard extends ConsumerWidget {
         : ((position - clip.start).inMilliseconds /
                   clip.duration.inMilliseconds)
               .clamp(0.0, 1.0);
-    final title = clip.title ?? l10n.discoveryClipDefaultTitle;
+    final title = clip.title ?? episode.title;
     final card = Container(
       padding: const EdgeInsets.all(BhcSpacing.md),
       decoration: BoxDecoration(
