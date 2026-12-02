@@ -15,7 +15,7 @@ func TestFlightFetchHasDeadline(t *testing.T) {
 	now := func() time.Time { return time.Unix(1_000_000, 0) }
 	g := &fetchGuard{
 		slots: make(chan struct{}, 1), timeout: 30 * time.Millisecond, backoff: time.Minute,
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)), logCap: &rejectLog{now: now},
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)), logCap: &rejectLog{now: now}, busyLog: &busyLog{now: now},
 	}
 	c := newFlightCache[int]("test", 10, now, g)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -670,7 +670,7 @@ func TestDiscoverBoundsConcurrentUpstreamFetches(t *testing.T) {
 	f.setGate(make(chan struct{}))
 	gate := f.gate
 
-	const limit = 8
+	const limit = 6 // byperson's share of the 8 slots
 	codes := make(chan int, limit)
 	for i := 0; i < limit; i++ {
 		q := "/v1/discover/byperson?q=key" + strconv.Itoa(i)
@@ -696,6 +696,96 @@ func TestDiscoverBoundsConcurrentUpstreamFetches(t *testing.T) {
 		}
 	}
 	// Slots are released: a new key goes through.
+	if rec := do(h, "/v1/discover/byperson?q=extra", ""); rec.Code != 200 {
+		t.Errorf("after release: status = %d", rec.Code)
+	}
+}
+
+// fillSlots starts n gated byperson fetches (distinct keys) and waits until all
+// are in flight. The returned channel yields their status codes.
+func fillSlots(t *testing.T, h http.Handler, f *fakeDiscoverer, n int) chan int {
+	t.Helper()
+	f.setGate(make(chan struct{}))
+	codes := make(chan int, n+2)
+	for i := 0; i < n; i++ {
+		q := "/v1/discover/byperson?q=fill" + strconv.Itoa(i)
+		go func() { codes <- do(h, q, "").Code }()
+	}
+	eventually(t, "slots to fill", func() bool { return f.count("byperson") == n })
+	return codes
+}
+
+func TestDiscoverBusyIsLoggedOncePerMinuteAndKeepsCauseCap(t *testing.T) {
+	f := &fakeDiscoverer{}
+	clock := &testClock{t: t0}
+	logger, logs := newSyncLogger()
+	h := newDiscoverHandler(f, clock, httpapi.WithLogger(logger), httpapi.WithRateLimit(1000, time.Minute))
+	codes := fillSlots(t, h, f, 6)
+	busy := func(n int) {
+		for i := 0; i < n; i++ {
+			if rec := do(h, "/v1/discover/byperson?q=over"+strconv.Itoa(i), ""); rec.Code != 503 {
+				t.Fatalf("busy status = %d", rec.Code)
+			}
+		}
+	}
+	busy(30)
+	if got := logs.count("reason=busy"); got != 1 {
+		t.Errorf("busy lines = %d, want 1: %s", got, logs)
+	}
+	if got := logs.count("discover failures suppressed"); got != 0 {
+		t.Errorf("busy fed the cause cap: %s", logs)
+	}
+	clock.advance(time.Minute)
+	busy(5)
+	if got := logs.count("reason=busy"); got != 2 {
+		t.Errorf("busy lines after the window = %d, want 2", got)
+	}
+	close(f.gate)
+	for i := 0; i < 6; i++ {
+		<-codes
+	}
+
+	// Busy lines do not use up the cause cap: 10 cause lines still come out.
+	f.setGate(nil)
+	f.setErr(errUpstream429)
+	for i := 0; i < 12; i++ {
+		do(h, "/v1/podcasts/byguid?guid=c-"+strconv.Itoa(i), "")
+	}
+	if got := logs.count("reason=other"); got != 10 {
+		t.Errorf("cause lines = %d, want 10: %s", got, logs)
+	}
+}
+
+func TestDiscoverReservesSlotsForTrendingAndCategories(t *testing.T) {
+	f := &fakeDiscoverer{}
+	clock := &testClock{t: t0}
+	h := newDiscoverHandler(f, clock, httpapi.WithRateLimit(1000, time.Minute))
+	codes := fillSlots(t, h, f, 6) // byperson at its cap of 6 of 8
+
+	// byperson and byguid are both refused now, without calling upstream.
+	for _, u := range []string{"/v1/discover/byperson?q=extra", "/v1/podcasts/byguid?guid=extra"} {
+		if rec := do(h, u, ""); rec.Code != 503 {
+			t.Errorf("%s: status = %d, want 503", u, rec.Code)
+		}
+	}
+	if f.count("byguid") != 0 || f.count("byperson") != 6 {
+		t.Errorf("upstream calls: byperson=%d byguid=%d", f.count("byperson"), f.count("byguid"))
+	}
+	// trending and categories still get the 2 reserved slots.
+	go func() { codes <- do(h, trendingURL, "").Code }()
+	go func() { codes <- do(h, categoriesURL, "").Code }()
+	eventually(t, "reserved fetches", func() bool { return f.count("trending") == 1 && f.count("categories") == 1 })
+	// All 8 in use: a different trending key has no slot.
+	if rec := do(h, trendingURL+"?max=5", ""); rec.Code != 503 {
+		t.Errorf("ninth fetch: status = %d, want 503", rec.Code)
+	}
+	close(f.gate)
+	for i := 0; i < 8; i++ {
+		if c := <-codes; c != 200 {
+			t.Errorf("status = %d", c)
+		}
+	}
+	// Caps are released: byperson goes through again.
 	if rec := do(h, "/v1/discover/byperson?q=extra", ""); rec.Code != 200 {
 		t.Errorf("after release: status = %d", rec.Code)
 	}

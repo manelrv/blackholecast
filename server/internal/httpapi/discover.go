@@ -137,10 +137,15 @@ func toPersonResponse(eps []podcastindex.PersonEpisode) personResponse {
 
 // Upstream fetch bounds: at most maxDiscoverFetches run at once across all
 // discover caches (a request that finds no free slot does not wait), each with
-// a deadline; after a failed refresh of an expired entry that key is not
-// fetched again for discoverBackoff.
+// a deadline. The high-cardinality endpoints (byperson, byguid) may hold at
+// most maxCappedFetches of them, so trending and categories always have the
+// rest. After a failed refresh of an expired entry that key is not fetched
+// again for discoverBackoff. The busy log line is written at most once per
+// busyLogWindow.
 const (
 	maxDiscoverFetches   = 8
+	maxCappedFetches     = 6
+	busyLogWindow        = time.Minute
 	discoverFetchTimeout = 10 * time.Second
 	discoverBackoff      = 60 * time.Second
 )
@@ -151,38 +156,81 @@ var errDiscoverBusy = errors.New("discover: too many upstream fetches in flight"
 // per-fetch deadline and the capped failure log.
 type fetchGuard struct {
 	slots   chan struct{}
+	capped  chan struct{} // slots held by capped caches, at most maxCappedFetches
 	timeout time.Duration
 	backoff time.Duration
 	logger  *slog.Logger
 	logCap  *rejectLog
+	busyLog *busyLog
+}
+
+// busyLog lets one busy line through per busyLogWindow.
+type busyLog struct {
+	mu   sync.Mutex
+	now  func() time.Time
+	last time.Time
+	seen bool
+}
+
+func (l *busyLog) allow() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := l.now()
+	if l.seen && t.Sub(l.last) < busyLogWindow {
+		return false
+	}
+	l.last, l.seen = t, true
+	return true
 }
 
 func newFetchGuard(cfg config) *fetchGuard {
 	return &fetchGuard{
-		slots: make(chan struct{}, maxDiscoverFetches), timeout: discoverFetchTimeout, backoff: discoverBackoff,
-		logger: cfg.logger, logCap: &rejectLog{now: cfg.now},
+		slots: make(chan struct{}, maxDiscoverFetches), capped: make(chan struct{}, maxCappedFetches),
+		timeout: discoverFetchTimeout, backoff: discoverBackoff,
+		logger: cfg.logger, logCap: &rejectLog{now: cfg.now}, busyLog: &busyLog{now: cfg.now},
 	}
 }
 
-func (g *fetchGuard) acquire() bool {
+// acquire takes a slot without waiting. A capped caller also needs one of the
+// maxCappedFetches capped places.
+func (g *fetchGuard) acquire(capped bool) bool {
+	if capped {
+		select {
+		case g.capped <- struct{}{}:
+		default:
+			return false
+		}
+	}
 	select {
 	case g.slots <- struct{}{}:
 		return true
 	default:
+		if capped {
+			<-g.capped
+		}
 		return false
 	}
 }
 
-func (g *fetchGuard) release() { <-g.slots }
-
-// fail logs one failed fetch: fixed category, never the query. Lines are
-// capped like app-token rejections (rejectLogLimit per rejectLogWindow, then
-// one summary line).
-func (g *fetchGuard) fail(endpoint string, err error) {
-	reason := "busy"
-	if !errors.Is(err, errDiscoverBusy) {
-		reason = podcastindex.FailureCategory(err)
+func (g *fetchGuard) release(capped bool) {
+	<-g.slots
+	if capped {
+		<-g.capped
 	}
+}
+
+// fail logs one failed fetch: fixed category, never the query. Cause lines are
+// capped like app-token rejections (rejectLogLimit per rejectLogWindow, then
+// one summary line). Busy lines have their own limiter (one per
+// busyLogWindow) so they cannot use up the cause cap.
+func (g *fetchGuard) fail(endpoint string, err error) {
+	if errors.Is(err, errDiscoverBusy) {
+		if g.busyLog.allow() {
+			g.logger.Warn("discover upstream failed", "endpoint", endpoint, "reason", "busy")
+		}
+		return
+	}
+	reason := podcastindex.FailureCategory(err)
 	if log, summary := g.logCap.next(); log {
 		g.logger.Warn("discover upstream failed", "endpoint", endpoint, "reason", reason)
 	} else if summary {
@@ -198,6 +246,7 @@ func (g *fetchGuard) fail(endpoint string, err error) {
 type flightCache[V any] struct {
 	mu      sync.Mutex
 	name    string // endpoint, for the failure log
+	capped  bool   // counts against the guard's capped places
 	max     int
 	now     func() time.Time
 	guard   *fetchGuard
@@ -239,7 +288,7 @@ func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.
 	f, running := c.calls[key]
 	busy := false
 	if !running && !(have && now.Before(e.retryAfter)) {
-		if c.guard.acquire() {
+		if c.guard.acquire(c.capped) {
 			f, running = &call[V]{done: make(chan struct{})}, true
 			c.calls[key] = f
 			go c.run(context.WithoutCancel(ctx), key, f, fetch)
@@ -267,15 +316,16 @@ func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.
 }
 
 func (c *flightCache[V]) run(ctx context.Context, key string, f *call[V], fetch func(context.Context) (V, time.Duration, error)) {
-	defer c.guard.release()
 	ctx, cancel := context.WithTimeout(ctx, c.guard.timeout)
 	defer cancel()
 	v, ttl, err := fetch(ctx)
 	c.store(key, f, v, ttl, err)
-	// State is settled; log once per failed fetch, before the waiters wake.
+	// State is settled; log once per failed fetch. The slot is freed before
+	// the waiters wake, so a caller that sees the answer finds it free.
 	if err != nil {
 		c.guard.fail(c.name, err)
 	}
+	c.guard.release(c.capped)
 	close(f.done)
 }
 
@@ -326,6 +376,7 @@ func registerDiscoverRoutes(mux *http.ServeMux, cfg config) {
 		byGUID:     newFlightCache[*discoverPodcast]("byguid", cfg.cacheSize, cfg.now, guard),
 		byPerson:   newFlightCache[personResponse]("byperson", cfg.cacheSize, cfg.now, guard),
 	}
+	h.byGUID.capped, h.byPerson.capped = true, true
 	mux.HandleFunc("GET /v1/discover/trending", h.guard(h.serveTrending))
 	mux.HandleFunc("GET /v1/discover/categories", h.guard(h.serveCategories))
 	mux.HandleFunc("GET /v1/podcasts/byguid", h.guard(h.serveByGUID))
