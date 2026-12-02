@@ -109,6 +109,21 @@ class ServerDiscoverApi implements DiscoverApi {
   }
 
   @override
+  Future<List<DiscoverPodcast>> newShows({
+    required List<String> languages,
+    int max = 30,
+  }) async {
+    final json = await _get('/v1/discover/newshows', {
+      if (languages.isNotEmpty) 'lang': languages.join(','),
+      'max': '$max',
+    });
+    final response = _parse(
+      () => api.TrendingResponse.fromJson(json as Map<String, Object?>),
+    );
+    return [for (final p in response.podcasts) ?_fromApi(p)];
+  }
+
+  @override
   Future<List<DiscoverCategory>> categories() async {
     final json = await _get('/v1/discover/categories', const {});
     final response = _parse(

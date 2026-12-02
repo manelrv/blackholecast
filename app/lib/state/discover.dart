@@ -70,6 +70,7 @@ class DiscoverState {
     this.categories = const [],
     this.category,
     this.trending,
+    this.newShows,
     this.forYou = const [],
     this.refreshing = false,
     this.error,
@@ -92,8 +93,13 @@ class DiscoverState {
   /// The chosen category id; null is "Todas".
   final int? category;
 
-  /// For the chosen language and category; null while there is no copy.
+  /// For the chosen language (with "Todos", the [languages] of the library)
+  /// and category; null while there is no copy.
   final Cached<List<DiscoverPodcast>>? trending;
+
+  /// The newest podcasts of the directory in the chosen language (the
+  /// [languages] when none is chosen); null while there is no copy.
+  final Cached<List<DiscoverPodcast>>? newShows;
   final List<ForYouEntry> forYou;
 
   /// The directory is being asked.
@@ -112,6 +118,7 @@ class DiscoverState {
     List<DiscoverCategory>? categories,
     int? Function()? category,
     Cached<List<DiscoverPodcast>>? Function()? trending,
+    Cached<List<DiscoverPodcast>>? Function()? newShows,
     List<ForYouEntry>? forYou,
     bool? refreshing,
     SearchErrorKind? Function()? error,
@@ -124,6 +131,7 @@ class DiscoverState {
     categories: categories ?? this.categories,
     category: category == null ? this.category : category(),
     trending: trending == null ? this.trending : trending(),
+    newShows: newShows == null ? this.newShows : newShows(),
     forYou: forYou ?? this.forYou,
     refreshing: refreshing ?? this.refreshing,
     error: error == null ? this.error : error(),
@@ -143,6 +151,7 @@ const _maxPodrollFeeds = 40;
 /// path of the local search.
 class DiscoverController extends Notifier<DiscoverState> {
   var _selection = 0;
+  var _newShowsSelection = 0;
   var _run = 0;
   Future<List<PodrollCandidate>>? _podroll;
 
@@ -196,13 +205,14 @@ class DiscoverController extends Notifier<DiscoverState> {
         : Future<void>.value();
     await Future.wait([
       _loadTrending(subs, categoriesByFeed),
+      _loadNewShows(),
       _loadForYou(subs, categoriesByFeed, run, after: categoriesReady),
     ]);
   }
 
   Future<void> selectLanguage(String? language) async {
     state = state.copyWith(language: () => language);
-    await _reload();
+    await Future.wait([_reload(), _loadNewShows()]);
   }
 
   Future<void> selectCategory(int? category) async {
@@ -215,6 +225,7 @@ class DiscoverController extends Notifier<DiscoverState> {
     if (state.categories.isEmpty) unawaited(_fetchCategories(_run));
     await Future.wait([
       _reload(force: true),
+      _loadNewShows(force: true),
       _loadForYou(
         ref.read(subscriptionsProvider).value ?? const <Podcast>[],
         ref.read(feedCategoriesProvider).value ?? const <Uri, List<String>>{},
@@ -268,7 +279,7 @@ class DiscoverController extends Notifier<DiscoverState> {
     final selection = ++_selection;
     final language = state.language;
     final category = state.category;
-    final languages = language == null ? const <String>[] : [language];
+    final languages = language == null ? state.languages : [language];
     final cached = await _repo.cachedTrending(
       languages: languages,
       category: category,
@@ -300,6 +311,30 @@ class DiscoverController extends Notifier<DiscoverState> {
         available: !notConfigured,
         error: () => notConfigured ? null : e.kind,
       );
+    }
+  }
+
+  /// The new shows in the chosen language, else the languages of the library
+  /// (any language when there are none): the cached copy first, the directory when there
+  /// is none or it is older than an hour. A failed ask keeps the copy; the
+  /// trending shelf reports the failure.
+  Future<void> _loadNewShows({bool force = false}) async {
+    final selection = ++_newShowsSelection;
+    final language = state.language;
+    final languages = language == null ? state.languages : [language];
+    final cached = await _repo.cachedNewShows(languages: languages);
+    if (selection != _newShowsSelection) return;
+    state = state.copyWith(newShows: () => cached);
+    if (cached != null && !force && !_repo.trendingNeedsRefresh(cached)) {
+      return;
+    }
+    try {
+      final fresh = await _repo.fetchNewShows(languages: languages);
+      if (selection == _newShowsSelection) {
+        state = state.copyWith(newShows: () => fresh);
+      }
+    } on SearchException {
+      // Whatever is cached stays.
     }
   }
 

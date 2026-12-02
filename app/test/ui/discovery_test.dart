@@ -251,6 +251,51 @@ void main() {
       expect(find.byKey(const ValueKey('podroll-1')), findsNothing);
     });
 
+    testWidgets('the subtitle of a row is the directory author, never the '
+        'feed host', (tester) async {
+      final directory = FakeDiscoverApi()
+        ..guids['g1'] = DiscoverPodcast(
+          feedUrl: Uri.parse('https://podnews.net/rss'),
+          title: 'Podnews',
+          author: 'James Cridland',
+          podcastGuid: 'g1',
+        )
+        ..guids['g3'] = DiscoverPodcast(
+          feedUrl: Uri.parse('https://noauthor.example.org/rss'),
+          title: 'No author',
+          podcastGuid: 'g3',
+        );
+      final discovery = FakeDiscoveryRepository()
+        ..podroll[_alphaFeed] = [
+          PodrollItem(
+            feedGuid: 'g1',
+            feedUrl: Uri.parse('https://podnews.net/rss'),
+          ),
+          PodrollItem(
+            feedGuid: 'g3',
+            feedUrl: Uri.parse('https://noauthor.example.org/rss'),
+          ),
+          PodrollItem(
+            feedUrl: Uri.parse('https://example.com/gamma.xml'),
+            title: 'Gamma',
+          ),
+        ];
+      await _openPodcast(tester, discovery, directory: directory);
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('podroll-0')),
+          matching: find.text('James Cridland'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('podnews.net'), findsNothing);
+      expect(find.text('noauthor.example.org'), findsNothing);
+      expect(find.text('example.com'), findsNothing);
+      expect(find.text('No author'), findsOneWidget);
+      expect(find.text('Gamma'), findsOneWidget);
+    });
+
     testWidgets('hidden when no item has a feed url', (tester) async {
       final discovery = FakeDiscoveryRepository()
         ..podroll[_alphaFeed] = [const PodrollItem(feedGuid: 'g2', title: 'X')];

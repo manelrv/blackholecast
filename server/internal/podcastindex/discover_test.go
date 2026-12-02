@@ -199,3 +199,62 @@ func TestPodcastByGUIDNullOrMissingFeedIsDecodeFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestNewShowsMapsFeedsAndFiltersLanguage(t *testing.T) {
+	h, u, hdr := capture(`{"status":"true","feeds":[
+	 {"url":"https://a/feed","title":"A","author":"Au","image":"https://i","language":"es-ES"},
+	 {"url":"https://b/feed","title":"B","image":"https://img","language":"CA"},
+	 {"url":"https://c/feed","title":"C","language":"en"},
+	 {"url":"https://d/feed","title":"","language":"es"},
+	 {"url":"ftp://e/feed","title":"E","language":"es"},
+	 {"url":"https://a/feed","title":"dup","language":"es"},
+	 {"url":"https://f/feed","title":"F","language":""}]}`, 200)
+	c := newClient(t, h)
+
+	got, err := c.NewShows(context.Background(), []string{"es", "ca"}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Path != "/recent/newfeeds" {
+		t.Errorf("path = %q", u.Path)
+	}
+	if _, ok := u.Query()["lang"]; ok {
+		t.Error("lang sent upstream: recent/newfeeds has no such filter")
+	}
+	if hdr.Get("X-Auth-Key") != testKey {
+		t.Error("request not signed")
+	}
+	s := func(v string) *string { return &v }
+	want := []podcastindex.DiscoverPodcast{
+		{FeedURL: "https://a/feed", Title: "A", Author: s("Au"), Artwork: s("https://i"), Language: s("es-ES"), Categories: []podcastindex.Category{}},
+		{FeedURL: "https://b/feed", Title: "B", Artwork: s("https://img"), Language: s("CA"), Categories: []podcastindex.Category{}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestNewShowsWithoutLanguageKeepsAnyAndCutsToMax(t *testing.T) {
+	h, _, _ := capture(`{"status":"true","feeds":[
+	 {"url":"https://a/feed","title":"A","language":"es"},
+	 {"url":"https://b/feed","title":"B"},
+	 {"url":"https://c/feed","title":"C","language":"en"}]}`, 200)
+	got, err := newClient(t, h).NewShows(context.Background(), nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Title != "A" || got[1].Title != "B" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestNewShowsRejectsMissingListAndFailsLikeTheOthers(t *testing.T) {
+	h, _, _ := capture(`{"status":"true"}`, 200)
+	if _, err := newClient(t, h).NewShows(context.Background(), nil, 5); err == nil {
+		t.Error("missing feeds accepted")
+	}
+	h, _, _ = capture(`{}`, 429)
+	if _, err := newClient(t, h).NewShows(context.Background(), nil, 5); !errors.Is(err, podcastindex.ErrUpstream) {
+		t.Errorf("err = %v, want ErrUpstream", err)
+	}
+}

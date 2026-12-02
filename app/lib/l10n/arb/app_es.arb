@@ -926,5 +926,7 @@
   "discoverTrailersSubtitle": "De los podcasts que sigues",
   "discoverTrailerOf": "Tráiler · {show}",
   "discoverPersonMoreTitle": "Más de esta persona",
-  "discoverPersonMoreSubtitle": "Podcasts del directorio que acreditan este nombre"
+  "discoverPersonMoreSubtitle": "Podcasts del directorio que acreditan este nombre",
+  "discoverNewShows": "Shows nuevos",
+  "discoverNewShowsSubtitle": "Recién añadidos al directorio"
 }

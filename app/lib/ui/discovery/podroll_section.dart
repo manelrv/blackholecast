@@ -43,13 +43,16 @@ class PodrollSection extends ConsumerWidget {
           ? null
           : ref.watch(podcastByGuidProvider(guid)).value;
       if (found != null && found.title.trim().isNotEmpty) {
-        shown.add((i, _Shown(found.feedUrl, found.title, found.imageUrl)));
+        shown.add((
+          i,
+          _Shown(found.feedUrl, found.title, found.imageUrl, found.author),
+        ));
       } else if (feed != null && feedTitle != null && feedTitle.isNotEmpty) {
-        shown.add((i, _Shown(feed, feedTitle, null)));
+        shown.add((i, _Shown(feed, feedTitle, null, null)));
       } else if (feed != null) {
         // No title from the directory or the feed: only a followed podcast
         // can name it.
-        shown.add((i, _Shown(feed, null, null)));
+        shown.add((i, _Shown(feed, null, null, null)));
       }
     }
     final followed = {
@@ -84,13 +87,14 @@ class PodrollSection extends ConsumerWidget {
 }
 
 /// What a row shows: the feed, a title when the feed or the directory gave
-/// one, and the directory's cover.
+/// one, and the directory's cover and author (when it resolved the item).
 class _Shown {
-  const _Shown(this.feedUrl, this.title, this.imageUrl);
+  const _Shown(this.feedUrl, this.title, this.imageUrl, this.author);
 
   final Uri feedUrl;
   final String? title;
   final Uri? imageUrl;
+  final String? author;
 }
 
 class _PodrollRow extends StatelessWidget {
@@ -134,8 +138,8 @@ class _PodrollRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final muted = BhcColors.of(context).muted;
-    final host = item.feedUrl.host;
-    final title = item.title ?? followed?.title ?? host;
+    final title = item.title ?? followed?.title ?? item.feedUrl.host;
+    final author = item.author?.trim();
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
       leading: CoverImage(
@@ -144,7 +148,7 @@ class _PodrollRow extends StatelessWidget {
         radius: BhcRadius.row,
       ),
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: title == host ? null : Text(host),
+      subtitle: author == null || author.isEmpty ? null : Text(author),
       trailing: followed == null
           ? Icon(Icons.chevron_right, color: muted)
           : Text(

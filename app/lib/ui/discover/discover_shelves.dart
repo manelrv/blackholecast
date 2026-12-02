@@ -35,8 +35,8 @@ const discoverWideWidth = 840.0;
 const discoverShelfRows = 4;
 
 /// The Search tab before typing (D22 phase 4, design `04-mezcla`): language
-/// and category choices, then "For you", "Trending", "Featured clips" and
-/// "Trailers". Everything remote shows from the device cache at once and is
+/// and category choices, then "For you", "Trending", "New shows", "Featured
+/// clips" and "Trailers". Everything remote shows from the device cache at once and is
 /// refreshed after; nothing here waits for, or slows down, the local search.
 class DiscoverShelves extends ConsumerStatefulWidget {
   const DiscoverShelves({super.key, required this.rowBuilder});
@@ -223,7 +223,7 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
                         label: Text(
                           c == null
                               ? l10n.discoverCategoryAll
-                              : discoverCategoryName(c.name),
+                              : discoverCategoryName(c.name, l10n.localeName),
                         ),
                         selected: state.category == c?.id,
                         showCheckmark: false,
@@ -305,10 +305,7 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
 
   Widget _forYou(DiscoverState state, Set<Uri> followed) {
     final l10n = AppLocalizations.of(context);
-    final entries = [
-      for (final e in state.forYou)
-        if (!followed.contains(normalizeFeedUrl(e.podcast.feedUrl))) e,
-    ];
+    final entries = unfollowedForYou(state.forYou, followed);
     if (entries.isEmpty) return const SizedBox.shrink();
     return _shelf('for-you', l10n.discoverForYou, null, [
       for (final e in entries)
@@ -329,7 +326,8 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
     final title = [
       l10n.discoverTrending,
       if (state.language != null) discoverLanguageName(state.language!),
-      if (selected != null) discoverCategoryName(selected.name),
+      if (selected != null)
+        discoverCategoryName(selected.name, l10n.localeName),
     ].join(' · ');
     final age = discoverAge(
       l10n,
@@ -343,15 +341,36 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
         l10n.discoverTrendingDeviceLanguage,
     ].join(' · ');
     final rows = [
-      for (final p in trending.value)
-        if (!followed.contains(normalizeFeedUrl(p.feedUrl)))
-          KeyedSubtree(
-            key: ValueKey('discover-trending-${p.feedUrl}'),
-            child: widget.rowBuilder(p, null),
-          ),
+      for (final p in unfollowedPodcasts(trending.value, followed))
+        KeyedSubtree(
+          key: ValueKey('discover-trending-${p.feedUrl}'),
+          child: widget.rowBuilder(p, null),
+        ),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
     return _shelf('trending', title, subtitle, rows);
+  }
+
+  /// Podcasts just added to the directory, in the chosen (else the device's)
+  /// language, with Follow like any directory row.
+  Widget _newShows(DiscoverState state, Set<Uri> followed) {
+    final l10n = AppLocalizations.of(context);
+    final shows = state.newShows;
+    if (shows == null) return const SizedBox.shrink();
+    final rows = [
+      for (final p in unfollowedPodcasts(shows.value, followed))
+        KeyedSubtree(
+          key: ValueKey('discover-new-show-${p.feedUrl}'),
+          child: widget.rowBuilder(p, null),
+        ),
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return _shelf(
+      'new-shows',
+      l10n.discoverNewShows,
+      l10n.discoverNewShowsSubtitle,
+      rows,
+    );
   }
 
   Widget _highlights(List<Podcast> subscriptions) {
@@ -516,8 +535,14 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
                   action: _retry(),
                 ),
               _pair(wide, _forYou(state, followed), _trending(state, followed)),
-            ],
-            _pair(wide, _highlights(subscriptions), _trailers(subscriptions)),
+              _pair(
+                wide,
+                _newShows(state, followed),
+                _highlights(subscriptions),
+              ),
+            ] else
+              _highlights(subscriptions),
+            _trailers(subscriptions),
           ],
         );
       },

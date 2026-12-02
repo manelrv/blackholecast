@@ -7,9 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/account_repository.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/discover.dart';
 import '../../state/providers.dart';
 import '../account/sync_text.dart';
+import '../discover/discover_labels.dart';
 import '../search/search_action_ui.dart';
 import '../search/search_filter.dart';
 import '../search/search_opener.dart';
@@ -17,6 +21,7 @@ import '../search/unified_search_controller.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/filled_search_field.dart';
+import 'discover_panel.dart';
 import 'search_panel.dart';
 
 /// Height of the unified title bar.
@@ -34,6 +39,11 @@ const double shellTopBarSearchMaxWidth = 520;
 /// room for the traffic lights, Back and Forward of the current destination,
 /// the search field (centred), the sync status and the account button (opens
 /// You).
+///
+/// Focusing the empty field opens the same panel with compact Discover shelves
+/// ("For you" and "Trending", from the Search tab's controller and device
+/// cache; nothing when the directory has nothing to show), walked with the
+/// same keys; typing replaces them with the results.
 ///
 /// Typing in the field opens the search panel under it (T2, S4: the grouped
 /// results, a few rows each, with ↑ ↓ Enter Esc) and does not leave the
@@ -110,6 +120,11 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     _focus.addListener(() {
       // Clicking into the field again brings the panel back.
       if (_focus.hasFocus && _dismissed) _reopen();
+      if (_focus.hasFocus && !_hasText && !widget.searchActive) {
+        // The shelves of the empty field (the same ones as the Search tab).
+        unawaited(ref.read(discoverControllerProvider.notifier).open());
+      }
+      if (mounted) setState(() {});
     });
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted) _portal.show();
@@ -137,15 +152,26 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
 
   bool get _hasText => _controller.text.trim().isNotEmpty;
 
-  bool get _open => !widget.searchActive && !_dismissed && _hasText;
+  /// The Discover rows of the empty field, under the field's focus.
+  DiscoverPanelRows get _shelves =>
+      DiscoverPanelRows.of(ref.read(discoverControllerProvider), {
+        for (final p
+            in ref.read(subscriptionsProvider).value ?? const <Podcast>[])
+          normalizeFeedUrl(p.feedUrl),
+      });
+
+  bool get _showsShelves => !_hasText && _focus.hasFocus && !_shelves.isEmpty;
+
+  bool get _open =>
+      !widget.searchActive && !_dismissed && (_hasText || _showsShelves);
 
   void _reopen() {
-    if (widget.searchActive || !_hasText) return;
+    if (widget.searchActive) return;
     setState(() {
       _dismissed = false;
       _highlight = -1;
     });
-    _search.setQuery(_controller.text);
+    if (_hasText) _search.setQuery(_controller.text);
   }
 
   void _dismiss() {
@@ -183,15 +209,17 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     ref.read(searchInputProvider.notifier).submit();
   }
 
-  List<PanelItem> get _items => panelItems(
-    _search.results,
-    ref.read(searchFilterProvider),
-    searchActionsFor(
-      ref,
-      AppLocalizations.of(context),
-      _controller.text.trim(),
-    ),
-  );
+  List<PanelItem> get _items => _hasText
+      ? panelItems(
+          _search.results,
+          ref.read(searchFilterProvider),
+          searchActionsFor(
+            ref,
+            AppLocalizations.of(context),
+            _controller.text.trim(),
+          ),
+        )
+      : [for (final p in _shelves.podcasts) PanelDiscover(discoverResult(p))];
 
   /// Opens [item] where the listener is, and closes the panel.
   void _activate(PanelItem item) {
@@ -211,7 +239,12 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
       case PanelBookmark(:final hit):
         _opener.bookmark(hit, query: query);
       case PanelDiscover(:final result):
-        unawaited(_opener.discover(result, query: query));
+        // A shelf row (no text) is not a search: nothing to remember.
+        unawaited(
+          query.isEmpty
+              ? _opener.open(result)
+              : _opener.discover(result, query: query),
+        );
     }
     setState(() => _dismissed = true);
     _focus.unfocus();
@@ -240,7 +273,10 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     if (key == LogicalKeyboardKey.arrowDown ||
         key == LogicalKeyboardKey.arrowUp) {
       if (!_open) {
-        if (key == LogicalKeyboardKey.arrowDown && _hasText) _reopen();
+        if (key == LogicalKeyboardKey.arrowDown &&
+            (_hasText || _showsShelves)) {
+          _reopen();
+        }
         return KeyEventResult.handled;
       }
       final last = _items.length - 1;
@@ -285,6 +321,7 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
         .toDouble();
     final top = field.bottom + BhcSpacing.xs;
     final items = _items;
+    final shelves = _hasText ? null : _shelves;
     return Positioned(
       left: left,
       top: top,
@@ -298,14 +335,21 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
               window.height - top - margin,
             ),
           ),
-          child: SearchPanel(
-            results: _search.results,
-            items: items,
-            highlight: math.min(_highlight, items.length - 1),
-            query: _controller.text.trim(),
-            onActivate: _activate,
-            onRetry: _search.retry,
-          ),
+          child: shelves != null
+              ? DiscoverPanel(
+                  rows: shelves,
+                  highlight: math.min(_highlight, items.length - 1),
+                  onActivate: (p) =>
+                      _activate(PanelDiscover(discoverResult(p))),
+                )
+              : SearchPanel(
+                  results: _search.results,
+                  items: items,
+                  highlight: math.min(_highlight, items.length - 1),
+                  query: _controller.text.trim(),
+                  onActivate: _activate,
+                  onRetry: _search.retry,
+                ),
         ),
       ),
     );
@@ -328,6 +372,9 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     });
     // The panel's rows follow the filter.
     ref.watch(searchFilterProvider);
+    // The shelves of the empty field follow Discover and the library.
+    ref.watch(discoverControllerProvider);
+    ref.watch(subscriptionsProvider);
     searchActionSources(ref);
     final window = ref.read(desktopWindowProvider);
     return Material(
