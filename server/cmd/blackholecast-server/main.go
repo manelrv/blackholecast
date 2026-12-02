@@ -290,9 +290,9 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 	ua := podcastindex.WithUserAgent("BlackholeCast-server/" + version)
 	var read *podcastindex.Client
 	if apiKey == "" || apiSecret == "" {
-		slog.Warn("search and discovery disabled: PODCASTINDEX_API_KEY and PODCASTINDEX_API_SECRET must both be set")
+		slog.Warn("search disabled: PODCASTINDEX_API_KEY and PODCASTINDEX_API_SECRET must both be set")
 	} else {
-		slog.Info("search and discovery enabled")
+		slog.Info("search enabled")
 		read = podcastindex.New(apiKey, apiSecret, ua)
 		opts = append(opts, httpapi.WithSearcher(read), httpapi.WithDiscoverer(read))
 	}
