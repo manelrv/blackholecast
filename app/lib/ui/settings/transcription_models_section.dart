@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/transcription_model.dart';
@@ -14,6 +15,19 @@ String modelName(AppLocalizations l10n, TranscriptionModelId id) =>
       TranscriptionModelId.standard => l10n.modelNameStandard,
       TranscriptionModelId.best => l10n.modelNameBest,
     };
+
+/// The measured speed of a model on this device, in words: slower than the
+/// audio ("~1.5× the audio length") or faster ("about 10× faster than the
+/// audio"). [factor] is processing time / audio time.
+String modelSpeedText(AppLocalizations l10n, double factor, String locale) {
+  String number(double value) => NumberFormat(
+    '#,##0.#',
+    locale,
+  ).format(value >= 10 ? value.roundToDouble() : value);
+  return factor >= 1
+      ? l10n.modelSpeedSlower(number(factor))
+      : l10n.modelSpeedFaster(number(1 / factor));
+}
 
 String modelFailureText(
   AppLocalizations l10n,
@@ -79,6 +93,9 @@ class TranscriptionModelsSection extends ConsumerWidget {
     final defaultId =
         ref.watch(defaultTranscriptionModelProvider).value ??
         TranscriptionModelId.standard;
+    final speeds =
+        ref.watch(transcriptionSpeedsProvider).value ??
+        const <TranscriptionModelId, double>{};
     final colors = BhcColors.of(context);
     final theme = Theme.of(context);
 
@@ -94,10 +111,12 @@ class TranscriptionModelsSection extends ConsumerWidget {
         ModelPhase.paused => l10n.modelStatePaused(percent),
         ModelPhase.ready => l10n.modelStateReady,
       };
+      final factor = status.phase == ModelPhase.ready ? speeds[id] : null;
       final line = [
         formatBytes(model.bytes, locale),
         state,
         if (id == defaultId) l10n.modelDefaultMark,
+        if (factor != null) modelSpeedText(l10n, factor, locale),
       ].join(' · ');
       final failure = status.failure;
       final working = status.phase == ModelPhase.downloading;

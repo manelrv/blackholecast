@@ -42,6 +42,7 @@ String transcriptOriginText(AppLocalizations l10n, TranscriptOrigin origin) =>
     switch (origin) {
       TranscriptOrigin.thisDevice => l10n.transcriptsOriginThisDevice,
       TranscriptOrigin.yourMac => l10n.transcriptsOriginYourMac,
+      TranscriptOrigin.yourComputer => l10n.transcriptsOriginYourComputer,
       TranscriptOrigin.otherDevice => l10n.transcriptsOriginOtherDevice,
     };
 

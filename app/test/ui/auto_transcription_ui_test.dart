@@ -149,6 +149,7 @@ Future<void> openSettings(
   List<Podcast>? podcasts,
   AutoTranscribe? choice,
   DateTime? stamp,
+  DateTime? macSeen,
 }) async {
   final playback = FakePodcastPlaybackSettingsRepository();
   if (choice != null) {
@@ -163,6 +164,7 @@ Future<void> openSettings(
     locale: locale,
     podcastPlayback: playback,
     podcastAutoStamp: stamp,
+    macSeen: macSeen,
     sync: sync,
     transcripts: transcripts,
     autoTranscriptionPreferences: prefs,
@@ -552,10 +554,6 @@ void main() {
 
   group('phone queue list (S13, S14)', () {
     final now = DateTime.now();
-    List<Override> seen(DateTime? at) => [
-      macLastSeenProvider.overrideWithValue(at),
-    ];
-
     Future<void> openPhone(
       WidgetTester tester, {
       DateTime? lastSeen,
@@ -570,7 +568,7 @@ void main() {
         stamp: DateTime.utc(2026, 12, 1),
         locale: locale,
         generated: generated,
-        extra: seen(lastSeen),
+        macSeen: lastSeen,
       );
       if (section) {
         await reveal(tester, byKey('settings-transcripts-link'));
@@ -638,7 +636,7 @@ void main() {
           tester,
           choice: AutoTranscribe.never,
           stamp: DateTime.utc(2026, 12, 1),
-          extra: seen(now.subtract(const Duration(days: 9))),
+          macSeen: now.subtract(const Duration(days: 9)),
         );
         if (section) {
           await reveal(tester, byKey('settings-transcripts-link'));
@@ -674,7 +672,7 @@ void main() {
         auto: true,
         choice: AutoTranscribe.always,
         stamp: DateTime.utc(2026, 12, 1),
-        extra: seen(now.subtract(const Duration(days: 9))),
+        macSeen: now.subtract(const Duration(days: 9)),
       );
       expect(byKey('mac-queue'), findsNothing);
     });
@@ -953,6 +951,21 @@ void main() {
       );
     });
 
+    testWidgets('a transcript of a Windows or Linux computer says "your '
+        'computer"', (tester) async {
+      await openSection(
+        tester,
+        generated: [entry('Pilot', platform: 'linux', other: true)],
+      );
+      expect(
+        find.descendant(
+          of: byKey('transcript-row-Pilot'),
+          matching: find.textContaining(en.transcriptsOriginYourComputer),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a transcript of an episode that is no longer known still '
         'shows', (tester) async {
       await openSection(tester, generated: [entry('Gone')]);
@@ -1081,6 +1094,60 @@ void main() {
         findsOneWidget,
       );
       expect(markOf('Old'), findsNothing);
+    });
+
+    testWidgets('transcribed by a Windows or Linux computer: the generic '
+        'mark', (tester) async {
+      for (final platform in ['windows', 'linux']) {
+        await openPodcast(
+          tester,
+          generated: [entry('Pilot', platform: platform, other: true)],
+        );
+        expect(
+          find.descendant(
+            of: markOf('Pilot'),
+            matching: find.text(en.transcriptMarkByComputer),
+          ),
+          findsOneWidget,
+          reason: platform,
+        );
+        expect(find.text(en.transcriptMarkByMac), findsNothing);
+      }
+    });
+
+    testWidgets('elsewhere: pending says "computer" once a Windows or Linux '
+        'one is known, "Mac" otherwise', (tester) async {
+      await openPodcast(
+        tester,
+        choice: AutoTranscribe.always,
+        stamp: DateTime.utc(2026, 12, 1),
+        generated: [entry('Old', platform: 'windows', other: true)],
+      );
+      expect(
+        find.descendant(
+          of: markOf('Pilot'),
+          matching: find.text(en.transcriptMarkPendingComputer),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('elsewhere: pending with only Macs known stays "Mac"', (
+      tester,
+    ) async {
+      await openPodcast(
+        tester,
+        choice: AutoTranscribe.always,
+        stamp: DateTime.utc(2026, 12, 1),
+        generated: [entry('Old', platform: 'macos', other: true)],
+      );
+      expect(
+        find.descendant(
+          of: markOf('Pilot'),
+          matching: find.text(en.transcriptMarkPending),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('transcribed on this Mac also says so', (tester) async {
@@ -1267,6 +1334,16 @@ void main() {
       await openSheet(tester, [entry('Pilot', platform: 'macos', other: true)]);
       expect(find.text(en.transcriptGeneratedOnMac), findsOneWidget);
       expect(find.text(en.transcribeGeneratedLabel), findsNothing);
+    });
+
+    testWidgets('a transcript made by a Windows or Linux computer', (
+      tester,
+    ) async {
+      await openSheet(tester, [
+        entry('Pilot', platform: 'windows', other: true),
+      ]);
+      expect(find.text(en.transcriptGeneratedOnComputer), findsOneWidget);
+      expect(find.text(en.transcriptGeneratedOnMac), findsNothing);
     });
 
     testWidgets('one made on this device keeps the usual label', (

@@ -224,6 +224,13 @@ void main() {
       expect(await seen(c), newer);
     });
 
+    test('a Windows or Linux computer counts as a desktop too', () async {
+      final c = container(const []);
+      await transcript('al', 'x', platform: 'windows', at: older);
+      await transcript('al', 'y', platform: 'linux', at: stamp);
+      expect(await seen(c), stamp);
+    });
+
     test('updates when a new Mac transcript arrives', () async {
       final c = container(const []);
       expect(await seen(c), isNull);

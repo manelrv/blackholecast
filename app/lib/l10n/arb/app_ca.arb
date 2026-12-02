@@ -854,5 +854,18 @@
   "transcriptsSortSize": "Més grans primer",
   "macQueueTitle": "A la cua al teu Mac · {count}",
   "macQueueWaiting": "Esperant el teu Mac",
-  "macQueueOffline": "{days, plural, =1{Mac sense connectar des de fa 1 dia} other{Mac sense connectar des de fa {days} dies}}"
+  "macQueueOffline": "{days, plural, =1{Mac sense connectar des de fa 1 dia} other{Mac sense connectar des de fa {days} dies}}",
+  "transcribeSlowTitle": "Tardarà una estona",
+  "transcribeSlowBody": "Aquest episodi trigaria unes {duration} en aquest dispositiu.",
+  "transcribeSlowAnyway": "Transcriu igualment",
+  "transcribeSlowDesktopTitle": "Millor que ho faci el teu ordinador",
+  "transcribeSlowDesktopBody": "L'app d'escriptori de BlackholeCast transcriu per compte seu els episodis nous d'aquest podcast mentre és oberta. Aquest episodi ja està publicat, així que no l'agafarà.",
+  "transcribeSlowDesktopAction": "Transcriu els nous al meu ordinador",
+  "transcribeSlowDesktopDone": "El teu ordinador transcriurà els episodis nous de {podcast}.",
+  "transcriptsOriginYourComputer": "El teu ordinador",
+  "transcriptMarkByComputer": "Transcrit pel teu ordinador",
+  "transcriptMarkPendingComputer": "A la cua al teu ordinador",
+  "transcriptGeneratedOnComputer": "Transcripció generada al teu ordinador",
+  "modelSpeedSlower": "~{factor}× la durada de l'àudio",
+  "modelSpeedFaster": "unes {factor}× més ràpid que l'àudio"
 }
