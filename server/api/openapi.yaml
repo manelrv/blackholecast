@@ -135,6 +135,215 @@ paths:
                 error:
                   code: search_unavailable
                   message: search is not configured on this server
+  /v1/discover/trending:
+    get:
+      operationId: getTrendingPodcasts
+      summary: Trending podcasts
+      description: >
+        Proxies Podcast Index `podcasts/trending`. Entries without an http(s)
+        feed URL are dropped, and so are entries whose `medium` is set and is
+        not `podcast`. Answers are cached in memory for 1 hour per sorted
+        `lang` list, `cat` and `max`. Concurrent misses for one key make one
+        upstream call. When Podcast Index answers 429 or 5xx (or fails) and an
+        older answer is cached, that answer is served with `X-Cache: stale`;
+        otherwise 503 `discover_upstream_failed`. Requests are rate limited per
+        client IP (shared by the four discover endpoints). No client IP or
+        identity is forwarded upstream. Parameters are never logged.
+      tags: [discover]
+      security:
+        - AppToken: []
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          description: >
+            Comma-separated BCP-47 primary language subtags (2 or 3 letters,
+            case-insensitive), at most 3. Empty or absent: any language.
+          schema:
+            type: string
+          example: es,ca
+        - name: cat
+          in: query
+          required: false
+          description: Podcast Index category id (digits). Empty or absent means any category.
+          schema:
+            type: string
+            pattern: "^[0-9]{1,4}$"
+          example: "102"
+        - name: max
+          in: query
+          required: false
+          description: Maximum number of podcasts.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 30
+      responses:
+        "200":
+          description: Trending podcasts (possibly none).
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served because Podcast Index failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendingResponse"
+              example:
+                podcasts:
+                  - feedUrl: https://feeds.example.com/historia
+                    title: Historia en voz alta
+                    author: Ana Ruiz
+                    artwork: https://www.example.com/art.jpg
+                    language: es
+                    categories:
+                      - { id: 62, name: History }
+                    podcastGuid: 9b024349-ccf0-5f69-a609-6b82873eab3c
+                    trendScore: 58
+        "400":
+          $ref: "#/components/responses/DiscoverInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/DiscoverUnavailable"
+  /v1/discover/categories:
+    get:
+      operationId: getDiscoverCategories
+      summary: Podcast Index categories
+      description: >
+        Proxies Podcast Index `categories/list`. Cached in memory for 24 hours;
+        stale fallback, rate limit and privacy as in `/v1/discover/trending`.
+      tags: [discover]
+      security:
+        - AppToken: []
+      responses:
+        "200":
+          description: Every category, sorted by id.
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served because Podcast Index failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoriesResponse"
+              example:
+                categories:
+                  - { id: 1, name: Arts }
+                  - { id: 2, name: Books }
+        "400":
+          $ref: "#/components/responses/DiscoverInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/DiscoverUnavailable"
+  /v1/podcasts/byguid:
+    get:
+      operationId: getPodcastByGuid
+      summary: Resolve a podcast by its Podcasting 2.0 GUID
+      description: >
+        Proxies Podcast Index `podcasts/byguid`, to resolve a GUID-only
+        `podcast:podroll` item to a feed. Cached in memory for 24 hours; an
+        unknown GUID (404) is cached for 1 hour. Stale fallback, rate limit and
+        privacy as in `/v1/discover/trending`.
+      tags: [discover]
+      security:
+        - AppToken: []
+      parameters:
+        - name: guid
+          in: query
+          required: true
+          description: Podcast GUID. Trimmed; 1 to 200 characters, no whitespace or control characters.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          example: 9b024349-ccf0-5f69-a609-6b82873eab3c
+      responses:
+        "200":
+          description: The podcast.
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served because Podcast Index failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoverPodcast"
+        "400":
+          $ref: "#/components/responses/DiscoverInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "404":
+          description: Podcast Index does not know this GUID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: not_found
+                  message: unknown podcast guid
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/DiscoverUnavailable"
+  /v1/discover/byperson:
+    get:
+      operationId: searchByPerson
+      summary: Episodes and podcasts a person appears in
+      description: >
+        Proxies Podcast Index `search/byperson` (episodes that credit the
+        person with `podcast:person`), trimmed to what the person page needs:
+        at most 30 episodes, plus the distinct podcasts they belong to.
+        Cached in memory for 1 hour per normalized query; stale fallback, rate
+        limit and privacy as in `/v1/discover/trending`. The name is never
+        logged.
+      tags: [discover]
+      security:
+        - AppToken: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Person name. Trimmed; 1 to 200 characters after trimming.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          example: Ana Ruiz
+      responses:
+        "200":
+          description: Matches (possibly none).
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served because Podcast Index failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonResponse"
+        "400":
+          $ref: "#/components/responses/DiscoverInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/DiscoverUnavailable"
   /v1/auth/code:
     post:
       operationId: requestLoginCode
@@ -1424,6 +1633,57 @@ paths:
                   code: transcripts_unavailable
                   message: transcript storage is not configured on this server
 components:
+  responses:
+    DiscoverInvalidRequest:
+      description: Invalid or repeated parameter (code `invalid_request`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: invalid_request
+              message: max must be an integer between 1 and 50
+    DiscoverUnauthorized:
+      description: >
+        `X-App-Token` is missing or wrong (code `unauthorized`); only when the
+        server has `BLACKHOLECAST_APP_TOKEN` set.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: unauthorized
+              message: missing or invalid app token
+    DiscoverRateLimited:
+      description: Too many requests from this client IP (code `rate_limited`). `Retry-After` gives seconds.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: rate_limited
+              message: too many requests
+    DiscoverUnavailable:
+      description: >
+        Code `discover_unavailable` when the server has no Podcast Index
+        credentials; code `discover_upstream_failed` when Podcast Index failed
+        (429, 5xx, timeout) and nothing is cached.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: discover_unavailable
+              message: discovery is not configured on this server
   parameters:
     TranscriptId:
       name: id
@@ -1491,6 +1751,119 @@ components:
           type: [integer, "null"]
         language:
           type: [string, "null"]
+    DiscoverCategory:
+      type: object
+      additionalProperties: true
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          description: Podcast Index category id.
+        name:
+          type: string
+    DiscoverPodcast:
+      type: object
+      additionalProperties: true
+      required: [feedUrl, title, author, artwork, language, categories, podcastGuid, trendScore]
+      properties:
+        feedUrl:
+          type: string
+          description: RSS feed URL, always http or https.
+        title:
+          type: string
+        author:
+          type: [string, "null"]
+        artwork:
+          type: [string, "null"]
+        language:
+          type: [string, "null"]
+        categories:
+          type: array
+          description: Sorted by id; empty when upstream has none.
+          items:
+            $ref: "#/components/schemas/DiscoverCategory"
+        podcastGuid:
+          type: [string, "null"]
+        trendScore:
+          type: [number, "null"]
+          description: Podcast Index trend score; only on trending results.
+    TrendingResponse:
+      type: object
+      additionalProperties: true
+      required: [podcasts]
+      properties:
+        podcasts:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscoverPodcast"
+    CategoriesResponse:
+      type: object
+      additionalProperties: true
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscoverCategory"
+    PersonEpisode:
+      type: object
+      additionalProperties: true
+      required: [guid, title, enclosureUrl, datePublished, durationSeconds, image, feedId, feedTitle, feedUrl, feedImage, feedLanguage]
+      properties:
+        guid:
+          type: string
+        title:
+          type: string
+        enclosureUrl:
+          type: [string, "null"]
+        datePublished:
+          type: [integer, "null"]
+          description: Unix time in seconds.
+        durationSeconds:
+          type: [integer, "null"]
+        image:
+          type: [string, "null"]
+        feedId:
+          type: integer
+        feedTitle:
+          type: [string, "null"]
+        feedUrl:
+          type: [string, "null"]
+          description: Only when Podcast Index includes it for the episode.
+        feedImage:
+          type: [string, "null"]
+        feedLanguage:
+          type: [string, "null"]
+    PersonPodcast:
+      type: object
+      additionalProperties: true
+      required: [feedId, title, feedUrl, imageUrl, language]
+      properties:
+        feedId:
+          type: integer
+        title:
+          type: string
+        feedUrl:
+          type: [string, "null"]
+        imageUrl:
+          type: [string, "null"]
+        language:
+          type: [string, "null"]
+    PersonResponse:
+      type: object
+      additionalProperties: true
+      required: [podcasts, episodes]
+      properties:
+        podcasts:
+          type: array
+          description: Distinct podcasts of `episodes`, in order of first appearance.
+          items:
+            $ref: "#/components/schemas/PersonPodcast"
+        episodes:
+          type: array
+          maxItems: 30
+          items:
+            $ref: "#/components/schemas/PersonEpisode"
     CodeRequest:
       type: object
       additionalProperties: true

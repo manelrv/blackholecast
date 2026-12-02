@@ -253,9 +253,10 @@ func openStore(ctx context.Context, getenv func(string) string) (store.Store, fu
 	return p, p.Close, nil
 }
 
-// newHandler builds the API handler. Search is enabled only when both
+// newHandler builds the API handler. Search and discovery (/v1/discover/*,
+// /v1/podcasts/byguid) are enabled only when both
 // PODCASTINDEX_API_KEY and PODCASTINDEX_API_SECRET are set; otherwise the
-// endpoint answers 503 and the rest of the server works. Podcast submission
+// endpoints answer 503 and the rest of the server works. Podcast submission
 // (POST /v1/podcasts/submit) needs both PODCASTINDEX_RW_KEY and
 // PODCASTINDEX_RW_SECRET; without them it answers 503 submission_unavailable. Login code emails
 // need RESEND_API_KEY (sender MAIL_FROM); without it code requests answer 503
@@ -293,7 +294,7 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 	} else {
 		slog.Info("search enabled")
 		read = podcastindex.New(apiKey, apiSecret, ua)
-		opts = append(opts, httpapi.WithSearcher(read))
+		opts = append(opts, httpapi.WithSearcher(read), httpapi.WithDiscoverer(read))
 	}
 	rwKey := getenv("PODCASTINDEX_RW_KEY")
 	rwSecret := getenv("PODCASTINDEX_RW_SECRET")

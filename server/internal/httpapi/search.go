@@ -38,6 +38,7 @@ type Searcher interface {
 
 type config struct {
 	searcher   Searcher
+	discoverer Discoverer
 	submitter  Submitter
 	logger     *slog.Logger
 	now        func() time.Time

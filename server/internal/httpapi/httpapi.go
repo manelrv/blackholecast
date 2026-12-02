@@ -31,6 +31,7 @@ func NewHandler(opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth)
 	mux.HandleFunc("GET /v1/search/podcasts", newSearchHandler(cfg).serve)
+	registerDiscoverRoutes(mux, cfg)
 	registerAccountRoutes(mux, cfg)
 	return requireToken(cfg, mux)
 }
