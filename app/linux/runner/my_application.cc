@@ -7,6 +7,18 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+
+  // The `blackholecast/window` channel (lib/data/window/
+  // method_channel_desktop_window.dart) and the window it drives.
+  FlMethodChannel* window_channel;
+  GtkWindow* window;
+
+  // Player-only mode: the size to go back to, and whether the window was
+  // maximized before it shrank.
+  gboolean player_only;
+  gint saved_width;
+  gint saved_height;
+  gboolean saved_maximized;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -19,6 +31,151 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 // Smallest window, like the macOS app: 360x480 of content.
 static const gint kMinWidth = 360;
 static const gint kMinHeight = 480;
+
+// The mini window of the player-only mode, like the macOS app: 360x600.
+static const gint kPlayerOnlyWidth = 360;
+static const gint kPlayerOnlyHeight = 600;
+
+// True on a Wayland session. There the compositor decides the stacking order:
+// an app cannot keep itself above other windows.
+static gboolean is_wayland() {
+  GdkDisplay* display = gdk_display_get_default();
+  return display != nullptr &&
+         g_str_has_prefix(G_OBJECT_TYPE_NAME(display), "GdkWayland");
+}
+
+static gboolean is_fullscreen(GtkWindow* window) {
+  GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+  return gdk_window != nullptr &&
+         (gdk_window_get_state(gdk_window) & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+}
+
+// Moves the window with the mouse until the button is released (the header
+// bar's empty area). The pointer position is where the drag started.
+static void start_drag(GtkWindow* window) {
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkSeat* seat = gdk_display_get_default_seat(display);
+  GdkDevice* pointer = gdk_seat_get_pointer(seat);
+  gint x = 0;
+  gint y = 0;
+  gdk_device_get_position(pointer, nullptr, &x, &y);
+  gtk_window_begin_move_drag(window, 1, x, y, GDK_CURRENT_TIME);
+}
+
+static void toggle_maximize(GtkWindow* window) {
+  if (gtk_window_is_maximized(window)) {
+    gtk_window_unmaximize(window);
+  } else {
+    gtk_window_maximize(window);
+  }
+}
+
+static void set_player_only(MyApplication* self, gboolean on) {
+  GtkWindow* window = self->window;
+  if (on == self->player_only) {
+    return;
+  }
+  self->player_only = on;
+  if (on) {
+    self->saved_maximized = gtk_window_is_maximized(window);
+    gtk_window_get_size(window, &self->saved_width, &self->saved_height);
+    if (is_fullscreen(window)) {
+      gtk_window_unfullscreen(window);
+    }
+    if (self->saved_maximized) {
+      gtk_window_unmaximize(window);
+    }
+    gtk_window_resize(window, kPlayerOnlyWidth, kPlayerOnlyHeight);
+  } else {
+    gtk_window_resize(window, self->saved_width, self->saved_height);
+    if (self->saved_maximized) {
+      gtk_window_maximize(window);
+    }
+  }
+}
+
+static FlMethodResponse* success() {
+  return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+}
+
+static FlMethodResponse* bad_args() {
+  return FL_METHOD_RESPONSE(
+      fl_method_error_response_new("bad-args", "bool expected", nullptr));
+}
+
+// The `blackholecast/window` channel: what the macOS app's
+// MainFlutterWindow.swift serves, plus the window buttons of our own header
+// bar (this window has no native title bar).
+static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
+                             gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  GtkWindow* window = self->window;
+  const gchar* method = fl_method_call_get_name(call);
+  FlValue* args = fl_method_call_get_args(call);
+  const gboolean has_bool =
+      args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_BOOL;
+
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(method, "setPlayerOnly") == 0) {
+    if (!has_bool) {
+      response = bad_args();
+    } else {
+      set_player_only(self, fl_value_get_bool(args));
+      response = success();
+    }
+  } else if (g_strcmp0(method, "setAlwaysOnTop") == 0) {
+    if (!has_bool) {
+      response = bad_args();
+    } else if (is_wayland()) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "unsupported", "Keep on top is not available on Wayland", nullptr));
+    } else {
+      gtk_window_set_keep_above(window, fl_value_get_bool(args));
+      response = success();
+    }
+  } else if (g_strcmp0(method, "keepOnTopSupported") == 0) {
+    g_autoptr(FlValue) supported = fl_value_new_bool(!is_wayland());
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(supported));
+  } else if (g_strcmp0(method, "startDrag") == 0) {
+    start_drag(window);
+    response = success();
+  } else if (g_strcmp0(method, "zoom") == 0 ||
+             g_strcmp0(method, "toggleMaximize") == 0) {
+    toggle_maximize(window);
+    response = success();
+  } else if (g_strcmp0(method, "minimize") == 0) {
+    gtk_window_iconify(window);
+    response = success();
+  } else if (g_strcmp0(method, "toggleFullScreen") == 0) {
+    if (is_fullscreen(window)) {
+      gtk_window_unfullscreen(window);
+    } else {
+      gtk_window_fullscreen(window);
+    }
+    response = success();
+  } else if (g_strcmp0(method, "close") == 0) {
+    gtk_window_close(window);
+    response = success();
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
+
+// Tells the header bar when the window is maximized or restored, to show the
+// right button.
+static gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event,
+                                gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if ((event->changed_mask & GDK_WINDOW_STATE_MAXIMIZED) != 0 &&
+      self->window_channel != nullptr) {
+    g_autoptr(FlValue) maximized = fl_value_new_bool(
+        (event->new_window_state & GDK_WINDOW_STATE_MAXIMIZED) != 0);
+    fl_method_channel_invoke_method(self->window_channel, "maximized",
+                                    maximized, nullptr, nullptr, nullptr);
+  }
+  return FALSE;
+}
 
 // Sets the window icon from data/app_icon.png next to the executable. A
 // missing file only means the default icon.
@@ -49,14 +206,16 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_geometry_hints(window, nullptr, &minimum, GDK_HINT_MIN_SIZE);
   set_window_icon(window);
 
-  // If you want to use a header bar, uncomment the following lines.
-  // Header bars are commonly used in GNOME based desktop environments and
-  // allow additional widgets to be added to the title bar.
-  // See https://docs.gtk.org/gtk3/class.HeaderBar.html
-  // GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-  // gtk_widget_show(GTK_WIDGET(header_bar));
-  // gtk_header_bar_set_show_close_button(header_bar, TRUE);
-  // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
+  // Our Flutter header bar is the title bar (client-side decorations): it has
+  // the search field, the menu and the window buttons. The GTK title bar is an
+  // empty widget with no height, so no system title bar or header bar shows,
+  // while GTK keeps drawing the window shadow and the resize edges.
+  GtkWidget* empty_title_bar = gtk_fixed_new();
+  gtk_widget_show(empty_title_bar);
+  gtk_window_set_titlebar(window, empty_title_bar);
+  self->window = window;
+  g_signal_connect(window, "window-state-event",
+                   G_CALLBACK(window_state_cb), self);
 
   gtk_window_set_title(window, "BlackholeCast");
 
@@ -80,6 +239,13 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->window_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "blackholecast/window", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->window_channel,
+                                            window_method_cb, self, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -127,6 +293,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->window_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

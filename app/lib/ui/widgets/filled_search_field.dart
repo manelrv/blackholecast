@@ -25,6 +25,7 @@ class FilledSearchField extends StatelessWidget {
     this.textCapitalization = TextCapitalization.none,
     this.errorText,
     this.dense = false,
+    this.emptyTrailing,
   });
 
   final TextEditingController controller;
@@ -68,6 +69,10 @@ class FilledSearchField extends StatelessWidget {
   /// one of a screen.
   final bool dense;
 
+  /// Shown at the end while the field is empty (a shortcut hint); the clear
+  /// button takes its place once there is text.
+  final Widget? emptyTrailing;
+
   @override
   Widget build(BuildContext context) {
     final colors = BhcColors.of(context);
@@ -100,13 +105,22 @@ class FilledSearchField extends StatelessWidget {
               ? const BoxConstraints.tightFor(width: 40, height: 36)
               : null,
           suffixIconConstraints: dense
-              ? const BoxConstraints.tightFor(width: 40, height: 36)
+              ? controller.text.isEmpty && emptyTrailing != null
+                    ? const BoxConstraints(minWidth: 40, minHeight: 36)
+                    : const BoxConstraints.tightFor(width: 40, height: 36)
               : null,
           hintText: hint,
           hintStyle: TextStyle(color: colors.muted),
           prefixIcon: Icon(Icons.search, size: dense ? 20 : null),
           suffixIcon: controller.text.isEmpty
-              ? null
+              ? emptyTrailing == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          end: BhcSpacing.sm,
+                        ),
+                        child: emptyTrailing,
+                      )
               : IconButton(
                   key: clearKey,
                   icon: Icon(Icons.close, size: dense ? 18 : null),

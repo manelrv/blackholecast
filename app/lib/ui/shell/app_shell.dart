@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/desktop_commands.dart' show DesktopShortcuts;
 import '../../domain/folder.dart';
 import '../../domain/library_view.dart';
 import '../../domain/podcast.dart';
@@ -413,40 +414,42 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
     // The whole layout stays built (hidden) under the player-only view, so
     // each destination keeps its stack and state.
-    return PopScope(
-      canPop: atHomeRoot && !playerOnly,
-      onPopInvokedWithResult: _onBack,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Offstage(
-            offstage: playerOnly,
-            child: TickerMode(
-              enabled: !playerOnly,
-              child: ExcludeFocus(
-                excluding: playerOnly,
-                child: topBar
-                    ? Column(
-                        children: [
-                          ShellTopBar(
-                            canGoBack: _navigator?.canPop() ?? false,
-                            canGoForward: _forward[_current]!.isNotEmpty,
-                            onBack: _barBack,
-                            onForward: _barForward,
-                            onSearch: _showSearch,
-                            searchActive: _current == ShellTab.search,
-                            navigator: () => _navigator,
-                            onAccount: () => _select(ShellTab.you.index),
-                          ),
-                          Expanded(child: _layout()),
-                        ],
-                      )
-                    : _layout(),
+    return DesktopShortcuts(
+      child: PopScope(
+        canPop: atHomeRoot && !playerOnly,
+        onPopInvokedWithResult: _onBack,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: playerOnly,
+              child: TickerMode(
+                enabled: !playerOnly,
+                child: ExcludeFocus(
+                  excluding: playerOnly,
+                  child: topBar
+                      ? Column(
+                          children: [
+                            ShellTopBar(
+                              canGoBack: _navigator?.canPop() ?? false,
+                              canGoForward: _forward[_current]!.isNotEmpty,
+                              onBack: _barBack,
+                              onForward: _barForward,
+                              onSearch: _showSearch,
+                              searchActive: _current == ShellTab.search,
+                              navigator: () => _navigator,
+                              onAccount: () => _select(ShellTab.you.index),
+                            ),
+                            Expanded(child: _layout()),
+                          ],
+                        )
+                      : _layout(),
+                ),
               ),
             ),
-          ),
-          if (playerOnly) const PlayerOnlyView(),
-        ],
+            if (playerOnly) const PlayerOnlyView(),
+          ],
+        ),
       ),
     );
   }

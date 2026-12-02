@@ -72,9 +72,9 @@ void main() {
       }
     });
 
-    test('Linux: plain just_audio on libmpv, desktop window; no menu bar, '
-        'no unified title bar, no background refresh, no transcription '
-        '(slice 2)', () {
+    test('Linux: plain just_audio on libmpv, desktop window with its own '
+        'header bar and Ctrl shortcuts; no menu bar, no background refresh, '
+        'no transcription (slice 2)', () {
       const s = PlatformServices(
         nativeAudioEngine: false,
         androidEffects: false,
@@ -85,11 +85,37 @@ void main() {
         homeWidget: false,
         desktopWindow: true,
         menuBar: false,
-        unifiedTitleBar: false,
+        unifiedTitleBar: true,
         onDeviceTranscription: false,
         autoTranscription: false,
+        clientDecorations: true,
+        ctrlShortcuts: true,
       );
       expect(platformServicesFor(TargetPlatform.linux), s);
+    });
+
+    test('only Linux draws its own window buttons and uses Ctrl shortcuts: '
+        'macOS keeps its menu bar and Cmd', () {
+      for (final p in TargetPlatform.values) {
+        final services = platformServicesFor(p);
+        expect(
+          services.clientDecorations,
+          p == TargetPlatform.linux,
+          reason: '$p',
+        );
+        expect(services.ctrlShortcuts, p == TargetPlatform.linux, reason: '$p');
+      }
+    });
+
+    test('audio effects (silence trimming, voice boost) only on iOS and '
+        'Android', () {
+      for (final p in TargetPlatform.values) {
+        expect(
+          platformServicesFor(p).hasAudioEffects,
+          p == TargetPlatform.iOS || p == TargetPlatform.android,
+          reason: '$p',
+        );
+      }
     });
 
     test('Windows and Fuchsia have no platform services yet', () {

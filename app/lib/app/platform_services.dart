@@ -8,7 +8,8 @@ import 'package:flutter/foundation.dart'
 /// iPadOS window controls, `home_widget`). Where a flag is false the service
 /// is not created, so no platform channel is called and nothing throws
 /// `MissingPluginException`. Windows runs with every flag false until it gets
-/// its own implementation; Linux has only the desktop window.
+/// its own implementation; Linux has the desktop window, its own header bar
+/// and the Ctrl shortcuts.
 @immutable
 class PlatformServices {
   const PlatformServices({
@@ -24,6 +25,8 @@ class PlatformServices {
     required this.unifiedTitleBar,
     required this.onDeviceTranscription,
     this.autoTranscription = false,
+    this.clientDecorations = false,
+    this.ctrlShortcuts = false,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -49,15 +52,14 @@ class PlatformServices {
   final bool homeWidget;
 
   /// The native desktop window (macOS, Linux): player-only shrink, keep on
-  /// top. On Linux the channel has no native side yet (slice 1b), and the
-  /// Dart side ignores the missing plugin: the window keeps its size.
+  /// top, and on Linux minimize, maximize, full screen and close.
   final bool desktopWindow;
 
   /// The native menu bar with keyboard shortcuts (macOS).
   final bool menuBar;
 
-  /// The unified title bar (macOS, T3d): the window content runs under a
-  /// transparent title bar and the shell draws its own top bar there.
+  /// The shell's own top bar over the whole window: on macOS (T3d) under a
+  /// transparent title bar, on Linux ([clientDecorations]) as the only one.
   final bool unifiedTitleBar;
 
   /// "Transcribe this episode" on the device (whisper.cpp, D34): the entries
@@ -73,6 +75,19 @@ class PlatformServices {
   /// deletes the audio. macOS only; elsewhere the queue is inert.
   final bool autoTranscription;
 
+  /// Client-side decorations (Linux, S4 of `odd/tasks/desktop-windows-linux.md`):
+  /// the native window has no title bar, so the top bar draws the ☰ app menu
+  /// and the minimize, maximize and close buttons, and moves the window.
+  final bool clientDecorations;
+
+  /// Keyboard shortcuts with Ctrl instead of the macOS menu bar's Cmd (Linux):
+  /// destinations, search, the Ctrl+K action palette, F10 and F11.
+  final bool ctrlShortcuts;
+
+  /// Whether an audio engine applies silence trimming and voice boost (iOS
+  /// and Android); elsewhere the rows that set them are not shown.
+  bool get hasAudioEffects => nativeAudioEngine || androidEffects;
+
   @override
   bool operator ==(Object other) =>
       other is PlatformServices &&
@@ -87,7 +102,9 @@ class PlatformServices {
       other.menuBar == menuBar &&
       other.unifiedTitleBar == unifiedTitleBar &&
       other.onDeviceTranscription == onDeviceTranscription &&
-      other.autoTranscription == autoTranscription;
+      other.autoTranscription == autoTranscription &&
+      other.clientDecorations == clientDecorations &&
+      other.ctrlShortcuts == ctrlShortcuts;
 
   @override
   int get hashCode => Object.hash(
@@ -103,6 +120,8 @@ class PlatformServices {
     unifiedTitleBar,
     onDeviceTranscription,
     autoTranscription,
+    clientDecorations,
+    ctrlShortcuts,
   );
 }
 
@@ -121,9 +140,12 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     desktopWindow:
         platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
     menuBar: platform == TargetPlatform.macOS,
-    unifiedTitleBar: platform == TargetPlatform.macOS,
+    unifiedTitleBar:
+        platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
     onDeviceTranscription: ios || android || platform == TargetPlatform.macOS,
     autoTranscription: platform == TargetPlatform.macOS,
+    clientDecorations: platform == TargetPlatform.linux,
+    ctrlShortcuts: platform == TargetPlatform.linux,
   );
 }
 

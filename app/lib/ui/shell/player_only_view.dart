@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/desktop_commands.dart';
 import '../../domain/bookmark.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
@@ -16,6 +17,7 @@ import '../player/transcript_card.dart' show TranscriptIconButton;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
+import 'command_palette.dart';
 
 /// The player-only layout (S6, T2e): the orbit ring with the artwork, title
 /// and podcast, the seek bar with its times and the transport controls, and
@@ -60,9 +62,17 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
     final episode = state.episode;
     if (episode == null) return const SizedBox.shrink();
     final player = ref.read(episodePlayerProvider);
-    // Only where there is a desktop window to float (macOS).
+    // Only where there is a desktop window to float (macOS, Linux); where the
+    // compositor does not allow it (Wayland) the pin shows disabled, with
+    // the reason.
     final window = ref.watch(desktopWindowProvider);
     final canKeepOnTop = window != null;
+    final keepOnTopSupported =
+        ref.watch(keepOnTopSupportedProvider).value ?? true;
+    // Linux: no native title bar, so this header has the palette and Close.
+    final csd = ref.watch(
+      platformServicesProvider.select((s) => s.clientDecorations),
+    );
     final keepOnTop = ref.watch(keepOnTopProvider);
     final bookmarks = state.podcast == null
         ? const <Bookmark>[]
@@ -231,12 +241,25 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                         if (canKeepOnTop)
                           IconButton(
                             key: const ValueKey('player-only-keep-on-top'),
-                            tooltip: l10n.shellPlayerOnlyKeepOnTop,
-                            isSelected: keepOnTop,
+                            tooltip: keepOnTopSupported
+                                ? l10n.shellPlayerOnlyKeepOnTop
+                                : l10n.keepOnTopUnavailable,
+                            isSelected: keepOnTop && keepOnTopSupported,
                             icon: const Icon(Icons.push_pin_outlined),
                             selectedIcon: const Icon(Icons.push_pin),
+                            onPressed: keepOnTopSupported
+                                ? () => ref
+                                      .read(keepOnTopProvider.notifier)
+                                      .toggle()
+                                : null,
+                          ),
+                        if (csd)
+                          IconButton(
+                            key: const ValueKey('player-only-palette'),
+                            tooltip: l10n.menuActions,
+                            icon: const Icon(Icons.keyboard_command_key),
                             onPressed: () =>
-                                ref.read(keepOnTopProvider.notifier).toggle(),
+                                unawaited(showCommandPalette(context, ref)),
                           ),
                         IconButton(
                           key: const ValueKey('player-only-exit'),
@@ -245,6 +268,13 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                           onPressed: () =>
                               ref.read(playerOnlyModeProvider.notifier).exit(),
                         ),
+                        if (csd && window != null)
+                          IconButton(
+                            key: const ValueKey('player-only-close'),
+                            tooltip: l10n.windowClose,
+                            icon: const Icon(Icons.close),
+                            onPressed: () => unawaited(window.close()),
+                          ),
                       ],
                     ),
                   ),

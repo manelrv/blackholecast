@@ -21,11 +21,17 @@ import '../search/unified_search_controller.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/filled_search_field.dart';
+import 'desktop_header.dart';
 import 'discover_panel.dart';
+import 'key_chips.dart';
 import 'search_panel.dart';
 
 /// Height of the unified title bar.
 const double shellTopBarHeight = 52;
+
+/// Height of the Linux header bar (client-side decorations): it is the whole
+/// title bar, with the window buttons.
+const double shellTopBarHeightClientDecorations = 56;
 
 /// Room kept at the start for the window's traffic lights (the native title
 /// bar is transparent and the content runs under it).
@@ -33,6 +39,9 @@ const double shellTopBarLeadingInset = 78;
 
 /// Widest the search field grows.
 const double shellTopBarSearchMaxWidth = 520;
+
+/// Widest the search field grows in the Linux header bar.
+const double shellTopBarSearchMaxWidthClientDecorations = 440;
 
 /// The top bar of the unified title bar (macOS, T3d): across the whole
 /// window, above the sidebar, content and Now Playing column. Start to end:
@@ -55,6 +64,13 @@ const double shellTopBarSearchMaxWidth = 520;
 /// The empty area of the bar moves the window (a pan asks the native side to
 /// start a drag) and a double tap zooms it, as a native title bar does; the
 /// buttons and the field never start a drag.
+///
+/// On Linux ([PlatformServices.clientDecorations]) the bar is the window's
+/// only title bar: no room for traffic lights, 56 dp, the field (with a
+/// `Ctrl F` hint, at most 440 dp) centred, the sync status, the ☰ main menu
+/// ([AppMenuButton], F10) and the minimize, maximize and close buttons
+/// ([WindowButtons]) at the end; the account button is not there (You is a
+/// destination and Ctrl+5).
 class ShellTopBar extends ConsumerStatefulWidget {
   const ShellTopBar({
     super.key,
@@ -377,11 +393,14 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
     ref.watch(subscriptionsProvider);
     searchActionSources(ref);
     final window = ref.read(desktopWindowProvider);
+    final csd = ref.watch(
+      platformServicesProvider.select((s) => s.clientDecorations),
+    );
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Container(
         key: const ValueKey('top-bar'),
-        height: shellTopBarHeight,
+        height: csd ? shellTopBarHeightClientDecorations : shellTopBarHeight,
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(color: BhcColors.of(context).hairline),
@@ -399,10 +418,14 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
               ),
             ),
             Padding(
-              padding: const EdgeInsetsDirectional.only(end: BhcSpacing.md),
+              padding: EdgeInsetsDirectional.only(
+                end: csd ? BhcSpacing.xs : BhcSpacing.md,
+              ),
               child: Row(
                 children: [
-                  const SizedBox(width: shellTopBarLeadingInset),
+                  SizedBox(
+                    width: csd ? BhcSpacing.sm : shellTopBarLeadingInset,
+                  ),
                   IconButton(
                     key: const ValueKey('top-bar-back'),
                     tooltip: l10n.topBarBack,
@@ -418,8 +441,10 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
                   Expanded(
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: shellTopBarSearchMaxWidth,
+                        constraints: BoxConstraints(
+                          maxWidth: csd
+                              ? shellTopBarSearchMaxWidthClientDecorations
+                              : shellTopBarSearchMaxWidth,
                         ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -444,6 +469,9 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
                                   focusNode: _focus,
                                   hint: l10n.searchFieldHint,
                                   dense: true,
+                                  emptyTrailing: csd
+                                      ? const KeyChips(keys: ['Ctrl', 'F'])
+                                      : null,
                                   keyboardType: TextInputType.text,
                                   onChanged: _changed,
                                   onSubmitted: _submitted,
@@ -456,7 +484,11 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
                     ),
                   ),
                   const _SyncIndicator(),
-                  _AccountButton(onPressed: widget.onAccount),
+                  if (csd) ...[
+                    const AppMenuButton(),
+                    const WindowButtons(),
+                  ] else
+                    _AccountButton(onPressed: widget.onAccount),
                 ],
               ),
             ),
