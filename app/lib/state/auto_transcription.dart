@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/app_database.dart';
@@ -355,3 +357,94 @@ final _settingsStampsProvider =
       final db = ref.watch(databaseProvider);
       return db.select(db.podcastPlaybackSettings).watch();
     });
+
+/// Opening BlackholeCast when the user signs in to the Mac (S14): a login item
+/// of the app itself (`SMAppService.mainApp`, macOS 13 and later).
+abstract interface class OpenAtLoginService {
+  /// False where the system has no such login item (macOS 12, other platforms).
+  Future<bool> isSupported();
+
+  /// Whether the system has the login item enabled (read back from it).
+  Future<bool> isEnabled();
+
+  /// Registers or unregisters the login item and returns what the system now
+  /// says; throws when the system refuses.
+  Future<bool> setEnabled(bool enabled);
+}
+
+/// The `blackholecast/login_item` channel of `MainFlutterWindow.swift`
+/// (`isSupported`, `isEnabled`, `setEnabled`). A missing handler (a platform
+/// without it) means unsupported.
+class ChannelOpenAtLoginService implements OpenAtLoginService {
+  ChannelOpenAtLoginService([
+    MethodChannel channel = const MethodChannel('blackholecast/login_item'),
+  ]) : _channel = channel;
+
+  final MethodChannel _channel;
+
+  @override
+  Future<bool> isSupported() async {
+    try {
+      return await _channel.invokeMethod<bool>('isSupported') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> isEnabled() async =>
+      await _channel.invokeMethod<bool>('isEnabled') ?? false;
+
+  @override
+  Future<bool> setEnabled(bool enabled) async =>
+      await _channel.invokeMethod<bool>('setEnabled', enabled) ?? false;
+}
+
+/// Where the login item lives. Tests override it.
+final openAtLoginServiceProvider = Provider<OpenAtLoginService>(
+  (ref) => ChannelOpenAtLoginService(),
+);
+
+/// The state of the login item: null where it is unsupported (the row is
+/// hidden), else whether the system has it enabled. [OpenAtLoginController.set]
+/// always ends by reading the state back from the system, so a refusal (the
+/// user must approve it in System Settings) leaves the switch off.
+final openAtLoginProvider = AsyncNotifierProvider<OpenAtLoginController, bool?>(
+  OpenAtLoginController.new,
+);
+
+class OpenAtLoginController extends AsyncNotifier<bool?> {
+  @override
+  Future<bool?> build() async {
+    final service = ref.watch(openAtLoginServiceProvider);
+    return await service.isSupported() ? await service.isEnabled() : null;
+  }
+
+  Future<void> set(bool enabled) async {
+    final service = ref.read(openAtLoginServiceProvider);
+    try {
+      state = AsyncData(await service.setEnabled(enabled));
+    } catch (_) {
+      state = AsyncData(await service.isEnabled());
+    }
+  }
+}
+
+/// Whether some subscribed podcast is on Always: the Mac transcribes it with
+/// the general switch off too (S14).
+final anyPodcastAlwaysProvider = Provider<bool>((ref) {
+  final podcasts = ref.watch(subscriptionsProvider).value ?? const <Podcast>[];
+  var any = false;
+  for (final podcast in podcasts) {
+    final choice = ref
+        .watch(
+          podcastPlaybackSettingsProvider(normalizeFeedUrl(podcast.feedUrl)),
+        )
+        .value
+        ?.autoTranscribe;
+    if (choice == AutoTranscribe.always) any = true;
+  }
+  return any;
+});

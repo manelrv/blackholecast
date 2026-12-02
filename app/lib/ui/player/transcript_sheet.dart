@@ -224,9 +224,21 @@ class _TranscriptSheetState extends ConsumerState<TranscriptSheet> {
     );
     if (confirmed != true || !mounted) return;
     final container = ProviderScope.containerOf(context);
-    await container
-        .read(episodeTranscriptsProvider)
-        .deleteGenerated(podcast.feedUrl, episode);
+    final messenger = ScaffoldMessenger.of(context);
+    var failed = false;
+    try {
+      await container
+          .read(episodeTranscriptsProvider)
+          .deleteGenerated(podcast.feedUrl, episode);
+    } catch (_) {
+      // Gone here, but the sync tombstone failed.
+      failed = true;
+    }
+    if (failed) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.transcriptsDeleteFailed)),
+      );
+    }
     container
       ..invalidate(playingGeneratedTranscriptProvider)
       ..invalidate(episodeHasGeneratedTranscriptProvider)

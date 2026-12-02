@@ -11,6 +11,8 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../transcripts/auto_transcription_status.dart';
 import '../transcripts/generated_transcripts_screen.dart';
+import '../transcripts/mac_queue_list.dart';
+import '../widgets/format_bytes.dart';
 import 'account_screen.dart';
 import 'transcription_models_section.dart' show modelName;
 
@@ -19,13 +21,18 @@ import 'transcription_models_section.dart' show modelName;
 /// **On the Mac** (`PlatformServices.autoTranscription`): the switch of the
 /// general setting (device only, never synced), what it does (while the app is
 /// open, temporary audio, the model in use, shared with the other devices and
-/// usually needs an account), the queue status line and the way to the
-/// Transcripts section. **On every other device**: no switch; a read-only
-/// "your Mac does it" status, the sync state (or the need for an account) and
-/// the way to the Transcripts section. Both show the synced transcripts and
+/// usually needs an account), the model row (name, size, *Change…* to
+/// Settings > Storage), "Open BlackholeCast at login" (macOS 13+ only), the
+/// queue status line and the way to the Transcripts section. **On every other device**: no switch; a read-only
+/// "your Mac does it" status, the sync state (or the need for an account), the
+/// inferred queue of the Mac (`MacQueueList`) and the way to the Transcripts
+/// section. Both show the synced transcripts and
 /// the estimated space used out of the server quota.
 class TranscriptionSettingsSection extends ConsumerWidget {
-  const TranscriptionSettingsSection({super.key});
+  const TranscriptionSettingsSection({super.key, this.onChangeModel});
+
+  /// Takes the user to the model choice (Settings > Storage).
+  final VoidCallback? onChangeModel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,6 +56,8 @@ class TranscriptionSettingsSection extends ConsumerWidget {
       final model =
           ref.watch(defaultTranscriptionModelProvider).value ??
           TranscriptionModelId.standard;
+      // Null where the system has no login item (macOS 12): no row.
+      final login = ref.watch(openAtLoginProvider).value;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -74,6 +83,32 @@ class TranscriptionSettingsSection extends ConsumerWidget {
             text: l10n.autoTranscribeInfoModel(modelName(l10n, model)),
           ),
           _Info(icon: Icons.sync, text: l10n.autoTranscribeInfoShared),
+          ListTile(
+            key: const ValueKey('auto-transcription-model'),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: BhcSpacing.edge,
+            ),
+            title: Text(l10n.autoTranscribeModelTitle),
+            subtitle: Text(
+              l10n.autoTranscribeModelValue(
+                modelName(l10n, model),
+                formatBytes(transcriptionModel(model).bytes, locale),
+              ),
+            ),
+            trailing: TextButton(
+              key: const ValueKey('auto-transcription-model-change'),
+              onPressed: onChangeModel,
+              child: Text(l10n.autoTranscribeModelChange),
+            ),
+          ),
+          if (login != null)
+            SwitchListTile(
+              key: const ValueKey('auto-transcription-login'),
+              title: Text(l10n.autoTranscribeOpenAtLoginTitle),
+              subtitle: Text(l10n.autoTranscribeOpenAtLoginHint),
+              value: login,
+              onChanged: ref.read(openAtLoginProvider.notifier).set,
+            ),
           const AutoTranscriptionStatusLine(
             key: ValueKey('auto-transcription-status'),
           ),
@@ -145,6 +180,7 @@ class TranscriptionSettingsSection extends ConsumerWidget {
               child: Text(l10n.accountSignIn),
             ),
           ),
+        const MacQueueList(),
         link,
       ],
     );

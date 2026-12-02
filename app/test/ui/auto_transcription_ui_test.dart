@@ -7,6 +7,8 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/transcript.dart';
+import 'package:blackholecast/domain/transcription_model.dart';
+import 'package:blackholecast/ui/widgets/format_bytes.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/auto_transcription.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -69,6 +71,45 @@ class FakeQueue implements AutoTranscriptionQueue {
   Future<void> dispose() async {}
 }
 
+/// A login item a test controls: [supported], what the system says
+/// ([enabled]) and whether it [refuses] to change.
+class FakeOpenAtLogin implements OpenAtLoginService {
+  FakeOpenAtLogin({this.supported = true, this.enabled = false});
+
+  bool supported;
+  bool enabled;
+  bool refuses = false;
+  final calls = <bool>[];
+
+  @override
+  Future<bool> isSupported() async => supported;
+
+  @override
+  Future<bool> isEnabled() async => enabled;
+
+  @override
+  Future<bool> setEnabled(bool value) async {
+    calls.add(value);
+    if (refuses) throw StateError('requires approval');
+    enabled = value;
+    return enabled;
+  }
+}
+
+/// Deleting fails the way a failed sync tombstone does.
+class ThrowingDeleteTranscripts extends FakeEpisodeTranscripts {
+  @override
+  Future<void> deleteGenerated(Uri feedUrl, Episode episode) async {
+    await super.deleteGenerated(feedUrl, episode);
+    throw StateError('tombstone failed');
+  }
+}
+
+final beta = podcastOf(
+  'Beta',
+  episodes: [episodeOf('Solo', publishedAt: DateTime.utc(2026, 12, 2))],
+);
+
 final alpha = podcastOf(
   'Alpha',
   episodes: [
@@ -105,11 +146,23 @@ Future<void> openSettings(
   FakeSyncController? sync,
   FakeEpisodeTranscripts? transcripts,
   List<Override> extra = const [],
+  List<Podcast>? podcasts,
+  AutoTranscribe? choice,
+  DateTime? stamp,
 }) async {
+  final playback = FakePodcastPlaybackSettingsRepository();
+  if (choice != null) {
+    playback.seed(
+      alpha.feedUrl,
+      PodcastPlaybackSettings(autoTranscribe: choice),
+    );
+  }
   await pumpApp(
     tester,
-    FakePodcastRepository([alpha]),
+    FakePodcastRepository(podcasts ?? [alpha]),
     locale: locale,
+    podcastPlayback: playback,
+    podcastAutoStamp: stamp,
     sync: sync,
     transcripts: transcripts,
     autoTranscriptionPreferences: prefs,
@@ -316,6 +369,434 @@ void main() {
       await tester.tap(byKey('settings-transcripts-link'));
       await tester.pumpAndSettle();
       expect(byKey('transcripts-title'), findsOneWidget);
+    });
+  });
+
+  group('Settings > Transcription on the Mac (S14, model, login)', () {
+    testWidgets('the status line shows with the general switch off when a '
+        'podcast is on Always', (tester) async {
+      await openSettings(
+        tester,
+        auto: true,
+        choice: AutoTranscribe.always,
+        queue: FakeQueue(
+          state: const AutoTranscriptionPaused(
+            AutoTranscriptionPauseReason.notSignedIn,
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: byKey('auto-transcription-status'),
+          matching: find.text(en.autoTranscribePausedSignedOut),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the Transcripts section shows it too', (tester) async {
+      await openSettings(
+        tester,
+        auto: true,
+        choice: AutoTranscribe.always,
+        generated: [entry('Pilot')],
+        queue: FakeQueue(
+          state: const AutoTranscriptionPaused(
+            AutoTranscriptionPauseReason.modelNotReady,
+          ),
+        ),
+      );
+      await reveal(tester, byKey('settings-transcripts-link'));
+      await tester.tap(byKey('settings-transcripts-link'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: byKey('transcripts-queue-status'),
+          matching: find.text(en.autoTranscribePausedModel),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('switch off and nobody on Always: no status line', (
+      tester,
+    ) async {
+      await openSettings(
+        tester,
+        auto: true,
+        choice: AutoTranscribe.never,
+        queue: FakeQueue(
+          state: const AutoTranscriptionPaused(
+            AutoTranscriptionPauseReason.notSignedIn,
+          ),
+        ),
+      );
+      expect(find.text(en.autoTranscribePausedSignedOut), findsNothing);
+    });
+
+    testWidgets('the model row names the default model with its size', (
+      tester,
+    ) async {
+      await openSettings(tester, auto: true);
+      final standard = transcriptionModels.firstWhere(
+        (m) => m.id == TranscriptionModelId.standard,
+      );
+      expect(
+        find.descendant(
+          of: byKey('auto-transcription-model'),
+          matching: find.text(
+            en.autoTranscribeModelValue(
+              en.modelNameStandard,
+              formatBytes(standard.bytes, 'en'),
+            ),
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Change… goes to Settings > Storage', (tester) async {
+      await openSettings(tester, auto: true);
+      await tester.tap(byKey('auto-transcription-model-change'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text(en.settingsStorage).first).dy,
+        lessThan(250),
+      );
+    });
+
+    testWidgets('open at login: off, then on; the state is read back', (
+      tester,
+    ) async {
+      final login = FakeOpenAtLogin();
+      await openSettings(
+        tester,
+        auto: true,
+        extra: [openAtLoginServiceProvider.overrideWithValue(login)],
+      );
+      bool on() => tester
+          .widget<SwitchListTile>(byKey('auto-transcription-login'))
+          .value;
+      expect(find.text(en.autoTranscribeOpenAtLoginTitle), findsOneWidget);
+      expect(find.text(en.autoTranscribeOpenAtLoginHint), findsOneWidget);
+      expect(on(), isFalse);
+      await tester.tap(byKey('auto-transcription-login'));
+      await tester.pumpAndSettle();
+      expect(login.calls, [true]);
+      expect(on(), isTrue);
+      await tester.tap(byKey('auto-transcription-login'));
+      await tester.pumpAndSettle();
+      expect(login.calls, [true, false]);
+      expect(on(), isFalse);
+    });
+
+    testWidgets('open at login already enabled in the system shows on', (
+      tester,
+    ) async {
+      await openSettings(
+        tester,
+        auto: true,
+        extra: [
+          openAtLoginServiceProvider.overrideWithValue(
+            FakeOpenAtLogin(enabled: true),
+          ),
+        ],
+      );
+      expect(
+        tester.widget<SwitchListTile>(byKey('auto-transcription-login')).value,
+        isTrue,
+      );
+    });
+
+    testWidgets('a refusal leaves the switch off', (tester) async {
+      final login = FakeOpenAtLogin()..refuses = true;
+      await openSettings(
+        tester,
+        auto: true,
+        extra: [openAtLoginServiceProvider.overrideWithValue(login)],
+      );
+      await tester.tap(byKey('auto-transcription-login'));
+      await tester.pumpAndSettle();
+      expect(login.calls, [true]);
+      expect(
+        tester.widget<SwitchListTile>(byKey('auto-transcription-login')).value,
+        isFalse,
+      );
+    });
+
+    testWidgets('hidden where the system has no login item (macOS 12)', (
+      tester,
+    ) async {
+      await openSettings(
+        tester,
+        auto: true,
+        extra: [
+          openAtLoginServiceProvider.overrideWithValue(
+            FakeOpenAtLogin(supported: false),
+          ),
+        ],
+      );
+      expect(byKey('auto-transcription-login'), findsNothing);
+      expect(find.text(en.autoTranscribeOpenAtLoginTitle), findsNothing);
+      // The rest of the Mac section is still there.
+      expect(byKey('auto-transcription-model'), findsOneWidget);
+    });
+
+    testWidgets('other devices have neither the model row nor the login '
+        'switch', (tester) async {
+      await openSettings(tester);
+      expect(byKey('auto-transcription-model'), findsNothing);
+      expect(byKey('auto-transcription-login'), findsNothing);
+    });
+  });
+
+  group('phone queue list (S13, S14)', () {
+    final now = DateTime.now();
+    List<Override> seen(DateTime? at) => [
+      macLastSeenProvider.overrideWithValue(at),
+    ];
+
+    Future<void> openPhone(
+      WidgetTester tester, {
+      DateTime? lastSeen,
+      AutoTranscribe? choice = AutoTranscribe.always,
+      String locale = 'en',
+      bool section = false,
+      List<GeneratedTranscriptEntry> generated = const [],
+    }) async {
+      await openSettings(
+        tester,
+        choice: choice,
+        stamp: DateTime.utc(2026, 12, 1),
+        locale: locale,
+        generated: generated,
+        extra: seen(lastSeen),
+      );
+      if (section) {
+        await reveal(tester, byKey('settings-transcripts-link'));
+        await tester.tap(byKey('settings-transcripts-link'));
+        await tester.pumpAndSettle();
+      } else {
+        await reveal(tester, byKey('mac-queue'));
+      }
+    }
+
+    for (final section in [false, true]) {
+      final where = section ? 'Transcripts section' : 'Settings';
+      testWidgets('$where: lists the episodes the Mac should do, with the '
+          'podcast', (tester) async {
+        await openPhone(
+          tester,
+          lastSeen: now.subtract(const Duration(hours: 5)),
+          section: section,
+        );
+        expect(find.text(en.macQueueTitle(1)), findsOneWidget);
+        expect(
+          find.descendant(
+            of: byKey('mac-queue-row-Pilot'),
+            matching: find.text('Pilot'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: byKey('mac-queue-row-Pilot'),
+            matching: find.text('Alpha'),
+          ),
+          findsOneWidget,
+        );
+        // Old is back catalog (before the setting): not queued.
+        expect(byKey('mac-queue-row-Old'), findsNothing);
+      });
+
+      testWidgets('$where: seen within 3 days says "Waiting for your '
+          'Mac"', (tester) async {
+        await openPhone(
+          tester,
+          lastSeen: now.subtract(const Duration(days: 2, hours: 23)),
+          section: section,
+        );
+        expect(find.text(en.macQueueWaiting), findsOneWidget);
+        expect(byKey('mac-queue-offline'), findsNothing);
+      });
+
+      testWidgets('$where: seen 5 days ago says how long the Mac has been '
+          'offline', (tester) async {
+        await openPhone(
+          tester,
+          lastSeen: now.subtract(const Duration(days: 5, hours: 2)),
+          section: section,
+        );
+        expect(find.text(en.macQueueOffline(5)), findsOneWidget);
+        expect(en.macQueueOffline(5), 'Mac not connected for 5 days');
+        expect(find.text(en.macQueueWaiting), findsNothing);
+      });
+
+      testWidgets('$where: nothing queued shows nothing, whatever the last '
+          'seen', (tester) async {
+        await openSettings(
+          tester,
+          choice: AutoTranscribe.never,
+          stamp: DateTime.utc(2026, 12, 1),
+          extra: seen(now.subtract(const Duration(days: 9))),
+        );
+        if (section) {
+          await reveal(tester, byKey('settings-transcripts-link'));
+          await tester.tap(byKey('settings-transcripts-link'));
+          await tester.pumpAndSettle();
+        }
+        expect(byKey('mac-queue'), findsNothing);
+        expect(find.textContaining('Mac not connected'), findsNothing);
+        expect(find.text(en.macQueueWaiting), findsNothing);
+      });
+    }
+
+    testWidgets('a Mac never seen is waiting, not offline', (tester) async {
+      await openPhone(tester);
+      expect(find.text(en.macQueueWaiting), findsOneWidget);
+    });
+
+    testWidgets('one day is singular', (tester) async {
+      expect(en.macQueueOffline(1), 'Mac not connected for 1 day');
+      expect(l('es').macQueueOffline(1), 'Mac sin conectar desde 1 día');
+      expect(l('es').macQueueOffline(4), 'Mac sin conectar desde 4 días');
+      expect(
+        l('ca').macQueueOffline(4),
+        'Mac sense connectar des de fa 4 dies',
+      );
+      expect(l('es').macQueueTitle(2), 'En cola en tu Mac · 2');
+      expect(l('es').macQueueWaiting, 'Esperando a tu Mac');
+    });
+
+    testWidgets('the Mac itself has no such list', (tester) async {
+      await openSettings(
+        tester,
+        auto: true,
+        choice: AutoTranscribe.always,
+        stamp: DateTime.utc(2026, 12, 1),
+        extra: seen(now.subtract(const Duration(days: 9))),
+      );
+      expect(byKey('mac-queue'), findsNothing);
+    });
+  });
+
+  group('Transcripts section sort and delete failure', () {
+    Future<void> openSortable(
+      WidgetTester tester, {
+      FakeEpisodeTranscripts? transcripts,
+      String locale = 'en',
+    }) async {
+      await openSettings(
+        tester,
+        podcasts: [alpha, beta],
+        transcripts: transcripts,
+        locale: locale,
+        generated: [
+          entry('Old', size: 5000, at: DateTime.utc(2026, 11, 1)),
+          entry(
+            'Solo',
+            podcast: beta,
+            size: 9000,
+            at: DateTime.utc(2026, 11, 20),
+          ),
+          entry('Pilot', size: 1000, at: DateTime.utc(2026, 12, 1)),
+        ],
+      );
+      await reveal(tester, byKey('settings-transcripts-link'));
+      await tester.tap(byKey('settings-transcripts-link'));
+      await tester.pumpAndSettle();
+    }
+
+    List<String> order(WidgetTester tester) {
+      final rows = ['Old', 'Solo', 'Pilot']
+        ..sort(
+          (a, b) => tester
+              .getTopLeft(byKey('transcript-row-$a'))
+              .dy
+              .compareTo(tester.getTopLeft(byKey('transcript-row-$b')).dy),
+        );
+      return rows;
+    }
+
+    Future<void> sortBy(WidgetTester tester, String name) async {
+      await tester.tap(byKey('transcripts-sort'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('newest first by default', (tester) async {
+      await openSortable(tester);
+      expect(order(tester), ['Pilot', 'Solo', 'Old']);
+      expect(
+        find.text(en.sortButton(en.transcriptsSortNewest)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('largest first', (tester) async {
+      await openSortable(tester);
+      await sortBy(tester, en.transcriptsSortSize);
+      expect(order(tester), ['Solo', 'Old', 'Pilot']);
+      expect(find.text(en.sortButton(en.transcriptsSortSize)), findsOneWidget);
+    });
+
+    testWidgets('by podcast, newest first inside each', (tester) async {
+      await openSortable(tester);
+      await sortBy(tester, en.transcriptsSortPodcast);
+      // Alpha (Pilot, Old) before Beta (Solo).
+      expect(order(tester), ['Pilot', 'Old', 'Solo']);
+    });
+
+    testWidgets('going back to newest first', (tester) async {
+      await openSortable(tester);
+      await sortBy(tester, en.transcriptsSortSize);
+      await sortBy(tester, en.transcriptsSortNewest);
+      expect(order(tester), ['Pilot', 'Solo', 'Old']);
+    });
+
+    testWidgets('a failed delete says so; the row is still deleted here', (
+      tester,
+    ) async {
+      final transcripts = ThrowingDeleteTranscripts();
+      await openSortable(tester, transcripts: transcripts);
+      await tester.tap(byKey('transcript-delete-Pilot'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('transcripts-delete-confirm'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(transcripts.deletedGenerated, [(alpha.feedUrl, 'Pilot')]);
+      expect(find.text(en.transcriptsDeleteFailed), findsOneWidget);
+    });
+
+    testWidgets('a delete that works shows no error', (tester) async {
+      await openSortable(tester);
+      await tester.tap(byKey('transcript-delete-Pilot'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('transcripts-delete-confirm'));
+      await tester.pumpAndSettle();
+      expect(find.text(en.transcriptsDeleteFailed), findsNothing);
+    });
+  });
+
+  group('delete copy says all your devices', () {
+    test('the three delete texts and the failure, in en, es and ca', () {
+      for (final (locale, phrase) in [
+        ('en', 'all your devices'),
+        ('es', 'todos tus dispositivos'),
+        ('ca', 'tots els teus dispositius'),
+      ]) {
+        final t = l(locale);
+        expect(t.transcriptDeleteBody, contains(phrase));
+        expect(t.generatedDeleteAllBody('1 MB'), contains(phrase));
+        expect(t.transcriptsDeleteBody, contains(phrase));
+        expect(t.transcriptsDeleteFailed, isNotEmpty);
+      }
+      expect(
+        l('es').podcastAutoTranscribeNote,
+        contains('«Siempre» funciona aunque'),
+      );
+      expect(en.podcastAutoTranscribeNote, contains('works even with'));
     });
   });
 

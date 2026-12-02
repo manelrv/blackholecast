@@ -54,6 +54,14 @@ class _SlowDeleteTranscripts extends FakeEpisodeTranscripts {
   }
 }
 
+class _FailingDeleteAll extends FakeEpisodeTranscripts {
+  @override
+  Future<void> deleteAllGenerated() async {
+    await super.deleteAllGenerated();
+    throw StateError('tombstone failed');
+  }
+}
+
 void main() {
   final en = l('en');
 
@@ -129,6 +137,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(transcripts.deleteAllCalls, 1);
+  });
+
+  testWidgets('the dialog says they are deleted on all your devices', (
+    tester,
+  ) async {
+    await open(tester, FakeEpisodeTranscripts()..generated['a'] = [_line]);
+    await tester.tap(byKey('generated-transcripts-delete-all'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('all your devices'), findsOneWidget);
+  });
+
+  testWidgets('a failed sync tombstone shows an error and the row updates', (
+    tester,
+  ) async {
+    final transcripts = _FailingDeleteAll()..generated['a'] = [_line];
+    await open(tester, transcripts);
+    await tester.tap(byKey('generated-transcripts-delete-all'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('generated-delete-confirm'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text(en.transcriptsDeleteFailed), findsOneWidget);
+    expect(find.text('None · 0 B'), findsOneWidget);
   });
 
   for (final locale in ['es', 'ca']) {

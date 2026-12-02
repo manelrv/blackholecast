@@ -49,6 +49,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _downloadsKey = GlobalKey();
+  final _storageKey = GlobalKey();
 
   @override
   void initState() {
@@ -393,9 +394,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       rule,
                       GroupLabel(l10n.settingsTranscription),
-                      const TranscriptionSettingsSection(),
+                      TranscriptionSettingsSection(
+                        onChangeModel: () {
+                          final target = _storageKey.currentContext;
+                          if (target != null) {
+                            Scrollable.ensureVisible(
+                              target,
+                              alignment: 0,
+                              duration: const Duration(milliseconds: 250),
+                            );
+                          }
+                        },
+                      ),
                       rule,
-                      GroupLabel(l10n.settingsStorage),
+                      GroupLabel(l10n.settingsStorage, key: _storageKey),
                       if (ref
                           .watch(platformServicesProvider)
                           .onDeviceTranscription)

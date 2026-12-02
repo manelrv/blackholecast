@@ -7,8 +7,10 @@ import '../../state/auto_transcription.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 
-/// What the queue of this Mac is doing, as one line; null when the setting is
-/// off (nothing to say). Paused says why (signed out, quota full).
+/// What the queue of this Mac is doing, as one line; null when it is not
+/// wanted ([enabled] false: the general switch is off and no podcast is on
+/// Always, S14; nothing to say). Paused says why (signed out, quota full, no
+/// model).
 String? autoTranscriptionStatusText(
   AppLocalizations l10n, {
   required bool enabled,
@@ -37,7 +39,8 @@ String? autoTranscriptionStatusText(
 }
 
 /// The queue status line of the Mac (design 02 frame a): a small icon and the
-/// text of [autoTranscriptionStatusText]; nothing while the setting is off.
+/// text of [autoTranscriptionStatusText]; nothing while neither the general
+/// switch nor any podcast's Always asks for the queue.
 /// Only built where the queue exists (`PlatformServices.autoTranscription`).
 class AutoTranscriptionStatusLine extends ConsumerWidget {
   const AutoTranscriptionStatusLine({super.key, this.padding});
@@ -46,8 +49,10 @@ class AutoTranscriptionStatusLine extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A podcast on Always is transcribed with the general switch off too.
     final enabled =
-        ref.watch(autoTranscriptionSettingProvider).value?.enabled ?? false;
+        (ref.watch(autoTranscriptionSettingProvider).value?.enabled ?? false) ||
+        ref.watch(anyPodcastAlwaysProvider);
     final state =
         ref.watch(autoTranscriptionStateProvider).value ??
         const AutoTranscriptionIdle();

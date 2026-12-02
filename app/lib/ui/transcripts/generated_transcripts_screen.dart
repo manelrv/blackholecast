@@ -20,7 +20,9 @@ import '../widgets/relative_date.dart';
 import '../widgets/screen_header.dart';
 import '../episode/transcribe_episode.dart'
     show episodeHasGeneratedTranscriptProvider;
+import '../widgets/sort_menu_button.dart';
 import 'auto_transcription_status.dart';
+import 'mac_queue_list.dart';
 
 /// "12 transcripts · 12.0 MB of 100.0 MB on the server". The used size is the
 /// sum of the text sizes of the live synced transcripts (an estimate: the
@@ -43,6 +45,17 @@ String transcriptOriginText(AppLocalizations l10n, TranscriptOrigin origin) =>
       TranscriptOrigin.otherDevice => l10n.transcriptsOriginOtherDevice,
     };
 
+/// How the list is ordered (design 02 frame e): newest first, grouped by
+/// podcast (name, then newest first) or largest first.
+enum TranscriptSort { newest, podcast, size }
+
+String transcriptSortName(AppLocalizations l10n, TranscriptSort sort) =>
+    switch (sort) {
+      TranscriptSort.newest => l10n.transcriptsSortNewest,
+      TranscriptSort.podcast => l10n.transcriptsSortPodcast,
+      TranscriptSort.size => l10n.transcriptsSortSize,
+    };
+
 /// Opens the Transcripts section.
 Future<void> openGeneratedTranscripts(BuildContext context) =>
     Navigator.of(context).push<void>(
@@ -55,12 +68,20 @@ Future<void> openGeneratedTranscripts(BuildContext context) =>
 /// and date, and a delete button that asks first and says it deletes
 /// everywhere. Above the list: how many and how much space, the "server full"
 /// banner and, on the Mac, the queue status (with why it is paused).
-class GeneratedTranscriptsScreen extends ConsumerWidget {
+class GeneratedTranscriptsScreen extends ConsumerStatefulWidget {
   const GeneratedTranscriptsScreen({super.key});
+
+  @override
+  ConsumerState<GeneratedTranscriptsScreen> createState() =>
+      _GeneratedTranscriptsScreenState();
+}
+
+class _GeneratedTranscriptsScreenState
+    extends ConsumerState<GeneratedTranscriptsScreen> {
+  var _sort = TranscriptSort.newest;
 
   Future<void> _confirmDelete(
     BuildContext context,
-    WidgetRef ref,
     GeneratedTranscriptEntry entry,
     String title,
   ) async {
@@ -84,25 +105,67 @@ class GeneratedTranscriptsScreen extends ConsumerWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    // Deleting needs only the episode's GUID; the ledger's tombstone syncs.
-    await ref
-        .read(episodeTranscriptsProvider)
-        .deleteGenerated(
-          entry.feedUrl,
-          Episode(
-            guid: entry.guid,
-            title: title,
-            enclosure: Enclosure(url: entry.feedUrl),
-          ),
-        );
+    final messenger = ScaffoldMessenger.of(context);
+    var failed = false;
+    try {
+      // Deleting needs only the episode's GUID; the ledger's tombstone syncs.
+      await ref
+          .read(episodeTranscriptsProvider)
+          .deleteGenerated(
+            entry.feedUrl,
+            Episode(
+              guid: entry.guid,
+              title: title,
+              enclosure: Enclosure(url: entry.feedUrl),
+            ),
+          );
+    } catch (_) {
+      // Gone here, but the sync tombstone failed.
+      failed = true;
+    }
     ref
       ..invalidate(playingGeneratedTranscriptProvider)
       ..invalidate(episodeHasGeneratedTranscriptProvider)
       ..invalidate(generatedTranscriptsUsageProvider);
+    if (failed) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.transcriptsDeleteFailed)),
+      );
+    }
+  }
+
+  /// The entries in the chosen order; ties keep the newest first.
+  List<GeneratedTranscriptEntry> _sorted(
+    List<GeneratedTranscriptEntry> entries,
+    List<Podcast> podcasts,
+  ) {
+    String podcastOf(GeneratedTranscriptEntry e) {
+      final feed = normalizeFeedUrl(e.feedUrl);
+      for (final p in podcasts) {
+        if (normalizeFeedUrl(p.feedUrl) == feed) return p.title.toLowerCase();
+      }
+      return '';
+    }
+
+    int newest(GeneratedTranscriptEntry a, GeneratedTranscriptEntry b) =>
+        b.createdAt.compareTo(a.createdAt);
+    final sorted = [...entries]
+      ..sort(
+        (a, b) => switch (_sort) {
+          TranscriptSort.newest => newest(a, b),
+          TranscriptSort.size =>
+            b.size != a.size ? b.size.compareTo(a.size) : newest(a, b),
+          TranscriptSort.podcast =>
+            podcastOf(a) != podcastOf(b)
+                ? podcastOf(a).compareTo(podcastOf(b))
+                : newest(a, b),
+        },
+      );
+    return sorted;
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
     final theme = Theme.of(context);
@@ -157,15 +220,32 @@ class GeneratedTranscriptsScreen extends ConsumerWidget {
                       const AutoTranscriptionStatusLine(
                         key: ValueKey('transcripts-queue-status'),
                       ),
+                    if (!mac) const MacQueueList(),
                     if (quotaFull) const _QuotaBanner(),
+                    if (entries.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: BhcSpacing.edge,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: SortMenuButton<TranscriptSort>(
+                            key: const ValueKey('transcripts-sort'),
+                            options: TranscriptSort.values,
+                            selected: _sort,
+                            label: (sort) => transcriptSortName(l10n, sort),
+                            onSelected: (sort) => setState(() => _sort = sort),
+                          ),
+                        ),
+                      ),
                     if (entries.isEmpty)
                       const Padding(
                         padding: EdgeInsets.only(top: BhcSpacing.xl),
                         child: _Empty(),
                       )
                     else
-                      for (final entry in entries)
-                        _row(context, ref, entry, podcasts, locale, now),
+                      for (final entry in _sorted(entries, podcasts))
+                        _row(context, entry, podcasts, locale, now),
                   ],
                 ),
               ),
@@ -178,7 +258,6 @@ class GeneratedTranscriptsScreen extends ConsumerWidget {
 
   Widget _row(
     BuildContext context,
-    WidgetRef ref,
     GeneratedTranscriptEntry entry,
     List<Podcast> podcasts,
     String locale,
@@ -238,7 +317,7 @@ class GeneratedTranscriptsScreen extends ConsumerWidget {
         key: ValueKey('transcript-delete-${entry.guid}'),
         tooltip: l10n.transcriptsDeleteAction,
         icon: const Icon(Icons.delete_outline),
-        onPressed: () => unawaited(_confirmDelete(context, ref, entry, title)),
+        onPressed: () => unawaited(_confirmDelete(context, entry, title)),
       ),
     );
   }
