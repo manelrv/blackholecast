@@ -80,6 +80,11 @@ class DriftDownloadManager implements DownloadManager {
   /// memory: an unfinished row is "interrupted" after a restart anyway.
   final _wifiOnly = <String, bool>{};
 
+  /// Episodes (normalized feed URL, GUID) whose download was requested only
+  /// to transcribe them (see [enqueue]). In memory: after a restart the
+  /// download is a normal one.
+  final _temporary = <(String, String)>{};
+
   /// Last stored percent per running task, to write progress once a percent.
   final _percent = <String, int>{};
 
@@ -667,9 +672,12 @@ class DriftDownloadManager implements DownloadManager {
     Podcast podcast,
     Episode episode, {
     bool auto = false,
+    bool temporary = false,
     AutoEnqueueGuard? guard,
   }) => _run(() async {
     final feed = _key(podcast.feedUrl);
+    // The user asking for an episode the queue downloaded keeps it.
+    if (!temporary) _temporary.remove((feed, episode.guid));
     // Manual: an existing row that is not failed means nothing to do (a
     // failed one starts again). Automatic: decided in the transaction below.
     final existing = auto ? null : await _row(podcast.feedUrl, episode.guid);
@@ -759,6 +767,7 @@ class DriftDownloadManager implements DownloadManager {
       _wifiOnly.remove(taskIdOfFileName(fileName));
       return;
     }
+    if (temporary) _temporary.add((feed, episode.guid));
     await _startTransfer(
       row,
       episode.enclosure.url,
@@ -1142,6 +1151,15 @@ class DriftDownloadManager implements DownloadManager {
   });
 
   @override
+  Future<bool> deleteTemporary(Uri feedUrl, String guid) => _run(() async {
+    if (!_temporary.contains((_key(feedUrl), guid))) return false;
+    final row = await _row(feedUrl, guid);
+    if (row != null) await _removeRows([row]);
+    _temporary.remove((_key(feedUrl), guid));
+    return true;
+  });
+
+  @override
   Future<void> deletePodcast(Uri feedUrl) => _run(() async {
     final rows = await (_db.select(
       _db.downloads,
@@ -1167,6 +1185,7 @@ class DriftDownloadManager implements DownloadManager {
     if (rows.isEmpty) return;
     await _db.transaction(() async {
       for (final row in rows) {
+        _temporary.remove((row.feedUrl, row.guid));
         await _deleteRow(row);
         if (byUser) {
           await _db

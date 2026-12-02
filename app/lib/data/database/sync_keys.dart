@@ -156,6 +156,11 @@ abstract final class LocalSettings {
   /// preference, never in [SyncedSettings.keys].
   static const transcriptionModel = 'transcription_model';
 
+  /// The general setting of automatic transcription (D35, S12): the time it
+  /// was turned on, in UTC milliseconds; absent (or anything else) is off.
+  /// Device only, never in [SyncedSettings.keys].
+  static const autoTranscription = 'auto_transcription';
+
   /// The Library's podcast view: `folders` or `all`; anything else reads as
   /// `folders`. A device preference, never in [SyncedSettings.keys].
   static const libraryView = 'library_view';

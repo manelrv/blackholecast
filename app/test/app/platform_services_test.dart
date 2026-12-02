@@ -40,25 +40,34 @@ void main() {
       expect(platformServicesFor(TargetPlatform.android), s);
     });
 
-    test(
-      'macOS: plain just_audio, desktop window, on-device transcription',
-      () {
-        const s = PlatformServices(
-          nativeAudioEngine: false,
-          androidEffects: false,
-          backgroundRefresh: false,
-          quickActions: false,
-          appIntents: false,
-          windowControls: false,
-          homeWidget: false,
-          desktopWindow: true,
-          menuBar: true,
-          unifiedTitleBar: true,
-          onDeviceTranscription: true,
+    test('macOS: plain just_audio, desktop window, on-device and automatic '
+        'transcription', () {
+      const s = PlatformServices(
+        nativeAudioEngine: false,
+        androidEffects: false,
+        backgroundRefresh: false,
+        quickActions: false,
+        appIntents: false,
+        windowControls: false,
+        homeWidget: false,
+        desktopWindow: true,
+        menuBar: true,
+        unifiedTitleBar: true,
+        onDeviceTranscription: true,
+        autoTranscription: true,
+      );
+      expect(platformServicesFor(TargetPlatform.macOS), s);
+    });
+
+    test('automatic transcription is on for macOS only', () {
+      for (final p in TargetPlatform.values) {
+        expect(
+          platformServicesFor(p).autoTranscription,
+          p == TargetPlatform.macOS,
+          reason: '$p',
         );
-        expect(platformServicesFor(TargetPlatform.macOS), s);
-      },
-    );
+      }
+    });
 
     test('Windows, Linux and Fuchsia have no platform services yet', () {
       for (final p in [
