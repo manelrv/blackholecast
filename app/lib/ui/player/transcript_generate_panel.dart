@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/language_names.dart';
 import '../../domain/download.dart';
 import '../../domain/network_status.dart';
 import '../../domain/podcast.dart';
@@ -41,29 +42,7 @@ String transcribeFailureText(
 };
 
 /// How the languages are named in the picker: each in its own language.
-const _languageNames = <String, String>{
-  'en': 'English',
-  'es': 'Español',
-  'ca': 'Català',
-  'fr': 'Français',
-  'de': 'Deutsch',
-  'it': 'Italiano',
-  'pt': 'Português',
-  'gl': 'Galego',
-  'eu': 'Euskara',
-  'nl': 'Nederlands',
-  'sv': 'Svenska',
-  'pl': 'Polski',
-  'ru': 'Русский',
-  'uk': 'Українська',
-  'tr': 'Türkçe',
-  'ar': 'العربية',
-  'he': 'עברית',
-  'hi': 'हिन्दी',
-  'ja': '日本語',
-  'ko': '한국어',
-  'zh': '中文',
-};
+const _languageNames = languageEndonyms;
 
 /// The picker's codes: the named languages first, then the rest by code.
 List<String> _pickerCodes() {

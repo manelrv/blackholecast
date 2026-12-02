@@ -5,6 +5,7 @@ import 'package:blackholecast/domain/auto_transcription.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/chapter.dart';
+import 'package:blackholecast/domain/discover.dart';
 import 'package:blackholecast/domain/discovery.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
@@ -27,6 +28,7 @@ import 'package:blackholecast/domain/transcription_jobs.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/domain/transcription_speed.dart';
 import 'package:blackholecast/state/auto_transcription.dart';
+import 'package:blackholecast/state/discover.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart'
     show ShellTab, shellTabIcons;
@@ -42,6 +44,7 @@ import 'fake_auto_downloader.dart';
 import 'fake_auto_transcription_support.dart';
 import 'fake_bookmark_repository.dart';
 import 'fake_cover_cache_manager.dart';
+import 'fake_discover.dart';
 import 'fake_discovery_repository.dart';
 import 'fake_download_manager.dart';
 import 'fake_model_manager.dart';
@@ -100,6 +103,9 @@ Future<void> pumpApp(
   ListeningStatsRepository? stats,
   CoverCacheManager? coverCache,
   DiscoveryRepository? discovery,
+  // The directory behind Discover and its cache: empty and in memory unless
+  // a test brings its own, so no test reaches the network or the database.
+  DiscoverRepository? discover,
   SearchService? searchService,
   // The synced transcript ledger, the "server transcript quota is full" flag,
   // the sync stamp of the podcast settings and the Mac's general setting:
@@ -188,6 +194,13 @@ Future<void> pumpApp(
         ),
         discoveryRepositoryProvider.overrideWithValue(
           discovery ?? FakeDiscoveryRepository(),
+        ),
+        discoverRepositoryProvider.overrideWithValue(
+          discover ??
+              DiscoverRepository(
+                api: FakeDiscoverApi(),
+                cache: MemoryDiscoverCache(),
+              ),
         ),
         folderRepositoryProvider.overrideWithValue(
           folders ?? FakeFolderRepository(),

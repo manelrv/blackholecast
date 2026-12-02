@@ -6437,6 +6437,7 @@ final class Schema19 extends i0.VersionedSchema {
     podcastPodroll,
     podcastPeople,
     episodeSoundbites,
+    podcastCategories,
     personNameKey,
     personHref,
   ];
@@ -6919,6 +6920,17 @@ final class Schema19 extends i0.VersionedSchema {
     ),
     alias: null,
   );
+  late final Shape36 podcastCategories = Shape36(
+    source: i0.VersionedTable(
+      entityName: 'podcast_categories',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url, position)'],
+      columns: [_column_0, _column_32, _column_72],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
   final i1.Index personNameKey = i1.Index(
     'person_name_key',
     'CREATE INDEX person_name_key ON podcast_people (name_key)',
@@ -7074,6 +7086,17 @@ i1.GeneratedColumn<int> _column_114(String aliasedName) =>
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
+
+class Shape36 extends i0.VersionedTable {
+  Shape36({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get feedUrl =>
+      columnsByName['feed_url']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get position =>
+      columnsByName['position']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get name =>
+      columnsByName['name']! as i1.GeneratedColumn<String>;
+}
+
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,

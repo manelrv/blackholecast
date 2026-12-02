@@ -49,7 +49,7 @@ class SoundbitesSection extends ConsumerWidget {
         for (final (i, clip) in clips.indexed)
           Padding(
             padding: EdgeInsets.fromLTRB(inset, 0, inset, BhcSpacing.md),
-            child: _SoundbiteCard(
+            child: SoundbiteCard(
               key: ValueKey('soundbite-$i'),
               index: i,
               podcast: podcast,
@@ -62,19 +62,27 @@ class SoundbitesSection extends ConsumerWidget {
   }
 }
 
-class _SoundbiteCard extends ConsumerWidget {
-  const _SoundbiteCard({
+/// One highlight clip as a card: its podcast cover, a muted line ([source],
+/// else "Picked by the creator"), the title, progress and the play button.
+/// With [onOpen] the card itself opens something (the episode); the play
+/// button always plays the clip.
+class SoundbiteCard extends ConsumerWidget {
+  const SoundbiteCard({
     super.key,
     required this.index,
     required this.podcast,
     required this.episode,
     required this.clip,
+    this.source,
+    this.onOpen,
   });
 
   final int index;
   final Podcast podcast;
   final Episode episode;
   final Soundbite clip;
+  final String? source;
+  final VoidCallback? onOpen;
 
   /// Play, pause or resume, by what this clip is doing.
   void _toggle(WidgetRef ref, {required bool active, required bool playing}) {
@@ -114,7 +122,7 @@ class _SoundbiteCard extends ConsumerWidget {
                   clip.duration.inMilliseconds)
               .clamp(0.0, 1.0);
     final title = clip.title ?? l10n.discoveryClipDefaultTitle;
-    return Container(
+    final card = Container(
       padding: const EdgeInsets.all(BhcSpacing.md),
       decoration: BoxDecoration(
         color: colors.raised,
@@ -134,7 +142,7 @@ class _SoundbiteCard extends ConsumerWidget {
               const SizedBox(width: BhcSpacing.md),
               Expanded(
                 child: Text(
-                  l10n.discoveryClipByCreator,
+                  source ?? l10n.discoveryClipByCreator,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.muted,
                   ),
@@ -177,6 +185,12 @@ class _SoundbiteCard extends ConsumerWidget {
           ),
         ],
       ),
+    );
+    if (onOpen == null) return card;
+    return InkWell(
+      borderRadius: BorderRadius.circular(BhcRadius.card),
+      onTap: onOpen,
+      child: card,
     );
   }
 }

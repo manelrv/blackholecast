@@ -1,0 +1,90 @@
+import 'package:blackholecast/domain/discover.dart';
+import 'package:blackholecast/domain/search_repository.dart';
+
+/// In-memory [DiscoverCacheStore].
+class MemoryDiscoverCache implements DiscoverCacheStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+}
+
+/// A scripted [DiscoverApi]: answers from the maps and counts calls. Set
+/// [failure] to make every call throw it.
+class FakeDiscoverApi implements DiscoverApi {
+  /// Trending by `languages|category` (languages joined by commas).
+  final trendingBy = <String, List<DiscoverPodcast>>{};
+  var categoryList = <DiscoverCategory>[];
+  final guids = <String, DiscoverPodcast>{};
+  final people = <String, List<DiscoverPodcast>>{};
+
+  SearchException? failure;
+
+  /// When set, trending waits for it (a slow directory).
+  Future<void>? trendingGate;
+
+  final trendingCalls = <String>[];
+  var categoryCalls = 0;
+  final guidCalls = <String>[];
+  final personCalls = <String>[];
+
+  static String trendingKey(List<String> languages, int? category) =>
+      '${languages.join(',')}|${category ?? ''}';
+
+  @override
+  Future<List<DiscoverPodcast>> trending({
+    required List<String> languages,
+    int? category,
+    int max = 30,
+  }) async {
+    final key = trendingKey(languages, category);
+    trendingCalls.add(key);
+    await trendingGate;
+    if (failure != null) throw failure!;
+    return trendingBy[key] ?? const [];
+  }
+
+  @override
+  Future<List<DiscoverCategory>> categories() async {
+    categoryCalls++;
+    if (failure != null) throw failure!;
+    return categoryList;
+  }
+
+  @override
+  Future<DiscoverPodcast?> byGuid(String guid) async {
+    guidCalls.add(guid);
+    if (failure != null) throw failure!;
+    return guids[guid];
+  }
+
+  @override
+  Future<List<DiscoverPodcast>> byPerson(String name) async {
+    personCalls.add(name);
+    if (failure != null) throw failure!;
+    return people[name] ?? const [];
+  }
+}
+
+DiscoverPodcast discoverPodcastOf(
+  String title, {
+  String? author,
+  String? language = 'es',
+  List<DiscoverCategory> categories = const [],
+  String? guid,
+  num? score,
+}) => DiscoverPodcast(
+  feedUrl: Uri.parse('https://feeds.example.com/${title.toLowerCase()}.xml'),
+  title: title,
+  author: author,
+  language: language,
+  categories: categories,
+  podcastGuid: guid,
+  trendScore: score,
+);
+
+const history = DiscoverCategory(62, 'History');
+const science = DiscoverCategory(77, 'Science');

@@ -17,6 +17,12 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
   /// Soundbites by (feed URL, guid).
   final soundbites = <(Uri, String), List<Soundbite>>{};
 
+  /// What [watchRecentSoundbites] emits.
+  var recentSoundbites = <SoundbiteEntry>[];
+
+  /// Category names by feed URL.
+  final categories = <Uri, List<String>>{};
+
   /// The match of a person lookup; empty by default.
   PersonMatch Function(Person person) match = (_) =>
       const PersonMatch(byLink: false, appearances: []);
@@ -40,6 +46,15 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
   @override
   Stream<List<Soundbite>> watchSoundbites(Uri feedUrl, String guid) =>
       Stream.value(soundbites[(normalizeFeedUrl(feedUrl), guid)] ?? const []);
+
+  @override
+  Stream<List<SoundbiteEntry>> watchRecentSoundbites({int limit = 12}) =>
+      Stream.value(recentSoundbites.take(limit).toList());
+
+  @override
+  Stream<Map<Uri, List<String>>> watchFeedCategories() => Stream.value({
+    for (final e in categories.entries) normalizeFeedUrl(e.key): e.value,
+  });
 
   @override
   Stream<PersonMatch> watchPerson(Person person) {

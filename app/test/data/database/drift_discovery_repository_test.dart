@@ -17,7 +17,8 @@ String _feed(
   Map<String, String> items = const {},
 }) =>
     '<?xml version="1.0"?><rss version="2.0" '
-    'xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>'
+    'xmlns:podcast="https://podcastindex.org/namespace/1.0" '
+    'xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>'
     '<title>$title</title>$channel'
     '${items.entries.map((e) => '<item><title>${e.key}</title>'
         '<guid>${e.key}</guid><enclosure url="https://cdn.example.com/${e.key}.mp3" '
@@ -92,6 +93,79 @@ void main() {
     // Another episode and another feed have none.
     expect(await discovery.watchSoundbites(a, 'other').first, isEmpty);
     expect(await discovery.watchPodroll(b).first, isEmpty);
+  });
+
+  test('the categories of the followed feeds are stored with the feed and '
+      'replaced by a refresh; an unfollowed feed has none', () async {
+    bodies['$a'] = _feed(
+      'Alpha',
+      channel:
+          '<itunes:category text="History"/>'
+          '<itunes:category text="Arts"><itunes:category text="Books"/>'
+          '</itunes:category>',
+    );
+    bodies['$b'] = _feed('Beta', channel: '<itunes:category text="Science"/>');
+    await podcasts.subscribe(a);
+    await podcasts.subscribe(b);
+    expect(await discovery.watchFeedCategories().first, {
+      a: ['History', 'Arts', 'Books'],
+      b: ['Science'],
+    });
+
+    bodies['$a'] = _feed('Alpha', channel: '<itunes:category text="Music"/>');
+    await podcasts.refresh(a);
+    await podcasts.unsubscribe(b);
+    expect(await discovery.watchFeedCategories().first, {
+      a: ['Music'],
+    });
+  });
+
+  test('recent soundbites: the first clip of the newest episodes of followed '
+      'feeds', () async {
+    bodies['$a'] = _feed(
+      'Alpha',
+      items: {
+        'old':
+            '<pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>'
+            '<podcast:soundbite startTime="1" duration="5">Old</podcast:soundbite>',
+        'new':
+            '<pubDate>Mon, 01 Jun 2026 10:00:00 GMT</pubDate>'
+            '<podcast:soundbite startTime="10" duration="20">First'
+            '</podcast:soundbite>'
+            '<podcast:soundbite startTime="40" duration="20">Second'
+            '</podcast:soundbite>',
+        'none': '<pubDate>Mon, 01 Jul 2026 10:00:00 GMT</pubDate>',
+      },
+    );
+    bodies['$b'] = _feed(
+      'Beta',
+      items: {
+        'b1':
+            '<pubDate>Mon, 01 Mar 2026 10:00:00 GMT</pubDate>'
+            '<podcast:soundbite startTime="2" duration="9"/>',
+      },
+    );
+    await podcasts.subscribe(a);
+    await podcasts.subscribe(b);
+
+    final all = await discovery.watchRecentSoundbites().first;
+    expect(all.map((e) => e.guid), ['new', 'b1', 'old']);
+    expect(all.first.feedUrl, a);
+    expect(all.first.soundbite.title, 'First');
+    expect(all.first.soundbite.start, const Duration(seconds: 10));
+    expect(all[1].soundbite.title, isNull);
+    expect(
+      (await discovery.watchRecentSoundbites(limit: 2).first).map(
+        (e) => e.guid,
+      ),
+      ['new', 'b1'],
+    );
+
+    await podcasts.unsubscribe(b);
+    expect((await discovery.watchRecentSoundbites().first).map((e) => e.guid), [
+      'new',
+      'old',
+    ]);
   });
 
   test('a refresh replaces what the feed says; a feed without the tags '

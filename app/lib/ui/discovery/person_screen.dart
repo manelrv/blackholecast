@@ -7,7 +7,9 @@ import '../../domain/discovery.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/discover.dart';
 import '../../state/providers.dart';
+import '../discover/followable_discover_row.dart';
 import '../episode/episode_detail_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
@@ -179,6 +181,7 @@ class PersonScreen extends ConsumerWidget {
                   ),
                 ),
             ],
+            _MorePodcasts(person: person, followed: byFeed.keys.toSet()),
             if (sorted.isNotEmpty) ...[
               DiscoverySectionHeader(
                 l10n.personEpisodesTitle,
@@ -207,6 +210,53 @@ class PersonScreen extends ConsumerWidget {
     if (whole != null) return personRoleLabel(l10n, whole);
     return '${personRoleLabel(l10n, r.first!)} · '
         '${l10n.personPodcastEpisodes(r.episodes)}';
+  }
+}
+
+/// "More from this person": the directory's podcasts that credit this name
+/// (Discover T5), the ones the user does not follow, each with Follow. By name
+/// only, whatever the page matched by; the directory is asked when the page
+/// opens and nothing shows while it answers, fails or has nothing.
+class _MorePodcasts extends ConsumerStatefulWidget {
+  const _MorePodcasts({required this.person, required this.followed});
+
+  final Person person;
+  final Set<Uri> followed;
+
+  @override
+  ConsumerState<_MorePodcasts> createState() => _MorePodcastsState();
+}
+
+class _MorePodcastsState extends ConsumerState<_MorePodcasts> {
+  /// Followed when the page opened: a podcast followed from here stays in the
+  /// list as "Following" instead of vanishing under the finger.
+  late final Set<Uri> _followedAtOpen = widget.followed;
+
+  @override
+  Widget build(BuildContext context) {
+    final found =
+        ref.watch(personPodcastsProvider(widget.person.name)).value ?? const [];
+    final shown = [
+      for (final p in found)
+        if (!_followedAtOpen.contains(normalizeFeedUrl(p.feedUrl))) p,
+    ];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      key: const ValueKey('person-more'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DiscoverySectionHeader(
+          l10n.discoverPersonMoreTitle,
+          subtitle: l10n.discoverPersonMoreSubtitle,
+        ),
+        for (final p in shown)
+          FollowableDiscoverRow(
+            key: ValueKey('person-more-${p.feedUrl}'),
+            podcast: p,
+          ),
+      ],
+    );
   }
 }
 

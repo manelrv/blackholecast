@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
+import '../../domain/discover.dart' show DiscoverPodcast;
+import '../../domain/discover_ranking.dart' show ForYouReason;
 import '../../domain/feed_discovery.dart';
 import '../../domain/feed_submission.dart';
 import '../../domain/network_status.dart';
@@ -17,6 +19,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
+import '../discover/discover_labels.dart';
+import '../discover/discover_shelves.dart';
 import '../search/search_filter.dart';
 import '../search/search_groups_view.dart';
 import '../search/search_action_ui.dart';
@@ -152,6 +156,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
   /// Remembers [query] as a recent search (never a URL: the repository
   /// refuses those); a storage failure is not worth showing.
   void _remember(String query) {
+    if (query.trim().isEmpty) return;
     unawaited(
       ref
           .read(recentSearchesRepositoryProvider)
@@ -706,6 +711,30 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     );
   }
 
+  /// A row of the Discover shelves: the same open and Follow as a search
+  /// result, with the reason it is suggested under the title.
+  Widget _discoverShelfRow(
+    DiscoverPodcast podcast,
+    ForYouReason? reason,
+    Map<Uri, Podcast> subscribed,
+  ) {
+    final result = discoverResult(podcast);
+    final feed = normalizeFeedUrl(result.feedUrl);
+    final line = reason == null
+        ? null
+        : discoverReasonLine(AppLocalizations.of(context), reason);
+    return SearchResultRow(
+      result: result,
+      following: subscribed[feed] != null,
+      busy: _subscribing == feed,
+      enabled: _subscribing == null,
+      note: line?.text,
+      noteEmphasis: line?.emphasis,
+      onOpen: () => _openResult(result, subscribed[feed]),
+      onFollow: () => _subscribeResult(result),
+    );
+  }
+
   /// Before typing: what to type and the recent searches (OPML import is in
   /// Settings and on the empty Library).
   Widget _start(BuildContext context, AppLocalizations l10n) {
@@ -714,6 +743,11 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       color: BhcColors.of(context).muted,
     );
     final recents = ref.watch(recentSearchesProvider).value ?? const [];
+    final subscribed = {
+      for (final p
+          in ref.watch(subscriptionsProvider).value ?? const <Podcast>[])
+        normalizeFeedUrl(p.feedUrl): p,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -732,6 +766,10 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
               Text(l10n.searchHelpPrivate, style: muted),
             ],
           ),
+        ),
+        DiscoverShelves(
+          rowBuilder: (podcast, reason) =>
+              _discoverShelfRow(podcast, reason, subscribed),
         ),
         if (recents.isNotEmpty) ...[
           Padding(

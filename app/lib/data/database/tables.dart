@@ -531,6 +531,19 @@ class PodcastPeople extends Table {
   Set<Column> get primaryKey => {feedUrl, guid, position};
 }
 
+/// The category names a feed gives (v19, `itunes:category`), in feed order, at
+/// most ten per feed. Rewritten with the feed. Device-local, never synced: the
+/// "Because you follow" suggestions of Discover read them.
+@DataClassName('FeedCategoryRow')
+class PodcastCategories extends Table {
+  TextColumn get feedUrl => text()();
+  IntColumn get position => integer()();
+  TextColumn get name => text()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl, position};
+}
+
 /// The highlight clips of an episode (v19, `podcast:soundbite`), in feed
 /// order, already within the bounds the parser keeps. Rewritten with the
 /// feed. Device-local, never synced.

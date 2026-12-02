@@ -7,6 +7,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/search_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/discover.dart';
 import '../../state/providers.dart';
 import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
@@ -16,9 +17,10 @@ import '../widgets/cover_image.dart';
 import 'person_widgets.dart';
 
 /// "Recommended by this podcast": the shows the creator picked
-/// (`podcast:podroll`). Only items that name a feed URL show (an item with
-/// just a GUID cannot be opened without a directory lookup) and only podcasts
-/// (a `medium` of music, video... is skipped). A followed podcast says so and
+/// (`podcast:podroll`), only podcasts (a `medium` of music, video... is
+/// skipped). An item that names a feed URL shows at once; one with just a GUID
+/// shows once the directory resolves it (kept on the device for 7 days) and
+/// not at all when it cannot (offline, unknown). A followed podcast says so and
 /// opens; any other opens its preview, where it can be followed. Nothing when
 /// no item can be shown.
 class PodrollSection extends ConsumerWidget {
@@ -29,12 +31,23 @@ class PodrollSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(podrollProvider(podcast.feedUrl)).value ?? const [];
-    final shown = [
-      for (final (i, item) in items.indexed)
-        if (item.feedUrl != null &&
-            (item.medium == null || item.medium!.toLowerCase() == 'podcast'))
-          (i, item),
-    ];
+    final shown = <(int, _Shown)>[];
+    for (final (i, item) in items.indexed) {
+      if (item.medium != null && item.medium!.toLowerCase() != 'podcast') {
+        continue;
+      }
+      final feed = item.feedUrl;
+      if (feed != null) {
+        shown.add((i, _Shown(feed, item.title, null)));
+        continue;
+      }
+      final guid = item.feedGuid;
+      if (guid == null) continue;
+      final found = ref.watch(podcastByGuidProvider(guid)).value;
+      if (found != null) {
+        shown.add((i, _Shown(found.feedUrl, found.title, found.imageUrl)));
+      }
+    }
     if (shown.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final followed = {
@@ -54,17 +67,27 @@ class PodrollSection extends ConsumerWidget {
           _PodrollRow(
             key: ValueKey('podroll-$i'),
             item: item,
-            followed: followed[normalizeFeedUrl(item.feedUrl!)],
+            followed: followed[normalizeFeedUrl(item.feedUrl)],
           ),
       ],
     );
   }
 }
 
+/// What a row shows: the feed, a title when the feed or the directory gave
+/// one, and the directory's cover.
+class _Shown {
+  const _Shown(this.feedUrl, this.title, this.imageUrl);
+
+  final Uri feedUrl;
+  final String? title;
+  final Uri? imageUrl;
+}
+
 class _PodrollRow extends StatelessWidget {
   const _PodrollRow({super.key, required this.item, required this.followed});
 
-  final PodrollItem item;
+  final _Shown item;
   final Podcast? followed;
 
   Future<void> _open(BuildContext context) async {
@@ -76,7 +99,7 @@ class _PodrollRow extends StatelessWidget {
       );
       return;
     }
-    final feedUrl = item.feedUrl!;
+    final feedUrl = item.feedUrl;
     final subscribed = await navigator.push<Podcast>(
       MaterialPageRoute(
         builder: (_) => PodcastPreviewScreen(
@@ -102,12 +125,12 @@ class _PodrollRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final muted = BhcColors.of(context).muted;
-    final host = item.feedUrl!.host;
+    final host = item.feedUrl.host;
     final title = item.title ?? followed?.title ?? host;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
       leading: CoverImage(
-        url: followed?.imageUrl,
+        url: followed?.imageUrl ?? item.imageUrl,
         size: 48,
         radius: BhcRadius.row,
       ),

@@ -121,8 +121,13 @@ class SearchOpener {
 
   /// Opens a directory result: the podcast when it is followed, else its
   /// preview; a podcast followed from the preview then opens too.
-  Future<void> discover(SearchResult result, {required String query}) async {
+  Future<void> discover(SearchResult result, {required String query}) {
     remember(query);
+    return open(result);
+  }
+
+  /// [discover] without remembering a query (Discover shelves and rows).
+  Future<void> open(SearchResult result) async {
     final navigator = _navigator();
     if (navigator == null) return;
     final feed = normalizeFeedUrl(result.feedUrl);

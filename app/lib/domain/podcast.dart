@@ -29,6 +29,7 @@ class Podcast {
     this.fundingText,
     this.podroll = const [],
     this.people = const [],
+    this.categories = const [],
     this.addedAt,
     this.episodes = const [],
   });
@@ -59,6 +60,10 @@ class Podcast {
 
   /// The people of the show (`podcast:person` of the channel), in feed order.
   final List<Person> people;
+
+  /// The category names of the feed (`itunes:category`, nested ones after
+  /// their parent), at most ten, without repeats; empty when it has none.
+  final List<String> categories;
 
   /// When the user subscribed, as stored; null when unknown (a podcast read
   /// from a feed and not yet stored).

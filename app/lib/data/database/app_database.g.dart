@@ -13271,6 +13271,270 @@ class EpisodeSoundbitesCompanion extends UpdateCompanion<SoundbiteRow> {
   }
 }
 
+class $PodcastCategoriesTable extends PodcastCategories
+    with TableInfo<$PodcastCategoriesTable, FeedCategoryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastCategoriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [feedUrl, position, name];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_categories';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FeedCategoryRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl, position};
+  @override
+  FeedCategoryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FeedCategoryRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastCategoriesTable createAlias(String alias) {
+    return $PodcastCategoriesTable(attachedDatabase, alias);
+  }
+}
+
+class FeedCategoryRow extends DataClass implements Insertable<FeedCategoryRow> {
+  final String feedUrl;
+  final int position;
+  final String name;
+  const FeedCategoryRow({
+    required this.feedUrl,
+    required this.position,
+    required this.name,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    map['position'] = Variable<int>(position);
+    map['name'] = Variable<String>(name);
+    return map;
+  }
+
+  PodcastCategoriesCompanion toCompanion(bool nullToAbsent) {
+    return PodcastCategoriesCompanion(
+      feedUrl: Value(feedUrl),
+      position: Value(position),
+      name: Value(name),
+    );
+  }
+
+  factory FeedCategoryRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FeedCategoryRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      position: serializer.fromJson<int>(json['position']),
+      name: serializer.fromJson<String>(json['name']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'position': serializer.toJson<int>(position),
+      'name': serializer.toJson<String>(name),
+    };
+  }
+
+  FeedCategoryRow copyWith({String? feedUrl, int? position, String? name}) =>
+      FeedCategoryRow(
+        feedUrl: feedUrl ?? this.feedUrl,
+        position: position ?? this.position,
+        name: name ?? this.name,
+      );
+  FeedCategoryRow copyWithCompanion(PodcastCategoriesCompanion data) {
+    return FeedCategoryRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      position: data.position.present ? data.position.value : this.position,
+      name: data.name.present ? data.name.value : this.name,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FeedCategoryRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('position: $position, ')
+          ..write('name: $name')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, position, name);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FeedCategoryRow &&
+          other.feedUrl == this.feedUrl &&
+          other.position == this.position &&
+          other.name == this.name);
+}
+
+class PodcastCategoriesCompanion extends UpdateCompanion<FeedCategoryRow> {
+  final Value<String> feedUrl;
+  final Value<int> position;
+  final Value<String> name;
+  final Value<int> rowid;
+  const PodcastCategoriesCompanion({
+    this.feedUrl = const Value.absent(),
+    this.position = const Value.absent(),
+    this.name = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastCategoriesCompanion.insert({
+    required String feedUrl,
+    required int position,
+    required String name,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       position = Value(position),
+       name = Value(name);
+  static Insertable<FeedCategoryRow> custom({
+    Expression<String>? feedUrl,
+    Expression<int>? position,
+    Expression<String>? name,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (position != null) 'position': position,
+      if (name != null) 'name': name,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastCategoriesCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<int>? position,
+    Value<String>? name,
+    Value<int>? rowid,
+  }) {
+    return PodcastCategoriesCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      position: position ?? this.position,
+      name: name ?? this.name,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastCategoriesCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('position: $position, ')
+          ..write('name: $name, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -13322,6 +13586,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PodcastPeopleTable podcastPeople = $PodcastPeopleTable(this);
   late final $EpisodeSoundbitesTable episodeSoundbites =
       $EpisodeSoundbitesTable(this);
+  late final $PodcastCategoriesTable podcastCategories =
+      $PodcastCategoriesTable(this);
   late final Index personNameKey = Index(
     'person_name_key',
     'CREATE INDEX person_name_key ON podcast_people (name_key)',
@@ -13366,6 +13632,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     podcastPodroll,
     podcastPeople,
     episodeSoundbites,
+    podcastCategories,
     personNameKey,
     personHref,
   ];
@@ -20512,6 +20779,186 @@ typedef $$EpisodeSoundbitesTableProcessedTableManager =
       SoundbiteRow,
       PrefetchHooks Function()
     >;
+typedef $$PodcastCategoriesTableCreateCompanionBuilder =
+    PodcastCategoriesCompanion Function({
+      required String feedUrl,
+      required int position,
+      required String name,
+      Value<int> rowid,
+    });
+typedef $$PodcastCategoriesTableUpdateCompanionBuilder =
+    PodcastCategoriesCompanion Function({
+      Value<String> feedUrl,
+      Value<int> position,
+      Value<String> name,
+      Value<int> rowid,
+    });
+
+class $$PodcastCategoriesTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastCategoriesTable> {
+  $$PodcastCategoriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastCategoriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastCategoriesTable> {
+  $$PodcastCategoriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastCategoriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastCategoriesTable> {
+  $$PodcastCategoriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+}
+
+class $$PodcastCategoriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastCategoriesTable,
+          FeedCategoryRow,
+          $$PodcastCategoriesTableFilterComposer,
+          $$PodcastCategoriesTableOrderingComposer,
+          $$PodcastCategoriesTableAnnotationComposer,
+          $$PodcastCategoriesTableCreateCompanionBuilder,
+          $$PodcastCategoriesTableUpdateCompanionBuilder,
+          (
+            FeedCategoryRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastCategoriesTable,
+              FeedCategoryRow
+            >,
+          ),
+          FeedCategoryRow,
+          PrefetchHooks Function()
+        > {
+  $$PodcastCategoriesTableTableManager(
+    _$AppDatabase db,
+    $PodcastCategoriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastCategoriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PodcastCategoriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PodcastCategoriesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastCategoriesCompanion(
+                feedUrl: feedUrl,
+                position: position,
+                name: name,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                required int position,
+                required String name,
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastCategoriesCompanion.insert(
+                feedUrl: feedUrl,
+                position: position,
+                name: name,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PodcastCategoriesTable, FeedCategoryRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastCategoriesTable,
+                    FeedCategoryRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastCategoriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastCategoriesTable,
+      FeedCategoryRow,
+      $$PodcastCategoriesTableFilterComposer,
+      $$PodcastCategoriesTableOrderingComposer,
+      $$PodcastCategoriesTableAnnotationComposer,
+      $$PodcastCategoriesTableCreateCompanionBuilder,
+      $$PodcastCategoriesTableUpdateCompanionBuilder,
+      (
+        FeedCategoryRow,
+        BaseReferences<_$AppDatabase, $PodcastCategoriesTable, FeedCategoryRow>,
+      ),
+      FeedCategoryRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -20578,4 +21025,6 @@ class $AppDatabaseManager {
       $$PodcastPeopleTableTableManager(_db, _db.podcastPeople);
   $$EpisodeSoundbitesTableTableManager get episodeSoundbites =>
       $$EpisodeSoundbitesTableTableManager(_db, _db.episodeSoundbites);
+  $$PodcastCategoriesTableTableManager get podcastCategories =>
+      $$PodcastCategoriesTableTableManager(_db, _db.podcastCategories);
 }

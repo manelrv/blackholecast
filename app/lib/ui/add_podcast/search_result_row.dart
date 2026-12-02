@@ -19,9 +19,16 @@ class SearchResultRow extends StatelessWidget {
     required this.enabled,
     required this.onOpen,
     required this.onFollow,
+    this.note,
+    this.noteEmphasis,
   });
 
   final SearchResult result;
+
+  /// Replaces the description line: why the podcast is suggested (Discover).
+  /// The first [noteEmphasis] in it is set in bold.
+  final String? note;
+  final String? noteEmphasis;
 
   /// The user already follows this feed.
   final bool following;
@@ -40,6 +47,22 @@ class SearchResultRow extends StatelessWidget {
     if (html == null) return null;
     final text = plainTextFromHtml(html).replaceAll(RegExp(r'\s+'), ' ').trim();
     return text.isEmpty ? null : text;
+  }
+
+  static TextSpan _emphasized(String text, String? bold, TextStyle? style) {
+    final at = bold == null || bold.isEmpty ? -1 : text.indexOf(bold);
+    if (at < 0) return TextSpan(text: text, style: style);
+    return TextSpan(
+      style: style,
+      children: [
+        TextSpan(text: text.substring(0, at)),
+        TextSpan(
+          text: bold,
+          style: const TextStyle(fontWeight: BhcType.label),
+        ),
+        TextSpan(text: text.substring(at + bold!.length)),
+      ],
+    );
   }
 
   @override
@@ -83,7 +106,14 @@ class SearchResultRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
                     ),
-                  if (description != null)
+                  if (note != null)
+                    Text.rich(
+                      key: const ValueKey('discover-note'),
+                      _emphasized(note!, noteEmphasis, muted),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  else if (description != null)
                     Text(
                       description,
                       maxLines: 1,

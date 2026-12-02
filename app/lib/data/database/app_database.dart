@@ -36,6 +36,7 @@ part 'app_database.g.dart';
     PodcastPodroll,
     PodcastPeople,
     EpisodeSoundbites,
+    PodcastCategories,
   ],
   include: {'episode_search.drift', 'transcript_search.drift'},
 )
@@ -211,7 +212,8 @@ class AppDatabase extends _$AppDatabase {
       },
       // v19: what feeds say about recommendations, people and highlights
       // (discovery, D22 phase 4): creates `podcast_podroll`, `podcast_people`
-      // (with its two indexes) and `episode_soundbites`, all empty. The tags
+      // (with its two indexes), `episode_soundbites` and `podcast_categories`,
+      // all empty. The tags
       // are read from the feed, so the feed cache validators of every podcast
       // are cleared: the next refresh downloads each feed once more and
       // stores them (a feed that did not change would never be stored again,
@@ -223,6 +225,7 @@ class AppDatabase extends _$AppDatabase {
           await m.create(schema.personNameKey);
           await m.create(schema.personHref);
           await m.createTable(schema.episodeSoundbites);
+          await m.createTable(schema.podcastCategories);
           await m.database.customStatement(
             'UPDATE podcasts SET etag = NULL, last_modified = NULL, '
             'body_hash = NULL',

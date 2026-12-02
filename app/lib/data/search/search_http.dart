@@ -10,7 +10,7 @@ import '../../domain/search_repository.dart';
 /// UTF-8 JSON. Failures become [SearchException]s (400 → invalidQuery; any
 /// other non-2xx, including 401 for a wrong app token and any
 /// unfollowed 3xx, → unavailable). [followRedirects] false is used for requests
-/// that carry the app token.
+/// that carry the app token. With [notFoundIsNull] a 404 returns null instead.
 Future<Object?> getJson(
   http.Client client,
   Uri url, {
@@ -18,6 +18,7 @@ Future<Object?> getJson(
   required Duration timeout,
   Map<String, String> extraHeaders = const {},
   bool followRedirects = true,
+  bool notFoundIsNull = false,
 }) async {
   final http.Response response;
   try {
@@ -54,6 +55,7 @@ Future<Object?> getJson(
       'the search text was rejected',
     );
   }
+  if (status == 404 && notFoundIsNull) return null;
   if (status < 200 || status > 299) {
     throw SearchException(
       SearchErrorKind.unavailable,
