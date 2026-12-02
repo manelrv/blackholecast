@@ -40,6 +40,16 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
   /// Duration [audioDurationMs] answers.
   int durationMs = 20 * 60 * 1000;
 
+  /// Duration of specific files, over [durationMs].
+  final durationByPath = <String, int>{};
+
+  /// Files whose [audioDurationMs] fails with `audioUnreadable`.
+  final unreadable = <String>{};
+
+  /// Called with every progress value a chunk reports, before the callback
+  /// (a test moves its clock here to make a chunk take time).
+  void Function(double progress)? onChunkProgress;
+
   /// When set, [load] throws it.
   TranscriptionException? loadError;
 
@@ -109,7 +119,12 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
     final cancel = Completer<void>();
     _cancelling[handle.id] = cancel;
     try {
-      onProgress?.call(0);
+      void report(double p) {
+        onChunkProgress?.call(p);
+        onProgress?.call(p);
+      }
+
+      report(0);
       final wait = gate;
       if (wait != null) {
         await Future.any([wait.future, cancel.future]);
@@ -117,7 +132,7 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
       if (cancel.isCompleted) {
         throw const TranscriptionException(TranscriptionFailure.cancelled);
       }
-      onProgress?.call(0.5);
+      report(0.5);
       final error = chunkError;
       if (error != null) {
         final times = chunkErrorTimes;
@@ -127,7 +142,7 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
         }
         throw error;
       }
-      onProgress?.call(1);
+      report(1);
       final script = segmentsFor;
       return script != null
           ? script(call)
@@ -152,7 +167,12 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
   }
 
   @override
-  Future<int> audioDurationMs(String audioPath) async => durationMs;
+  Future<int> audioDurationMs(String audioPath) async {
+    if (unreadable.contains(audioPath)) {
+      throw const TranscriptionException(TranscriptionFailure.audioUnreadable);
+    }
+    return durationByPath[audioPath] ?? durationMs;
+  }
 
   @override
   Future<void> dispose(TranscriptionHandle handle) async {

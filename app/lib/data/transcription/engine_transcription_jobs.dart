@@ -51,11 +51,11 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     required this._thermal,
     required this._foreground,
     this._speed,
-    this._benchmarkInProgress,
-    DateTime Function()? now,
+    this._preemptBenchmark,
+    ElapsedClock? elapsed,
     void Function(String line)? log,
     Timer Function(Duration delay, void Function() callback)? timer,
-  }) : _now = now ?? DateTime.now,
+  }) : _elapsed = elapsed ?? stopwatchClock(),
        _timer = timer ?? Timer.new,
        _log = log ?? _debugLog;
 
@@ -69,8 +69,15 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
   /// Where the measured speed is kept (null: not measured, estimate from this
   /// job only).
   final TranscriptionSpeedStore? _speed;
-  final Future<void>? Function()? _benchmarkInProgress;
-  final DateTime Function() _now;
+
+  /// Asks the speed check to give the engine up (cancelling its chunk);
+  /// returns what completes when its handle is disposed, null when it holds
+  /// none.
+  final Future<void>? Function()? _preemptBenchmark;
+
+  /// Monotonic: every duration this class measures (a chunk, the working
+  /// time) comes from here, never from the wall clock.
+  final ElapsedClock _elapsed;
   final Timer Function(Duration delay, void Function() callback) _timer;
   final void Function(String line) _log;
 
@@ -263,7 +270,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     final where = job.chunkRange == null
         ? 'before the first chunk'
         : 'chunk ${job.chunkLabel} ${job.chunkRange}, '
-              '${_now().difference(job.chunkStartedAt!).inMilliseconds} ms '
+              '${(_elapsed() - job.chunkStartedAt!).inMilliseconds} ms '
               'into it';
     switch (outcome.phase) {
       case TranscriptionJobPhase.failed:
@@ -285,8 +292,9 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
     String audioPath,
   ) async {
     // The job already owns its slot, so no benchmark can start while this
-    // job is waiting for a benchmark that was already using the engine.
-    final pending = _benchmarkInProgress?.call();
+    // job waits for one that already uses the engine: that one is asked to
+    // stop and only its handle disposal is awaited.
+    final pending = _preemptBenchmark?.call();
     if (pending != null) {
       await pending;
       if (job.cancelled) return const TranscriptionJobState.idle();
@@ -315,14 +323,29 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
         TranscriptionJobPhase phase = TranscriptionJobPhase.running,
       }) {
         final processed = doneMs + fraction * (endMs - startMs);
-        final active = job.activeTime(_now());
+        final active = job.activeTime(_elapsed());
         Duration? remaining;
         final known = job.factor;
         if (known != null && !job.throttled) {
-          // The measured speed of the model on this device; a throttled pace
-          // (with its gaps) is only known from this job's own clock.
+          // The measured speed of the model on this device, corrected by
+          // this job's own full-speed pace once it has enough audio behind
+          // it; a throttled pace (with its gaps) is only known from this
+          // job's own clock.
+          final current = job.chunkActive ? fraction * (endMs - startMs) : 0.0;
+          final liveAudio =
+              job.fullSpeedAudio + Duration(milliseconds: current.round());
+          final liveWork = job.chunkActive
+              ? job.fullSpeedWork + (_elapsed() - job.chunkStartedAt!)
+              : job.fullSpeedWork;
+          final factor = estimateFactor(
+            stored: known,
+            live: liveAudio > Duration.zero
+                ? liveWork.inMicroseconds / liveAudio.inMicroseconds
+                : null,
+            liveAudio: liveAudio,
+          );
           remaining = Duration(
-            milliseconds: ((durationMs - processed) * known).round(),
+            milliseconds: ((durationMs - processed) * factor).round(),
           );
         } else if (processed > 0 && active.inMilliseconds > 0) {
           final speed = processed / active.inMilliseconds;
@@ -398,7 +421,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
           if (_foreground.isForeground) break;
           // Left again while the model loaded: nothing ran, wait once more.
         }
-        job.resumedAt ??= _now();
+        job.resumedAt ??= _elapsed();
         pace = thermalPaceFor(level);
         job.throttled = pace.throttled;
         // Nominal: the engine's own thread count, untouched.
@@ -408,7 +431,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
         job
           ..chunkLabel = '${i + 1}/${chunks.length}'
           ..chunkRange = '$startMs..$endMs'
-          ..chunkStartedAt = _now()
+          ..chunkStartedAt = _elapsed()
           ..interrupted = false
           ..chunkActive = true;
         retryPending = false;
@@ -477,7 +500,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       }
       _say(
         'chunk ${job.chunkLabel} ${job.chunkRange} done in '
-        '${_now().difference(job.chunkStartedAt!).inMilliseconds} ms, '
+        '${(_elapsed() - job.chunkStartedAt!).inMilliseconds} ms, '
         '${result.length} segments',
       );
       if (job.cancelled) return const TranscriptionJobState.idle();
@@ -488,7 +511,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
       segments.addAll(result);
       doneMs = endMs;
       if (pace.gapFactor > 0 && i < chunks.length - 1) {
-        final took = _now().difference(job.chunkStartedAt!);
+        final took = _elapsed() - job.chunkStartedAt!;
         final gap = Duration(
           microseconds: (took.inMicroseconds * pace.gapFactor).round(),
         );
@@ -526,10 +549,16 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
   /// ms / audio ms) in the store; never fails the job.
   Future<void> _recordSpeed(_Job job, int audioMs) async {
     final store = _speed;
-    final took = _now().difference(job.chunkStartedAt!).inMilliseconds;
-    if (store == null || audioMs <= 0 || took <= 0) return;
+    final took = _elapsed() - job.chunkStartedAt!;
+    if (audioMs <= 0 || took <= Duration.zero) return;
+    // The pace of this job at full speed, for the estimate.
+    job
+      ..fullSpeedAudio += Duration(milliseconds: audioMs)
+      ..fullSpeedWork += took;
+    final sample = took.inMilliseconds / audioMs;
+    if (store == null || !isPlausibleSpeedSample(sample)) return;
     try {
-      job.factor = await store.record(job.modelId, took / audioMs);
+      job.factor = await store.record(job.modelId, sample);
     } catch (_) {
       // Only the estimate suffers.
     }
@@ -539,7 +568,7 @@ class EngineTranscriptionJobs implements TranscriptionJobs {
   void _stopClock(_Job job) {
     final since = job.resumedAt;
     if (since != null) {
-      job.activeBefore += _now().difference(since);
+      job.activeBefore += _elapsed() - since;
       job.resumedAt = null;
     }
   }
@@ -686,9 +715,13 @@ class _Job {
   /// The chunk being worked on, for the device log.
   String? chunkLabel;
   String? chunkRange;
-  DateTime? chunkStartedAt;
+  Duration? chunkStartedAt;
   var cancelled = false;
   var saving = false;
+
+  /// Audio transcribed at full speed so far, and the time it took.
+  var fullSpeedAudio = Duration.zero;
+  var fullSpeedWork = Duration.zero;
 
   /// The chunk runs below full speed (fair).
   var throttled = false;
@@ -719,11 +752,11 @@ class _Job {
   /// Working time before the current stretch, and when the current stretch
   /// began (null: not working: before the first chunk or paused).
   Duration activeBefore = Duration.zero;
-  DateTime? resumedAt;
+  Duration? resumedAt;
 
-  Duration activeTime(DateTime now) {
+  Duration activeTime(Duration now) {
     final since = resumedAt;
-    return since == null ? activeBefore : activeBefore + now.difference(since);
+    return since == null ? activeBefore : activeBefore + (now - since);
   }
 }
 

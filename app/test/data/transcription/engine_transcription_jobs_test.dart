@@ -63,6 +63,8 @@ Episode _episode(String guid) => Episode(
   enclosure: Enclosure(url: Uri.parse('https://cdn.example.net/$guid.mp3')),
 );
 
+final _epoch = DateTime.utc(2026, 11, 30, 10);
+
 void main() {
   late FakeTranscriptionEngine engine;
   late FakeModelManager models;
@@ -100,7 +102,7 @@ void main() {
       thermal: thermal,
       foreground: foreground,
       speed: speed,
-      now: () => clock,
+      elapsed: () => clock.difference(_epoch),
       log: logs.add,
       timer: (d, f) {
         final t = _FakeTimer(d, f);
@@ -125,7 +127,7 @@ void main() {
         thermal: thermal,
         foreground: foreground,
         speed: store,
-        now: () => clock,
+        elapsed: () => clock.difference(_epoch),
         log: logs.add,
       );
       engine.segmentsFor = (_) {
@@ -498,6 +500,64 @@ void main() {
       await start('g1');
       expect((await finished('g1')).phase, TranscriptionJobPhase.failed);
       expect(speed.records, isEmpty);
+    });
+
+    test('a chunk with an absurd factor (above 50) is not recorded', () async {
+      chunksTake(const Duration(hours: 6)); // 72x over 5 minutes of audio
+      await start('g1');
+      expect((await finished('g1')).phase, TranscriptionJobPhase.done);
+      expect(speed.records, isEmpty);
+      expect(speed.factors, isEmpty);
+    });
+
+    group('the estimate follows the live pace (S4)', () {
+      /// Every progress report after the first moves the clock by [step]; the
+      /// first chunk reports 0, 0.5 and 1, so at 0.5 (150 s of audio) the job
+      /// has worked [step] and at 1 it has worked 2 x [step].
+      List<TranscriptionJobState> runWith(Duration step) {
+        speed.factors[TranscriptionModelId.standard] = 1.0;
+        engine.onChunkProgress = (p) {
+          if (p > 0) clock = clock.add(step);
+        };
+        return record('g1');
+      }
+
+      TranscriptionJobState halfOfFirstChunk(
+        List<TranscriptionJobState> seen,
+      ) => seen.firstWhere(
+        (s) =>
+            s.phase == TranscriptionJobPhase.running &&
+            (s.progress - 0.125).abs() < 1e-9,
+      );
+
+      test('slower than measured: 1.0 stored, running at 2.0 grows the '
+          'estimate to the live pace once 60 s of audio are done', () async {
+        final seen = runWith(const Duration(seconds: 300));
+        await start('g1');
+        await finished('g1');
+        // 150 s of audio took 300 s: 1050 s left at 2.0, not at 1.0.
+        expect(halfOfFirstChunk(seen).remaining, const Duration(seconds: 2100));
+      });
+
+      test('as measured: a pace within 25 % keeps the stored factor, so the '
+          'estimate stays steady', () async {
+        final seen = runWith(const Duration(seconds: 165)); // 1.1
+        await start('g1');
+        await finished('g1');
+        expect(halfOfFirstChunk(seen).remaining, const Duration(seconds: 1050));
+      });
+
+      test('before 60 s of audio the stored factor answers, whatever the '
+          'pace', () async {
+        engine.durationMs = 10 * 1000 * 5; // one chunk of 50 s
+        final seen = runWith(const Duration(hours: 1));
+        await start('g1');
+        await finished('g1');
+        final half = seen.firstWhere(
+          (s) => s.phase == TranscriptionJobPhase.running && s.progress == 0.5,
+        );
+        expect(half.remaining, const Duration(seconds: 25));
+      });
     });
 
     test('the estimate uses the stored factor when there is one', () async {
