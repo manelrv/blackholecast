@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -14,7 +15,7 @@ const macOfflineAfter = Duration(days: 3);
 /// What another device knows about the Mac's queue (design 02, frames c and
 /// e): "Queued on your Mac · N", the episodes (title and podcast) and, under
 /// the heading, "Waiting for your Mac" or, when the Mac was last seen more than
-/// three days ago, "Mac not connected for N days". Built from
+/// three days ago, "Mac not connected for N days" and "Last seen: `date`". Built from
 /// `macQueueEstimateProvider` (inferred, S13); nothing when it is empty, which
 /// is always the case on the Mac itself.
 class MacQueueList extends ConsumerWidget {
@@ -47,13 +48,22 @@ class MacQueueList extends ConsumerWidget {
                   l10n.macQueueTitle(items.length),
                   style: theme.textTheme.titleSmall,
                 ),
-                if (offline)
+                if (offline) ...[
                   Text(
                     l10n.macQueueOffline(away.inDays),
                     key: const ValueKey('mac-queue-offline'),
                     style: muted,
-                  )
-                else
+                  ),
+                  Text(
+                    l10n.macQueueLastSeen(
+                      DateFormat.MMMd(
+                        Localizations.localeOf(context).toString(),
+                      ).add_jm().format(seen!.toLocal()),
+                    ),
+                    key: const ValueKey('mac-queue-last-seen'),
+                    style: muted,
+                  ),
+                ] else
                   Text(l10n.macQueueWaiting, style: muted),
               ],
             ),
