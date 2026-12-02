@@ -1,0 +1,35 @@
+{
+  "title": "Escritorio Linux (GNOME y KDE): marco de la ventana y acceso a los comandos",
+  "brief": "T3 de odd/tasks/desktop-windows-linux.md (S1-S3; estudio en docs/research/desktop-windows-linux.md §1, §5-§7). Primera porción Linux: reproductor, MPRIS, llavero (libsecret), atajos con Ctrl y Flathub; la transcripción llega después. Parte del diseño elegido para el Mac (design/adaptive-layout/02-sidebar-now-playing.html: barra lateral + columna Reproduciendo ahora + barra superior con búsqueda) y solo cambia lo que difiere en Linux: marco de la ventana, cómo se llega a lo que en el Mac vive en la barra de menús (Reproducción, Ir, Ver, Ajustes, Ayuda), atajos con Ctrl en vez de ⌘, ventana solo reproductor, primera vez sin cuenta con biblioteca vacía y modo claro. Tres direcciones: 01 cabecera propia con decoraciones del lado del cliente (búsqueda centrada, botones de ventana a la derecha, menú de hamburguesa, sin barra de menús); 02 barra de título del sistema más barra de menús clásica dentro de la ventana (Archivo, Reproducción, Ir, Ver, Ayuda); 03 cabecera mínima propia con paleta de comandos Ctrl+K como vía principal y un icono de bandeja opcional (Pausar/Reproducir, Siguiente, Mostrar, Salir). Cada tablero trae: ventana principal expandida (1120 × 780, oscuro), marco de la ventana en GNOME y KDE, acceso a las funciones de menú, hoja de atajos con Ctrl, modo solo reproductor (360 × 600), primera vez y marco en modo claro. Datos inventados en español, sistema Event edition (solo tokens de design/system.md). Qué pasa a Windows después: botones de minimizar/maximizar/cerrar a la derecha (mismo orden y zonas de 44 dp) y ausencia de barra de menús global (en Windows tampoco existe: 01 y 03 se trasladan tal cual; 02 usaría la barra de título de Windows y una barra de menús dentro de la ventana, menos habitual allí). Lo específico de Linux (decoraciones GTK/KDE, bandeja AppIndicator, Wayland sin «mantener encima», llavero) no pasa. Cuarto tablero (04, S4): la elección del usuario, cabecera propia de 01 más la paleta Ctrl+K de 03, con Ctrl+F/clic en el campo = búsqueda con Descubrir, atajos Ctrl+Q, F10, F11 y Ctrl+F1, la cola llamada «Siguiente», filas de 40 dp en el ☰, mini 360 × 600 con «Mantener encima» desactivado en Wayland y bandeja opcional.",
+  "feature": "odd/tasks/desktop-windows-linux.md",
+  "artboards": [
+    {
+      "file": "01-cabecera-propia-csd.html",
+      "title": "01 · Cabecera propia (CSD) y menú de hamburguesa",
+      "tradeoff": "Aspecto igual en GNOME y KDE, mínimo cromo y lo más cercano a Windows; a cambio dibujamos nosotros cabecera, sombra y botones (bajo KDE puede desentonar) y los comandos quedan en un menú plano en vez de los menús del Mac",
+      "width": 1280,
+      "height": 5596
+    },
+    {
+      "file": "02-barra-de-titulo-y-menus.html",
+      "title": "02 · Barra de título del sistema + barra de menús",
+      "tradeoff": "La más cercana a los menús del Mac (mismos nombres, atajos a la vista) y la ventana se integra con cada escritorio; a cambio gasta ~100 dp de alto entre título y menús, el tema de la barra de título puede no coincidir con el de la app y hay que desactivar la cabecera GTK de Flutter en GNOME",
+      "width": 1280,
+      "height": 5937
+    },
+    {
+      "file": "03-cabecera-minima-y-paleta.html",
+      "title": "03 · Cabecera mínima + paleta Ctrl+K (+ bandeja)",
+      "tradeoff": "Un solo camino a cualquier acción, reutiliza el panel de búsqueda de D32 y se traslada a Windows sin cambios; a cambio los comandos son menos descubribles sin menús, la paleta añade trabajo (acciones en el panel vacío) y GNOME no trae bandeja de serie",
+      "width": 1280,
+      "height": 5836
+    },
+    {
+      "file": "04-cabecera-propia-y-paleta.html",
+      "title": "04 · Cabecera propia + paleta Ctrl+K",
+      "tradeoff": "La elegida en S4: cabecera propia de 01 (☰ con F10, botones a la derecha, mismo aspecto en GNOME y KDE) más la paleta Ctrl+K de 03 como vía única a cualquier acción, con Ctrl+F para la búsqueda y Descubrir; a cambio dibujamos nosotros cabecera y sombra, el ☰ usa filas de 40 dp (excepción de puntero), «Mantener encima» queda desactivado en Wayland y hay que mantener dos entradas (☰ y paleta) con las mismas acciones",
+      "width": 1280,
+      "height": 9002
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "04-cabecera-propia-y-paleta.html",
+  "handoffs": {
+    "04-cabecera-propia-y-paleta.html": {
+      "status": "sent",
+      "queued": false,
+      "sentAt": "2026-12-02T18:44:21.311Z",
+      "startedAt": null,
+      "implementedAt": null,
+      "feature": "odd/tasks/desktop-windows-linux.md"
+    }
+  }
+}
