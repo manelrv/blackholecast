@@ -57,6 +57,10 @@ String transcriptSortName(AppLocalizations l10n, TranscriptSort sort) =>
       TranscriptSort.size => l10n.transcriptsSortSize,
     };
 
+/// Which transcripts the list shows (design 02): all, those made by another
+/// desktop device of the account (your Mac or computer), or those made here.
+enum TranscriptFilter { all, desktop, thisDevice }
+
 /// Opens the Transcripts section.
 Future<void> openGeneratedTranscripts(BuildContext context) =>
     Navigator.of(context).push<void>(
@@ -80,6 +84,7 @@ class GeneratedTranscriptsScreen extends ConsumerStatefulWidget {
 class _GeneratedTranscriptsScreenState
     extends ConsumerState<GeneratedTranscriptsScreen> {
   var _sort = TranscriptSort.newest;
+  var _filter = TranscriptFilter.all;
 
   Future<void> _confirmDelete(
     BuildContext context,
@@ -178,6 +183,27 @@ class _GeneratedTranscriptsScreenState
     final quotaFull = ref.watch(transcriptQuotaFullProvider).value ?? false;
     final mac = ref.watch(platformServicesProvider).autoTranscription;
     final now = ref.read(homeClockProvider)();
+    // The desktop chip exists only while another desktop made a transcript.
+    final desktops = {
+      for (final e in entries)
+        if (e.fromOtherDevice && e.desktop != null) e.desktop!,
+    };
+    final filter = _filter == TranscriptFilter.desktop && desktops.isEmpty
+        ? TranscriptFilter.all
+        : _filter;
+    final shown = _sorted(
+      entries
+          .where(
+            (e) => switch (filter) {
+              TranscriptFilter.all => true,
+              TranscriptFilter.desktop =>
+                e.fromOtherDevice && e.desktop != null,
+              TranscriptFilter.thisDevice => !e.fromOtherDevice,
+            },
+          )
+          .toList(),
+      podcasts,
+    );
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -217,6 +243,17 @@ class _GeneratedTranscriptsScreenState
                         ],
                       ),
                     ),
+                    if (entries.isNotEmpty)
+                      _FilterChips(
+                        selected: filter,
+                        desktop: desktops.isEmpty
+                            ? null
+                            : desktops.length == 1 &&
+                                  desktops.first == DesktopKind.mac
+                            ? l10n.transcriptsOriginYourMac
+                            : l10n.transcriptsOriginYourComputer,
+                        onSelected: (f) => setState(() => _filter = f),
+                      ),
                     if (mac)
                       const AutoTranscriptionStatusLine(
                         key: ValueKey('transcripts-queue-status'),
@@ -239,13 +276,27 @@ class _GeneratedTranscriptsScreenState
                           ),
                         ),
                       ),
+                    if (entries.isNotEmpty)
+                      Padding(
+                        key: const ValueKey('transcripts-done-heading'),
+                        padding: const EdgeInsets.fromLTRB(
+                          BhcSpacing.edge,
+                          BhcSpacing.sm,
+                          BhcSpacing.edge,
+                          BhcSpacing.xs,
+                        ),
+                        child: Text(
+                          l10n.transcriptsDoneHeading(shown.length),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
                     if (entries.isEmpty)
                       const Padding(
                         padding: EdgeInsets.only(top: BhcSpacing.xl),
                         child: _Empty(),
                       )
                     else
-                      for (final entry in _sorted(entries, podcasts))
+                      for (final entry in shown)
                         _row(context, entry, podcasts, locale, now),
                   ],
                 ),
@@ -319,6 +370,55 @@ class _GeneratedTranscriptsScreenState
         tooltip: l10n.transcriptsDeleteAction,
         icon: const Icon(Icons.delete_outline),
         onPressed: () => unawaited(_confirmDelete(context, entry, title)),
+      ),
+    );
+  }
+}
+
+/// The filter row (design 02): All, the desktop ([desktop] is its label, null
+/// when no other desktop made a transcript) and This device.
+class _FilterChips extends StatelessWidget {
+  const _FilterChips({
+    required this.selected,
+    required this.desktop,
+    required this.onSelected,
+  });
+
+  final TranscriptFilter selected;
+  final String? desktop;
+  final ValueChanged<TranscriptFilter> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final labels = {
+      TranscriptFilter.all: l10n.transcriptsFilterAll,
+      TranscriptFilter.desktop: ?desktop,
+      TranscriptFilter.thisDevice: l10n.transcriptsOriginThisDevice,
+    };
+    return SingleChildScrollView(
+      key: const ValueKey('transcripts-filters'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(
+        horizontal: BhcSpacing.edge,
+        vertical: BhcSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          for (final (filter, label) in labels.entries.map(
+            (e) => (e.key, e.value),
+          ))
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: BhcSpacing.sm),
+              child: ChoiceChip(
+                label: Text(label),
+                selected: selected == filter,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => onSelected(filter),
+              ),
+            ),
+        ],
       ),
     );
   }
