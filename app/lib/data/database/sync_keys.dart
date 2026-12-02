@@ -156,6 +156,12 @@ abstract final class LocalSettings {
   /// preference, never in [SyncedSettings.keys].
   static const transcriptionModel = 'transcription_model';
 
+  /// Prefix of the keys that hold the measured speed of a transcription model
+  /// on this device (android-transcription T3): plus the
+  /// `TranscriptionModelId` name, the value the real-time factor (processing
+  /// time / audio time) as a decimal. A device measurement, never synced.
+  static const transcriptionSpeedPrefix = 'transcription_speed:';
+
   /// The general setting of automatic transcription (D35, S12): the time it
   /// was turned on, in UTC milliseconds; absent (or anything else) is off.
   /// Device only, never in [SyncedSettings.keys].

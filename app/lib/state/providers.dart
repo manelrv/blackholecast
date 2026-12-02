@@ -65,6 +65,8 @@ import '../data/transcription/platform_thermal_monitor.dart';
 import '../data/transcription/whisper_transcription_engine.dart';
 import '../data/transcription/http_model_manager.dart';
 import '../data/transcription/model_preferences.dart';
+import '../data/transcription/transcription_benchmark.dart';
+import '../data/transcription/transcription_speed_store.dart';
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_episode_player.dart';
 import '../data/player/listening_progress_tracker.dart';
@@ -103,6 +105,7 @@ import '../domain/shortcuts.dart';
 import '../domain/transcription_engine.dart';
 import '../domain/transcription_jobs.dart';
 import '../domain/transcription_model.dart';
+import '../domain/transcription_speed.dart';
 import '../domain/desktop_window.dart';
 import '../domain/window_controls.dart';
 import '../domain/queue_advancer.dart';
@@ -604,6 +607,12 @@ final transcriptionModelManagerProvider = Provider<ModelManager>((ref) {
   );
   ref.onDispose(manager.dispose);
   unawaited(manager.start());
+  // The speed check watches this manager for a download that finishes; it
+  // lives as long as the manager does (read after this provider is built: it
+  // depends on it).
+  Future.microtask(() {
+    if (ref.mounted) ref.read(transcriptionBenchmarkProvider);
+  });
   return manager;
 });
 
@@ -661,10 +670,46 @@ final transcriptionJobsProvider = Provider<TranscriptionJobs>((ref) {
     transcripts: ref.watch(episodeTranscriptsProvider),
     thermal: ref.watch(thermalMonitorProvider),
     foreground: ref.watch(transcriptionForegroundProvider),
+    speed: ref.watch(transcriptionSpeedStoreProvider),
+    benchmarkInProgress: () =>
+        ref.read(transcriptionBenchmarkProvider).engineInUse,
   );
   ref.onDispose(jobs.dispose);
   return jobs;
 });
+
+/// The measured speed of each model on this device (device only,
+/// android-transcription T3). Tests override it.
+final transcriptionSpeedStoreProvider = Provider<TranscriptionSpeedStore>(
+  (ref) => SettingsTranscriptionSpeedStore(ref.watch(databaseProvider)),
+);
+
+/// The measured real-time factor per model, as the Settings row and the
+/// "this would take long" notice read it.
+final transcriptionSpeedsProvider =
+    StreamProvider<Map<TranscriptionModelId, double>>(
+      (ref) => ref.watch(transcriptionSpeedStoreProvider).watch(),
+    );
+
+/// The speed check that runs after a model download (T3 a). Created with the
+/// model manager (nothing can finish downloading before that) and kept for
+/// the life of the app.
+final Provider<TranscriptionBenchmark> transcriptionBenchmarkProvider =
+    Provider<TranscriptionBenchmark>((ref) {
+      final benchmark = TranscriptionBenchmark(
+        engine: ref.watch(transcriptionEngineProvider),
+        models: ref.watch(transcriptionModelManagerProvider),
+        files: ref.watch(downloadManagerProvider),
+        downloads: () => ref.read(downloadManagerProvider).watchAll().first,
+        speed: ref.watch(transcriptionSpeedStoreProvider),
+        thermal: ref.watch(thermalMonitorProvider),
+        jobActive: () => ref.read(transcriptionJobsProvider).active != null,
+        language: () =>
+            whisperLanguageCode(ref.read(deviceLanguageProvider)) ?? 'en',
+      )..start();
+      ref.onDispose(() => unawaited(benchmark.dispose()));
+      return benchmark;
+    });
 
 /// The state of the transcription job of one episode (feed URL and GUID):
 /// idle without a job. The player card, the buttons and the sheet watch it.
