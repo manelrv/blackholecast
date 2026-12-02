@@ -31,6 +31,7 @@ type fakeDiscoverer struct {
 	q     string
 
 	trending []podcastindex.DiscoverPodcast
+	newShows []podcastindex.DiscoverPodcast
 	cats     []podcastindex.Category
 	byGUID   *podcastindex.DiscoverPodcast // nil: ErrNotFound
 	persons  []podcastindex.PersonEpisode
@@ -108,6 +109,14 @@ func (f *fakeDiscoverer) Trending(_ context.Context, langs []string, cat string,
 	return f.trending, err
 }
 
+func (f *fakeDiscoverer) NewShows(_ context.Context, langs []string, max int) ([]podcastindex.DiscoverPodcast, error) {
+	err := f.enter("newshows")
+	f.mu.Lock()
+	f.langs, f.max = langs, max
+	f.mu.Unlock()
+	return f.newShows, err
+}
+
 func (f *fakeDiscoverer) Categories(context.Context) ([]podcastindex.Category, error) {
 	err := f.enter("categories")
 	return f.cats, err
@@ -145,11 +154,12 @@ func newDiscoverHandler(f *fakeDiscoverer, clock *testClock, opts ...httpapi.Opt
 const (
 	trendingURL   = "/v1/discover/trending"
 	categoriesURL = "/v1/discover/categories"
+	newShowsURL   = "/v1/discover/newshows"
 	byGUIDURL     = "/v1/podcasts/byguid?guid=g-1"
 	byPersonURL   = "/v1/discover/byperson?q=Ana+Ruiz"
 )
 
-var allDiscoverURLs = []string{trendingURL, categoriesURL, byGUIDURL, byPersonURL}
+var allDiscoverURLs = []string{trendingURL, categoriesURL, newShowsURL, byGUIDURL, byPersonURL}
 
 func TestTrendingMapsParamsAndResponse(t *testing.T) {
 	f := &fakeDiscoverer{trending: []podcastindex.DiscoverPodcast{{
@@ -181,6 +191,78 @@ func TestTrendingDefaultsAndEmptyIsEmptyArray(t *testing.T) {
 	}
 	if len(f.langs) != 0 || f.cat != "" || f.max != 30 {
 		t.Errorf("upstream args = %v %q %d", f.langs, f.cat, f.max)
+	}
+}
+
+func TestNewShowsMapsParamsAndResponse(t *testing.T) {
+	f := &fakeDiscoverer{newShows: []podcastindex.DiscoverPodcast{{
+		FeedURL: "https://a/feed", Title: "A", Author: ptr("Au"), Artwork: ptr("https://art"), Language: ptr("es"),
+		Categories: []podcastindex.Category{},
+	}}}
+	rec := do(newDiscoverHandler(f, &testClock{t: t0}), newShowsURL+"?lang=ES,ca,es&max=12", "")
+	if rec.Code != 200 {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	want := `{"podcasts":[{"feedUrl":"https://a/feed","title":"A","author":"Au","artwork":"https://art","language":"es","categories":[],"podcastGuid":null,"trendScore":null}]}`
+	if got := strings.TrimSpace(rec.Body.String()); got != want {
+		t.Fatalf("body = %s\nwant   %s", got, want)
+	}
+	if strings.Join(f.langs, ",") != "ca,es" || f.max != 12 {
+		t.Errorf("upstream args = %v %d, want sorted deduplicated lowercase langs", f.langs, f.max)
+	}
+	if rec.Header().Get("X-Cache") != "" {
+		t.Error("fresh answer marked stale")
+	}
+}
+
+func TestNewShowsDefaultsAndEmptyIsEmptyArray(t *testing.T) {
+	f := &fakeDiscoverer{}
+	rec := do(newDiscoverHandler(f, &testClock{t: t0}), newShowsURL+"?lang=", "")
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"podcasts":[]}` {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+	if len(f.langs) != 0 || f.max != 30 {
+		t.Errorf("upstream args = %v %d", f.langs, f.max)
+	}
+}
+
+func TestNewShowsValidation(t *testing.T) {
+	for name, target := range map[string]string{
+		"lang 4 entries": newShowsURL + "?lang=en,es,ca,fr",
+		"lang region":    newShowsURL + "?lang=en-US",
+		"lang repeated":  newShowsURL + "?lang=en&lang=es",
+		"max zero":       newShowsURL + "?max=0",
+		"max 51":         newShowsURL + "?max=51",
+		"max text":       newShowsURL + "?max=abc",
+		"max repeated":   newShowsURL + "?max=1&max=2",
+		"bad escape":     newShowsURL + "?lang=%zz",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeDiscoverer{}
+			rec := do(newDiscoverHandler(f, &testClock{t: t0}), target, "")
+			if rec.Code != 400 || errorCode(t, rec) != "invalid_request" {
+				t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+			}
+			if f.total() != 0 {
+				t.Error("upstream called for invalid request")
+			}
+		})
+	}
+}
+
+func TestNewShowsIsNotCappedByTheHighCardinalityShare(t *testing.T) {
+	f := &fakeDiscoverer{}
+	h := newDiscoverHandler(f, &testClock{t: t0}, httpapi.WithRateLimit(1000, time.Minute))
+	codes := fillSlots(t, h, f, 6) // byperson's whole share
+	shows := make(chan int, 1)
+	go func() { shows <- do(h, newShowsURL+"?lang=es", "").Code }()
+	eventually(t, "newshows fetch to start", func() bool { return f.count("newshows") == 1 })
+	close(f.gate)
+	if c := <-shows; c != 200 {
+		t.Errorf("newshows status = %d, want 200 with every capped place taken", c)
+	}
+	for i := 0; i < 6; i++ {
+		<-codes
 	}
 }
 
@@ -319,6 +401,7 @@ func TestDiscoverCachesHitExpiryAndKeys(t *testing.T) {
 	}{
 		{"trending", "trending", trendingURL + "?lang=es,ca&max=5", trendingURL + "?lang=es&max=5", time.Hour},
 		{"categories", "categories", categoriesURL, "", 24 * time.Hour},
+		{"newshows", "newshows", newShowsURL + "?lang=es,ca&max=5", newShowsURL + "?lang=es&max=5", time.Hour},
 		{"byguid", "byguid", byGUIDURL, "/v1/podcasts/byguid?guid=g-2", 24 * time.Hour},
 		{"byperson", "byperson", byPersonURL, "/v1/discover/byperson?q=Other", time.Hour},
 	}

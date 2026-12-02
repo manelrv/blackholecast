@@ -1,5 +1,5 @@
 /// Discover (D22 phase 4, T5): the shelves of the Search tab before typing.
-/// What the directory says (trending, categories, a podcast by GUID, the
+/// What the directory says (trending, new shows, categories, a podcast by GUID, the
 /// podcasts of a person) and the device cache that keeps it.
 ///
 /// Pure Dart: the HTTP client and the stored cache live in `data/`.
@@ -122,6 +122,12 @@ abstract interface class DiscoverApi {
 
   Future<List<DiscoverCategory>> categories();
 
+  /// The newest podcasts of the directory in [languages] (empty: any).
+  Future<List<DiscoverPodcast>> newShows({
+    required List<String> languages,
+    int max = 30,
+  });
+
   /// The podcast with this Podcasting 2.0 GUID; null when it is unknown.
   Future<DiscoverPodcast?> byGuid(String guid);
 
@@ -156,6 +162,12 @@ class UnconfiguredDiscoverApi implements DiscoverApi {
   Future<List<DiscoverCategory>> categories() async => _fail();
 
   @override
+  Future<List<DiscoverPodcast>> newShows({
+    required List<String> languages,
+    int max = 30,
+  }) async => _fail();
+
+  @override
   Future<DiscoverPodcast?> byGuid(String guid) async => _fail();
 
   @override
@@ -185,6 +197,9 @@ class DiscoverRepository {
 
   static String _trendingKey(List<String> languages, int? category) =>
       'trending|${_sorted(languages).join(',')}|${category ?? ''}';
+
+  static String _newShowsKey(List<String> languages) =>
+      'newshows|${_sorted(languages).join(',')}';
 
   static const _categoriesKey = 'categories';
   static String _guidKey(String guid) => 'guid|$guid';
@@ -220,7 +235,33 @@ class DiscoverRepository {
     return Cached(podcasts, at);
   }
 
-  /// Whether opening Discover asks trending again.
+  /// The cached new shows for these languages; null when there is none or it
+  /// is older than 24 h (like trending).
+  Future<Cached<List<DiscoverPodcast>>?> cachedNewShows({
+    required List<String> languages,
+  }) async {
+    final entry = await _read(_newShowsKey(languages));
+    if (entry == null || age(entry.at) > discoverTrendingTtl) return null;
+    final data = entry.data;
+    if (data is! List) return null;
+    return Cached([
+      for (final p in data) ?DiscoverPodcast.fromJson(p),
+    ], entry.at);
+  }
+
+  /// Asks the directory for the new shows and stores the answer.
+  Future<Cached<List<DiscoverPodcast>>> fetchNewShows({
+    required List<String> languages,
+  }) async {
+    final podcasts = await _api.newShows(languages: _sorted(languages));
+    final at = _now();
+    await _write(_newShowsKey(languages), at, [
+      for (final p in podcasts) p.toJson(),
+    ]);
+    return Cached(podcasts, at);
+  }
+
+  /// Whether opening Discover asks trending (or the new shows) again.
   bool trendingNeedsRefresh(Cached<Object?> cached) =>
       age(cached.fetchedAt) > discoverTrendingRefreshAfter;
 

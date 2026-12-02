@@ -3551,5 +3551,9 @@
   "discoverPersonMoreTitle": "More from this person",
   "@discoverPersonMoreTitle": {"description": "Heading on a person page of the podcasts of the directory that credit the same name."},
   "discoverPersonMoreSubtitle": "Podcasts from the directory that credit this name",
-  "@discoverPersonMoreSubtitle": {"description": "Muted line under it."}
+  "@discoverPersonMoreSubtitle": {"description": "Muted line under it."},
+  "discoverNewShows": "New shows",
+  "@discoverNewShows": {"description": "Heading of the Discover shelf of podcasts recently added to the directory."},
+  "discoverNewShowsSubtitle": "Just added to the directory",
+  "@discoverNewShowsSubtitle": {"description": "Muted line under the new shows heading."}
 }

@@ -147,7 +147,7 @@ paths:
         upstream call. When Podcast Index answers 429 or 5xx (or fails) and an
         older answer is cached, that answer is served with `X-Cache: stale`;
         otherwise 503 `discover_upstream_failed`. Requests are rate limited per
-        client IP (shared by the four discover endpoints). No client IP or
+        client IP (shared by the five discover endpoints). No client IP or
         identity is forwarded upstream. Parameters are never logged.
       tags: [discover]
       security:
@@ -238,6 +238,72 @@ paths:
                 categories:
                   - { id: 1, name: Arts }
                   - { id: 2, name: Books }
+        "400":
+          $ref: "#/components/responses/DiscoverInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/DiscoverUnavailable"
+  /v1/discover/newshows:
+    get:
+      operationId: getNewShows
+      summary: New podcasts
+      description: >
+        Proxies Podcast Index `recent/newfeeds` (the newest feeds added to the
+        index). Podcast Index cannot filter that list by language, so the
+        server reads the newest 500 and keeps the ones with a title and an
+        http(s) feed URL whose primary language subtag is in `lang` (a feed
+        that states no language only when `lang` is empty), newest first, at
+        most `max`. Entries carry no categories, GUID or trend score (empty or
+        null). Cached in memory for 1 hour per sorted `lang` list and `max`;
+        stale fallback, rate limit and privacy as in `/v1/discover/trending`.
+      tags: [discover]
+      security:
+        - AppToken: []
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          description: >
+            Comma-separated BCP-47 primary language subtags (2 or 3 letters,
+            case-insensitive), at most 3. Empty or absent: any language.
+          schema:
+            type: string
+          example: es,ca
+        - name: max
+          in: query
+          required: false
+          description: Maximum number of podcasts.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 30
+      responses:
+        "200":
+          description: New podcasts (possibly none).
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served because Podcast Index failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendingResponse"
+              example:
+                podcasts:
+                  - feedUrl: https://feeds.example.com/nuevo
+                    title: Un programa nuevo
+                    author: Ana Ruiz
+                    artwork: https://www.example.com/art.jpg
+                    language: es
+                    categories: []
+                    podcastGuid: null
+                    trendScore: null
         "400":
           $ref: "#/components/responses/DiscoverInvalidRequest"
         "401":

@@ -5,6 +5,7 @@ import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/search_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../widgets/language_names.dart';
+import 'category_names.dart';
 
 /// How a language is named: in its own language when known, else the code in
 /// capitals.
@@ -20,8 +21,12 @@ String discoverAge(AppLocalizations l10n, Duration age) {
   return l10n.discoverAgeDays(age.inDays);
 }
 
-/// The directory's category name for a chip ("Arts-Books" reads "Arts · Books").
-String discoverCategoryName(String name) => name.replaceAll('-', ' · ');
+/// The directory's category name as shown in [languageCode] (`en`, `es`, `ca`):
+/// "Arts-Books" reads "Arts · Books" in English and "Artes · Libros" in
+/// Spanish; a name the app has no translation for stays as the directory
+/// spells it. Only for display: matching uses the canonical name.
+String discoverCategoryName(String name, String languageCode) =>
+    localizedCategoryName(name, languageCode);
 
 /// Why a "For you" row is there, as the line under it, and the name inside it
 /// that is set in bold.
@@ -33,7 +38,8 @@ String discoverCategoryName(String name) => name.replaceAll('-', ' · ');
     text: l10n.discoverBecauseYouFollow(
       followed.title,
       [
-        ...categories.take(2),
+        for (final c in categories.take(2))
+          discoverCategoryName(c, l10n.localeName),
         if (language != null) discoverLanguageName(language),
       ].join(', '),
     ),
@@ -44,6 +50,24 @@ String discoverCategoryName(String name) => name.replaceAll('-', ' · ');
     emphasis: from.title,
   ),
 };
+
+/// The podcasts of [entries] the user does not follow.
+List<ForYouEntry> unfollowedForYou(
+  Iterable<ForYouEntry> entries,
+  Set<Uri> followed,
+) => [
+  for (final e in entries)
+    if (!followed.contains(normalizeFeedUrl(e.podcast.feedUrl))) e,
+];
+
+/// The podcasts of [podcasts] the user does not follow.
+List<DiscoverPodcast> unfollowedPodcasts(
+  Iterable<DiscoverPodcast> podcasts,
+  Set<Uri> followed,
+) => [
+  for (final p in podcasts)
+    if (!followed.contains(normalizeFeedUrl(p.feedUrl))) p,
+];
 
 /// A directory podcast as a search result, to open or follow it the way a
 /// search result is.

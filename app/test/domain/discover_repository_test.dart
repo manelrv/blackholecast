@@ -20,6 +20,58 @@ void main() {
     repository = DiscoverRepository(api: api, cache: cache, now: () => now);
   });
 
+  group('new shows', () {
+    test('nothing cached reads as null', () async {
+      expect(await repository.cachedNewShows(languages: ['es']), isNull);
+    });
+
+    test('a fetch is stored per language list, with its time; another '
+        'language has its own entry', () async {
+      api.newShowsBy['ca,es'] = [discoverPodcastOf('Nou')];
+      final fetched = await repository.fetchNewShows(languages: ['es', 'ca']);
+      expect(api.newShowsCalls, ['ca,es']);
+      expect(fetched.fetchedAt, now);
+
+      final cached = await repository.cachedNewShows(languages: ['ca', 'es']);
+      expect(cached!.value.single.title, 'Nou');
+      expect(cached.fetchedAt, now);
+      expect(await repository.cachedNewShows(languages: ['es']), isNull);
+    });
+
+    test(
+      'kept 24 h on the device, then gone; asked again after an hour',
+      () async {
+        api.newShowsBy['es'] = [discoverPodcastOf('Nou')];
+        await repository.fetchNewShows(languages: ['es']);
+
+        now = now.add(const Duration(hours: 1, minutes: 1));
+        final cached = await repository.cachedNewShows(languages: ['es']);
+        expect(cached, isNotNull);
+        expect(repository.trendingNeedsRefresh(cached!), isTrue);
+
+        now = now.add(const Duration(hours: 23));
+        expect(await repository.cachedNewShows(languages: ['es']), isNull);
+      },
+    );
+
+    test('a failed fetch throws and leaves the cached copy', () async {
+      api.newShowsBy['es'] = [discoverPodcastOf('Nou')];
+      await repository.fetchNewShows(languages: ['es']);
+      api.failure = const SearchException(SearchErrorKind.network, 'down');
+      await expectLater(
+        repository.fetchNewShows(languages: ['es']),
+        throwsA(isA<SearchException>()),
+      );
+      expect(
+        (await repository.cachedNewShows(languages: ['es']))!
+            .value
+            .single
+            .title,
+        'Nou',
+      );
+    });
+  });
+
   group('trending', () {
     test('nothing cached reads as null', () async {
       expect(await repository.cachedTrending(languages: ['es']), isNull);

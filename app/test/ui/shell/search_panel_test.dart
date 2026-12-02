@@ -1,4 +1,5 @@
 import 'package:blackholecast/app/platform_services.dart';
+import 'package:blackholecast/domain/discover.dart';
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/search_repository.dart';
 import 'package:blackholecast/domain/search_service.dart';
@@ -6,6 +7,7 @@ import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/ui/library/library_screen.dart';
+import 'package:blackholecast/ui/podcast/podcast_preview_screen.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/search/search_rows.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_desktop_window.dart';
+import '../../support/fake_discover.dart';
+import '../../support/fake_discovery_repository.dart';
 import '../../support/fake_episode_player.dart';
 import '../../support/fake_podcast_repository.dart';
 import '../../support/fake_recent_searches_repository.dart';
@@ -28,6 +32,8 @@ final panel = find.byKey(const ValueKey('search-panel'));
 final barField = find.byKey(const ValueKey('top-bar-search'));
 final seeAllRow = find.byKey(const ValueKey('panel-see-all'));
 final inScreenField = find.byKey(const ValueKey('search-field'));
+
+final discoverPanel = find.byKey(const ValueKey('discover-panel'));
 
 final alpha = podcastOf(
   'Alpha',
@@ -76,6 +82,8 @@ Future<(FakeSearchService, FakeEpisodePlayer)> pump(
   bool enabled = true,
   FakeSearchService? service,
   ShellTab tab = ShellTab.library,
+  DiscoverRepository? discover,
+  FakeDiscoveryRepository? discovery,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 900);
@@ -89,7 +97,10 @@ Future<(FakeSearchService, FakeEpisodePlayer)> pump(
     player: player,
     recentSearches: FakeRecentSearchesRepository(),
     searchService: search,
+    discover: discover,
+    discovery: discovery,
     overrides: [
+      deviceLanguageProvider.overrideWithValue('es-ES'),
       if (enabled) platformServicesProvider.overrideWithValue(withBar),
       desktopWindowProvider.overrideWithValue(FakeDesktopWindow()),
     ],
@@ -409,5 +420,165 @@ void main() {
     final rect = tester.getRect(panel);
     expect(rect.left, greaterThanOrEqualTo(0));
     expect(rect.right, lessThanOrEqualTo(420));
+  });
+
+  group('Discover before typing (S2b)', () {
+    late FakeDiscoverApi api;
+    late FakeDiscoveryRepository local;
+
+    DiscoverRepository repo() =>
+        DiscoverRepository(api: api, cache: MemoryDiscoverCache());
+
+    setUp(() {
+      api = FakeDiscoverApi();
+      local = FakeDiscoveryRepository()
+        ..categories[alpha.feedUrl] = ['History'];
+      api.categoryList = [history];
+      api.trendingBy['|'] = [
+        discoverPodcastOf('Hoy', author: 'Sergio', categories: [history]),
+        discoverPodcastOf('Otro', author: 'Eva'),
+        DiscoverPodcast(feedUrl: alpha.feedUrl, title: 'Alpha'),
+      ];
+      api.trendingBy['es|62'] = [
+        discoverPodcastOf('Hoy', author: 'Sergio', categories: [history]),
+        discoverPodcastOf('Radar', categories: [history]),
+      ];
+    });
+
+    Future<void> focusBar(WidgetTester tester) async {
+      await tester.tap(barField);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('focusing the empty field opens a compact panel with For you '
+        'and Trending, from the same controller; followed podcasts are '
+        'not in it', (tester) async {
+      await pump(tester, discover: repo(), discovery: local);
+      expect(discoverPanel, findsNothing);
+      await focusBar(tester);
+
+      expect(discoverPanel, findsOneWidget);
+      expect(panel, findsNothing);
+      expect(find.text(l10n.discoverForYou), findsOneWidget);
+      expect(find.text(l10n.discoverTrending), findsOneWidget);
+      expect(
+        find.byKey(
+          const ValueKey(
+            'discover-panel-for-you-https://feeds.example.com/radar.xml',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(
+            const ValueKey(
+              'discover-panel-for-you-https://feeds.example.com/radar.xml',
+            ),
+          ),
+          matching: find.textContaining('Because you follow Alpha'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const ValueKey(
+            'discover-panel-trending-https://feeds.example.com/otro.xml',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Eva'), findsOneWidget);
+      expect(
+        find.descendant(of: discoverPanel, matching: find.text('Alpha')),
+        findsNothing,
+      );
+      // A podcast already in For you is not repeated under Trending.
+      expect(
+        find.descendant(of: discoverPanel, matching: find.text('Hoy')),
+        findsOneWidget,
+      );
+      // Compact: at most three rows per shelf, the panel like the search one.
+      expect(tester.getSize(discoverPanel).width, lessThanOrEqualTo(640));
+      expect(
+        tester.getCenter(discoverPanel).dx,
+        closeTo(tester.getCenter(barField).dx, 1),
+      );
+      expect(api.trendingCalls.where((k) => k == '|'), hasLength(1));
+    });
+
+    testWidgets('typing replaces it with the search panel as today; '
+        'clearing the text brings it back', (tester) async {
+      await pump(tester, discover: repo(), discovery: local);
+      await focusBar(tester);
+      expect(discoverPanel, findsOneWidget);
+
+      await typeInBar(tester, 'alpha');
+      expect(discoverPanel, findsNothing);
+      expect(panel, findsOneWidget);
+      // Typing asked nothing more of Discover.
+      expect(api.trendingCalls.where((k) => k == '|'), hasLength(1));
+
+      await tester.tap(find.byKey(const ValueKey('top-bar-search-clear')));
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      expect(discoverPanel, findsOneWidget);
+    });
+
+    testWidgets('a row opens the podcast preview and closes the panel; '
+        'Escape closes it too', (tester) async {
+      await pump(tester, discover: repo(), discovery: local);
+      await focusBar(tester);
+      await key(tester, LogicalKeyboardKey.escape);
+      expect(discoverPanel, findsNothing);
+
+      // ↓ brings it back.
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(discoverPanel, findsOneWidget);
+      await tester.tap(
+        find.byKey(
+          const ValueKey(
+            'discover-panel-trending-https://feeds.example.com/otro.xml',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(PodcastPreviewScreen), findsOneWidget);
+      expect(discoverPanel, findsNothing);
+    });
+
+    testWidgets('the arrow keys walk the rows and Enter opens one', (
+      tester,
+    ) async {
+      await pump(tester, discover: repo(), discovery: local);
+      await focusBar(tester);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(PodcastPreviewScreen), findsOneWidget);
+    });
+
+    testWidgets('nothing in the directory, nothing to show: no panel', (
+      tester,
+    ) async {
+      api.trendingBy.clear();
+      await pump(tester, discover: repo(), discovery: local);
+      await focusBar(tester);
+      expect(discoverPanel, findsNothing);
+      expect(panel, findsNothing);
+    });
+
+    testWidgets('on the Search destination the panel stays closed', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        discover: repo(),
+        discovery: local,
+        tab: ShellTab.search,
+      );
+      await focusBar(tester);
+      expect(discoverPanel, findsNothing);
+    });
   });
 }

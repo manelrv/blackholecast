@@ -43,6 +43,53 @@ Future<SearchErrorKind> failureOf(Future<Object?> call) async {
 }
 
 void main() {
+  test('newShows sends the languages and max with the app token; a feed '
+      'that is not http(s) is dropped', () async {
+    late http.Request seen;
+    final result = await api(
+      MockClient((request) async {
+        seen = request;
+        return json({
+          'podcasts': [
+            podcast('https://f.example.com/n.xml', 'Nuevo'),
+            podcast('ftp://f.example.com/x.xml', 'Bad scheme'),
+          ],
+        });
+      }),
+      token: 'fake-token',
+    ).newShows(languages: ['es', 'ca'], max: 20);
+    expect(seen.url.path, '/v1/discover/newshows');
+    expect(seen.url.queryParameters, {'lang': 'es,ca', 'max': '20'});
+    expect(seen.headers['X-App-Token'], 'fake-token');
+    expect(seen.followRedirects, isFalse);
+    expect(result.single.title, 'Nuevo');
+  });
+
+  test('newShows without a language sends none; a body that does not match '
+      'the API is malformed; a 503 is unavailable', () async {
+    late http.Request seen;
+    await api(
+      MockClient((request) async {
+        seen = request;
+        return json({'podcasts': <Object>[]});
+      }),
+    ).newShows(languages: const []);
+    expect(seen.url.queryParameters.containsKey('lang'), isFalse);
+
+    expect(
+      await failureOf(
+        api(MockClient((_) async => json({'nope': 1}))).newShows(languages: []),
+      ),
+      SearchErrorKind.malformedResponse,
+    );
+    expect(
+      await failureOf(
+        api(MockClient((_) async => json({}, 503))).newShows(languages: []),
+      ),
+      SearchErrorKind.unavailable,
+    );
+  });
+
   test('trending sends the languages, category, max and app token', () async {
     late http.Request seen;
     final result = await api(

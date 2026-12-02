@@ -22,6 +22,7 @@ import (
 // implements it.
 type Discoverer interface {
 	Trending(ctx context.Context, langs []string, cat string, max int) ([]podcastindex.DiscoverPodcast, error)
+	NewShows(ctx context.Context, langs []string, max int) ([]podcastindex.DiscoverPodcast, error)
 	Categories(ctx context.Context) ([]podcastindex.Category, error)
 	PodcastByGUID(ctx context.Context, guid string) (*podcastindex.DiscoverPodcast, error)
 	SearchByPerson(ctx context.Context, q string, max int) ([]podcastindex.PersonEpisode, error)
@@ -39,6 +40,7 @@ const (
 
 	trendingCacheTTL   = time.Hour
 	categoriesCacheTTL = 24 * time.Hour
+	newShowsCacheTTL   = time.Hour
 	byGUIDCacheTTL     = 24 * time.Hour
 	byGUIDMissCacheTTL = time.Hour
 	byPersonCacheTTL   = time.Hour
@@ -362,6 +364,7 @@ type discoverHandler struct {
 	limit      *rateLimiter
 	trending   *flightCache[[]discoverPodcast]
 	categories *flightCache[[]discoverCategory]
+	newShows   *flightCache[[]discoverPodcast]
 	byGUID     *flightCache[*discoverPodcast] // nil value: unknown GUID
 	byPerson   *flightCache[personResponse]
 }
@@ -373,17 +376,19 @@ func registerDiscoverRoutes(mux *http.ServeMux, cfg config) {
 		limit:      newRateLimiter(cfg.rateLimit, cfg.rateWindow, cfg.now),
 		trending:   newFlightCache[[]discoverPodcast]("trending", cfg.cacheSize, cfg.now, guard),
 		categories: newFlightCache[[]discoverCategory]("categories", cfg.cacheSize, cfg.now, guard),
+		newShows:   newFlightCache[[]discoverPodcast]("newshows", cfg.cacheSize, cfg.now, guard),
 		byGUID:     newFlightCache[*discoverPodcast]("byguid", cfg.cacheSize, cfg.now, guard),
 		byPerson:   newFlightCache[personResponse]("byperson", cfg.cacheSize, cfg.now, guard),
 	}
 	h.byGUID.capped, h.byPerson.capped = true, true
 	mux.HandleFunc("GET /v1/discover/trending", h.guard(h.serveTrending))
 	mux.HandleFunc("GET /v1/discover/categories", h.guard(h.serveCategories))
+	mux.HandleFunc("GET /v1/discover/newshows", h.guard(h.serveNewShows))
 	mux.HandleFunc("GET /v1/podcasts/byguid", h.guard(h.serveByGUID))
 	mux.HandleFunc("GET /v1/discover/byperson", h.guard(h.serveByPerson))
 }
 
-// guard applies the per-IP rate limit, shared by the four endpoints, and
+// guard applies the per-IP rate limit, shared by the five endpoints, and
 // parses the query strictly (malformed pairs are a 400, not silently dropped).
 func (h *discoverHandler) guard(next func(http.ResponseWriter, *http.Request, url.Values)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -468,6 +473,46 @@ func parseLangs(raw string) ([]string, bool) {
 	return langs, true
 }
 
+// parseMax reads the optional max parameter (1 to 50, default 30); ok is false
+// after answering 400.
+func parseMax(w http.ResponseWriter, query url.Values) (int, bool) {
+	if _, present := query["max"]; !present {
+		return defaultTrendingMax, true
+	}
+	n, err := strconv.Atoi(query.Get("max"))
+	if err != nil || n < 1 || n > maxTrendingMax {
+		badRequest(w, "max must be an integer between 1 and 50")
+		return 0, false
+	}
+	return n, true
+}
+
+func (h *discoverHandler) serveNewShows(w http.ResponseWriter, r *http.Request, query url.Values) {
+	if !single(query, "lang", "max") {
+		badRequest(w, "repeated query parameters")
+		return
+	}
+	langs, ok := parseLangs(query.Get("lang"))
+	if !ok {
+		badRequest(w, "lang must be up to 3 comma-separated language codes of 2 or 3 letters")
+		return
+	}
+	max, ok := parseMax(w, query)
+	if !ok || !h.ready(w) {
+		return
+	}
+	key := strings.Join(langs, ",") + "\x00" + strconv.Itoa(max)
+	v, stale, err := h.newShows.do(r.Context(), key, func(ctx context.Context) ([]discoverPodcast, time.Duration, error) {
+		found, err := h.cfg.discoverer.NewShows(ctx, langs, max)
+		out := make([]discoverPodcast, 0, len(found))
+		for _, p := range found {
+			out = append(out, toDiscoverPodcast(p))
+		}
+		return out, newShowsCacheTTL, err
+	})
+	respond(h, w, r, v, stale, err, func(v []discoverPodcast) any { return trendingResponse{Podcasts: v} })
+}
+
 func (h *discoverHandler) serveTrending(w http.ResponseWriter, r *http.Request, query url.Values) {
 	if !single(query, "lang", "cat", "max") {
 		badRequest(w, "repeated query parameters")
@@ -483,16 +528,8 @@ func (h *discoverHandler) serveTrending(w http.ResponseWriter, r *http.Request, 
 		badRequest(w, "cat must be a category id")
 		return
 	}
-	max := defaultTrendingMax
-	if _, present := query["max"]; present {
-		n, err := strconv.Atoi(query.Get("max"))
-		if err != nil || n < 1 || n > maxTrendingMax {
-			badRequest(w, "max must be an integer between 1 and 50")
-			return
-		}
-		max = n
-	}
-	if !h.ready(w) {
+	max, ok := parseMax(w, query)
+	if !ok || !h.ready(w) {
 		return
 	}
 	key := strings.Join(langs, ",") + "\x00" + cat + "\x00" + strconv.Itoa(max)

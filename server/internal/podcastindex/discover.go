@@ -148,6 +148,56 @@ func (c *Client) Trending(ctx context.Context, langs []string, cat string, max i
 	return out, nil
 }
 
+// newFeedsWindow is how many of the newest feeds NewShows asks for: Podcast
+// Index cannot filter recent/newfeeds by language, so the language is applied
+// here and a window larger than max is needed to have enough left.
+const newFeedsWindow = 500
+
+// NewShows calls GET /recent/newfeeds and keeps the podcasts with a title and
+// an http(s) feed URL, de-duplicated by feed URL, whose language (its primary
+// subtag) is one of langs (any language when langs is empty; a feed that
+// states none only then), newest first as upstream orders them, at most max.
+func (c *Client) NewShows(ctx context.Context, langs []string, max int) ([]DiscoverPodcast, error) {
+	params := url.Values{}
+	params.Set("max", strconv.Itoa(newFeedsWindow))
+	var body struct {
+		Feeds []discoverFeed `json:"feeds"`
+	}
+	if err := c.getJSON(ctx, "/recent/newfeeds", params, &body); err != nil {
+		return nil, err
+	}
+	if body.Feeds == nil {
+		return nil, errDecode
+	}
+	want := make(map[string]struct{}, len(langs))
+	for _, l := range langs {
+		want[l] = struct{}{}
+	}
+	out := make([]DiscoverPodcast, 0, max)
+	seen := make(map[string]struct{}, len(body.Feeds))
+	for _, f := range body.Feeds {
+		if len(out) == max {
+			break
+		}
+		p, ok := f.podcast()
+		if !ok || strings.TrimSpace(p.Title) == "" {
+			continue
+		}
+		if len(want) > 0 {
+			primary, _, _ := strings.Cut(strings.ToLower(strings.ReplaceAll(f.Language, "_", "-")), "-")
+			if _, in := want[primary]; !in {
+				continue
+			}
+		}
+		if _, dup := seen[p.FeedURL]; dup {
+			continue
+		}
+		seen[p.FeedURL] = struct{}{}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
 // Categories calls GET /categories/list, sorted by id.
 func (c *Client) Categories(ctx context.Context) ([]Category, error) {
 	var body struct {
