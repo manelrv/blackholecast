@@ -109,10 +109,10 @@ Future<Rig> open(
     downloads: FakeDownloadManager([if (isDownloaded) downloaded(p, 'Pilot')]),
     tab: width >= 840 ? ShellTab.home : ShellTab.library,
     overrides: [
-      // iOS has on-device transcription, the test default (Android) has not.
+      // iOS has on-device transcription, the test default (Windows) has not.
       platformServicesProvider.overrideWithValue(
         platformServicesFor(
-          onDevice ? TargetPlatform.iOS : TargetPlatform.android,
+          onDevice ? TargetPlatform.iOS : TargetPlatform.windows,
         ),
       ),
       transcriptionFreeSpaceProvider.overrideWith((ref) async => freeSpace),

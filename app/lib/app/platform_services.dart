@@ -60,9 +60,10 @@ class PlatformServices {
 
   /// "Transcribe this episode" on the device (whisper.cpp, D34): the entries
   /// in the player, the transcript sheet's generate flow and the model rows
-  /// in Settings. Off on Android: the engine is not yet verified on a real
-  /// Android device; enable it after the Redmi check. Transcripts from the
-  /// feed, and ones already generated, work wherever this is false.
+  /// in Settings. On iOS, Android (checked on a Redmi 13C: slow, so the app
+  /// measures the speed and warns, see `transcription_speed.dart`) and macOS.
+  /// Transcripts from the feed, and ones already generated, work wherever this
+  /// is false.
   final bool onDeviceTranscription;
 
   /// The automatic transcription queue (D35, S7): the Mac downloads the
@@ -118,7 +119,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     desktopWindow: platform == TargetPlatform.macOS,
     menuBar: platform == TargetPlatform.macOS,
     unifiedTitleBar: platform == TargetPlatform.macOS,
-    onDeviceTranscription: ios || platform == TargetPlatform.macOS,
+    onDeviceTranscription: ios || android || platform == TargetPlatform.macOS,
     autoTranscription: platform == TargetPlatform.macOS,
   );
 }

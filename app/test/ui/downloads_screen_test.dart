@@ -60,10 +60,11 @@ Future<({FakeDownloadManager manager, FakeEpisodePlayer player})> open(
     locale: locale,
     transcripts: transcripts,
     overrides: [
-      if (onDevice)
-        platformServicesProvider.overrideWithValue(
-          platformServicesFor(TargetPlatform.iOS),
+      platformServicesProvider.overrideWithValue(
+        platformServicesFor(
+          onDevice ? TargetPlatform.iOS : TargetPlatform.windows,
         ),
+      ),
     ],
   );
   await openHomeActivity(tester, 'downloads');

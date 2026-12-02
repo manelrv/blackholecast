@@ -468,7 +468,15 @@ void main() {
     });
 
     testWidgets('hidden without on-device transcription', (tester) async {
-      await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
+      await open(
+        tester,
+        [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))],
+        overrides: [
+          platformServicesProvider.overrideWithValue(
+            platformServicesFor(TargetPlatform.windows),
+          ),
+        ],
+      );
       await tester.longPress(find.text('Episode a1'));
       await settle(tester);
       expect(find.text(l10n.historyRemove), findsOneWidget);
