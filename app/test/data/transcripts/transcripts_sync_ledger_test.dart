@@ -53,6 +53,7 @@ void main() {
   TranscriptsService build({
     bool withLedger = true,
     FakeTranscriptIndex? index,
+    GeneratedTranscriptLedger? using,
   }) => TranscriptsService(
     http: CompanionHttp(
       client: MockClient.streaming(
@@ -65,7 +66,7 @@ void main() {
     deviceLanguage: () => 'en',
     index: index ?? FakeTranscriptIndex(),
     generated: store,
-    ledger: withLedger ? ledger : null,
+    ledger: withLedger ? (using ?? ledger) : null,
   );
 
   Future<List<GeneratedTranscriptRow>> rows() =>
@@ -329,6 +330,116 @@ void main() {
     await db.clearTranscriptQuotaFull();
     expect(await ledger.watchQuotaFull().first, isFalse);
   });
+
+  group('the ledger is written inside the episode section', () {
+    test(
+      'a delete that arrives between a first save\'s file write and its '
+      'record runs after the record: no live row for a missing file',
+      () async {
+        final gated = _GatedLedger(ledger)..holdSaved = Completer<void>();
+        service = build(using: gated);
+        final save = service.saveGenerated(feed, episode('g1'), segments);
+        await gated.savedReached.future;
+        // The file is written; the record is held.
+        final delete = service.deleteGenerated(feed, episode('g1'));
+        // Real file I/O: give the other call time to get as far as it can.
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        gated.holdSaved!.complete();
+        expect(await save, isTrue);
+        await delete;
+
+        expect(await store.read(feed, 'g1'), isNull);
+        final stored = (await rows()).single;
+        expect(stored.removed, isTrue, reason: 'tombstoned, never live');
+      },
+    );
+
+    test('a save that arrives while a delete is between its file removal and '
+        'its tombstone runs after it: the new transcript stays live', () async {
+      await service.saveGenerated(feed, episode('g1'), segments);
+      final gated = _GatedLedger(ledger)..holdDeleted = Completer<void>();
+      service = build(using: gated);
+      final delete = service.deleteGenerated(feed, episode('g1'));
+      await gated.deletedReached.future;
+      final save = service.saveGenerated(feed, episode('g1'), [
+        TranscriptSegment(
+          start: Duration.zero,
+          end: const Duration(seconds: 1),
+          text: 'Texto nuevo.',
+        ),
+      ]);
+      // Real file I/O: give the other call time to get as far as it can.
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      gated.holdDeleted!.complete();
+      await delete;
+      expect(await save, isTrue);
+
+      final bytes = (await store.read(feed, 'g1'))!;
+      expect(utf8.decode(bytes), contains('Texto nuevo.'));
+      final stored = (await rows()).single;
+      expect(stored.removed, isFalse);
+      expect(stored.sha256, transcriptSha256(bytes));
+    });
+  });
+
+  group('writeDownloaded', () {
+    Uint8List vtt(String text) => Uint8List.fromList(
+      utf8.encode('WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n$text\n'),
+    );
+
+    test('keeps the bytes when the row still expects them', () async {
+      expect(
+        await service.writeDownloaded(
+          feed,
+          'g1',
+          vtt('bajado'),
+          stillExpected: () async => true,
+        ),
+        isTrue,
+      );
+      expect(utf8.decode((await store.read(feed, 'g1'))!), contains('bajado'));
+    });
+
+    test('keeps nothing when the row no longer expects them', () async {
+      expect(
+        await service.writeDownloaded(
+          feed,
+          'g1',
+          vtt('bajado'),
+          stillExpected: () async => false,
+        ),
+        isFalse,
+      );
+      expect(await store.read(feed, 'g1'), isNull);
+    });
+
+    test('asks inside the episode section: a save queued meanwhile waits, '
+        'then replaces it', () async {
+      final gate = Completer<void>();
+      final reached = Completer<void>();
+      final download = service.writeDownloaded(
+        feed,
+        'g1',
+        vtt('bajado'),
+        stillExpected: () async {
+          reached.complete();
+          await gate.future;
+          return true;
+        },
+      );
+      await reached.future;
+      final save = service.saveGenerated(feed, episode('g1'), segments);
+      await Future<void>.delayed(Duration.zero);
+      expect(await store.read(feed, 'g1'), isNull, reason: 'save waits');
+      gate.complete();
+      expect(await download, isTrue);
+      expect(await save, isTrue);
+      expect(
+        utf8.decode((await store.read(feed, 'g1'))!),
+        contains('Bienvenidos'),
+      );
+    });
+  });
 }
 
 /// Holds the second index removal of a bulk delete (inside that guid's
@@ -349,4 +460,69 @@ class _PausingIndex extends FakeTranscriptIndex {
     }
     await super.removeGenerated(feedUrl, guid);
   }
+}
+
+/// The real ledger, holding `recordSaved` / `recordDeleted` until released.
+class _GatedLedger implements GeneratedTranscriptLedger {
+  _GatedLedger(this._inner);
+
+  final GeneratedTranscriptLedger _inner;
+  Completer<void>? holdSaved;
+  Completer<void>? holdDeleted;
+  final savedReached = Completer<void>();
+  final deletedReached = Completer<void>();
+
+  @override
+  Future<void> recordSaved(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    String? language,
+    String? model,
+  }) async {
+    if (holdSaved case final hold?) {
+      savedReached.complete();
+      await hold.future;
+    }
+    await _inner.recordSaved(
+      feedUrl,
+      guid,
+      vtt,
+      language: language,
+      model: model,
+    );
+  }
+
+  @override
+  Future<void> recordDeleted(Uri feedUrl, String guid) async {
+    if (holdDeleted case final hold?) {
+      deletedReached.complete();
+      await hold.future;
+    }
+    await _inner.recordDeleted(feedUrl, guid);
+  }
+
+  @override
+  Future<void> recordAllDeleted(List<(Uri, String)> episodes) =>
+      _inner.recordAllDeleted(episodes);
+
+  @override
+  Future<Set<String>> recordedIds() => _inner.recordedIds();
+
+  @override
+  Future<void> recordExisting(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    String? language,
+    String? model,
+    DateTime? created,
+  }) => _inner.recordExisting(
+    feedUrl,
+    guid,
+    vtt,
+    language: language,
+    model: model,
+    created: created,
+  );
 }

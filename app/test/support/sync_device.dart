@@ -230,6 +230,10 @@ class FakeTranscriptFiles implements GeneratedTranscriptFiles {
   /// What [write] refuses (a full disk).
   bool failWrites = false;
 
+  /// Awaited at the start of [write] and [writeDownloaded] when set: a test
+  /// pauses a download right before it touches the file.
+  Future<void> Function()? beforeWrite;
+
   static String _key(Uri feedUrl, String guid) =>
       generatedTranscriptId(feedUrl, guid);
 
@@ -245,6 +249,23 @@ class FakeTranscriptFiles implements GeneratedTranscriptFiles {
     String? language,
     String? model,
   }) async {
+    await beforeWrite?.call();
+    if (failWrites) return false;
+    kept[_key(feedUrl, guid)] = vtt;
+    return true;
+  }
+
+  @override
+  Future<bool> writeDownloaded(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    required Future<bool> Function() stillExpected,
+    String? language,
+    String? model,
+  }) async {
+    await beforeWrite?.call();
+    if (!await stillExpected()) return false;
     if (failWrites) return false;
     kept[_key(feedUrl, guid)] = vtt;
     return true;

@@ -558,17 +558,22 @@ class TranscriptsService
   }) async {
     try {
       final bytes = Uint8List.fromList(utf8.encode(encodeWebVtt(segments)));
-      if (!await _keep(feedUrl, episode.guid, bytes, language, model)) {
-        return false;
-      }
-      await _ledger?.recordSaved(
+      // Recorded in the section of the file write: a delete cannot run
+      // between them and leave a live row for a missing file.
+      return await _keep(
         feedUrl,
         episode.guid,
         bytes,
-        language: language,
-        model: model,
+        language,
+        model,
+        afterWrite: () async => await _ledger?.recordSaved(
+          feedUrl,
+          episode.guid,
+          bytes,
+          language: language,
+          model: model,
+        ),
       );
-      return true;
     } catch (_) {
       return false;
     }
@@ -594,35 +599,65 @@ class TranscriptsService
   }
 
   @override
+  Future<bool> writeDownloaded(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    required Future<bool> Function() stillExpected,
+    String? language,
+    String? model,
+  }) async {
+    try {
+      return await _keep(
+        feedUrl,
+        guid,
+        vtt,
+        language,
+        model,
+        guard: stillExpected,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<void> delete(Uri feedUrl, String guid) => _deleteFiles(feedUrl, guid);
 
   /// Writes [bytes] to the store and indexes them, inside the episode's
   /// critical section; false when they are too large or have no text, or the
   /// disk refuses.
+  ///
+  /// [guard], asked first inside the section, says whether to write at all;
+  /// [afterWrite] runs inside the same section once the file is written (the
+  /// sync record of a transcript generated here).
   Future<bool> _keep(
     Uri feedUrl,
     String guid,
     Uint8List bytes,
     String? language,
-    String? model,
-  ) async {
+    String? model, {
+    Future<bool> Function()? guard,
+    Future<void> Function()? afterWrite,
+  }) async {
     final store = _generated;
     if (store == null || bytes.length > transcriptMaxBytes) return false;
     // What the file reads back as is what is indexed.
     final transcript = await _parse(bytes, TranscriptFormat.vtt);
     if (transcript.segments.isEmpty) return false;
-    final written = await _serialized(
-      feedUrl,
-      guid,
-      () => store.write(
+    final written = await _serialized(feedUrl, guid, () async {
+      if (guard != null && !await guard()) return false;
+      final ok = await store.write(
         feedUrl,
         guid,
         bytes,
         language: language,
         model: model,
         stamp: _generatedStamp(bytes),
-      ),
-    );
+      );
+      if (ok) await afterWrite?.call();
+      return ok;
+    });
     if (!written) return false;
     await _indexGenerated(feedUrl, guid, bytes, known: transcript);
     return true;
@@ -693,19 +728,28 @@ class TranscriptsService
   });
 
   @override
-  Future<void> deleteGenerated(Uri feedUrl, Episode episode) async {
-    await _deleteFiles(feedUrl, episode.guid);
-    await _ledger?.recordDeleted(feedUrl, episode.guid);
-  }
+  Future<void> deleteGenerated(Uri feedUrl, Episode episode) =>
+      _deleteFiles(feedUrl, episode.guid, tombstone: true);
 
-  Future<void> _deleteFiles(Uri feedUrl, String guid) async {
+  /// Deletes the file and the index rows inside the episode's section; with
+  /// [tombstone], the sync tombstone goes in the same section, so a save
+  /// cannot land between them and be tombstoned.
+  Future<void> _deleteFiles(
+    Uri feedUrl,
+    String guid, {
+    bool tombstone = false,
+  }) async {
     try {
       await _serialized(feedUrl, guid, () async {
-        await _generated?.delete(feedUrl, guid);
         try {
-          await _index?.removeGenerated(feedUrl, guid);
-        } catch (_) {
-          // Search is optional.
+          await _generated?.delete(feedUrl, guid);
+          try {
+            await _index?.removeGenerated(feedUrl, guid);
+          } catch (_) {
+            // Search is optional.
+          }
+        } finally {
+          if (tombstone) await _ledger?.recordDeleted(feedUrl, guid);
         }
       });
     } catch (_) {

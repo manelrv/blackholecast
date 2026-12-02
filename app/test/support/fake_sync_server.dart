@@ -42,6 +42,10 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
   /// and `get:<id>` for the blob routes.
   final events = <String>[];
 
+  /// Awaited by every blob upload once the server has the bytes, before it
+  /// answers: a test holds an upload "in flight" here.
+  Future<void> Function(String id)? duringPut;
+
   /// Failures to throw for the next blob uploads / downloads, oldest first.
   final putFailures = <SyncException>[];
   final getFailures = <SyncException>[];
@@ -196,6 +200,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       throw const SyncException(SyncFailureKind.quotaExceeded);
     }
     user.blobs[id] = _Blob(Uint8List.fromList(gzipped), sha256);
+    await duringPut?.call(id);
   }
 
   @override

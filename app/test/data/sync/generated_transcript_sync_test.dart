@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show gzip;
 import 'dart:typed_data';
@@ -761,5 +762,75 @@ void main() {
         expect(await a.outbox(), isEmpty);
       },
     );
+  });
+
+  group('a transcript regenerated while its sync is running', () {
+    test('an upload in flight never lets the new metadata go out with bytes '
+        'that were not uploaded; the next run uploads the new bytes first, '
+        'then the metadata', () async {
+      await a.generate(feed, 'ep-1', vtt('viejo'));
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      server.duringPut = (_) async {
+        if (!entered.isCompleted) entered.complete();
+        await release.future;
+      };
+
+      final run = a.sync();
+      await entered.future;
+      a.now = a.now.add(const Duration(minutes: 1));
+      await a.generate(feed, 'ep-1', vtt('nuevo'));
+      release.complete();
+      await run;
+      server.duringPut = null;
+
+      // The server never learns a hash whose bytes it does not hold.
+      final announced = server.generatedTranscript('u1', id('ep-1'));
+      expect(announced, isNull);
+      expect(await a.outbox(), {(SyncKind.generatedTranscript, id('ep-1'))});
+
+      server.events.clear();
+      await a.sync();
+      expect(
+        server.events
+            .where((e) => e.startsWith('put:') || e == 'sync')
+            .toList(),
+        ['sync', 'put:${id('ep-1')}', 'sync'],
+      );
+      expect(utf8.decode(server.blob('u1', id('ep-1'))!), vtt('nuevo'));
+      expect(
+        server.generatedTranscript('u1', id('ep-1'))!['sha256'],
+        transcriptSha256(utf8.encode(vtt('nuevo'))),
+      );
+      expect(await a.outbox(), isEmpty);
+    });
+
+    test('a background download paused before it writes never overwrites the '
+        'newer local regeneration, its bytes or its row', () async {
+      await a.generate(feed, 'ep-1', vtt('viejo'));
+      await a.sync();
+
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      b.files.beforeWrite = () async {
+        if (!entered.isCompleted) entered.complete();
+        await release.future;
+      };
+      await b.engine.run();
+      await entered.future;
+
+      // Regenerated on b, straight into the file slot (the gate is on write).
+      b.now = b.now.add(const Duration(minutes: 1));
+      final fresh = Uint8List.fromList(utf8.encode(vtt('nuevo')));
+      b.files.kept[id('ep-1')] = fresh;
+      await b.transcripts.recordSaved(feed, 'ep-1', fresh);
+      release.complete();
+      await b.engine.downloadsDone;
+
+      expect(b.files.text(feed, 'ep-1'), vtt('nuevo'));
+      final stored = await row(b, 'ep-1');
+      expect(stored.sha256, transcriptSha256(fresh));
+      expect(stored.downloaded, isTrue);
+    });
   });
 }

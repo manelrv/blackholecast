@@ -445,8 +445,8 @@ class SyncEngine implements SyncRunner {
       // replaced by the winner here, and so is not uploaded.
       cursor = await _exchange(accessToken, _Chunk(), cursor, replay: replay);
     }
-    final held = await _uploadBlobs(accessToken);
-    for (final chunk in await _plan(held)) {
+    final uploaded = await _uploadBlobs(accessToken);
+    for (final chunk in await _plan(uploaded)) {
       cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
       await _clearSent(chunk.rows);
       if (chunk.generatedTranscripts.any((g) => g.removed)) {
@@ -516,7 +516,9 @@ class SyncEngine implements SyncRunner {
 
   // --- building the requests --------------------------------------------------
 
-  Future<List<_Chunk>> _plan(Set<String> held) => _write(() async {
+  /// [uploaded] maps the id of each transcript whose blob went up this run to
+  /// the SHA-256 of the bytes that went up.
+  Future<List<_Chunk>> _plan(Map<String, String> uploaded) => _write(() async {
     final rows = await (_db.select(
       _db.syncOutbox,
     )..orderBy([(o) => OrderingTerm.asc(o.enqueuedAt)])).get();
@@ -526,11 +528,6 @@ class SyncEngine implements SyncRunner {
     final dropped = <_Sent>[];
     final droppedKinds = <String, int>{};
     for (final row in rows) {
-      // Its blob is not on the server yet: the item waits for the next run.
-      if (row.kind == SyncKind.generatedTranscript &&
-          held.contains(row.itemKey)) {
-        continue;
-      }
       final item = switch (row.kind) {
         SyncKind.subscription => await _subscriptionOf(row.itemKey),
         SyncKind.episodeState => await _episodeStateOf(row.itemKey),
@@ -549,6 +546,14 @@ class SyncEngine implements SyncRunner {
         ),
         _ => null,
       };
+      // A live transcript goes out only with the hash whose bytes this run
+      // uploaded: it was regenerated since (or its blob is waiting), so the
+      // row stays queued and the next run uploads the new bytes first.
+      if (item is SyncGeneratedTranscript &&
+          !item.removed &&
+          uploaded[item.id] != item.sha256) {
+        continue;
+      }
       if (item == null) {
         // A missing row, or an item the server would refuse: it can never be
         // sent, and one such item would fail every request.
@@ -2005,12 +2010,14 @@ class SyncEngine implements SyncRunner {
   }
 
   /// Uploads the blob of every live transcript queued in the outbox, before
-  /// the metadata that announces it is sent. Returns the item keys that wait
-  /// for the next run (a failure that can pass, or the quota). A transcript
+  /// the metadata that announces it is sent. Returns, by id, the SHA-256 of
+  /// each blob that went up: a live item is sent only with that hash, so the
+  /// others wait for the next run (a failure that can pass, the quota, or a
+  /// regeneration while the bytes were going up). A transcript
   /// the server refuses for its size, or whose file is gone or changed, is
   /// dropped from the outbox and stays on this device. Nothing but counts is
   /// logged.
-  Future<Set<String>> _uploadBlobs(String accessToken) async {
+  Future<Map<String, String>> _uploadBlobs(String accessToken) async {
     final queued =
         await (_db.select(_db.syncOutbox)
               ..where((o) => o.kind.equals(SyncKind.generatedTranscript))
@@ -2019,10 +2026,8 @@ class SyncEngine implements SyncRunner {
     if (queued.isEmpty) return {};
     final transport = _transcripts;
     final files = _generatedFiles;
-    if (transport == null || files == null) {
-      return {for (final q in queued) q.itemKey};
-    }
-    final held = <String>{};
+    if (transport == null || files == null) return {};
+    final uploaded = <String, String>{};
     final dropped = <_Sent>[];
     var stopped = await _db.transcriptQuotaFull();
     for (final q in queued) {
@@ -2035,10 +2040,7 @@ class SyncEngine implements SyncRunner {
           _generatedTranscriptOf(row) == null) {
         continue;
       }
-      if (stopped) {
-        held.add(q.itemKey);
-        continue;
-      }
+      if (stopped) continue;
       final vtt = await files.read(Uri.parse(row.feedUrl), row.guid);
       if (vtt == null || transcriptSha256(vtt) != row.sha256) {
         dropped.add(_Sent(q));
@@ -2051,12 +2053,12 @@ class SyncEngine implements SyncRunner {
           row.sha256,
           Uint8List.fromList(gzip.encode(vtt)),
         );
+        uploaded[row.id] = row.sha256;
       } on SyncException catch (e) {
         switch (e.kind) {
           case SyncFailureKind.quotaExceeded:
             await _write(_db.setTranscriptQuotaFull);
             stopped = true;
-            held.add(q.itemKey);
           case SyncFailureKind.payloadTooLarge:
           case SyncFailureKind.invalidRequest:
             dropped.add(_Sent(q));
@@ -2068,10 +2070,8 @@ class SyncEngine implements SyncRunner {
           case SyncFailureKind.unavailable:
             // The server has no blob storage: wait, nothing to retry soon.
             stopped = true;
-            held.add(q.itemKey);
           default:
             stopped = true;
-            held.add(q.itemKey);
             _transcriptFailure ??= e;
         }
       }
@@ -2080,7 +2080,7 @@ class SyncEngine implements SyncRunner {
       await _clearSent(dropped);
       debugPrint('sync: dropped ${dropped.length} generated_transcript');
     }
-    return held;
+    return uploaded;
   }
 
   /// Fetches, one at a time, the transcripts other devices generated that
@@ -2141,15 +2141,19 @@ class SyncEngine implements SyncRunner {
         debugPrint('sync: a downloaded transcript did not match its hash');
         return true;
       }
-      // Deleted or replaced while it was fetched: keep nothing.
-      final current = await _transcriptRow(row.id);
-      if (current == null || current.removed || current.sha256 != row.sha256) {
-        return true;
-      }
-      if (!await files.write(
+      // Written only if the row still expects these bytes at the moment of
+      // the write, inside the episode's section: a local regeneration or
+      // deletion made while this was fetched is never overwritten.
+      if (!await files.writeDownloaded(
         feedUrl,
         row.guid,
         vtt,
+        stillExpected: () async {
+          final current = await _transcriptRow(row.id);
+          return current != null &&
+              !current.removed &&
+              current.sha256 == row.sha256;
+        },
         language: row.language,
         model: row.model,
       )) {

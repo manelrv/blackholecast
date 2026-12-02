@@ -51,6 +51,20 @@ abstract interface class GeneratedTranscriptFiles {
     String? model,
   });
 
+  /// Keeps [vtt], a transcript pulled from the server, only if
+  /// [stillExpected] says so at the moment of the write: it is asked inside
+  /// the episode's critical section (the same one a local save or delete
+  /// holds), so a regeneration or deletion made meanwhile is never overwritten.
+  /// False, keeping nothing, when it said no or [write] would return false.
+  Future<bool> writeDownloaded(
+    Uri feedUrl,
+    String guid,
+    Uint8List vtt, {
+    required Future<bool> Function() stillExpected,
+    String? language,
+    String? model,
+  });
+
   /// Deletes the file and the search rows of the episode.
   Future<void> delete(Uri feedUrl, String guid);
 }
