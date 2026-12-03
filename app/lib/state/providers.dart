@@ -15,10 +15,10 @@ import 'package:flutter/foundation.dart'
         setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 
 import '../app/app_info.dart';
 import '../data/account/account_api.dart';
+import '../data/app_storage.dart';
 import '../data/url_launcher_opener.dart';
 import '../data/account/auth_session.dart';
 import '../data/account/device_name.dart';
@@ -462,7 +462,7 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
     // is deleted), excluded from backups like the models.
     generated: GeneratedTranscriptStore(
       directory: () async {
-        final support = await getApplicationSupportDirectory();
+        final support = await appDataDirectory();
         return Directory('${support.path}/generated_transcripts');
       },
       storage: PlatformDeviceStorage(),
@@ -596,7 +596,7 @@ final networkTypeProvider = StreamProvider<NetworkType>(
 final transcriptionModelManagerProvider = Provider<ModelManager>((ref) {
   final manager = HttpModelManager(
     directory: () async {
-      final support = await getApplicationSupportDirectory();
+      final support = await appDataDirectory();
       return Directory('${support.path}/transcription_models');
     },
     client: ref.watch(httpClientProvider),
@@ -726,7 +726,7 @@ final transcriptionFreeSpaceProvider = FutureProvider.autoDispose<int?>((
   ref,
 ) async {
   try {
-    final support = await getApplicationSupportDirectory();
+    final support = await appDataDirectory();
     return await PlatformDeviceStorage().freeSpace(support.path);
   } catch (_) {
     return null;

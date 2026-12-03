@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart' as bgd;
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugPrint, defaultTargetPlatform;
 
 import '../../domain/download.dart';
 import '../../domain/downloader.dart';
+import '../app_storage.dart';
 
 /// Group of every task of this app's episode downloads.
 const _group = 'episodes';
@@ -13,6 +15,22 @@ const _group = 'episodes';
 /// Sub-directory of the application support directory (private to the app,
 /// not visible to the user) that holds the files.
 const _subdirectory = 'downloads';
+
+/// Where the downloads live on [platform], as the base folder and the folder
+/// under it that `background_downloader` takes. Everywhere it is `downloads/`
+/// in the application support folder; on Windows that is Roaming, so the
+/// folder is the one of [appDataDirectory] (local app data), which the
+/// dependency can only be given as an absolute path from the root.
+Future<(bgd.BaseDirectory, String)> downloadsLocationFor(
+  TargetPlatform platform, {
+  Future<Directory> Function()? appData,
+}) async {
+  if (platform != TargetPlatform.windows) {
+    return (bgd.BaseDirectory.applicationSupport, _subdirectory);
+  }
+  final dir = await (appData ?? appDataDirectory)();
+  return (bgd.BaseDirectory.root, '${dir.path}\\$_subdirectory');
+}
 
 /// [Downloader] over `background_downloader` (URLSession on iOS, WorkManager
 /// on Android): transfers go on while the app is in the background and
@@ -73,32 +91,36 @@ class BackgroundDownloader implements Downloader {
 
   @override
   Future<String> directory() async {
+    final (base, dir) = await downloadsLocationFor(defaultTargetPlatform);
     final probe = bgd.DownloadTask(
       url: 'https://localhost/',
       filename: 'probe',
-      directory: _subdirectory,
-      baseDirectory: bgd.BaseDirectory.applicationSupport,
+      directory: dir,
+      baseDirectory: base,
     );
     return File(await probe.filePath()).parent.path;
   }
 
   @override
-  Future<bool> enqueue(DownloadRequest request) => _fd.enqueue(
-    bgd.DownloadTask(
-      taskId: request.taskId,
-      url: request.url.toString(),
-      headers: request.headers,
-      filename: request.fileName,
-      directory: _subdirectory,
-      baseDirectory: bgd.BaseDirectory.applicationSupport,
-      group: _group,
-      updates: bgd.Updates.statusAndProgress,
-      requiresWiFi: request.requiresWifi,
-      // Lets Android resume past WorkManager's 9-minute limit.
-      allowPause: true,
-      retries: 2,
-    ),
-  );
+  Future<bool> enqueue(DownloadRequest request) async {
+    final (base, dir) = await downloadsLocationFor(defaultTargetPlatform);
+    return _fd.enqueue(
+      bgd.DownloadTask(
+        taskId: request.taskId,
+        url: request.url.toString(),
+        headers: request.headers,
+        filename: request.fileName,
+        directory: dir,
+        baseDirectory: base,
+        group: _group,
+        updates: bgd.Updates.statusAndProgress,
+        requiresWiFi: request.requiresWifi,
+        // Lets Android resume past WorkManager's 9-minute limit.
+        allowPause: true,
+        retries: 2,
+      ),
+    );
+  }
 
   @override
   Future<void> cancel(String taskId) async {
