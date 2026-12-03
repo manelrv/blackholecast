@@ -53,6 +53,17 @@ class MethodChannelDesktopWindow implements DesktopWindow {
   }
 
   @override
+  Future<bool> showWindowMenu() async {
+    try {
+      return await _channel.invokeMethod<bool>('showWindowMenu') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
   Future<void> startDrag() => _call('startDrag');
 
   @override

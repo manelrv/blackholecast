@@ -23,6 +23,11 @@ abstract interface class DesktopWindow {
   /// disabled, with the reason.
   Future<bool> keepOnTopSupported();
 
+  /// Opens the compositor's window menu at the pointer (Linux: GNOME's has
+  /// "Always on top"), for where [keepOnTopSupported] is false. True when the
+  /// menu opened; false when it did not (or there is no such menu).
+  Future<bool> showWindowMenu();
+
   /// Starts moving the window with the mouse (the unified title bar's empty
   /// area, T3d); the native side takes over until the button is released.
   Future<void> startDrag();

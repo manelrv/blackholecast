@@ -3,6 +3,7 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/settings/settings_screen.dart';
+import 'package:blackholecast/ui/shell/command_palette.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -461,7 +462,7 @@ void main() {
       expect(window.calls.last, 'onTop:true');
     });
 
-    testWidgets('Keep on top is disabled, with the reason, on Wayland', (
+    testWidgets('on Wayland the pin opens the compositor window menu', (
       tester,
     ) async {
       final (:window, player: _) = await open(
@@ -470,10 +471,87 @@ void main() {
         loaded: true,
       );
       await chord(tester, LogicalKeyboardKey.keyM, shift: true);
-      expect(tester.widget<IconButton>(pin).onPressed, isNull);
-      expect(find.byTooltip(l10n.keepOnTopUnavailable), findsOneWidget);
-      await tester.tap(pin, warnIfMissed: false);
-      expect(window.calls, ['playerOnly:true']);
+      expect(tester.widget<IconButton>(pin).onPressed, isNotNull);
+      expect(find.byTooltip(l10n.keepOnTopWindowMenu), findsOneWidget);
+      await tester.tap(pin);
+      await tester.pumpAndSettle();
+      expect(window.calls, ['playerOnly:true', 'windowMenu']);
+      expect(find.text(l10n.keepOnTopWindowMenuFailed), findsNothing);
+    });
+
+    testWidgets(
+      'if the window menu cannot open, a snackbar explains Alt+Space',
+      (tester) async {
+        final (:window, player: _) = await open(
+          tester,
+          window: FakeDesktopWindow(keepOnTop: false, windowMenu: false),
+          loaded: true,
+        );
+        await chord(tester, LogicalKeyboardKey.keyM, shift: true);
+        await tester.tap(pin);
+        await tester.pumpAndSettle();
+        expect(window.calls, ['playerOnly:true', 'windowMenu']);
+        expect(find.text(l10n.keepOnTopWindowMenuFailed), findsOneWidget);
+        expect(l10n.keepOnTopWindowMenuFailed, contains('Alt+Space'));
+      },
+    );
+
+    for (final wayland in [false, true]) {
+      testWidgets('tooltips fit inside the 360 dp mini window '
+          '(${wayland ? 'Wayland' : 'X11'} pin)', (tester) async {
+        await open(
+          tester,
+          window: FakeDesktopWindow(keepOnTop: !wayland),
+          loaded: true,
+        );
+        await chord(tester, LogicalKeyboardKey.keyM, shift: true);
+        tester.view.physicalSize = const Size(360, 600);
+        await tester.pumpAndSettle();
+        final text = wayland
+            ? l10n.keepOnTopWindowMenu
+            : l10n.shellPlayerOnlyKeepOnTop;
+        await tester.longPress(pin);
+        await tester.pumpAndSettle();
+        final box = tester.getRect(find.text(text).last);
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(360));
+        final tip = tester.getRect(
+          find
+              .ancestor(
+                of: find.text(text).last,
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        expect(tip.left, greaterThanOrEqualTo(0));
+        expect(tip.right, lessThanOrEqualTo(360));
+        // Wrapped well inside the window, not edge to edge.
+        expect(tip.width, lessThanOrEqualTo(280));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the palette button is neutral on Linux, ⌘ on macOS', (
+      tester,
+    ) async {
+      await open(tester, loaded: true);
+      await chord(tester, LogicalKeyboardKey.keyM, shift: true);
+      expect(
+        find.descendant(
+          of: miniPalette,
+          matching: find.byIcon(Icons.keyboard_command_key),
+        ),
+        findsNothing,
+      );
+      await tester.tap(miniPalette);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byIcon(Icons.keyboard_command_key),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('the minimal header has the palette and Close on Linux', (
@@ -503,12 +581,42 @@ void main() {
     });
   });
 
+  for (final (platform, icon) in [
+    (TargetPlatform.macOS, Icons.keyboard_command_key),
+    (TargetPlatform.linux, Icons.bolt_outlined),
+  ]) {
+    testWidgets('the palette field icon on $platform', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            platformServicesProvider.overrideWithValue(
+              platformServicesFor(platform),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: CommandPalette(commands: const [], label: (c) => c.name),
+            ),
+          ),
+        ),
+      );
+      expect(find.byIcon(icon), findsOneWidget);
+      expect(
+        find.byIcon(Icons.keyboard_command_key),
+        platform == TargetPlatform.macOS ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
   testWidgets('the Spanish header and palette use the tú strings', (
     tester,
   ) async {
     final es = lookupAppLocalizations(const Locale('es'));
     expect(es.paletteHint, 'Escribe una acción');
-    expect(es.keepOnTopUnavailable, contains('Wayland'));
+    expect(es.keepOnTopWindowMenu, contains('Siempre encima'));
+    expect(es.keepOnTopWindowMenuFailed, contains('Alt+Espacio'));
     expect(es.menuMainMenu, 'Menú principal');
   });
 }

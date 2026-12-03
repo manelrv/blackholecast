@@ -936,7 +936,6 @@
   "menuAbout": "Acerca de BlackholeCast",
   "menuQuit": "Salir",
   "keepOnTopUnavailableShort": "No disponible en Wayland",
-  "keepOnTopUnavailable": "«Mantener encima» no está disponible: en Wayland el compositor no deja que una aplicación se ponga por encima de las demás.",
   "windowMinimize": "Minimizar",
   "windowMaximize": "Maximizar",
   "windowRestore": "Restaurar",
@@ -951,5 +950,7 @@
   "keyShift": "Mayús",
   "keySpace": "Espacio",
   "keyEnter": "Intro",
-  "shortcutsTypingNote": "Espacio y las flechas siguen escribiendo con normalidad mientras tienes el cursor en un campo de texto."
+  "shortcutsTypingNote": "Espacio y las flechas siguen escribiendo con normalidad mientras tienes el cursor en un campo de texto.",
+  "keepOnTopWindowMenu": "Mantener encima: el menú del sistema ofrece «Siempre encima»",
+  "keepOnTopWindowMenuFailed": "No se pudo abrir el menú de la ventana. Pulsa Alt+Espacio para abrirlo y elige «Siempre encima»."
 }

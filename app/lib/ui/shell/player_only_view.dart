@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/desktop_commands.dart';
 import '../../domain/bookmark.dart';
+import '../../domain/desktop_window.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -52,6 +53,14 @@ class PlayerOnlyView extends ConsumerStatefulWidget {
 
 class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
   double? _dragging;
+
+  Future<void> _showWindowMenu(DesktopWindow window) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final text = AppLocalizations.of(context).keepOnTopWindowMenuFailed;
+    if (!await window.showWindowMenu()) {
+      messenger.showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -224,58 +233,67 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                   PositionedDirectional(
                     top: 0,
                     end: 0,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const TranscriptIconButton(
-                          buttonKey: ValueKey('player-only-transcript'),
-                        ),
-                        if (state.podcast != null)
-                          IconButton(
-                            key: const ValueKey('player-bookmark'),
-                            tooltip: l10n.bookmarkAdd,
-                            icon: const Icon(Icons.bookmark_add_outlined),
-                            onPressed: () =>
-                                unawaited(saveBookmarkNow(context, ref)),
+                    // The window is narrow: a tooltip must wrap to fit in it.
+                    child: TooltipTheme(
+                      data: TooltipTheme.of(context).copyWith(
+                        constraints: const BoxConstraints(maxWidth: 240),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const TranscriptIconButton(
+                            buttonKey: ValueKey('player-only-transcript'),
                           ),
-                        if (canKeepOnTop)
+                          if (state.podcast != null)
+                            IconButton(
+                              key: const ValueKey('player-bookmark'),
+                              tooltip: l10n.bookmarkAdd,
+                              icon: const Icon(Icons.bookmark_add_outlined),
+                              onPressed: () =>
+                                  unawaited(saveBookmarkNow(context, ref)),
+                            ),
+                          if (canKeepOnTop)
+                            IconButton(
+                              key: const ValueKey('player-only-keep-on-top'),
+                              tooltip: keepOnTopSupported
+                                  ? l10n.shellPlayerOnlyKeepOnTop
+                                  : l10n.keepOnTopWindowMenu,
+                              isSelected: keepOnTop && keepOnTopSupported,
+                              icon: const Icon(Icons.push_pin_outlined),
+                              selectedIcon: const Icon(Icons.push_pin),
+                              // Wayland: the app cannot pin itself, so the pin
+                              // opens the compositor's window menu instead.
+                              onPressed: keepOnTopSupported
+                                  ? () => ref
+                                        .read(keepOnTopProvider.notifier)
+                                        .toggle()
+                                  : () => unawaited(_showWindowMenu(window)),
+                            ),
+                          if (csd)
+                            IconButton(
+                              key: const ValueKey('player-only-palette'),
+                              tooltip: l10n.menuActions,
+                              icon: const CommandPaletteIcon(),
+                              onPressed: () =>
+                                  unawaited(showCommandPalette(context, ref)),
+                            ),
                           IconButton(
-                            key: const ValueKey('player-only-keep-on-top'),
-                            tooltip: keepOnTopSupported
-                                ? l10n.shellPlayerOnlyKeepOnTop
-                                : l10n.keepOnTopUnavailable,
-                            isSelected: keepOnTop && keepOnTopSupported,
-                            icon: const Icon(Icons.push_pin_outlined),
-                            selectedIcon: const Icon(Icons.push_pin),
-                            onPressed: keepOnTopSupported
-                                ? () => ref
-                                      .read(keepOnTopProvider.notifier)
-                                      .toggle()
-                                : null,
+                            key: const ValueKey('player-only-exit'),
+                            tooltip: l10n.shellPlayerOnlyExit,
+                            icon: const Icon(Icons.open_in_full),
+                            onPressed: () => ref
+                                .read(playerOnlyModeProvider.notifier)
+                                .exit(),
                           ),
-                        if (csd)
-                          IconButton(
-                            key: const ValueKey('player-only-palette'),
-                            tooltip: l10n.menuActions,
-                            icon: const Icon(Icons.keyboard_command_key),
-                            onPressed: () =>
-                                unawaited(showCommandPalette(context, ref)),
-                          ),
-                        IconButton(
-                          key: const ValueKey('player-only-exit'),
-                          tooltip: l10n.shellPlayerOnlyExit,
-                          icon: const Icon(Icons.open_in_full),
-                          onPressed: () =>
-                              ref.read(playerOnlyModeProvider.notifier).exit(),
-                        ),
-                        if (csd && window != null)
-                          IconButton(
-                            key: const ValueKey('player-only-close'),
-                            tooltip: l10n.windowClose,
-                            icon: const Icon(Icons.close),
-                            onPressed: () => unawaited(window.close()),
-                          ),
-                      ],
+                          if (csd && window != null)
+                            IconButton(
+                              key: const ValueKey('player-only-close'),
+                              tooltip: l10n.windowClose,
+                              icon: const Icon(Icons.close),
+                              onPressed: () => unawaited(window.close()),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

@@ -86,6 +86,26 @@ void main() {
     expect(await window.keepOnTopSupported(), isTrue);
   });
 
+  test(
+    'showWindowMenu is true only when the native side opened the menu',
+    () async {
+      final window = MethodChannelDesktopWindow();
+      // No native side: nothing opened.
+      expect(await window.showWindowMenu(), isFalse);
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'showWindowMenu');
+        return true;
+      });
+      expect(await window.showWindowMenu(), isTrue);
+      messenger.setMockMethodCallHandler(channel, (call) async => false);
+      expect(await window.showWindowMenu(), isFalse);
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'x');
+      });
+      expect(await window.showWindowMenu(), isFalse);
+    },
+  );
+
   test('the native side reports the maximized state', () async {
     final window = MethodChannelDesktopWindow();
     expect(window.maximized.value, isFalse);

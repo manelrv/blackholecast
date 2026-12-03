@@ -3576,8 +3576,6 @@
   "@menuQuit": {"description": "Main menu and palette action that quits the app (Ctrl+Q)."},
   "keepOnTopUnavailableShort": "Not available on Wayland",
   "@keepOnTopUnavailableShort": {"description": "Muted reason under the disabled Keep on top item when the compositor is Wayland."},
-  "keepOnTopUnavailable": "Keep on top is not available: on Wayland the compositor does not let an app place itself above the others.",
-  "@keepOnTopUnavailable": {"description": "Tooltip of the disabled Keep on top pin of the mini player: Wayland does not let an app place itself above other windows."},
   "windowMinimize": "Minimize",
   "@windowMinimize": {"description": "Tooltip of the minimize button of the Linux header bar."},
   "windowMaximize": "Maximize",
@@ -3607,5 +3605,9 @@
   "keyEnter": "Enter",
   "@keyEnter": {"description": "Name of the Enter key on a shortcut chip."},
   "shortcutsTypingNote": "Space and the arrow keys keep typing as usual while the cursor is in a text field.",
-  "@shortcutsTypingNote": {"description": "Note under the shortcuts sheet."}
+  "@shortcutsTypingNote": {"description": "Note under the shortcuts sheet."},
+  "keepOnTopWindowMenu": "Keep on top: the system menu has “Always on top”",
+  "@keepOnTopWindowMenu": {"description": "Tooltip of the mini player pin where the app cannot keep itself on top (Wayland): it opens the window manager menu, which has Always on top."},
+  "keepOnTopWindowMenuFailed": "Could not open the window menu. Press Alt+Space to open it and choose “Always on top”.",
+  "@keepOnTopWindowMenuFailed": {"description": "Snackbar when the window manager menu could not be opened from the mini player pin."}
 }

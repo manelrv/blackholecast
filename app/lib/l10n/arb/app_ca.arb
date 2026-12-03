@@ -936,7 +936,6 @@
   "menuAbout": "Quant a BlackholeCast",
   "menuQuit": "Surt",
   "keepOnTopUnavailableShort": "No disponible a Wayland",
-  "keepOnTopUnavailable": "«Mantén al davant» no està disponible: a Wayland el compositor no deixa que una aplicació es posi per sobre de les altres.",
   "windowMinimize": "Minimitza",
   "windowMaximize": "Maximitza",
   "windowRestore": "Restaura",
@@ -951,5 +950,7 @@
   "keyShift": "Maj",
   "keySpace": "Espai",
   "keyEnter": "Intro",
-  "shortcutsTypingNote": "Espai i les fletxes continuen escrivint amb normalitat mentre tens el cursor en un camp de text."
+  "shortcutsTypingNote": "Espai i les fletxes continuen escrivint amb normalitat mentre tens el cursor en un camp de text.",
+  "keepOnTopWindowMenu": "Mantén al davant: el menú del sistema ofereix «Sempre al davant»",
+  "keepOnTopWindowMenuFailed": "No s’ha pogut obrir el menú de la finestra. Prem Alt+Espai per obrir-lo i tria «Sempre al davant»."
 }

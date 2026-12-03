@@ -35,6 +35,18 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
   }
 }
 
+/// The palette's icon: ⌘ where the Mac's Command key exists (the macOS app),
+/// a neutral one elsewhere (Linux).
+class CommandPaletteIcon extends ConsumerWidget {
+  const CommandPaletteIcon({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mac = ref.watch(platformServicesProvider.select((s) => s.menuBar));
+    return Icon(mac ? Icons.keyboard_command_key : Icons.bolt_outlined);
+  }
+}
+
 /// The action palette: a field that filters the [commands] by name, grouped
 /// (Playback, Go to, View and settings) with each shortcut as chips on the
 /// right. ↑ ↓ move the highlight, Enter pops the highlighted command, Esc
@@ -180,7 +192,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                   onChanged: (_) => setState(() => _highlight = 0),
                   decoration: InputDecoration(
                     hintText: l10n.paletteHint,
-                    prefixIcon: const Icon(Icons.keyboard_command_key),
+                    prefixIcon: const CommandPaletteIcon(),
                     suffixIcon: const Padding(
                       padding: EdgeInsets.all(BhcSpacing.md),
                       child: KeyChips(keys: ['Esc']),

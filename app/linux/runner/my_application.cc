@@ -62,6 +62,49 @@ static void start_drag(GtkWindow* window) {
   gtk_window_begin_move_drag(window, 1, x, y, GDK_CURRENT_TIME);
 }
 
+// Opens the compositor's window menu at the pointer (GNOME's has "Always on
+// top"), for where the app cannot keep itself above others. On Wayland GDK
+// sends xdg_toplevel.show_window_menu, which needs the pointer event that
+// asked: the one being handled if there is one, else a button press rebuilt
+// from the pointer's position. Returns FALSE when no menu could be shown.
+static gboolean show_window_menu(GtkWindow* window) {
+  GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+  if (gdk_window == nullptr) {
+    return FALSE;
+  }
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkSeat* seat = gdk_display_get_default_seat(display);
+  GdkDevice* pointer = gdk_seat_get_pointer(seat);
+  if (pointer == nullptr) {
+    return FALSE;
+  }
+  GdkEvent* current = gtk_get_current_event();
+  GdkEvent* event = current;
+  if (event == nullptr || (event->type != GDK_BUTTON_PRESS &&
+                           event->type != GDK_BUTTON_RELEASE)) {
+    gdouble x = 0;
+    gdouble y = 0;
+    gdk_window_get_device_position_double(gdk_window, pointer, &x, &y, nullptr);
+    event = gdk_event_new(GDK_BUTTON_PRESS);
+    event->button.window = GDK_WINDOW(g_object_ref(gdk_window));
+    event->button.send_event = TRUE;
+    event->button.time = GDK_CURRENT_TIME;
+    event->button.x = x;
+    event->button.y = y;
+    event->button.button = 1;
+    gdk_event_set_device(event, pointer);
+    gdk_event_set_source_device(event, pointer);
+  }
+  const gboolean shown = gdk_window_show_window_menu(gdk_window, event);
+  if (event != current) {
+    gdk_event_free(event);
+  }
+  if (current != nullptr) {
+    gdk_event_free(current);
+  }
+  return shown;
+}
+
 static void toggle_maximize(GtkWindow* window) {
   if (gtk_window_is_maximized(window)) {
     gtk_window_unmaximize(window);
@@ -136,6 +179,9 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
   } else if (g_strcmp0(method, "keepOnTopSupported") == 0) {
     g_autoptr(FlValue) supported = fl_value_new_bool(!is_wayland());
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(supported));
+  } else if (g_strcmp0(method, "showWindowMenu") == 0) {
+    g_autoptr(FlValue) shown = fl_value_new_bool(show_window_menu(window));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(shown));
   } else if (g_strcmp0(method, "startDrag") == 0) {
     start_drag(window);
     response = success();
