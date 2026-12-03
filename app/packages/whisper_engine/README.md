@@ -8,9 +8,10 @@ decoding parameters: `docs/architecture.md`, "On-device transcription engine"
 | Path | What |
 |------|------|
 | `lib/` | Dart: `WhisperBackend` (interface), `NativeWhisperBackend` (FFI, worker isolates) |
-| `src/` | C API (`bhc_whisper.h`), whisper.cpp binding, decoders (AVFoundation, MediaCodec, system FFmpeg on Linux: local files in self-contained audio containers only, no playlists; a distro bundle is tied to the FFmpeg major it was built against), resampler |
+| `src/` | C API (`bhc_whisper.h`), whisper.cpp binding, decoders (AVFoundation, MediaCodec, Media Foundation on Windows, system FFmpeg on Linux: local files in self-contained audio containers only, no playlists; a distro bundle is tied to the FFmpeg major it was built against), resampler |
 | `darwin/whisper_engine/` | Swift Package Manager package for iOS and macOS (Metal) |
 | `android/` | Gradle and CMake build (arm64-v8a) |
+| `windows/` | CMake build for Windows (ARM64 and x64, CPU only, built with clang-cl, Media Foundation decoder). `Bindings.open()` checks `IsProcessorFeaturePresent` (AVX2 on x64, the dot product on ARM64) before loading `whisper_engine.dll` (`lib/src/cpu_baseline.dart`) |
 | `linux/` | CMake build for Linux (x86_64 and arm64, CPU only; FFmpeg through pkg-config). `Bindings.open()` checks `/proc/cpuinfo` against the build's CPU baseline before loading the library (`lib/src/cpu_baseline.dart`) |
 | `cmake/` | `whisper_sources.cmake`, the whisper.cpp source list shared by `android/` and `linux/` |
 | `third_party/whisper.cpp/` | vendored whisper.cpp and ggml, with their MIT licence (`VENDORED.md`) |

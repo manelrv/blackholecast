@@ -96,7 +96,7 @@ Future<_Rig> _pump(
     overrides: [
       platformServicesProvider.overrideWithValue(
         platformServicesFor(
-          onDevice ? TargetPlatform.iOS : TargetPlatform.windows,
+          onDevice ? TargetPlatform.iOS : TargetPlatform.fuchsia,
         ),
       ),
       transcriptionFreeSpaceProvider.overrideWith((ref) async => null),

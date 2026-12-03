@@ -168,6 +168,7 @@ class Bindings {
       // Before any load, the development hook included: the library's static
       // initializers already use the build's CPU baseline.
       if (Platform.isLinux) _checkLinuxCpu();
+      if (Platform.isWindows) _checkWindowsCpu();
       // Development hook for host tools (tool/native_smoke.sh): load a shared
       // library built from the same sources instead of the app's own.
       final override = Platform.environment['WHISPER_ENGINE_LIB'];
@@ -179,6 +180,9 @@ class Bindings {
       } else if (Platform.isAndroid || Platform.isLinux) {
         // Linux: installed in the bundle's lib/, on the runner's RUNPATH.
         lib = DynamicLibrary.open('libwhisper_engine.so');
+      } else if (Platform.isWindows) {
+        // Next to the executable, where the bundle installs it.
+        lib = DynamicLibrary.open('whisper_engine.dll');
       } else {
         throw const WhisperException(
           WhisperErrorCode.unavailable,
@@ -224,6 +228,48 @@ void _checkLinuxCpu() {
       WhisperErrorCode.cpuUnsupported,
       'this CPU lacks $missing, which on-device transcription needs',
     );
+  }
+}
+
+/// The Windows counterpart of [_checkLinuxCpu], from `IsProcessorFeaturePresent`.
+void _checkWindowsCpu() {
+  final isPresent = DynamicLibrary.open('kernel32.dll')
+      .lookupFunction<Int32 Function(Uint32), int Function(int)>(
+        'IsProcessorFeaturePresent',
+      );
+  final missing = missingWindowsCpuBaseline(
+    (feature) => isPresent(feature) != 0,
+    Abi.current(),
+    _windowsBuildNumber(),
+  );
+  if (missing != null) {
+    throw WhisperException(
+      WhisperErrorCode.cpuUnsupported,
+      'this CPU lacks $missing, which on-device transcription needs',
+    );
+  }
+}
+
+/// The Windows build number from `RtlGetVersion` (not subject to the manifest
+/// shim of `GetVersionEx`), or 0 when it cannot be read.
+int _windowsBuildNumber() {
+  // OSVERSIONINFOW: size, major, minor, build (4 x DWORD), platform, then a
+  // 128 WCHAR service pack string.
+  const size = 276;
+  final info = calloc<Uint8>(size);
+  try {
+    final rtlGetVersion = DynamicLibrary.open('ntdll.dll')
+        .lookupFunction<
+          Int32 Function(Pointer<Uint8>),
+          int Function(Pointer<Uint8>)
+        >('RtlGetVersion');
+    info.cast<Uint32>().value = size;
+    if (rtlGetVersion(info) != 0) return 0;
+    return info.cast<Uint32>()[3];
+  } on ArgumentError {
+    return 0;
+  } finally {
+    calloc.free(info);
   }
 }
 

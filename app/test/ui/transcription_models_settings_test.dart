@@ -137,7 +137,7 @@ void main() {
       modelManager: FakeModelManager(),
       overrides: [
         platformServicesProvider.overrideWithValue(
-          platformServicesFor(TargetPlatform.windows),
+          platformServicesFor(TargetPlatform.fuchsia),
         ),
       ],
     );

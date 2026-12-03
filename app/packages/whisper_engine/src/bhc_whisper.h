@@ -14,7 +14,12 @@ extern "C" {
 
 // `used` + default visibility keep the symbols through dead-stripping, so
 // DynamicLibrary.process() can find them in the iOS and macOS app binary.
+#if defined(_WIN32)
+// Exported from whisper_engine.dll (loaded with DynamicLibrary.open).
+#define BHC_API __declspec(dllexport)
+#else
 #define BHC_API __attribute__((visibility("default"))) __attribute__((used))
+#endif
 
 enum {
   BHC_OK = 0,

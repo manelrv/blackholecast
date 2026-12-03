@@ -81,6 +81,92 @@ void main() {
     });
   });
 
+  group('missingWindowsCpuBaseline', () {
+    // The processor feature numbers of IsProcessorFeaturePresent.
+    const pfAvx2 = 40;
+    const pfArmDotProduct = 43;
+    // A Windows 11 build that knows both flags.
+    const win11 = 26100;
+
+    test('x64 with AVX2 is accepted', () {
+      expect(
+        missingWindowsCpuBaseline((f) => f == pfAvx2, Abi.windowsX64, win11),
+        isNull,
+      );
+    });
+
+    test('x64 without AVX2 names it on a build that knows the flag', () {
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.windowsX64, win11),
+        contains('AVX2'),
+      );
+    });
+
+    test('ARM64 with the dot product is accepted', () {
+      expect(
+        missingWindowsCpuBaseline(
+          (f) => f == pfArmDotProduct,
+          Abi.windowsArm64,
+          win11,
+        ),
+        isNull,
+      );
+    });
+
+    test('ARM64 without the dot product names it on a build that knows it', () {
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.windowsArm64, win11),
+        contains('dot product'),
+      );
+    });
+
+    test('a build older than the flag never blocks (the flag reads false)', () {
+      // Windows 10 22H2 (19045) knows no dot product flag; Windows 10 1703
+      // (15063) knows no AVX2 flag. A capable CPU must not be refused.
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.windowsArm64, 19045),
+        isNull,
+      );
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.windowsX64, 15063),
+        isNull,
+      );
+    });
+
+    test('an unknown build number never blocks', () {
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.windowsX64, 0),
+        isNull,
+      );
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.windowsArm64, 0),
+        isNull,
+      );
+    });
+
+    test('each architecture asks only its own feature', () {
+      expect(
+        missingWindowsCpuBaseline(
+          (f) => f == pfArmDotProduct,
+          Abi.windowsX64,
+          win11,
+        ),
+        contains('AVX2'),
+      );
+      expect(
+        missingWindowsCpuBaseline((f) => f == pfAvx2, Abi.windowsArm64, win11),
+        contains('dot product'),
+      );
+    });
+
+    test('another architecture never blocks', () {
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.linuxX64, win11),
+        isNull,
+      );
+    });
+  });
+
   group('Bindings.open', () {
     test('a library that cannot be loaded is WhisperErrorCode.unavailable', () {
       // No libwhisper_engine.so on a test host (Linux: dlopen fails; macOS:
