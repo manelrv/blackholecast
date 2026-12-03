@@ -10,30 +10,21 @@ import 'package:path_provider/path_provider.dart';
 ///
 /// It is `getApplicationSupportDirectory()` everywhere except Windows, where
 /// that is the Roaming folder (`%APPDATA%`, copied between a user's PCs in a
-/// domain). These files are large and belong to this device, so there the
-/// same subfolders (`<company>\<product>`, as path_provider names them) live
-/// in the local app data folder (`%LOCALAPPDATA%`). If the variables are
-/// missing or the folder is not under `%APPDATA%`, the folder path_provider
-/// gave is kept.
+/// domain). These files are large and belong to this device, so there it is
+/// `getApplicationCacheDirectory()`: path_provider_windows resolves it from
+/// the OS local app data known folder (`FOLDERID_LocalAppData`), with the same
+/// `<company>\<product>` subfolders as the support one. No environment
+/// variable is read, so a missing or mismatched one never falls back to
+/// Roaming.
 ///
-/// [platform], [support] and [environment] replace the platform pieces in
-/// tests.
+/// [platform], [support] and [cache] replace the platform pieces in tests.
 Future<Directory> appDataDirectory({
   TargetPlatform? platform,
   Future<Directory> Function()? support,
-  Map<String, String>? environment,
-}) async {
-  final dir = await (support ?? getApplicationSupportDirectory)();
-  if ((platform ?? defaultTargetPlatform) != TargetPlatform.windows) return dir;
-  final env = environment ?? Platform.environment;
-  final roaming = env['APPDATA'];
-  final local = env['LOCALAPPDATA'];
-  if (roaming == null || roaming.isEmpty || local == null || local.isEmpty) {
-    return dir;
+  Future<Directory> Function()? cache,
+}) {
+  if ((platform ?? defaultTargetPlatform) == TargetPlatform.windows) {
+    return (cache ?? getApplicationCacheDirectory)();
   }
-  final prefix = roaming.endsWith(r'\') ? roaming : '$roaming\\';
-  final path = dir.path;
-  if (!path.toLowerCase().startsWith(prefix.toLowerCase())) return dir;
-  final base = local.endsWith(r'\') ? local : '$local\\';
-  return Directory('$base${path.substring(prefix.length)}');
+  return (support ?? getApplicationSupportDirectory)();
 }
