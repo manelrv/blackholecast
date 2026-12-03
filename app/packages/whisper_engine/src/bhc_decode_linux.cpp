@@ -2,7 +2,8 @@
 // depends on) decodes the best audio stream of any format the system FFmpeg
 // supports (mp3, aac/m4a, ogg vorbis/opus, flac, wav...); libswresample mixes
 // it to mono float at the source rate and bhc_resample.c brings it to 16 kHz,
-// one time range at a time.
+// one time range at a time. Only local files in self-contained audio containers
+// are opened (no playlists, no other protocols): see open_source.
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -43,8 +44,22 @@ int open_source(const char* path, Source& s, char* err, int err_len) {
     bhc_set_error(err, err_len, "cannot read audio file: %s", path);
     return BHC_ERR_DECODE;
   }
-  if (avformat_open_input(&s.fmt, path, nullptr, nullptr) < 0 ||
-      avformat_find_stream_info(s.fmt, nullptr) < 0) {
+  // Only self-contained audio containers, read from a local file: a playlist
+  // (HLS, concat, ...) could make FFmpeg open other files or URLs. The mov
+  // demuxer is registered as "mov,mp4,m4a,3gp,3g2,mj2" and matroska as
+  // "matroska,webm"; each name in the list is matched on its own.
+  AVDictionary* opts = nullptr;
+  if (av_dict_set(&opts, "protocol_whitelist", "file", 0) < 0 ||
+      av_dict_set(&opts, "format_whitelist",
+                  "mp3,mov,mp4,m4a,3gp,3g2,mj2,aac,ogg,flac,wav,matroska,webm,mpegts", 0) < 0) {
+    // Never open without the restrictions.
+    av_dict_free(&opts);
+    bhc_set_error(err, err_len, "out of memory");
+    return BHC_ERR_DECODE;
+  }
+  int open_rc = avformat_open_input(&s.fmt, path, nullptr, &opts);
+  av_dict_free(&opts);
+  if (open_rc < 0 || avformat_find_stream_info(s.fmt, nullptr) < 0) {
     bhc_set_error(err, err_len, "unsupported or corrupt audio container");
     return BHC_ERR_UNSUPPORTED_FORMAT;
   }

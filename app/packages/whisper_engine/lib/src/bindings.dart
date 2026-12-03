@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:ffi';
-import 'dart:io' show Platform;
+import 'dart:io' show File, FileSystemException, Platform;
 
 import 'package:ffi/ffi.dart';
 
 import 'backend.dart';
+import 'cpu_baseline.dart';
 
 /// Must match BHC_API_VERSION in src/bhc_whisper.h.
 const int kBhcApiVersion = 2;
@@ -164,6 +165,9 @@ class Bindings {
     if (cached != null) return cached;
     final DynamicLibrary lib;
     try {
+      // Before any load, the development hook included: the library's static
+      // initializers already use the build's CPU baseline.
+      if (Platform.isLinux) _checkLinuxCpu();
       // Development hook for host tools (tool/native_smoke.sh): load a shared
       // library built from the same sources instead of the app's own.
       final override = Platform.environment['WHISPER_ENGINE_LIB'];
@@ -200,6 +204,26 @@ class Bindings {
     } on UnsupportedError catch (e) {
       throw WhisperException(WhisperErrorCode.unavailable, '$e');
     }
+  }
+}
+
+/// Refuses a CPU below the library's baseline before it is loaded: the
+/// library's static initializers are compiled for that baseline and would die
+/// with SIGILL before `bhc_engine_load` could answer. An unreadable
+/// /proc/cpuinfo does not block; the native check decides.
+void _checkLinuxCpu() {
+  final String cpuinfo;
+  try {
+    cpuinfo = File('/proc/cpuinfo').readAsStringSync();
+  } on FileSystemException {
+    return;
+  }
+  final missing = missingCpuBaseline(cpuinfo, Abi.current());
+  if (missing != null) {
+    throw WhisperException(
+      WhisperErrorCode.cpuUnsupported,
+      'this CPU lacks $missing, which on-device transcription needs',
+    );
   }
 }
 

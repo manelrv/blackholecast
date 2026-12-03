@@ -607,6 +607,17 @@ void main() {
   });
 
   group('load, duration and dispose', () {
+    test('a below-baseline CPU reports unsupported when loading', () async {
+      backend.loadError = const WhisperException(
+        WhisperErrorCode.cpuUnsupported,
+        'this CPU lacks asimddp, which on-device transcription needs',
+      );
+      await expectFailure(
+        engine.load('/m.bin'),
+        TranscriptionFailure.unsupportedDevice,
+      );
+    });
+
     test('an empty model path is refused without loading', () async {
       await expectFailure(
         engine.load(' '),
