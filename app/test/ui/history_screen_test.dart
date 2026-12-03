@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/domain/listening_history.dart';
@@ -277,6 +278,23 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await settle(tester);
     expect(env.history.removed, hasLength(1));
+  });
+
+  testWidgets('a right-click on a row opens the same menu, at the pointer', (
+    tester,
+  ) async {
+    await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
+
+    final at = tester.getTopLeft(find.byType(ListTile)) + const Offset(150, 20);
+    await tester.tapAt(at, buttons: kSecondaryButton);
+    await settle(tester);
+    expect(find.text(l10n.historyRemove), findsOneWidget);
+    expect(
+      tester
+          .getTopLeft(find.byWidgetPredicate((w) => w is PopupMenuItem).first)
+          .dx,
+      closeTo(at.dx, 1),
+    );
   });
 
   testWidgets('a long press on a row opens the menu that removes it', (

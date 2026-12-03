@@ -43,7 +43,11 @@ class QueueRow extends ConsumerWidget {
   /// Removes the entry (with the screen's Undo snackbar).
   final VoidCallback onRemove;
 
-  Future<void> _showMenu(BuildContext context, WidgetRef ref) async {
+  Future<void> _showMenu(
+    BuildContext context,
+    WidgetRef ref, {
+    Offset? at,
+  }) async {
     final l10n = AppLocalizations.of(context);
     final box = context.findRenderObject()! as RenderBox;
     final overlay =
@@ -58,7 +62,8 @@ class QueueRow extends ConsumerWidget {
     final action = await showMenu<_RowAction>(
       context: context,
       position: RelativeRect.fromRect(
-        origin & box.size,
+        // A right-click opens at the pointer, a long press at the row.
+        at == null ? origin & box.size : overlay.globalToLocal(at) & Size.zero,
         Offset.zero & overlay.size,
       ),
       items: [
@@ -132,61 +137,66 @@ class QueueRow extends ConsumerWidget {
     final muted = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
     return Material(
       type: MaterialType.transparency,
-      child: ListTile(
-        contentPadding: const EdgeInsetsDirectional.only(
-          start: BhcSpacing.edge,
-          end: BhcSpacing.sm,
-          top: BhcSpacing.xs,
-          bottom: BhcSpacing.xs,
-        ),
-        leading: CoverImage(
-          url: episode.imageUrl ?? entry.podcast.imageUrl,
-          size: 56,
-          radius: BhcRadius.row,
-        ),
-        title: Text(
-          displayEpisodeTitle(entry.podcast.title, episode.title),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontFamily: BhcType.display,
-            fontWeight: BhcType.medium,
-            fontSize: 15,
-            height: 1.25,
-            color: colors.text,
+      child: GestureDetector(
+        // A right-click opens the menu at the pointer, like a long press.
+        onSecondaryTapUp: (details) =>
+            unawaited(_showMenu(context, ref, at: details.globalPosition)),
+        child: ListTile(
+          contentPadding: const EdgeInsetsDirectional.only(
+            start: BhcSpacing.edge,
+            end: BhcSpacing.sm,
+            top: BhcSpacing.xs,
+            bottom: BhcSpacing.xs,
           ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              entry.podcast.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: muted,
+          leading: CoverImage(
+            url: episode.imageUrl ?? entry.podcast.imageUrl,
+            size: 56,
+            radius: BhcRadius.row,
+          ),
+          title: Text(
+            displayEpisodeTitle(entry.podcast.title, episode.title),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontFamily: BhcType.display,
+              fontWeight: BhcType.medium,
+              fontSize: 15,
+              height: 1.25,
+              color: colors.text,
             ),
-            if (meta != null) Text(meta, style: muted),
-            if (fraction != null)
-              Padding(
-                padding: const EdgeInsets.only(top: BhcSpacing.xs),
-                child: EpisodeProgressBar(value: fraction),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                entry.podcast.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: muted,
               ),
-          ],
-        ),
-        trailing: ReorderableDragStartListener(
-          index: index,
-          child: Padding(
-            padding: const EdgeInsets.all(BhcSpacing.sm),
-            child: Icon(
-              Icons.drag_handle,
-              color: colors.muted,
-              semanticLabel: l10n.queueReorder,
+              if (meta != null) Text(meta, style: muted),
+              if (fraction != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: BhcSpacing.xs),
+                  child: EpisodeProgressBar(value: fraction),
+                ),
+            ],
+          ),
+          trailing: ReorderableDragStartListener(
+            index: index,
+            child: Padding(
+              padding: const EdgeInsets.all(BhcSpacing.sm),
+              child: Icon(
+                Icons.drag_handle,
+                color: colors.muted,
+                semanticLabel: l10n.queueReorder,
+              ),
             ),
           ),
+          onTap: () =>
+              unawaited(openEpisodeDetail(context, entry.podcast, episode)),
+          onLongPress: () => unawaited(_showMenu(context, ref)),
         ),
-        onTap: () =>
-            unawaited(openEpisodeDetail(context, entry.podcast, episode)),
-        onLongPress: () => unawaited(_showMenu(context, ref)),
       ),
     );
   }

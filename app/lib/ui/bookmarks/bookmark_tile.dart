@@ -58,6 +58,7 @@ class _BookmarkTileState extends State<BookmarkTile> {
     return InkWell(
       onTap: widget.onTap,
       onLongPress: () => _menu.currentState?.showButtonMenu(),
+      onSecondaryTap: () => _menu.currentState?.showButtonMenu(),
       child: Semantics(
         label: widget.onTap == null ? null : l10n.episodeNotesPlayFrom(time),
         child: Padding(

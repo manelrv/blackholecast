@@ -343,7 +343,11 @@ class _HistoryTile extends ConsumerWidget {
   final String time;
   final VoidCallback onRemove;
 
-  Future<void> _showMenu(BuildContext context, WidgetRef ref) async {
+  Future<void> _showMenu(
+    BuildContext context,
+    WidgetRef ref, {
+    Offset? at,
+  }) async {
     final l10n = AppLocalizations.of(context);
     final box = context.findRenderObject()! as RenderBox;
     final overlay =
@@ -358,7 +362,8 @@ class _HistoryTile extends ConsumerWidget {
     final action = await showMenu<_RowAction>(
       context: context,
       position: RelativeRect.fromRect(
-        origin & box.size,
+        // A right-click opens at the pointer, a long press at the row.
+        at == null ? origin & box.size : overlay.globalToLocal(at) & Size.zero,
         Offset.zero & overlay.size,
       ),
       items: [
@@ -395,38 +400,43 @@ class _HistoryTile extends ConsumerWidget {
       onDismissed: (_) => onRemove(),
       child: Material(
         type: MaterialType.transparency,
-        child: ListTile(
-          contentPadding: const EdgeInsetsDirectional.symmetric(
-            horizontal: BhcSpacing.edge,
-            vertical: BhcSpacing.xs,
-          ),
-          leading: CoverImage(
-            url: entry.imageUrl ?? entry.storedPodcast?.imageUrl,
-            size: 56,
-            radius: BhcRadius.row,
-          ),
-          title: Text(
-            displayEpisodeTitle(entry.podcastTitle, entry.episodeTitle),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontFamily: BhcType.display,
-              fontWeight: BhcType.medium,
-              fontSize: 15,
-              height: 1.25,
-              color: colors.text,
+        child: GestureDetector(
+          // A right-click opens the menu at the pointer, like a long press.
+          onSecondaryTapUp: (details) =>
+              unawaited(_showMenu(context, ref, at: details.globalPosition)),
+          child: ListTile(
+            contentPadding: const EdgeInsetsDirectional.symmetric(
+              horizontal: BhcSpacing.edge,
+              vertical: BhcSpacing.xs,
             ),
+            leading: CoverImage(
+              url: entry.imageUrl ?? entry.storedPodcast?.imageUrl,
+              size: 56,
+              radius: BhcRadius.row,
+            ),
+            title: Text(
+              displayEpisodeTitle(entry.podcastTitle, entry.episodeTitle),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontFamily: BhcType.display,
+                fontWeight: BhcType.medium,
+                fontSize: 15,
+                height: 1.25,
+                color: colors.text,
+              ),
+            ),
+            subtitle: Text(
+              '${entry.podcastTitle} · $time',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+            onTap: () => unawaited(
+              openEpisodeDetail(context, entry.podcast, entry.episode),
+            ),
+            onLongPress: () => unawaited(_showMenu(context, ref)),
           ),
-          subtitle: Text(
-            '${entry.podcastTitle} · $time',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
-          ),
-          onTap: () => unawaited(
-            openEpisodeDetail(context, entry.podcast, entry.episode),
-          ),
-          onLongPress: () => unawaited(_showMenu(context, ref)),
         ),
       ),
     );

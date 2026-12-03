@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/folder.dart';
 import 'package:blackholecast/domain/library_view.dart';
@@ -323,6 +324,13 @@ void main() {
       findsOneWidget,
     );
     expect(_order(tester, [_nadie, _mega, _atp]), isEmpty);
+  });
+
+  testWidgets('a right-click offers Move to folder too', (tester) async {
+    await _open(tester);
+    await tester.tap(_row(_nadie), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.text(_en.folderMoveSheetTitle), findsOneWidget);
   });
 
   testWidgets('tap opens the podcast; long press offers Move to folder', (

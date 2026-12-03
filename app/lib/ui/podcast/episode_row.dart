@@ -209,6 +209,7 @@ class EpisodeRow extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     required bool isCurrent,
+    Offset? at,
   }) async {
     final l10n = AppLocalizations.of(context);
     final box = context.findRenderObject()! as RenderBox;
@@ -220,7 +221,8 @@ class EpisodeRow extends ConsumerWidget {
     final action = await showMenu<_EpisodeAction>(
       context: context,
       position: RelativeRect.fromRect(
-        origin & box.size,
+        // A right-click opens at the pointer, a long press at the row.
+        at == null ? origin & box.size : overlay.globalToLocal(at) & Size.zero,
         Offset.zero & overlay.size,
       ),
       items: [
@@ -465,9 +467,24 @@ class EpisodeRow extends ConsumerWidget {
           ? () => unawaited(_showMenu(context, ref, isCurrent: isCurrent))
           : onToggle,
     );
+    // A right-click does what a long press does (a ListTile has no hook for
+    // it); this adds no ink and no semantics.
+    final row = GestureDetector(
+      onSecondaryTapUp: (details) => selected == null
+          ? unawaited(
+              _showMenu(
+                context,
+                ref,
+                isCurrent: isCurrent,
+                at: details.globalPosition,
+              ),
+            )
+          : onToggle?.call(),
+      child: tile,
+    );
     return onOpen == null || selected != null
-        ? tile
-        : Semantics(expanded: expanded, child: tile);
+        ? row
+        : Semantics(expanded: expanded, child: row);
   }
 
   static String? _label(AppLocalizations l10n, Episode episode) {

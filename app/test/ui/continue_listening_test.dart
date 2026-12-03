@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -318,6 +319,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
       expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+    });
+
+    testWidgets('a right-click offers Mark played and Archive too', (
+      tester,
+    ) async {
+      await twoStarted(tester);
+      await tester.tap(card('one'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuMarkPlayed), findsOneWidget);
+      expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
     });
 
     testWidgets('long press offers Mark played and Archive; Mark played '

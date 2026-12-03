@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 
 import 'dart:io';
@@ -587,6 +588,31 @@ void main() {
   });
 
   group('row menu (long press)', () {
+    testWidgets('a right-click opens the same menu, at the pointer', (
+      tester,
+    ) async {
+      await open(tester, _mixed);
+      final at = tester.getTopLeft(row('fresh')) + const Offset(120, 20);
+      await tester.tapAt(at, buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeDownload), findsOneWidget);
+      expect(find.text(l10n.episodeMenuMarkPlayed), findsOneWidget);
+      expect(find.text(l10n.episodeMenuPlayNext), findsOneWidget);
+      expect(
+        tester
+            .getTopLeft(find.byWidgetPredicate((w) => w is PopupMenuItem).first)
+            .dx,
+        closeTo(at.dx, 1),
+      );
+    });
+
+    testWidgets('a long press still opens the menu', (tester) async {
+      await open(tester, _mixed);
+      await longPress(tester, 'fresh');
+      expect(find.text(l10n.episodeDownload), findsOneWidget);
+      expect(find.text(l10n.episodeMenuPlayNext), findsOneWidget);
+    });
+
     testWidgets('Download requests the download', (tester) async {
       final o = await open(tester, _mixed);
       await longPress(tester, 'fresh');

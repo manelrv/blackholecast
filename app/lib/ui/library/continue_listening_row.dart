@@ -159,7 +159,11 @@ class _EpisodeCardShell extends ConsumerWidget {
     };
   }
 
-  Future<void> _showMenu(BuildContext context, WidgetRef ref) async {
+  Future<void> _showMenu(
+    BuildContext context,
+    WidgetRef ref, {
+    Offset? at,
+  }) async {
     final l10n = AppLocalizations.of(context);
     final box = context.findRenderObject()! as RenderBox;
     final overlay =
@@ -170,7 +174,8 @@ class _EpisodeCardShell extends ConsumerWidget {
     final action = await showMenu<_CardAction>(
       context: context,
       position: RelativeRect.fromRect(
-        origin & box.size,
+        // A right-click opens at the pointer, a long press at the row.
+        at == null ? origin & box.size : overlay.globalToLocal(at) & Size.zero,
         Offset.zero & overlay.size,
       ),
       items: [
@@ -206,6 +211,8 @@ class _EpisodeCardShell extends ConsumerWidget {
         borderRadius: BorderRadius.circular(BhcRadius.row),
         onTap: () => ref.read(episodeTapProvider)(podcast, episode),
         onLongPress: () => unawaited(_showMenu(context, ref)),
+        onSecondaryTapUp: (details) =>
+            unawaited(_showMenu(context, ref, at: details.globalPosition)),
         child: child,
       ),
     );

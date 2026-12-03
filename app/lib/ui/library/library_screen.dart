@@ -403,6 +403,8 @@ class _SubscriptionCell extends ConsumerWidget {
       // The library has no row menu: a long press offers "Move to folder".
       onLongPress: () =>
           unawaited(showMoveToFolderSheet(context, ref, podcast)),
+      onSecondaryTap: () =>
+          unawaited(showMoveToFolderSheet(context, ref, podcast)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/folder.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -448,6 +449,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(setup.folders.memberships[_charlie.feedUrl.toString()], _idFun);
       expect(find.text(_en.folderMovedTo('Fun')), findsOneWidget);
+    });
+
+    testWidgets('a right-click on a library podcast opens the same sheet', (
+      tester,
+    ) async {
+      await _open(tester);
+      await tester.tap(libraryPodcast('Delta'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('move-new-folder')), findsOneWidget);
     });
 
     testWidgets('a long press on a library podcast opens the same sheet and '
