@@ -2,39 +2,112 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
+    show TargetPlatform, debugPrint, defaultTargetPlatform, visibleForTesting;
 
 /// Asks Windows whether [der] (a server's leaf certificate) is valid for
-/// [host]. Never throws; false is the answer to anything unexpected.
-typedef CertificateVerifier = bool Function(Uint8List der, String host);
+/// [host] as a TLS server: 0 when it is, else the Windows error (never 0 for
+/// a refusal). May throw; a throw is a refusal.
+typedef CertificateVerifier = int Function(Uint8List der, String host);
 
 /// Windows installs the roots it trusts lazily, when CryptoAPI builds a chain
-/// (Windows Update "AuthRoot"); Dart's TLS only reads the store and never
+/// (Windows Update "AuthRoot"); Dart's TLS only reads the stores and never
 /// triggers that, so on a fresh Windows a server whose root is not installed
 /// yet fails with `CERTIFICATE_VERIFY_FAILED`. The fallback: when Dart
 /// rejects a certificate, ask Windows to build and verify the chain for that
 /// exact host, which also lets it fetch the missing root and intermediates;
-/// accept only if Windows says the chain is valid for the host. There is no
-/// other way through: no bypass, no user override, no other platform.
+/// accept only if Windows says the chain is valid for the host as a TLS
+/// server. There is no other way through: no bypass, no user override, no
+/// other platform.
 ///
-/// The callback [HttpClient.badCertificateCallback] expects. [windows] and
-/// [verify] replace the platform and the Windows call in tests.
+/// The check blocks the isolate that connects (the callback is synchronous),
+/// so the decision for a host and certificate is remembered ([verdictCache])
+/// and Windows is asked again only after it expires: one host blocks at most
+/// once per window, not once per connection.
+///
+/// The callback [HttpClient.badCertificateCallback] expects. [windows],
+/// [verify], [now] and [log] replace the platform, the Windows call, the
+/// clock and the log in tests.
 bool Function(X509Certificate, String, int) windowsTlsCallback({
   bool? windows,
-  CertificateVerifier verify = windowsTrustsServerCertificate,
+  CertificateVerifier verify = windowsCertificateError,
+  DateTime Function()? now,
+  void Function(String message)? log,
 }) {
   final isWindows = windows ?? defaultTargetPlatform == TargetPlatform.windows;
+  final clock = now ?? DateTime.now;
+  final write = log ?? debugPrint;
+  final verdicts = _Verdicts(clock);
   return (cert, host, port) {
     if (!isWindows) return false;
+    final Uint8List der;
+    final String key;
     try {
-      return verify(cert.der, host);
+      der = cert.der;
+      key = '$host ${sha256.convert(der)}';
     } catch (_) {
       return false;
     }
+    final known = verdicts.lookup(key);
+    if (known != null) return known;
+    var accepted = false;
+    try {
+      final error = verify(der, host);
+      accepted = error == 0;
+      if (!accepted) {
+        write(
+          'Windows TLS fallback refused $host (0x${error.toRadixString(16)})',
+        );
+      }
+    } catch (e) {
+      write('Windows TLS fallback failed for $host (${e.runtimeType})');
+    }
+    verdicts.store(key, accepted);
+    return accepted;
   };
 }
+
+/// How many decisions are kept, and for how long: a refusal only a minute (a
+/// download that failed because the network was down must not stay refused),
+/// an acceptance an hour (a certificate that expires or is replaced is
+/// asked about again). The oldest go first.
+const _verdictCapacity = 256;
+const _acceptedFor = Duration(hours: 1);
+const _refusedFor = Duration(minutes: 1);
+
+class _Verdicts {
+  _Verdicts(this._now);
+
+  final DateTime Function() _now;
+  final _entries = <String, (bool, DateTime)>{};
+
+  bool? lookup(String key) {
+    final entry = _entries[key];
+    if (entry == null) return null;
+    if (!_now().isBefore(entry.$2)) {
+      _entries.remove(key);
+      return null;
+    }
+    return entry.$1;
+  }
+
+  void store(String key, bool accepted) {
+    _entries.remove(key);
+    _entries[key] = (
+      accepted,
+      _now().add(accepted ? _acceptedFor : _refusedFor),
+    );
+    while (_entries.length > _verdictCapacity) {
+      _entries.remove(_entries.keys.first);
+    }
+  }
+}
+
+/// The number of decisions [windowsTlsCallback] keeps, for tests.
+@visibleForTesting
+const verdictCapacity = _verdictCapacity;
 
 const _x509AsnEncoding = 0x1;
 const _pkcs7AsnEncoding = 0x10000;
@@ -42,6 +115,11 @@ const _authTypeServer = 2;
 const _urlRetrievalTimeoutMs = 5000;
 // CERT_CHAIN_POLICY_SSL is the policy "OID" 4, passed as a pointer value.
 const _policySsl = 4;
+// szOID_PKIX_KP_SERVER_AUTH: a chain restricted to client auth is no TLS
+// server chain.
+const _serverAuthOid = '1.3.6.1.5.5.7.3.1';
+// A refusal whose Windows error is unknown (the API failed without one).
+const _unknownError = 0xFFFFFFFF;
 
 // Struct sizes on 64-bit Windows (x64 and ARM64, the only targets).
 const _chainParaSize = 96;
@@ -88,60 +166,106 @@ typedef _VerifyPolicy = int Function(
   Pointer<Uint8>,
   Pointer<Uint8>,
 );
-typedef _FreeC = Void Function(Pointer<Void>);
-typedef _Free = void Function(Pointer<Void>);
+typedef _FreeContextC = Int32 Function(Pointer<Void>);
+typedef _FreeContext = int Function(Pointer<Void>);
+typedef _FreeChainC = Void Function(Pointer<Void>);
+typedef _FreeChain = void Function(Pointer<Void>);
+typedef _LastErrorC = Uint32 Function();
+typedef _LastError = int Function();
+
+/// The functions of crypt32 and kernel32 this needs, bound once per isolate
+/// and kept for its life (the libraries stay loaded, as the process keeps them
+/// anyway).
+class _Native {
+  _Native._(DynamicLibrary crypt32, DynamicLibrary kernel32)
+    : create = crypt32.lookupFunction<_CreateContextC, _CreateContext>(
+        'CertCreateCertificateContext',
+      ),
+      getChain = crypt32.lookupFunction<_GetChainC, _GetChain>(
+        'CertGetCertificateChain',
+      ),
+      verify = crypt32.lookupFunction<_VerifyPolicyC, _VerifyPolicy>(
+        'CertVerifyCertificateChainPolicy',
+      ),
+      freeContext = crypt32.lookupFunction<_FreeContextC, _FreeContext>(
+        'CertFreeCertificateContext',
+      ),
+      freeChain = crypt32.lookupFunction<_FreeChainC, _FreeChain>(
+        'CertFreeCertificateChain',
+      ),
+      lastError = kernel32.lookupFunction<_LastErrorC, _LastError>(
+        'GetLastError',
+      );
+
+  static final _Native instance = _Native._(
+    DynamicLibrary.open('crypt32.dll'),
+    DynamicLibrary.open('kernel32.dll'),
+  );
+
+  final _CreateContext create;
+  final _GetChain getChain;
+  final _VerifyPolicy verify;
+  final _FreeContext freeContext;
+  final _FreeChain freeChain;
+  final _LastError lastError;
+}
+
+/// Whether Windows accepts [der] for [host] as a TLS server; see
+/// [windowsCertificateError].
+bool windowsTrustsServerCertificate(Uint8List der, String host) =>
+    windowsCertificateError(der, host) == 0;
 
 /// The real [CertificateVerifier]: `CertGetCertificateChain` builds the chain
-/// (fetching missing intermediates and roots), `CertVerifyCertificateChainPolicy`
-/// with the SSL policy checks it for [host] as a server.
+/// (fetching missing intermediates and roots) for the server-auth usage, and
+/// `CertVerifyCertificateChainPolicy` with the SSL policy checks it for [host]
+/// as a server. 0 is valid; anything else is the policy's error or, when an
+/// API itself failed, `GetLastError` (0xFFFFFFFF when there was none).
 ///
 /// Revocation is not checked (flags 0), like Dart's own verification: it
 /// would send every host to a CRL or OCSP server and can stall on a slow one,
 /// and this runs only for a certificate Dart has already refused. Fetching
-/// is bounded to [_urlRetrievalTimeoutMs] per URL. Windows only; any failure
-/// is false.
-bool windowsTrustsServerCertificate(Uint8List der, String host) {
-  if (der.isEmpty || host.isEmpty) return false;
+/// is bounded to [_urlRetrievalTimeoutMs] per URL. Windows only (anywhere
+/// else it refuses without loading anything); every native resource is freed.
+int windowsCertificateError(Uint8List der, String host) {
+  if (!Platform.isWindows || der.isEmpty || host.isEmpty) return _unknownError;
   final allocated = <Pointer>[];
   Pointer<Void> certContext = nullptr;
   Pointer<Void> chainContext = nullptr;
-  _Free? freeContext;
-  _Free? freeChain;
+  _Native? native;
   try {
-    final lib = DynamicLibrary.open('crypt32.dll');
-    final create = lib.lookupFunction<_CreateContextC, _CreateContext>(
-      'CertCreateCertificateContext',
-    );
-    final getChain = lib.lookupFunction<_GetChainC, _GetChain>(
-      'CertGetCertificateChain',
-    );
-    final verify = lib.lookupFunction<_VerifyPolicyC, _VerifyPolicy>(
-      'CertVerifyCertificateChainPolicy',
-    );
-    freeContext = lib.lookupFunction<_FreeC, _Free>(
-      'CertFreeCertificateContext',
-    );
-    freeChain = lib.lookupFunction<_FreeC, _Free>('CertFreeCertificateChain');
+    native = _Native.instance;
+    int apiError() {
+      final e = native!.lastError();
+      return e == 0 ? _unknownError : e;
+    }
 
     final bytes = calloc<Uint8>(der.length);
     allocated.add(bytes);
     bytes.asTypedList(der.length).setAll(0, der);
-    certContext = create(
+    certContext = native.create(
       _x509AsnEncoding | _pkcs7AsnEncoding,
       bytes,
       der.length,
     );
-    if (certContext == nullptr) return false;
+    if (certContext == nullptr) return apiError();
 
-    // CERT_CHAIN_PARA: cbSize at 0, dwUrlRetrievalTimeout at 56; the rest 0
-    // (no usage or issuance policy restriction: the SSL policy checks those).
+    // CERT_CHAIN_PARA: cbSize at 0; RequestedUsage at 8 (dwType AND = 0,
+    // then CERT_ENHKEY_USAGE: count at 16, OID array at 24) asks for
+    // server auth only; dwUrlRetrievalTimeout at 56; the rest 0.
+    final oid = _serverAuthOid.toNativeUtf8();
+    allocated.add(oid);
+    final oids = calloc<Pointer<Utf8>>();
+    allocated.add(oids);
+    oids.value = oid;
     final chainPara = calloc<Uint8>(_chainParaSize);
     allocated.add(chainPara);
     chainPara.cast<Uint32>().value = _chainParaUsedSize;
+    (chainPara + 16).cast<Uint32>().value = 1;
+    (chainPara + 24).cast<IntPtr>().value = oids.address;
     (chainPara + 56).cast<Uint32>().value = _urlRetrievalTimeoutMs;
     final chainOut = calloc<Pointer<Void>>();
     allocated.add(chainOut);
-    final built = getChain(
+    final built = native.getChain(
       nullptr,
       certContext,
       nullptr,
@@ -151,9 +275,9 @@ bool windowsTrustsServerCertificate(Uint8List der, String host) {
       nullptr,
       chainOut,
     );
-    if (built == 0) return false;
+    if (built == 0) return apiError();
     chainContext = chainOut.value;
-    if (chainContext == nullptr) return false;
+    if (chainContext == nullptr) return _unknownError;
 
     // SSL_EXTRA_CERT_CHAIN_POLICY_PARA: cbSize 0, dwAuthType 4, fdwChecks 8,
     // pwszServerName 16.
@@ -174,13 +298,14 @@ bool windowsTrustsServerCertificate(Uint8List der, String host) {
     allocated.add(status);
     status.cast<Uint32>().value = _policyStatusSize;
 
-    final ok = verify(_policySsl, chainContext, policyPara, status);
-    return ok != 0 && (status + 4).cast<Uint32>().value == 0;
+    final ok = native.verify(_policySsl, chainContext, policyPara, status);
+    if (ok == 0) return apiError();
+    return (status + 4).cast<Uint32>().value;
   } catch (_) {
-    return false;
+    return _unknownError;
   } finally {
-    if (chainContext != nullptr) freeChain?.call(chainContext);
-    if (certContext != nullptr) freeContext?.call(certContext);
+    if (chainContext != nullptr) native?.freeChain(chainContext);
+    if (certContext != nullptr) native?.freeContext(certContext);
     for (final p in allocated) {
       calloc.free(p);
     }

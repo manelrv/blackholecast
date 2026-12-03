@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:blackholecast/data/downloads/background_downloader.dart';
 import 'package:blackholecast/domain/downloader.dart';
-import 'package:flutter/foundation.dart' show TargetPlatform;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 
 /// Records how the dependency is started; nothing touches a platform channel.
@@ -106,6 +107,8 @@ void main() {
   test(
     'only a Windows download runs the TLS hook in its task isolate',
     () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       expect(
         downloadTaskOptionsFor(TargetPlatform.windows)!.beforeTaskStartCallBack,
         same(installWindowsTlsInTaskIsolate),
@@ -124,7 +127,7 @@ void main() {
       );
       expect(HttpOverrides.current, isNull);
 
-      // enqueue uses the running platform (not Windows here).
+      // enqueue follows the running platform (macOS, set above).
       final downloader = BackgroundDownloader(downloader: () => spy);
       addTearDown(downloader.dispose);
       await downloader.enqueue(
