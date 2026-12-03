@@ -3,7 +3,11 @@
 // audio stream through an IMFSourceReader as 32-bit float PCM; the channels
 // are averaged to mono and bhc_resample.c brings it to 16 kHz, one time range
 // at a time. Nothing is bundled: a container or codec Windows lacks is reported
-// as BHC_ERR_UNSUPPORTED_FORMAT.
+// as BHC_ERR_UNSUPPORTED_FORMAT (bhc_mf_error.h says which HRESULTs mean that;
+// a locked file, no memory or a COM failure is BHC_ERR_DECODE). Buffers are
+// placed by their own sample times (bhc_timeline.h), so a gap in the stream
+// becomes silence instead of shifting what follows, and a damaged stretch is
+// skipped (a bounded number of consecutive read errors) like the Linux decoder.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -23,7 +27,9 @@
 #include <vector>
 
 #include "bhc_decode.h"
+#include "bhc_mf_error.h"
 #include "bhc_resample.h"
+#include "bhc_timeline.h"
 
 namespace {
 
@@ -113,16 +119,24 @@ int open_source(const char* path, Source& s, char* err, int err_len) {
   }
   HRESULT hr = MFCreateSourceReaderFromURL(wide.c_str(), nullptr, s.reader.out());
   if (FAILED(hr)) {
-    bhc_set_error(err, err_len, "unsupported or corrupt audio container (0x%08lx)",
+    const int code = bhc_mf_open_error_code((unsigned long)hr);
+    bhc_set_error(err, err_len,
+                  code == BHC_ERR_UNSUPPORTED_FORMAT
+                      ? "unsupported or corrupt audio container (0x%08lx)"
+                      : "cannot open the audio file (0x%08lx)",
                   (unsigned long)hr);
-    return BHC_ERR_UNSUPPORTED_FORMAT;
+    return code;
   }
   // Only the first audio stream.
   s.reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
   hr = s.reader->SetStreamSelection(MF_SOURCE_READER_FIRST_AUDIO_STREAM, TRUE);
   if (FAILED(hr)) {
-    bhc_set_error(err, err_len, "no audio track in file");
-    return BHC_ERR_UNSUPPORTED_FORMAT;
+    const int code = bhc_mf_open_error_code((unsigned long)hr);
+    bhc_set_error(err, err_len,
+                  code == BHC_ERR_UNSUPPORTED_FORMAT ? "no audio track in file (0x%08lx)"
+                                                     : "cannot select the audio track (0x%08lx)",
+                  (unsigned long)hr);
+    return code;
   }
   ComPtr<IMFMediaType> want;
   if (FAILED(MFCreateMediaType(want.out())) ||
@@ -134,9 +148,13 @@ int open_source(const char* path, Source& s, char* err, int err_len) {
   // The reader loads the decoder for the stream; none installed fails here.
   hr = s.reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM, nullptr, want.p);
   if (FAILED(hr)) {
-    bhc_set_error(err, err_len, "no decoder for this audio on this system (0x%08lx)",
+    const int code = bhc_mf_open_error_code((unsigned long)hr);
+    bhc_set_error(err, err_len,
+                  code == BHC_ERR_UNSUPPORTED_FORMAT
+                      ? "no decoder for this audio on this system (0x%08lx)"
+                      : "cannot start the audio decoder (0x%08lx)",
                   (unsigned long)hr);
-    return BHC_ERR_UNSUPPORTED_FORMAT;
+    return code;
   }
   if (!read_format(s)) {
     bhc_set_error(err, err_len, "cannot read the audio format");
@@ -153,7 +171,7 @@ extern "C" int bhc_platform_duration_ms(const char* path, int64_t* out_ms, char*
   if (!mf.mf_init) {
     bhc_set_error(err, err_len, "Media Foundation is not available (0x%08lx)",
                   (unsigned long)mf.hr);
-    return BHC_ERR_UNSUPPORTED_FORMAT;
+    return BHC_ERR_DECODE;
   }
   Source s;
   int rc = open_source(path, s, err, err_len);
@@ -182,7 +200,7 @@ extern "C" int bhc_platform_decode(const char* path, int64_t start_ms, int64_t e
   if (!mf.mf_init) {
     bhc_set_error(err, err_len, "Media Foundation is not available (0x%08lx)",
                   (unsigned long)mf.hr);
-    return BHC_ERR_UNSUPPORTED_FORMAT;
+    return BHC_ERR_DECODE;
   }
   Source s;
   int rc = open_source(path, s, err, err_len);
@@ -223,25 +241,15 @@ extern "C" int bhc_platform_decode(const char* path, int64_t start_ms, int64_t e
     result.insert(result.end(), resampled.begin(), resampled.begin() + produced);
   };
 
-  // The samples of a segment are contiguous: the position of a frame is the
-  // time of the first sample after a (re)start plus the frames counted since.
-  bool anchored = false;
-  int64_t anchor_us = 0;
-  int64_t frames_since = 0;
-  bool reached_end = false;
+  bhc::Timeline timeline(start_us, end_us);
+  const int kSkip = -1;  // a damaged sample: counted and skipped
 
   auto take_sample = [&](IMFSample* sample, LONGLONG sample_time) -> int {
     ComPtr<IMFMediaBuffer> buffer;
-    if (FAILED(sample->ConvertToContiguousBuffer(buffer.out()))) {
-      bhc_set_error(err, err_len, "cannot read decoded audio");
-      return BHC_ERR_DECODE;
-    }
+    if (FAILED(sample->ConvertToContiguousBuffer(buffer.out()))) return kSkip;
     BYTE* data = nullptr;
     DWORD bytes = 0;
-    if (FAILED(buffer->Lock(&data, nullptr, &bytes))) {
-      bhc_set_error(err, err_len, "cannot read decoded audio");
-      return BHC_ERR_DECODE;
-    }
+    if (FAILED(buffer->Lock(&data, nullptr, &bytes))) return kSkip;
     const int64_t frames = (int64_t)(bytes / sizeof(float) / s.channels);
     if (frames > 0) {
       mono.resize((size_t)frames);
@@ -268,36 +276,30 @@ extern "C" int bhc_platform_decode(const char* path, int64_t start_ms, int64_t e
     if (!resampler) {
       resampler = bhc_resampler_new((int)s.rate, 16000);
       resampler_rate = (int)s.rate;
-      anchored = false;
     }
+    // Where the sample says it starts (100 ns to us), not a count of frames.
     const double us_per_frame = 1e6 / (double)s.rate;
-    if (!anchored) {
-      anchor_us = sample_time / 10;
-      frames_since = 0;
-      anchored = true;
+    const bhc::Timeline::Step step = timeline.add(sample_time / 10, frames, us_per_frame);
+    if (step.silence > 0) {
+      std::vector<float> silence((size_t)step.silence, 0.0f);
+      emit(silence.data(), silence.size());
     }
-    const int64_t pts_us = anchor_us + (int64_t)std::llround((double)frames_since * us_per_frame);
-    frames_since += frames;
-    const int64_t next_us =
-        anchor_us + (int64_t)std::llround((double)frames_since * us_per_frame);
-    // Frames of this buffer inside [start_us, end_us).
-    int64_t first = 0;
-    if (pts_us < start_us) {
-      first = (int64_t)std::ceil((double)(start_us - pts_us) / us_per_frame);
-    }
-    int64_t last = frames;
-    if (end_us != INT64_MAX && next_us > end_us) {
-      last = (int64_t)std::ceil((double)(end_us - pts_us) / us_per_frame);
-      reached_end = true;
-    }
-    first = std::min<int64_t>(first, frames);
-    last = std::max(first, std::min<int64_t>(last, frames));
-    emit(mono.data() + first, (size_t)(last - first));
+    emit(mono.data() + step.first, (size_t)(step.last - step.first));
     return BHC_OK;
   };
 
-  int64_t running_time = start_ms > 0 ? start_ms * kUnitsPerMs : 0;
-  while (!reached_end) {
+  // A damaged stretch (a failed read or sample) is skipped like the Linux
+  // decoder skips damaged packets; the stream resumes at the next sample and
+  // the timeline fills the hole with silence. Give up after this many errors
+  // in a row (a stream the reader can no longer deliver).
+  bhc::ErrorBudget budget(64);
+  // Counts one failure; true when it was one too many.
+  auto too_many_errors = [&](HRESULT hr) {
+    if (!budget.failed()) return false;
+    bhc_set_error(err, err_len, "cannot decode the audio (0x%08lx)", (unsigned long)hr);
+    return true;
+  };
+  while (!timeline.done()) {
     if (cancel && InterlockedCompareExchange((volatile LONG*)cancel, 0, 0)) {
       return BHC_ERR_CANCELLED;
     }
@@ -307,8 +309,8 @@ extern "C" int bhc_platform_decode(const char* path, int64_t start_ms, int64_t e
     HRESULT hr = s.reader->ReadSample(MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, nullptr, &flags,
                                       &time, sample.out());
     if (FAILED(hr) || (flags & MF_SOURCE_READERF_ERROR)) {
-      bhc_set_error(err, err_len, "cannot decode the audio (0x%08lx)", (unsigned long)hr);
-      return BHC_ERR_DECODE;
+      if (too_many_errors(FAILED(hr) ? hr : E_FAIL)) return BHC_ERR_DECODE;
+      continue;
     }
     if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
       if (!read_format(s)) {
@@ -317,11 +319,14 @@ extern "C" int bhc_platform_decode(const char* path, int64_t start_ms, int64_t e
       }
     }
     if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
-    if (!sample) continue;  // a gap or a format change, no data
-    if (FAILED(sample->GetSampleTime(&time))) time = running_time;
-    running_time = time;
-    int t = take_sample(sample.p, time);
-    if (t != BHC_OK) return t;
+    // A gap tick or a format change carries no data; the next sample's own
+    // time places the audio after it.
+    if (!sample) continue;
+    if (FAILED(sample->GetSampleTime(&time)) || take_sample(sample.p, time) == kSkip) {
+      if (too_many_errors(E_FAIL)) return BHC_ERR_DECODE;
+      continue;
+    }
+    budget.succeeded();
   }
 
   if (!resampler) {

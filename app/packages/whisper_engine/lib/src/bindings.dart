@@ -240,12 +240,36 @@ void _checkWindowsCpu() {
   final missing = missingWindowsCpuBaseline(
     (feature) => isPresent(feature) != 0,
     Abi.current(),
+    _windowsBuildNumber(),
   );
   if (missing != null) {
     throw WhisperException(
       WhisperErrorCode.cpuUnsupported,
       'this CPU lacks $missing, which on-device transcription needs',
     );
+  }
+}
+
+/// The Windows build number from `RtlGetVersion` (not subject to the manifest
+/// shim of `GetVersionEx`), or 0 when it cannot be read.
+int _windowsBuildNumber() {
+  // OSVERSIONINFOW: size, major, minor, build (4 x DWORD), platform, then a
+  // 128 WCHAR service pack string.
+  const size = 276;
+  final info = calloc<Uint8>(size);
+  try {
+    final rtlGetVersion = DynamicLibrary.open('ntdll.dll')
+        .lookupFunction<
+          Int32 Function(Pointer<Uint8>),
+          int Function(Pointer<Uint8>)
+        >('RtlGetVersion');
+    info.cast<Uint32>().value = size;
+    if (rtlGetVersion(info) != 0) return 0;
+    return info.cast<Uint32>()[3];
+  } on ArgumentError {
+    return 0;
+  } finally {
+    calloc.free(info);
   }
 }
 

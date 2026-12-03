@@ -28,6 +28,8 @@ set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_RELEASE}")
 # defines the GCC and Clang feature macros (__ARM_FEATURE_DOTPROD, __AVX2__...),
 # and MSVC defines neither on ARM64, so the DLL is built with clang-cl
 # ("C++ Clang tools for Windows" in the Visual Studio Build Tools).
+# Ninja (a developer prompt) must already be using clang-cl; the Visual Studio
+# generator selects the ClangCL toolset below and checks it is installed.
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT CMAKE_GENERATOR MATCHES "Visual Studio")
   message(FATAL_ERROR "whisper_engine on Windows needs clang-cl (Visual Studio generator or Ninja with clang-cl)")
 endif()
@@ -65,6 +67,23 @@ add_library(whisper_engine SHARED
 )
 
 if(CMAKE_GENERATOR MATCHES "Visual Studio")
+  # The ClangCL toolset is chosen per target below, so a Visual Studio without
+  # "C++ Clang tools for Windows" configures fine (project() uses MSVC) and
+  # only fails in the build with a MSBuild error about the platform toolset.
+  # Check for it now: the component installs a ClangCL folder for each platform
+  # under the instance's MSBuild\Microsoft\VC\<version>\Platforms.
+  if(CMAKE_GENERATOR_INSTANCE AND CMAKE_VS_PLATFORM_NAME)
+    file(GLOB BHC_CLANGCL_TOOLSET
+      "${CMAKE_GENERATOR_INSTANCE}/MSBuild/Microsoft/VC/*/Platforms/${CMAKE_VS_PLATFORM_NAME}/PlatformToolsets/ClangCL/Toolset.props")
+    if(NOT BHC_CLANGCL_TOOLSET)
+      message(FATAL_ERROR
+        "whisper_engine needs the ClangCL toolset, which this Visual Studio "
+        "(${CMAKE_GENERATOR_INSTANCE}) does not have for ${CMAKE_VS_PLATFORM_NAME}. "
+        "Install \"C++ Clang tools for Windows\" (Visual Studio Installer > "
+        "Modify > Individual components, or the Build Tools workload option "
+        "\"C++ Clang tools for Windows\"), then build again.")
+    endif()
+  endif()
   set_target_properties(whisper_engine PROPERTIES VS_PLATFORM_TOOLSET ClangCL)
 endif()
 

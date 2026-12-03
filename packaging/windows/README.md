@@ -18,6 +18,12 @@ packaging\windows\sideload-test.ps1
 Add-AppxPackage app\build\windows\arm64\runner\Release\blackholecast.msix
 ```
 
+Without "C++ Clang tools for Windows" (Visual Studio Installer > Modify >
+Individual components > "C++ Clang tools for Windows", or the same option of the
+Build Tools workload) the build stops while configuring `whisper_engine` with
+a message that names the component; the ClangCL toolset has to exist for the
+architecture being built (ARM64 or x64).
+
 Run `Add-AppxPackage` in a desktop session, not over SSH: deployment fails
 there with `0x80070005` (PLM). The app starts from the Start menu ("BlackholeCast",
 app id `com.blackholecast.app_kav1hnfyx6hvc!blackholecast`).
