@@ -88,6 +88,7 @@ Future<Rig> open(
   FakePlaybackSettingsRepository? settings,
   int? freeSpace,
   bool onDevice = true,
+  TargetPlatform? platform,
 }) async {
   final p = podcastValue ?? podcast();
   final fakeJobs = jobs ?? FakeTranscriptionJobs();
@@ -112,7 +113,7 @@ Future<Rig> open(
       // iOS has on-device transcription, the test default (Windows) has not.
       platformServicesProvider.overrideWithValue(
         platformServicesFor(
-          onDevice ? TargetPlatform.iOS : TargetPlatform.windows,
+          platform ?? (onDevice ? TargetPlatform.iOS : TargetPlatform.windows),
         ),
       ),
       transcriptionFreeSpaceProvider.overrideWith((ref) async => freeSpace),
@@ -703,6 +704,25 @@ void main() {
       await openRunning(tester);
       expect(inSheet(l10n.transcribeRunningTitle), findsOneWidget);
       expect(inSheet(l10n.transcribeAction), findsNothing);
+    });
+
+    testWidgets('running on a desktop (Linux; macOS takes the same branch): '
+        'one desktop hint instead of the phone ones, the job never pauses '
+        'there', (tester) async {
+      final jobs = FakeTranscriptionJobs();
+      final p = podcast();
+      jobs.set(p.feedUrl, 'Pilot', running38);
+      await open(
+        tester,
+        podcastValue: p,
+        jobs: jobs,
+        platform: TargetPlatform.linux,
+      );
+      await openSheet(tester);
+      expect(inSheet(l10n.transcribeHintListening), findsOneWidget);
+      expect(inSheet(l10n.transcribeHintOpenDesktop), findsOneWidget);
+      expect(inSheet(l10n.transcribeHintOpen), findsNothing);
+      expect(inSheet(l10n.transcribeHintPlugged), findsNothing);
     });
 
     testWidgets('running: progress, estimate, chunk and the three hints', (

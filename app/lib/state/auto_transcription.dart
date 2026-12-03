@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -352,10 +354,15 @@ final macQueueEstimateProvider = Provider<List<AutoTranscriptionItem>>((ref) {
   return List.unmodifiable([for (final e in indexed) e.$2]);
 });
 
-/// What the account's desktop devices are called, from the live generated
-/// transcripts they made: a Mac while it is the only kind (or none is known),
-/// "computer" as soon as a Windows or Linux one shows up.
+/// What the desktop device is called in the UI. On a Linux or Windows device
+/// itself it is always "computer". Elsewhere it comes from the live generated
+/// transcripts the account's desktops made: a Mac while it is the only kind
+/// (or none is known), "computer" as soon as a Windows or Linux one shows up.
 final desktopKindProvider = Provider<DesktopKind>((ref) {
+  if (defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.windows) {
+    return DesktopKind.computer;
+  }
   final entries =
       ref.watch(generatedTranscriptEntriesProvider).value ??
       const <GeneratedTranscriptEntry>[];

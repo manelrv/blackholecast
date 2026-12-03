@@ -39,6 +39,7 @@ class TranscriptionSettingsSection extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
     final mac = ref.watch(platformServicesProvider).autoTranscription;
+    final computer = ref.watch(desktopKindProvider) == DesktopKind.computer;
     final entries =
         ref.watch(generatedTranscriptEntriesProvider).value ??
         const <GeneratedTranscriptEntry>[];
@@ -72,7 +73,9 @@ class TranscriptionSettingsSection extends ConsumerWidget {
           ),
           _Info(
             icon: Icons.desktop_mac_outlined,
-            text: l10n.autoTranscribeInfoOpen,
+            text: computer
+                ? l10n.autoTranscribeInfoOpenComputer
+                : l10n.autoTranscribeInfoOpen,
           ),
           _Info(
             icon: Icons.download_outlined,
@@ -142,11 +145,15 @@ class TranscriptionSettingsSection extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n.autoTranscribeReadOnlyTitle,
+                      computer
+                          ? l10n.autoTranscribeReadOnlyTitleComputer
+                          : l10n.autoTranscribeReadOnlyTitle,
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     Text(
-                      l10n.autoTranscribeReadOnlyBody,
+                      computer
+                          ? l10n.autoTranscribeReadOnlyBodyComputer
+                          : l10n.autoTranscribeReadOnlyBody,
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: BhcColors.of(context).muted),
                     ),
@@ -172,7 +179,11 @@ class TranscriptionSettingsSection extends ConsumerWidget {
               horizontal: BhcSpacing.edge,
             ),
             title: Text(l10n.autoTranscribeNeedsAccountTitle),
-            subtitle: Text(l10n.autoTranscribeNeedsAccountBody),
+            subtitle: Text(
+              computer
+                  ? l10n.autoTranscribeNeedsAccountBodyComputer
+                  : l10n.autoTranscribeNeedsAccountBody,
+            ),
             trailing: TextButton(
               onPressed: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const AccountScreen()),
