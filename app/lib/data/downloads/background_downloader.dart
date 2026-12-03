@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart'
 import '../../domain/download.dart';
 import '../../domain/downloader.dart';
 import '../app_storage.dart';
+import '../network/windows_tls.dart';
 
 /// Group of every task of this app's episode downloads.
 const _group = 'episodes';
@@ -38,6 +39,27 @@ Future<(bgd.BaseDirectory, String)> downloadsLocationFor(
   }
   return (bgd.BaseDirectory.root, '${dir.path}\\$_subdirectory');
 }
+
+/// Runs in the desktop engine's task isolate before a task starts (a
+/// `TaskOptions.beforeTaskStart` callback; it must be top level). That
+/// isolate has its own [HttpOverrides.global] and builds its HTTP client
+/// lazily, so this is the place for the Windows TLS fallback to be installed.
+/// Starts the task (null).
+@pragma('vm:entry-point')
+Future<bgd.TaskStatusUpdate?> installWindowsTlsInTaskIsolate(
+  bgd.Task task,
+) async {
+  installWindowsTlsFallback();
+  return null;
+}
+
+/// The options of a download task on [platform]: the Windows TLS hook there,
+/// none elsewhere (on mobile `beforeTaskStart` is a native callback, which no
+/// other platform needs).
+bgd.TaskOptions? downloadTaskOptionsFor(TargetPlatform platform) =>
+    platform == TargetPlatform.windows
+    ? bgd.TaskOptions(beforeTaskStart: installWindowsTlsInTaskIsolate)
+    : null;
 
 /// [Downloader] over `background_downloader` (URLSession on iOS, WorkManager
 /// on Android): transfers go on while the app is in the background and
@@ -125,6 +147,7 @@ class BackgroundDownloader implements Downloader {
         // Lets Android resume past WorkManager's 9-minute limit.
         allowPause: true,
         retries: 2,
+        options: downloadTaskOptionsFor(defaultTargetPlatform),
       ),
     );
   }

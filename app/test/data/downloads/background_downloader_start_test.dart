@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:background_downloader/background_downloader.dart';
 import 'package:blackholecast/data/downloads/background_downloader.dart';
+import 'package:blackholecast/domain/downloader.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 
 /// Records how the dependency is started; nothing touches a platform channel.
@@ -47,6 +51,14 @@ class _StartSpy implements FileDownloader {
     this.autoCleanDatabase = autoCleanDatabase;
   }
 
+  Task? enqueued;
+
+  @override
+  Future<bool> enqueue(Task task) async {
+    enqueued = task;
+    return true;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName}');
@@ -88,6 +100,41 @@ void main() {
       await downloader.start();
       expect(spy.order, ['updates', 'configure', 'start']);
       expect(spy.configured.single, isNotNull);
+    },
+  );
+
+  test(
+    'only a Windows download runs the TLS hook in its task isolate',
+    () async {
+      expect(
+        downloadTaskOptionsFor(TargetPlatform.windows)!.beforeTaskStartCallBack,
+        same(installWindowsTlsInTaskIsolate),
+      );
+      for (final platform in TargetPlatform.values) {
+        if (platform == TargetPlatform.windows) continue;
+        expect(downloadTaskOptionsFor(platform), isNull, reason: '$platform');
+      }
+      // The hook starts the task and, off Windows, installs nothing.
+      final spy = _StartSpy();
+      expect(
+        await installWindowsTlsInTaskIsolate(
+          DownloadTask(url: 'https://a.test/'),
+        ),
+        isNull,
+      );
+      expect(HttpOverrides.current, isNull);
+
+      // enqueue uses the running platform (not Windows here).
+      final downloader = BackgroundDownloader(downloader: () => spy);
+      addTearDown(downloader.dispose);
+      await downloader.enqueue(
+        DownloadRequest(
+          taskId: 't1',
+          url: Uri.parse('https://example.com/a.mp3'),
+          fileName: 'a.mp3',
+        ),
+      );
+      expect(spy.enqueued!.options, isNull);
     },
   );
 }
