@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.blackholecast.app</id>
+  <name>BlackholeCast</name>
+  <summary>Open-source podcast player</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <!--
+    PLACEHOLDER. D4 (licensing) is still a proposal in docs/product-spec.md, so
+    the project has no licence yet. Flathub needs a real SPDX expression here:
+    set it in the same change that closes D4. Do not submit with this value.
+  -->
+  <project_license>LicenseRef-proprietary</project_license>
+  <developer id="com.blackholecast">
+    <name>BlackholeCast</name>
+  </developer>
+  <description>
+    <p>BlackholeCast is an open-source podcast player. It plays your podcasts, remembers where you stopped, and keeps your subscriptions and your place in sync across your devices.</p>
+    <ul>
+      <li>Subscribe from the podcast directory or with a feed address, and import or export OPML.</li>
+      <li>Up Next queue, playback speed, skip buttons and a sleep timer.</li>
+      <li>Media keys and desktop media controls.</li>
+      <li>Search across your podcasts and episodes, with a Ctrl+K action palette and keyboard shortcuts.</li>
+      <li>No ads and no trackers.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.blackholecast.app.desktop</launchable>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Player</category>
+  </categories>
+  <provides>
+    <binary>blackholecast</binary>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <content_rating type="oars-1.1"/>
+  <!-- Flathub also needs: <url type="homepage">, <screenshots> (a 16:9 image
+       each, at a public URL) and a <releases> entry per version. They wait for
+       the public repository and the first release. -->
+  <releases>
+    <release version="0.1.0" date="2026-12-02"/>
+  </releases>
+</component>

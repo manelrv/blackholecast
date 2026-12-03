@@ -114,6 +114,9 @@ class _EffectsSheet extends ConsumerWidget {
         : ref.watch(podcastPlaybackSettingsProvider(feed)).value ??
               const PodcastPlaybackSettings();
     final repository = ref.read(podcastPlaybackSettingsRepositoryProvider);
+    final hasEffects = ref.watch(
+      platformServicesProvider.select((s) => s.hasAudioEffects),
+    );
     return SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -130,34 +133,36 @@ class _EffectsSheet extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
           ),
-          ListTile(
-            title: Text(l10n.settingsTrimSilences),
-            subtitle: Text(podcastTrimLabel(l10n, own?.trimLevel)),
-            enabled: feed != null,
-            onTap: () async {
-              final picked = await pickPodcastTrim(
-                context,
-                selected: own?.trimLevel,
-              );
-              if (picked != null && feed != null) {
-                await repository.setTrimLevel(feed, picked.value);
-              }
-            },
-          ),
-          ListTile(
-            title: Text(l10n.settingsVoiceBoost),
-            subtitle: Text(podcastBoostLabel(l10n, own?.voiceBoost)),
-            enabled: feed != null,
-            onTap: () async {
-              final picked = await pickPodcastBoost(
-                context,
-                selected: own?.voiceBoost,
-              );
-              if (picked != null && feed != null) {
-                await repository.setVoiceBoost(feed, picked.value);
-              }
-            },
-          ),
+          if (hasEffects) ...[
+            ListTile(
+              title: Text(l10n.settingsTrimSilences),
+              subtitle: Text(podcastTrimLabel(l10n, own?.trimLevel)),
+              enabled: feed != null,
+              onTap: () async {
+                final picked = await pickPodcastTrim(
+                  context,
+                  selected: own?.trimLevel,
+                );
+                if (picked != null && feed != null) {
+                  await repository.setTrimLevel(feed, picked.value);
+                }
+              },
+            ),
+            ListTile(
+              title: Text(l10n.settingsVoiceBoost),
+              subtitle: Text(podcastBoostLabel(l10n, own?.voiceBoost)),
+              enabled: feed != null,
+              onTap: () async {
+                final picked = await pickPodcastBoost(
+                  context,
+                  selected: own?.voiceBoost,
+                );
+                if (picked != null && feed != null) {
+                  await repository.setVoiceBoost(feed, picked.value);
+                }
+              },
+            ),
+          ],
           SwitchListTile(
             title: Text(l10n.skipSponsorChaptersTitle),
             subtitle: Text(l10n.skipSponsorChaptersHint),

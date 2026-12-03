@@ -12,7 +12,7 @@ import '../settings/effects_choices.dart';
 import '../widgets/readable_width.dart';
 
 /// Settings of one podcast (S10): Playback (a speed of its own, skip intro,
-/// skip outro, silence trimming and voice boost; synced between devices) and Downloads (automatic downloads of
+/// skip outro, silence trimming and voice boost where the platform has them; synced between devices) and Downloads (automatic downloads of
 /// new episodes and how many to keep; device-local).
 class PodcastSettingsScreen extends ConsumerStatefulWidget {
   const PodcastSettingsScreen({super.key, required this.podcast});
@@ -162,6 +162,11 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
     final playbackRepository = ref.read(
       podcastPlaybackSettingsRepositoryProvider,
     );
+    // Silence trimming and voice boost need an engine that applies them (iOS
+    // and Android): a platform without one does not show them.
+    final hasEffects = ref.watch(
+      platformServicesProvider.select((s) => s.hasAudioEffects),
+    );
     final globalSpeed =
         ref.watch(playbackSettingsProvider).value?.speed ?? defaultSpeed;
     final customSpeed = playback.speed != null;
@@ -240,16 +245,18 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-            ListTile(
-              title: Text(l10n.settingsTrimSilences),
-              subtitle: Text(podcastTrimLabel(l10n, playback.trimLevel)),
-              onTap: () => _pickTrim(playback.trimLevel),
-            ),
-            ListTile(
-              title: Text(l10n.settingsVoiceBoost),
-              subtitle: Text(podcastBoostLabel(l10n, playback.voiceBoost)),
-              onTap: () => _pickBoost(playback.voiceBoost),
-            ),
+            if (hasEffects) ...[
+              ListTile(
+                title: Text(l10n.settingsTrimSilences),
+                subtitle: Text(podcastTrimLabel(l10n, playback.trimLevel)),
+                onTap: () => _pickTrim(playback.trimLevel),
+              ),
+              ListTile(
+                title: Text(l10n.settingsVoiceBoost),
+                subtitle: Text(podcastBoostLabel(l10n, playback.voiceBoost)),
+                onTap: () => _pickBoost(playback.voiceBoost),
+              ),
+            ],
             SwitchListTile(
               title: Text(l10n.skipSponsorChaptersTitle),
               subtitle: Text(l10n.skipSponsorChaptersHint),
@@ -259,13 +266,14 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
                 value,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Text(
-                l10n.podcastEffectsNote,
-                style: Theme.of(context).textTheme.bodySmall,
+            if (hasEffects)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Text(
+                  l10n.podcastEffectsNote,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
-            ),
             const Divider(),
             _header(context, l10n.settingsTranscription),
             ListTile(

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=BlackholeCast
+GenericName=Podcast player
+Comment=Listen to your podcasts
+Exec=blackholecast
+Icon=com.blackholecast.app
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=podcast;podcasts;audio;rss;feed;
+StartupWMClass=com.blackholecast.app
