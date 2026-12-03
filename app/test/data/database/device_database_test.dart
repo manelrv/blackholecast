@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:blackholecast/data/app_storage.dart';
 import 'package:blackholecast/data/database/device_database.dart';
+import 'package:blackholecast/data/database/linux_database_location.dart';
 import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -50,10 +51,17 @@ void main() {
       expect(options.shareAcrossIsolates, isTrue);
     });
 
+    test('Linux uses the app data folder, moving an existing file there '
+        'first', () {
+      final options = deviceDatabaseOptionsFor(TargetPlatform.linux);
+      expect(options.databaseDirectory, linuxDeviceDatabaseDirectory);
+      expect(options.shareAcrossIsolates, isTrue);
+    });
+
     test('every other platform keeps the default folder, so the databases '
         'that exist stay where they are', () {
       for (final p in TargetPlatform.values) {
-        if (p == TargetPlatform.windows) continue;
+        if (p == TargetPlatform.windows || p == TargetPlatform.linux) continue;
         final options = deviceDatabaseOptionsFor(p);
         expect(options.databaseDirectory, isNull, reason: '$p');
         expect(options.shareAcrossIsolates, isTrue, reason: '$p');
