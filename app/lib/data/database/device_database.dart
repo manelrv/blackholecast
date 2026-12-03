@@ -11,9 +11,9 @@ const deviceDatabaseName = 'blackholecast';
 
 /// The options of the device database on [platform]: one SQLite connection
 /// shared across isolates, in drift's default folder (the documents folder),
-/// except on Linux, where the file lives in the app data folder and an
-/// existing one is moved there before it opens ([linuxDeviceDatabaseDirectory]),
-/// and on Windows, where that is the folder the user sees, backs up and
+/// except on Linux, where new installs use the app data folder and an
+/// existing documents file stays where it is, never moved
+/// ([linuxDeviceDatabaseDirectory]), and on Windows, where that is the folder the user sees, backs up and
 /// OneDrive may sync: there the file lives in the local app data folder
 /// (`appDataDirectory`, not Roaming: it is device-local), next to the
 /// downloads and transcripts.

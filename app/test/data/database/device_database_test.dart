@@ -51,8 +51,7 @@ void main() {
       expect(options.shareAcrossIsolates, isTrue);
     });
 
-    test('Linux uses the app data folder, moving an existing file there '
-        'first', () {
+    test('Linux picks its folder by the S13 rule, which moves nothing', () {
       final options = deviceDatabaseOptionsFor(TargetPlatform.linux);
       expect(options.databaseDirectory, linuxDeviceDatabaseDirectory);
       expect(options.shareAcrossIsolates, isTrue);
