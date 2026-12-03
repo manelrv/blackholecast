@@ -142,10 +142,14 @@ extern "C" int bhc_platform_decode(const char* path, int64_t start_ms, int64_t e
 
   const int64_t start_us = start_ms * 1000;
   const int64_t end_us = end_ms < 0 ? INT64_MAX : end_ms * 1000;
+  // The range is elapsed time; stream timestamps may start above zero (MPEG-TS).
+  const int64_t origin_us =
+      st->start_time != AV_NOPTS_VALUE ? av_rescale_q(st->start_time, st->time_base, kMicros) : 0;
   if (start_us > 0) {
     // On failure decoding starts at the beginning and the frames before the
     // range are dropped below.
-    if (av_seek_frame(s.fmt, s.stream, av_rescale_q(start_us, kMicros, st->time_base),
+    if (av_seek_frame(s.fmt, s.stream,
+                      av_rescale_q(start_us + origin_us, kMicros, st->time_base),
                       AVSEEK_FLAG_BACKWARD) >= 0) {
       avcodec_flush_buffers(s.dec);
     }
@@ -203,7 +207,7 @@ extern "C" int bhc_platform_decode(const char* path, int64_t start_ms, int64_t e
     const double us_per_frame = 1e6 / (double)f->sample_rate;
     int64_t pts_us = next_us;
     if (f->best_effort_timestamp != AV_NOPTS_VALUE) {
-      pts_us = av_rescale_q(f->best_effort_timestamp, st->time_base, kMicros);
+      pts_us = av_rescale_q(f->best_effort_timestamp, st->time_base, kMicros) - origin_us;
     }
     next_us = pts_us + (int64_t)(frames * us_per_frame);
     // Frames of this buffer inside [start_us, end_us).
