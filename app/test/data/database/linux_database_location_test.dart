@@ -6,6 +6,7 @@ import 'package:blackholecast/data/database/linux_database_location.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import 'wal_fixture.dart';
 
@@ -52,12 +53,14 @@ void main() {
     Future<Directory> Function()? supportLookup,
     void Function(String)? step,
     void Function(String)? syncDirectory,
+    Map<int, String> Function(List<String>)? openElsewhere,
   }) => linuxDeviceDatabaseDirectory(
     documents: () async => documentsDir ?? documents,
     support: supportLookup ?? () async => support,
     log: logs.add,
     step: step,
     syncDirectory: syncDirectory,
+    openElsewhere: openElsewhere,
   );
 
   Future<List<String>> hashes(Directory dir) async => [
@@ -200,15 +203,122 @@ void main() {
     expect(dbFile(support).existsSync(), isFalse);
   });
 
-  test('Documents lookup throws: no old database can exist, the support '
-      'folder is used', () async {
-    final dir = await linuxDeviceDatabaseDirectory(
-      documents: () => throw const FileSystemException('no documents'),
-      support: () async => support,
-      log: logs.add,
+  test('Documents lookup throws (S12 b): as before the change the error '
+      'reaches the caller; no support folder database is chosen', () async {
+    await expectLater(
+      linuxDeviceDatabaseDirectory(
+        documents: () => throw const FileSystemException('no documents'),
+        support: () async => support,
+        log: logs.add,
+      ),
+      throwsA(isA<FileSystemException>()),
     );
-    expect(dir.path, support.path);
+    expect(dbFile(support).existsSync(), isFalse);
+    expect(logs.single, contains('no documents'));
   });
+
+  test('S12 a: another connection has the old database open (an instance '
+      'that does not take our lock): nothing is moved, Documents is used and '
+      'the log says why', () async {
+    await seedUncheckpointedCommit(documents);
+    final other = sqlite3.open(dbFile(documents).path);
+    addTearDown(other.close);
+    other.execute('SELECT 1 FROM sqlite_master');
+    final dir = await resolve();
+    expect(dir.path, documents.path);
+    expect(dbFile(support).existsSync(), isFalse);
+    expect(names(support), ['blackholecast.sqlite.lock']);
+    expect(logs.single, contains('another connection'));
+    expect(logs.single, contains(documents.path));
+    expect(dbFile(documents).existsSync(), isTrue);
+  });
+
+  test('S12 a: a commit by another connection that closed before the final '
+      'check is detected: nothing is moved and the commit stays in '
+      'Documents', () async {
+    await seedUncheckpointedCommit(documents);
+    final dir = await resolve(
+      step: (s) {
+        if (s == 'verified') {
+          final other = sqlite3.open(dbFile(documents).path);
+          other.execute('CREATE TABLE late(x)');
+          other.close();
+        }
+      },
+    );
+    expect(dir.path, documents.path);
+    expect(dbFile(support).existsSync(), isFalse);
+    expect(logs.single, contains('changed during the move'));
+    final check = sqlite3.open(dbFile(documents).path, mode: OpenMode.readOnly);
+    addTearDown(check.close);
+    expect(
+      check.select("SELECT 1 FROM sqlite_master WHERE name='late'"),
+      isNotEmpty,
+    );
+  });
+
+  test('S12 a: another process has the old file open (idle, rollback '
+      'mode): nothing is moved, Documents is used and the log names the '
+      'process', () async {
+    await seedUncheckpointedCommit(documents);
+    List<String>? asked;
+    final dir = await resolve(
+      openElsewhere: (paths) {
+        asked = paths;
+        return {4242: dbFile(documents).path};
+      },
+    );
+    expect(dir.path, documents.path);
+    expect(dbFile(support).existsSync(), isFalse);
+    expect(dbFile(documents).existsSync(), isTrue);
+    expect(
+      asked,
+      containsAll([
+        for (final s in ['', '-journal', '-wal', '-shm'])
+          dbFile(documents, s).path,
+      ]),
+    );
+    expect(logs.single, contains('4242'));
+    expect(logs.single, contains(dbFile(documents).path));
+  });
+
+  test('S12 a: a process that opens the old file after the snapshot is '
+      'found by the check before the rename: nothing is published', () async {
+    await seedUncheckpointedCommit(documents);
+    var calls = 0;
+    final dir = await resolve(
+      openElsewhere: (_) => ++calls == 1 ? {} : {7: dbFile(documents).path},
+    );
+    expect(calls, 2);
+    expect(dir.path, documents.path);
+    expect(dbFile(support).existsSync(), isFalse);
+    expect(names(support), ['blackholecast.sqlite.lock']);
+    expect(logs.single, contains('7'));
+  });
+
+  test('S12 a: no other process has the old file open: it is moved as '
+      'before', () async {
+    await seedUncheckpointedCommit(documents);
+    final dir = await resolve(openElsewhere: (_) => {});
+    expect(dir.path, support.path);
+    expect(dbFile(documents).existsSync(), isFalse);
+    expect(logs, isEmpty);
+  });
+
+  test('S12 a: a real process holding the old file open is found', () async {
+    await seedUncheckpointedCommit(documents);
+    final holder = await Process.start('sh', [
+      '-c',
+      'exec 3<"\$0"; echo ready; read x',
+      dbFile(documents).path,
+    ]);
+    addTearDown(holder.kill);
+    await holder.stdout.transform(const SystemEncoding().decoder).first;
+    final dir = await resolve();
+    expect(dir.path, documents.path);
+    expect(logs.single, contains('${holder.pid}'));
+    expect(dbFile(support).existsSync(), isFalse);
+  }, skip: !Platform.isLinux);
 
   test('failure (S12 b): the support folder cannot be created: the old '
       'database is opened where it is, untouched, and the log names the OS '
