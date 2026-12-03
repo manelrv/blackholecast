@@ -6,6 +6,7 @@ project(whisper_engine_library LANGUAGES C CXX)
 
 set(ENGINE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(WCPP "${ENGINE_ROOT}/third_party/whisper.cpp")
+include(${ENGINE_ROOT}/cmake/whisper_sources.cmake)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
@@ -21,34 +22,7 @@ add_library(whisper_engine SHARED
   ${ENGINE_ROOT}/src/bhc_engine.cpp
   ${ENGINE_ROOT}/src/bhc_decode_android.cpp
   ${ENGINE_ROOT}/src/bhc_resample.c
-  ${WCPP}/src/whisper.cpp
-  ${WCPP}/src/aneforge/whisper-aneforge.cpp
-  ${WCPP}/ggml/src/ggml.c
-  ${WCPP}/ggml/src/ggml.cpp
-  ${WCPP}/ggml/src/ggml-alloc.c
-  ${WCPP}/ggml/src/ggml-backend.cpp
-  ${WCPP}/ggml/src/ggml-backend-meta.cpp
-  ${WCPP}/ggml/src/ggml-backend-reg.cpp
-  ${WCPP}/ggml/src/ggml-backend-dl.cpp
-  ${WCPP}/ggml/src/ggml-opt.cpp
-  ${WCPP}/ggml/src/ggml-quants.c
-  ${WCPP}/ggml/src/ggml-threading.cpp
-  ${WCPP}/ggml/src/gguf.cpp
-  ${WCPP}/ggml/src/ggml-cpu/ggml-cpu.c
-  ${WCPP}/ggml/src/ggml-cpu/ggml-cpu.cpp
-  ${WCPP}/ggml/src/ggml-cpu/repack.cpp
-  ${WCPP}/ggml/src/ggml-cpu/hbm.cpp
-  ${WCPP}/ggml/src/ggml-cpu/quants.c
-  ${WCPP}/ggml/src/ggml-cpu/traits.cpp
-  ${WCPP}/ggml/src/ggml-cpu/amx/amx.cpp
-  ${WCPP}/ggml/src/ggml-cpu/amx/mmq.cpp
-  ${WCPP}/ggml/src/ggml-cpu/tiled/tiled.cpp
-  ${WCPP}/ggml/src/ggml-cpu/tiled/tiled-kernel.cpp
-  ${WCPP}/ggml/src/ggml-cpu/binary-ops.cpp
-  ${WCPP}/ggml/src/ggml-cpu/unary-ops.cpp
-  ${WCPP}/ggml/src/ggml-cpu/vec.cpp
-  ${WCPP}/ggml/src/ggml-cpu/ops.cpp
-  ${WCPP}/ggml/src/ggml-cpu/llamafile/sgemm.cpp
+  ${BHC_WHISPER_SOURCES}
   ${WCPP}/ggml/src/ggml-cpu/arch/arm/quants.c
   ${WCPP}/ggml/src/ggml-cpu/arch/arm/repack.cpp
 )

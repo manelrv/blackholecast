@@ -172,7 +172,8 @@ class Bindings {
       } else if (Platform.isIOS || Platform.isMacOS) {
         // Statically linked into the app binary by Swift Package Manager.
         lib = DynamicLibrary.process();
-      } else if (Platform.isAndroid) {
+      } else if (Platform.isAndroid || Platform.isLinux) {
+        // Linux: installed in the bundle's lib/, on the runner's RUNPATH.
         lib = DynamicLibrary.open('libwhisper_engine.so');
       } else {
         throw const WhisperException(
