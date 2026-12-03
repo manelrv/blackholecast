@@ -103,7 +103,9 @@ EpisodePlayer _createPlayer(
   // silence skipping with levels, loudness enhancer), streamed or downloaded.
   final services = currentPlatformServices;
   // Linux: libmpv behind just_audio (no silence trimming or voice boost; the
-  // effects are not offered there). Every other platform is untouched.
+  // effects are not offered there). Windows needs nothing here: its plugin
+  // (`just_audio_windows`, Media Foundation) registers itself. Every other
+  // platform is untouched.
   if (defaultTargetPlatform == TargetPlatform.linux) useLibmpvPlayback();
   final androidEffects = services.androidEffects
       ? JustAudioAndroidEffects()

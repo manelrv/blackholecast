@@ -9,16 +9,19 @@ import '../support/fake_podcast_repository.dart';
 
 void main() {
   group('periodicRefreshFor', () {
-    test('Linux ticks more often than a refresh goes stale, so the staleness '
-        'rule and not the timer phase decides: no background task there', () {
-      final every = periodicRefreshFor(TargetPlatform.linux)!;
-      expect(every, lessThan(FeedRefreshController.staleAfter));
-      expect(every, greaterThan(Duration.zero));
+    test('Linux and Windows tick more often than a refresh goes stale, so the '
+        'staleness rule and not the timer phase decides: no background task '
+        'there', () {
+      for (final p in [TargetPlatform.linux, TargetPlatform.windows]) {
+        final every = periodicRefreshFor(p)!;
+        expect(every, lessThan(FeedRefreshController.staleAfter), reason: '$p');
+        expect(every, greaterThan(Duration.zero), reason: '$p');
+      }
     });
 
     test('every other platform keeps refreshing on start and resume only', () {
       for (final p in TargetPlatform.values) {
-        if (p == TargetPlatform.linux) continue;
+        if (p == TargetPlatform.linux || p == TargetPlatform.windows) continue;
         expect(periodicRefreshFor(p), isNull, reason: '$p');
       }
     });

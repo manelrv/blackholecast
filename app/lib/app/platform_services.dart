@@ -7,9 +7,8 @@ import 'package:flutter/foundation.dart'
 /// (the local audio engine, `workmanager`, `quick_actions`, App Intents, the
 /// iPadOS window controls, `home_widget`). Where a flag is false the service
 /// is not created, so no platform channel is called and nothing throws
-/// `MissingPluginException`. Windows runs with every flag false until it gets
-/// its own implementation; Linux has the desktop window, its own header bar
-/// and the Ctrl shortcuts.
+/// `MissingPluginException`. Linux and Windows have the desktop window, their
+/// own header bar and the Ctrl shortcuts.
 @immutable
 class PlatformServices {
   const PlatformServices({
@@ -51,15 +50,17 @@ class PlatformServices {
   /// The home-screen widget (Android).
   final bool homeWidget;
 
-  /// The native desktop window (macOS, Linux): player-only shrink, keep on
-  /// top, and on Linux minimize, maximize, full screen and close.
+  /// The native desktop window (macOS, Linux, Windows): player-only shrink,
+  /// keep on top, and on Linux and Windows minimize, maximize, full screen and
+  /// close.
   final bool desktopWindow;
 
   /// The native menu bar with keyboard shortcuts (macOS).
   final bool menuBar;
 
   /// The shell's own top bar over the whole window: on macOS (T3d) under a
-  /// transparent title bar, on Linux ([clientDecorations]) as the only one.
+  /// transparent title bar, on Linux and Windows ([clientDecorations]) as the
+  /// only one.
   final bool unifiedTitleBar;
 
   /// "Transcribe this episode" on the device (whisper.cpp, D34): the entries
@@ -76,12 +77,14 @@ class PlatformServices {
   /// elsewhere the queue is inert.
   final bool autoTranscription;
 
-  /// Client-side decorations (Linux, S4 of `odd/tasks/desktop-windows-linux.md`):
-  /// the native window has no title bar, so the top bar draws the ☰ app menu
-  /// and the minimize, maximize and close buttons, and moves the window.
+  /// Client-side decorations (Linux, S4, and Windows, S10, of
+  /// `odd/tasks/desktop-windows-linux.md`): the native window has no title
+  /// bar, so the top bar draws the ☰ app menu and the minimize, maximize and
+  /// close buttons (Windows-style on Windows), and moves the window.
   final bool clientDecorations;
 
-  /// Keyboard shortcuts with Ctrl instead of the macOS menu bar's Cmd (Linux):
+  /// Keyboard shortcuts with Ctrl instead of the macOS menu bar's Cmd (Linux,
+  /// Windows):
   /// destinations, search, the Ctrl+K action palette, F10 and F11.
   final bool ctrlShortcuts;
 
@@ -130,6 +133,10 @@ class PlatformServices {
 PlatformServices platformServicesFor(TargetPlatform platform) {
   final ios = platform == TargetPlatform.iOS;
   final android = platform == TargetPlatform.android;
+  // Linux and Windows: no menu bar, so the app draws its own header bar.
+  final pcDesktop =
+      platform == TargetPlatform.linux || platform == TargetPlatform.windows;
+  final desktop = pcDesktop || platform == TargetPlatform.macOS;
   return PlatformServices(
     nativeAudioEngine: ios,
     androidEffects: android,
@@ -138,11 +145,9 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     appIntents: ios,
     windowControls: ios,
     homeWidget: android,
-    desktopWindow:
-        platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
+    desktopWindow: desktop,
     menuBar: platform == TargetPlatform.macOS,
-    unifiedTitleBar:
-        platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
+    unifiedTitleBar: desktop,
     onDeviceTranscription:
         ios ||
         android ||
@@ -150,8 +155,8 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
         platform == TargetPlatform.linux,
     autoTranscription:
         platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
-    clientDecorations: platform == TargetPlatform.linux,
-    ctrlShortcuts: platform == TargetPlatform.linux,
+    clientDecorations: pcDesktop,
+    ctrlShortcuts: pcDesktop,
   );
 }
 

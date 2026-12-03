@@ -6,7 +6,9 @@ import 'package:blackholecast/data/database/drift_playback_settings_repository.d
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// The options must be sendable to the database isolate, so they are built
 /// here: the closures capture only [dir] (a closure created inside a test
@@ -39,6 +41,25 @@ Future<void> until(bool Function() condition) async {
 }
 
 void main() {
+  group('deviceDatabaseOptionsFor', () {
+    test('Windows keeps the file in the app data folder, not in Documents '
+        '(which the user sees and OneDrive may sync)', () {
+      final options = deviceDatabaseOptionsFor(TargetPlatform.windows);
+      expect(options.databaseDirectory, getApplicationSupportDirectory);
+      expect(options.shareAcrossIsolates, isTrue);
+    });
+
+    test('every other platform keeps the default folder, so the databases '
+        'that exist stay where they are', () {
+      for (final p in TargetPlatform.values) {
+        if (p == TargetPlatform.windows) continue;
+        final options = deviceDatabaseOptionsFor(p);
+        expect(options.databaseDirectory, isNull, reason: '$p');
+        expect(options.shareAcrossIsolates, isTrue, reason: '$p');
+      }
+    });
+  });
+
   // Both openings live in this one isolate in the first test; in the app they
   // do not.
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;

@@ -1,9 +1,25 @@
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:path_provider/path_provider.dart';
 
 import 'app_database.dart';
 
 /// Name of the device database file (`blackholecast.sqlite`).
 const deviceDatabaseName = 'blackholecast';
+
+/// The options of the device database on [platform]: one SQLite connection
+/// shared across isolates, in drift's default folder (the documents folder),
+/// except on Windows, where that is the folder the user sees, backs up and
+/// OneDrive may sync: there the file lives in the app data folder, next to
+/// the downloads and transcripts.
+DriftNativeOptions deviceDatabaseOptionsFor(TargetPlatform platform) =>
+    DriftNativeOptions(
+      shareAcrossIsolates: true,
+      databaseDirectory: platform == TargetPlatform.windows
+          ? getApplicationSupportDirectory
+          : null,
+    );
 
 /// Opens the device database.
 ///
@@ -15,6 +31,6 @@ const deviceDatabaseName = 'blackholecast';
 AppDatabase openDeviceDatabase({DriftNativeOptions? native}) => AppDatabase(
   driftDatabase(
     name: deviceDatabaseName,
-    native: native ?? const DriftNativeOptions(shareAcrossIsolates: true),
+    native: native ?? deviceDatabaseOptionsFor(defaultTargetPlatform),
   ),
 );
