@@ -513,7 +513,7 @@ void main() {
         [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))],
         overrides: [
           platformServicesProvider.overrideWithValue(
-            platformServicesFor(TargetPlatform.windows),
+            platformServicesFor(TargetPlatform.fuchsia),
           ),
         ],
       );

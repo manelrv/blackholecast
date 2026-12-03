@@ -77,7 +77,7 @@ void main() {
       overrides: [
         platformServicesProvider.overrideWithValue(
           platformServicesFor(
-            onDevice ? TargetPlatform.iOS : TargetPlatform.windows,
+            onDevice ? TargetPlatform.iOS : TargetPlatform.fuchsia,
           ),
         ),
       ],

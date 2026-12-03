@@ -803,7 +803,7 @@ void main() {
           playing: true,
           overrides: [
             platformServicesProvider.overrideWithValue(
-              platformServicesFor(TargetPlatform.windows),
+              platformServicesFor(TargetPlatform.fuchsia),
             ),
           ],
         );

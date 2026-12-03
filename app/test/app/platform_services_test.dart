@@ -62,12 +62,14 @@ void main() {
       expect(platformServicesFor(TargetPlatform.macOS), s);
     });
 
-    test('automatic transcription is on for the desktops (macOS, Linux) '
-        'only: Windows waits for slice W2', () {
+    test('automatic transcription is on for the desktops (macOS, Linux, '
+        'Windows) only', () {
       for (final p in TargetPlatform.values) {
         expect(
           platformServicesFor(p).autoTranscription,
-          p == TargetPlatform.macOS || p == TargetPlatform.linux,
+          p == TargetPlatform.macOS ||
+              p == TargetPlatform.linux ||
+              p == TargetPlatform.windows,
           reason: '$p',
         );
       }
@@ -96,8 +98,8 @@ void main() {
     });
 
     test('Windows: plain just_audio on Media Foundation, desktop window with '
-        'its own header bar and Ctrl shortcuts; no transcription yet (W2), '
-        'no menu bar, no background refresh', () {
+        'its own header bar and Ctrl shortcuts, on-device and automatic '
+        'transcription; no menu bar, no background refresh', () {
       const s = PlatformServices(
         nativeAudioEngine: false,
         androidEffects: false,
@@ -109,7 +111,8 @@ void main() {
         desktopWindow: true,
         menuBar: false,
         unifiedTitleBar: true,
-        onDeviceTranscription: false,
+        onDeviceTranscription: true,
+        autoTranscription: true,
         clientDecorations: true,
         ctrlShortcuts: true,
       );

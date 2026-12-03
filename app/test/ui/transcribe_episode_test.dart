@@ -113,7 +113,7 @@ Future<Rig> open(
       // iOS has on-device transcription, the test default (Windows) has not.
       platformServicesProvider.overrideWithValue(
         platformServicesFor(
-          platform ?? (onDevice ? TargetPlatform.iOS : TargetPlatform.windows),
+          platform ?? (onDevice ? TargetPlatform.iOS : TargetPlatform.fuchsia),
         ),
       ),
       transcriptionFreeSpaceProvider.overrideWith((ref) async => freeSpace),

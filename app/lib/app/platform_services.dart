@@ -149,12 +149,8 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     menuBar: platform == TargetPlatform.macOS,
     unifiedTitleBar: desktop,
     onDeviceTranscription:
-        ios ||
-        android ||
-        platform == TargetPlatform.macOS ||
-        platform == TargetPlatform.linux,
-    autoTranscription:
-        platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
+        ios || android || platform == TargetPlatform.macOS || pcDesktop,
+    autoTranscription: platform == TargetPlatform.macOS || pcDesktop,
     clientDecorations: pcDesktop,
     ctrlShortcuts: pcDesktop,
   );
