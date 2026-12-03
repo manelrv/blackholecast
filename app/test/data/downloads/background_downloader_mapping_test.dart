@@ -32,6 +32,39 @@ void main() {
       expect(u.failure, DownloadFailure.notFound);
     });
 
+    test('desktop engine: a network error is not a storage error', () {
+      // On desktop the engine reports every dart:io IOException as a file
+      // system one; the text starts with the exception's type. A TLS
+      // handshake that fails (a root certificate Windows has not installed
+      // yet) or a socket that drops is the network, not the disk.
+      DownloadFailure? of(String text) =>
+          map(TaskStatus.failed, TaskFileSystemException(text))!.failure;
+      expect(
+        of(
+          'HandshakeException: Handshake error in client (OS Error: '
+          'CERTIFICATE_VERIFY_FAILED: self signed certificate in certificate '
+          'chain)',
+        ),
+        DownloadFailure.network,
+      );
+      expect(
+        of('SocketException: Connection reset by peer'),
+        DownloadFailure.network,
+      );
+      expect(
+        of('TlsException: Failure trusting builtin roots'),
+        DownloadFailure.network,
+      );
+      expect(
+        of('PathAccessException: Cannot open file, path = x'),
+        DownloadFailure.storage,
+      );
+      expect(
+        of('FileSystemException: No space left on device'),
+        DownloadFailure.storage,
+      );
+    });
+
     test('failures keep a reason', () {
       DownloadFailure? of(TaskException e) =>
           map(TaskStatus.failed, e)!.failure;

@@ -20,7 +20,11 @@ const _subdirectory = 'downloads';
 /// under it that `background_downloader` takes. Everywhere it is `downloads/`
 /// in the application support folder; on Windows that is Roaming, so the
 /// folder is the one of [appDataDirectory] (local app data), which the
-/// dependency can only be given as an absolute path from the root.
+/// dependency can only be given as an absolute path from the root. A UNC
+/// folder (`\\host\share\...`) cannot be: the dependency strips the leading
+/// backslashes of a task directory, which would turn it into a relative path.
+/// Then the downloads stay in the application support folder, as on every
+/// other platform.
 Future<(bgd.BaseDirectory, String)> downloadsLocationFor(
   TargetPlatform platform, {
   Future<Directory> Function()? appData,
@@ -29,6 +33,9 @@ Future<(bgd.BaseDirectory, String)> downloadsLocationFor(
     return (bgd.BaseDirectory.applicationSupport, _subdirectory);
   }
   final dir = await (appData ?? appDataDirectory)();
+  if (dir.path.startsWith(r'\\')) {
+    return (bgd.BaseDirectory.applicationSupport, _subdirectory);
+  }
   return (bgd.BaseDirectory.root, '${dir.path}\\$_subdirectory');
 }
 
@@ -283,6 +290,18 @@ DownloadFailure _failureOf(bgd.TaskException? exception) => switch (exception) {
   bgd.TaskHttpException(:final httpResponseCode) =>
     httpResponseCode == 404 ? DownloadFailure.notFound : DownloadFailure.server,
   bgd.TaskConnectionException() => DownloadFailure.network,
-  bgd.TaskFileSystemException() => DownloadFailure.storage,
+  bgd.TaskFileSystemException(:final description) =>
+    _networkErrorText.hasMatch(description)
+        ? DownloadFailure.network
+        : DownloadFailure.storage,
   _ => DownloadFailure.unknown,
 };
+
+/// The desktop engine reports every `dart:io` `IOException` as a file system
+/// failure, with the text of the exception, which starts with its type. These
+/// are the network ones: a TLS handshake that fails (on Windows, a root
+/// certificate the system has not installed yet) or a socket that drops.
+final _networkErrorText = RegExp(
+  r'^(HandshakeException|TlsException|CertificateException|SocketException|'
+  r'HttpException|WebSocketException)\b',
+);
