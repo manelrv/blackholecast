@@ -51,6 +51,13 @@ dependencies:
   just_audio_media_kit: ^2.1.0
   media_kit_libs_linux: ^1.2.1
   audio_service_mpris: ^1.0.0-beta.4
+  # Windows playback (S10, T10): the system's Media Foundation player behind
+  # just_audio (the libmpv build of just_audio_media_kit is x64 only, and the
+  # test machine is ARM64), and the System Media Transport Controls (media
+  # keys, the media overlay) behind audio_service. Both register themselves on
+  # Windows only; see docs/architecture.md, Windows.
+  just_audio_windows: ^0.2.4
+  audio_service_win: ^0.1.0
 
 # just_audio 0.10.6 with a patched Android side (adjustable silence skipping);
 # see third_party/just_audio/README.md.
@@ -73,6 +80,7 @@ dev_dependencies:
   swagger_parser: ^2.3.0
   json_serializable: ^6.15.2
   workmanager_apple: 0.9.11
+  msix: ^3.18.0
 
 flutter:
   uses-material-design: true
@@ -89,3 +97,21 @@ flutter:
           weight: 500
         - asset: assets/fonts/space_grotesk/SpaceGrotesk-Bold.ttf
           weight: 700
+
+# MSIX for a local sideload test on Windows (no store submission yet): see
+# packaging/windows/README.md. The identity and publisher are placeholders
+# until the Store (Partner Center) hands out the real ones.
+msix_config:
+  display_name: BlackholeCast
+  publisher_display_name: BlackholeCast
+  identity_name: com.blackholecast.app
+  msix_version: 0.1.0.0
+  logo_path: ../packaging/windows/logo.png
+  capabilities: internetClient
+  languages: en-us, es-es, ca-es
+  architecture: arm64
+  build_windows: false
+  # packaging/windows/sideload-test.ps1 signs with its own throwaway
+  # certificate; the package's bundled test certificate and its install prompt
+  # (which trusts a certificate with a public key as a root) are never used.
+  install_certificate: false

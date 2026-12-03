@@ -13,3 +13,4 @@ analyzer:
     - ios/**
     - macos/**
     - linux/**
+    - windows/**

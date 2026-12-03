@@ -8,14 +8,16 @@ import '../state/providers.dart';
 
 /// How often an open app on [platform] asks for a refresh, null for never.
 ///
-/// Linux has no background task (`workmanager` is mobile only) and a
+/// Linux and Windows have no background task (`workmanager` is mobile only) and a
 /// desktop window stays open for days, so the app checks every minute and
 /// the controller's staleness rule ([FeedRefreshController.staleAfter]) decides
 /// whether to refresh. A tick as long as that rule would land just under it
 /// (the timer starts before the first refresh) and wait for the next one.
 /// Elsewhere refreshes happen on start and resume only, as before.
 Duration? periodicRefreshFor(TargetPlatform platform) =>
-    platform == TargetPlatform.linux ? const Duration(minutes: 1) : null;
+    platform == TargetPlatform.linux || platform == TargetPlatform.windows
+    ? const Duration(minutes: 1)
+    : null;
 
 /// Refreshes every feed after the first frame and whenever the app comes back
 /// to the foreground, unless the last refresh is less than 15 minutes old

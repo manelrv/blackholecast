@@ -419,7 +419,12 @@ class _ShellTopBarState extends ConsumerState<ShellTopBar> {
             ),
             Padding(
               padding: EdgeInsetsDirectional.only(
-                end: csd ? BhcSpacing.xs : BhcSpacing.md,
+                // The Windows caption buttons touch the window's edge.
+                end: csd
+                    ? (Theme.of(context).platform == TargetPlatform.windows
+                          ? 0
+                          : BhcSpacing.xs)
+                    : BhcSpacing.md,
               ),
               child: Row(
                 children: [

@@ -1,11 +1,14 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:blackholecast/data/app_storage.dart';
 import 'package:blackholecast/data/database/device_database.dart';
+import 'package:blackholecast/data/database/linux_database_location.dart';
 import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 
 /// The options must be sendable to the database isolate, so they are built
@@ -39,6 +42,32 @@ Future<void> until(bool Function() condition) async {
 }
 
 void main() {
+  group('deviceDatabaseOptionsFor', () {
+    test('Windows keeps the file in the local app data folder, not in '
+        'Documents (which the user sees and OneDrive may sync) nor in '
+        'Roaming (it is device-local)', () {
+      final options = deviceDatabaseOptionsFor(TargetPlatform.windows);
+      expect(options.databaseDirectory, appDataDirectory);
+      expect(options.shareAcrossIsolates, isTrue);
+    });
+
+    test('Linux picks its folder by the S13 rule, which moves nothing', () {
+      final options = deviceDatabaseOptionsFor(TargetPlatform.linux);
+      expect(options.databaseDirectory, linuxDeviceDatabaseDirectory);
+      expect(options.shareAcrossIsolates, isTrue);
+    });
+
+    test('every other platform keeps the default folder, so the databases '
+        'that exist stay where they are', () {
+      for (final p in TargetPlatform.values) {
+        if (p == TargetPlatform.windows || p == TargetPlatform.linux) continue;
+        final options = deviceDatabaseOptionsFor(p);
+        expect(options.databaseDirectory, isNull, reason: '$p');
+        expect(options.shareAcrossIsolates, isTrue, reason: '$p');
+      }
+    });
+  });
+
   // Both openings live in this one isolate in the first test; in the app they
   // do not.
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;

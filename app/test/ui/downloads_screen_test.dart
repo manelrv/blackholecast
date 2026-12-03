@@ -61,9 +61,11 @@ Future<({FakeDownloadManager manager, FakeEpisodePlayer player})> open(
     locale: locale,
     transcripts: transcripts,
     overrides: [
+      // Fuchsia has no platform services: no on-device transcription and no
+      // header bar over the screen (Windows has both since slice W1).
       platformServicesProvider.overrideWithValue(
         platformServicesFor(
-          onDevice ? TargetPlatform.iOS : TargetPlatform.windows,
+          onDevice ? TargetPlatform.iOS : TargetPlatform.fuchsia,
         ),
       ),
     ],

@@ -231,6 +231,19 @@ Slice 4: automatic transcription on the PC (autostart, queue), then Vulkan on bo
 9. **Desktop minimum OS**: Windows 10 (22H2) or 11 only? Linux: which distros and glibc baseline?
 10. **D4** must close before any Store submission or payment-related change (AGENTS.md).
 
+## 9. Windows slice W1: what was found (2026-12-03, T10)
+
+Built and run on a Windows 11 Pro ARM64 virtual machine (UTM, Flutter 3.50, VS 2022 Build Tools 17.14). Details of what was done are in `docs/architecture.md`, Windows; this section records what the study of 1.4 and 4.1 got right or wrong.
+
+- **ARM64 is the constraint that picked the audio stack.** `just_audio_media_kit` has a Windows mode, but `media_kit_libs_windows_audio` 1.0.9 fetches `mpv-dev-x86_64-20230924` only (read in its `windows/CMakeLists.txt`): an x64 libmpv cannot load into an ARM64 process. `just_audio_windows` 0.2.4 (C++/WinRT over `MediaPlayer`) builds for ARM64 with the VS toolchain and plays URLs, seeks and changes speed (checked on the VM). Media Foundation has no guaranteed Opus or Ogg (section 7.2, risk 2): not verified on this slice.
+- **SMTC works with `audio_service_win` 0.1.0** (a 0.1.0 package with one maintainer): a session with the episode title and the podcast shows in the system's media session list, and the play/pause media key pauses and resumes playback. `just_audio_windows` 0.2.4 does not claim SMTC any more, so the two do not fight.
+- **Build prerequisite the study missed:** the ATL component of the VS Build Tools (per architecture). `flutter_secure_storage_windows` was known to need it (1.4); `flutter_local_notifications_windows` needs it too and cannot be left out of the build.
+- **sqflite was not a Windows problem** for covers: the cover cache already used a JSON repository on desktop (`coverCacheRepoFor`); it works on Windows. The prebuilt `sqlite3.dll` from the `sqlite3` build hook exists for arm64.
+- **Documents is the wrong folder on Windows.** `drift_flutter` puts the database in the user's Documents folder, which a person sees and OneDrive may sync; on Windows the database moves to the app data folder (Linux keeps `~/Documents` so existing databases stay; worth a look before Linux has real users).
+- **The window.** Own Win32 runner code (`WM_NCCALCSIZE`, `WM_NCHITTEST`, `HTCAPTION` drag) instead of `window_manager` or `bitsdojo_window`: it reuses the `blackholecast/window` channel and adds no dependency. Windows 11's Snap Layouts flyout on the maximize button is the one thing it cannot do without giving up Flutter's button hover.
+- **Packaging.** `msix` 3.18.0 builds an ARM64 MSIX (about 60 MB) and the VM installs it from an interactive session; over SSH, deployment fails with `0x80070005` in PLM. The package's own test certificate would be trusted as a root with a public key, so `packaging/windows/sideload-test.ps1` signs with a throwaway certificate from the user's store and trusts only its public part in `TrustedPeople`. The Store signs by itself (4.1): no certificate for the Store build.
+- **No Windows CI** (7.2, risk 4) still holds: W1 was verified by hand on the VM and by `flutter analyze` and `flutter test` on the Mac.
+
 ## Sources
 
 - Repo: `app/lib/app/platform_services.dart:111-135`; `app/lib/app/bootstrap.dart:137,373-374`; `app/lib/data/transcription/platform_thermal_monitor.dart:29-34`; `app/lib/state/auto_transcription.dart:109-119,427,436-485`; `app/lib/app/desktop_menu_bar.dart:13-21`; `app/macos/Runner/MainFlutterWindow.swift:1-115`; `app/packages/whisper_engine/pubspec.yaml`, `README.md`, `android/CMakeLists.txt`, `src/bhc_decode.h`; `app/packages/blackholecast_audio_engine/pubspec.yaml`; `.github/workflows/ci.yml`; `docs/architecture.md:82-98,247,330-360,716-727`; `docs/product-spec.md:15,36,45-49,110`.

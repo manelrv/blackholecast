@@ -63,7 +63,7 @@ void main() {
     });
 
     test('automatic transcription is on for the desktops (macOS, Linux) '
-        'only', () {
+        'only: Windows waits for slice W2', () {
       for (final p in TargetPlatform.values) {
         expect(
           platformServicesFor(p).autoTranscription,
@@ -95,16 +95,34 @@ void main() {
       expect(platformServicesFor(TargetPlatform.linux), s);
     });
 
-    test('only Linux draws its own window buttons and uses Ctrl shortcuts: '
-        'macOS keeps its menu bar and Cmd', () {
+    test('Windows: plain just_audio on Media Foundation, desktop window with '
+        'its own header bar and Ctrl shortcuts; no transcription yet (W2), '
+        'no menu bar, no background refresh', () {
+      const s = PlatformServices(
+        nativeAudioEngine: false,
+        androidEffects: false,
+        backgroundRefresh: false,
+        quickActions: false,
+        appIntents: false,
+        windowControls: false,
+        homeWidget: false,
+        desktopWindow: true,
+        menuBar: false,
+        unifiedTitleBar: true,
+        onDeviceTranscription: false,
+        clientDecorations: true,
+        ctrlShortcuts: true,
+      );
+      expect(platformServicesFor(TargetPlatform.windows), s);
+    });
+
+    test('only Linux and Windows draw their own window buttons and use Ctrl '
+        'shortcuts: macOS keeps its menu bar and Cmd', () {
       for (final p in TargetPlatform.values) {
         final services = platformServicesFor(p);
-        expect(
-          services.clientDecorations,
-          p == TargetPlatform.linux,
-          reason: '$p',
-        );
-        expect(services.ctrlShortcuts, p == TargetPlatform.linux, reason: '$p');
+        final own = p == TargetPlatform.linux || p == TargetPlatform.windows;
+        expect(services.clientDecorations, own, reason: '$p');
+        expect(services.ctrlShortcuts, own, reason: '$p');
       }
     });
 
@@ -119,26 +137,23 @@ void main() {
       }
     });
 
-    test('Windows and Fuchsia have no platform services yet', () {
-      for (final p in [TargetPlatform.windows, TargetPlatform.fuchsia]) {
-        expect(
-          platformServicesFor(p),
-          const PlatformServices(
-            nativeAudioEngine: false,
-            androidEffects: false,
-            backgroundRefresh: false,
-            quickActions: false,
-            appIntents: false,
-            windowControls: false,
-            homeWidget: false,
-            desktopWindow: false,
-            menuBar: false,
-            unifiedTitleBar: false,
-            onDeviceTranscription: false,
-          ),
-          reason: '$p',
-        );
-      }
+    test('Fuchsia has no platform services', () {
+      expect(
+        platformServicesFor(TargetPlatform.fuchsia),
+        const PlatformServices(
+          nativeAudioEngine: false,
+          androidEffects: false,
+          backgroundRefresh: false,
+          quickActions: false,
+          appIntents: false,
+          windowControls: false,
+          homeWidget: false,
+          desktopWindow: false,
+          menuBar: false,
+          unifiedTitleBar: false,
+          onDeviceTranscription: false,
+        ),
+      );
     });
   });
 }
