@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -54,6 +55,7 @@ class BlackholeCastApp extends ConsumerWidget {
         child: DesktopMenuBar(
           child: SyncAutomation(
             child: RefreshOnResume(
+              every: periodicRefreshFor(defaultTargetPlatform),
               child: DownloadAutomation(
                 child: LifecycleFlush(
                   child: ShortcutsAutomation(

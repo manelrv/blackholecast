@@ -3,15 +3,29 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../state/feed_refresh_controller.dart';
 import '../state/providers.dart';
+
+/// How often an open app on [platform] asks for a refresh, null for never.
+///
+/// Linux has no background task (`workmanager` is mobile only) and a
+/// desktop window stays open for days, so the app checks as often as a
+/// refresh goes stale; the controller still skips a check that came too soon.
+/// Elsewhere refreshes happen on start and resume only, as before.
+Duration? periodicRefreshFor(TargetPlatform platform) =>
+    platform == TargetPlatform.linux ? FeedRefreshController.staleAfter : null;
 
 /// Refreshes every feed after the first frame and whenever the app comes back
 /// to the foreground, unless the last refresh is less than 15 minutes old
-/// (S6).
+/// (S6). With [every] it also asks again on that period while open (the same
+/// staleness rule applies).
 class RefreshOnResume extends ConsumerStatefulWidget {
-  const RefreshOnResume({super.key, required this.child});
+  const RefreshOnResume({super.key, required this.child, this.every});
 
   final Widget child;
+
+  /// The period of the extra checks; null for none.
+  final Duration? every;
 
   @override
   ConsumerState<RefreshOnResume> createState() => _RefreshOnResumeState();
@@ -19,10 +33,13 @@ class RefreshOnResume extends ConsumerStatefulWidget {
 
 class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
   late final AppLifecycleListener _listener;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    final every = widget.every;
+    if (every != null) _timer = Timer.periodic(every, (_) => _refresh());
     _listener = AppLifecycleListener(onResume: _refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refresh();
@@ -41,6 +58,7 @@ class _RefreshOnResumeState extends ConsumerState<RefreshOnResume> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _listener.dispose();
     super.dispose();
   }

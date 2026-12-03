@@ -34,6 +34,7 @@ import '../data/player/browse_media_items.dart' show browseRootExtras;
 import '../data/player/episode_audio_handler.dart';
 import '../data/player/just_audio_engine.dart';
 import '../data/player/just_audio_episode_player.dart';
+import '../data/player/linux_audio.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../data/player/native_effects_engine.dart';
 import '../data/widget/widget_publisher.dart';
@@ -101,6 +102,9 @@ EpisodePlayer _createPlayer(
   // Android: the standard engine applies the effects itself (ExoPlayer
   // silence skipping with levels, loudness enhancer), streamed or downloaded.
   final services = currentPlatformServices;
+  // Linux: libmpv behind just_audio (no silence trimming or voice boost; the
+  // effects are not offered there). Every other platform is untouched.
+  if (defaultTargetPlatform == TargetPlatform.linux) useLibmpvPlayback();
   final androidEffects = services.androidEffects
       ? JustAudioAndroidEffects()
       : null;
@@ -134,7 +138,11 @@ EpisodePlayer _createPlayer(
 
 Future<EpisodeAudioHandler> _initService(
   EpisodeAudioHandler Function() builder,
-) => AudioService.init(builder: builder, config: _serviceConfig);
+) {
+  // Linux: the media session is MPRIS, registered before the service starts.
+  if (defaultTargetPlatform == TargetPlatform.linux) startMprisSession();
+  return AudioService.init(builder: builder, config: _serviceConfig);
+}
 
 /// Configures the audio session for speech and applies the interruption
 /// policy to [player] for the life of the app.
