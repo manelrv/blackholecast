@@ -165,6 +165,9 @@ class Bindings {
     if (cached != null) return cached;
     final DynamicLibrary lib;
     try {
+      // Before any load, the development hook included: the library's static
+      // initializers already use the build's CPU baseline.
+      if (Platform.isLinux) _checkLinuxCpu();
       // Development hook for host tools (tool/native_smoke.sh): load a shared
       // library built from the same sources instead of the app's own.
       final override = Platform.environment['WHISPER_ENGINE_LIB'];
@@ -175,7 +178,6 @@ class Bindings {
         lib = DynamicLibrary.process();
       } else if (Platform.isAndroid || Platform.isLinux) {
         // Linux: installed in the bundle's lib/, on the runner's RUNPATH.
-        if (Platform.isLinux) _checkLinuxCpu();
         lib = DynamicLibrary.open('libwhisper_engine.so');
       } else {
         throw const WhisperException(
