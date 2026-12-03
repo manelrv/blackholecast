@@ -49,9 +49,14 @@ int open_source(const char* path, Source& s, char* err, int err_len) {
   // demuxer is registered as "mov,mp4,m4a,3gp,3g2,mj2" and matroska as
   // "matroska,webm"; each name in the list is matched on its own.
   AVDictionary* opts = nullptr;
-  av_dict_set(&opts, "protocol_whitelist", "file", 0);
-  av_dict_set(&opts, "format_whitelist",
-              "mp3,mov,mp4,m4a,3gp,3g2,mj2,aac,ogg,flac,wav,matroska,webm,mpegts", 0);
+  if (av_dict_set(&opts, "protocol_whitelist", "file", 0) < 0 ||
+      av_dict_set(&opts, "format_whitelist",
+                  "mp3,mov,mp4,m4a,3gp,3g2,mj2,aac,ogg,flac,wav,matroska,webm,mpegts", 0) < 0) {
+    // Never open without the restrictions.
+    av_dict_free(&opts);
+    bhc_set_error(err, err_len, "out of memory");
+    return BHC_ERR_DECODE;
+  }
   int open_rc = avformat_open_input(&s.fmt, path, nullptr, &opts);
   av_dict_free(&opts);
   if (open_rc < 0 || avformat_find_stream_info(s.fmt, nullptr) < 0) {
