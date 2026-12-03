@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
@@ -257,6 +258,31 @@ void main() {
             .guid,
         'Fresh',
       );
+    });
+
+    testWidgets('a long press and a right-click open the episode actions', (
+      tester,
+    ) async {
+      await _pump(tester, [alpha]);
+      for (final secondary in [false, true]) {
+        if (secondary) {
+          await tester.tap(_row(alpha, 'Fresh'), buttons: kSecondaryButton);
+        } else {
+          await tester.longPress(_row(alpha, 'Fresh'));
+        }
+        await tester.pumpAndSettle();
+        for (final label in [
+          l10n.episodeDownload,
+          l10n.episodeMenuMarkPlayed,
+          l10n.episodeMenuPlayNext,
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: '$secondary $label');
+        }
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.episodeDownload), findsNothing);
+      }
+      expect(find.byType(EpisodeDetailScreen), findsNothing);
     });
 
     testWidgets('the add button queues the episode at the end', (tester) async {

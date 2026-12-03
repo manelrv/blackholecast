@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -318,6 +319,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
       expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+    });
+
+    testWidgets('long press and right-click hold the episode actions', (
+      tester,
+    ) async {
+      await twoStarted(tester);
+      for (final secondary in [false, true]) {
+        if (secondary) {
+          await tester.tap(card('one'), buttons: kSecondaryButton);
+        } else {
+          await tester.longPress(card('one'));
+        }
+        await tester.pumpAndSettle();
+        for (final label in [
+          l10n.episodeDownload,
+          l10n.episodeMenuMarkPlayed,
+          l10n.episodeMenuPlayNext,
+          l10n.episodeMenuDetails,
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: '$secondary $label');
+        }
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a right-click offers Mark played and Archive too', (
+      tester,
+    ) async {
+      await twoStarted(tester);
+      await tester.tap(card('one'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.episodeMenuMarkPlayed), findsOneWidget);
+      expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
     });
 
     testWidgets('long press offers Mark played and Archive; Mark played '

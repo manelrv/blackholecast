@@ -7,7 +7,7 @@ import '../../domain/download.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../episode/episode_detail_screen.dart';
-import '../episode/transcribe_episode.dart';
+import '../episode/episode_actions_menu.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../settings/settings_screen.dart';
 import '../../state/providers.dart';
@@ -27,8 +27,6 @@ class DownloadsScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<DownloadsScreen> createState() => _DownloadsScreenState();
 }
-
-enum _RowAction { delete, transcribe }
 
 class _Group {
   _Group(this.feed, this.podcast, this.rows);
@@ -219,18 +217,23 @@ class _DownloadTile extends ConsumerWidget {
         ? formatBytes(download.bytes, locale)
         : downloadStatusText(l10n, download, progress: true, wait: wait);
     final failed = download.status == DownloadStatus.failed;
-    final canTranscribe =
-        podcast != null &&
-        episode != null &&
-        ref
-                .watch(
-                  transcribeActionProvider((
-                    podcast: podcast,
-                    episode: episode,
-                  )),
-                )
-                .kind !=
-            TranscribeActionKind.hidden;
+    // The episode actions menu (S9); a download still on its way has no
+    // "Delete download" there, so the row brings its own.
+    final leading = [
+      if (download.status != DownloadStatus.downloaded)
+        EpisodeMenuItem(
+          label: l10n.episodeMenuDeleteDownload,
+          onSelected: onDelete,
+        ),
+    ];
+    Widget withMenu(Widget row) => podcast == null || episode == null
+        ? row
+        : EpisodeMenuRegion(
+            podcast: podcast,
+            episode: episode,
+            leading: leading,
+            child: row,
+          );
     return Dismissible(
       key: ValueKey('dismiss-${download.feedUrl}|${download.guid}'),
       direction: DismissDirection.endToStart,
@@ -244,69 +247,78 @@ class _DownloadTile extends ConsumerWidget {
         ),
       ),
       onDismissed: (_) => unawaited(onDelete()),
-      child: ListTile(
-        title: Text(episode?.title ?? l10n.downloadsUnknownEpisode),
-        subtitle: detail == null
-            ? null
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    detail,
-                    style: failed
-                        ? TextStyle(color: Theme.of(context).colorScheme.error)
-                        : null,
-                  ),
-                  if (overMobile) Text(l10n.episodeDownloadUsingMobileData),
-                  // Automatic downloads are Wi-Fi only by design: no warning
-                  // about the mobile data switch.
-                  if (wait == DownloadWait.wifi && !download.auto)
-                    MobileDataOffNotice(
-                      onOpenSettings: () => openSettingsAtDownloads(context),
+      child: withMenu(
+        ListTile(
+          title: Text(episode?.title ?? l10n.downloadsUnknownEpisode),
+          subtitle: detail == null
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      detail,
+                      style: failed
+                          ? TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            )
+                          : null,
                     ),
-                ],
-              ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (download.status != DownloadStatus.downloaded)
-              DownloadControl(
-                download: download,
-                wait: wait,
-                onDownload: () {},
-                onCancel: () =>
-                    unawaited(manager.cancel(download.feedUrl, download.guid)),
-                onRetry: () =>
-                    unawaited(manager.retry(download.feedUrl, download.guid)),
-              ),
-            PopupMenuButton<_RowAction>(
-              tooltip: l10n.episodeOptions,
-              onSelected: (action) => unawaited(switch (action) {
-                _RowAction.delete => onDelete(),
-                _RowAction.transcribe => transcribeEpisode(
-                  context,
-                  ref,
-                  podcast!,
-                  episode!,
+                    if (overMobile) Text(l10n.episodeDownloadUsingMobileData),
+                    // Automatic downloads are Wi-Fi only by design: no warning
+                    // about the mobile data switch.
+                    if (wait == DownloadWait.wifi && !download.auto)
+                      MobileDataOffNotice(
+                        onOpenSettings: () => openSettingsAtDownloads(context),
+                      ),
+                  ],
                 ),
-              }),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: _RowAction.delete,
-                  child: Text(l10n.episodeMenuDeleteDownload),
-                ),
-                if (canTranscribe)
-                  PopupMenuItem(
-                    value: _RowAction.transcribe,
-                    child: Text(l10n.transcribeEpisodeAction),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (download.status != DownloadStatus.downloaded)
+                DownloadControl(
+                  download: download,
+                  wait: wait,
+                  onDownload: () {},
+                  onCancel: () => unawaited(
+                    manager.cancel(download.feedUrl, download.guid),
                   ),
-              ],
-            ),
-          ],
+                  onRetry: () =>
+                      unawaited(manager.retry(download.feedUrl, download.guid)),
+                ),
+              if (podcast != null && episode != null)
+                Builder(
+                  builder: (context) => IconButton(
+                    tooltip: l10n.episodeOptions,
+                    icon: const Icon(Icons.more_vert),
+                    onPressed: () => unawaited(
+                      showEpisodeActionsMenu(
+                        context,
+                        ref,
+                        podcast: podcast,
+                        episode: episode,
+                        leading: leading,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                PopupMenuButton<bool>(
+                  tooltip: l10n.episodeOptions,
+                  onSelected: (_) => unawaited(onDelete()),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: true,
+                      child: Text(l10n.episodeMenuDeleteDownload),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          onTap: podcast == null || episode == null
+              ? null
+              : () => unawaited(openEpisodeDetail(context, podcast, episode)),
         ),
-        onTap: podcast == null || episode == null
-            ? null
-            : () => unawaited(openEpisodeDetail(context, podcast, episode)),
       ),
     );
   }

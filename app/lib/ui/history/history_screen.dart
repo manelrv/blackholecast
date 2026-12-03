@@ -8,7 +8,7 @@ import '../../domain/episode_list.dart';
 import '../../domain/listening_history.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../episode/episode_detail_screen.dart';
-import '../episode/transcribe_episode.dart';
+import '../episode/episode_actions_menu.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
@@ -329,8 +329,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 }
 
-enum _RowAction { remove, transcribe }
-
 class _HistoryTile extends ConsumerWidget {
   const _HistoryTile({
     super.key,
@@ -343,40 +341,18 @@ class _HistoryTile extends ConsumerWidget {
   final String time;
   final VoidCallback onRemove;
 
-  Future<void> _showMenu(BuildContext context, WidgetRef ref) async {
+  Future<void> _showMenu(BuildContext context, WidgetRef ref, {Offset? at}) {
     final l10n = AppLocalizations.of(context);
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final canTranscribe = await canTranscribeEpisode(
+    return showEpisodeActionsMenu(
+      context,
       ref,
-      entry.podcast,
-      entry.episode,
-    );
-    if (!context.mounted) return;
-    final action = await showMenu<_RowAction>(
-      context: context,
-      position: RelativeRect.fromRect(
-        origin & box.size,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem(
-          value: _RowAction.remove,
-          child: Text(l10n.historyRemove),
-        ),
-        if (canTranscribe)
-          PopupMenuItem(
-            value: _RowAction.transcribe,
-            child: Text(l10n.transcribeEpisodeAction),
-          ),
+      podcast: entry.podcast,
+      episode: entry.episode,
+      at: at,
+      leading: [
+        EpisodeMenuItem(label: l10n.historyRemove, onSelected: onRemove),
       ],
     );
-    if (action == _RowAction.remove) onRemove();
-    if (action == _RowAction.transcribe && context.mounted) {
-      await transcribeEpisode(context, ref, entry.podcast, entry.episode);
-    }
   }
 
   @override
@@ -395,38 +371,43 @@ class _HistoryTile extends ConsumerWidget {
       onDismissed: (_) => onRemove(),
       child: Material(
         type: MaterialType.transparency,
-        child: ListTile(
-          contentPadding: const EdgeInsetsDirectional.symmetric(
-            horizontal: BhcSpacing.edge,
-            vertical: BhcSpacing.xs,
-          ),
-          leading: CoverImage(
-            url: entry.imageUrl ?? entry.storedPodcast?.imageUrl,
-            size: 56,
-            radius: BhcRadius.row,
-          ),
-          title: Text(
-            displayEpisodeTitle(entry.podcastTitle, entry.episodeTitle),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontFamily: BhcType.display,
-              fontWeight: BhcType.medium,
-              fontSize: 15,
-              height: 1.25,
-              color: colors.text,
+        child: GestureDetector(
+          // A right-click opens the menu at the pointer, like a long press.
+          onSecondaryTapUp: (details) =>
+              unawaited(_showMenu(context, ref, at: details.globalPosition)),
+          child: ListTile(
+            contentPadding: const EdgeInsetsDirectional.symmetric(
+              horizontal: BhcSpacing.edge,
+              vertical: BhcSpacing.xs,
             ),
+            leading: CoverImage(
+              url: entry.imageUrl ?? entry.storedPodcast?.imageUrl,
+              size: 56,
+              radius: BhcRadius.row,
+            ),
+            title: Text(
+              displayEpisodeTitle(entry.podcastTitle, entry.episodeTitle),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontFamily: BhcType.display,
+                fontWeight: BhcType.medium,
+                fontSize: 15,
+                height: 1.25,
+                color: colors.text,
+              ),
+            ),
+            subtitle: Text(
+              '${entry.podcastTitle} · $time',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+            onTap: () => unawaited(
+              openEpisodeDetail(context, entry.podcast, entry.episode),
+            ),
+            onLongPress: () => unawaited(_showMenu(context, ref)),
           ),
-          subtitle: Text(
-            '${entry.podcastTitle} · $time',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
-          ),
-          onTap: () => unawaited(
-            openEpisodeDetail(context, entry.podcast, entry.episode),
-          ),
-          onLongPress: () => unawaited(_showMenu(context, ref)),
         ),
       ),
     );

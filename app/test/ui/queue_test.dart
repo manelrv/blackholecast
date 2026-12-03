@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -824,6 +825,48 @@ void main() {
         expect(find.text('Remove from Up Next'), findsOneWidget);
         // No on-device transcription on this platform: no entry.
         expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
+      });
+
+      testWidgets('holds Download and Details after its own items', (
+        tester,
+      ) async {
+        await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        await openMenu(tester, 'Q2');
+        expect(find.text(l10n.episodeDownload), findsOneWidget);
+        expect(find.text(l10n.episodeMenuDetails), findsOneWidget);
+        // Own items first.
+        expect(
+          tester.getTopLeft(find.text(l10n.queueMenuMoveToEnd)).dy,
+          lessThan(tester.getTopLeft(find.text(l10n.episodeDownload)).dy),
+        );
+      });
+
+      testWidgets('a right-click opens the same menu, at the pointer', (
+        tester,
+      ) async {
+        await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        final at = tester.getTopLeft(row('Q2')) + const Offset(150, 20);
+        await tester.tapAt(at, buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        for (final label in [
+          l10n.episodeMenuPlayNext,
+          l10n.queueMenuMoveToEnd,
+          l10n.queueMenuRemove,
+          l10n.episodeMenuMarkPlayed,
+          l10n.episodeMenuArchive,
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+        expect(
+          tester
+              .getTopLeft(
+                find.byWidgetPredicate((w) => w is PopupMenuItem).first,
+              )
+              .dx,
+          closeTo(at.dx, 1),
+        );
       });
 
       testWidgets('on-device transcription: Transcribe is listed', (

@@ -11,6 +11,7 @@ import 'package:blackholecast/ui/podcast/podcast_preview_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/episode_menu_expect.dart';
 import '../../support/fake_discover.dart';
 import '../../support/fake_discovery_repository.dart';
 import '../../support/fake_network_status.dart';
@@ -373,6 +374,42 @@ void main() {
       find.text('${l10n.discoverTrailerOf('Café')} · 1:48'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a trailer row opens the episode actions with a long press and '
+      'a right-click', (tester) async {
+    final trailer = Episode(
+      guid: 'trailer',
+      title: 'Avance de la temporada',
+      type: EpisodeType.trailer,
+      enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/t.mp3')),
+    );
+    await open(
+      tester,
+      subscriptions: [
+        followed('Café', episodes: [trailer]),
+      ],
+    );
+    await expectEpisodeActions(tester, find.text('Avance de la temporada'));
+  });
+
+  testWidgets('a highlight card opens the episode actions with a long press '
+      'and a right-click', (tester) async {
+    final episode = episodeOf('Tordesillas');
+    final sub = followed('Café', episodes: [episode]);
+    local.recentSoundbites = [
+      SoundbiteEntry(
+        feedUrl: sub.feedUrl,
+        guid: episode.guid,
+        soundbite: const Soundbite(
+          start: Duration(minutes: 1),
+          duration: Duration(seconds: 30),
+          title: 'Un mapa',
+        ),
+      ),
+    ];
+    await open(tester, subscriptions: [sub]);
+    await expectEpisodeActions(tester, find.text('Un mapa'));
   });
 
   testWidgets('a Mac-wide window puts Para ti and Tendencias side by side', (

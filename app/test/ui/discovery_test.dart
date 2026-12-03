@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/episode_menu_expect.dart';
 import '../support/fake_discover.dart';
 import '../support/fake_discovery_repository.dart';
 import '../support/fake_episode_player.dart';
@@ -636,6 +637,14 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('person-episode-Pilot')));
       await tester.pumpAndSettle();
       expect(find.byType(EpisodeDetailScreen), findsOneWidget);
+    });
+
+    testWidgets('an episode row opens the episode actions', (tester) async {
+      await open(tester, found: match);
+      await expectEpisodeActions(
+        tester,
+        find.byKey(const ValueKey('person-episode-Pilot')),
+      );
     });
 
     testWidgets('on a wide window the page stays in the main panel', (

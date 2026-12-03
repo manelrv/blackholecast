@@ -210,6 +210,8 @@ class _PodcastRow extends ConsumerWidget {
       // Same as the grid: a long press offers "Move to folder".
       onLongPress: () =>
           unawaited(showMoveToFolderSheet(context, ref, podcast)),
+      onSecondaryTap: () =>
+          unawaited(showMoveToFolderSheet(context, ref, podcast)),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: BhcSpacing.edge,

@@ -8,6 +8,7 @@ import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_actions_menu.dart';
 import '../episode/episode_notes_parts.dart' show isLoadedEpisode;
 import '../episode/transcribe_episode.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
@@ -159,38 +160,14 @@ class _EpisodeCardShell extends ConsumerWidget {
     };
   }
 
-  Future<void> _showMenu(BuildContext context, WidgetRef ref) async {
-    final l10n = AppLocalizations.of(context);
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final canTranscribe = await canTranscribeEpisode(ref, podcast, episode);
-    if (!context.mounted) return;
-    final action = await showMenu<_CardAction>(
-      context: context,
-      position: RelativeRect.fromRect(
-        origin & box.size,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem(
-          value: _CardAction.markPlayed,
-          child: Text(l10n.episodeMenuMarkPlayed),
-        ),
-        PopupMenuItem(
-          value: _CardAction.archive,
-          child: Text(l10n.episodeMenuArchive),
-        ),
-        if (canTranscribe)
-          PopupMenuItem(
-            value: _CardAction.transcribe,
-            child: Text(l10n.transcribeEpisodeAction),
-          ),
-      ],
-    );
-    if (action != null && context.mounted) await _run(context, ref, action);
-  }
+  Future<void> _showMenu(BuildContext context, WidgetRef ref, {Offset? at}) =>
+      showEpisodeActionsMenu(
+        context,
+        ref,
+        podcast: podcast,
+        episode: episode,
+        at: at,
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -206,6 +183,8 @@ class _EpisodeCardShell extends ConsumerWidget {
         borderRadius: BorderRadius.circular(BhcRadius.row),
         onTap: () => ref.read(episodeTapProvider)(podcast, episode),
         onLongPress: () => unawaited(_showMenu(context, ref)),
+        onSecondaryTapUp: (details) =>
+            unawaited(_showMenu(context, ref, at: details.globalPosition)),
         child: child,
       ),
     );

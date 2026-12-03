@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../episode/episode_actions_menu.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
@@ -334,7 +335,7 @@ class _GeneratedTranscriptsScreenState
       transcriptOriginText(l10n, entry.origin),
       relativeDate(l10n, locale, entry.createdAt, now),
     );
-    return ListTile(
+    final tile = ListTile(
       key: ValueKey('transcript-row-${entry.guid}'),
       contentPadding: const EdgeInsetsDirectional.only(
         start: BhcSpacing.edge,
@@ -372,6 +373,9 @@ class _GeneratedTranscriptsScreenState
         onPressed: () => unawaited(_confirmDelete(context, entry, title)),
       ),
     );
+    return podcast == null || episode == null
+        ? tile
+        : EpisodeMenuRegion(podcast: podcast, episode: episode, child: tile);
   }
 }
 

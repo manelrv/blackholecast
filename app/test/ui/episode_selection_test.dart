@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
@@ -285,6 +286,20 @@ void main() {
           findsOneWidget,
           reason: 'still in the mode',
         );
+      });
+
+      testWidgets('a right-click in the mode toggles, like a tap', (
+        tester,
+      ) async {
+        await screen.open(tester);
+        await _enter(tester);
+        await tester.tap(_row(a), buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected'), findsOneWidget);
+        expect(find.text('Select'), findsNothing, reason: 'no menu opened');
+        await tester.tap(_row(a), buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        expect(find.text('0 selected'), findsOneWidget);
       });
 
       testWidgets('the check circle uses the text colour, not amber', (

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../episode/episode_actions_menu.dart';
 import '../../domain/bookmark.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
@@ -46,6 +47,19 @@ class NowPlayingColumn extends ConsumerStatefulWidget {
 }
 
 class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
+  /// A long press or a right-click on the cover opens the episode actions
+  /// (S9).
+  Widget _menu(PlaybackState state, Widget cover) {
+    final podcast = state.podcast;
+    return podcast == null
+        ? cover
+        : EpisodeMenuRegion(
+            podcast: podcast,
+            episode: state.episode!,
+            child: cover,
+          );
+  }
+
   double? _dragging;
 
   /// The list on screen: changes at once on a drag, replaced by every
@@ -155,24 +169,27 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                           child: Semantics(
                             button: true,
                             label: l10n.playerOpen,
-                            child: GestureDetector(
-                              key: const ValueKey('now-playing-open'),
-                              onTap: () => unawaited(
-                                Navigator.of(context).push<void>(
-                                  MaterialPageRoute(
-                                    builder: (_) => const PlayerScreen(),
+                            child: _menu(
+                              state,
+                              GestureDetector(
+                                key: const ValueKey('now-playing-open'),
+                                onTap: () => unawaited(
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                      builder: (_) => const PlayerScreen(),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              child: SizedBox.square(
-                                dimension: NowPlayingColumn.ringSize,
-                                child: FittedBox(
-                                  child: PlayerCover(
-                                    url:
-                                        episode.imageUrl ??
-                                        state.podcast?.imageUrl,
-                                    progress: progress,
-                                    position: state.position,
+                                child: SizedBox.square(
+                                  dimension: NowPlayingColumn.ringSize,
+                                  child: FittedBox(
+                                    child: PlayerCover(
+                                      url:
+                                          episode.imageUrl ??
+                                          state.podcast?.imageUrl,
+                                      progress: progress,
+                                      position: state.position,
+                                    ),
                                   ),
                                 ),
                               ),

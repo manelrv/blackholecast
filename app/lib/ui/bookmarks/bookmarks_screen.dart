@@ -119,6 +119,8 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
                         bookmark: b,
                         podcastTitle: podcast?.title ?? b.feedUrl.host,
                         episodeTitle: episode?.title,
+                        podcast: podcast,
+                        episode: episode,
                         unavailable: !playable,
                         onTap: playable
                             ? () => play(podcast, episode, b.position)

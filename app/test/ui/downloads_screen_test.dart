@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -246,6 +247,35 @@ void main() {
       expect(row('A1'), findsNothing);
       expect(find.text(l10n.downloadsTotalSize('2.0 MB')), findsOneWidget);
     });
+  });
+
+  testWidgets('a long press and a right-click open the episode actions', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      downloads: [
+        dl(alpha, 'A1', DownloadStatus.downloaded, bytes: 10, total: 10),
+      ],
+    );
+    for (final secondary in [false, true]) {
+      if (secondary) {
+        await tester.tap(row('A1'), buttons: kSecondaryButton);
+      } else {
+        await tester.longPress(row('A1'));
+      }
+      await settle(tester);
+      for (final label in [
+        l10n.episodeMenuDeleteDownload,
+        l10n.episodeMenuMarkPlayed,
+        l10n.episodeMenuPlayNext,
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: '$secondary $label');
+      }
+      await tester.tapAt(const Offset(2, 2));
+      await settle(tester);
+      expect(find.text(l10n.episodeMenuMarkPlayed), findsNothing);
+    }
   });
 
   group('Transcribe in the row menu', () {

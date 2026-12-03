@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/search_service.dart';
 import 'package:blackholecast/domain/episode_player.dart';
@@ -154,6 +155,33 @@ void main() {
     );
     expect(hitRow(1), findsOneWidget);
   });
+
+  testWidgets(
+    'a long press and a right-click on a transcript hit open the episode '
+    'actions',
+    (tester) async {
+      await open(tester, serviceOf());
+      await typeAndSearch(tester, 'volcan');
+      for (final secondary in [false, true]) {
+        if (secondary) {
+          await tester.tap(hitRow(2), buttons: kSecondaryButton);
+        } else {
+          await tester.longPress(hitRow(2));
+        }
+        await tester.pumpAndSettle();
+        for (final label in [
+          l10n.episodeDownload,
+          l10n.episodeMenuMarkPlayed,
+          l10n.episodeMenuPlayNext,
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: '$secondary $label');
+        }
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(EpisodeDetailScreen), findsNothing);
+    },
+  );
 
   testWidgets('a hit with a time plays the episode from that line', (
     tester,

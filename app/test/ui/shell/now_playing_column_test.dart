@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -143,6 +144,30 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('now-playing-open')));
     await tester.pumpAndSettle();
     expect(find.byType(PlayerScreen), findsOneWidget);
+  });
+
+  testWidgets('a long press and a right-click on the ring open the episode '
+      'actions', (tester) async {
+    await pump(tester, 1300);
+    final ring = find.byKey(const ValueKey('now-playing-open'));
+    for (final secondary in [false, true]) {
+      if (secondary) {
+        await tester.tap(ring, buttons: kSecondaryButton);
+      } else {
+        await tester.longPress(ring);
+      }
+      await tester.pumpAndSettle();
+      for (final label in [
+        l10n.episodeDownload,
+        l10n.episodeMenuMarkPlayed,
+        l10n.episodeMenuDetails,
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: '$secondary $label');
+      }
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(PlayerScreen), findsNothing);
   });
 
   testWidgets('expanded: no column, the mini player shows', (tester) async {

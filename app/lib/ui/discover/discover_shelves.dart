@@ -14,6 +14,7 @@ import '../../state/providers.dart';
 import '../add_podcast/search_result_row.dart';
 import '../discovery/person_widgets.dart' show DiscoverySectionHeader;
 import '../discovery/soundbite_section.dart';
+import '../episode/episode_actions_menu.dart';
 import '../episode/episode_detail_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -444,36 +445,40 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
       l10n.discoverTrailersSubtitle,
       [
         for (final t in trailers.take(10))
-          ListTile(
+          EpisodeMenuRegion(
             key: ValueKey(
               'discover-trailer-${t.podcast.feedUrl}-${t.episode.guid}',
             ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: BhcSpacing.edge,
+            podcast: t.podcast,
+            episode: t.episode,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: BhcSpacing.edge,
+              ),
+              leading: CoverImage(
+                url: t.episode.imageUrl ?? t.podcast.imageUrl,
+                size: 48,
+                radius: BhcRadius.row,
+              ),
+              title: Text(
+                t.episode.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                [
+                  l10n.discoverTrailerOf(t.podcast.title),
+                  if (t.episode.duration != null &&
+                      t.episode.duration! > Duration.zero)
+                    formatDuration(t.episode.duration!),
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              ),
+              onTap: () =>
+                  unawaited(openEpisodeDetail(context, t.podcast, t.episode)),
             ),
-            leading: CoverImage(
-              url: t.episode.imageUrl ?? t.podcast.imageUrl,
-              size: 48,
-              radius: BhcRadius.row,
-            ),
-            title: Text(
-              t.episode.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              [
-                l10n.discoverTrailerOf(t.podcast.title),
-                if (t.episode.duration != null &&
-                    t.episode.duration! > Duration.zero)
-                  formatDuration(t.episode.duration!),
-              ].join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
-            ),
-            onTap: () =>
-                unawaited(openEpisodeDetail(context, t.podcast, t.episode)),
           ),
       ],
       limit: 3,

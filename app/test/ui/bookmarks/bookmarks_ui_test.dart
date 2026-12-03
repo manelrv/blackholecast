@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -533,6 +534,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(o.bookmarks.current.single.note, 'after');
       expect(find.text('after'), findsOneWidget);
+    });
+
+    testWidgets('every way in holds Edit note, Delete and the episode '
+        'actions', (tester) async {
+      await _pump(tester, [_bookmark(1, _alpha, 'bare', 90, note: 'bye')]);
+      await _openBookmarksScreen(tester);
+      for (final open in [
+        () => tester.longPress(find.text('bye')),
+        () => tester.tap(find.text('bye'), buttons: kSecondaryButton),
+        () => tester.tap(find.byKey(const ValueKey('bookmark-menu'))),
+      ]) {
+        await open();
+        await tester.pumpAndSettle();
+        for (final label in [
+          l10n.bookmarkEditNote,
+          l10n.bookmarkDelete,
+          l10n.episodeDownload,
+          l10n.episodeMenuMarkPlayed,
+          l10n.episodeMenuPlayNext,
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a right-click opens the same menu', (tester) async {
+      await _pump(tester, [_bookmark(1, _alpha, 'bare', 90, note: 'bye')]);
+      await _openBookmarksScreen(tester);
+      await tester.tap(find.text('bye'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.bookmarkEditNote), findsOneWidget);
+      expect(find.text(l10n.bookmarkDelete), findsOneWidget);
     });
 
     testWidgets('delete shows Undo, which brings the bookmark back', (

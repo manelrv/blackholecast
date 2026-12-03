@@ -7,6 +7,7 @@ import '../../domain/podcast.dart';
 import '../../domain/search_repository.dart';
 import '../../domain/search_service.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../episode/episode_actions_menu.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
@@ -187,20 +188,24 @@ class EpisodeHitRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
     final at = hit.episode.publishedAt;
-    return SearchHitRow(
-      leading: CoverImage(
-        url: hit.episode.imageUrl ?? hit.podcast.imageUrl,
-        size: _cover(compact),
-        radius: BhcRadius.row,
+    return EpisodeMenuRegion(
+      podcast: hit.podcast,
+      episode: hit.episode,
+      child: SearchHitRow(
+        leading: CoverImage(
+          url: hit.episode.imageUrl ?? hit.podcast.imageUrl,
+          size: _cover(compact),
+          radius: BhcRadius.row,
+        ),
+        title: hit.episode.title,
+        subtitle: [
+          hit.podcast.title,
+          if (at != null) relativeDate(l10n, locale, at, now),
+        ].join(' · '),
+        onTap: onTap,
+        highlighted: highlighted,
+        compact: compact,
       ),
-      title: hit.episode.title,
-      subtitle: [
-        hit.podcast.title,
-        if (at != null) relativeDate(l10n, locale, at, now),
-      ].join(' · '),
-      onTap: onTap,
-      highlighted: highlighted,
-      compact: compact,
     );
   }
 }
@@ -228,38 +233,42 @@ class TranscriptHitRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final start = hit.start;
     final time = start == null ? null : formatDuration(start);
-    return SearchHitRow(
-      leading: CoverImage(
-        url: hit.episode.imageUrl ?? hit.podcast.imageUrl,
-        size: _cover(compact),
-        radius: BhcRadius.row,
-      ),
-      title: hit.episode.title,
-      subtitle: [
-        hit.podcast.title,
-        if (time != null) l10n.searchTranscriptAt(time),
-      ].join(' · '),
-      snippet: hit.snippet,
-      trailing: time == null
-          ? null
-          : Padding(
-              padding: const EdgeInsetsDirectional.only(start: BhcSpacing.sm),
-              child: Tooltip(
-                message: l10n.searchTranscriptPlayFrom(time),
-                child: Semantics(
-                  label: l10n.searchTranscriptPlayFrom(time),
-                  excludeSemantics: true,
-                  child: Icon(
-                    Icons.play_circle_outline,
-                    key: const ValueKey('search-transcript-play'),
-                    color: BhcColors.of(context).muted,
+    return EpisodeMenuRegion(
+      podcast: hit.podcast,
+      episode: hit.episode,
+      child: SearchHitRow(
+        leading: CoverImage(
+          url: hit.episode.imageUrl ?? hit.podcast.imageUrl,
+          size: _cover(compact),
+          radius: BhcRadius.row,
+        ),
+        title: hit.episode.title,
+        subtitle: [
+          hit.podcast.title,
+          if (time != null) l10n.searchTranscriptAt(time),
+        ].join(' · '),
+        snippet: hit.snippet,
+        trailing: time == null
+            ? null
+            : Padding(
+                padding: const EdgeInsetsDirectional.only(start: BhcSpacing.sm),
+                child: Tooltip(
+                  message: l10n.searchTranscriptPlayFrom(time),
+                  child: Semantics(
+                    label: l10n.searchTranscriptPlayFrom(time),
+                    excludeSemantics: true,
+                    child: Icon(
+                      Icons.play_circle_outline,
+                      key: const ValueKey('search-transcript-play'),
+                      color: BhcColors.of(context).muted,
+                    ),
                   ),
                 ),
               ),
-            ),
-      onTap: onTap,
-      highlighted: highlighted,
-      compact: compact,
+        onTap: onTap,
+        highlighted: highlighted,
+        compact: compact,
+      ),
     );
   }
 }
