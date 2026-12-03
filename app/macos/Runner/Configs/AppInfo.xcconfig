@@ -12,3 +12,8 @@ PRODUCT_BUNDLE_IDENTIFIER = com.blackholecast.app
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 BlackholeCast contributors.
+
+// Optional, never committed (see .gitignore): a developer's signing
+// identity, so local builds keep one code signature and the keychain's
+// "Always Allow" survives rebuilds. See docs/architecture.md (macOS).
+#include? "Local.xcconfig"

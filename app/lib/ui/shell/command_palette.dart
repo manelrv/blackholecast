@@ -13,14 +13,16 @@ import 'key_chips.dart';
 /// Widest the palette grows.
 const double commandPaletteMaxWidth = 560;
 
-/// Opens the action palette (Ctrl+K, ☰ › Actions…) over the shell and runs
+/// Opens the action palette (Ctrl+K, ☰ › Actions…, Cmd+K on macOS) over the shell and runs
 /// the action the listener picks, once the palette is closed.
 Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
   final settings =
       ref.read(playbackSettingsProvider).value ?? const PlaybackSettings();
   final commands = [
-    for (final command in desktopPaletteCommands)
+    for (final command in desktopPaletteCommandsFor(
+      mac: ref.read(platformServicesProvider).menuBar,
+    ))
       if (desktopCommandEnabled(ref, command)) command,
   ];
   final picked = await showDialog<DesktopCommand>(
@@ -51,7 +53,7 @@ class CommandPaletteIcon extends ConsumerWidget {
 /// (Playback, Go to, View and settings) with each shortcut as chips on the
 /// right. ↑ ↓ move the highlight, Enter pops the highlighted command, Esc
 /// closes.
-class CommandPalette extends StatefulWidget {
+class CommandPalette extends ConsumerStatefulWidget {
   const CommandPalette({
     super.key,
     required this.commands,
@@ -62,10 +64,10 @@ class CommandPalette extends StatefulWidget {
   final String Function(DesktopCommand) label;
 
   @override
-  State<CommandPalette> createState() => _CommandPaletteState();
+  ConsumerState<CommandPalette> createState() => _CommandPaletteState();
 }
 
-class _CommandPaletteState extends State<CommandPalette> {
+class _CommandPaletteState extends ConsumerState<CommandPalette> {
   final _controller = TextEditingController();
   int _highlight = 0;
 
@@ -114,6 +116,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
     final shown = _shown;
+    final mac = ref.watch(platformServicesProvider.select((s) => s.menuBar));
     final group = {
       DesktopCommandGroup.playback: l10n.menuPlayback,
       DesktopCommandGroup.goTo: l10n.paletteGroupGo,
@@ -140,7 +143,7 @@ class _CommandPaletteState extends State<CommandPalette> {
           ),
         );
       }
-      final activator = command.activator;
+      final activator = commandActivator(command, mac: mac);
       rows.add(
         InkWell(
           key: ValueKey('palette-${command.name}'),

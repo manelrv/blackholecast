@@ -9,6 +9,7 @@ import '../domain/playback_settings.dart';
 import '../domain/shortcuts.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../state/providers.dart';
+import 'desktop_commands.dart';
 
 /// The native menu bar (macOS, T3c): app, File, Playback, Go and Window
 /// menus with their keyboard shortcuts, drawn by the system.
@@ -256,6 +257,20 @@ class DesktopMenuBar extends ConsumerWidget {
                   l10n.menuFind,
                   ShortcutAction.search,
                   cmd(LogicalKeyboardKey.keyF),
+                ),
+              ],
+            ),
+          ],
+        ),
+        PlatformMenu(
+          label: l10n.menuView,
+          menus: [
+            PlatformMenuItemGroup(
+              members: [
+                item(
+                  l10n.menuActionPalette,
+                  () => ref.read(paletteRequestProvider.notifier).request(),
+                  cmd(LogicalKeyboardKey.keyK),
                 ),
               ],
             ),

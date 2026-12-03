@@ -34,6 +34,41 @@ void main() {
     expect(shortcutChips(es, DesktopCommand.playPause.activator!), ['Espacio']);
   });
 
+  test('on the Mac the shortcuts are the menu bar ones, as chips', () {
+    List<String> chips(DesktopCommand c) =>
+        shortcutChips(en, commandActivator(c, mac: true)!);
+    expect(chips(DesktopCommand.find), ['⌘', 'F']);
+    expect(chips(DesktopCommand.home), ['⌘', '1']);
+    expect(chips(DesktopCommand.settings), ['⌘', ',']);
+    expect(chips(DesktopCommand.playerOnly), ['⇧', '⌘', 'M']);
+    expect(chips(DesktopCommand.next), ['⌘', '→']);
+    expect(chips(DesktopCommand.restart), ['⌘', '←']);
+    expect(chips(DesktopCommand.palette), ['⌘', 'K']);
+    expect(chips(DesktopCommand.playPause), ['Space']);
+    expect(chips(DesktopCommand.skipBack), ['←']);
+    expect(commandActivator(DesktopCommand.keepOnTop, mac: true), isNull);
+    // Linux is untouched.
+    expect(
+      commandActivator(DesktopCommand.find, mac: false),
+      DesktopCommand.find.activator,
+    );
+  });
+
+  test('the Mac palette leaves out what the Mac does elsewhere', () {
+    final mac = desktopPaletteCommandsFor(mac: true);
+    expect(
+      desktopPaletteCommands.where((c) => !mac.contains(c)),
+      unorderedEquals([
+        DesktopCommand.keepOnTop,
+        DesktopCommand.fullScreen,
+        DesktopCommand.shortcuts,
+        DesktopCommand.about,
+        DesktopCommand.quit,
+      ]),
+    );
+    expect(desktopPaletteCommandsFor(mac: false), desktopPaletteCommands);
+  });
+
   test('no two actions share a shortcut', () {
     final seen = <String>{};
     for (final c in DesktopCommand.values) {
