@@ -8,7 +8,7 @@ decoding parameters: `docs/architecture.md`, "On-device transcription engine"
 | Path | What |
 |------|------|
 | `lib/` | Dart: `WhisperBackend` (interface), `NativeWhisperBackend` (FFI, worker isolates) |
-| `src/` | C API (`bhc_whisper.h`), whisper.cpp binding, decoders (AVFoundation, MediaCodec, system FFmpeg on Linux), resampler |
+| `src/` | C API (`bhc_whisper.h`), whisper.cpp binding, decoders (AVFoundation, MediaCodec, system FFmpeg on Linux: local files in self-contained audio containers only, no playlists; a distro bundle is tied to the FFmpeg major it was built against), resampler |
 | `darwin/whisper_engine/` | Swift Package Manager package for iOS and macOS (Metal) |
 | `android/` | Gradle and CMake build (arm64-v8a) |
 | `linux/` | CMake build for Linux (x86_64 and arm64, CPU only; FFmpeg through pkg-config) |
