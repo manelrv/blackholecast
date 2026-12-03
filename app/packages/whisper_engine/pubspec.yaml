@@ -24,6 +24,8 @@ flutter:
         ffiPlugin: true
       linux:
         ffiPlugin: true
+      windows:
+        ffiPlugin: true
       ios:
         ffiPlugin: true
         sharedDarwinSource: true

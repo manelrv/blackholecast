@@ -33,3 +33,29 @@ String? missingCpuBaseline(String cpuinfo, Abi abi) {
   }
   return null;
 }
+
+/// The text of the feature the Windows build needs and [isPresent] (Win32
+/// `IsProcessorFeaturePresent`) lacks, or null when the baseline is met (see
+/// windows/CMakeLists.txt).
+///
+/// Windows has a flag for AVX2 (`PF_AVX2_INSTRUCTIONS_AVAILABLE`, 40) and for
+/// the ARMv8.2 dot product (`PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE`, 43), but
+/// none for FMA, F16C, BMI2 or fp16. Every x64 CPU with AVX2 has the first
+/// three and every ARM core with the dot product has fp16; the native check in
+/// `bhc_engine_load` reads CPUID and answers `cpuUnsupported` for an unusual
+/// virtual CPU that hides them. Null as well for another architecture.
+String? missingWindowsCpuBaseline(
+  bool Function(int feature) isPresent,
+  Abi abi,
+) {
+  if (abi == Abi.windowsX64) {
+    return isPresent(_pfAvx2) ? null : 'AVX2';
+  }
+  if (abi == Abi.windowsArm64) {
+    return isPresent(_pfArmV82DotProduct) ? null : 'the ARMv8.2 dot product';
+  }
+  return null;
+}
+
+const _pfAvx2 = 40;
+const _pfArmV82DotProduct = 43;

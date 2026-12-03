@@ -19,6 +19,14 @@
 #include <asm/hwcap.h>
 #include <sys/auxv.h>
 #endif
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#if defined(_M_X64)
+#include <intrin.h>
+#endif
+#endif
 
 #include "bhc_decode.h"
 #include "bhc_whisper.h"
@@ -35,6 +43,22 @@ extern "C" void bhc_set_error(char* buf, int len, const char* fmt, ...) {
 struct bhc_engine;
 
 namespace {
+
+// fopen for a UTF-8 path: the Windows C runtime reads narrow paths in the ANSI
+// code page, which breaks a user name with accents.
+FILE* fopen_utf8(const char* path, const char* mode) {
+#if defined(_WIN32)
+  int n = MultiByteToWideChar(CP_UTF8, 0, path, -1, nullptr, 0);
+  if (n <= 0) return nullptr;
+  std::wstring wide((size_t)n, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, path, -1, &wide[0], n);
+  std::wstring wmode;
+  for (const char* m = mode; *m; m++) wmode.push_back((wchar_t)*m);
+  return _wfopen(wide.c_str(), wmode.c_str());
+#else
+  return fopen(path, mode);
+#endif
+}
 
 std::atomic<int> g_verbose{0};
 std::once_flag g_log_once;
@@ -149,8 +173,42 @@ int bhc_engine_load(const char* model_path, int use_gpu, bhc_engine** out, char*
                   "this CPU lacks the AVX2, FMA and F16C instructions the engine needs");
     return BHC_ERR_CPU_UNSUPPORTED;
   }
+#elif defined(_WIN32) && defined(_M_ARM64)
+  // windows/CMakeLists.txt builds for armv8.2-a with fp16 and dot product.
+  // Windows reports the dot product (PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE) and
+  // has no fp16 flag; every core with the first also has the second.
+  if (!IsProcessorFeaturePresent(43)) {
+    bhc_set_error(err, err_len,
+                  "this CPU lacks the ARMv8.2 fp16 and dot product instructions the engine needs");
+    return BHC_ERR_CPU_UNSUPPORTED;
+  }
+#elif defined(_WIN32) && defined(_M_X64)
+  // windows/CMakeLists.txt builds for x86-64-v3: AVX2, FMA, F16C and BMI2, with
+  // the operating system saving the AVX registers (XCR0 bits 1 and 2).
+  {
+    int regs[4];
+    __cpuid(regs, 0);
+    bool ok = regs[0] >= 7;
+    if (ok) {
+      __cpuid(regs, 1);
+      const bool osxsave = (regs[2] & (1 << 27)) != 0;
+      const bool avx = (regs[2] & (1 << 28)) != 0;
+      const bool fma = (regs[2] & (1 << 12)) != 0;
+      const bool f16c = (regs[2] & (1 << 29)) != 0;
+      ok = osxsave && avx && fma && f16c && (_xgetbv(0) & 6) == 6;
+    }
+    if (ok) {
+      __cpuidex(regs, 7, 0);
+      ok = (regs[1] & (1 << 5)) != 0 && (regs[1] & (1 << 8)) != 0;  // AVX2, BMI2
+    }
+    if (!ok) {
+      bhc_set_error(err, err_len,
+                    "this CPU lacks the AVX2, FMA and F16C instructions the engine needs");
+      return BHC_ERR_CPU_UNSUPPORTED;
+    }
+  }
 #endif
-  FILE* f = fopen(model_path, "rb");
+  FILE* f = fopen_utf8(model_path, "rb");
   if (!f) {
     bhc_set_error(err, err_len, "cannot open model file: %s", model_path);
     return BHC_ERR_MODEL;
@@ -270,7 +328,7 @@ int bhc_transcribe(bhc_engine* e, int64_t op_id, const char* audio_path, int64_t
     return BHC_ERR_ARGUMENT;
   }
   if (vad_model_path && *vad_model_path) {
-    FILE* f = fopen(vad_model_path, "rb");
+    FILE* f = fopen_utf8(vad_model_path, "rb");
     if (!f) {
       // The spike plugin ignored an unresolved VAD model path silently; fail loudly.
       bhc_set_error(err, err_len, "cannot open VAD model: %s", vad_model_path);

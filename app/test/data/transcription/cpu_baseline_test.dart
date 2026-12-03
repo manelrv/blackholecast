@@ -81,6 +81,58 @@ void main() {
     });
   });
 
+  group('missingWindowsCpuBaseline', () {
+    // The processor feature numbers of IsProcessorFeaturePresent.
+    const pfAvx2 = 40;
+    const pfArmDotProduct = 43;
+
+    test('x64 with AVX2 is accepted', () {
+      expect(
+        missingWindowsCpuBaseline((f) => f == pfAvx2, Abi.windowsX64),
+        isNull,
+      );
+    });
+
+    test('x64 without AVX2 names it', () {
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.windowsX64),
+        contains('AVX2'),
+      );
+    });
+
+    test('ARM64 with the dot product is accepted', () {
+      expect(
+        missingWindowsCpuBaseline(
+          (f) => f == pfArmDotProduct,
+          Abi.windowsArm64,
+        ),
+        isNull,
+      );
+    });
+
+    test('ARM64 without the dot product names it', () {
+      expect(
+        missingWindowsCpuBaseline((_) => false, Abi.windowsArm64),
+        contains('dot product'),
+      );
+    });
+
+    test('each architecture asks only its own feature', () {
+      expect(
+        missingWindowsCpuBaseline((f) => f == pfArmDotProduct, Abi.windowsX64),
+        contains('AVX2'),
+      );
+      expect(
+        missingWindowsCpuBaseline((f) => f == pfAvx2, Abi.windowsArm64),
+        contains('dot product'),
+      );
+    });
+
+    test('another architecture never blocks', () {
+      expect(missingWindowsCpuBaseline((_) => false, Abi.linuxX64), isNull);
+    });
+  });
+
   group('Bindings.open', () {
     test('a library that cannot be loaded is WhisperErrorCode.unavailable', () {
       // No libwhisper_engine.so on a test host (Linux: dlopen fails; macOS:
