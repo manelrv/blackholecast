@@ -220,6 +220,12 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_title(window, "BlackholeCast");
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
+  // Skia, not Impeller: Impeller's OpenGL ES backend drew radial gradients
+  // as hard-edged discs on a software GL stack (Ubuntu 26.04 VM, Mesa
+  // llvmpipe/zink), the player's glow among them; Skia draws them as on
+  // macOS. BHC_RENDERER=impeller turns Impeller back on to compare.
+  fl_dart_project_set_enable_impeller(
+      project, g_strcmp0(g_getenv("BHC_RENDERER"), "impeller") == 0);
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
 
