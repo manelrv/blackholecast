@@ -7,10 +7,13 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 class _Cert implements X509Certificate {
-  _Cert(this.der);
+  _Cert(this.der, {DateTime? until}) : endValidity = until ?? DateTime(2100);
 
   @override
   final Uint8List der;
+
+  @override
+  final DateTime endValidity;
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -167,6 +170,28 @@ void main() {
         now = now.add(const Duration(minutes: 2));
         expect(callback(_Cert(der), 'a.test', 443), isFalse);
         expect(calls, 3);
+      },
+    );
+
+    test('an acceptance never outlives the certificate', () {
+      final cert = _Cert(der, until: now.add(const Duration(minutes: 10)));
+      expect(callback(cert, 'a.test', 443), isTrue);
+      now = now.add(const Duration(minutes: 9));
+      expect(callback(cert, 'a.test', 443), isTrue);
+      expect(calls, 1);
+      answer = 5; // Windows refuses an expired certificate
+      now = now.add(const Duration(minutes: 2));
+      expect(callback(cert, 'a.test', 443), isFalse);
+      expect(calls, 2);
+    });
+
+    test(
+      'an acceptance is not remembered for a certificate already past its end',
+      () {
+        final cert = _Cert(der, until: DateTime(2000));
+        expect(callback(cert, 'a.test', 443), isTrue);
+        expect(callback(cert, 'a.test', 443), isTrue);
+        expect(calls, 2);
       },
     );
 

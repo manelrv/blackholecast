@@ -64,15 +64,22 @@ bool Function(X509Certificate, String, int) windowsTlsCallback({
     } catch (e) {
       write('Windows TLS fallback failed for $host (${e.runtimeType})');
     }
-    verdicts.store(key, accepted);
+    DateTime? end;
+    try {
+      end = cert.endValidity;
+    } catch (_) {
+      end = null; // unknown expiry: an acceptance is not remembered
+    }
+    verdicts.store(key, accepted, notAfter: end);
     return accepted;
   };
 }
 
 /// How many decisions are kept, and for how long: a refusal only a minute (a
 /// download that failed because the network was down must not stay refused),
-/// an acceptance an hour (a certificate that expires or is replaced is
-/// asked about again). The oldest go first.
+/// an acceptance an hour and never past the certificate's end of validity
+/// (a certificate that expires or is replaced is asked about again; one whose
+/// expiry is unknown or past is not remembered). The oldest go first.
 const _verdictCapacity = 256;
 const _acceptedFor = Duration(hours: 1);
 const _refusedFor = Duration(minutes: 1);
@@ -93,12 +100,15 @@ class _Verdicts {
     return entry.$1;
   }
 
-  void store(String key, bool accepted) {
+  void store(String key, bool accepted, {DateTime? notAfter}) {
     _entries.remove(key);
-    _entries[key] = (
-      accepted,
-      _now().add(accepted ? _acceptedFor : _refusedFor),
-    );
+    final now = _now();
+    var until = now.add(accepted ? _acceptedFor : _refusedFor);
+    if (accepted) {
+      if (notAfter == null || !notAfter.isAfter(now)) return;
+      if (notAfter.isBefore(until)) until = notAfter;
+    }
+    _entries[key] = (accepted, until);
     while (_entries.length > _verdictCapacity) {
       _entries.remove(_entries.keys.first);
     }
