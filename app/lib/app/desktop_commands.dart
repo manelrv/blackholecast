@@ -137,6 +137,37 @@ const desktopPaletteCommands = [
   DesktopCommand.quit,
 ];
 
+/// What the palette lists on macOS: the Linux list without what the Mac does
+/// elsewhere. Keep on top is the mini window's pin, Full screen and Quit are
+/// the native Window and app menu items (Ctrl+Cmd+F, Cmd+Q), About is the
+/// native About panel, and there is no shortcuts sheet (the menu bar shows
+/// the keys).
+const _macHidden = {
+  DesktopCommand.keepOnTop,
+  DesktopCommand.fullScreen,
+  DesktopCommand.shortcuts,
+  DesktopCommand.about,
+  DesktopCommand.quit,
+};
+
+/// The palette's actions on macOS ([mac] true) or elsewhere.
+List<DesktopCommand> desktopPaletteCommandsFor({required bool mac}) => [
+  for (final command in desktopPaletteCommands)
+    if (!mac || !_macHidden.contains(command)) command,
+];
+
+/// The shortcut of [command] where it runs: on macOS ([mac]) the menu bar's
+/// (Cmd where Linux has Ctrl; Space and the arrows are the same), null for
+/// what the Mac does not have.
+SingleActivator? commandActivator(DesktopCommand command, {required bool mac}) {
+  final activator = command.activator;
+  if (!mac || activator == null || _macHidden.contains(command)) {
+    return mac ? null : activator;
+  }
+  if (!activator.control) return activator;
+  return SingleActivator(activator.trigger, meta: true, shift: activator.shift);
+}
+
 /// The rows of the shortcuts sheet, by group.
 const desktopSheetCommands = {
   DesktopCommandGroup.playback: [
@@ -165,12 +196,14 @@ const desktopSheetCommands = {
   ],
 };
 
-/// The key names of [activator] as chips: `Ctrl`, `Shift`, then the key.
+/// The key names of [activator] as chips: `Ctrl`, `Shift`, then the key; on
+/// the Mac (a Cmd shortcut) `⇧`, `⌘`, then the key.
 List<String> shortcutChips(AppLocalizations l10n, SingleActivator activator) {
   final key = activator.trigger;
   return [
     if (activator.control) 'Ctrl',
-    if (activator.shift) l10n.keyShift,
+    if (activator.shift) activator.meta ? '⇧' : l10n.keyShift,
+    if (activator.meta) '⌘',
     if (key == LogicalKeyboardKey.space)
       l10n.keySpace
     else if (key == LogicalKeyboardKey.arrowLeft)
@@ -242,11 +275,17 @@ List<DesktopCommand> filterCommands(
 }
 
 /// Bumped to ask the header's ☰ menu to open (F10).
-final appMenuRequestProvider = NotifierProvider<AppMenuRequest, int>(
-  AppMenuRequest.new,
+final appMenuRequestProvider = NotifierProvider<RequestCounter, int>(
+  RequestCounter.new,
 );
 
-class AppMenuRequest extends Notifier<int> {
+/// Bumped to ask the shell to open the action palette: the macOS menu bar
+/// sits above the navigator, so it cannot open the dialog itself.
+final paletteRequestProvider = NotifierProvider<RequestCounter, int>(
+  RequestCounter.new,
+);
+
+class RequestCounter extends Notifier<int> {
   @override
   int build() => 0;
 
@@ -367,6 +406,9 @@ class DesktopCommandIntent extends Intent {
 /// is [child]. It must sit under the shell's navigator, and covers what is
 /// shown in the shell (a dialog above it has its own keys).
 ///
+/// On every platform it opens the palette when [paletteRequestProvider] is
+/// bumped (the macOS Cmd+K), unless something is already open over the shell.
+///
 /// **Typing.** Space, the arrows and Ctrl+arrows are also what a text field
 /// does with those keys, so those commands do nothing while an [EditableText]
 /// has the focus (the same guard as the macOS menu bar).
@@ -377,6 +419,11 @@ class DesktopShortcuts extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(paletteRequestProvider, (_, _) {
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        unawaited(showCommandPalette(context, ref));
+      }
+    });
     if (!ref.watch(platformServicesProvider).ctrlShortcuts) return child;
     return Actions(
       actions: {DesktopCommandIntent: _CommandAction(context, ref)},

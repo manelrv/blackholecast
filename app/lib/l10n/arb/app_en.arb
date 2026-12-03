@@ -3050,6 +3050,14 @@
   "@menuWindow": {
     "description": "Title of the Window menu in the macOS menu bar."
   },
+  "menuView": "View",
+  "@menuView": {
+    "description": "Title of the View menu in the macOS menu bar."
+  },
+  "menuActionPalette": "Action palette…",
+  "@menuActionPalette": {
+    "description": "View menu item that opens the action palette (Cmd+K, macOS menu bar). The ellipsis is part of the convention."
+  },
   "menuSettings": "Settings…",
   "@menuSettings": {
     "description": "App menu item that opens Settings (macOS menu bar). The ellipsis is part of the platform convention."

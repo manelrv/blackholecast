@@ -679,6 +679,8 @@
   "menuPlayback": "Reproducció",
   "menuGo": "Anar",
   "menuWindow": "Finestra",
+  "menuView": "Visualització",
+  "menuActionPalette": "Paleta d'accions…",
   "menuSettings": "Configuració…",
   "menuImportOpml": "Importar OPML…",
   "menuExportOpml": "Exportar OPML…",

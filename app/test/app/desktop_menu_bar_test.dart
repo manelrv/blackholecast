@@ -90,6 +90,7 @@ void main() {
         'File',
         'Playback',
         'Go',
+        'View',
         'Window',
       ]);
     });
@@ -125,6 +126,7 @@ void main() {
       expectKey('Search', meta(LogicalKeyboardKey.digit4));
       expectKey('Find', meta(LogicalKeyboardKey.keyF));
       expectKey('You', meta(LogicalKeyboardKey.digit5));
+      expectKey('Action palette…', meta(LogicalKeyboardKey.keyK));
       expect(menu.item('Import OPML…'), isNotNull);
       expect(menu.item('Export OPML…'), isNotNull);
     });
@@ -132,12 +134,19 @@ void main() {
     for (final (locale, titles, play) in [
       (
         'es',
-        ['BlackholeCast', 'Archivo', 'Reproducción', 'Ir', 'Ventana'],
+        ['BlackholeCast', 'Archivo', 'Reproducción', 'Ir', 'Ver', 'Ventana'],
         'Reproducir/Pausar',
       ),
       (
         'ca',
-        ['BlackholeCast', 'Fitxer', 'Reproducció', 'Anar', 'Finestra'],
+        [
+          'BlackholeCast',
+          'Fitxer',
+          'Reproducció',
+          'Anar',
+          'Visualització',
+          'Finestra',
+        ],
         'Reprodueix/Pausa',
       ),
     ]) {
@@ -159,6 +168,107 @@ void main() {
         expect(menu.menus, isEmpty);
       });
     }
+  });
+
+  group('action palette', () {
+    final paletteField = find.byKey(const ValueKey('palette-field'));
+
+    for (final (locale, view, label) in [
+      ('en', 'View', 'Action palette…'),
+      ('es', 'Ver', 'Paleta de acciones…'),
+      ('ca', 'Visualització', "Paleta d'accions…"),
+    ]) {
+      testWidgets('the View menu has the item, with Cmd+K, in $locale', (
+        tester,
+      ) async {
+        final (:menu, :player) = await open(tester, locale: locale);
+        final viewMenu = menu.menus.firstWhere((m) => m.label == view);
+        expect(
+          (viewMenu as PlatformMenu).menus
+              .expand((m) => m is PlatformMenuItemGroup ? m.members : [m])
+              .map((m) => m.label),
+          [label],
+        );
+        final shortcut = menu.item(label).shortcut as SingleActivator;
+        expect(shortcut.trigger, LogicalKeyboardKey.keyK);
+        expect(shortcut.meta, isTrue);
+        expect(shortcut.control, isFalse);
+        expect(shortcut.shift, isFalse);
+      });
+    }
+
+    testWidgets('Cmd+K opens the palette; Cmd+K again does not stack a '
+        'second one', (tester) async {
+      final (:menu, :player) = await open(tester);
+      select(menu.item('Action palette…'));
+      await tester.pumpAndSettle();
+      expect(paletteField, findsOneWidget);
+      select(menu.item('Action palette…'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(paletteField, findsNothing);
+    });
+
+    testWidgets('the chips are the Mac shortcuts', (tester) async {
+      final (:menu, :player) = await open(tester);
+      select(menu.item('Action palette…'));
+      await tester.pumpAndSettle();
+      Finder chip(String row, String text) => find.descendant(
+        of: find.byKey(ValueKey('palette-$row')),
+        matching: find.text(text),
+      );
+      expect(chip('home', '⌘'), findsOneWidget);
+      expect(chip('home', '1'), findsOneWidget);
+      expect(chip('find', '⌘'), findsOneWidget);
+      expect(chip('playerOnly', '⇧'), findsOneWidget);
+      expect(chip('playerOnly', '⌘'), findsOneWidget);
+      expect(chip('settings', '⌘'), findsOneWidget);
+      expect(chip('restart', '⌘'), findsOneWidget);
+      expect(chip('restart', '←'), findsOneWidget);
+      expect(chip('playPause', 'Space'), findsOneWidget);
+      expect(find.text('Ctrl'), findsNothing);
+      expect(find.text('Shift'), findsNothing);
+    });
+
+    testWidgets('the Linux-only actions are not listed; the rest run', (
+      tester,
+    ) async {
+      final (:menu, :player) = await open(tester);
+      select(menu.item('Action palette…'));
+      await tester.pumpAndSettle();
+      for (final name in [
+        'keepOnTop',
+        'fullScreen',
+        'shortcuts',
+        'about',
+        'quit',
+      ]) {
+        expect(
+          find.byKey(ValueKey('palette-$name')),
+          findsNothing,
+          reason: name,
+        );
+      }
+      expect(find.byKey(const ValueKey('palette-importOpml')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('palette-library')));
+      await tester.pumpAndSettle();
+      expect(paletteField, findsNothing);
+      expect(selectedTab(tester), 1);
+    });
+
+    testWidgets('Linux still has Ctrl chips and every action', (tester) async {
+      await open(tester, platform: TargetPlatform.linux);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(paletteField, findsOneWidget);
+      expect(find.text('Ctrl'), findsWidgets);
+      expect(find.text('⌘'), findsNothing);
+      expect(find.byKey(const ValueKey('palette-quit')), findsOneWidget);
+    });
   });
 
   group('playback items', () {
