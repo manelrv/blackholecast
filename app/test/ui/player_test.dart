@@ -1,6 +1,7 @@
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +62,33 @@ Finder inMini(Finder f) =>
     find.descendant(of: find.byType(MiniPlayer), matching: f);
 
 void main() {
+  testWidgets('a long press and a right-click on the mini player open the '
+      'episode actions', (tester) async {
+    final player = await openLibrary(tester);
+    player.emit(playingAt(Duration.zero));
+    await tester.pumpAndSettle();
+    for (final secondary in [false, true]) {
+      if (secondary) {
+        await tester.tap(find.byType(MiniPlayer), buttons: kSecondaryButton);
+      } else {
+        await tester.longPress(find.byType(MiniPlayer));
+      }
+      await tester.pumpAndSettle();
+      // The episode that plays cannot be queued.
+      for (final label in [
+        l10n.episodeDownload,
+        l10n.episodeMenuMarkPlayed,
+        l10n.episodeMenuDetails,
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: '$secondary $label');
+      }
+      expect(find.text(l10n.episodeMenuPlayNext), findsNothing);
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(PlayerScreen), findsNothing);
+  });
+
   testWidgets('tapping an episode plays it with its podcast', (tester) async {
     final player = await openPodcast(tester);
     await tapEpisode(tester);

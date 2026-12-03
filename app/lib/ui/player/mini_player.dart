@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../episode/episode_actions_menu.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -18,6 +19,18 @@ import 'player_screen.dart';
 /// Compact player for the bottom of a screen; empty while nothing is loaded.
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
+
+  /// A long press or a right-click on the bar opens the episode actions (S9).
+  Widget _menu(PlaybackState state, Widget bar) {
+    final podcast = state.podcast;
+    return podcast == null
+        ? bar
+        : EpisodeMenuRegion(
+            podcast: podcast,
+            episode: state.episode!,
+            child: bar,
+          );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,72 +59,75 @@ class MiniPlayer extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const HairlineRule(),
-            Semantics(
-              button: true,
-              label: l10n.playerOpen,
-              child: InkWell(
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const PlayerScreen()),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+            _menu(
+              state,
+              Semantics(
+                button: true,
+                label: l10n.playerOpen,
+                child: InkWell(
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const PlayerScreen()),
                   ),
-                  child: Row(
-                    children: [
-                      CoverImage(
-                        url: episode.imageUrl ?? state.podcast?.imageUrl,
-                        size: 40,
-                        radius: BhcRadius.row,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              displayEpisodeTitle(
-                                state.podcast?.title ?? '',
-                                episode.title,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontSize: 15,
-                                height: 20 / 15,
-                              ),
-                            ),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        CoverImage(
+                          url: episode.imageUrl ?? state.podcast?.imageUrl,
+                          size: 40,
+                          radius: BhcRadius.row,
                         ),
-                      ),
-                      if (state.speed != 1.0)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: Text(
-                            l10n.playerSpeedValue(state.speed),
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: colors.muted,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                displayEpisodeTitle(
+                                  state.podcast?.title ?? '',
+                                  episode.title,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontSize: 15,
+                                  height: 20 / 15,
+                                ),
+                              ),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (state.speed != 1.0)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Text(
+                              l10n.playerSpeedValue(state.speed),
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ),
+                        IconButton(
+                          tooltip: l10n.queueOpen,
+                          icon: const Icon(Icons.queue_music),
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const QueueScreen(),
                             ),
                           ),
                         ),
-                      IconButton(
-                        tooltip: l10n.queueOpen,
-                        icon: const Icon(Icons.queue_music),
-                        onPressed: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => const QueueScreen(),
-                          ),
-                        ),
-                      ),
-                      PlayPauseButton(state: state, player: player),
-                    ],
+                        PlayPauseButton(state: state, player: player),
+                      ],
+                    ),
                   ),
                 ),
               ),

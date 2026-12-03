@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/episode_menu_expect.dart';
 import 'auto_transcription_ui_test.dart'
     show alpha, beta, byKey, entry, openSettings, reveal;
 
@@ -67,6 +68,12 @@ void main() {
       expect(find.text('Done · 3'), findsOneWidget);
       expect(byKey('transcript-row-Mine'), findsOneWidget);
       expect(byKey('transcript-row-FromMac'), findsOneWidget);
+    });
+
+    testWidgets('a row opens the episode actions with a long press and a '
+        'right-click', (tester) async {
+      await openSection(tester, [entry('Pilot')]);
+      await expectEpisodeActions(tester, byKey('transcript-row-Pilot'));
     });
 
     testWidgets('Your Mac keeps the desktop ones; heading follows', (

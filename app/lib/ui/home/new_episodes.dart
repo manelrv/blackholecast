@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/new_episode.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_actions_menu.dart';
 import '../episode/episode_detail_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -184,54 +185,58 @@ class NewEpisodeRow extends ConsumerWidget {
       if (duration != null && duration > Duration.zero)
         formatDuration(duration),
     ].join(' · ');
-    return InkWell(
-      onTap: () =>
-          unawaited(openEpisodeDetail(context, item.podcast, item.episode)),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(
-          BhcSpacing.edge,
-          BhcSpacing.sm,
-          BhcSpacing.sm,
-          BhcSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            CoverImage(
-              url: item.episode.imageUrl ?? item.podcast.imageUrl,
-              size: 48,
-              radius: BhcRadius.tile,
-            ),
-            const SizedBox(width: BhcSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.episode.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: colors.text,
-                    ),
-                  ),
-                  const SizedBox(height: BhcSpacing.xs),
-                  Text(
-                    meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
-                    ),
-                  ),
-                ],
+    return EpisodeMenuRegion(
+      podcast: item.podcast,
+      episode: item.episode,
+      child: InkWell(
+        onTap: () =>
+            unawaited(openEpisodeDetail(context, item.podcast, item.episode)),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            BhcSpacing.edge,
+            BhcSpacing.sm,
+            BhcSpacing.sm,
+            BhcSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              CoverImage(
+                url: item.episode.imageUrl ?? item.podcast.imageUrl,
+                size: 48,
+                radius: BhcRadius.tile,
               ),
-            ),
-            IconButton(
-              tooltip: l10n.episodeMenuAddLast,
-              icon: const Icon(Icons.playlist_add),
-              onPressed: () => unawaited(_addLast(context, ref)),
-            ),
-          ],
+              const SizedBox(width: BhcSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.episode.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: colors.text,
+                      ),
+                    ),
+                    const SizedBox(height: BhcSpacing.xs),
+                    Text(
+                      meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: l10n.episodeMenuAddLast,
+                icon: const Icon(Icons.playlist_add),
+                onPressed: () => unawaited(_addLast(context, ref)),
+              ),
+            ],
+          ),
         ),
       ),
     );

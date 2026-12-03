@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_actions_menu.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/cover_image.dart';
@@ -187,10 +188,14 @@ class SoundbiteCard extends ConsumerWidget {
       ),
     );
     if (onOpen == null) return card;
-    return InkWell(
-      borderRadius: BorderRadius.circular(BhcRadius.card),
-      onTap: onOpen,
-      child: card,
+    return EpisodeMenuRegion(
+      podcast: podcast,
+      episode: episode,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(BhcRadius.card),
+        onTap: onOpen,
+        child: card,
+      ),
     );
   }
 }

@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/discover.dart';
 import '../../state/providers.dart';
 import '../discover/followable_discover_row.dart';
+import '../episode/episode_actions_menu.dart';
 import '../episode/episode_detail_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
@@ -331,28 +332,36 @@ class _EpisodeRow extends StatelessWidget {
       if (episode.publishedAt != null) l10n.episodeDate(episode.publishedAt!),
       if (length != null && length > Duration.zero) episodeLength(l10n, length),
     ].join(' · ');
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
-      leading: CoverImage(
-        url: episode.imageUrl ?? podcast.imageUrl,
-        size: 48,
-        radius: BhcRadius.row,
-      ),
-      title: Text(episode.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis),
-          Text(
-            personRoleLabel(l10n, role),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: muted,
-              fontWeight: BhcType.label,
+    return EpisodeMenuRegion(
+      podcast: podcast,
+      episode: episode,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
+        leading: CoverImage(
+          url: episode.imageUrl ?? podcast.imageUrl,
+          size: 48,
+          radius: BhcRadius.row,
+        ),
+        title: Text(
+          episode.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              personRoleLabel(l10n, role),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: muted,
+                fontWeight: BhcType.label,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+        onTap: () => unawaited(openEpisodeDetail(context, podcast, episode)),
       ),
-      onTap: () => unawaited(openEpisodeDetail(context, podcast, episode)),
     );
   }
 }

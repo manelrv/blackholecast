@@ -827,6 +827,21 @@ void main() {
         expect(find.text(l10n.transcribeEpisodeAction), findsNothing);
       });
 
+      testWidgets('holds Download and Details after its own items', (
+        tester,
+      ) async {
+        await openLibrary(tester, playing: true);
+        await openQueueFromMini(tester);
+        await openMenu(tester, 'Q2');
+        expect(find.text(l10n.episodeDownload), findsOneWidget);
+        expect(find.text(l10n.episodeMenuDetails), findsOneWidget);
+        // Own items first.
+        expect(
+          tester.getTopLeft(find.text(l10n.queueMenuMoveToEnd)).dy,
+          lessThan(tester.getTopLeft(find.text(l10n.episodeDownload)).dy),
+        );
+      });
+
       testWidgets('a right-click opens the same menu, at the pointer', (
         tester,
       ) async {

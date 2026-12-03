@@ -297,6 +297,28 @@ void main() {
     );
   });
 
+  testWidgets('both menus hold Remove and the episode actions', (tester) async {
+    await open(tester, [entry('Alpha', 'a1', DateTime(2026, 5, 10, 9))]);
+    for (final secondary in [false, true]) {
+      if (secondary) {
+        await tester.tap(find.byType(ListTile), buttons: kSecondaryButton);
+      } else {
+        await tester.longPress(find.byType(ListTile));
+      }
+      await settle(tester);
+      for (final label in [
+        l10n.historyRemove,
+        l10n.episodeDownload,
+        l10n.episodeMenuMarkPlayed,
+        l10n.episodeMenuPlayNext,
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: '$secondary $label');
+      }
+      await tester.tapAt(const Offset(2, 2));
+      await settle(tester);
+    }
+  });
+
   testWidgets('a long press on a row opens the menu that removes it', (
     tester,
   ) async {

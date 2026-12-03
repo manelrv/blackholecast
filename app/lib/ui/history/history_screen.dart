@@ -8,7 +8,7 @@ import '../../domain/episode_list.dart';
 import '../../domain/listening_history.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../episode/episode_detail_screen.dart';
-import '../episode/transcribe_episode.dart';
+import '../episode/episode_actions_menu.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
@@ -329,8 +329,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 }
 
-enum _RowAction { remove, transcribe }
-
 class _HistoryTile extends ConsumerWidget {
   const _HistoryTile({
     super.key,
@@ -343,45 +341,18 @@ class _HistoryTile extends ConsumerWidget {
   final String time;
   final VoidCallback onRemove;
 
-  Future<void> _showMenu(
-    BuildContext context,
-    WidgetRef ref, {
-    Offset? at,
-  }) async {
+  Future<void> _showMenu(BuildContext context, WidgetRef ref, {Offset? at}) {
     final l10n = AppLocalizations.of(context);
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final canTranscribe = await canTranscribeEpisode(
+    return showEpisodeActionsMenu(
+      context,
       ref,
-      entry.podcast,
-      entry.episode,
-    );
-    if (!context.mounted) return;
-    final action = await showMenu<_RowAction>(
-      context: context,
-      position: RelativeRect.fromRect(
-        // A right-click opens at the pointer, a long press at the row.
-        at == null ? origin & box.size : overlay.globalToLocal(at) & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem(
-          value: _RowAction.remove,
-          child: Text(l10n.historyRemove),
-        ),
-        if (canTranscribe)
-          PopupMenuItem(
-            value: _RowAction.transcribe,
-            child: Text(l10n.transcribeEpisodeAction),
-          ),
+      podcast: entry.podcast,
+      episode: entry.episode,
+      at: at,
+      leading: [
+        EpisodeMenuItem(label: l10n.historyRemove, onSelected: onRemove),
       ],
     );
-    if (action == _RowAction.remove) onRemove();
-    if (action == _RowAction.transcribe && context.mounted) {
-      await transcribeEpisode(context, ref, entry.podcast, entry.episode);
-    }
   }
 
   @override

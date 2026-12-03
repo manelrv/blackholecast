@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
+
 import 'dart:async';
 
 import 'package:blackholecast/domain/bookmark.dart';
@@ -124,6 +126,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(EpisodeDetailScreen), findsOneWidget);
   });
+
+  testWidgets(
+    'a long press and a right-click on a episode result open the episode '
+    'actions',
+    (tester) async {
+      await open(tester, serviceOf());
+      await typeAndSearch(tester, 'alpha');
+      for (final secondary in [false, true]) {
+        if (secondary) {
+          await tester.tap(
+            find.byKey(
+              ValueKey('search-episode-${alpha.feedUrl}-Alpha story 1'),
+            ),
+            buttons: kSecondaryButton,
+          );
+        } else {
+          await tester.longPress(
+            find.byKey(
+              ValueKey('search-episode-${alpha.feedUrl}-Alpha story 1'),
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+        for (final label in [
+          l10n.episodeDownload,
+          l10n.episodeMenuMarkPlayed,
+          l10n.episodeMenuPlayNext,
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: '$secondary $label');
+        }
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(EpisodeDetailScreen), findsNothing);
+    },
+  );
 
   testWidgets('a bookmark plays its episode from that moment', (tester) async {
     final player = await open(tester, serviceOf());

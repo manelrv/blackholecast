@@ -11,24 +11,14 @@ import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../episode/episode_detail_screen.dart';
-import '../episode/transcribe_episode.dart';
+import '../episode/episode_actions_menu.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 
-enum _RowAction {
-  notes,
-  playNext,
-  moveToEnd,
-  remove,
-  markPlayed,
-  archive,
-  transcribe,
-}
-
 /// One queued episode (S6): drag handle, thumbnail, title without the
 /// repeated podcast name, podcast, meta line, progress when started. A tap
-/// opens its detail screen; the long-press menu has Play next, Move to end, Remove,
-/// Mark as played and Archive.
+/// opens its detail screen; the long-press and right-click menu has Move to
+/// end and Remove, then the episode actions (S9).
 class QueueRow extends ConsumerWidget {
   const QueueRow({
     super.key,
@@ -43,82 +33,25 @@ class QueueRow extends ConsumerWidget {
   /// Removes the entry (with the screen's Undo snackbar).
   final VoidCallback onRemove;
 
-  Future<void> _showMenu(
-    BuildContext context,
-    WidgetRef ref, {
-    Offset? at,
-  }) async {
+  Future<void> _showMenu(BuildContext context, WidgetRef ref, {Offset? at}) {
     final l10n = AppLocalizations.of(context);
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final canTranscribe = await canTranscribeEpisode(
+    return showEpisodeActionsMenu(
+      context,
       ref,
-      entry.podcast,
-      entry.episode,
-    );
-    if (!context.mounted) return;
-    final action = await showMenu<_RowAction>(
-      context: context,
-      position: RelativeRect.fromRect(
-        // A right-click opens at the pointer, a long press at the row.
-        at == null ? origin & box.size : overlay.globalToLocal(at) & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem(
-          value: _RowAction.playNext,
-          child: Text(l10n.episodeMenuPlayNext),
+      podcast: entry.podcast,
+      episode: entry.episode,
+      at: at,
+      inQueue: true,
+      leading: [
+        EpisodeMenuItem(
+          label: l10n.queueMenuMoveToEnd,
+          onSelected: () => ref
+              .read(queueRepositoryProvider)
+              .addLast(entry.podcast, entry.episode),
         ),
-        PopupMenuItem(
-          value: _RowAction.moveToEnd,
-          child: Text(l10n.queueMenuMoveToEnd),
-        ),
-        PopupMenuItem(
-          value: _RowAction.remove,
-          child: Text(l10n.queueMenuRemove),
-        ),
-        PopupMenuItem(
-          value: _RowAction.markPlayed,
-          child: Text(l10n.episodeMenuMarkPlayed),
-        ),
-        PopupMenuItem(
-          value: _RowAction.archive,
-          child: Text(l10n.episodeMenuArchive),
-        ),
-        if (canTranscribe)
-          PopupMenuItem(
-            value: _RowAction.transcribe,
-            child: Text(l10n.transcribeEpisodeAction),
-          ),
-        PopupMenuItem(
-          value: _RowAction.notes,
-          child: Text(l10n.episodeMenuDetails),
-        ),
+        EpisodeMenuItem(label: l10n.queueMenuRemove, onSelected: onRemove),
       ],
     );
-    if (action == null || !context.mounted) return;
-    final queue = ref.read(queueRepositoryProvider);
-    final states = ref.read(episodeStateRepositoryProvider);
-    final feed = entry.podcast.feedUrl;
-    final guid = entry.episode.guid;
-    switch (action) {
-      case _RowAction.playNext:
-        await queue.playNext(entry.podcast, entry.episode);
-      case _RowAction.moveToEnd:
-        await queue.addLast(entry.podcast, entry.episode);
-      case _RowAction.remove:
-        onRemove();
-      case _RowAction.markPlayed:
-        await states.markPlayed(feed, guid);
-      case _RowAction.archive:
-        await states.archive(feed, guid);
-      case _RowAction.notes:
-        await openEpisodeDetail(context, entry.podcast, entry.episode);
-      case _RowAction.transcribe:
-        await transcribeEpisode(context, ref, entry.podcast, entry.episode);
-    }
   }
 
   @override

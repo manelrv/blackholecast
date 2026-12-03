@@ -10,8 +10,8 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_actions_menu.dart';
 import '../episode/episode_detail_screen.dart';
-import '../episode/transcribe_episode.dart';
 import '../settings/settings_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -21,20 +21,6 @@ import '../widgets/episode_parts.dart';
 import '../widgets/episode_selection.dart' show SelectionCheck;
 import '../widgets/format_bytes.dart';
 import '../widgets/transcript_mark.dart';
-
-enum _EpisodeAction {
-  notes,
-  transcribe,
-  download,
-  markPlayed,
-  markUnplayed,
-  select,
-  playNext,
-  addLast,
-  deleteDownload,
-  archive,
-  unarchive,
-}
 
 /// The meta line of a row: "22 Nov 2026 · 1 h 11 min"; once started,
 /// "… · 1 h 8 min left" (or what was listened when the length is unknown).
@@ -161,132 +147,16 @@ class EpisodeRow extends ConsumerWidget {
   /// row opens the episode detail screen instead.
   final VoidCallback onPlay;
 
-  Future<void> _onAction(
-    BuildContext context,
-    WidgetRef ref,
-    _EpisodeAction action,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final feed = podcast.feedUrl;
-    final states = ref.read(episodeStateRepositoryProvider);
-    switch (action) {
-      case _EpisodeAction.download:
-        await ref.read(downloadManagerProvider).enqueue(podcast, episode);
-      case _EpisodeAction.deleteDownload:
-        await ref.read(downloadManagerProvider).delete(feed, episode.guid);
-      case _EpisodeAction.markPlayed:
-        await states.markPlayed(feed, episode.guid);
-      case _EpisodeAction.markUnplayed:
-        await states.markUnplayed(feed, episode.guid);
-      case _EpisodeAction.select:
-        onSelect?.call();
-      case _EpisodeAction.notes:
-        await openEpisodeDetail(context, podcast, episode);
-      case _EpisodeAction.transcribe:
-        await transcribeEpisode(context, ref, podcast, episode);
-      case _EpisodeAction.archive:
-        await states.archive(feed, episode.guid);
-      case _EpisodeAction.unarchive:
-        await states.unarchive(feed, episode.guid);
-      case _EpisodeAction.playNext || _EpisodeAction.addLast:
-        final queue = ref.read(queueRepositoryProvider);
-        final next = action == _EpisodeAction.playNext;
-        await (next
-            ? queue.playNext(podcast, episode)
-            : queue.addLast(podcast, episode));
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(next ? l10n.queueAddedNext : l10n.queueAddedLast),
-            ),
-          );
-    }
-  }
-
-  Future<void> _showMenu(
-    BuildContext context,
-    WidgetRef ref, {
-    required bool isCurrent,
-    Offset? at,
-  }) async {
-    final l10n = AppLocalizations.of(context);
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final canTranscribe = await canTranscribeEpisode(ref, podcast, episode);
-    if (!context.mounted) return;
-    final action = await showMenu<_EpisodeAction>(
-      context: context,
-      position: RelativeRect.fromRect(
-        // A right-click opens at the pointer, a long press at the row.
-        at == null ? origin & box.size : overlay.globalToLocal(at) & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        if (download == null)
-          PopupMenuItem(
-            value: _EpisodeAction.download,
-            child: Text(l10n.episodeDownload),
-          ),
-        if (download?.status == DownloadStatus.downloaded)
-          PopupMenuItem(
-            value: _EpisodeAction.deleteDownload,
-            child: Text(l10n.episodeMenuDeleteDownload),
-          ),
-        if (state.played)
-          PopupMenuItem(
-            value: _EpisodeAction.markUnplayed,
-            child: Text(l10n.episodeMenuMarkUnplayed),
-          )
-        else
-          PopupMenuItem(
-            value: _EpisodeAction.markPlayed,
-            child: Text(l10n.episodeMenuMarkPlayed),
-          ),
-        // S3: the episode that plays is not in the queue, and cannot be queued.
-        if (!isCurrent) ...[
-          PopupMenuItem(
-            value: _EpisodeAction.playNext,
-            child: Text(l10n.episodeMenuPlayNext),
-          ),
-          PopupMenuItem(
-            value: _EpisodeAction.addLast,
-            child: Text(l10n.episodeMenuAddLast),
-          ),
-        ],
-        if (state.archived)
-          PopupMenuItem(
-            value: _EpisodeAction.unarchive,
-            child: Text(l10n.episodeMenuUnarchive),
-          )
-        else
-          PopupMenuItem(
-            value: _EpisodeAction.archive,
-            child: Text(l10n.episodeMenuArchive),
-          ),
-        if (canTranscribe)
-          PopupMenuItem(
-            value: _EpisodeAction.transcribe,
-            child: Text(l10n.transcribeEpisodeAction),
-          ),
-        PopupMenuItem(
-          value: _EpisodeAction.notes,
-          child: Text(l10n.episodeMenuDetails),
-        ),
-        if (onSelect != null)
-          PopupMenuItem(
-            value: _EpisodeAction.select,
-            child: Text(l10n.episodeSelect),
-          ),
-      ],
-    );
-    if (action != null && context.mounted) {
-      await _onAction(context, ref, action);
-    }
-  }
+  Future<void> _showMenu(BuildContext context, WidgetRef ref, {Offset? at}) =>
+      showEpisodeActionsMenu(
+        context,
+        ref,
+        podcast: podcast,
+        episode: episode,
+        at: at,
+        known: (state: state, download: download),
+        onSelect: onSelect,
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -464,21 +334,14 @@ class EpisodeRow extends ConsumerWidget {
                 () => unawaited(openEpisodeDetail(context, podcast, episode)))
           : onToggle,
       onLongPress: selected == null
-          ? () => unawaited(_showMenu(context, ref, isCurrent: isCurrent))
+          ? () => unawaited(_showMenu(context, ref))
           : onToggle,
     );
     // A right-click does what a long press does (a ListTile has no hook for
     // it); this adds no ink and no semantics.
     final row = GestureDetector(
       onSecondaryTapUp: (details) => selected == null
-          ? unawaited(
-              _showMenu(
-                context,
-                ref,
-                isCurrent: isCurrent,
-                at: details.globalPosition,
-              ),
-            )
+          ? unawaited(_showMenu(context, ref, at: details.globalPosition))
           : onToggle?.call(),
       child: tile,
     );
