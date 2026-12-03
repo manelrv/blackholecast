@@ -114,6 +114,29 @@ Note for the future privacy policy: podcast hosts may measure downloads on their
 | Next (picked 2026-11-25 from the podcast apps study, D22) | Phase 1, listen better: silence trimming with levels and per-podcast settings, voice boost / volume levelling, bookmarks with notes; podcast folders (D24); sponsor segments (D23) |
 | Later | YouTube channels as feeds, article/RSS reader, EPUB, Apple Watch / Wear OS companions |
 
+### Ideas and follow-ups for later (collected 2026-12-03)
+
+Not scheduled and not decided; each needs a study or the maintainer's decision before work starts.
+
+**Product ideas**
+
+- **Community themes.** A theme is a declarative file with no code: palette (light/dark), typography, shapes (corner radius, border style including bevelled), effects (glow, shadows), density and motion. The community can write and share themes; examples are a terminal look and a 1990s-desktop look. Components must read these style primitives instead of fixed shapes. A loader validates themes strictly and falls back to the default theme. The clean-room rule applies to the themes we ship (styles of an era, never another product's assets or identity). Theme and font licences depend on D4.
+- **Landing page** for the public launch:
+  - what the app does, per-platform downloads and the open source repository;
+  - en/es/ca, built from `design/system.md` with the gentle-design canvas;
+  - plans and prices depend on D4.
+- **gentle-shell extension:** BlackholeCast inside the terminal (sign in, sync, play). Notes in `odd/tasks/gentle-shell-extension.md`.
+- **Transcripts in the user's own cloud** (opt-in, for privacy): only the transcript bytes go to the user's storage, starting with WebDAV/Nextcloud and Google Drive's app data folder; sync metadata stays on our server, which remains the default. Server cost alone is better solved first by moving transcript blobs to object storage behind the existing `BlobStore` interface.
+
+**Technical follow-ups**
+
+- **Windows CI on GitHub-hosted runners** (x64 and ARM64 builds): ready on branch `ci/windows-hosted`. Waiting for the repository to become public, because hosted runners are blocked for the account while it is private.
+- **TLS on a fresh Windows:** Windows installs some root certificates only when a system component first needs them, and Dart's TLS does not trigger that, so a first download from some hosts can fail. Plan: verify the server's chain with Windows itself when Dart rejects it.
+- **Flatpak:** the manifest in `packaging/flatpak/` has never been built.
+- **Untested on real hardware:** Linux on x86-64 and Windows on x64.
+
+**Open decision:** D4 (licences and business model) gates making the repository public, theme licences and the landing page's plans.
+
 ### Paid hosted services (candidates)
 
 Anything that costs us money to run per user:
