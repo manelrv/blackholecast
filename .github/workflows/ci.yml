@@ -189,9 +189,10 @@ jobs:
         # The runner image (myoung34/github-runner) runs as root and keeps its
         # packages between jobs: install only what is missing, so a warm runner
         # makes no network call here. libmpv-dev is the audio backend
-        # (media_kit), libsecret-1-dev the credentials (flutter_secure_storage).
+        # (media_kit), libsecret-1-dev the credentials (flutter_secure_storage),
+        # the FFmpeg ones the transcription decoder (whisper_engine).
         run: |
-          packages="clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libmpv-dev"
+          packages="clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libmpv-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev"
           missing=""
           for package in $packages; do
             dpkg -s "$package" > /dev/null 2>&1 || missing="$missing $package"

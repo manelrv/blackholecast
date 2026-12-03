@@ -14,10 +14,10 @@
 
 #if defined(__ANDROID__)
 #include <android/log.h>
-#if defined(__aarch64__)
+#endif
+#if defined(__linux__) && defined(__aarch64__)
 #include <asm/hwcap.h>
 #include <sys/auxv.h>
-#endif
 #endif
 
 #include "bhc_decode.h"
@@ -130,14 +130,23 @@ int bhc_engine_load(const char* model_path, int use_gpu, bhc_engine** out, char*
     return BHC_ERR_ARGUMENT;
   }
   *out = nullptr;
-#if defined(__ANDROID__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
   // The native code is built for armv8.2-a with fp16 and dot product (see
-  // android/CMakeLists.txt); refuse to run on older cores instead of crashing
-  // with SIGILL.
+  // android/CMakeLists.txt and linux/CMakeLists.txt); refuse to run on older
+  // cores instead of crashing with SIGILL.
   unsigned long hwcap = getauxval(AT_HWCAP);
   if (!(hwcap & HWCAP_ASIMDDP) || !(hwcap & HWCAP_FPHP)) {
     bhc_set_error(err, err_len,
                   "this CPU lacks the ARMv8.2 fp16 and dot product instructions the engine needs");
+    return BHC_ERR_CPU_UNSUPPORTED;
+  }
+#elif defined(__linux__) && defined(__x86_64__)
+  // linux/CMakeLists.txt builds for x86-64-v3; refuse older CPUs the same way.
+  __builtin_cpu_init();
+  if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma") ||
+      !__builtin_cpu_supports("f16c") || !__builtin_cpu_supports("bmi2")) {
+    bhc_set_error(err, err_len,
+                  "this CPU lacks the AVX2, FMA and F16C instructions the engine needs");
     return BHC_ERR_CPU_UNSUPPORTED;
   }
 #endif

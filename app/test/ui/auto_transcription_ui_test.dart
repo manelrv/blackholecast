@@ -13,6 +13,9 @@ import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/auto_transcription.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/player/transcript_sheet.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderContainer;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -192,8 +195,186 @@ Future<void> reveal(WidgetTester tester, Finder f) => tester.scrollUntilVisible(
   scrollable: find.byType(Scrollable).first,
 );
 
+/// Makes the device a Mac or a Windows or Linux computer for the words.
+Override kind(DesktopKind k) => desktopKindProvider.overrideWithValue(k);
+
 void main() {
   final en = l('en');
+
+  group('desktopKindProvider on the device itself', () {
+    testWidgets('a Linux device with no transcripts is a computer', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final container = ProviderContainer(
+        overrides: [
+          generatedTranscriptEntriesProvider.overrideWith(
+            (ref) => Stream.value(const <GeneratedTranscriptEntry>[]),
+          ),
+        ],
+      );
+      try {
+        expect(container.read(desktopKindProvider), DesktopKind.computer);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        container.dispose();
+      }
+    });
+
+    testWidgets('a phone with no transcripts keeps "Mac"', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final container = ProviderContainer(
+        overrides: [
+          generatedTranscriptEntriesProvider.overrideWith(
+            (ref) => Stream.value(const <GeneratedTranscriptEntry>[]),
+          ),
+        ],
+      );
+      try {
+        expect(container.read(desktopKindProvider), DesktopKind.mac);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        container.dispose();
+      }
+    });
+  });
+
+  group('the computer wording (S6)', () {
+    for (final (k, name) in [
+      (DesktopKind.computer, 'computer'),
+      (DesktopKind.mac, 'Mac'),
+    ]) {
+      final c = k == DesktopKind.computer;
+      testWidgets('settings on the desktop itself: $name wording', (
+        tester,
+      ) async {
+        await openSettings(tester, auto: true, extra: [kind(k)]);
+        expect(
+          find.text(
+            c ? en.autoTranscribeInfoOpenComputer : en.autoTranscribeInfoOpen,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            c ? en.autoTranscribeInfoOpen : en.autoTranscribeInfoOpenComputer,
+          ),
+          findsNothing,
+        );
+      });
+
+      testWidgets('settings on a phone, read-only: $name wording', (
+        tester,
+      ) async {
+        await openSettings(tester, extra: [kind(k)]);
+        expect(
+          find.text(
+            c
+                ? en.autoTranscribeReadOnlyTitleComputer
+                : en.autoTranscribeReadOnlyTitle,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            c
+                ? en.autoTranscribeReadOnlyBodyComputer
+                : en.autoTranscribeReadOnlyBody,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            c
+                ? en.autoTranscribeReadOnlyTitle
+                : en.autoTranscribeReadOnlyTitleComputer,
+          ),
+          findsNothing,
+        );
+      });
+
+      testWidgets('settings on a phone, signed out: $name wording', (
+        tester,
+      ) async {
+        await openSettings(
+          tester,
+          account: const SignedOut(),
+          extra: [kind(k)],
+        );
+        expect(
+          find.text(
+            c
+                ? en.autoTranscribeNeedsAccountBodyComputer
+                : en.autoTranscribeNeedsAccountBody,
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('podcast settings: note and hints, $name wording', (
+        tester,
+      ) async {
+        await pumpApp(
+          tester,
+          FakePodcastRepository([alpha]),
+          podcastPlayback: FakePodcastPlaybackSettingsRepository(),
+          overrides: [kind(k)],
+        );
+        await tester.tap(libraryPodcast('Alpha'));
+        await tester.pumpAndSettle();
+        await tester.tap(byKey('podcast-settings'));
+        await tester.pumpAndSettle();
+        await reveal(tester, byKey('podcast-auto-transcribe'));
+        expect(
+          find.text(
+            c
+                ? en.podcastAutoTranscribeNoteComputer
+                : en.podcastAutoTranscribeNote,
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(byKey('podcast-auto-transcribe'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            c
+                ? en.podcastAutoTranscribeGeneralHintComputer
+                : en.podcastAutoTranscribeGeneralHint,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            c
+                ? en.podcastAutoTranscribeAlwaysHintComputer
+                : en.podcastAutoTranscribeAlwaysHint,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            c
+                ? en.podcastAutoTranscribeNeverHintComputer
+                : en.podcastAutoTranscribeNeverHint,
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('transcripts empty state: $name wording', (tester) async {
+        await openSettings(tester, extra: [kind(k)]);
+        await reveal(tester, byKey('settings-transcripts-link'));
+        await tester.tap(byKey('settings-transcripts-link'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            c ? en.transcriptsEmptyHintComputer : en.transcriptsEmptyHint,
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+  });
 
   group('Settings > Transcription on the Mac', () {
     testWidgets('has the switch, the explanation and no read-only text', (

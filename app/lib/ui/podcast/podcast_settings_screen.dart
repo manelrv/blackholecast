@@ -7,6 +7,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_download_settings.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/auto_transcription.dart';
 import '../../state/providers.dart';
 import '../settings/effects_choices.dart';
 import '../widgets/readable_width.dart';
@@ -77,6 +78,7 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
   /// (D35, S12). The Mac does the work; the choice syncs.
   Future<void> _pickAutoTranscribe(AutoTranscribe? selected) async {
     final l10n = AppLocalizations.of(context);
+    final computer = ref.read(desktopKindProvider) == DesktopKind.computer;
     final picked = await showDialog<_AutoChoice>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -94,7 +96,7 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
                       children: [
                         Text(choice.label(l10n)),
                         Text(
-                          choice.hint(l10n),
+                          choice.hint(l10n, computer: computer),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -287,7 +289,9 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
-                l10n.podcastAutoTranscribeNote,
+                ref.watch(desktopKindProvider) == DesktopKind.computer
+                    ? l10n.podcastAutoTranscribeNoteComputer
+                    : l10n.podcastAutoTranscribeNote,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -339,9 +343,19 @@ enum _AutoChoice {
     never => l10n.podcastAutoTranscribeNever,
   };
 
-  String hint(AppLocalizations l10n) => switch (this) {
-    general => l10n.podcastAutoTranscribeGeneralHint,
-    always => l10n.podcastAutoTranscribeAlwaysHint,
-    never => l10n.podcastAutoTranscribeNeverHint,
-  };
+  String hint(AppLocalizations l10n, {required bool computer}) =>
+      switch (this) {
+        general =>
+          computer
+              ? l10n.podcastAutoTranscribeGeneralHintComputer
+              : l10n.podcastAutoTranscribeGeneralHint,
+        always =>
+          computer
+              ? l10n.podcastAutoTranscribeAlwaysHintComputer
+              : l10n.podcastAutoTranscribeAlwaysHint,
+        never =>
+          computer
+              ? l10n.podcastAutoTranscribeNeverHintComputer
+              : l10n.podcastAutoTranscribeNeverHint,
+      };
 }

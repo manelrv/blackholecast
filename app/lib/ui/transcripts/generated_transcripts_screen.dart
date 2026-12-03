@@ -424,18 +424,20 @@ class _FilterChips extends StatelessWidget {
   }
 }
 
-class _Empty extends StatelessWidget {
+class _Empty extends ConsumerWidget {
   const _Empty();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return KeyedSubtree(
       key: const ValueKey('transcripts-empty'),
       child: EmptyState(
         icon: Icons.subtitles_outlined,
         title: l10n.transcriptsEmptyTitle,
-        hint: l10n.transcriptsEmptyHint,
+        hint: ref.watch(desktopKindProvider) == DesktopKind.computer
+            ? l10n.transcriptsEmptyHintComputer
+            : l10n.transcriptsEmptyHint,
       ),
     );
   }

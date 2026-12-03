@@ -39,7 +39,9 @@ cleanup:
 modules:
   # libmpv: media_kit_libs_linux links the system libmpv and does not bundle
   # it, and the GNOME runtime does not ship it. An LGPL build (ffmpeg without
-  # --enable-gpl, mpv with -Dgpl=false), linked dynamically.
+  # --enable-gpl, mpv with -Dgpl=false), linked dynamically. The ffmpeg module
+  # is also what the whisper_engine plugin (built by `flutter build linux`)
+  # links to decode episodes for transcription; nothing else is needed for it.
   - name: ffmpeg
     config-opts:
       - --enable-shared

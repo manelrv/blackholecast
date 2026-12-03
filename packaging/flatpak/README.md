@@ -27,6 +27,14 @@ No filesystem access: the OPML import and export use the file chooser portal
 (**to verify**: `file_picker` may call `zenity` or `kdialog`, which the
 sandbox does not have; if so, use the portal or add the tool).
 
+## Transcription engine
+
+The `whisper_engine` plugin (on-device transcription, D34 and D35) is built
+by `flutter build linux` like the other plugins, and links the FFmpeg module of
+this manifest (libavformat, libavcodec, libswresample), which libmpv needs
+anyway. Nothing else is needed in the manifest: no extra module, no extra
+permission.
+
 ## libmpv and its licence
 
 `media_kit_libs_linux` (MIT) links the **system** libmpv; it does not bundle

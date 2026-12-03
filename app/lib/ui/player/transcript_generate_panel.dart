@@ -268,7 +268,11 @@ class _GenerateTranscriptPanelState
       case TranscriptionJobPhase.running:
       case TranscriptionJobPhase.pausedHot:
       case TranscriptionJobPhase.pausedBackground:
-        return _Running(job: job, onCancel: () => unawaited(_confirmCancel()));
+        return _Running(
+          job: job,
+          desktop: ref.watch(platformServicesProvider).desktopWindow,
+          onCancel: () => unawaited(_confirmCancel()),
+        );
       case TranscriptionJobPhase.failed:
         return _Failed(
           failure: job.failure ?? TranscriptionJobFailure.engineFailed,
@@ -767,9 +771,17 @@ class _LanguagePicker extends StatelessWidget {
 }
 
 class _Running extends StatelessWidget {
-  const _Running({required this.job, required this.onCancel});
+  const _Running({
+    required this.job,
+    required this.desktop,
+    required this.onCancel,
+  });
 
   final TranscriptionJobState job;
+
+  /// On a desktop the job never pauses (only iOS does, see
+  /// `transcriptionForegroundProvider`) and there is no phone to plug in.
+  final bool desktop;
   final VoidCallback onCancel;
 
   @override
@@ -865,8 +877,12 @@ class _Running extends StatelessWidget {
         const SizedBox(height: BhcSpacing.lg),
         if (!hot) ...[
           hint(Icons.headphones_outlined, l10n.transcribeHintListening),
-          hint(Icons.phone_iphone, l10n.transcribeHintOpen),
-          hint(Icons.power_outlined, l10n.transcribeHintPlugged),
+          if (desktop)
+            hint(Icons.desktop_windows_outlined, l10n.transcribeHintOpenDesktop)
+          else ...[
+            hint(Icons.phone_iphone, l10n.transcribeHintOpen),
+            hint(Icons.power_outlined, l10n.transcribeHintPlugged),
+          ],
         ],
         const SizedBox(height: BhcSpacing.md),
         OutlinedButton(

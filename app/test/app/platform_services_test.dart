@@ -62,19 +62,20 @@ void main() {
       expect(platformServicesFor(TargetPlatform.macOS), s);
     });
 
-    test('automatic transcription is on for macOS only', () {
+    test('automatic transcription is on for the desktops (macOS, Linux) '
+        'only', () {
       for (final p in TargetPlatform.values) {
         expect(
           platformServicesFor(p).autoTranscription,
-          p == TargetPlatform.macOS,
+          p == TargetPlatform.macOS || p == TargetPlatform.linux,
           reason: '$p',
         );
       }
     });
 
     test('Linux: plain just_audio on libmpv, desktop window with its own '
-        'header bar and Ctrl shortcuts; no menu bar, no background refresh, '
-        'no transcription (slice 2)', () {
+        'header bar and Ctrl shortcuts, on-device and automatic '
+        'transcription; no menu bar, no background refresh', () {
       const s = PlatformServices(
         nativeAudioEngine: false,
         androidEffects: false,
@@ -86,8 +87,8 @@ void main() {
         desktopWindow: true,
         menuBar: false,
         unifiedTitleBar: true,
-        onDeviceTranscription: false,
-        autoTranscription: false,
+        onDeviceTranscription: true,
+        autoTranscription: true,
         clientDecorations: true,
         ctrlShortcuts: true,
       );

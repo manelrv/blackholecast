@@ -65,14 +65,15 @@ class PlatformServices {
   /// "Transcribe this episode" on the device (whisper.cpp, D34): the entries
   /// in the player, the transcript sheet's generate flow and the model rows
   /// in Settings. On iOS, Android (checked on a Redmi 13C: slow, so the app
-  /// measures the speed and warns, see `transcription_speed.dart`) and macOS.
-  /// Transcripts from the feed, and ones already generated, work wherever this
+  /// measures the speed and warns, see `transcription_speed.dart`), macOS and
+  /// Linux (CPU only, audio decoded with the system FFmpeg). Transcripts from the feed, and ones already generated, work wherever this
   /// is false.
   final bool onDeviceTranscription;
 
-  /// The automatic transcription queue (D35, S7): the Mac downloads the
+  /// The automatic transcription queue (D35, S7): the desktop downloads the
   /// audio of the new episodes of the chosen podcasts, transcribes them and
-  /// deletes the audio. macOS only; elsewhere the queue is inert.
+  /// deletes the audio, while the app is open. macOS and Linux only;
+  /// elsewhere the queue is inert.
   final bool autoTranscription;
 
   /// Client-side decorations (Linux, S4 of `odd/tasks/desktop-windows-linux.md`):
@@ -142,8 +143,13 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     menuBar: platform == TargetPlatform.macOS,
     unifiedTitleBar:
         platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
-    onDeviceTranscription: ios || android || platform == TargetPlatform.macOS,
-    autoTranscription: platform == TargetPlatform.macOS,
+    onDeviceTranscription:
+        ios ||
+        android ||
+        platform == TargetPlatform.macOS ||
+        platform == TargetPlatform.linux,
+    autoTranscription:
+        platform == TargetPlatform.macOS || platform == TargetPlatform.linux,
     clientDecorations: platform == TargetPlatform.linux,
     ctrlShortcuts: platform == TargetPlatform.linux,
   );

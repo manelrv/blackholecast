@@ -8,9 +8,11 @@ decoding parameters: `docs/architecture.md`, "On-device transcription engine"
 | Path | What |
 |------|------|
 | `lib/` | Dart: `WhisperBackend` (interface), `NativeWhisperBackend` (FFI, worker isolates) |
-| `src/` | C API (`bhc_whisper.h`), whisper.cpp binding, decoders (AVFoundation, MediaCodec), resampler |
+| `src/` | C API (`bhc_whisper.h`), whisper.cpp binding, decoders (AVFoundation, MediaCodec, system FFmpeg on Linux), resampler |
 | `darwin/whisper_engine/` | Swift Package Manager package for iOS and macOS (Metal) |
 | `android/` | Gradle and CMake build (arm64-v8a) |
+| `linux/` | CMake build for Linux (x86_64 and arm64, CPU only; FFmpeg through pkg-config) |
+| `cmake/` | `whisper_sources.cmake`, the whisper.cpp source list shared by `android/` and `linux/` |
 | `third_party/whisper.cpp/` | vendored whisper.cpp and ggml, with their MIT licence (`VENDORED.md`) |
 | `darwin/.../metal_embed/` | generated: the Metal kernels embedded as assembly |
 | `tool/` | `vendor_whisper_cpp.sh`, `embed_metal.py`, `native_smoke.sh`, `test_resampler.c` |
