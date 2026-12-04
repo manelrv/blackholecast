@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="BlackholeCast es un reproductor de podcasts de código abierto: sin anuncios, sin rastreadores y con la transcripción hecha en tu propio dispositivo.">
+<meta name="color-scheme" content="dark">
+<title>BlackholeCast · Escucha podcasts sin que nadie te escuche a ti</title>
+<style>
+:root{--void:#05060A;--surface:#0C0E15;--raised:#131724;--hair:#2A3043;--text:#EEF0F6;--muted:#A3ABC0;--corona:#FFB454;--on-corona:#1A1004;
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+--xs:4px;--sm:8px;--md:12px;--lg:16px;--xl:24px;--xxl:32px}
+*{box-sizing:border-box}
+html{background:var(--void);color:var(--text);font:15px/22px var(--sans);-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;min-width:320px;overflow-x:hidden}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:var(--text);text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--text);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:var(--lg);top:-80px;background:var(--raised);padding:var(--md) var(--lg);border-radius:14px;z-index:10}
+.skip:focus{top:var(--lg)}
+.wrap{width:100%;max-width:1200px;margin:0 auto;padding:0 var(--xl)}
+.kicker{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+h2{font:500 31px/34px var(--display);letter-spacing:-.01em}
+h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.rule{height:1px;background:var(--hair);border:0;margin:0}
+.rule2{height:4px;border-top:1px solid var(--text);border-bottom:1px solid var(--text)}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sm);min-height:48px;padding:var(--md) var(--xl);border-radius:14px;border:1px solid var(--hair);background:transparent;color:var(--text);font:600 15px/22px var(--sans);text-decoration:none;text-align:center;transition:background-color 120ms ease-out,transform 120ms ease-out}
+.btn:hover{background:var(--raised);text-decoration:none}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--corona);border-color:var(--corona);color:var(--on-corona)}
+.btn.primary:hover{background:var(--corona);filter:brightness(1.1)}
+.btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.stores{display:flex;flex-wrap:wrap;gap:var(--md)}
+.store{display:inline-flex;align-items:center;gap:var(--md);min-height:44px;padding:var(--sm) var(--lg);border:1px solid var(--hair);border-radius:14px;text-decoration:none;color:var(--text);font:600 13px/18px var(--sans)}
+.store:hover{background:var(--raised)}
+.store small{font:600 11px/14px var(--sans);letter-spacing:.06em;color:var(--muted);border-left:1px solid var(--hair);padding-left:var(--md)}
+/* header */
+.top{border-bottom:1px solid var(--hair)}
+.top-in{display:flex;align-items:center;gap:var(--xl);min-height:72px;flex-wrap:wrap;padding-top:var(--sm);padding-bottom:var(--sm)}
+.brand{display:flex;align-items:center;gap:var(--md);text-decoration:none;font:700 19px/23px var(--display);letter-spacing:-.01em;min-height:44px}
+.mark{display:block;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--hair);flex:none;line-height:0}
+.mark svg{display:block}
+.mainnav{display:flex;gap:var(--xs);margin-left:auto;flex-wrap:wrap}
+.mainnav a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--md);color:var(--muted);font:600 13px/18px var(--sans);text-decoration:none}
+.mainnav a:hover{color:var(--text);text-decoration:underline}
+.lang{display:inline-flex;border:1px solid var(--hair);border-radius:14px;overflow:hidden}
+.lang a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--muted);font:600 13px/18px var(--sans);letter-spacing:.06em;text-decoration:none}
+.lang a:hover{color:var(--text);background:var(--raised)}
+.lang a[aria-current]{color:var(--text);background:var(--raised);box-shadow:inset 0 -2px 0 var(--text)}
+/* footer */
+.foot{border-top:1px solid var(--hair);background:var(--surface);margin-top:96px}
+.foot-in{display:grid;grid-template-columns:1.1fr 1.4fr auto;gap:var(--xxl);align-items:start;padding-top:48px;padding-bottom:48px}
+.foot-brand{display:flex;gap:var(--lg);align-items:center}
+.foot-brand strong{font:700 17px/20px var(--display)}
+.foot-brand p{color:var(--muted);font-size:13px;line-height:18px}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 var(--xl)}
+.foot-links a{display:inline-flex;align-items:center;min-height:44px}
+/* motion */
+@media (prefers-reduced-motion:no-preference){.spin{animation:spin 60s linear infinite;transform-origin:50% 50%}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media (max-width:900px){
+  .top-in{gap:var(--sm) var(--lg)}
+  .mainnav{order:3;width:100%;margin-left:calc(var(--md) * -1);overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
+  .mainnav a{white-space:nowrap}
+  .lang{margin-left:auto}
+  .foot-in{grid-template-columns:1fr}
+  .wrap{padding:0 var(--lg)}
+}
+
+.mast{padding:72px 0 64px}
+.mast-in{display:grid;grid-template-columns:1fr 200px;gap:var(--xxl);align-items:start}
+.mast h1{font:700 80px/80px var(--display);letter-spacing:-.02em;margin:var(--xl) 0 var(--xl);max-width:12ch}
+.mast .lede{font:500 31px/34px var(--display);letter-spacing:-.01em;color:var(--text);max-width:30ch;margin-bottom:var(--xl)}
+.mast .tail{color:var(--muted);max-width:56ch;margin-bottom:var(--xl)}
+.cta{display:flex;flex-wrap:wrap;gap:var(--md);margin-top:var(--xl)}
+.stores{display:flex;flex-wrap:wrap;gap:var(--md);margin-top:var(--lg)}
+.mast .cta{margin-top:0}
+.mast .mark{border-radius:15px;box-shadow:0 0 0 1px var(--hair),0 0 64px 6px rgba(255,150,60,.25)}
+.ed{padding:48px 0 0}
+.ed-in{display:grid;grid-template-columns:200px 1fr;gap:var(--xxl);border-top:1px solid var(--text);padding-top:var(--xl)}
+.ed-in::before{content:none}
+.side{position:sticky;top:var(--xl);align-self:start}
+.num{display:block;font:500 31px/34px var(--display);color:var(--text);letter-spacing:-.01em;margin-bottom:var(--xs)}
+.main{max-width:720px;padding-bottom:var(--xxl)}
+.main h2{font:500 31px/34px var(--display);margin-bottom:var(--xl);max-width:22ch}
+.main .lead{font-size:18px;line-height:28px;color:var(--muted);margin-bottom:var(--xl);max-width:60ch}
+.princ li,.letter li{display:grid;grid-template-columns:48px 1fr;gap:var(--lg);padding:var(--xl) 0;border-top:1px solid var(--hair)}
+.princ li:last-child,.letter li:last-child{border-bottom:1px solid var(--hair)}
+.n{font:500 31px/34px var(--display);color:var(--muted)}
+.princ h3,.letter strong{font:500 19px/23px var(--display);letter-spacing:-.2px;display:block;margin-bottom:var(--xs)}
+.princ p,.letter p{color:var(--muted)}
+.fgrp{margin-bottom:var(--xl)}
+.fgrp .kicker{padding:var(--md) 0;border-bottom:1px solid var(--text)}
+.dl li{font:500 17px/20px var(--display);padding:var(--md) 0;border-bottom:1px solid var(--hair)}
+.lic{border-top:1px solid var(--hair);margin-bottom:var(--lg)}
+.lic div{display:flex;justify-content:space-between;gap:var(--lg);padding:var(--md) 0;border-bottom:1px solid var(--hair)}
+.lic dd{margin:0;color:var(--muted)}
+.note{color:var(--muted);font-size:13px;line-height:18px;max-width:60ch;margin-top:var(--lg)}
+.big{font:700 42px/44px var(--display);letter-spacing:-.01em;margin-bottom:var(--sm)}
+.big.soon{color:var(--muted);margin-bottom:var(--xl)}
+.dot{color:var(--hair)}
+.big.soon .dot{color:var(--hair)}
+.foot{margin-top:48px}
+@media (max-width:1000px){
+  .mast-in{grid-template-columns:1fr}
+  .mast .mark{order:-1;width:96px}
+  .mast .mark svg{width:96px;height:96px}
+  .mast h1{font-size:56px;line-height:58px}
+  .ed-in{grid-template-columns:1fr;gap:var(--md)}
+  .side{position:static}
+  .num{display:inline;margin-right:var(--sm);font-size:19px}
+}
+@media (max-width:560px){
+  .mast{padding:32px 0}
+  .mast h1{font-size:40px;line-height:44px}
+  .mast .lede{font-size:19px;line-height:23px}
+  .main h2{font-size:26px;line-height:30px}
+  .big{font-size:28px;line-height:32px}
+  .btn{width:100%}.store{width:100%}
+  .princ li,.letter li{grid-template-columns:32px 1fr}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="/es/" aria-label="BlackholeCast, inicio"><span class="mark"><svg viewBox="0 0 100 100" width="36" height="36" aria-hidden="true"><defs><radialGradient id="bg3" cx="50%" cy="46%" r="70%"><stop offset="0" stop-color="#131724"/><stop offset="1" stop-color="#05060A"/></radialGradient><radialGradient id="gl3" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#FFB454" stop-opacity="0"/><stop offset=".72" stop-color="#FFB454" stop-opacity=".28"/><stop offset="1" stop-color="#FFB454" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#bg3)"/><circle cx="50" cy="50" r="34" fill="url(#gl3)"/><circle cx="50" cy="50" r="24" fill="none" stroke="#A3ABC0" stroke-opacity=".35" stroke-width="2.2"/><path d="M50 26 A24 24 0 1 1 29.2 38" fill="none" stroke="#FFB454" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="15" fill="#05060A"/><circle cx="29.2" cy="38" r="4.2" fill="#FFB454"/></svg></span>BlackholeCast</a>
+<nav class="mainnav" aria-label="Secciones"><a href="#privacidad">Privacidad</a><a href="#funciones">Funciones</a><a href="#plataformas">Plataformas</a><a href="#codigo-abierto">Código abierto</a><a href="#beta">Beta</a></nav>
+<nav class="lang" aria-label="Idioma"><a href="/en/" lang="en" hreflang="en">EN</a><a href="/es/" lang="es" hreflang="es" aria-current="page">ES</a><a href="/ca/" lang="ca" hreflang="ca">CA</a></nav>
+</div></header>
+<main id="contenido">
+<section class="mast" aria-labelledby="h1"><div class="wrap">
+<div class="rule2" role="presentation" style="margin-bottom:0"></div>
+<div class="mast-in">
+<div>
+<p class="kicker" style="margin-top:var(--xl)">Reproductor de podcasts · código abierto · beta abierta</p>
+<h1 id="h1">Escucha podcasts sin que nadie te escuche a ti.</h1>
+<p class="lede">Sin anuncios. Sin rastreadores. Con la transcripción hecha en tu dispositivo.</p>
+<p class="tail">BlackholeCast es un reproductor de podcasts de código abierto: sin anuncios, sin rastreadores y con la transcripción hecha en tu propio dispositivo. iPhone, iPad y Android. Mac, Windows y Linux después.</p>
+<div class="cta"><a class="btn primary" href="#beta">Unirme a la beta</a><a class="btn" href="https://github.com/manelrv/blackholecast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Ver en GitHub</a></div>
+<div class="stores"><a class="store" href="#beta">iOS · TestFlight<small>Próximamente</small></a><a class="store" href="#beta">Android · Google Play<small>Próximamente</small></a></div>
+</div>
+<span class="mark" style="margin-top:var(--xl)"><svg viewBox="0 0 100 100" width="200" height="200" role="img" aria-label="Icono de BlackholeCast: un anillo orbital"><defs><radialGradient id="bg4" cx="50%" cy="46%" r="70%"><stop offset="0" stop-color="#131724"/><stop offset="1" stop-color="#05060A"/></radialGradient><radialGradient id="gl4" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#FFB454" stop-opacity="0"/><stop offset=".72" stop-color="#FFB454" stop-opacity=".28"/><stop offset="1" stop-color="#FFB454" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#bg4)"/><circle cx="50" cy="50" r="34" fill="url(#gl4)"/><circle cx="50" cy="50" r="24" fill="none" stroke="#A3ABC0" stroke-opacity=".35" stroke-width="2.2"/><path d="M50 26 A24 24 0 1 1 29.2 38" fill="none" stroke="#FFB454" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="15" fill="#05060A"/><circle cx="29.2" cy="38" r="4.2" fill="#FFB454"/></svg></span>
+</div></div></section>
+<section class="ed" id="privacidad" aria-labelledby="l-priv"><div class="wrap ed-in"><div class="side"><p class="kicker" id="l-priv"><span class="num">I</span> Privacidad</p></div><div class="main"><h2>Un reproductor debería trabajar para quien escucha, no para quien mide.</h2>
+<p class="lead">Estas cuatro cosas no son un ajuste que se activa: son cómo está hecha la app, y puedes comprobarlo en el código.</p>
+<ol class="princ"><li><span class="n" aria-hidden="true">1</span><div><h3>Sin anuncios</h3><p>Ni en la app ni en esta web. Nadie paga por tu atención.</p></div></li><li><span class="n" aria-hidden="true">2</span><div><h3>Sin rastreadores</h3><p>La app no incluye analítica ni SDK de terceros. Esta web tampoco usa cookies ni analítica.</p></div></li><li><span class="n" aria-hidden="true">3</span><div><h3>Transcripción en tu dispositivo</h3><p>Whisper se ejecuta en tu móvil o tu ordenador. El audio no sale de él.</p></div></li><li><span class="n" aria-hidden="true">4</span><div><h3>Sin cuenta obligatoria</h3><p>Funciona entera sin registrarte. La cuenta es opcional: un código por correo, sin contraseña.</p></div></li></ol></div></div></section>
+<section class="ed" id="funciones" aria-labelledby="l-feat"><div class="wrap ed-in"><div class="side"><p class="kicker" id="l-feat"><span class="num">II</span> Funciones</p></div><div class="main"><h2>Todo lo que esperas de un buen reproductor, y más</h2>
+<div class="fgrp"><h3 class="kicker">Escucha a tu manera</h3><ul class="dl"><li>Velocidad de 0,5× a 3×</li><li>Recorte de silencios</li><li>Refuerzo de voz</li><li>Temporizador de sueño</li><li>Capítulos y retoma donde lo dejaste</li></ul></div><div class="fgrp"><h3 class="kicker">Encuentra y organiza</h3><ul class="dl"><li>Búsqueda dentro de las transcripciones</li><li>Carpetas para bibliotecas grandes</li><li>Listas inteligentes que se actualizan solas</li><li>Marcadores con notas</li><li>Cola «Siguiente»</li><li>Importa y exporta OPML</li></ul></div><div class="fgrp"><h3 class="kicker">Tuyo y sin conexión</h3><ul class="dl"><li>Descargas para escuchar sin red</li><li>Podcasting 2.0: capítulos y transcripciones</li><li>Feeds privados con usuario o token</li><li>Widgets en Android y Android Auto</li><li>Disponible en español, catalán e inglés</li></ul></div></div></div></section>
+<section class="ed" id="codigo-abierto" aria-labelledby="l-os"><div class="wrap ed-in"><div class="side"><p class="kicker" id="l-os"><span class="num">III</span> Código abierto</p></div><div class="main"><h2>Código abierto, también el servidor</h2>
+<p class="lead">La app y el servidor de sincronización son públicos. Puedes leerlos, auditarlos y, si quieres, montar el tuyo: la sincronización funciona igual con nuestro servidor o con el tuyo.</p>
+<dl class="lic"><div><dt>La app</dt><dd>MPL-2.0</dd></div><div><dt>El servidor</dt><dd>AGPL-3.0</dd></div><div><dt>Contribuciones</dt><dd>DCO, sin CLA</dd></div></dl>
+<p class="note">La sincronización básica es gratis en el servidor oficial. Más adelante habrá extras de pago en nuestro servicio alojado; lo que corre en tu dispositivo es gratis y sin límites.</p>
+<div class="cta"><a class="btn" href="https://github.com/manelrv/blackholecast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Ver en GitHub</a><a class="btn" href="https://github.com/manelrv/blackholecast/tree/main/server">Montar tu servidor</a></div></div></div></section>
+<section class="ed" id="plataformas" aria-labelledby="l-plat"><div class="wrap ed-in"><div class="side"><p class="kicker" id="l-plat"><span class="num">IV</span> Plataformas</p></div><div class="main"><h2>En todas tus pantallas</h2>
+<p class="big">iPhone <span class="dot">·</span> iPad <span class="dot">·</span> Android <span class="dot">·</span> tabletas</p>
+<p class="big soon">Mac <span class="dot">·</span> Windows <span class="dot">·</span> Linux</p>
+<p class="lead">Una sola base de código y los mismos componentes en todas las pantallas. macOS, Windows y Linux, con atajos de teclado y teclas multimedia. El escritorio llega después del lanzamiento móvil.</p></div></div></section>
+<section class="ed" id="beta" aria-labelledby="l-beta"><div class="wrap ed-in"><div class="side"><p class="kicker" id="l-beta"><span class="num">V</span> Beta en Android</p></div><div class="main"><h2>Ayúdanos a probar en Android</h2>
+<p class="lead">Para publicar en Google Play, Google exige que 12 personas prueben la app durante 14 días seguidos. Si usas Android, puedes ser una de ellas.</p>
+<ol class="letter"><li><span class="n" aria-hidden="true">1</span><div><strong>Escríbenos</strong><p>Envía un correo a hola@blackholecast.com desde la dirección de tu cuenta de Google.</p></div></li><li><span class="n" aria-hidden="true">2</span><div><strong>Acepta la invitación</strong><p>Te apuntamos a la prueba cerrada y te enviamos el enlace de Google Play.</p></div></li><li><span class="n" aria-hidden="true">3</span><div><strong>Mantén la prueba 14 días</strong><p>Instala la app, úsala cuando quieras y cuéntanos qué falla.</p></div></li></ol>
+<div class="cta"><a class="btn primary" href="mailto:hola@blackholecast.com?subject=Quiero%20probar%20BlackholeCast%20en%20Android"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>Escribir para unirme</a><a class="btn" href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></div>
+<p class="note">En iPhone, la beta será por TestFlight.</p></div></div></section>
+</main>
+<footer class="foot"><div class="wrap foot-in">
+<div class="foot-brand"><span class="mark"><svg viewBox="0 0 100 100" width="40" height="40" aria-hidden="true"><defs><radialGradient id="bg1" cx="50%" cy="46%" r="70%"><stop offset="0" stop-color="#131724"/><stop offset="1" stop-color="#05060A"/></radialGradient><radialGradient id="gl1" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#FFB454" stop-opacity="0"/><stop offset=".72" stop-color="#FFB454" stop-opacity=".28"/><stop offset="1" stop-color="#FFB454" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#bg1)"/><circle cx="50" cy="50" r="34" fill="url(#gl1)"/><circle cx="50" cy="50" r="24" fill="none" stroke="#A3ABC0" stroke-opacity=".35" stroke-width="2.2"/><path d="M50 26 A24 24 0 1 1 29.2 38" fill="none" stroke="#FFB454" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="15" fill="#05060A"/><circle cx="29.2" cy="38" r="4.2" fill="#FFB454"/></svg></span><div><strong>BlackholeCast</strong><p>Reproductor de podcasts de código abierto.</p></div></div>
+<nav aria-label="Pie de página"><ul class="foot-links"><li><a href="/es/privacidad/">Política de privacidad</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/LICENSE.md">Licencias</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/TRADEMARKS.md">Marca</a></li><li><a href="https://github.com/manelrv/blackholecast">GitHub</a></li><li><a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></li></ul></nav>
+<div class="foot-lang"><nav class="lang" aria-label="Idioma"><a href="/en/" lang="en" hreflang="en">EN</a><a href="/es/" lang="es" hreflang="es" aria-current="page">ES</a><a href="/ca/" lang="ca" hreflang="ca">CA</a></nav></div>
+</div></footer>
+</body>
+</html>

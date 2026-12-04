@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "04-combined.html",
+  "handoffs": {
+    "04-combined.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-04T11:14:11.657Z",
+      "startedAt": "2026-12-04T11:15:34.077Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/mobile-launch.md",
+      "note": "Building static site in site/ (en/es/ca) on branch feat/landing-site"
+    }
+  }
+}

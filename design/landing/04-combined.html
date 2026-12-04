@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="BlackholeCast es un reproductor de podcasts de código abierto: sin anuncios, sin rastreadores y con la transcripción hecha en tu propio dispositivo.">
+<meta name="color-scheme" content="dark">
+<title>BlackholeCast · Escucha podcasts sin que nadie te escuche a ti</title>
+<style>
+:root{--void:#05060A;--surface:#0C0E15;--raised:#131724;--hair:#2A3043;--text:#EEF0F6;--muted:#A3ABC0;--corona:#FFB454;--on-corona:#1A1004;
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+--xs:4px;--sm:8px;--md:12px;--lg:16px;--xl:24px;--xxl:32px}
+*{box-sizing:border-box}
+html{background:var(--void);color:var(--text);font:15px/22px var(--sans);-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;min-width:320px;overflow-x:hidden}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:var(--text);text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--text);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:var(--lg);top:-80px;background:var(--raised);padding:var(--md) var(--lg);border-radius:14px;z-index:10}
+.skip:focus{top:var(--lg)}
+.wrap{width:100%;max-width:1200px;margin:0 auto;padding:0 var(--xl)}
+.kicker{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+h2{font:500 31px/34px var(--display);letter-spacing:-.01em}
+h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
+.rule{height:1px;background:var(--hair);border:0;margin:0}
+.rule2{height:4px;border-top:1px solid var(--text);border-bottom:1px solid var(--text)}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sm);min-height:48px;padding:var(--md) var(--xl);border-radius:14px;border:1px solid var(--hair);background:transparent;color:var(--text);font:600 15px/22px var(--sans);text-decoration:none;text-align:center;transition:background-color 120ms ease-out,transform 120ms ease-out}
+.btn:hover{background:var(--raised);text-decoration:none}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--corona);border-color:var(--corona);color:var(--on-corona)}
+.btn.primary:hover{background:var(--corona);filter:brightness(1.1)}
+.btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.stores{display:flex;flex-wrap:wrap;gap:var(--md)}
+.store{display:inline-flex;align-items:center;gap:var(--md);min-height:44px;padding:var(--sm) var(--lg);border:1px solid var(--hair);border-radius:14px;text-decoration:none;color:var(--text);font:600 13px/18px var(--sans)}
+.store:hover{background:var(--raised)}
+.store small{font:600 11px/14px var(--sans);letter-spacing:.06em;color:var(--muted);border-left:1px solid var(--hair);padding-left:var(--md)}
+/* header */
+.top{border-bottom:1px solid var(--hair)}
+.top-in{display:flex;align-items:center;gap:var(--xl);min-height:72px;flex-wrap:wrap;padding-top:var(--sm);padding-bottom:var(--sm)}
+.brand{display:flex;align-items:center;gap:var(--md);text-decoration:none;font:700 19px/23px var(--display);letter-spacing:-.01em;min-height:44px}
+.mark{display:block;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--hair);flex:none;line-height:0}
+.mark svg{display:block}
+.mainnav{display:flex;gap:var(--xs);margin-left:auto;flex-wrap:wrap}
+.mainnav a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--md);color:var(--muted);font:600 13px/18px var(--sans);text-decoration:none}
+.mainnav a:hover{color:var(--text);text-decoration:underline}
+.lang{display:inline-flex;border:1px solid var(--hair);border-radius:14px;overflow:hidden}
+.lang a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--muted);font:600 13px/18px var(--sans);letter-spacing:.06em;text-decoration:none}
+.lang a:hover{color:var(--text);background:var(--raised)}
+.lang a[aria-current]{color:var(--text);background:var(--raised);box-shadow:inset 0 -2px 0 var(--text)}
+/* footer */
+.foot{border-top:1px solid var(--hair);background:var(--surface);margin-top:96px}
+.foot-in{display:grid;grid-template-columns:1.1fr 1.4fr auto;gap:var(--xxl);align-items:start;padding-top:48px;padding-bottom:48px}
+.foot-brand{display:flex;gap:var(--lg);align-items:center}
+.foot-brand strong{font:700 17px/20px var(--display)}
+.foot-brand p{color:var(--muted);font-size:13px;line-height:18px}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 var(--xl)}
+.foot-links a{display:inline-flex;align-items:center;min-height:44px}
+/* motion */
+@media (prefers-reduced-motion:no-preference){.spin{animation:spin 60s linear infinite;transform-origin:50% 50%}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media (max-width:900px){
+  .top-in{gap:var(--sm) var(--lg)}
+  .mainnav{order:3;width:100%;margin-left:calc(var(--md) * -1);overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
+  .mainnav a{white-space:nowrap}
+  .lang{margin-left:auto}
+  .foot-in{grid-template-columns:1fr}
+  .wrap{padding:0 var(--lg)}
+}
+
+.sb,.cap,.kk,.tm,.ln,.ttl,.sub,.dl,.sv{font-family:var(--sans)}
+.sb{font:600 11px var(--sans);fill:var(--text)}
+.cap{font:600 10px var(--sans);letter-spacing:.18em;fill:var(--muted)}
+.ttl{font:500 15px var(--display);fill:var(--text)}
+.sub{font:400 12px var(--sans);fill:var(--muted)}
+.ln{font:500 11.500px var(--sans)} .ln.m{fill:var(--muted)} .ln.t{fill:var(--text)}
+.kk{font:600 9.500px var(--sans);letter-spacing:.18em;fill:var(--muted)}
+.tm{font:600 11px var(--sans);fill:var(--muted);font-variant-numeric:tabular-nums}
+.dl{font:400 12px var(--sans);fill:var(--muted)} .sv{font:500 14px var(--display);fill:var(--text)}
+.hero{position:relative;padding:72px 0 64px;background:radial-gradient(60% 70% at 78% 40%,rgba(255,150,60,.13),transparent 70%)}
+.hero-in{display:grid;grid-template-columns:1.1fr .9fr;gap:var(--xxl);align-items:center}
+.hero h1{font:700 64px/66px var(--display);letter-spacing:-.01em;margin:var(--lg) 0 var(--xl);max-width:14ch}
+.hero .lede{font-size:18px;line-height:28px;color:var(--muted);max-width:52ch;margin-bottom:var(--xl)}
+.hero .cta{display:flex;flex-wrap:wrap;gap:var(--md);margin-bottom:var(--xl)}
+.hero .stores{margin-bottom:var(--lg)}
+.platline{color:var(--muted);font-size:13px;line-height:18px}
+.shot-wrap{display:flex;flex-direction:column;align-items:center;gap:var(--md)}
+.device{width:100%;max-width:320px;padding:8px;border-radius:46px;background:var(--void);border:2px solid var(--hair);filter:drop-shadow(0 30px 60px rgba(0,0,0,.6))}
+.shot{display:block;aspect-ratio:296/616;border-radius:38px;overflow:hidden;background:var(--surface)}
+.shot img,.shot svg{display:block;width:100%;height:100%;object-fit:cover}
+.shot-wrap figcaption{font-size:11px;line-height:14px;color:var(--muted)}
+.strip{border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);background:var(--surface)}
+.strip ul{display:grid;grid-template-columns:repeat(3,1fr)}
+.strip li{padding:var(--xl) var(--xl);border-left:1px solid var(--hair)}
+.strip li:first-child{border-left:0;padding-left:0}
+.strip h3{font:500 19px/23px var(--display);margin-bottom:var(--xs)}
+.strip p{color:var(--muted);font-size:14px;line-height:20px}
+.art .gap{margin-top:var(--xl);padding-top:var(--xl);border-top:1px solid var(--hair)}
+.more{padding-top:96px}
+.more h2{margin:var(--md) 0 var(--xl)}
+.more ul{display:grid;grid-template-columns:repeat(3,1fr);column-gap:var(--xxl);border-top:1px solid var(--text)}
+.more li{padding:var(--md) 0;border-bottom:1px solid var(--hair)}
+.tr{padding-top:96px}
+.tr-in{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center}
+.tr.flip .art{order:2}
+.art{background:var(--surface);border:1px solid var(--hair);border-radius:16px;padding:var(--xl)}
+.art svg{display:block;width:100%;height:auto}
+.txt h2{margin:var(--md) 0 var(--lg);max-width:20ch}
+.txt .lead{color:var(--muted);font-size:17px;line-height:26px;margin-bottom:var(--lg);max-width:52ch}
+.ticks li{padding:var(--sm) 0 var(--sm) var(--xl);position:relative;border-top:1px solid var(--hair)}
+.ticks li:last-child{border-bottom:1px solid var(--hair)}
+.ticks li::before{content:"";position:absolute;left:var(--xs);top:17px;width:8px;height:8px;border:1.500px solid var(--text);border-radius:50%}
+.txt .cta{display:flex;flex-wrap:wrap;gap:var(--md);margin-top:var(--xl)}
+.note{color:var(--muted);font-size:13px;line-height:18px;margin-top:var(--lg);max-width:52ch}
+.plats{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--xxl);margin-top:var(--xxl)}
+.plat{display:grid;gap:var(--md);justify-items:start;align-content:start;border-top:1px solid var(--text);padding-top:var(--xl)}
+.plat svg{width:96px;height:96px;display:block}
+.plat p{color:var(--muted)}
+.tag{display:inline-block;font:600 11px/14px var(--sans);letter-spacing:.06em;border:1px solid var(--hair);border-radius:14px;padding:var(--xs) var(--md);color:var(--muted)}
+.betabig{margin-top:96px}
+.bb{background:var(--surface);border:1px solid var(--hair);border-radius:16px;padding:64px;text-align:center;box-shadow:0 0 64px 6px rgba(255,150,60,.12);background-image:radial-gradient(50% 70% at 50% 0%,rgba(255,150,60,.10),transparent 70%)}
+.bb .ring{width:120px;height:120px;margin:0 auto var(--xl);display:block}
+.bb h2{font:700 42px/44px var(--display);letter-spacing:-.01em;margin:var(--md) auto var(--lg);max-width:20ch}
+.bb .lead{color:var(--muted);font-size:18px;line-height:28px;max-width:56ch;margin:0 auto var(--xl)}
+.bb .steps{counter-reset:s;display:grid;grid-template-columns:repeat(3,1fr);gap:var(--xl);text-align:left;margin:0 auto var(--xl);max-width:900px}
+.bb .steps li{counter-increment:s;border-top:1px solid var(--hair);padding-top:var(--md)}
+.bb .steps li::before{content:counter(s);display:block;font:600 11px/14px var(--sans);letter-spacing:.18em;color:var(--muted);margin-bottom:var(--sm)}
+.bb .steps strong{display:block;font:500 17px/20px var(--display);margin-bottom:var(--xs)}
+.bb .steps p{color:var(--muted);font-size:14px;line-height:20px}
+.bb .cta{display:flex;justify-content:center;flex-wrap:wrap;gap:var(--md)}
+.bb .small{color:var(--muted);font-size:13px;margin-top:var(--lg)}
+.sec-h{padding-top:96px}
+.sec-h h2{margin-top:var(--md)}
+@media (max-width:1000px){
+  .hero-in{grid-template-columns:1fr}.hero h1{font-size:48px;line-height:50px}
+  .more ul{grid-template-columns:1fr 1fr}
+  .tr{padding-top:64px}.tr-in{grid-template-columns:1fr;gap:var(--xl)}.tr .art,.tr.flip .art{order:2}
+  .strip ul{grid-template-columns:1fr}.strip li{border-left:0;padding-left:0;border-top:1px solid var(--hair)}.strip li:first-child{border-top:0}
+  .plats,.bb .steps{grid-template-columns:1fr}
+  .bb{padding:var(--xl)}
+}
+@media (max-width:560px){
+  .hero{padding-top:32px}.hero h1{font-size:36px;line-height:40px}.hero .lede{font-size:16px;line-height:24px}.more ul{grid-template-columns:1fr}
+  h2{font-size:26px;line-height:30px}.bb h2{font-size:28px;line-height:32px}
+  .btn,.store{width:100%}.bb .lead,.txt .lead{font-size:16px;line-height:24px}
+  .art{padding:var(--md)}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="/es/" aria-label="BlackholeCast, inicio"><span class="mark"><svg viewBox="0 0 100 100" width="36" height="36" aria-hidden="true"><defs><radialGradient id="bg2" cx="50%" cy="46%" r="70%"><stop offset="0" stop-color="#131724"/><stop offset="1" stop-color="#05060A"/></radialGradient><radialGradient id="gl2" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#FFB454" stop-opacity="0"/><stop offset=".72" stop-color="#FFB454" stop-opacity=".28"/><stop offset="1" stop-color="#FFB454" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#bg2)"/><circle cx="50" cy="50" r="34" fill="url(#gl2)"/><circle cx="50" cy="50" r="24" fill="none" stroke="#A3ABC0" stroke-opacity=".35" stroke-width="2.2"/><path d="M50 26 A24 24 0 1 1 29.2 38" fill="none" stroke="#FFB454" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="15" fill="#05060A"/><circle cx="29.2" cy="38" r="4.2" fill="#FFB454"/></svg></span>BlackholeCast</a>
+<nav class="mainnav" aria-label="Secciones"><a href="#privacidad">Privacidad</a><a href="#funciones">Funciones</a><a href="#plataformas">Plataformas</a><a href="#codigo-abierto">Código abierto</a><a href="#beta">Beta</a></nav>
+<nav class="lang" aria-label="Idioma"><a href="/en/" lang="en" hreflang="en">EN</a><a href="/es/" lang="es" hreflang="es" aria-current="page">ES</a><a href="/ca/" lang="ca" hreflang="ca">CA</a></nav>
+</div></header>
+<main id="contenido">
+<section class="hero" aria-labelledby="h1"><div class="wrap hero-in">
+<div>
+<p class="kicker">Beta abierta · iOS y Android</p>
+<h1 id="h1">Escucha podcasts sin que nadie te escuche a ti.</h1>
+<p class="lede">BlackholeCast es un reproductor de podcasts de código abierto: sin anuncios, sin rastreadores y con la transcripción hecha en tu propio dispositivo.</p>
+<div class="cta"><a class="btn primary" href="#beta">Unirme a la beta</a><a class="btn" href="https://github.com/manelrv/blackholecast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Ver en GitHub</a></div>
+<div class="stores"><a class="store" href="#beta">iOS · TestFlight<small>Próximamente</small></a><a class="store" href="#beta">Android · Google Play<small>Próximamente</small></a></div>
+<p class="platline">iPhone, iPad y Android. Mac, Windows y Linux después.</p>
+</div>
+<figure class="shot-wrap">
+<div class="device">
+<!-- PROVISIONAL: this slot holds a real app screenshot. The illustrated player screen below is a stand-in
+     (reused from 01-product-led.html). Replace the whole <svg> with the real screenshot, the same ones used
+     for the store listings (T4), e.g.:
+     <img src="img/player.png" width="1170" height="2436" alt="Pantalla del reproductor de BlackholeCast con la transcripción en curso" loading="eager">
+     Slot: 296:616 ratio (about 9:19), object-fit: cover, rounded by .shot. -->
+<div class="shot"><svg viewBox="2 2 296 616" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="ph-t ph-d">
+<title id="ph-t">Pantalla del reproductor de BlackholeCast</title>
+<desc id="ph-d">Un móvil muestra el anillo orbital con el progreso del episodio en ámbar, la barra de reproducción, los controles y la hoja de transcripción con la línea actual resaltada. Datos de demostración.</desc>
+<defs>
+<radialGradient id="pg1" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#FF963C" stop-opacity=".30"/><stop offset="1" stop-color="#FF963C" stop-opacity="0"/></radialGradient>
+<radialGradient id="pg2" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#131724"/><stop offset="1" stop-color="#0C0E15"/></radialGradient>
+<clipPath id="pclip"><rect x="2" y="2" width="296" height="616" rx="44"/></clipPath>
+<filter id="pglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+</defs>
+<g clip-path="url(#pclip)">
+<rect x="2" y="2" width="296" height="300" fill="url(#pg1)"/>
+<rect x="104" y="12" width="92" height="24" rx="12" fill="#0C0E15"/>
+<text x="26" y="30" class="sb">9:41</text>
+<text x="274" y="30" class="sb" text-anchor="end">100 %</text>
+<text x="150" y="56" class="cap" text-anchor="middle">REPRODUCIENDO</text>
+<circle cx="150" cy="170" r="92" fill="#FF963C" opacity=".28" filter="url(#pglow)"/>
+<circle cx="150" cy="170" r="84" fill="url(#pg2)" stroke="#2A3043"/>
+<circle cx="150" cy="170" r="62" fill="none" stroke="#2A3043"/><circle cx="150" cy="170" r="40" fill="none" stroke="#2A3043"/><circle cx="150" cy="170" r="18" fill="#05060A" stroke="#2A3043"/>
+<circle cx="150" cy="170" r="104" fill="none" stroke="#A3ABC0" stroke-opacity=".4" stroke-width="2"/>
+<circle cx="150" cy="170" r="104" fill="none" stroke="#FFB454" stroke-width="3" stroke-linecap="round" stroke-dasharray="405 654" transform="rotate(-90 150 170)"/>
+<circle cx="78.800" cy="245.800" r="4.500" fill="#FFB454"/>
+<text x="150" y="312" class="ttl" text-anchor="middle">Cómo suena una ciudad dormida</text>
+<text x="150" y="332" class="sub" text-anchor="middle">Frecuencias · Episodio 112</text>
+<rect x="30" y="352" width="240" height="3" rx="1.500" fill="#A3ABC0" fill-opacity=".4"/>
+<rect x="30" y="352" width="149" height="3" rx="1.500" fill="#FFB454"/>
+<text x="30" y="374" class="tm">24:18</text><text x="270" y="374" class="tm" text-anchor="end">−14:52</text>
+<g fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round">
+<path d="M78 406a14 14 0 1 1-6 11M78 398v8h-8" transform="translate(-3 -2)"/>
+<path d="M222 406a14 14 0 1 0 6 11M222 398v8h8" transform="translate(3 -2)"/>
+</g>
+<text x="75" y="448" class="tm" text-anchor="middle">10 s</text><text x="225" y="448" class="tm" text-anchor="middle">30 s</text>
+<circle cx="150" cy="418" r="30" fill="#FFB454" style="filter:drop-shadow(0 0 10px rgba(255,180,84,.38))"/>
+<path d="M142 405v26l22-13z" fill="#1A1004"/>
+<rect x="14" y="466" width="272" height="170" rx="16" fill="#0C0E15" stroke="#2A3043"/>
+<text x="30" y="492" class="kk">TRANSCRIPCIÓN</text>
+<text x="30" y="516" class="ln m">24:02</text><text x="70" y="516" class="ln m">…y entonces el ruido de fondo</text>
+<rect x="22" y="526" width="256" height="48" rx="10" fill="#131724"/>
+<text x="30" y="546" class="ln m">24:18</text><text x="70" y="546" class="ln t">Es la ciudad respirando, dice la</text><text x="70" y="564" class="ln t">ingeniera, no es silencio.</text>
+<text x="30" y="596" class="ln m">24:31</text><text x="70" y="596" class="ln m">Y tú la escuchas mejor de noche.</text>
+</g>
+</svg></div>
+</div>
+<figcaption>Ilustración provisional con datos de demostración.</figcaption>
+</figure>
+</div></section>
+<section class="strip" id="privacidad" aria-label="Nuestros compromisos"><div class="wrap"><ul><li><h3>Sin anuncios ni rastreo</h3><p>Ni en la app ni en esta web: sin anuncios, sin rastreadores, sin cookies ni analítica.</p></li><li><h3>Tu audio no sale de tu dispositivo</h3><p>Whisper transcribe en tu móvil o tu ordenador. Nada se envía a la nube.</p></li><li><h3>Código abierto, y tu servidor si quieres</h3><p>La app y el servidor son públicos: sincroniza con el nuestro o monta el tuyo.</p></li></ul></div></section>
+<section class="tr" id="funciones" aria-labelledby="tr0"><div class="wrap tr-in">
+<div class="art" role="presentation"><svg viewBox="0 0 360 250" role="img" aria-labelledby="a-t"><title id="a-t">El audio se convierte en texto dentro del dispositivo, sin pasar por la nube</title>
+<rect x="16" y="14" width="328" height="146" rx="16" fill="#05060A" stroke="#A3ABC0" stroke-dasharray="5 5"/>
+<text x="32" y="38" class="kk">TU DISPOSITIVO</text>
+<g fill="#EEF0F6"><rect x="34" y="95" width="3" height="10" rx="1.500"/><rect x="42" y="87" width="3" height="26" rx="1.500"/><rect x="50" y="79" width="3" height="42" rx="1.500"/><rect x="58" y="90" width="3" height="20" rx="1.500"/><rect x="66" y="74" width="3" height="52" rx="1.500"/><rect x="74" y="85" width="3" height="30" rx="1.500"/><rect x="82" y="92" width="3" height="16" rx="1.500"/><rect x="90" y="81" width="3" height="38" rx="1.500"/><rect x="98" y="95" width="3" height="10" rx="1.500"/><rect x="106" y="87" width="3" height="26" rx="1.500"/><rect x="114" y="79" width="3" height="42" rx="1.500"/><rect x="122" y="90" width="3" height="20" rx="1.500"/><rect x="130" y="74" width="3" height="52" rx="1.500"/><rect x="138" y="85" width="3" height="30" rx="1.500"/></g>
+<path d="M156 100h34m-7-7 7 7-7 7" fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#131724" stroke="#2A3043"><rect x="204" y="72" width="124" height="56" rx="10"/></g>
+<g fill="#A3ABC0" fill-opacity=".6"><rect x="214" y="84" width="104" height="4" rx="2"/><rect x="214" y="96" width="84" height="4" rx="2"/><rect x="214" y="108" width="96" height="4" rx="2"/></g>
+<text x="34" y="146" class="dl">Audio</text><text x="204" y="146" class="dl">Transcripción (whisper)</text>
+<g transform="translate(120 188)"><path d="M6 24a9 9 0 0 1 3-17 12 12 0 0 1 23 3 8 8 0 0 1 2 14z" fill="none" stroke="#A3ABC0" stroke-width="1.600" stroke-linejoin="round"/><path d="M2 30 38 2" stroke="#EEF0F6" stroke-width="2" stroke-linecap="round"/></g>
+<text x="170" y="209" class="sv">El audio no sale</text><text x="170" y="228" class="dl">Nada se envía a la nube.</text>
+</svg>
+<div class="gap"><svg viewBox="0 0 360 250" role="img" aria-labelledby="b-t"><title id="b-t">Buscar «memoria» muestra episodios cuya transcripción contiene la palabra, con la hora de la línea</title>
+<rect x="16" y="14" width="328" height="44" rx="14" fill="#131724"/>
+<g fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linecap="round"><circle cx="40" cy="35" r="7"/><path d="m45 40 6 6"/></g>
+<text x="64" y="40" class="sv" style="font-size:15px">memoria</text>
+<text x="16" y="88" class="kk">EN TRANSCRIPCIONES</text>
+<g><text x="16" y="116" class="sv">La memoria de las máquinas</text><text x="344" y="116" class="tm" text-anchor="end">24:18</text>
+<text x="16" y="136" class="dl">…la <tspan fill="#EEF0F6" font-weight="700" text-decoration="underline">memoria</tspan> de una ciudad dormida…</text></g>
+<path d="M16 154h328" stroke="#2A3043"/>
+<g><text x="16" y="182" class="sv">Cuaderno de campo</text><text x="344" y="182" class="tm" text-anchor="end">1:02:03</text>
+<text x="16" y="202" class="dl">…tiene mala <tspan fill="#EEF0F6" font-weight="700" text-decoration="underline">memoria</tspan> para los nombres…</text></g>
+<path d="M16 220h328" stroke="#2A3043"/>
+</svg></div></div>
+<div class="txt"><p class="kicker">Transcripción y búsqueda</p><h2 id="tr0">Tu voz y tus podcasts se quedan contigo</h2><p class="lead">Transcribe cualquier episodio descargado con Whisper, que se ejecuta en tu móvil o tu ordenador, y busca después dentro del texto: te lleva a la línea exacta. Es opcional: descargas el modelo solo si quieres.</p><ul class="ticks"><li>Sin envío de audio a ningún servidor</li><li>La búsqueda mira dentro de las transcripciones y muestra la mejor línea con su hora</li><li>Transcripciones del feed (Podcasting 2.0) y las generadas por ti</li></ul></div>
+</div></section><section class="tr flip" aria-labelledby="tr2"><div class="wrap tr-in">
+<div class="art" role="presentation"><svg viewBox="0 0 360 250" role="img" aria-labelledby="c-t"><title id="c-t">La misma grabación antes y después de recortar los silencios: queda más corta</title>
+<text x="16" y="30" class="kk">ANTES</text>
+<g fill="#EEF0F6"><rect x="16" y="63" width="3" height="14" rx="1.500"/><rect x="24" y="55" width="3" height="30" rx="1.500"/><rect x="32" y="48" width="3" height="44" rx="1.500"/><rect x="40" y="59" width="3" height="22" rx="1.500"/><rect x="48" y="45" width="3" height="50" rx="1.500"/><rect x="56" y="53" width="3" height="34" rx="1.500"/><rect x="64" y="61" width="3" height="18" rx="1.500"/><rect x="72" y="50" width="3" height="40" rx="1.500"/><rect x="80" y="63" width="3" height="14" rx="1.500"/><rect x="88" y="55" width="3" height="30" rx="1.500"/><rect x="96" y="48" width="3" height="44" rx="1.500"/><rect x="104" y="59" width="3" height="22" rx="1.500"/></g>
+<g fill="none" stroke="#A3ABC0" stroke-dasharray="3 4"><rect x="112" y="46" width="44" height="48" rx="6"/><rect x="250" y="46" width="44" height="48" rx="6"/></g>
+<g fill="#EEF0F6"><rect x="168" y="48" width="3" height="44" rx="1.500"/><rect x="176" y="59" width="3" height="22" rx="1.500"/><rect x="184" y="45" width="3" height="50" rx="1.500"/><rect x="192" y="53" width="3" height="34" rx="1.500"/><rect x="200" y="61" width="3" height="18" rx="1.500"/><rect x="208" y="50" width="3" height="40" rx="1.500"/><rect x="216" y="48" width="3" height="44" rx="1.500"/><rect x="224" y="59" width="3" height="22" rx="1.500"/><rect x="232" y="45" width="3" height="50" rx="1.500"/><rect x="240" y="53" width="3" height="34" rx="1.500"/><rect x="298" y="63" width="3" height="14" rx="1.500"/><rect x="306" y="55" width="3" height="30" rx="1.500"/><rect x="314" y="48" width="3" height="44" rx="1.500"/><rect x="322" y="59" width="3" height="22" rx="1.500"/><rect x="330" y="45" width="3" height="50" rx="1.500"/><rect x="338" y="53" width="3" height="34" rx="1.500"/></g>
+<text x="134" y="112" class="dl" text-anchor="middle">silencio</text><text x="272" y="112" class="dl" text-anchor="middle">silencio</text>
+<text x="16" y="160" class="kk">DESPUÉS</text>
+<g fill="#EEF0F6"><rect x="16" y="193" width="3" height="14" rx="1.500"/><rect x="24" y="185" width="3" height="30" rx="1.500"/><rect x="32" y="178" width="3" height="44" rx="1.500"/><rect x="40" y="189" width="3" height="22" rx="1.500"/><rect x="48" y="175" width="3" height="50" rx="1.500"/><rect x="56" y="183" width="3" height="34" rx="1.500"/><rect x="64" y="191" width="3" height="18" rx="1.500"/><rect x="72" y="180" width="3" height="40" rx="1.500"/><rect x="80" y="193" width="3" height="14" rx="1.500"/><rect x="88" y="185" width="3" height="30" rx="1.500"/><rect x="96" y="178" width="3" height="44" rx="1.500"/><rect x="104" y="189" width="3" height="22" rx="1.500"/><rect x="112" y="178" width="3" height="44" rx="1.500"/><rect x="120" y="189" width="3" height="22" rx="1.500"/><rect x="128" y="175" width="3" height="50" rx="1.500"/><rect x="136" y="183" width="3" height="34" rx="1.500"/><rect x="144" y="191" width="3" height="18" rx="1.500"/><rect x="152" y="180" width="3" height="40" rx="1.500"/><rect x="160" y="178" width="3" height="44" rx="1.500"/><rect x="168" y="189" width="3" height="22" rx="1.500"/><rect x="176" y="175" width="3" height="50" rx="1.500"/><rect x="184" y="183" width="3" height="34" rx="1.500"/><rect x="192" y="193" width="3" height="14" rx="1.500"/><rect x="200" y="185" width="3" height="30" rx="1.500"/><rect x="208" y="178" width="3" height="44" rx="1.500"/><rect x="216" y="189" width="3" height="22" rx="1.500"/><rect x="224" y="175" width="3" height="50" rx="1.500"/><rect x="232" y="183" width="3" height="34" rx="1.500"/></g>
+<rect x="16" y="232" width="240" height="3" rx="1.500" fill="#A3ABC0" fill-opacity=".4"/><rect x="16" y="232" width="150" height="3" rx="1.500" fill="#FFB454"/>
+</svg></div>
+<div class="txt"><p class="kicker">Escucha</p><h2 id="tr2">Más episodios en el mismo tiempo</h2><p class="lead">Recorta silencios y refuerza la voz sin que suene raro. Cada podcast recuerda su propia velocidad.</p><ul class="ticks"><li>Recorte de silencios y refuerzo de voz</li><li>Velocidad de 0,5× a 3×</li><li>Capítulos, temporizador de sueño y retoma donde lo dejaste</li></ul></div>
+</div></section><section class="tr" id="codigo-abierto" aria-labelledby="tr4"><div class="wrap tr-in">
+<div class="art" role="presentation"><svg class="sync" viewBox="0 0 440 230" role="img" aria-labelledby="sy-t"><title id="sy-t">Tus dispositivos sincronizan con el servidor oficial o con el tuyo</title>
+<g fill="#0C0E15" stroke="#EEF0F6" stroke-width="1.600"><rect x="12" y="20" width="116" height="44" rx="10"/><rect x="12" y="93" width="116" height="44" rx="10"/><rect x="12" y="166" width="116" height="44" rx="10"/></g>
+<text x="70" y="47" class="sv" text-anchor="middle">Móvil</text><text x="70" y="120" class="sv" text-anchor="middle">Tableta</text><text x="70" y="193" class="sv" text-anchor="middle">Ordenador</text>
+<g fill="none" stroke="#A3ABC0" stroke-width="1.600" stroke-dasharray="4 5"><path d="M128 42h30v73M128 115h60M128 188h30v-73"/><path d="M188 115h24q24 0 24-60h20M212 115q24 0 24 60h20"/></g>
+<g fill="#0C0E15" stroke="#EEF0F6" stroke-width="1.600"><rect x="256" y="20" width="172" height="70" rx="14"/><rect x="256" y="140" width="172" height="70" rx="14"/></g>
+<text x="342" y="52" class="sv" text-anchor="middle">Servidor oficial</text><text x="342" y="72" class="dl" text-anchor="middle">Sincronización básica gratis</text>
+<text x="342" y="172" class="sv" text-anchor="middle">Tu servidor</text><text x="342" y="192" class="dl" text-anchor="middle">Autoalojado · AGPL-3.0</text>
+<text x="342" y="121" class="dl" text-anchor="middle">o</text>
+</svg></div>
+<div class="txt"><p class="kicker">Sincronización y código abierto</p><h2 id="tr4">Sincroniza con nuestro servidor o con el tuyo</h2><p class="lead">La app y el servidor de sincronización son públicos. Puedes leerlos, auditarlos y, si quieres, montar el tuyo: la sincronización funciona igual con nuestro servidor o con el tuyo.</p><ul class="ticks"><li>La app: MPL-2.0. El servidor: AGPL-3.0</li><li>Sincronización básica gratis en el servidor oficial</li><li>Sin cuenta, la app funciona entera</li></ul><div class="cta"><a class="btn" href="https://github.com/manelrv/blackholecast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Ver en GitHub</a><a class="btn" href="https://github.com/manelrv/blackholecast/tree/main/server">Montar tu servidor</a></div><p class="note">La sincronización básica es gratis en el servidor oficial. Más adelante habrá extras de pago en nuestro servicio alojado; lo que corre en tu dispositivo es gratis y sin límites.</p></div>
+</div></section><section class="tr flip" aria-labelledby="tr3"><div class="wrap tr-in">
+<div class="art" role="presentation"><svg viewBox="0 0 360 250" role="img" aria-labelledby="e-t"><title id="e-t">Carpetas de podcasts y una lista inteligente con su número de episodios</title>
+<text x="16" y="24" class="kk">TUS CARPETAS</text>
+<path d="M16 38h328" stroke="#2A3043"/>
+<g fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linejoin="round" transform="translate(32 48)"><path d="M0 6a4 4 0 0 1 4-4h6l3 4h9a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z"/></g><text x="76" y="68" class="sv" style="font-size:15px">Ciencia</text><text x="344" y="68" class="tm" text-anchor="end">8 podcasts</text>
+<path d="M16 86h328" stroke="#2A3043"/>
+<g fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linejoin="round" transform="translate(32 96)"><path d="M0 6a4 4 0 0 1 4-4h6l3 4h9a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z"/></g><text x="76" y="116" class="sv" style="font-size:15px">Noticias</text><text x="344" y="116" class="tm" text-anchor="end">5 podcasts</text>
+<path d="M16 134h328" stroke="#2A3043"/>
+<text x="16" y="168" class="kk">LISTA INTELIGENTE</text>
+<rect x="16" y="180" width="328" height="56" rx="14" fill="#131724" stroke="#2A3043"/>
+<text x="32" y="205" class="sv" style="font-size:15px">Sin escuchar · menos de 30 min</text><text x="32" y="224" class="dl">Se actualiza sola · 12 episodios</text>
+</svg></div>
+<div class="txt"><p class="kicker">Biblioteca</p><h2 id="tr3">Una biblioteca grande, ordenada</h2><p class="lead">Agrupa podcasts en carpetas, guarda filtros como listas inteligentes y marca momentos con notas.</p><ul class="ticks"><li>Cola «Siguiente», marcadores con notas</li><li>Importa y exporta tus suscripciones en OPML</li></ul></div>
+</div></section>
+<section class="more" aria-labelledby="h-more"><div class="wrap">
+<p class="kicker">Y además</p><h2 id="h-more">Lo demás que ya funciona</h2>
+<ul><li>Descargas para escuchar sin red</li><li>Podcasting 2.0: capítulos y transcripciones</li><li>Feeds privados con usuario o token</li><li>Android Auto</li><li>Widgets en Android</li><li>Disponible en español, catalán e inglés</li></ul>
+</div></section>
+<section class="sec-h" id="plataformas" aria-labelledby="h-plat"><div class="wrap">
+<p class="kicker">Plataformas</p><h2 id="h-plat">En todas tus pantallas</h2>
+<div class="plats"><div class="plat"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="38" y="10" width="44" height="100" rx="10" fill="none" stroke="#EEF0F6" stroke-width="2"/><rect x="48" y="14" width="24" height="4" rx="2" fill="#2A3043"/><circle cx="60" cy="52" r="14" fill="none" stroke="#A3ABC0" stroke-opacity=".4" stroke-width="2"/><path d="M60 38a14 14 0 1 1-12.100 7" fill="none" stroke="#FFB454" stroke-width="3" stroke-linecap="round"/><rect x="46" y="80" width="28" height="3" rx="1.500" fill="#2A3043"/><rect x="46" y="88" width="20" height="3" rx="1.500" fill="#2A3043"/></svg><h3>Móvil</h3><p>iPhone y Android, con barra de pestañas y minirreproductor.</p></div><div class="plat"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="12" y="22" width="96" height="76" rx="10" fill="none" stroke="#EEF0F6" stroke-width="2"/><path d="M38 22v76" stroke="#2A3043" stroke-width="2"/><rect x="18" y="32" width="14" height="4" rx="2" fill="#A3ABC0"/><rect x="18" y="42" width="14" height="4" rx="2" fill="#2A3043"/><rect x="18" y="52" width="14" height="4" rx="2" fill="#2A3043"/><rect x="46" y="32" width="54" height="5" rx="2.500" fill="#2A3043"/><rect x="46" y="44" width="40" height="5" rx="2.500" fill="#2A3043"/><rect x="46" y="56" width="48" height="5" rx="2.500" fill="#2A3043"/><rect x="46" y="84" width="54" height="3" rx="1.500" fill="#A3ABC0" fill-opacity=".4"/><rect x="46" y="84" width="30" height="3" rx="1.500" fill="#FFB454"/></svg><h3>Tableta</h3><p>iPad y tabletas Android: barra lateral y lista con detalle.</p></div><div class="plat"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="14" y="26" width="92" height="58" rx="8" fill="none" stroke="#EEF0F6" stroke-width="2"/><path d="M8 96h104M44 84l-4 12M76 84l4 12" fill="none" stroke="#EEF0F6" stroke-width="2" stroke-linecap="round"/><path d="M38 26v58" stroke="#2A3043" stroke-width="2"/><rect x="20" y="36" width="12" height="4" rx="2" fill="#A3ABC0"/><rect x="20" y="46" width="12" height="4" rx="2" fill="#2A3043"/><rect x="46" y="36" width="52" height="5" rx="2.500" fill="#2A3043"/><rect x="46" y="48" width="38" height="5" rx="2.500" fill="#2A3043"/><rect x="46" y="72" width="52" height="3" rx="1.500" fill="#A3ABC0" fill-opacity=".4"/><rect x="46" y="72" width="22" height="3" rx="1.500" fill="#FFB454"/></svg><h3>Escritorio</h3><p>macOS, Windows y Linux, con atajos de teclado y teclas multimedia.</p><span class="tag">Escritorio: más adelante</span></div></div>
+</div></section>
+<section class="betabig" id="beta" aria-labelledby="h-beta"><div class="wrap"><div class="bb">
+<svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#A3ABC0" stroke-opacity=".4" stroke-width="2"/><circle class="spin" cx="60" cy="60" r="52" fill="none" stroke="#FFB454" stroke-width="3" stroke-linecap="round" stroke-dasharray="270 57"/><circle cx="60" cy="60" r="34" fill="#05060A"/><text x="60" y="66" text-anchor="middle" style="font:700 20px var(--display);fill:#EEF0F6">12</text></svg>
+<p class="kicker">Beta en Android · Google Play</p>
+<h2 id="h-beta">Ayúdanos a probar en Android</h2>
+<p class="lead">Para publicar en Google Play, Google exige que 12 personas prueben la app durante 14 días seguidos. Si usas Android, puedes ser una de ellas.</p>
+<ol class="steps"><li><strong>Escríbenos</strong><p>Envía un correo a hola@blackholecast.com desde la dirección de tu cuenta de Google.</p></li><li><strong>Acepta la invitación</strong><p>Te apuntamos a la prueba cerrada y te enviamos el enlace de Google Play.</p></li><li><strong>Mantén la prueba 14 días</strong><p>Instala la app, úsala cuando quieras y cuéntanos qué falla.</p></li></ol>
+<div class="cta"><a class="btn primary" href="mailto:hola@blackholecast.com?subject=Quiero%20probar%20BlackholeCast%20en%20Android"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>Escribir para unirme</a><a class="btn" href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></div>
+<p class="small">En iPhone, la beta será por TestFlight.</p>
+</div></div></section>
+</main>
+<footer class="foot"><div class="wrap foot-in">
+<div class="foot-brand"><span class="mark"><svg viewBox="0 0 100 100" width="40" height="40" aria-hidden="true"><defs><radialGradient id="bg1" cx="50%" cy="46%" r="70%"><stop offset="0" stop-color="#131724"/><stop offset="1" stop-color="#05060A"/></radialGradient><radialGradient id="gl1" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#FFB454" stop-opacity="0"/><stop offset=".72" stop-color="#FFB454" stop-opacity=".28"/><stop offset="1" stop-color="#FFB454" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#bg1)"/><circle cx="50" cy="50" r="34" fill="url(#gl1)"/><circle cx="50" cy="50" r="24" fill="none" stroke="#A3ABC0" stroke-opacity=".35" stroke-width="2.2"/><path d="M50 26 A24 24 0 1 1 29.2 38" fill="none" stroke="#FFB454" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="15" fill="#05060A"/><circle cx="29.2" cy="38" r="4.2" fill="#FFB454"/></svg></span><div><strong>BlackholeCast</strong><p>Reproductor de podcasts de código abierto.</p></div></div>
+<nav aria-label="Pie de página"><ul class="foot-links"><li><a href="/es/privacidad/">Política de privacidad</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/LICENSE.md">Licencias</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/TRADEMARKS.md">Marca</a></li><li><a href="https://github.com/manelrv/blackholecast">GitHub</a></li><li><a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></li></ul></nav>
+<div class="foot-lang"><nav class="lang" aria-label="Idioma"><a href="/en/" lang="en" hreflang="en">EN</a><a href="/es/" lang="es" hreflang="es" aria-current="page">ES</a><a href="/ca/" lang="ca" hreflang="ca">CA</a></nav></div>
+</div></footer>
+</body>
+</html>

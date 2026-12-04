@@ -807,6 +807,8 @@ blackholecast/
   app/        Flutter client (ios, android); code layout in app/lib/README.md
   server/     Go sync server; API contract in server/api/openapi.yaml
   docs/       specs, architecture, research, decisions
+  site/       public website (landing page, privacy policy), see Website
+  design/     design directions and the design system (design/system.md)
 ```
 
 Client layers (`app/lib/`), dependencies pointing inwards (`ui → state → domain ← data`):
@@ -878,6 +880,14 @@ The Library's Podcasts section has a Folders | All selector (ux-review T4a). The
 The podcast screen and History remember their list controls (ux-review T4e, D26). `ScreenPreferences` (`domain/screen_preferences.dart`) holds the podcast screen's tab (`EpisodeFilter`), episode order (`EpisodeSort?`, null until the listener picks one: each podcast then keeps `defaultEpisodeSort`, newest first or listening order for a serial one) and Show archived, plus History's podcast filter (normalized feed URL). One global value per screen, not per podcast. They live in the same local `settings` table as the Library choices (`podcast_filter`, `podcast_sort`, `podcast_show_archived`, `history_feed`; `LocalSettings`, not in `SyncedSettings.keys`, never synced, no schema change) behind `ScreenPreferencesRepository` (`screenPreferencesRepositoryProvider`, `SettingsScreenPreferences` read once in bootstrap like `SettingsLibraryPreferences`; `InMemoryScreenPreferences` in tests). A stored History podcast that has no entry any more filters nothing. The shared `SortMenuButton` (`ui/widgets/sort_menu_button.dart`, "Sort: X" with checked items) is used by Library > All and the podcast screen; the filter icon is only for filters (the podcast screen's holds just Show archived; History's holds the podcast filter, and Clear history is in a separate ⋯ menu). Publication order is `sortNewestFirst` / `sortOldestFirst` in all three ARB files, shared by the podcast screen and the smart list editor.
 
 Empty and loading states of collections (ux-review T4f) share three widgets in `ui/widgets/empty_state.dart`: `EmptyState` (muted icon, title, optional hint and optional outlined call to action) for every empty collection (Library, folder, Up Next, History, Statistics, Downloads, Bookmarks, smart list, podcast tabs and archived view), `NoMatchLine` (one muted centered line) for a search with no match, and `CollectionLoading` (a centered `CircularProgressIndicator`). A collection built from a `StreamProvider` shows the spinner until the first value (`hasValue`/`hasError`), never `?? const []` as the empty state; Up Next tracks it with a `_loaded` flag because its list is also edited locally.
+
+## Website
+
+- `site/` is the public website at https://blackholecast.com: the landing page (`/`, `/es/`, `/ca/`, from the chosen design `design/landing/04-combined.html`) and the privacy policy the stores require (`/privacy/`, `/es/privacidad/`, `/ca/privadesa/`). Plain HTML and one stylesheet (`site/assets/site.css`, tokens from `design/system.md`); no build step, no JavaScript, no cookies and no third-party requests (Space Grotesk is self-hosted under its OFL licence).
+- The three languages are separate files with the same markup; a change to one page is made in all three.
+- The privacy policy describes the data flows in this document (Account and sync, logs, service providers). A change to what the app or the server collects or sends updates the policy in the same change.
+- `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on every push to `main` that touches it (or by hand). The custom domain is set in the repository's Pages settings (a `CNAME` file is ignored by workflow deployments); DNS for blackholecast.com is on Cloudflare.
+- The hero holds an illustrated player until real app screenshots exist (the same ones as the store listings); see the comment in each page.
 
 ## CI
 
