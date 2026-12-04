@@ -249,11 +249,48 @@ jobs:
       - name: Test
         run: go test ./...
 
+  # Developer Certificate of Origin (D4): every commit of the pull request
+  # (merge commits aside) carries a Signed-off-by trailer (git commit -s).
+  dco:
+    name: DCO sign-off
+    if: github.event_name == 'pull_request'
+    runs-on: [self-hosted, linux, bhc]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history: base..head must be walkable.
+          fetch-depth: 0
+      - name: Check the Signed-off-by trailers
+        id: dco
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # A failing rev-list (unknown commit) fails the job, not passes it.
+          commits="$(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")"
+          bad=""
+          for sha in $commits; do
+            # A real trailer (last paragraph of the message) with a name and <email>.
+            if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" |
+              grep -Eq '.+ <.+>'; then
+              bad="$bad$(git log -1 --format='%h %s' "$sha")"$'\n'
+            fi
+          done
+          if [ -n "$bad" ]; then
+            echo "::error::These commits have no Signed-off-by trailer:"
+            printf '%s' "$bad"
+            echo "Sign them off with git commit -s (or git rebase --signoff, then push again)."
+            echo "See CONTRIBUTING.md and https://developercertificate.org"
+            exit 1
+          fi
+          echo "All commits in $BASE_SHA..$HEAD_SHA are signed off."
+
   # Single stable status for branch protection. Skipped jobs count as success.
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, codegen, app-checks, app-tests, linux-build, server]
+    needs: [changes, codegen, app-checks, app-tests, linux-build, server, dco]
     runs-on: [self-hosted, linux, bhc]
     timeout-minutes: 5
     steps:

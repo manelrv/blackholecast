@@ -88,6 +88,7 @@ flutter:
   generate: true
   assets:
     - assets/fonts/space_grotesk/OFL.txt
+    - packages/whisper_engine/third_party/whisper.cpp/LICENSE
   fonts:
     # Space Grotesk (SIL OFL 1.1). No SemiBold upstream: w600 renders as Bold.
     - family: SpaceGrotesk
