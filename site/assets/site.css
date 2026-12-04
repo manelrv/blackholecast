@@ -158,3 +158,15 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
   main [id]{scroll-margin-top:96px}
   .tr[id],.sec-h[id]{scroll-margin-top:24px}
 }
+/* phones and tablets: only the row of section links stays in view. The header
+   sticks with a negative top equal to the height of the brand row above the
+   links (54 px; 106 px below 360 px, where the language switch wraps under the
+   brand). Pages without section links (privacy) keep a scrolling header. */
+@media (max-width:900px){
+  .top:has(.mainnav){position:sticky;top:-54px;z-index:5;background:rgba(5,6,10,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  main [id]{scroll-margin-top:56px}
+  .tr[id],.sec-h[id]{scroll-margin-top:0}
+}
+@media (max-width:359px){
+  .top:has(.mainnav){top:-106px}
+}
