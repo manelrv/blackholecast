@@ -54,6 +54,7 @@ class AppDatabase extends _$AppDatabase {
   /// (one function per released version, tested in `test/drift/`).
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: _createSchema,
     onUpgrade: stepByStep(
       // v2: the Up Next queue. Existing tables are not touched.
       from1To2: (m, schema) async {
@@ -237,6 +238,66 @@ class AppDatabase extends _$AppDatabase {
       if (details.versionNow >= 4) await _repairPreReleaseV4();
     },
   );
+
+  /// Creates the whole schema, all or nothing, in one transaction that also
+  /// writes `user_version`. Drift runs creation outside a transaction and
+  /// writes the version only afterwards, so an interrupted first start (several
+  /// launches at once, a kill, a full disk) left the first schema entities at
+  /// version 0 and every later start failed with "already exists".
+  ///
+  /// Nothing existing is ever dropped or rebuilt (the user's decision: never
+  /// delete anything). The transaction starts with the write lock (`BEGIN
+  /// IMMEDIATE`) and reads `user_version` again under it, because drift read it
+  /// before and another opener may have created the schema and saved data
+  /// since:
+  /// - 0 and no object but SQLite's own: create the schema.
+  /// - 0 and any object (a restore, another tool's tables, whatever an older
+  ///   build left): [StateError], nothing touched.
+  /// - this build's version: another opener of this build won; nothing to do.
+  /// - any other version: [StateError] before drift can stamp this build's
+  ///   version over the other schema (no migration would have run).
+  /// The error reaches the startup error screen.
+  Future<void> _createSchema(Migrator m) async {
+    await customStatement('BEGIN IMMEDIATE');
+    var finished = false;
+    try {
+      final version = (await customSelect(
+        'PRAGMA user_version',
+      ).getSingle()).read<int>('user_version');
+      if (version == 0) {
+        // `sqlite_` as an exact prefix: SQLite's own tables (sqlite_sequence).
+        final objects = await customSelect(
+          "SELECT type, name FROM sqlite_master WHERE substr(name, 1, 7) != 'sqlite_'",
+        ).get();
+        if (objects.isNotEmpty) {
+          throw StateError(
+            'The database file has no version but already holds objects '
+            '(${objects.map((o) => '${o.read<String>('type')} ${o.read<String>('name')}').join(', ')}); '
+            'not touching it. Keep a copy of the file before doing anything '
+            'with it: it may hold data.',
+          );
+        }
+        await m.createAll();
+        await customStatement('PRAGMA user_version = $schemaVersion');
+      } else if (version != schemaVersion) {
+        throw StateError(
+          'The database file was created at version $version by another '
+          'opener while this one (version $schemaVersion) was starting; '
+          'not touching it. Start the app again.',
+        );
+      }
+      await customStatement('COMMIT');
+      finished = true;
+    } finally {
+      if (!finished) {
+        // SQLite may already have rolled back (a full disk, an I/O error):
+        // a failing ROLLBACK must not replace the error that got us here.
+        try {
+          await customStatement('ROLLBACK');
+        } catch (_) {}
+      }
+    }
+  }
 
   /// Pre-release v4 builds (test devices only) lacked `uses_credentials` and
   /// never rerun the v3-to-v4 step: add it, true for existing rows (those

@@ -243,6 +243,18 @@ static void set_window_icon(GtkWindow* window) {
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
+  // One instance (S17): the application is unique, so launching it again
+  // sends `activate` here, to the running process. Bring its window to the
+  // front (like macOS) instead of creating a second one.
+  GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
+  if (windows != nullptr) {
+    // No UI text here (the app's strings are localized): the window coming
+    // forward is the cue, and the outcome is logged.
+    g_message("Launched again: presenting the running window");
+    gtk_window_present(GTK_WINDOW(windows->data));
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
@@ -317,6 +329,9 @@ static gboolean my_application_local_command_line(GApplication* application,
     return TRUE;
   }
 
+  if (g_application_get_is_remote(application)) {
+    g_message("Another instance is running: asking it to show its window");
+  }
   g_application_activate(application);
   *exit_status = 0;
 
@@ -369,5 +384,5 @@ MyApplication* my_application_new() {
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     G_APPLICATION_DEFAULT_FLAGS, nullptr));
 }

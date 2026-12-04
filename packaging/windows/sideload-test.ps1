@@ -14,7 +14,16 @@
 
   Run from anywhere, in an elevated PowerShell with Flutter on the PATH:
     packaging\windows\sideload-test.ps1
-    Add-AppxPackage app\build\windows\arm64\runner\Release\blackholecast.msix
+    Add-AppxPackage -ForceUpdateFromAnyVersion app\build\windows\arm64\runner\Release\blackholecast.msix
+
+  Install over the installed package, never after Remove-AppxPackage: removing
+  it deletes the app's data (the library, downloads, transcripts). Windows
+  refuses a package with the same version as the installed one but different
+  content (0x80073CFB), even with -ForceUpdateFromAnyVersion, so every build
+  gets its own version: 0.1.<S div 65536>.<S mod 65536>, with S the seconds
+  since 2026-01-01 UTC (each field fits 0-65535 until 2162; two builds a
+  second apart never collide). -Version overrides it. -ForceUpdateFromAnyVersion then also allows
+  installing an older build over a newer one.
 
   Needs app\dart_defines.dev.json (the API URL and app token; not committed).
 #>
@@ -22,7 +31,13 @@ param(
   # The architecture of the machine: arm64 or x64. The package is built for it.
   [ValidateSet('arm64', 'x64')]
   [string]$Architecture = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }),
-  [string]$Defines = 'dart_defines.dev.json'
+  [string]$Defines = 'dart_defines.dev.json',
+  # The package version (four numbers, each up to 65535). By default it grows
+  # with the clock, so a new build always updates the installed one.
+  [string]$Version = $(
+    $seconds = [long]([datetime]::UtcNow - [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
+    '0.1.{0}.{1}' -f [math]::Floor($seconds / 65536), ($seconds % 65536)
+  )
 )
 $ErrorActionPreference = 'Stop'
 $subject = 'CN=BlackholeCast Test'
@@ -44,10 +59,11 @@ Push-Location $app
 try {
   flutter build windows --release "--dart-define-from-file=$Defines"
   if ($LASTEXITCODE -ne 0) { throw 'flutter build windows failed' }
-  dart run msix:create --architecture $Architecture --publisher $subject `
+  dart run msix:create --architecture $Architecture --publisher $subject --version $Version `
     --signtool-options "/v /fd SHA256 /sha1 $($cert.Thumbprint)"
   if ($LASTEXITCODE -ne 0) { throw 'msix:create failed' }
 } finally {
   Pop-Location
 }
-Write-Host "Install: Add-AppxPackage $app\build\windows\$Architecture\runner\Release\blackholecast.msix"
+Write-Host "Version $Version"
+Write-Host "Install (keeps the data): Add-AppxPackage -ForceUpdateFromAnyVersion $app\build\windows\$Architecture\runner\Release\blackholecast.msix"
