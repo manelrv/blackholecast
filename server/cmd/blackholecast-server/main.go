@@ -320,11 +320,11 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 // Both must be set and valid; otherwise it is disabled with a warning. The
 // values are never logged.
 func reviewAccount(getenv func(string) string) httpapi.Option {
-	email := strings.TrimSpace(getenv("BLACKHOLECAST_REVIEW_EMAIL"))
-	code := strings.TrimSpace(getenv("BLACKHOLECAST_REVIEW_CODE"))
-	if email == "" && code == "" {
+	rawEmail, rawCode := getenv("BLACKHOLECAST_REVIEW_EMAIL"), getenv("BLACKHOLECAST_REVIEW_CODE")
+	if rawEmail == "" && rawCode == "" {
 		return nil
 	}
+	email, code := strings.TrimSpace(rawEmail), strings.TrimSpace(rawCode)
 	if email == "" || code == "" {
 		slog.Warn("review account disabled: BLACKHOLECAST_REVIEW_EMAIL and BLACKHOLECAST_REVIEW_CODE must both be set")
 		return nil

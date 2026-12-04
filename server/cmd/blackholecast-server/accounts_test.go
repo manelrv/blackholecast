@@ -322,6 +322,9 @@ func TestReviewAccountFromEnv(t *testing.T) {
 		"only the email": {"BLACKHOLECAST_REVIEW_EMAIL": email},
 		"only the code":  {"BLACKHOLECAST_REVIEW_CODE": code},
 		"invalid code":   {"BLACKHOLECAST_REVIEW_EMAIL": email, "BLACKHOLECAST_REVIEW_CODE": "12345"},
+		"blank email":    {"BLACKHOLECAST_REVIEW_EMAIL": " \n", "BLACKHOLECAST_REVIEW_CODE": code},
+		"blank code":     {"BLACKHOLECAST_REVIEW_EMAIL": email, "BLACKHOLECAST_REVIEW_CODE": " "},
+		"only blanks":    {"BLACKHOLECAST_REVIEW_EMAIL": " ", "BLACKHOLECAST_REVIEW_CODE": "\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			logs := captureLogs(t)
