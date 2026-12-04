@@ -170,3 +170,14 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 @media (max-width:359px){
   .top:has(.mainnav){top:-106px}
 }
+/* beta: one column per platform */
+.bb-cols{display:grid;grid-template-columns:1fr 1fr;gap:var(--xl);text-align:left;max-width:1000px;margin:0 auto}
+.bb-col{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:16px;padding:var(--xxl);background:var(--void)}
+.bb-col.main{border-color:rgba(255,180,84,.45)}
+.bb .bb-col .ring{width:80px;height:80px;margin:0 0 var(--lg)}
+.bb-col h3{font:500 23px/28px var(--display);margin-bottom:var(--md)}
+.bb-col h3 .tag{vertical-align:middle;margin-left:var(--sm)}
+.bb-col > p{color:var(--muted);font-size:15px;line-height:22px}
+.bb .bb-col .steps{grid-template-columns:1fr;gap:var(--md);margin:var(--xl) 0;max-width:none}
+.bb .bb-col .cta{justify-content:flex-start;margin-top:auto}
+@media (max-width:1000px){.bb-cols{grid-template-columns:1fr}.bb-col{padding:var(--xl)}}
