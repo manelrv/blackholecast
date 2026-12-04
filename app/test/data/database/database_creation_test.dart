@@ -2,9 +2,11 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/device_database.dart';
 import 'package:drift/drift.dart'
     show OpeningDetails, QueryExecutor, QueryExecutorUser, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 
 /// Runs [script] and then [sql] on the file with a plain connection, none of
@@ -109,28 +111,19 @@ void main() {
     expect(await _objects(file), contains('transcript_search'));
   });
 
-  test('a database left at version 0 with some entities is rebuilt', () async {
+  test('a database left at version 0 with some app entities is not rebuilt: '
+      'the open fails and the file stays byte-identical', () async {
     final file = await _file();
     await _halfCreate(file);
-    expect(await _objects(file), [
-      'transcript_lines',
-      'transcript_lines_episode',
-    ]);
+    final before = file.readAsBytesSync();
 
-    await _useAndClose(AppDatabase(NativeDatabase(file)));
-
-    expect(await _userVersion(file), 19);
-    expect(
-      await _objects(file),
-      containsAll(['podcasts', 'episodes', 'transcript_search']),
-    );
-  });
-
-  test('a rebuilt database keeps its data on the next opens', () async {
-    final file = await _file();
-    await _halfCreate(file);
-    final id = await _useAndClose(AppDatabase(NativeDatabase(file)));
-    expect(await _useAndClose(AppDatabase(NativeDatabase(file))), id);
+    final db = AppDatabase(NativeDatabase(file));
+    try {
+      await expectLater(db.deviceId(), throwsA(isA<StateError>()));
+    } finally {
+      await db.close();
+    }
+    expect(file.readAsBytesSync(), before);
   });
 
   test('a database at a version above 0 is never rebuilt: a missing '
@@ -196,47 +189,89 @@ void main() {
     expect(await _objects(file), ['external_notes']);
   });
 
-  test('a write waits for another connection that holds the write lock '
-      'for a moment instead of failing with SQLITE_BUSY', () async {
+  for (final (label, sql) in [
+    (
+      'a foreign FTS-prefixed table',
+      "CREATE TABLE transcript_search_notes(note TEXT);"
+          "INSERT INTO transcript_search_notes VALUES ('keep');",
+    ),
+    (
+      'a replacement FTS shadow table',
+      "DROP TABLE transcript_search_idx;"
+          "CREATE TABLE transcript_search_idx(note TEXT);"
+          "INSERT INTO transcript_search_idx VALUES ('keep');",
+    ),
+    (
+      'a table matching the sqlite LIKE wildcard',
+      "CREATE TABLE sqliteX_notes(note TEXT);"
+          "INSERT INTO sqliteX_notes VALUES ('keep');",
+    ),
+  ]) {
+    test('version 0 rejects $label without changing bytes', () async {
+      final file = await _file();
+      await _query(
+        file,
+        'SELECT 1',
+        script:
+            'CREATE TABLE transcript_lines(id INTEGER PRIMARY KEY, text TEXT);'
+            'CREATE VIRTUAL TABLE transcript_search USING fts5('
+            "text, content='transcript_lines', content_rowid='id');"
+            '$sql',
+      );
+      final before = file.readAsBytesSync();
+      final db = AppDatabase(NativeDatabase(file));
+      try {
+        await expectLater(db.deviceId(), throwsA(isA<StateError>()));
+      } finally {
+        await db.close();
+      }
+      expect(file.readAsBytesSync(), before);
+    });
+  }
+
+  test('an open waits for another process that holds the whole database '
+      'for a moment, from its very first statement', () async {
     final file = await _file();
-    final a = AppDatabase(NativeDatabase(file));
-    addTearDown(a.close);
-    await a.deviceId();
+    final first = AppDatabase(NativeDatabase(file));
+    await _useAndClose(first);
 
     // SQLite blocks this isolate while it waits, so the lock is held (and
-    // released) by another isolate, as the refresh worker or another
-    // process would.
+    // released) by another isolate, as another process would.
     final locked = ReceivePort();
     final done = ReceivePort();
-    await Isolate.spawn(_holdWriteLock, (
-      file.path,
-      locked.sendPort,
-      done.sendPort,
-    ));
+    await Isolate.spawn(_holdLock, (file.path, locked.sendPort, done.sendPort));
     await locked.first;
 
-    await a.customStatement(
-      "INSERT INTO settings (key, value) VALUES ('busy', 'ok')",
+    final db = AppDatabase(
+      NativeDatabase(
+        file,
+        setup: deviceDatabaseOptionsFor(TargetPlatform.linux).setup,
+      ),
     );
+    addTearDown(db.close);
+    expect(await db.deviceId(), isNotEmpty);
     await done.first;
-    final rows = await a
-        .customSelect("SELECT value FROM settings WHERE key = 'busy'")
-        .get();
-    expect(rows.single.read<String>('value'), 'ok');
   });
 }
 
-/// Holds the write lock of [args].$1 for 600 ms: signals once it is taken.
-Future<void> _holdWriteLock((String, SendPort, SendPort) args) async {
+/// Holds the whole database ([file]) locked for 600 ms (`BEGIN EXCLUSIVE`):
+/// signals once it is taken.
+Future<void> _holdLock((String, SendPort, SendPort) args) async {
   final db = NativeDatabase(
     File(args.$1),
     setup: (raw) {
-      raw.execute('BEGIN IMMEDIATE');
+      raw.execute('BEGIN EXCLUSIVE');
       args.$2.send('locked');
       sleep(const Duration(milliseconds: 600));
       raw.execute('COMMIT');
       args.$3.send('done');
+      raw.close();
+      throw const _Done(); // drift would stamp a version
     },
   );
-  await db.ensureOpen(_NoUser());
+  try {
+    await db.ensureOpen(_NoUser());
+  } on _Done {
+    // expected
+  }
 }

@@ -9,6 +9,11 @@ import 'linux_database_location.dart';
 /// Name of the device database file (`blackholecast.sqlite`).
 const deviceDatabaseName = 'blackholecast';
 
+/// How long a statement waits for another connection's or process's lock
+/// before failing with SQLITE_BUSY (the refresh worker, a second launch, a
+/// backup tool). Set on every connection before its first statement.
+const busyTimeoutMs = 5000;
+
 /// The options of the device database on [platform]: one SQLite connection
 /// shared across isolates, in drift's default folder (the documents folder),
 /// except on Linux, where new installs use the app data folder and an
@@ -20,6 +25,7 @@ const deviceDatabaseName = 'blackholecast';
 DriftNativeOptions deviceDatabaseOptionsFor(TargetPlatform platform) =>
     DriftNativeOptions(
       shareAcrossIsolates: true,
+      setup: (db) => db.execute('PRAGMA busy_timeout = $busyTimeoutMs'),
       databaseDirectory: switch (platform) {
         TargetPlatform.windows => appDataDirectory,
         TargetPlatform.linux => linuxDeviceDatabaseDirectory,
