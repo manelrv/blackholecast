@@ -57,6 +57,14 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# audio_service_win (media keys, SMTC) still includes <experimental/coroutine>,
+# which the MSVC of Visual Studio 2026 rejects (STL1011) unless this is defined.
+# Remove it once the plugin moves to C++20 <coroutine>.
+if(TARGET audio_service_win_plugin)
+  target_compile_definitions(audio_service_win_plugin PRIVATE
+    _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+endif()
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
