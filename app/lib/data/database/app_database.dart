@@ -54,6 +54,7 @@ class AppDatabase extends _$AppDatabase {
   /// (one function per released version, tested in `test/drift/`).
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: _createSchema,
     onUpgrade: stepByStep(
       // v2: the Up Next queue. Existing tables are not touched.
       from1To2: (m, schema) async {
@@ -237,6 +238,57 @@ class AppDatabase extends _$AppDatabase {
       if (details.versionNow >= 4) await _repairPreReleaseV4();
     },
   );
+
+  /// Creates the whole schema, all or nothing. Drift runs creation outside a
+  /// transaction and only writes `user_version` afterwards, so an interrupted
+  /// first start (several launches at once, a kill) left a few entities at
+  /// version 0 and every later start failed with "already exists". Here the
+  /// creation and the version commit together.
+  ///
+  /// Drift calls this only for version 0, which cannot hold user data (the
+  /// app writes only after a successful open): whatever an interrupted
+  /// creation left is dropped first, so such a file is rebuilt, not failed.
+  Future<void> _createSchema(Migrator m) => transaction(() async {
+    await _dropLeftovers();
+    await m.createAll();
+    await customStatement('PRAGMA user_version = $schemaVersion');
+  });
+
+  Future<void> _dropLeftovers() async {
+    Future<List<QueryRow>> objects(String type) => customSelect(
+      'SELECT name FROM sqlite_master WHERE type = ? '
+      "AND name NOT LIKE 'sqlite_%'",
+      variables: [Variable<String>(type)],
+    ).get();
+
+    for (final (type, keyword) in [
+      ('trigger', 'TRIGGER'),
+      ('view', 'VIEW'),
+      ('index', 'INDEX'),
+    ]) {
+      for (final row in await objects(type)) {
+        await customStatement(
+          'DROP $keyword IF EXISTS "${row.read<String>('name')}"',
+        );
+      }
+    }
+    // Virtual tables first: dropping one removes its shadow tables, which
+    // cannot be dropped on their own.
+    final virtual = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND sql LIKE 'CREATE VIRTUAL TABLE%'",
+    ).get();
+    for (final row in virtual) {
+      await customStatement(
+        'DROP TABLE IF EXISTS "${row.read<String>('name')}"',
+      );
+    }
+    for (final row in await objects('table')) {
+      await customStatement(
+        'DROP TABLE IF EXISTS "${row.read<String>('name')}"',
+      );
+    }
+  }
 
   /// Pre-release v4 builds (test devices only) lacked `uses_credentials` and
   /// never rerun the v3-to-v4 step: add it, true for existing rows (those
