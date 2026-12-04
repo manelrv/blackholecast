@@ -162,7 +162,7 @@ Decided:
 - **Payments.** Web first: a subscription bought on the web unlocks the account in every app. Store billing (Apple / Google / Microsoft, 15–30 % fee) only where a store requires it. Check each store's current rules on external purchase links before monetizing.
 - **Trademark.** The code is free; the BlackholeCast name and logo are covered by a trademark policy, so a fork cannot be published under them.
 
-Still to write before monetizing: prices, the contents of each plan, and the trademark policy text.
+Still to write before monetizing: prices and the contents of each plan. The trademark policy is a draft in `TRADEMARKS.md`, to be reviewed by the maintainer.
 
 ## Out of scope for the MVP
 
