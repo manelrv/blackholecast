@@ -15,14 +15,18 @@ Windows": `whisper_engine.dll` is built with clang-cl, see `docs/architecture.md
 
 ```powershell
 packaging\windows\sideload-test.ps1
-Add-AppxPackage app\build\windows\arm64\runner\Release\blackholecast.msix
+Add-AppxPackage -ForceUpdateFromAnyVersion app\build\windows\arm64\runner\Release\blackholecast.msix
 ```
 
-Without "C++ Clang tools for Windows" (Visual Studio Installer > Modify >
-Individual components > "C++ Clang tools for Windows", or the same option of the
-Build Tools workload) the build stops while configuring `whisper_engine` with
-a message that names the component; the ClangCL toolset has to exist for the
-architecture being built (ARM64 or x64).
+Install new builds **over** the installed package: do not run
+`Remove-AppxPackage` first, because uninstalling deletes the app's data (the
+database, downloads and transcripts). Windows refuses a package whose version
+equals the installed one when its content differs (`0x80073CFB`, even with
+`-ForceUpdateFromAnyVersion`), so the script gives every build its own version,
+`0.1.<days since 2026-01-01>.<minutes of the day>` (`-Version` overrides it;
+`msix_version` in `pubspec.yaml` is not used by the test builds).
+`-ForceUpdateFromAnyVersion` also lets an older build replace a newer one. The
+update closes the running app: close it first.
 
 Run `Add-AppxPackage` in a desktop session, not over SSH: deployment fails
 there with `0x80070005` (PLM). The app starts from the Start menu ("BlackholeCast",
@@ -34,7 +38,8 @@ architecture (`-Architecture arm64` or `x64`), makes the self-signed certificate
 trusts its public part in `LocalMachine\TrustedPeople` (so the machine accepts
 this package and nothing else signed by someone else) and runs
 `dart run msix:create` with the settings of `msix_config` in `app/pubspec.yaml`,
-signing from the store: no key file is written. Remove the trust when done:
+signing from the store: no key file is written. Remove the trust and the
+package when you no longer need them (this deletes the app's data):
 
 ```powershell
 Get-ChildItem Cert:\LocalMachine\TrustedPeople | Where-Object Subject -eq 'CN=BlackholeCast Test' | Remove-Item
