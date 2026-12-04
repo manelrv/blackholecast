@@ -15,7 +15,7 @@ Every feature here is described in our own words and built from public specifica
 | D1 | Mobile first: iOS and Android in the MVP. Desktop (macOS, Windows, Linux) follows from the same codebase. | Decided |
 | D2 | MVP = podcast player + cross-device sync. | Decided |
 | D3 | Sync through our own backend. | Decided |
-| D4 | Open source, with optional paid hosted services (open-core / hosted model). | Proposed — see "Business model" |
+| D4 | Open source, with optional paid hosted services (open-core / hosted model), decided by the maintainer 2026-12-04: model "Open-core hosted"; app (client) licence MPL-2.0; server licence AGPL-3.0; contributions under the DCO (`Signed-off-by`); free account on the official server with basic sync, paid tiers for AI, server-side transcription and extra transcript quota; payments "Web primero" (a web subscription that unlocks every app, store billing only where a store requires it); a trademark policy protects the name and logo. Prices, plan contents and the trademark text are still to be written. See "Business model". | Decided |
 | D5 | Client framework: Flutter. Apple Watch / Wear OS companions, when they come, are native apps. | Decided — see `architecture.md` |
 | D6 | Server in Go. Own sync protocol whose data model follows gpodder (subscription changes + episode actions), so a gpodder-compatible layer can be added later. Hosting provider still open. | Decided — see `architecture.md` |
 | D7 | UI languages for the MVP: English, Spanish, Catalan. More languages from the community through Weblate. No hard-coded UI strings; ARB files with ICU plurals from day one. | Decided |
@@ -120,11 +120,11 @@ Not scheduled and not decided; each needs a study or the maintainer's decision b
 
 **Product ideas**
 
-- **Community themes.** A theme is a declarative file with no code: palette (light/dark), typography, shapes (corner radius, border style including bevelled), effects (glow, shadows), density and motion. The community can write and share themes; examples are a terminal look and a 1990s-desktop look. Components must read these style primitives instead of fixed shapes. A loader validates themes strictly and falls back to the default theme. The clean-room rule applies to the themes we ship (styles of an era, never another product's assets or identity). Theme and font licences depend on D4.
+- **Community themes.** A theme is a declarative file with no code: palette (light/dark), typography, shapes (corner radius, border style including bevelled), effects (glow, shadows), density and motion. The community can write and share themes; examples are a terminal look and a 1990s-desktop look. Components must read these style primitives instead of fixed shapes. A loader validates themes strictly and falls back to the default theme. The clean-room rule applies to the themes we ship (styles of an era, never another product's assets or identity). Theme and font licences need a decision on what licence community themes use (D4 is decided for the code).
 - **Landing page** for the public launch:
   - what the app does, per-platform downloads and the open source repository;
   - en/es/ca, built from `design/system.md` with the gentle-design canvas;
-  - plans and prices depend on D4.
+  - plans and prices are still open (D4 decided the model, not the prices).
 - **gentle-shell extension:** BlackholeCast inside the terminal (sign in, sync, play). Notes in `odd/tasks/gentle-shell-extension.md`.
 - **Transcripts in the user's own cloud** (opt-in, for privacy): only the transcript bytes go to the user's storage, starting with WebDAV/Nextcloud and Google Drive's app data folder; sync metadata stays on our server, which remains the default. Server cost alone is better solved first by moving transcript blobs to object storage behind the existing `BlobStore` interface.
 
@@ -135,7 +135,7 @@ Not scheduled and not decided; each needs a study or the maintainer's decision b
 - **Flatpak:** the manifest in `packaging/flatpak/` has never been built.
 - **Untested on real hardware:** Linux on x86-64 and Windows on x64.
 
-**Open decision:** D4 (licences and business model) gates making the repository public, theme licences and the landing page's plans.
+**D4** is decided (2026-12-04). Prices and plan contents, which the landing page needs, are still open.
 
 ### Paid hosted services (candidates)
 
@@ -146,19 +146,23 @@ Anything that costs us money to run per user:
 - Text-to-speech: turn articles into episodes.
 - Larger sync quotas, uploads of personal audio files.
 
-## Business model (D4, proposed)
+## Business model (D4, decided 2026-12-04)
 
 Open-core / hosted model, as used by Bitwarden, Plausible or Ghost:
 
-1. **Everything is open source**, client and server.
+1. **Everything is open source**, client and server. There are no closed features, so contributions never need relicensing.
 2. **Anyone can self-host** the server for free and point the app to it.
-3. **We sell the hosted service**: the official server, plus the costly features above.
+3. **We sell the hosted service**: the official server, plus the features that cost us money to run (above). Everything that runs on the device (playback, downloads, on-device transcription, local search) is free and unlimited.
 
-Points to settle before the first public release:
+Decided:
 
-- **Licenses.** Proposal: client under **MPL-2.0 or Apache-2.0** (GPL-style licenses conflict with App Store terms), server under **AGPL-3.0** (anyone who runs a modified hosted copy must publish their changes).
-- **In-app payments.** Selling digital subscriptions inside iOS and Android apps normally goes through Apple / Google billing (15–30% fee). Web checkout links are allowed only in some regions. Decide per store before monetizing.
-- **Free tier for sync.** Proposal: basic sync free on the official server (low cost), paid tier for AI and heavy features.
+- **Licences.** The client (`app/`) is **MPL-2.0**: changes to our files must be published, it can be combined with other code, and it is compatible with app store terms (GPL-style licences are not). The server (`server/`) is **AGPL-3.0**: anyone who runs a modified copy as a network service must publish their changes. The app talks to the server over HTTP, so the two licences do not mix.
+- **Contributions.** Developer Certificate of Origin: every commit carries `Signed-off-by`. No CLA.
+- **Free tier.** Basic sync (subscriptions, progress, queue, history, settings) is free on the official server. AI, server-side transcription and extra transcript quota are paid.
+- **Payments.** Web first: a subscription bought on the web unlocks the account in every app. Store billing (Apple / Google / Microsoft, 15–30 % fee) only where a store requires it. Check each store's current rules on external purchase links before monetizing.
+- **Trademark.** The code is free; the BlackholeCast name and logo are covered by a trademark policy, so a fork cannot be published under them.
+
+Still to write before monetizing: prices, the contents of each plan, and the trademark policy text.
 
 ## Out of scope for the MVP
 
