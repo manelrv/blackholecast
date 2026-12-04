@@ -55,238 +55,315 @@ class AppDatabase extends _$AppDatabase {
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: _createSchema,
-    onUpgrade: stepByStep(
-      // v2: the Up Next queue. Existing tables are not touched.
-      from1To2: (m, schema) async {
-        await m.createTable(schema.queueItems);
-        await m.createTable(schema.queueMeta);
-      },
-      // v3: offline downloads (S11). Existing tables are not touched.
-      from2To3: (m, schema) async {
-        await m.createTable(schema.downloads);
-      },
-      // v4: feed refresh state (S13). Only adds columns; every existing
-      // row keeps its values and gets NULL (revision: 0) in the new ones.
-      from3To4: (m, schema) async {
-        await m.addColumn(schema.podcasts, schema.podcasts.etag);
-        await m.addColumn(schema.podcasts, schema.podcasts.lastModified);
-        await m.addColumn(schema.podcasts, schema.podcasts.bodyHash);
-        await m.addColumn(schema.podcasts, schema.podcasts.lastRefreshedAt);
-        await m.addColumn(schema.podcasts, schema.podcasts.refreshError);
-        await m.addColumn(schema.podcasts, schema.podcasts.revision);
-        await m.addColumn(schema.podcasts, schema.podcasts.usesCredentials);
-        await m.addColumn(schema.episodes, schema.episodes.firstSeenAt);
-      },
-      // v5: auto-downloads (S10, S11). Two new tables and one column; every
-      // existing download keeps its values and is a manual one (auto false).
-      from4To5: (m, schema) async {
-        await m.createTable(schema.podcastDownloadSettings);
-        await m.createTable(schema.autoDownloadDecisions);
-        await m.addColumn(schema.downloads, schema.downloads.auto);
-      },
-      // v6: sync (S18). Two new tables; nothing existing is touched. The
-      // first sync of an account enqueues a full snapshot, so no row has to be
-      // backfilled here.
-      from5To6: (m, schema) async {
-        await m.createTable(schema.syncOutbox);
-        await m.createTable(schema.settingStamps);
-        await m.createTable(schema.syncQueueRetained);
-      },
-      // v7: per-podcast playback settings (S10). One new table; nothing
-      // existing is touched. The first sync of an account enqueues its rows.
-      from6To7: (m, schema) async {
-        await m.createTable(schema.podcastPlaybackSettings);
-      },
-      // v8: listening history (S2, S3). One new table; nothing existing is
-      // touched. Nothing is backfilled: history starts with the first listen.
-      from7To8: (m, schema) async {
-        await m.createTable(schema.listeningHistory);
-      },
-      // v9: listening statistics (S3). One new table; nothing existing is
-      // touched. Nothing is backfilled: the counters start with this version.
-      from8To9: (m, schema) async {
-        await m.createTable(schema.listeningStats);
-      },
-      // v10: archived episodes (S24). One new table; nothing existing is
-      // touched and nothing is backfilled: no episode is archived.
-      from9To10: (m, schema) async {
-        await m.createTable(schema.episodeArchive);
-      },
-      // v11: smart lists (S2, S3). One new table; nothing existing is
-      // touched and nothing is backfilled: there are no lists yet.
-      from10To11: (m, schema) async {
-        await m.createTable(schema.smartLists);
-      },
-      // v12: bookmarks (S4). One new table; nothing existing is touched and
-      // nothing is backfilled: there are no bookmarks yet.
-      from11To12: (m, schema) async {
-        await m.createTable(schema.bookmarks);
-      },
-      // v13: trim time saved and per-podcast effects (S2, S3). Only adds
-      // columns: existing stats rows get 0, existing settings rows null
-      // (follow the global setting).
-      from12To13: (m, schema) async {
-        await m.addColumn(
-          schema.listeningStats,
-          schema.listeningStats.trimSavedMs,
-        );
-        await m.addColumn(
-          schema.podcastPlaybackSettings,
-          schema.podcastPlaybackSettings.trimLevel,
-        );
-        await m.addColumn(
-          schema.podcastPlaybackSettings,
-          schema.podcastPlaybackSettings.voiceBoost,
-        );
-      },
-      // v14: podcast folders (D24). Two new tables; nothing existing is
-      // touched and nothing is backfilled: there are no folders yet and every
-      // podcast is loose.
-      from13To14: (m, schema) async {
-        await m.createTable(schema.folders);
-        await m.createTable(schema.podcastFolders);
-      },
-      // v15: sponsor chapters and the creator support link (D23). Adds
-      // nullable columns: existing settings rows stay off. The feed cache
-      // validators of every podcast are cleared, so the next refresh
-      // downloads and parses the feed once more and finds its funding link
-      // (a feed that did not change would never be stored again).
-      from14To15: (m, schema) async {
-        await m.addColumn(
-          schema.podcastPlaybackSettings,
-          schema.podcastPlaybackSettings.skipSponsorChapters,
-        );
-        await m.addColumn(schema.podcasts, schema.podcasts.fundingUrl);
-        await m.addColumn(schema.podcasts, schema.podcasts.fundingText);
-        await m.database.customStatement(
-          'UPDATE podcasts SET etag = NULL, last_modified = NULL, '
-          'body_hash = NULL',
-        );
-      },
-      // v16: the full-text index of the episodes of subscribed podcasts
-      // (unified search). Creates `episode_search` and fills it from the
-      // stored episodes in Dart, so the notes are plain text. Nothing else is
-      // touched.
-      from15To16: (m, schema) async {
-        // One transaction: a failed backfill leaves no half-built index.
-        await m.database.transaction(() async {
-          await m.create(schema.episodeSearch);
-          await m.database.rebuildEpisodeIndex();
-        });
-      },
-      // v17: the index of transcript lines (transcripts, S4): the lines
-      // table with its episode index, the external-content FTS5 table over it
-      // with the two triggers that keep them in step, and the per-episode
-      // `transcript_indexed`. All empty; nothing else is touched. Not
-      // backfilled here: the transcripts saved beside downloads live in files
-      // the database does not know about (paths and the companion store belong
-      // to the download manager, and parsing up to 5 MiB each inside the open
-      // would block start-up), so `ChapterDownloads` indexes them in the
-      // background once per run (an episode already recorded costs one
-      // lookup). One transaction: no half state.
-      from16To17: (m, schema) async {
-        await m.database.transaction(() async {
-          await m.create(schema.transcriptLines);
-          await m.create(schema.transcriptLinesEpisode);
-          await m.create(schema.transcriptSearch);
-          await m.create(schema.transcriptLinesInsert);
-          await m.create(schema.transcriptLinesDelete);
-          await m.create(schema.transcriptIndexed);
-        });
-      },
-      // v18: the metadata of the generated transcripts that sync (D35):
-      // only creates `generated_transcripts`, nothing existing touched. Not
-      // backfilled here, for the reason of v17: the transcripts are files the
-      // database does not know and reading them (to hash them) would block
-      // the open. `TranscriptsService.syncGenerated` records a row for every
-      // kept file that has none, once per start-up, in the background. Also
-      // adds `auto_transcribe` (null: follow the general setting) to the
-      // podcast settings. One transaction: no half state.
-      from17To18: (m, schema) async {
-        await m.database.transaction(() async {
-          await m.createTable(schema.generatedTranscripts);
+    onUpgrade: _waitingOnBusy(
+      stepByStep(
+        // v2: the Up Next queue. Existing tables are not touched.
+        from1To2: (m, schema) async {
+          await m.createTable(schema.queueItems);
+          await m.createTable(schema.queueMeta);
+        },
+        // v3: offline downloads (S11). Existing tables are not touched.
+        from2To3: (m, schema) async {
+          await m.createTable(schema.downloads);
+        },
+        // v4: feed refresh state (S13). Only adds columns; every existing
+        // row keeps its values and gets NULL (revision: 0) in the new ones.
+        from3To4: (m, schema) async {
+          await m.addColumn(schema.podcasts, schema.podcasts.etag);
+          await m.addColumn(schema.podcasts, schema.podcasts.lastModified);
+          await m.addColumn(schema.podcasts, schema.podcasts.bodyHash);
+          await m.addColumn(schema.podcasts, schema.podcasts.lastRefreshedAt);
+          await m.addColumn(schema.podcasts, schema.podcasts.refreshError);
+          await m.addColumn(schema.podcasts, schema.podcasts.revision);
+          await m.addColumn(schema.podcasts, schema.podcasts.usesCredentials);
+          await m.addColumn(schema.episodes, schema.episodes.firstSeenAt);
+        },
+        // v5: auto-downloads (S10, S11). Two new tables and one column; every
+        // existing download keeps its values and is a manual one (auto false).
+        from4To5: (m, schema) async {
+          await m.createTable(schema.podcastDownloadSettings);
+          await m.createTable(schema.autoDownloadDecisions);
+          await m.addColumn(schema.downloads, schema.downloads.auto);
+        },
+        // v6: sync (S18). Two new tables; nothing existing is touched. The
+        // first sync of an account enqueues a full snapshot, so no row has to be
+        // backfilled here.
+        from5To6: (m, schema) async {
+          await m.createTable(schema.syncOutbox);
+          await m.createTable(schema.settingStamps);
+          await m.createTable(schema.syncQueueRetained);
+        },
+        // v7: per-podcast playback settings (S10). One new table; nothing
+        // existing is touched. The first sync of an account enqueues its rows.
+        from6To7: (m, schema) async {
+          await m.createTable(schema.podcastPlaybackSettings);
+        },
+        // v8: listening history (S2, S3). One new table; nothing existing is
+        // touched. Nothing is backfilled: history starts with the first listen.
+        from7To8: (m, schema) async {
+          await m.createTable(schema.listeningHistory);
+        },
+        // v9: listening statistics (S3). One new table; nothing existing is
+        // touched. Nothing is backfilled: the counters start with this version.
+        from8To9: (m, schema) async {
+          await m.createTable(schema.listeningStats);
+        },
+        // v10: archived episodes (S24). One new table; nothing existing is
+        // touched and nothing is backfilled: no episode is archived.
+        from9To10: (m, schema) async {
+          await m.createTable(schema.episodeArchive);
+        },
+        // v11: smart lists (S2, S3). One new table; nothing existing is
+        // touched and nothing is backfilled: there are no lists yet.
+        from10To11: (m, schema) async {
+          await m.createTable(schema.smartLists);
+        },
+        // v12: bookmarks (S4). One new table; nothing existing is touched and
+        // nothing is backfilled: there are no bookmarks yet.
+        from11To12: (m, schema) async {
+          await m.createTable(schema.bookmarks);
+        },
+        // v13: trim time saved and per-podcast effects (S2, S3). Only adds
+        // columns: existing stats rows get 0, existing settings rows null
+        // (follow the global setting).
+        from12To13: (m, schema) async {
+          await m.addColumn(
+            schema.listeningStats,
+            schema.listeningStats.trimSavedMs,
+          );
           await m.addColumn(
             schema.podcastPlaybackSettings,
-            schema.podcastPlaybackSettings.autoTranscribe,
+            schema.podcastPlaybackSettings.trimLevel,
           );
-        });
-      },
-      // v19: what feeds say about recommendations, people and highlights
-      // (discovery, D22 phase 4): creates `podcast_podroll`, `podcast_people`
-      // (with its two indexes), `episode_soundbites` and `podcast_categories`,
-      // all empty. The tags
-      // are read from the feed, so the feed cache validators of every podcast
-      // are cleared: the next refresh downloads each feed once more and
-      // stores them (a feed that did not change would never be stored again,
-      // as in v15). Nothing else is touched. One transaction: no half state.
-      from18To19: (m, schema) async {
-        await m.database.transaction(() async {
-          await m.createTable(schema.podcastPodroll);
-          await m.createTable(schema.podcastPeople);
-          await m.create(schema.personNameKey);
-          await m.create(schema.personHref);
-          await m.createTable(schema.episodeSoundbites);
-          await m.createTable(schema.podcastCategories);
+          await m.addColumn(
+            schema.podcastPlaybackSettings,
+            schema.podcastPlaybackSettings.voiceBoost,
+          );
+        },
+        // v14: podcast folders (D24). Two new tables; nothing existing is
+        // touched and nothing is backfilled: there are no folders yet and every
+        // podcast is loose.
+        from13To14: (m, schema) async {
+          await m.createTable(schema.folders);
+          await m.createTable(schema.podcastFolders);
+        },
+        // v15: sponsor chapters and the creator support link (D23). Adds
+        // nullable columns: existing settings rows stay off. The feed cache
+        // validators of every podcast are cleared, so the next refresh
+        // downloads and parses the feed once more and finds its funding link
+        // (a feed that did not change would never be stored again).
+        from14To15: (m, schema) async {
+          await m.addColumn(
+            schema.podcastPlaybackSettings,
+            schema.podcastPlaybackSettings.skipSponsorChapters,
+          );
+          await m.addColumn(schema.podcasts, schema.podcasts.fundingUrl);
+          await m.addColumn(schema.podcasts, schema.podcasts.fundingText);
           await m.database.customStatement(
             'UPDATE podcasts SET etag = NULL, last_modified = NULL, '
             'body_hash = NULL',
           );
-        });
-      },
+        },
+        // v16: the full-text index of the episodes of subscribed podcasts
+        // (unified search). Creates `episode_search` and fills it from the
+        // stored episodes in Dart, so the notes are plain text. Nothing else is
+        // touched.
+        from15To16: (m, schema) async {
+          // One transaction: a failed backfill leaves no half-built index.
+          await m.database.transaction(() async {
+            await m.create(schema.episodeSearch);
+            await m.database.rebuildEpisodeIndex();
+          });
+        },
+        // v17: the index of transcript lines (transcripts, S4): the lines
+        // table with its episode index, the external-content FTS5 table over it
+        // with the two triggers that keep them in step, and the per-episode
+        // `transcript_indexed`. All empty; nothing else is touched. Not
+        // backfilled here: the transcripts saved beside downloads live in files
+        // the database does not know about (paths and the companion store belong
+        // to the download manager, and parsing up to 5 MiB each inside the open
+        // would block start-up), so `ChapterDownloads` indexes them in the
+        // background once per run (an episode already recorded costs one
+        // lookup). One transaction: no half state.
+        from16To17: (m, schema) async {
+          await m.database.transaction(() async {
+            await m.create(schema.transcriptLines);
+            await m.create(schema.transcriptLinesEpisode);
+            await m.create(schema.transcriptSearch);
+            await m.create(schema.transcriptLinesInsert);
+            await m.create(schema.transcriptLinesDelete);
+            await m.create(schema.transcriptIndexed);
+          });
+        },
+        // v18: the metadata of the generated transcripts that sync (D35):
+        // only creates `generated_transcripts`, nothing existing touched. Not
+        // backfilled here, for the reason of v17: the transcripts are files the
+        // database does not know and reading them (to hash them) would block
+        // the open. `TranscriptsService.syncGenerated` records a row for every
+        // kept file that has none, once per start-up, in the background. Also
+        // adds `auto_transcribe` (null: follow the general setting) to the
+        // podcast settings. One transaction: no half state.
+        from17To18: (m, schema) async {
+          await m.database.transaction(() async {
+            await m.createTable(schema.generatedTranscripts);
+            await m.addColumn(
+              schema.podcastPlaybackSettings,
+              schema.podcastPlaybackSettings.autoTranscribe,
+            );
+          });
+        },
+        // v19: what feeds say about recommendations, people and highlights
+        // (discovery, D22 phase 4): creates `podcast_podroll`, `podcast_people`
+        // (with its two indexes), `episode_soundbites` and `podcast_categories`,
+        // all empty. The tags
+        // are read from the feed, so the feed cache validators of every podcast
+        // are cleared: the next refresh downloads each feed once more and
+        // stores them (a feed that did not change would never be stored again,
+        // as in v15). Nothing else is touched. One transaction: no half state.
+        from18To19: (m, schema) async {
+          await m.database.transaction(() async {
+            await m.createTable(schema.podcastPodroll);
+            await m.createTable(schema.podcastPeople);
+            await m.create(schema.personNameKey);
+            await m.create(schema.personHref);
+            await m.createTable(schema.episodeSoundbites);
+            await m.createTable(schema.podcastCategories);
+            await m.database.customStatement(
+              'UPDATE podcasts SET etag = NULL, last_modified = NULL, '
+              'body_hash = NULL',
+            );
+          });
+        },
+      ),
     ),
     beforeOpen: (details) async {
+      await _waitOnBusy();
       if (details.versionNow >= 4) await _repairPreReleaseV4();
     },
   );
 
+  /// How long a statement waits for another connection's lock before failing
+  /// with SQLITE_BUSY (the refresh worker, a second launch, a backup tool).
+  static const busyTimeoutMs = 5000;
+
+  OnUpgrade _waitingOnBusy(OnUpgrade upgrade) => (m, from, to) async {
+    await _waitOnBusy();
+    await upgrade(m, from, to);
+  };
+
+  Future<void> _waitOnBusy() =>
+      customStatement('PRAGMA busy_timeout = $busyTimeoutMs');
+
   /// Creates the whole schema, all or nothing. Drift runs creation outside a
   /// transaction and only writes `user_version` afterwards, so an interrupted
-  /// first start (several launches at once, a kill) left a few entities at
-  /// version 0 and every later start failed with "already exists". Here the
-  /// creation and the version commit together.
+  /// first start (several launches at once, a kill, a full disk) left the
+  /// first schema entities at version 0 and every later start failed with
+  /// "already exists". Here the creation and the version commit together.
   ///
-  /// Drift calls this only for version 0, which cannot hold user data (the
-  /// app writes only after a successful open): whatever an interrupted
-  /// creation left is dropped first, so such a file is rebuilt, not failed.
-  Future<void> _createSchema(Migrator m) => transaction(() async {
-    await _dropLeftovers();
-    await m.createAll();
-    await customStatement('PRAGMA user_version = $schemaVersion');
-  });
+  /// The transaction starts with the write lock (`BEGIN IMMEDIATE`) and reads
+  /// `user_version` again under it: drift read it before, and another opener
+  /// may have created the schema and saved data since. Above 0 nothing is
+  /// created or dropped (the other opener won; this is a normal open).
+  Future<void> _createSchema(Migrator m) async {
+    await _waitOnBusy();
+    await customStatement('BEGIN IMMEDIATE');
+    var finished = false;
+    try {
+      final version = (await customSelect(
+        'PRAGMA user_version',
+      ).getSingle()).read<int>('user_version');
+      if (version == 0) {
+        await _dropLeftovers();
+        await m.createAll();
+        await customStatement('PRAGMA user_version = $schemaVersion');
+      }
+      await customStatement('COMMIT');
+      finished = true;
+    } finally {
+      if (!finished) await customStatement('ROLLBACK');
+    }
+  }
 
+  /// Clears what an interrupted creation left at version 0, so the creation
+  /// can run again. Only when that is all it is: every object is one this
+  /// schema defines (by name and type; the shadow tables of its virtual
+  /// tables count) and every table has no rows. Anything else may be user
+  /// data (a restore, another tool's tables): nothing is dropped and the
+  /// open fails, which the startup error screen shows.
   Future<void> _dropLeftovers() async {
-    Future<List<QueryRow>> objects(String type) => customSelect(
-      'SELECT name FROM sqlite_master WHERE type = ? '
-      "AND name NOT LIKE 'sqlite_%'",
-      variables: [Variable<String>(type)],
+    final master = await customSelect(
+      'SELECT type, name, sql FROM sqlite_master '
+      "WHERE name NOT LIKE 'sqlite_%'",
     ).get();
+    if (master.isEmpty) return;
+
+    String typeOf(DatabaseSchemaEntity e) => switch (e) {
+      TableInfo() => 'table',
+      Index() => 'index',
+      Trigger() => 'trigger',
+      ViewInfo() => 'view',
+      _ => 'other',
+    };
+    final defined = {
+      for (final e in allSchemaEntities) (typeOf(e), e.entityName),
+    };
+    bool isVirtual(QueryRow r) =>
+        (r.readNullable<String>('sql') ?? '').startsWith('CREATE VIRTUAL');
+    final virtuals = [
+      for (final r in master)
+        if (isVirtual(r) && defined.contains(('table', r.read<String>('name'))))
+          r.read<String>('name'),
+    ];
+    bool isShadow(String name) => virtuals.any((v) => name.startsWith('${v}_'));
+
+    final unknown = <String>[];
+    for (final r in master) {
+      final type = r.read<String>('type');
+      final name = r.read<String>('name');
+      if (defined.contains((type, name))) continue;
+      if (type == 'table' && isShadow(name)) continue;
+      unknown.add('$type $name');
+    }
+    if (unknown.isNotEmpty) {
+      throw StateError(
+        'The database file has no version but holds objects this app does '
+        'not define (${unknown.join(', ')}); not rebuilding it.',
+      );
+    }
+    for (final r in master) {
+      final name = r.read<String>('name');
+      if (r.read<String>('type') != 'table' || isShadow(name)) continue;
+      final count = await customSelect('SELECT COUNT(*) AS n FROM "$name"')
+          .getSingle();
+      if (count.read<int>('n') > 0) {
+        throw StateError(
+          'The database file has no version but table $name has rows; not '
+          'rebuilding it.',
+        );
+      }
+    }
 
     for (final (type, keyword) in [
       ('trigger', 'TRIGGER'),
       ('view', 'VIEW'),
       ('index', 'INDEX'),
     ]) {
-      for (final row in await objects(type)) {
+      for (final r in master.where((r) => r.read<String>('type') == type)) {
         await customStatement(
-          'DROP $keyword IF EXISTS "${row.read<String>('name')}"',
+          'DROP $keyword IF EXISTS "${r.read<String>('name')}"',
         );
       }
     }
     // Virtual tables first: dropping one removes its shadow tables, which
     // cannot be dropped on their own.
-    final virtual = await customSelect(
-      "SELECT name FROM sqlite_master WHERE type = 'table' "
-      "AND sql LIKE 'CREATE VIRTUAL TABLE%'",
-    ).get();
-    for (final row in virtual) {
-      await customStatement(
-        'DROP TABLE IF EXISTS "${row.read<String>('name')}"',
-      );
+    for (final name in virtuals) {
+      await customStatement('DROP TABLE IF EXISTS "$name"');
     }
-    for (final row in await objects('table')) {
-      await customStatement(
-        'DROP TABLE IF EXISTS "${row.read<String>('name')}"',
-      );
+    for (final r in master.where((r) => r.read<String>('type') == 'table')) {
+      final name = r.read<String>('name');
+      if (!isShadow(name)) {
+        await customStatement('DROP TABLE IF EXISTS "$name"');
+      }
     }
   }
 
