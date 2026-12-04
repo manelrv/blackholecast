@@ -3637,5 +3637,11 @@
   "keepOnTopWindowMenu": "Keep on top: the system menu has “Always on top”",
   "@keepOnTopWindowMenu": {"description": "Tooltip of the mini player pin where the app cannot keep itself on top (Wayland): it opens the window manager menu, which has Always on top."},
   "keepOnTopWindowMenuFailed": "Could not open the window menu. Press Alt+Space to open it and choose “Always on top”.",
-  "@keepOnTopWindowMenuFailed": {"description": "Snackbar when the window manager menu could not be opened from the mini player pin."}
+  "@keepOnTopWindowMenuFailed": {"description": "Snackbar when the window manager menu could not be opened from the mini player pin."},
+  "startupErrorTitle": "BlackholeCast could not start",
+  "startupErrorBody": "The app could not open its data, so nothing was changed. Close it and open it again. If this keeps happening, report the details below.",
+  "startupErrorDetails": "Startup error details",
+  "@startupErrorTitle": {"description": "Title of the screen shown when the app fails to start (for example, its database cannot be opened)."},
+  "@startupErrorBody": {"description": "Explanation under the startup error title."},
+  "@startupErrorDetails": {"description": "Label of the technical error text on the startup error screen."}
 }

@@ -964,5 +964,8 @@
   "keyEnter": "Intro",
   "shortcutsTypingNote": "Espacio y las flechas siguen escribiendo con normalidad mientras tienes el cursor en un campo de texto.",
   "keepOnTopWindowMenu": "Mantener encima: el menú del sistema ofrece «Siempre encima»",
-  "keepOnTopWindowMenuFailed": "No se pudo abrir el menú de la ventana. Pulsa Alt+Espacio para abrirlo y elige «Siempre encima»."
+  "keepOnTopWindowMenuFailed": "No se pudo abrir el menú de la ventana. Pulsa Alt+Espacio para abrirlo y elige «Siempre encima».",
+  "startupErrorTitle": "BlackholeCast no pudo iniciarse",
+  "startupErrorBody": "La app no pudo abrir sus datos, así que no se ha modificado nada. Ciérrala y ábrela de nuevo. Si sigue ocurriendo, informa de los detalles de abajo.",
+  "startupErrorDetails": "Detalles del error de inicio"
 }

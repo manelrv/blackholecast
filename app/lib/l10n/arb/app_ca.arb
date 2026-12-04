@@ -964,5 +964,8 @@
   "keyEnter": "Intro",
   "shortcutsTypingNote": "Espai i les fletxes continuen escrivint amb normalitat mentre tens el cursor en un camp de text.",
   "keepOnTopWindowMenu": "Mantén al davant: el menú del sistema ofereix «Sempre al davant»",
-  "keepOnTopWindowMenuFailed": "No s’ha pogut obrir el menú de la finestra. Prem Alt+Espai per obrir-lo i tria «Sempre al davant»."
+  "keepOnTopWindowMenuFailed": "No s’ha pogut obrir el menú de la finestra. Prem Alt+Espai per obrir-lo i tria «Sempre al davant».",
+  "startupErrorTitle": "BlackholeCast no s’ha pogut iniciar",
+  "startupErrorBody": "L’app no ha pogut obrir les seves dades, així que no s’ha modificat res. Tanca-la i torna-la a obrir. Si continua passant, informa dels detalls de sota.",
+  "startupErrorDetails": "Detalls de l’error d’inici"
 }
