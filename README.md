@@ -130,6 +130,6 @@ Caching: the Flutter SDK (`flutter-action`); `~/.pub-cache` (key `pub-<os>-<hash
 
 Integration tests and iOS/Android builds need a simulator or device and are run locally (see above). Actions are pinned by commit SHA.
 
-## License
+## Licence
 
-Not chosen yet (decision D4 in the product spec).
+The app (`app/`) is under MPL-2.0 and the server (`server/`) under AGPL-3.0; see [`LICENSE.md`](LICENSE.md) for the full map. The name and logo are covered by [`TRADEMARKS.md`](TRADEMARKS.md). To contribute (commits need a DCO sign-off, `git commit -s`), read [`CONTRIBUTING.md`](CONTRIBUTING.md).

@@ -39,4 +39,4 @@ REA is available as the MCP server `rea` (codemode) and the skill `reverse-engin
 - API changes start in `server/api/openapi.yaml`; Dart client models are generated from it, not written by hand.
 - No ads, trackers or analytics SDKs in the client (S21).
 - Minimum OS versions: iOS 16, Android 8 (API 26), macOS 12. When macOS code or plugins changed (macOS only): `flutter build macos --debug --dart-define-from-file=dart_defines.dev.json` in `app/`. Platform-specific services are gated in `app/lib/app/platform_services.dart`.
-- Commits: Conventional Commits, one reviewable unit of work each. Never push, open pull requests or publish to stores without the maintainer's explicit request.
+- Commits: Conventional Commits, one reviewable unit of work each, signed off with `git commit -s` (DCO; CI rejects commits without `Signed-off-by`). See `CONTRIBUTING.md`. Never push, open pull requests or publish to stores without the maintainer's explicit request.
