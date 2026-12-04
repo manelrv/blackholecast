@@ -20,8 +20,9 @@
   it deletes the app's data (the library, downloads, transcripts). Windows
   refuses a package with the same version as the installed one but different
   content (0x80073CFB), even with -ForceUpdateFromAnyVersion, so every build
-  gets its own version: 0.1.<days since 2026-01-01>.<minutes of the day>
-  (-Version overrides it). -ForceUpdateFromAnyVersion then also allows
+  gets its own version: 0.1.<S div 65536>.<S mod 65536>, with S the seconds
+  since 2026-01-01 UTC (each field fits 0-65535 until 2162; two builds a
+  second apart never collide). -Version overrides it. -ForceUpdateFromAnyVersion then also allows
   installing an older build over a newer one.
 
   Needs app\dart_defines.dev.json (the API URL and app token; not committed).
@@ -33,7 +34,10 @@ param(
   [string]$Defines = 'dart_defines.dev.json',
   # The package version (four numbers, each up to 65535). By default it grows
   # with the clock, so a new build always updates the installed one.
-  [string]$Version = ('0.1.{0}.{1}' -f [int]((Get-Date).Date - [datetime]'2026-01-01').TotalDays, [int](Get-Date).TimeOfDay.TotalMinutes)
+  [string]$Version = $(
+    $seconds = [long]([datetime]::UtcNow - [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
+    '0.1.{0}.{1}' -f [math]::Floor($seconds / 65536), ($seconds % 65536)
+  )
 )
 $ErrorActionPreference = 'Stop'
 $subject = 'CN=BlackholeCast Test'

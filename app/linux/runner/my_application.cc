@@ -248,6 +248,9 @@ static void my_application_activate(GApplication* application) {
   // front (like macOS) instead of creating a second one.
   GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
   if (windows != nullptr) {
+    // No UI text here (the app's strings are localized): the window coming
+    // forward is the cue, and the outcome is logged.
+    g_message("Launched again: presenting the running window");
     gtk_window_present(GTK_WINDOW(windows->data));
     return;
   }
@@ -326,6 +329,9 @@ static gboolean my_application_local_command_line(GApplication* application,
     return TRUE;
   }
 
+  if (g_application_get_is_remote(application)) {
+    g_message("Another instance is running: asking it to show its window");
+  }
   g_application_activate(application);
   *exit_status = 0;
 

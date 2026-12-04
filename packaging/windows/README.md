@@ -23,7 +23,9 @@ Install new builds **over** the installed package: do not run
 database, downloads and transcripts). Windows refuses a package whose version
 equals the installed one when its content differs (`0x80073CFB`, even with
 `-ForceUpdateFromAnyVersion`), so the script gives every build its own version,
-`0.1.<days since 2026-01-01>.<minutes of the day>` (`-Version` overrides it;
+`0.1.<S div 65536>.<S mod 65536>`, with S the seconds since 2026-01-01 UTC (each
+field fits 0-65535 until 2162, so builds a second apart never collide;
+`-Version` overrides it;
 `msix_version` in `pubspec.yaml` is not used by the test builds).
 `-ForceUpdateFromAnyVersion` also lets an older build replace a newer one. The
 update closes the running app: close it first.
