@@ -280,6 +280,130 @@ class ResultTests(Base):
         self.assertNotEqual(self.result("failure skipped skipped skipped skipped"), 0)
 
 
+class DcoTests(Base):
+    """The `check` step of job `dco`: every non-merge commit in base..head has
+    a Signed-off-by trailer, else the step fails and lists the offenders."""
+
+    SIGNED = "Signed-off-by: A Dev <dev@example.com>"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = extract_run("dco")
+
+    @staticmethod
+    def head(repo):
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo, check=True,
+            capture_output=True, text=True).stdout.strip()
+
+    def commit(self, repo, name, message):
+        with open(os.path.join(repo, name), "w", encoding="utf-8") as f:
+            f.write(name)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", message)
+        return self.head(repo)
+
+    def run_dco(self, repo, base):
+        proc, _ = self.run_script(
+            self.script, repo,
+            {"BASE_SHA": base, "HEAD_SHA": self.head(repo)},
+            "bash -eo pipefail")
+        return proc
+
+    def make_repo(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.makedirs(repo)
+        git(repo, "init", "-q", "-b", "main")
+        base = self.commit(repo, "base", "base")
+        return repo, base
+
+    def test_signed_commits_pass(self):
+        repo, base = self.make_repo()
+        self.commit(repo, "a", "feat: a\n\n" + self.SIGNED)
+        self.commit(repo, "b", "fix: b\n\nbody\n\n" + self.SIGNED)
+        proc = self.run_dco(repo, base)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_unsigned_commit_fails_and_is_listed(self):
+        repo, base = self.make_repo()
+        good = self.commit(repo, "a", "feat: a\n\n" + self.SIGNED)
+        bad = self.commit(repo, "b", "fix: b")
+        proc = self.run_dco(repo, base)
+        self.assertNotEqual(proc.returncode, 0)
+        out = proc.stdout + proc.stderr
+        self.assertIn(bad[:7] + " fix: b", out)
+        self.assertNotIn(good[:7], out)
+        self.assertIn("Signed-off-by", out)
+        self.assertIn("git commit -s", out)
+
+    def test_sign_off_in_the_body_is_not_a_trailer(self):
+        repo, base = self.make_repo()
+        bad = self.commit(
+            repo, "a", "fix: a\n\n" + self.SIGNED + "\n\nmore text after it")
+        proc = self.run_dco(repo, base)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn(bad[:7] + " fix: a", proc.stdout + proc.stderr)
+
+    def test_empty_sign_off_fails(self):
+        repo, base = self.make_repo()
+        bad = self.commit(repo, "a", "fix: a\n\nSigned-off-by:")
+        proc = self.run_dco(repo, base)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn(bad[:7] + " fix: a", proc.stdout + proc.stderr)
+
+    def test_commits_before_the_base_are_not_checked(self):
+        repo, base = self.make_repo()  # the unsigned base is out of range
+        self.commit(repo, "a", "feat: a\n\n" + self.SIGNED)
+        self.assertEqual(self.run_dco(repo, base).returncode, 0)
+
+    def test_merge_commits_are_skipped(self):
+        repo, base = self.make_repo()
+        git(repo, "checkout", "-q", "-b", "side")
+        self.commit(repo, "s", "feat: s\n\n" + self.SIGNED)
+        git(repo, "checkout", "-q", "main")
+        self.commit(repo, "m", "feat: m\n\n" + self.SIGNED)
+        git(repo, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
+        # base..head holds the merge (unsigned) and the two signed commits.
+        self.assertEqual(self.run_dco(repo, base).returncode, 0)
+
+    def test_no_commits_pass(self):
+        repo, base = self.make_repo()
+        self.assertEqual(self.run_dco(repo, base).returncode, 0)
+
+    def test_a_missing_range_fails(self):
+        repo, _ = self.make_repo()
+        self.assertNotEqual(self.run_dco(repo, "0" * 40).returncode, 0)
+
+
+class DcoJobTests(unittest.TestCase):
+    """The dco job runs for pull requests, like the other jobs, and gates the
+    CI result."""
+
+    @staticmethod
+    def text():
+        with open(WORKFLOW, encoding="utf-8") as f:
+            return f.read()
+
+    def job(self):
+        block = re.search(r"^  dco:\n(.*?)(?=^  \S|\Z)", self.text(), re.S | re.M)
+        self.assertIsNotNone(block, "job dco not found in ci.yml")
+        return block.group(1)
+
+    def test_runs_on_pull_requests_on_the_same_runner(self):
+        job = self.job()
+        self.assertIn("runs-on: [self-hosted, linux, bhc]", job)
+        self.assertIn("if: github.event_name == 'pull_request'", job)
+
+    def test_checks_the_whole_pull_request_range(self):
+        job = self.job()
+        self.assertIn("fetch-depth: 0", job)
+        self.assertIn("github.event.pull_request.base.sha", job)
+        self.assertIn("github.event.pull_request.head.sha", job)
+
+    def test_the_ci_result_waits_for_it(self):
+        self.assertRegex(self.text(), r"needs: \[[^\]]*\bdco\b[^\]]*\]")
+
+
 class AppChecksTests(unittest.TestCase):
     """The analyze job covers the plugin package's pigeons/messages.dart, which
     imports pigeon: that package must have its dependencies installed first."""
