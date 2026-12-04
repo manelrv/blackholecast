@@ -1,9 +1,9 @@
 name: CI
 
-# Pull requests only: their run already tests the merge with the current main,
-# and one self-hosted runner would otherwise repeat it after every merge while
-# the next pull request waits. Run it on main by hand (Actions > CI > Run
-# workflow) when main changed after a pull request's run.
+# Pull requests only: their run already tests the merge with the current main.
+# Run it on main by hand (Actions > CI > Run workflow) when main changed after
+# a pull request's run. Never pull_request_target: pull request code must not
+# run with write access or secrets.
 on:
   pull_request:
   workflow_dispatch:
@@ -11,8 +11,10 @@ on:
 permissions:
   contents: read
 
-# Every job runs on the self-hosted runner in Coolify (labels self-hosted,
-# linux, bhc; see docs/architecture.md, CI). GitHub-hosted runners are not used.
+# Every job runs on a GitHub-hosted runner (see docs/architecture.md, CI):
+# Linux ARM64 (ubuntu-24.04-arm) for the app and server jobs, so the build
+# matches the previous ARM64 one; ubuntu-latest for the small bookkeeping jobs;
+# Windows x64 and ARM64 for the Windows build. No secrets are used.
 # The Swift DSP tests of the audio engine need macOS: they run locally before a
 # merge (tool/check_swift.sh).
 
@@ -26,15 +28,17 @@ jobs:
   # base) can affect.
   changes:
     name: Changes
-    runs-on: [self-hosted, linux, bhc]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       app: ${{ steps.filter.outputs.app }}
       server: ${{ steps.filter.outputs.server }}
+      windows: ${{ steps.filter.outputs.windows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+          persist-credentials: false
       - name: Test the CI logic
         run: python3 -I .github/tests/test_ci.py
       - name: Compute changed areas
@@ -44,8 +48,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-            echo "server=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "app=true"
+              echo "server=true"
+              echo "windows=true"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # HEAD is the PR merge commit and the depth-2 checkout already holds
@@ -68,6 +75,7 @@ jobs:
           }
           app=false
           server=false
+          windows=false
           echo "Changed files:"
           while IFS= read -r -d '' path; do
             printf '  %q\n' "$path"
@@ -77,31 +85,45 @@ jobs:
             case "$path" in
               server/* | .github/workflows/*) server=true ;;
             esac
+            # What the Windows build depends on (not app/test or the other
+            # platforms' folders).
+            case "$path" in
+              app/windows/* | app/lib/* | app/packages/* | app/assets/* | app/pubspec.yaml | app/pubspec.lock | app/l10n.yaml | .github/workflows/*) windows=true ;;
+            esac
           done < "$list"
-          echo "app=$app" >> "$GITHUB_OUTPUT"
-          echo "server=$server" >> "$GITHUB_OUTPUT"
+          {
+            echo "app=$app"
+            echo "server=$server"
+            echo "windows=$windows"
+          } >> "$GITHUB_OUTPUT"
 
   codegen:
     name: Generated code
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: [self-hosted, linux, bhc]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
-          # channel master with a tag clones that release from git.
+          # Flutter publishes no Linux ARM64 archive: channel master with a
+          # tag clones that release from git. The action caches the SDK
+          # (keyed on version and architecture); the pub cache has its own
+          # step below, keyed on pubspec.lock.
           channel: master
           flutter-version: 3.50.0
-          # The runner keeps Flutter and the pub cache in its toolcache volume:
-          # no GitHub cache download or upload per job.
-          cache: false
-          pub-cache-path: /opt/hostedtoolcache/pub-cache
+          cache: true
+          pub-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.0-${{ hashFiles('app/pubspec.lock') }}
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Generated code is up to date
@@ -119,23 +141,29 @@ jobs:
     name: App format and analyze
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: [self-hosted, linux, bhc]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
-          # channel master with a tag clones that release from git.
+          # Flutter publishes no Linux ARM64 archive: channel master with a
+          # tag clones that release from git. The action caches the SDK
+          # (keyed on version and architecture); the pub cache has its own
+          # step below, keyed on pubspec.lock.
           channel: master
           flutter-version: 3.50.0
-          # The runner keeps Flutter and the pub cache in its toolcache volume:
-          # no GitHub cache download or upload per job.
-          cache: false
-          pub-cache-path: /opt/hostedtoolcache/pub-cache
+          cache: true
+          pub-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.0-${{ hashFiles('app/pubspec.lock') }}
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Install audio engine package dependencies (analyzed with the app; pigeons/messages.dart imports pigeon)
@@ -150,93 +178,152 @@ jobs:
     name: App tests
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: [self-hosted, linux, bhc]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
-          # channel master with a tag clones that release from git.
+          # Flutter publishes no Linux ARM64 archive: channel master with a
+          # tag clones that release from git. The action caches the SDK
+          # (keyed on version and architecture); the pub cache has its own
+          # step below, keyed on pubspec.lock.
           channel: master
           flutter-version: 3.50.0
-          # The runner keeps Flutter and the pub cache in its toolcache volume:
-          # no GitHub cache download or upload per job.
-          cache: false
-          pub-cache-path: /opt/hostedtoolcache/pub-cache
+          cache: true
+          pub-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.0-${{ hashFiles('app/pubspec.lock') }}
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Test
         # flutter test defaults to (processors - 2) test processes: 2 on the
-        # 4-CPU runner. Use all of them.
+        # 4-vCPU hosted runner. Use all of them.
         run: flutter test --concurrency=4
 
   linux-build:
     name: Linux build
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: [self-hosted, linux, bhc]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install the Linux build dependencies
-        # The runner image (myoung34/github-runner) runs as root and keeps its
-        # packages between jobs: install only what is missing, so a warm runner
-        # makes no network call here. libmpv-dev is the audio backend
-        # (media_kit), libsecret-1-dev the credentials (flutter_secure_storage),
-        # the FFmpeg ones the transcription decoder (whisper_engine).
+        # A fresh runner per job (hosted runners have sudo). libmpv-dev is the
+        # audio backend (media_kit), libsecret-1-dev the credentials
+        # (flutter_secure_storage), the FFmpeg ones the transcription decoder
+        # (whisper_engine).
         run: |
-          packages="clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libmpv-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev"
-          missing=""
-          for package in $packages; do
-            dpkg -s "$package" > /dev/null 2>&1 || missing="$missing $package"
-          done
-          if [ -n "$missing" ]; then
-            if [ "$(id -u)" != "0" ]; then
-              echo "::error::missing packages and not root:$missing"
-              exit 1
-            fi
-            apt-get update
-            apt-get install -y --no-install-recommends $missing
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake make ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libmpv-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          # Flutter publishes no Linux ARM64 archive (the runner is ARM64):
-          # channel master with a tag clones that release from git.
+          # Flutter publishes no Linux ARM64 archive: channel master with a
+          # tag clones that release from git. The action caches the SDK
+          # (keyed on version and architecture); the pub cache has its own
+          # step below, keyed on pubspec.lock.
           channel: master
           flutter-version: 3.50.0
-          # The runner keeps Flutter and the pub cache in its toolcache volume:
-          # no GitHub cache download or upload per job.
-          cache: false
-          pub-cache-path: /opt/hostedtoolcache/pub-cache
+          cache: true
+          pub-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ runner.arch }}-3.50.0-${{ hashFiles('app/pubspec.lock') }}
       - name: Install dependencies (also generates localizations)
         run: flutter pub get
       - name: Build
         run: flutter build linux --debug
 
+  windows-build:
+    name: Windows build (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # x64 and ARM64.
+        os: [windows-latest, windows-11-arm]
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Clang component of Visual Studio
+        # The whisper engine builds with clang-cl ("C++ Clang tools for
+        # Windows"). Both hosted images ship the component (runner-images
+        # readmes); fail early with a clear message if one stops doing so.
+        working-directory: ${{ github.workspace }}
+        run: |
+          vswhere="C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+          found="$("$vswhere" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset -property installationPath)"
+          if [ -z "$found" ]; then
+            echo "::error::Visual Studio has no 'C++ Clang tools for Windows' component on this image"
+            exit 1
+          fi
+          echo "Clang tools found in $found"
+      - name: Install Flutter 3.50.0
+        # Flutter publishes no Windows ARM64 archive (releases_windows.json
+        # lists x64 only), so both architectures clone the release tag from
+        # git: the same install on each.
+        working-directory: ${{ github.workspace }}
+        run: |
+          git clone --depth 1 --branch 3.50.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Install dependencies (also generates localizations)
+        run: flutter pub get
+      - name: Build
+        # No dart defines: the build needs no credentials.
+        run: flutter build windows --release
+
   server:
     name: Server (Go)
     needs: changes
     if: needs.changes.outputs.server == 'true'
-    runs-on: [self-hosted, linux, bhc]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     defaults:
       run:
         working-directory: server
     # Throwaway database for the Postgres store and migration tests, which run
-    # only when TEST_DATABASE_URL is set: the ci-postgres container next to the
-    # runner in the same Coolify service (postgres:17, data in tmpfs, no port
-    # published). No service container: the runner has no Docker socket.
+    # only when TEST_DATABASE_URL is set: a postgres:17 service container,
+    # reachable on localhost.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
-      TEST_DATABASE_URL: postgres://postgres:test@ci-postgres:5432/postgres?sslmode=disable
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
@@ -254,13 +341,14 @@ jobs:
   dco:
     name: DCO sign-off
     if: github.event_name == 'pull_request'
-    runs-on: [self-hosted, linux, bhc]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The whole history: base..head must be walkable.
           fetch-depth: 0
+          persist-credentials: false
       - name: Check the Signed-off-by trailers
         id: dco
         env:
@@ -290,8 +378,8 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, codegen, app-checks, app-tests, linux-build, server, dco]
-    runs-on: [self-hosted, linux, bhc]
+    needs: [changes, codegen, app-checks, app-tests, linux-build, windows-build, server, dco]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail if any job failed or was cancelled

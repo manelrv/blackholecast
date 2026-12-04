@@ -150,10 +150,12 @@ class FilterTests(Base):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(outputs, expected, proc.stdout + proc.stderr)
 
-    NONE = {"app": "false", "server": "false"}
-    APP = {"app": "true", "server": "false"}
-    SERVER = {"app": "false", "server": "true"}
-    BOTH = {"app": "true", "server": "true"}
+    NONE = {"app": "false", "server": "false", "windows": "false"}
+    APP = {"app": "true", "server": "false", "windows": "true"}
+    APP_TESTS = {"app": "true", "server": "false", "windows": "false"}
+    SERVER = {"app": "false", "server": "true", "windows": "false"}
+    OPENAPI = {"app": "true", "server": "true", "windows": "false"}
+    BOTH = {"app": "true", "server": "true", "windows": "true"}
 
     def test_readme_only_runs_nothing(self):
         self.check({"README.md": "b"}, self.NONE)
@@ -161,11 +163,26 @@ class FilterTests(Base):
     def test_app_lib_runs_app(self):
         self.check({"app/lib/main.dart": "x"}, self.APP)
 
+    def test_app_test_only_skips_windows(self):
+        self.check({"app/test/a_test.dart": "x"}, self.APP_TESTS)
+
+    def test_windows_paths_run_windows(self):
+        for path in ("app/windows/runner/main.cpp",
+                     "app/packages/p/lib/p.dart", "app/assets/a.png",
+                     "app/pubspec.yaml", "app/pubspec.lock", "app/l10n.yaml"):
+            with self.subTest(path=path):
+                self.tmp = tempfile.mkdtemp(prefix="ci-test-")
+                self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+                self.check({path: "x"}, self.APP)
+
+    def test_docs_only_runs_no_windows(self):
+        self.check({"docs/architecture.md": "x"}, self.NONE)
+
     def test_server_runs_server(self):
         self.check({"server/main.go": "x"}, self.SERVER)
 
     def test_openapi_runs_both(self):
-        self.check({"server/api/openapi.yaml": "x"}, self.BOTH)
+        self.check({"server/api/openapi.yaml": "x"}, self.OPENAPI)
 
     def test_workflow_runs_both(self):
         self.check({".github/workflows/ci.yml": "x"}, self.BOTH)
@@ -175,10 +192,10 @@ class FilterTests(Base):
                    base_files={"README.md": "a", "server/x.go": "package x"})
 
     def test_non_ascii_path_runs_app(self):
-        self.check({"app/test/café_test.dart": "x"}, self.APP)
+        self.check({"app/test/café_test.dart": "x"}, self.APP_TESTS)
 
     def test_non_ascii_path_with_spaces_and_quotes(self):
-        self.check({'app/test/a "b" é\\n.dart': "x"}, self.APP)
+        self.check({'app/test/a "b" é\\n.dart': "x"}, self.APP_TESTS)
 
     def test_newline_in_path_cannot_forge_a_match(self):
         self.check({"docs/x\napp/y": "x"}, self.NONE)
@@ -268,16 +285,16 @@ class ResultTests(Base):
         return proc.returncode
 
     def test_all_skipped_passes(self):
-        self.assertEqual(self.result("success skipped skipped skipped skipped"), 0)
+        self.assertEqual(self.result("success skipped skipped skipped skipped skipped"), 0)
 
     def test_failure_fails(self):
-        self.assertNotEqual(self.result("success failure skipped success success"), 0)
+        self.assertNotEqual(self.result("success failure skipped success success success"), 0)
 
     def test_cancelled_fails(self):
-        self.assertNotEqual(self.result("success cancelled success success success"), 0)
+        self.assertNotEqual(self.result("success cancelled success success success success"), 0)
 
     def test_failed_changes_fails(self):
-        self.assertNotEqual(self.result("failure skipped skipped skipped skipped"), 0)
+        self.assertNotEqual(self.result("failure skipped skipped skipped skipped skipped"), 0)
 
 
 class DcoTests(Base):
@@ -389,9 +406,9 @@ class DcoJobTests(unittest.TestCase):
         self.assertIsNotNone(block, "job dco not found in ci.yml")
         return block.group(1)
 
-    def test_runs_on_pull_requests_on_the_same_runner(self):
+    def test_runs_on_pull_requests_on_a_hosted_runner(self):
         job = self.job()
-        self.assertIn("runs-on: [self-hosted, linux, bhc]", job)
+        self.assertIn("runs-on: ubuntu-latest", job)
         self.assertIn("if: github.event_name == 'pull_request'", job)
 
     def test_checks_the_whole_pull_request_range(self):
@@ -443,24 +460,142 @@ class LinuxBuildTests(unittest.TestCase):
         self.assertIsNotNone(block, "job linux-build not found in ci.yml")
         return block.group(1)
 
-    def test_runs_on_the_app_runner_when_the_app_changed(self):
+    def test_runs_on_hosted_arm64_when_the_app_changed(self):
         job = self.job()
-        self.assertIn("runs-on: [self-hosted, linux, bhc]", job)
+        self.assertIn("runs-on: ubuntu-24.04-arm", job)
         self.assertIn("if: needs.changes.outputs.app == 'true'", job)
 
-    def test_installs_the_packages_before_the_build_and_only_when_missing(self):
+    def test_installs_the_packages_with_sudo_before_the_build(self):
         job = self.job()
-        install = job.index("dpkg -s")
-        self.assertIn("apt-get install -y", job)
-        self.assertLess(install, job.index("apt-get install -y"))
+        install = job.index("sudo apt-get install -y")
+        self.assertLess(job.index("sudo apt-get update"), install)
         self.assertLess(install, job.index("flutter build linux --debug"))
+        self.assertNotIn("dpkg -s", job)
+        self.assertNotIn("id -u", job)
         for package in ("clang", "cmake", "ninja-build", "pkg-config",
                         "libgtk-3-dev", "liblzma-dev", "libsecret-1-dev",
-                        "libmpv-dev"):
+                        "libmpv-dev", "make", "libavformat-dev",
+                        "libavcodec-dev", "libavutil-dev",
+                        "libswresample-dev"):
             self.assertRegex(job, r"\b%s\b" % re.escape(package))
 
     def test_the_ci_result_waits_for_it(self):
         self.assertRegex(self.text(), r"needs: \[[^\]]*\blinux-build\b[^\]]*\]")
+
+
+class WindowsBuildTests(unittest.TestCase):
+    """The Windows build: both hosted architectures, only when `windows` is
+    true, ClangCL checked, no credentials kept, and it gates the CI result."""
+
+    @staticmethod
+    def text():
+        with open(WORKFLOW, encoding="utf-8") as f:
+            return f.read()
+
+    def job(self):
+        block = re.search(r"^  windows-build:\n(.*?)(?=^  \S|\Z)", self.text(), re.S | re.M)
+        self.assertIsNotNone(block, "job windows-build not found in ci.yml")
+        return block.group(1)
+
+    def test_runs_on_both_hosted_architectures_when_windows_changed(self):
+        job = self.job()
+        self.assertIn("needs: changes", job)
+        self.assertIn("if: needs.changes.outputs.windows == 'true'", job)
+        self.assertIn("fail-fast: false", job)
+        self.assertIn("os: [windows-latest, windows-11-arm]", job)
+        self.assertIn("runs-on: ${{ matrix.os }}", job)
+
+    def test_builds_the_release_without_secrets(self):
+        job = self.job()
+        self.assertIn("flutter build windows --release", job)
+        self.assertNotIn("dart-define", job)
+        self.assertNotIn("secrets.", job)
+
+    def test_checks_the_clang_component_before_the_build(self):
+        job = self.job()
+        check = job.index("Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset")
+        self.assertIn("vswhere", job)
+        self.assertLess(check, job.index("flutter build windows --release"))
+
+    def test_the_ci_result_waits_for_it(self):
+        self.assertRegex(self.text(), r"needs: \[[^\]]*\bwindows-build\b[^\]]*\]")
+
+
+class HostedRunnersTests(unittest.TestCase):
+    """Public-repository rules: every job on a GitHub-hosted runner (no
+    self-hosted label), safe triggers, read-only token, no stored credentials,
+    Postgres as a service container."""
+
+    @staticmethod
+    def text():
+        with open(WORKFLOW, encoding="utf-8") as f:
+            return f.read()
+
+    def code(self):
+        return "\n".join(l for l in self.text().split("\n")
+                         if not l.lstrip().startswith("#"))
+
+    def runs_on(self):
+        jobs = {}
+        for name, body in re.findall(
+                r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", self.code().split("\njobs:\n", 1)[1], re.M):
+            m = re.search(r"^    runs-on: (.*)$", body, re.M)
+            self.assertIsNotNone(m, "job %s has no runs-on" % name)
+            jobs[name] = m.group(1).strip()
+        return jobs
+
+    def test_no_self_hosted_label_remains(self):
+        self.assertNotIn("self-hosted", self.code())
+        self.assertNotIn("ci-postgres", self.text())
+
+    def test_runner_labels(self):
+        self.assertEqual(self.runs_on(), {
+            "changes": "ubuntu-latest",
+            "codegen": "ubuntu-24.04-arm",
+            "app-checks": "ubuntu-24.04-arm",
+            "app-tests": "ubuntu-24.04-arm",
+            "linux-build": "ubuntu-24.04-arm",
+            "windows-build": "${{ matrix.os }}",
+            "server": "ubuntu-24.04-arm",
+            "dco": "ubuntu-latest",
+            "ci-result": "ubuntu-latest",
+        })
+
+    def test_token_is_read_only_and_no_secrets_or_unsafe_trigger(self):
+        code = self.code()
+        self.assertRegex(code, r"(?m)^permissions:\n  contents: read\n")
+        self.assertNotIn("pull_request_target", code)
+        self.assertNotIn("secrets.", code)
+
+    def test_every_checkout_drops_the_credentials(self):
+        code = self.code()
+        steps = re.findall(r"- uses: actions/checkout@.*\n((?:        .*\n)*)", code)
+        self.assertEqual(len(steps), code.count("actions/checkout@"))
+        self.assertEqual(len(steps), 8)
+        for with_block in steps:
+            self.assertIn("persist-credentials: false", with_block)
+
+    def test_flutter_is_cloned_from_git_on_linux_with_caches(self):
+        code = self.code()
+        self.assertEqual(code.count("channel: master"), 4)
+        self.assertEqual(code.count("flutter-version: 3.50.0"), 4)
+        self.assertEqual(code.count("uses: actions/cache@"), 4)
+        for sha in re.findall(r"uses: \S+@(\S+)", code):
+            self.assertRegex(sha, r"^[0-9a-f]{40}$")
+        self.assertIn("hashFiles('app/pubspec.lock')", code)
+
+    def test_server_uses_a_postgres_service_container(self):
+        block = re.search(r"^  server:\n(.*?)(?=^  \S|\Z)", self.code(), re.S | re.M).group(1)
+        self.assertIn("image: postgres:17", block)
+        self.assertIn("services:", block)
+        self.assertIn("5432:5432", block)
+        self.assertIn("--health-cmd", block)
+        self.assertIn(
+            "TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable",
+            block)
+
+    def test_app_tests_use_the_four_cpus(self):
+        self.assertIn("flutter test --concurrency=4", self.code())
 
 
 if __name__ == "__main__":
