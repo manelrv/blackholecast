@@ -8,8 +8,46 @@
 #include "flutter_window.h"
 #include "utils.h"
 
+// One instance (S17). The mutex is per user session and lives as long as the
+// process; its handle is never closed.
+static const wchar_t kSingleInstanceMutex[] =
+    L"Local\\com.blackholecast.app.SingleInstance";
+static const wchar_t kWindowClass[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
+static const wchar_t kWindowTitle[] = L"BlackholeCast";
+
+// True when another instance owns the mutex.
+static bool AnotherInstanceRuns() {
+  HANDLE mutex = ::CreateMutexW(nullptr, FALSE, kSingleInstanceMutex);
+  return mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+// Brings the running instance's window to the front, restoring it when
+// minimized. The first instance may still be starting: wait for its window
+// for a few seconds. A window that is not shown yet shows itself with the
+// first frame, so it is left alone.
+static void BringExistingWindowToFront() {
+  for (int attempt = 0; attempt < 50; ++attempt) {
+    HWND existing = ::FindWindowW(kWindowClass, kWindowTitle);
+    if (existing != nullptr) {
+      if (::IsIconic(existing)) {
+        ::ShowWindow(existing, SW_RESTORE);
+      }
+      if (::IsWindowVisible(existing)) {
+        ::SetForegroundWindow(existing);
+      }
+      return;
+    }
+    ::Sleep(100);
+  }
+}
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  if (AnotherInstanceRuns()) {
+    BringExistingWindowToFront();
+    return EXIT_SUCCESS;
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
