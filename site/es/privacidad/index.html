@@ -30,12 +30,12 @@
 <p>BlackholeCast lo gestiona Manel Romero i Vicente, persona física residente en España, responsable del tratamiento del servicio de sincronización y de esta web. Contacto: <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a>.</p>
 
 <h2>Sin cuenta</h2>
-<p>Tu biblioteca, el progreso de reproducción, la cola, las descargas, el historial y los ajustes se guardan solo en tu dispositivo. No recibimos nada de ello.</p>
+<p>Tu biblioteca, el progreso de reproducción, la cola, las descargas, el historial y los ajustes se guardan solo en tu dispositivo (las copias de seguridad del propio sistema de tu dispositivo pueden incluirlos, si las usas). No recibimos nada de ello.</p>
 <p>Para funcionar, la app se conecta directamente con terceros, que ven tu dirección IP y el nombre y la versión de la app:</p>
 <ul>
 <li><strong>Servidores de cada podcast.</strong> La app descarga los feeds, los episodios y las portadas directamente de los servidores de cada podcast que sigues. Algunos miden su audiencia; eso ocurre en su lado y queda fuera de nuestro control.</li>
-<li><strong>Búsqueda de podcasts.</strong> Las búsquedas y recomendaciones pasan por nuestro servidor, que consulta Podcast Index. Podcast Index no recibe tu dirección IP. Nuestro servidor no guarda lo que buscas. Cuando esa búsqueda no está disponible, la app consulta directamente el directorio público de podcasts de Apple (iTunes Search), que recibe tu búsqueda y tu dirección IP.</li>
-<li><strong>Modelo de transcripción.</strong> Si activas la transcripción en el dispositivo, la app descarga una vez el modelo Whisper desde Hugging Face.</li>
+<li><strong>Búsqueda de podcasts.</strong> Las búsquedas y recomendaciones pasan por nuestro servidor, que consulta Podcast Index. Podcast Index no recibe tu dirección IP. Nuestro servidor guarda las búsquedas recientes y sus resultados solo en memoria, durante unos minutos, para responder más rápido si se repiten; nunca los escribe en disco ni en los registros. Cuando esa búsqueda no está disponible, la app consulta directamente el directorio público de podcasts de Apple (iTunes Search), que recibe tu búsqueda y tu dirección IP.</li>
+<li><strong>Modelo de transcripción.</strong> Si activas la transcripción en el dispositivo, la app descarga desde Hugging Face el modelo Whisper que elijas. Puedes borrar un modelo y volver a descargarlo después.</li>
 </ul>
 <p>La transcripción se hace en tu dispositivo. Tu audio nunca se envía ni a nosotros ni a nadie.</p>
 
@@ -44,13 +44,13 @@
 <ul>
 <li>Tu dirección de correo.</li>
 <li>Tus sesiones: el tipo de dispositivo (por ejemplo «iPhone») y su último uso, para que puedas ver tus dispositivos y cerrar su sesión. Los tokens de acceso se guardan solo como hashes.</li>
-<li>Los datos que sincronizas: suscripciones (direcciones de los feeds, incluido el token de un feed privado cuando forma parte de su dirección), progreso y episodios escuchados, cola, historial, estadísticas de escucha, episodios archivados, carpetas, listas inteligentes, marcadores y sus notas, ajustes de reproducción y transcripciones generadas en un Mac.</li>
+<li>Los datos que sincronizas: suscripciones (direcciones de los feeds, incluido el token de un feed privado cuando forma parte de su dirección), progreso y episodios escuchados, cola, historial, estadísticas de escucha, episodios archivados, carpetas, listas inteligentes, marcadores y sus notas, ajustes de reproducción y el texto de las transcripciones que generas (nunca el audio).</li>
 </ul>
-<p>No sincronizamos las descargas, los usuarios ni las contraseñas de los feeds privados, ni el tema. Los códigos de acceso se guardan como hashes y se borran en 24 horas.</p>
+<p>No sincronizamos las descargas, los usuarios ni las contraseñas de los feeds privados, ni el tema. Si has iniciado sesión y añades un podcast pegando su enlace o su dirección RSS (no desde los resultados de búsqueda), la app también pide a nuestro servidor que envíe a Podcast Index la dirección de ese feed, y solo esa; no se envía nada de los feeds con usuario y contraseña, y no guardamos quién envió qué. Los códigos de acceso se guardan como hashes y se borran pasadas 24 horas, así que un hash puede permanecer hasta unas 25 horas.</p>
 <p>Usamos estos datos solo para la sincronización. La base legal es la prestación del servicio que nos pides (artículo 6.1.b del RGPD).</p>
 
 <h2>Registros y seguridad</h2>
-<p>Nuestro servidor no registra correos, códigos, tokens, nombres de dispositivo, direcciones de feeds, identificadores de episodios, búsquedas ni transcripciones. Para proteger el servicio de abusos, guarda las direcciones IP en memoria durante poco tiempo para limitar el número de peticiones; no se escriben en disco. La base legal es nuestro interés legítimo en mantener el servicio seguro (artículo 6.1.f del RGPD).</p>
+<p>Nuestro servidor no registra correos, códigos, tokens, nombres de dispositivo, direcciones de feeds, identificadores de episodios, búsquedas ni transcripciones. Para proteger el servicio de abusos, guarda las direcciones IP solo en memoria para limitar el número de peticiones; nunca se escriben en disco ni en los registros. La base legal es nuestro interés legítimo en mantener el servicio seguro (artículo 6.1.f del RGPD).</p>
 
 <h2>Proveedores</h2>
 <ul>
@@ -65,14 +65,14 @@
 <ul>
 <li>Ni anuncios, ni identificadores publicitarios, ni analítica, ni servicios de informes de errores en la app.</li>
 <li>Ni cookies ni rastreo en esta web.</li>
-<li>No vendemos ni compartimos tus datos.</li>
+<li>No vendemos tus datos y no los compartimos más allá de los proveedores indicados aquí para prestar el servicio (sin publicidad ni intermediarios de datos).</li>
 </ul>
 
 <h2>Permisos</h2>
 <p>La app solo pide permiso para mostrar notificaciones (episodios nuevos y controles de reproducción). No usa el micrófono, la cámara, la ubicación ni los contactos.</p>
 
 <h2>Cuánto tiempo guardamos los datos</h2>
-<p>Los datos de la cuenta se guardan hasta que la eliminas. Al eliminarla se borran la cuenta y todo lo sincronizado, al momento y para siempre. Los datos de tus dispositivos se quedan como están.</p>
+<p>Los datos de la cuenta se guardan hasta que la eliminas. Al eliminarla se borran de nuestro servidor la cuenta y todo lo sincronizado, al momento, y no se puede deshacer. Los datos de tus dispositivos se quedan como están.</p>
 
 <h2>Tus derechos</h2>
 <p>Puedes acceder a tus datos, corregirlos, exportarlos y borrarlos, y oponerte a su tratamiento o pedir que se limite. Elimina tu cuenta en la app en Ajustes &gt; Cuenta &gt; Eliminar cuenta, exporta tus suscripciones en OPML o escribe a <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a>. También puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>) o la autoridad de tu país.</p>

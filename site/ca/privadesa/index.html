@@ -30,12 +30,12 @@
 <p>BlackholeCast el gestiona Manel Romero i Vicente, persona física resident a Espanya, responsable del tractament del servei de sincronització i d'aquest web. Contacte: <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a>.</p>
 
 <h2>Sense compte</h2>
-<p>La teva biblioteca, el progrés de reproducció, la cua, les descàrregues, l'historial i la configuració es desen només al teu dispositiu. No en rebem res.</p>
+<p>La teva biblioteca, el progrés de reproducció, la cua, les descàrregues, l'historial i la configuració es desen només al teu dispositiu (les còpies de seguretat del propi sistema del teu dispositiu les poden incloure, si les fas servir). No en rebem res.</p>
 <p>Per funcionar, l'app es connecta directament amb tercers, que veuen la teva adreça IP i el nom i la versió de l'app:</p>
 <ul>
 <li><strong>Servidors de cada podcast.</strong> L'app descarrega els feeds, els episodis i les portades directament dels servidors de cada podcast que segueixes. Alguns mesuren la seva audiència; això passa al seu costat i queda fora del nostre control.</li>
-<li><strong>Cerca de podcasts.</strong> Les cerques i recomanacions passen pel nostre servidor, que consulta Podcast Index. Podcast Index no rep la teva adreça IP. El nostre servidor no desa el que cerques. Quan aquesta cerca no està disponible, l'app consulta directament el directori públic de podcasts d'Apple (iTunes Search), que rep la teva cerca i la teva adreça IP.</li>
-<li><strong>Model de transcripció.</strong> Si actives la transcripció al dispositiu, l'app descarrega una vegada el model Whisper des de Hugging Face.</li>
+<li><strong>Cerca de podcasts.</strong> Les cerques i recomanacions passen pel nostre servidor, que consulta Podcast Index. Podcast Index no rep la teva adreça IP. El nostre servidor desa les cerques recents i els seus resultats només a la memòria, durant uns minuts, per respondre més de pressa si es repeteixen; no els escriu mai al disc ni als registres. Quan aquesta cerca no està disponible, l'app consulta directament el directori públic de podcasts d'Apple (iTunes Search), que rep la teva cerca i la teva adreça IP.</li>
+<li><strong>Model de transcripció.</strong> Si actives la transcripció al dispositiu, l'app descarrega des de Hugging Face el model Whisper que triïs. Pots esborrar un model i tornar-lo a descarregar després.</li>
 </ul>
 <p>La transcripció es fa al teu dispositiu. El teu àudio no s'envia mai ni a nosaltres ni a ningú.</p>
 
@@ -44,13 +44,13 @@
 <ul>
 <li>La teva adreça de correu.</li>
 <li>Les teves sessions: el tipus de dispositiu (per exemple «iPhone») i el seu darrer ús, perquè puguis veure els teus dispositius i tancar-ne la sessió. Els tokens d'accés es desen només com a hashes.</li>
-<li>Les dades que sincronitzes: subscripcions (adreces dels feeds, inclòs el token d'un feed privat quan forma part de la seva adreça), progrés i episodis escoltats, cua, historial, estadístiques d'escolta, episodis arxivats, carpetes, llistes intel·ligents, marcadors i les seves notes, configuració de reproducció i transcripcions generades en un Mac.</li>
+<li>Les dades que sincronitzes: subscripcions (adreces dels feeds, inclòs el token d'un feed privat quan forma part de la seva adreça), progrés i episodis escoltats, cua, historial, estadístiques d'escolta, episodis arxivats, carpetes, llistes intel·ligents, marcadors i les seves notes, configuració de reproducció i el text de les transcripcions que generes (mai l'àudio).</li>
 </ul>
-<p>No sincronitzem les descàrregues, els usuaris ni les contrasenyes dels feeds privats, ni el tema. Els codis d'accés es desen com a hashes i s'esborren en 24 hores.</p>
+<p>No sincronitzem les descàrregues, els usuaris ni les contrasenyes dels feeds privats, ni el tema. Si has iniciat sessió i afegeixes un podcast enganxant-ne l'enllaç o l'adreça RSS (no des dels resultats de cerca), l'app també demana al nostre servidor que enviï a Podcast Index l'adreça d'aquest feed, i només aquesta; no s'envia res dels feeds amb usuari i contrasenya, i no desem qui ha enviat què. Els codis d'accés es desen com a hashes i s'esborren passades 24 hores, així que un hash pot romandre fins a unes 25 hores.</p>
 <p>Fem servir aquestes dades només per a la sincronització. La base legal és la prestació del servei que ens demanes (article 6.1.b del RGPD).</p>
 
 <h2>Registres i seguretat</h2>
-<p>El nostre servidor no registra correus, codis, tokens, noms de dispositiu, adreces de feeds, identificadors d'episodis, cerques ni transcripcions. Per protegir el servei d'abusos, desa les adreces IP a la memòria durant poc temps per limitar el nombre de peticions; no s'escriuen al disc. La base legal és el nostre interès legítim a mantenir el servei segur (article 6.1.f del RGPD).</p>
+<p>El nostre servidor no registra correus, codis, tokens, noms de dispositiu, adreces de feeds, identificadors d'episodis, cerques ni transcripcions. Per protegir el servei d'abusos, desa les adreces IP només a la memòria per limitar el nombre de peticions; no s'escriuen mai al disc ni als registres. La base legal és el nostre interès legítim a mantenir el servei segur (article 6.1.f del RGPD).</p>
 
 <h2>Proveïdors</h2>
 <ul>
@@ -65,14 +65,14 @@
 <ul>
 <li>Ni anuncis, ni identificadors publicitaris, ni analítica, ni serveis d'informes d'errors a l'app.</li>
 <li>Ni galetes ni rastreig en aquest web.</li>
-<li>No venem ni compartim les teves dades.</li>
+<li>No venem les teves dades i no les compartim més enllà dels proveïdors indicats aquí per prestar el servei (sense publicitat ni intermediaris de dades).</li>
 </ul>
 
 <h2>Permisos</h2>
 <p>L'app només demana permís per mostrar notificacions (episodis nous i controls de reproducció). No fa servir el micròfon, la càmera, la ubicació ni els contactes.</p>
 
 <h2>Quant de temps desem les dades</h2>
-<p>Les dades del compte es desen fins que l'elimines. En eliminar-lo s'esborren el compte i tot el que s'ha sincronitzat, a l'instant i per sempre. Les dades dels teus dispositius es queden com estan.</p>
+<p>Les dades del compte es desen fins que l'elimines. En eliminar-lo s'esborren del nostre servidor el compte i tot el que s'ha sincronitzat, a l'instant, i no es pot desfer. Les dades dels teus dispositius es queden com estan.</p>
 
 <h2>Els teus drets</h2>
 <p>Pots accedir a les teves dades, corregir-les, exportar-les i esborrar-les, i oposar-te al seu tractament o demanar que es limiti. Elimina el teu compte a l'app a Configuració &gt; Compte &gt; Elimina el compte, exporta les teves subscripcions en OPML o escriu a <a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a>. També pots presentar una reclamació a l'Agència Espanyola de Protecció de Dades (<a href="https://www.aepd.es">aepd.es</a>) o a l'autoritat del teu país.</p>
