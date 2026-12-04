@@ -27,7 +27,9 @@ equals the installed one when its content differs (`0x80073CFB`, even with
 field fits 0-65535 until 2162, so builds a second apart never collide;
 `-Version` overrides it;
 `msix_version` in `pubspec.yaml` is not used by the test builds).
-`-ForceUpdateFromAnyVersion` also lets an older build replace a newer one. The
+`-ForceUpdateFromAnyVersion` also lets an older build replace a newer one, but
+an older build cannot open a database a newer one already upgraded: it shows
+the startup error. Keep a copy of the database before going back. The
 update closes the running app: close it first.
 
 Run `Add-AppxPackage` in a desktop session, not over SSH: deployment fails

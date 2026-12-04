@@ -35,29 +35,31 @@ class StartupErrorApp extends StatelessWidget {
           final theme = Theme.of(context);
           return Scaffold(
             body: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.startupErrorTitle,
-                        style: theme.textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(l10n.startupErrorBody),
-                      const SizedBox(height: 16),
-                      Semantics(
-                        label: l10n.startupErrorDetails,
-                        child: SelectableText(
-                          '$error',
-                          style: theme.textTheme.bodySmall,
+              child: SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.startupErrorTitle,
+                          style: theme.textTheme.headlineSmall,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        Text(l10n.startupErrorBody),
+                        const SizedBox(height: 16),
+                        Semantics(
+                          label: l10n.startupErrorDetails,
+                          child: SelectableText(
+                            '$error',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

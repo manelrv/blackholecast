@@ -100,7 +100,12 @@ void main() {
         setup: (raw) => raw.execute('PRAGMA max_page_count = 6'),
       ),
     );
-    await expectLater(broken.deviceId(), throwsA(anything));
+    // The disk-full error itself, not a failing ROLLBACK after SQLite already
+    // rolled back.
+    await expectLater(
+      broken.deviceId(),
+      throwsA(predicate((e) => '$e'.contains('full'), 'a database-full error')),
+    );
     await broken.close();
 
     expect(await _objects(file), isEmpty);

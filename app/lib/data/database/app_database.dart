@@ -273,7 +273,8 @@ class AppDatabase extends _$AppDatabase {
           throw StateError(
             'The database file has no version but already holds objects '
             '(${objects.map((o) => '${o.read<String>('type')} ${o.read<String>('name')}').join(', ')}); '
-            'not touching it. Delete the file by hand to start over.',
+            'not touching it. Keep a copy of the file before doing anything '
+            'with it: it may hold data.',
           );
         }
         await m.createAll();
@@ -288,7 +289,13 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('COMMIT');
       finished = true;
     } finally {
-      if (!finished) await customStatement('ROLLBACK');
+      if (!finished) {
+        // SQLite may already have rolled back (a full disk, an I/O error):
+        // a failing ROLLBACK must not replace the error that got us here.
+        try {
+          await customStatement('ROLLBACK');
+        } catch (_) {}
+      }
     }
   }
 
