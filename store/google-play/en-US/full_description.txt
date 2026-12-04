@@ -1,0 +1,29 @@
+BlackholeCast is an open-source podcast player that respects your privacy: no ads, no trackers, no analytics. The whole app works without an account.
+
+Listen better
+• Trim silences and boost voices; each podcast remembers its own speed (0.5× to 3×)
+• Chapters, sleep timer, skip intros and outros, and skip sponsor chapters
+• Up Next queue and bookmarks with notes
+• Downloads for listening offline, Android Auto and home-screen widgets
+
+Transcripts and search
+• Transcribe episodes on your own device with Whisper: the audio never leaves your phone
+• Search inside transcripts and jump straight to the line
+• Shows the transcripts and chapters that podcasts publish (Podcasting 2.0)
+
+Your library, your way
+• Folders and smart lists
+• Private feeds with a username or token
+• Import and export your subscriptions as OPML
+• Listening history and statistics
+
+Optional sync
+Sign in with just your email, no password, to sync subscriptions, progress, queue, bookmarks and more between your devices. The sync server is open source too, so you can host your own.
+
+Open source
+The app is licensed under MPL-2.0 and the server under AGPL-3.0. The code is public on GitHub: https://github.com/manelrv/blackholecast
+
+Available in English, Spanish and Catalan.
+
+Privacy policy: https://blackholecast.com/privacy/
+Contact: hola@blackholecast.com
