@@ -56,6 +56,8 @@ type config struct {
 	codePerEmail int
 	codePerIP    int
 	codeRateWin  time.Duration
+	reviewEmail  string
+	reviewCode   string
 }
 
 // Option customizes NewHandler.

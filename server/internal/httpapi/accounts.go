@@ -52,6 +52,22 @@ func WithCodeRateLimits(perEmail, perIP int, window time.Duration) Option {
 	return func(c *config) { c.codePerEmail, c.codePerIP, c.codeRateWin = perEmail, perIP, window }
 }
 
+// ReviewAccount lets one address sign in with a fixed code instead of an
+// emailed one, for app store reviewers, who cannot receive the email. A code
+// request for that address sends no email and stores the fixed code exactly
+// like an emailed one: same 10-minute expiry, single use, attempt limit and
+// per-email and per-IP budgets. Every other address is unaffected.
+func ReviewAccount(email, code string) (Option, error) {
+	e, ok := normalizeEmail(email)
+	if !ok {
+		return nil, errors.New("review account email is not a valid address")
+	}
+	if !isSixDigits(code) {
+		return nil, errors.New("review account code must be 6 digits")
+	}
+	return func(c *config) { c.reviewEmail, c.reviewCode = e, code }, nil
+}
+
 type accounts struct {
 	cfg     config
 	ipLimit *rateLimiter
@@ -265,6 +281,10 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := fmt.Sprintf("%06d", n.Int64())
+	review := a.cfg.reviewEmail != "" && email == a.cfg.reviewEmail
+	if review {
+		code = a.cfg.reviewCode
+	}
 	now := a.cfg.now()
 	// Reserve the code INACTIVE: earlier codes are voided and the per-email
 	// budget is spent in the same transaction. Only a send the provider
@@ -286,8 +306,32 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 	// The remaining writes must finish even if the client disconnects.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
-	subject, text, html := mailer.LoginCode(req.Locale, code)
-	err = a.cfg.mailer.Send(r.Context(), mailer.Message{
+	// The review account gets no email: the reviewer has the fixed code from
+	// the store review notes.
+	if !review {
+		if err := a.sendCode(r, email, req.Locale, code, salt); err != nil {
+			_ = a.cfg.store.VoidLoginCode(ctx, id) // hygiene only: the reservation is unusable without this write
+			// 503, not 502: behind Cloudflare a 502 body is replaced by its own
+			// error page, so the app would never see the code.
+			writeError(w, http.StatusServiceUnavailable, "mail_failed", "could not send the email")
+			return
+		}
+	}
+	if err := a.cfg.store.ActivateLoginCode(ctx, id); err != nil {
+		a.internal(w, r, "activate login code")
+		return
+	}
+	if review {
+		a.cfg.logger.Info("review account code issued")
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// sendCode emails a login code. A failure is logged as a fixed category and
+// status only; the error never carries the address.
+func (a *accounts) sendCode(r *http.Request, email, locale, code string, salt []byte) error {
+	subject, text, html := mailer.LoginCode(locale, code)
+	err := a.cfg.mailer.Send(r.Context(), mailer.Message{
 		To: email, Subject: subject, Text: text, HTML: html, IdempotencyKey: "login-code-" + hex.EncodeToString(salt),
 	})
 	if err != nil {
@@ -301,18 +345,8 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		a.cfg.logger.Warn("mail send failed", attrs...)
-		// Hygiene only: the reservation is unusable without this write.
-		_ = a.cfg.store.VoidLoginCode(ctx, id)
-		// 503, not 502: behind Cloudflare a 502 body is replaced by its own
-		// error page, so the app would never see the code.
-		writeError(w, http.StatusServiceUnavailable, "mail_failed", "could not send the email")
-		return
 	}
-	if err := a.cfg.store.ActivateLoginCode(ctx, id); err != nil {
-		a.internal(w, r, "activate login code")
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
+	return err
 }
 
 // ---- POST /v1/auth/token ----

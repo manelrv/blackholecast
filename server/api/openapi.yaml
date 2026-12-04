@@ -421,6 +421,8 @@ paths:
         account enumeration). Limits: 5 codes per hour per address, and a budget
         per client IP. The email is written in `locale` (`en`, `es` or `ca`;
         anything else, or absent, is `en`). Emails and codes are never logged.
+        A server may configure one store review address that gets no email and
+        whose code is fixed by the operator; it answers the same 202.
       tags: [auth]
       security:
         - AppToken: []
