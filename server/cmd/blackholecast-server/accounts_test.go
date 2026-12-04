@@ -293,3 +293,61 @@ func TestStartupWarnsAboutAnUnusualMailKey(t *testing.T) {
 		t.Error("the warning leaks the key")
 	}
 }
+
+func TestReviewAccountFromEnv(t *testing.T) {
+	const email, code = "review@example.com", "482913"
+	t.Run("enabled", func(t *testing.T) {
+		logs := captureLogs(t)
+		m, _, _ := stubMailer(t)
+		env := map[string]string{"RESEND_API_KEY": "re_fake_test_value", "BLACKHOLECAST_REVIEW_EMAIL": email, "BLACKHOLECAST_REVIEW_CODE": code}
+		h := newHandler(func(k string) string { return env[k] }, httpapi.WithStore(storetest.NewFake()))
+		if rec := send(h, "POST", "/v1/auth/code", `{"email":"review@example.com"}`, nil); rec.Code != 202 {
+			t.Fatalf("code request = %d %s", rec.Code, rec.Body)
+		}
+		if len(m.msgs) != 0 {
+			t.Errorf("emails sent to the review account = %d", len(m.msgs))
+		}
+		rec := send(h, "POST", "/v1/auth/token", `{"email":"review@example.com","code":"482913","device_name":"Pixel"}`, nil)
+		if rec.Code != 200 {
+			t.Fatalf("token exchange = %d %s", rec.Code, rec.Body)
+		}
+		if !strings.Contains(logs.String(), "review account enabled") {
+			t.Errorf("no startup line about the review account: %q", logs)
+		}
+		if strings.Contains(logs.String(), email) || strings.Contains(logs.String(), code) {
+			t.Errorf("logs contain the review email or code: %q", logs)
+		}
+	})
+	for name, env := range map[string]map[string]string{
+		"only the email": {"BLACKHOLECAST_REVIEW_EMAIL": email},
+		"only the code":  {"BLACKHOLECAST_REVIEW_CODE": code},
+		"invalid code":   {"BLACKHOLECAST_REVIEW_EMAIL": email, "BLACKHOLECAST_REVIEW_CODE": "12345"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			m, _, _ := stubMailer(t)
+			env["RESEND_API_KEY"] = "re_fake_test_value"
+			h := newHandler(func(k string) string { return env[k] }, httpapi.WithStore(storetest.NewFake()))
+			if rec := send(h, "POST", "/v1/auth/code", `{"email":"review@example.com"}`, nil); rec.Code != 202 {
+				t.Fatalf("code request = %d %s", rec.Code, rec.Body)
+			}
+			if len(m.msgs) != 1 {
+				t.Errorf("emails sent = %d, want 1: the address is an ordinary account", len(m.msgs))
+			}
+			if !strings.Contains(logs.String(), "review account disabled") {
+				t.Errorf("no startup warning: %q", logs)
+			}
+			if strings.Contains(logs.String(), email) || strings.Contains(logs.String(), code) {
+				t.Errorf("logs contain the review email or code: %q", logs)
+			}
+		})
+	}
+	t.Run("not configured is silent", func(t *testing.T) {
+		logs := captureLogs(t)
+		stubMailer(t)
+		newHandler(func(k string) string { return map[string]string{"RESEND_API_KEY": "re_fake_test_value"}[k] }, httpapi.WithStore(storetest.NewFake()))
+		if strings.Contains(logs.String(), "review account") {
+			t.Errorf("review account mentioned without its settings: %q", logs)
+		}
+	})
+}

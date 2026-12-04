@@ -260,8 +260,9 @@ func openStore(ctx context.Context, getenv func(string) string) (store.Store, fu
 // (POST /v1/podcasts/submit) needs both PODCASTINDEX_RW_KEY and
 // PODCASTINDEX_RW_SECRET; without them it answers 503 submission_unavailable. Login code emails
 // need RESEND_API_KEY (sender MAIL_FROM); without it code requests answer 503
-// mail_unavailable. Accounts need a store passed in extra (see openStore). The
-// values are never logged.
+// mail_unavailable. BLACKHOLECAST_REVIEW_EMAIL with BLACKHOLECAST_REVIEW_CODE
+// enable the store review account (see reviewAccount). Accounts need a store
+// passed in extra (see openStore). The values are never logged.
 func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handler {
 	opts := []httpapi.Option{
 		httpapi.WithTrustCFConnectingIP(getenv("BLACKHOLECAST_TRUST_CF_CONNECTING_IP") == "true"),
@@ -278,6 +279,9 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 		opts = append(opts, httpapi.WithMailer(newMailer(key, from)))
 	} else {
 		slog.Warn("email disabled: RESEND_API_KEY is not set, login code requests answer 503")
+	}
+	if opt := reviewAccount(getenv); opt != nil {
+		opts = append(opts, opt)
 	}
 	opts = append(opts, extra...)
 	if token := getenv("BLACKHOLECAST_APP_TOKEN"); token != "" {
@@ -309,6 +313,29 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 		opts = append(opts, httpapi.WithSubmitter(podcastindex.NewSubmitter(read, write)))
 	}
 	return httpapi.NewHandler(opts...)
+}
+
+// reviewAccount reads the app store review account: BLACKHOLECAST_REVIEW_EMAIL
+// signs in with the fixed 6-digit BLACKHOLECAST_REVIEW_CODE and gets no email.
+// Both must be set and valid; otherwise it is disabled with a warning. The
+// values are never logged.
+func reviewAccount(getenv func(string) string) httpapi.Option {
+	email := strings.TrimSpace(getenv("BLACKHOLECAST_REVIEW_EMAIL"))
+	code := strings.TrimSpace(getenv("BLACKHOLECAST_REVIEW_CODE"))
+	if email == "" && code == "" {
+		return nil
+	}
+	if email == "" || code == "" {
+		slog.Warn("review account disabled: BLACKHOLECAST_REVIEW_EMAIL and BLACKHOLECAST_REVIEW_CODE must both be set")
+		return nil
+	}
+	opt, err := httpapi.ReviewAccount(email, code)
+	if err != nil {
+		slog.Warn("review account disabled: " + err.Error())
+		return nil
+	}
+	slog.Info("review account enabled")
+	return opt
 }
 
 func envOr(key, fallback string) string {
