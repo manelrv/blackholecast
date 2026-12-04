@@ -1,0 +1,11 @@
+{
+  "title": "Landing de BlackholeCast",
+  "brief": "Landing de una sola página en blackholecast.com (GitHub Pages) para BlackholeCast, con política de privacidad enlazada. Héroe con una línea que explica qué es, plataformas y llamada principal «unirme a la beta» (iOS por TestFlight y Android por la prueba de Google Play, ambos «próximamente»), secundaria el repositorio de GitHub; mensaje de privacidad (sin anuncios, sin rastreadores, transcripción en tu dispositivo); funciones reales agrupadas; todas las plataformas (móvil, tableta, escritorio); código abierto y servidor propio; sección «ayúdanos a probar en Android» (12 personas durante 14 días, contacto hola@blackholecast.com); pie con privacidad, licencias, marca, GitHub, correo y selector EN / ES / CA. Artboards en español. Público: oyentes de podcasts que cuidan su privacidad y la calidad, muchos con Android, algunos técnicos.",
+  "feature": "odd/tasks/mobile-launch.md",
+  "artboards": [
+    { "file": "01-product-led.html", "title": "Producto primero", "tradeoff": "Enseña la app desde el primer pantallazo (anillo y transcripción en un móvil dibujado) y convierte rápido; la privacidad y el código abierto quedan más abajo y el móvil pide mantener la ilustración al día con la app.", "width": 1440, "height": 3592 },
+    { "file": "02-manifesto.html", "title": "Manifiesto editorial", "tradeoff": "Pone la privacidad y la apertura en el centro con tipografía y sin capturas: transmite confianza a quien es técnico, pero se lee como un texto largo y enseña poco de cómo se ve la app.", "width": 1440, "height": 4576 },
+    { "file": "03-feature-tour.html", "title": "Recorrido por funciones", "tradeoff": "Cada función tiene su mini ilustración y su propio ritmo, y la beta cierra con una sección grande; es la más fácil de escanear, pero la más larga y con más piezas gráficas que mantener.", "width": 1440, "height": 4848 },
+    { "file": "04-combined.html", "title": "Producto primero + compromisos", "tradeoff": "Mantiene el héroe con el móvil de «Producto primero», pero con un hueco para capturas reales (provisional hasta tenerlas), y añade justo debajo tres compromisos y filas de funciones alternadas con la beta grande al final; cubre más que las otras tres, pero es la más larga y depende de tener capturas de la app.", "width": 1440, "height": 5197 }
+  ]
+}
