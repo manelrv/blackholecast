@@ -152,3 +152,9 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 .legal li{margin-bottom:var(--sm)}
 .legal .updated{color:var(--muted);font-size:14px}
 @media (max-width:560px){.legal{padding-top:32px}.legal h1{font-size:34px;line-height:38px}}
+/* desktop: the top menu stays in view, and a section reached from it starts below the menu */
+@media (min-width:901px){
+  .top{position:sticky;top:0;z-index:5;background:rgba(5,6,10,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  main [id]{scroll-margin-top:96px}
+  .tr[id],.sec-h[id]{scroll-margin-top:24px}
+}
