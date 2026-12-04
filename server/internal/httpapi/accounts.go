@@ -306,19 +306,23 @@ func (a *accounts) requestCode(w http.ResponseWriter, r *http.Request) {
 	// The remaining writes must finish even if the client disconnects.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 	defer cancel()
-	if review {
-		// No email: the reviewer got the fixed code with the review notes.
-		a.cfg.logger.Info("review account code issued")
-	} else if err := a.sendCode(r, email, req.Locale, code, salt); err != nil {
-		_ = a.cfg.store.VoidLoginCode(ctx, id) // hygiene only: the reservation is unusable without this write
-		// 503, not 502: behind Cloudflare a 502 body is replaced by its own
-		// error page, so the app would never see the code.
-		writeError(w, http.StatusServiceUnavailable, "mail_failed", "could not send the email")
-		return
+	// The review account gets no email: the reviewer has the fixed code from
+	// the store review notes.
+	if !review {
+		if err := a.sendCode(r, email, req.Locale, code, salt); err != nil {
+			_ = a.cfg.store.VoidLoginCode(ctx, id) // hygiene only: the reservation is unusable without this write
+			// 503, not 502: behind Cloudflare a 502 body is replaced by its own
+			// error page, so the app would never see the code.
+			writeError(w, http.StatusServiceUnavailable, "mail_failed", "could not send the email")
+			return
+		}
 	}
 	if err := a.cfg.store.ActivateLoginCode(ctx, id); err != nil {
 		a.internal(w, r, "activate login code")
 		return
+	}
+	if review {
+		a.cfg.logger.Info("review account code issued")
 	}
 	w.WriteHeader(http.StatusAccepted)
 }
