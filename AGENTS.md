@@ -13,7 +13,7 @@ BlackholeCast is an open-source podcast player. Flutter client (`app/`), Go sync
 ## Decisions
 
 - Decided decisions (marked "Decided" in `docs/product-spec.md`) are not reopened without the maintainer.
-- **D4 (licensing and monetization) is still a proposal.** Do not add a LICENSE file, license headers, payment code or store billing until the maintainer closes D4.
+- **D4 (licensing and monetization) is decided** (2026-12-04, see `docs/product-spec.md`): app MPL-2.0, server AGPL-3.0, contributions under the DCO (`Signed-off-by` on every commit). Still do not add payment code or store billing until the plans and prices are written down.
 - When a new decision is made, record it in `docs/product-spec.md` (and `docs/architecture.md` if technical) in the same change.
 
 ## Clean-room rule
