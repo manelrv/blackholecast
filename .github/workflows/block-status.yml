@@ -24,10 +24,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-    env:
-      # The app treats a checkedAt older than 30 minutes as unknown, so the
-      # file is refreshed when it is older than 20 even if nothing changed.
-      MAX_AGE_MINUTES: "20"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,24 +65,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/status.json"
           python3 ../main/tool/block-status/check.py status.json --out "$out" | tee "$RUNNER_TEMP/check.log"
-          publish=false
-          if [ "$(tail -n 1 "$RUNNER_TEMP/check.log")" = "changed=true" ]; then
-            publish=true
-          elif python3 - <<'PY'
-          import json, os, sys
-          from datetime import datetime, timezone
-          try:
-              with open("status.json", encoding="utf-8") as f:
-                  at = datetime.strptime(json.load(f)["checkedAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-              age = (datetime.now(timezone.utc) - at).total_seconds() / 60
-          except Exception:
-              age = float("inf")
-          sys.exit(0 if age > int(os.environ["MAX_AGE_MINUTES"]) else 1)
-          PY
-          then
-            publish=true
-          fi
-          if [ "$publish" != "true" ]; then
+          if [ "$(tail -n 1 "$RUNNER_TEMP/check.log")" != "publish=true" ]; then
             echo "Nothing to publish."
             exit 0
           fi

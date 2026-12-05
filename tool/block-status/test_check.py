@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -108,11 +110,64 @@ class RunTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertFalse(os.path.exists(self.path))
 
-    def test_isp_list_failure_is_a_failure(self):
+    def test_isp_list_failure_is_not_fatal(self):
+        # movistar missing (error), digi malformed, vodafone fine.
+        def fetch(url):
+            if url.endswith("blocked-any.txt"):
+                return OURS[0] + "\n"
+            if url.endswith("blocked-movistar.txt"):
+                raise OSError("404")
+            if url.endswith("blocked-digi.txt"):
+                return "<html>oops</html>\n"
+            if url.endswith("blocked-vodafone.txt"):
+                return OURS[0] + "\n"
+            return "\n"
+        status = check.build_status(None, T1, resolve, fetch)
+        self.assertTrue(status["blocked"])
+        self.assertEqual(status["isps"], ["Vodafone"])
+
+    def test_all_isp_lists_failing_still_publishes_blocked(self):
+        def fetch(url):
+            if url.endswith("blocked-any.txt"):
+                return OURS[0] + "\n"
+            raise OSError("down")
+        status = check.build_status(None, T1, resolve, fetch)
+        self.assertTrue(status["blocked"])
+        self.assertEqual(status["isps"], [])
+
+    def test_malformed_any_list_fails_closed(self):
         self.write("{}")
-        code = check.main([self.path], resolve, make_fetch({"any": [OURS[0]]}))
-        self.assertEqual(code, 1)
-        self.assertEqual(self.read(), "{}")
+        for body in ("<html>error</html>", OURS[0] + "\nnot-an-ip"):
+            code = check.main([self.path], resolve, lambda url, b=body: b)
+            self.assertEqual(code, 1)
+            self.assertEqual(self.read(), "{}")
+
+    def test_comments_blank_lines_and_ipv6_are_accepted(self):
+        text = "# header\n\n2606:4700::1\n" + OURS[0] + "\n"
+        self.assertEqual(check.parse_ips(text), {"2606:4700::1", OURS[0]})
+
+    def run_main(self, fetch):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check.main([self.path], resolve, fetch)
+        self.assertEqual(code, 0)
+        return out.getvalue().splitlines()[-1]
+
+    def test_publish_rule(self):
+        free = make_fetch({"any": []})
+        blocked = make_fetch({"any": [OURS[0]], "movistar": [OURS[0]], "digi": [],
+                              "vodafone": [], "orange": [], "masmovil": []})
+        # First run: state "changed" (no previous file).
+        self.assertEqual(self.run_main(free), "publish=true")
+        # Unblocked and unchanged: nothing to publish.
+        self.assertEqual(self.run_main(free), "publish=false")
+        # Becomes blocked: changed.
+        self.assertEqual(self.run_main(blocked), "publish=true")
+        # Still blocked, same state: republished to refresh checkedAt.
+        self.assertEqual(self.run_main(blocked), "publish=true")
+        # Unblocked again: changed.
+        self.assertEqual(self.run_main(free), "publish=true")
+        self.assertEqual(self.run_main(free), "publish=false")
 
     def test_out_leaves_previous_untouched(self):
         self.write('{"schema": 1}')
