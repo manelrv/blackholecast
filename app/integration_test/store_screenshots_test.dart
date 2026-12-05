@@ -28,7 +28,6 @@ import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart' show ShellTab;
 import 'package:blackholecast/ui/stats/stats_screen.dart';
 import 'package:drift/native.dart';
-import 'package:flutter/widgets.dart' show WidgetsApp;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
