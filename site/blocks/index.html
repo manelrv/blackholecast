@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Why BlackholeCast sometimes cannot sync in Spain during LaLiga matches, and what the app does about it.">
+<meta name="color-scheme" content="dark">
+<title>LaLiga blocks · BlackholeCast</title>
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="canonical" href="https://blackholecast.com/blocks/">
+<link rel="alternate" hreflang="en" href="https://blackholecast.com/blocks/">
+<link rel="alternate" hreflang="es" href="https://blackholecast.com/es/bloqueos/">
+<link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/bloquejos/">
+<link rel="alternate" hreflang="x-default" href="https://blackholecast.com/blocks/">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="/" aria-label="BlackholeCast, home"><span class="mark"><img src="/assets/mark.svg" width="36" height="36" alt=""></span>BlackholeCast</a>
+<div style="margin-left:auto"><nav class="lang" aria-label="Language"><a href="/blocks/" lang="en" hreflang="en" aria-current="page">EN</a><a href="/es/bloqueos/" lang="es" hreflang="es">ES</a><a href="/ca/bloquejos/" lang="ca" hreflang="ca">CA</a></nav></div>
+</div></header>
+<main id="main"><article class="wrap legal">
+<p class="kicker">Information</p>
+<h1>LaLiga blocks: why the app sometimes cannot sync</h1>
+<p>If you are in Spain and BlackholeCast tells you that your internet provider may be blocking the connection, this page explains what is happening. It is not a fault of your phone, your account or your Wi-Fi.</p>
+
+<h2>What happens</h2>
+<p>During the broadcast of LaLiga football matches, some Spanish internet providers block IP addresses. They do it to comply with Sentencia 310/2024, of 18 December 2024, of the Juzgado de lo Mercantil nº 6 de Barcelona. The providers apply the blocks, not LaLiga. Among the providers named in the ruling are Movistar, MásOrange (Orange and MásMóvil), Vodafone and DIGI; how and when each one applies it varies.</p>
+<p>The blocks target IP addresses, not websites. Content delivery networks such as Cloudflare serve a very large number of unrelated sites from the same addresses. When one of those addresses is blocked, every service behind it becomes unreachable from the affected networks, legitimate ones included. BlackholeCast's sync server sits behind Cloudflare, so for a few hours it can become unreachable for users of an affected provider.</p>
+
+<h2>What still works</h2>
+<ul>
+<li>Everything that lives on your device: your library, playback, queue, downloads and transcripts.</li>
+<li>Podcast search: while the block lasts, the app asks Apple's public podcast directory directly instead of our server.</li>
+<li>Following and downloading podcasts depends on each podcast's own host, which may or may not be affected.</li>
+</ul>
+<p>What waits: syncing between your devices and signing in. Nothing is lost; your changes stay on the device.</p>
+
+<h2>What BlackholeCast does</h2>
+<ul>
+<li>When the app cannot reach our server, it reads a small public status file from GitHub. That file is updated every few minutes from public data published by <a href="https://hayahora.futbol">hayahora.futbol</a>, an independent monitor of these blocks. If the data says our server's addresses are blocked, the app tells you so and links to this page instead of showing a generic error.</li>
+<li>When the block ends, the notice disappears and the app syncs on its own.</li>
+<li>We keep Cloudflare in front of our server because it protects the server and its address from attacks. Removing it would expose the real address of the server and would not remove the problem for everyone.</li>
+</ul>
+<p>The status file is public, contains no personal data, and is read only when a connection fails. See the <a href="/privacy/">privacy policy</a> for what GitHub can see.</p>
+
+<h2>More information</h2>
+<ul>
+<li><a href="https://hayahora.futbol">hayahora.futbol</a>: live data on blocked IP addresses, an explanation of the ruling and what you can do as a user or as a website owner.</li>
+</ul>
+<p><a href="/">Back to the home page</a></p>
+</article></main>
+<footer class="foot"><div class="wrap foot-in">
+<div class="foot-brand"><span class="mark"><img src="/assets/mark.svg" width="40" height="40" alt=""></span><div><strong>BlackholeCast</strong><p>Open-source podcast player.</p></div></div>
+<nav aria-label="Footer"><ul class="foot-links"><li><a href="/privacy/">Privacy policy</a></li><li><a href="/blocks/" aria-current="page">LaLiga blocks</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/LICENSE.md">Licences</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/TRADEMARKS.md">Trademark</a></li><li><a href="https://github.com/manelrv/blackholecast">GitHub</a></li><li><a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></li></ul></nav>
+<div class="foot-lang"><nav class="lang" aria-label="Language"><a href="/blocks/" lang="en" hreflang="en" aria-current="page">EN</a><a href="/es/bloqueos/" lang="es" hreflang="es">ES</a><a href="/ca/bloquejos/" lang="ca" hreflang="ca">CA</a></nav></div>
+</div></footer>
+</body>
+</html>
