@@ -16,6 +16,14 @@ String syncStatusText(AppLocalizations l10n, SyncStatus status, DateTime now) {
       return l10n.accountSyncRateLimitedIn(accountWaitText(l10n, wait));
     }
   }
+  if (status.failure == SyncFailureKind.network) {
+    final block = status.block;
+    if (block != null) {
+      return block.isps.isEmpty
+          ? l10n.accountSyncBlockedNoIsps
+          : l10n.accountSyncBlocked(blockIspsText(block));
+    }
+  }
   if (status.failure case final failure?) {
     // "Will retry" only when the controller will.
     return SyncException(failure).retryable

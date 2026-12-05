@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:blackholecast/domain/account_repository.dart';
+import 'package:blackholecast/domain/block_status.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:blackholecast/state/sync_controller.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fake_block_status_source.dart';
 import '../support/fake_sync_runner.dart';
 
 /// When sync runs: after sign-in and at start, resume, a refresh, a queued
@@ -17,6 +19,7 @@ void main() {
   late bool foreground;
   late SyncController controller;
   late List<SyncStatus> statuses;
+  FakeBlockStatusSource? blocks;
 
   const signedIn = SignedIn(email: 'ana@example.com');
 
@@ -33,6 +36,7 @@ void main() {
       runner: runner,
       account: account.stream,
       isForeground: () => foreground,
+      blockStatus: blocks,
       now: () => wall,
       monotonic: () => mono,
     );
@@ -42,6 +46,8 @@ void main() {
     if (initial != null) account.add(initial);
     async.flushMicrotasks();
   }
+
+  setUp(() => blocks = null);
 
   void run(void Function(FakeAsync async) body) {
     fakeAsync((async) {
@@ -694,6 +700,89 @@ void main() {
         expect(controller.status.failure, SyncFailureKind.sessionChanged);
         async.elapse(const Duration(seconds: 31));
         expect(runner.runs, 3);
+        expect(controller.status.failure, isNull);
+      });
+    });
+  });
+
+  group('block status (S2.2 of laliga-block-notice)', () {
+    test('a network failure during a block says so, with the ISPs', () {
+      blocks = FakeBlockStatusSource(const BlockNotice(['Movistar', 'DIGI']));
+      run((async) {
+        runner.failures.add(const SyncException(SyncFailureKind.network));
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(controller.status.failure, SyncFailureKind.network);
+        expect(controller.status.block?.isps, ['Movistar', 'DIGI']);
+        expect(blocks!.asked, 1);
+      });
+    });
+
+    test('no block: the plain network failure', () {
+      blocks = FakeBlockStatusSource();
+      run((async) {
+        runner.failures.add(const SyncException(SyncFailureKind.network));
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(controller.status.failure, SyncFailureKind.network);
+        expect(controller.status.block, isNull);
+        expect(blocks!.asked, 1);
+      });
+    });
+
+    test('other failures never ask for the status', () {
+      blocks = FakeBlockStatusSource(const BlockNotice([]));
+      run((async) {
+        runner.failures.addAll(const [
+          SyncException(SyncFailureKind.server),
+          SyncException(SyncFailureKind.unauthorized),
+        ]);
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(controller.status.block, isNull);
+        async.elapse(const Duration(seconds: 31));
+        expect(controller.status.block, isNull);
+        expect(blocks!.asked, 0);
+      });
+    });
+
+    test('the next successful sync clears the notice', () {
+      blocks = FakeBlockStatusSource(const BlockNotice(['DIGI']));
+      run((async) {
+        runner.failures.add(const SyncException(SyncFailureKind.network));
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(controller.status.block, isNotNull);
+        async.elapse(const Duration(seconds: 30));
+        expect(controller.status.failure, isNull);
+        expect(controller.status.block, isNull);
+      });
+    });
+
+    test('the retry after a block that ended shows the plain failure', () {
+      blocks = FakeBlockStatusSource(const BlockNotice(['DIGI']));
+      run((async) {
+        runner.failures.addAll(const [
+          SyncException(SyncFailureKind.network),
+          SyncException(SyncFailureKind.network),
+        ]);
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(controller.status.block, isNotNull);
+        blocks!.notice = null;
+        async.elapse(const Duration(seconds: 30));
+        expect(controller.status.failure, SyncFailureKind.network);
+        expect(controller.status.block, isNull);
+      });
+    });
+
+    test('a failing source is no block and does not break the retry', () {
+      run((async) {
+        runner.failures.add(const SyncException(SyncFailureKind.network));
+        account.add(signedIn);
+        async.flushMicrotasks();
+        expect(controller.status.failure, SyncFailureKind.network);
+        async.elapse(const Duration(seconds: 30));
         expect(controller.status.failure, isNull);
       });
     });

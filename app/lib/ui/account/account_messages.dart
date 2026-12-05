@@ -1,4 +1,5 @@
 import '../../domain/account_repository.dart';
+import '../../domain/block_status.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 /// A wait as text: seconds up to two minutes, minutes (rounded up) after.
@@ -38,3 +39,12 @@ String accountErrorMessage(AppLocalizations l10n, AccountException error) =>
 /// has it (`en`, `es`, `ca`).
 String accountEmailLocale(String languageCode) =>
     const {'en', 'es', 'ca'}.contains(languageCode) ? languageCode : 'en';
+
+/// The ISP names of a block as one line ("Movistar, DIGI"); empty with none.
+String blockIspsText(BlockNotice block) => block.isps.join(', ');
+
+/// The sign-in error while the server is blocked (LaLiga).
+String accountBlockedMessage(AppLocalizations l10n, BlockNotice block) =>
+    block.isps.isEmpty
+    ? l10n.accountErrorBlockedNoIsps
+    : l10n.accountErrorBlocked(blockIspsText(block));

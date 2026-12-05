@@ -1522,6 +1522,36 @@
   "@accountSyncFailed": {
     "description": "Account section: the last sync failed; the app retries by itself."
   },
+  "accountSyncBlocked": "Blocked by LaLiga's Cloudflare blocks on {isps}. Syncs on its own when the block ends.",
+  "@accountSyncBlocked": {
+    "description": "Account section: sync cannot reach the server because Spanish ISPs block Cloudflare during LaLiga matches; {isps} lists the affected ISPs, such as 'Movistar, DIGI'. The app syncs again by itself when the block ends.",
+    "placeholders": {
+      "isps": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSyncBlockedNoIsps": "Blocked by LaLiga's Cloudflare blocks. Syncs on its own when the block ends.",
+  "@accountSyncBlockedNoIsps": {
+    "description": "Account section: like accountSyncBlocked when the affected ISPs are not known."
+  },
+  "accountBlockedWhy": "Why?",
+  "@accountBlockedWhy": {
+    "description": "Action next to the LaLiga block notice; opens a web page that explains the block."
+  },
+  "accountErrorBlocked": "Could not reach the server: LaLiga's Cloudflare blocks on {isps}. Try again when the block ends.",
+  "@accountErrorBlocked": {
+    "description": "Sign-in error: the server cannot be reached because Spanish ISPs block Cloudflare during LaLiga matches; {isps} lists the affected ISPs, such as 'Movistar, DIGI'.",
+    "placeholders": {
+      "isps": {
+        "type": "String"
+      }
+    }
+  },
+  "accountErrorBlockedNoIsps": "Could not reach the server: LaLiga's Cloudflare blocks. Try again when the block ends.",
+  "@accountErrorBlockedNoIsps": {
+    "description": "Sign-in error: like accountErrorBlocked when the affected ISPs are not known."
+  },
   "accountSyncRateLimitedIn": "The server asked us to wait. Will sync again in {wait}.",
   "@accountSyncRateLimitedIn": {
     "description": "Account section: the sync server rate-limited this device; {wait} is a wait such as '5 minutes'. The app syncs again by itself after it.",

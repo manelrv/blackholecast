@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/domain/account_repository.dart';
+import 'package:blackholecast/domain/block_status.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_account_repository.dart';
+import '../support/fake_external_link_opener.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_sync_controller.dart';
 import '../support/pump_app.dart';
@@ -26,6 +28,7 @@ void main() {
     FakeAccountRepository account, {
     String locale = 'en',
     DateTime Function()? clock,
+    FakeExternalLinkOpener? opener,
   }) async {
     await pumpApp(
       tester,
@@ -36,6 +39,8 @@ void main() {
         accountRepositoryProvider.overrideWithValue(account),
         accountClockProvider.overrideWithValue(clock ?? () => now),
         accountsAvailableProvider.overrideWithValue(true),
+        if (opener != null)
+          externalLinkOpenerProvider.overrideWithValue(opener),
       ],
     );
     await openYouEntry(tester, l10nOf(locale).settingsTitle);
@@ -319,6 +324,132 @@ void main() {
     });
   });
 
+  group('a block of the server (S2.2 of laliga-block-notice)', () {
+    const blocked = SyncStatus(
+      failure: SyncFailureKind.network,
+      block: BlockNotice(['Movistar', 'DIGI']),
+    );
+
+    testWidgets('the account details say so and Why? opens the page', (
+      tester,
+    ) async {
+      sync = FakeSyncController(blocked);
+      final opener = FakeExternalLinkOpener();
+      await openSettings(
+        tester,
+        FakeAccountRepository(signedIn),
+        opener: opener,
+      );
+      final t = l10nOf('en');
+      expect(
+        find.text(
+          "Blocked by LaLiga's Cloudflare blocks on Movistar, DIGI. "
+          'Syncs on its own when the block ends.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(t.accountSyncFailed), findsNothing);
+      await tester.tap(find.text(t.accountBlockedWhy));
+      await tester.pump();
+      expect(opener.opened, ['https://blackholecast.com/blocks/']);
+    });
+
+    testWidgets('the You card says so too, with the Why? action', (
+      tester,
+    ) async {
+      sync = FakeSyncController(blocked);
+      final opener = FakeExternalLinkOpener();
+      await pumpApp(
+        tester,
+        FakePodcastRepository(),
+        sync: sync,
+        overrides: [
+          accountRepositoryProvider.overrideWithValue(
+            FakeAccountRepository(signedIn),
+          ),
+          accountsAvailableProvider.overrideWithValue(true),
+          externalLinkOpenerProvider.overrideWithValue(opener),
+        ],
+      );
+      await openTab(tester, ShellTab.you);
+      final t = l10nOf('en');
+      final card = find.byKey(const ValueKey('you-account-card'));
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(t.accountSyncBlocked('Movistar, DIGI')),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(of: card, matching: find.text(t.accountBlockedWhy)),
+      );
+      await tester.pump();
+      expect(opener.opened, ['https://blackholecast.com/blocks/']);
+    });
+
+    testWidgets('no ISP names: the variant without names', (tester) async {
+      sync = FakeSyncController(
+        const SyncStatus(
+          failure: SyncFailureKind.network,
+          block: BlockNotice([]),
+        ),
+      );
+      await openSettings(tester, FakeAccountRepository(signedIn));
+      final t = l10nOf('en');
+      expect(find.text(t.accountSyncBlockedNoIsps), findsOneWidget);
+      expect(t.accountSyncBlockedNoIsps, isNot(contains('{')));
+    });
+
+    for (final (locale, url) in [
+      ('es', 'https://blackholecast.com/es/bloqueos/'),
+      ('ca', 'https://blackholecast.com/ca/bloquejos/'),
+    ]) {
+      testWidgets('$locale: localized text and its own page', (tester) async {
+        sync = FakeSyncController(blocked);
+        final opener = FakeExternalLinkOpener();
+        await openSettings(
+          tester,
+          FakeAccountRepository(signedIn),
+          locale: locale,
+          opener: opener,
+        );
+        final t = l10nOf(locale);
+        expect(
+          find.text(t.accountSyncBlocked('Movistar, DIGI')),
+          findsOneWidget,
+        );
+        expect(t.accountSyncBlocked('X'), contains('LaLiga'));
+        await tester.tap(find.text(t.accountBlockedWhy));
+        await tester.pump();
+        expect(opener.opened, [url]);
+      });
+    }
+
+    testWidgets('without a block the plain failure has no Why?', (
+      tester,
+    ) async {
+      sync = FakeSyncController(
+        const SyncStatus(failure: SyncFailureKind.network),
+      );
+      await openSettings(tester, FakeAccountRepository(signedIn));
+      final t = l10nOf('en');
+      expect(find.text(t.accountSyncFailed), findsOneWidget);
+      expect(find.text(t.accountBlockedWhy), findsNothing);
+    });
+
+    testWidgets('the notice goes when the sync works again', (tester) async {
+      sync = FakeSyncController(blocked);
+      await openSettings(tester, FakeAccountRepository(signedIn));
+      final t = l10nOf('en');
+      sync.emit(SyncStatus(lastSyncedAt: now));
+      await tester.pumpAndSettle();
+      expect(find.text(t.accountSyncBlocked('Movistar, DIGI')), findsNothing);
+      expect(find.text(t.accountBlockedWhy), findsNothing);
+      expect(find.text(t.accountSyncedJustNow), findsOneWidget);
+    });
+  });
+
   group('layout', () {
     for (final locale in ['en', 'es', 'ca']) {
       testWidgets('$locale: every sync state fits a 320-point-wide screen', (
@@ -330,6 +461,10 @@ void main() {
         final states = [
           const SyncStatus(syncing: true),
           const SyncStatus(failure: SyncFailureKind.network),
+          const SyncStatus(
+            failure: SyncFailureKind.network,
+            block: BlockNotice(['Movistar', 'DIGI', 'MásMóvil', 'Orange']),
+          ),
           const SyncStatus(failure: SyncFailureKind.unauthorized),
           SyncStatus(
             failure: SyncFailureKind.rateLimited,

@@ -4,6 +4,8 @@
 /// `state/sync_controller.dart`.
 library;
 
+import 'block_status.dart';
+
 /// Why a sync run failed. Never carries a payload, URL, token or email.
 enum SyncFailureKind {
   /// This device has no session (or lost it meanwhile).
@@ -79,6 +81,7 @@ class SyncStatus {
     this.failure,
     this.queuePartial = false,
     this.retryAt,
+    this.block,
   });
 
   /// A run is in progress.
@@ -98,6 +101,10 @@ class SyncStatus {
   /// before which no automatic run starts and "Sync now" does nothing.
   final DateTime? retryAt;
 
+  /// With a [SyncFailureKind.network] failure: the server cannot be reached
+  /// because of a known ISP block (the status file says so); null otherwise.
+  final BlockNotice? block;
+
   @override
   bool operator ==(Object other) =>
       other is SyncStatus &&
@@ -105,11 +112,12 @@ class SyncStatus {
       other.lastSyncedAt == lastSyncedAt &&
       other.failure == failure &&
       other.queuePartial == queuePartial &&
-      other.retryAt == retryAt;
+      other.retryAt == retryAt &&
+      other.block == block;
 
   @override
   int get hashCode =>
-      Object.hash(syncing, lastSyncedAt, failure, queuePartial, retryAt);
+      Object.hash(syncing, lastSyncedAt, failure, queuePartial, retryAt, block);
 
   @override
   String toString() =>
