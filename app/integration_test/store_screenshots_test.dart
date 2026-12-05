@@ -136,9 +136,7 @@ void main() {
         // Debug builds (the only ones iOS simulators run) assert on the
         // circular read between the real model manager and the benchmark
         // that watches it; the pictures need no transcription models.
-        transcriptionModelManagerProvider.overrideWithValue(
-          FakeModelManager(),
-        ),
+        transcriptionModelManagerProvider.overrideWithValue(FakeModelManager()),
       ],
     );
     addTearDown(container.dispose);
