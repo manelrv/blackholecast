@@ -343,8 +343,8 @@ void main() {
       final t = l10nOf('en');
       expect(
         find.text(
-          "Blocked by LaLiga's Cloudflare blocks on Movistar, DIGI. "
-          'Syncs on its own when the block ends.',
+          "Not synced because of LaLiga's blocks of Cloudflare IPs on "
+          'Movistar, DIGI. Syncs on its own when they end.',
         ),
         findsOneWidget,
       );

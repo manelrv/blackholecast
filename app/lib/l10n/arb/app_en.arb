@@ -1522,7 +1522,7 @@
   "@accountSyncFailed": {
     "description": "Account section: the last sync failed; the app retries by itself."
   },
-  "accountSyncBlocked": "Blocked by LaLiga's Cloudflare blocks on {isps}. Syncs on its own when the block ends.",
+  "accountSyncBlocked": "Not synced because of LaLiga's blocks of Cloudflare IPs on {isps}. Syncs on its own when they end.",
   "@accountSyncBlocked": {
     "description": "Account section: sync cannot reach the server because Spanish ISPs block Cloudflare during LaLiga matches; {isps} lists the affected ISPs, such as 'Movistar, DIGI'. The app syncs again by itself when the block ends.",
     "placeholders": {
@@ -1531,7 +1531,7 @@
       }
     }
   },
-  "accountSyncBlockedNoIsps": "Blocked by LaLiga's Cloudflare blocks. Syncs on its own when the block ends.",
+  "accountSyncBlockedNoIsps": "Not synced because of LaLiga's blocks of Cloudflare IPs. Syncs on its own when they end.",
   "@accountSyncBlockedNoIsps": {
     "description": "Account section: like accountSyncBlocked when the affected ISPs are not known."
   },
@@ -1539,7 +1539,7 @@
   "@accountBlockedWhy": {
     "description": "Action next to the LaLiga block notice; opens a web page that explains the block."
   },
-  "accountErrorBlocked": "Could not reach the server: LaLiga's Cloudflare blocks on {isps}. Try again when the block ends.",
+  "accountErrorBlocked": "Could not reach the server because of LaLiga's blocks of Cloudflare IPs on {isps}. Try again when they end.",
   "@accountErrorBlocked": {
     "description": "Sign-in error: the server cannot be reached because Spanish ISPs block Cloudflare during LaLiga matches; {isps} lists the affected ISPs, such as 'Movistar, DIGI'.",
     "placeholders": {
@@ -1548,7 +1548,7 @@
       }
     }
   },
-  "accountErrorBlockedNoIsps": "Could not reach the server: LaLiga's Cloudflare blocks. Try again when the block ends.",
+  "accountErrorBlockedNoIsps": "Could not reach the server because of LaLiga's blocks of Cloudflare IPs. Try again when they end.",
   "@accountErrorBlockedNoIsps": {
     "description": "Sign-in error: like accountErrorBlocked when the affected ISPs are not known."
   },
