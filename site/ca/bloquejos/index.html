@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Per què BlackholeCast de vegades no pot sincronitzar a Espanya durant els partits de LaLiga i què fa l'app al respecte.">
+<meta name="color-scheme" content="dark">
+<title>Bloquejos de LaLiga · BlackholeCast</title>
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="canonical" href="https://blackholecast.com/ca/bloquejos/">
+<link rel="alternate" hreflang="en" href="https://blackholecast.com/blocks/">
+<link rel="alternate" hreflang="es" href="https://blackholecast.com/es/bloqueos/">
+<link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/bloquejos/">
+<link rel="alternate" hreflang="x-default" href="https://blackholecast.com/blocks/">
+</head>
+<body>
+<a class="skip" href="#main">Salta al contingut</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="/ca/" aria-label="BlackholeCast, inici"><span class="mark"><img src="/assets/mark.svg" width="36" height="36" alt=""></span>BlackholeCast</a>
+<div style="margin-left:auto"><nav class="lang" aria-label="Idioma"><a href="/blocks/" lang="en" hreflang="en">EN</a><a href="/es/bloqueos/" lang="es" hreflang="es">ES</a><a href="/ca/bloquejos/" lang="ca" hreflang="ca" aria-current="page">CA</a></nav></div>
+</div></header>
+<main id="main"><article class="wrap legal">
+<p class="kicker">Informació</p>
+<h1>Bloquejos de LaLiga: per què l'app de vegades no sincronitza</h1>
+<p>Si ets a Espanya i BlackholeCast t'avisa que el teu operador d'internet pot estar bloquejant la connexió, aquesta pàgina explica què està passant. No és una avaria del teu mòbil, del teu compte ni del teu wifi.</p>
+
+<h2>Què passa</h2>
+<p>Durant la retransmissió dels partits de futbol de LaLiga, alguns operadors d'internet espanyols bloquegen adreces IP. Ho fan per complir la Sentència 310/2024, de 18 de desembre de 2024, del Jutjat Mercantil núm. 6 de Barcelona. Els bloquejos els apliquen els operadors, no LaLiga. Entre els operadors citats a la sentència hi ha Movistar, MásOrange (Orange i MásMóvil), Vodafone i DIGI; com i quan ho aplica cadascun varia.</p>
+<p>Els bloquejos recauen sobre adreces IP, no sobre webs. Les xarxes de distribució de contingut, com Cloudflare, serveixen un nombre enorme de llocs sense relació entre si des de les mateixes adreces. Quan se'n bloqueja una, tots els serveis que hi ha al darrere deixen de ser accessibles des de les xarxes afectades, també els legítims. El servidor de sincronització de BlackholeCast és darrere de Cloudflare, de manera que durant unes hores pot quedar inaccessible per als usuaris d'un operador afectat.</p>
+
+<h2>Què continua funcionant</h2>
+<ul>
+<li>Tot el que viu al teu dispositiu: biblioteca, reproducció, cua, descàrregues i transcripcions.</li>
+<li>La cerca de podcasts: mentre dura el bloqueig, l'app consulta directament el directori públic de podcasts d'Apple en lloc del nostre servidor.</li>
+<li>Seguir i descarregar podcasts depèn del servidor de cada podcast, que pot veure's afectat o no.</li>
+</ul>
+<p>El que espera: la sincronització entre els teus dispositius i l'inici de sessió. No es perd res; els teus canvis es queden al dispositiu.</p>
+
+<h2>Què fa BlackholeCast</h2>
+<ul>
+<li>Quan l'app no pot connectar amb el nostre servidor, llegeix un petit fitxer d'estat públic de GitHub. Aquest fitxer s'actualitza cada pocs minuts a partir de dades públiques de <a href="https://hayahora.futbol">hayahora.futbol</a>, un monitor independent d'aquests bloquejos. Si les dades indiquen que les adreces del nostre servidor estan bloquejades, l'app t'ho diu i enllaça aquesta pàgina en lloc de mostrar un error genèric.</li>
+<li>Quan el bloqueig acaba, l'avís desapareix i l'app sincronitza sola.</li>
+<li>Mantenim Cloudflare davant del nostre servidor perquè protegeix el servidor i la seva adreça d'atacs. Treure'l exposaria l'adreça real del servidor i no eliminaria el problema per a tothom.</li>
+</ul>
+<p>El fitxer d'estat és públic, no conté dades personals i només es llegeix quan falla una connexió. Consulta la <a href="/ca/privadesa/">política de privadesa</a> per saber què pot veure GitHub.</p>
+
+<h2>Més informació</h2>
+<ul>
+<li><a href="https://hayahora.futbol">hayahora.futbol</a>: dades en directe de les adreces IP bloquejades, una explicació de la sentència i què pots fer com a usuari o com a responsable d'un web.</li>
+</ul>
+<p><a href="/ca/">Torna a la pàgina d'inici</a></p>
+</article></main>
+<footer class="foot"><div class="wrap foot-in">
+<div class="foot-brand"><span class="mark"><img src="/assets/mark.svg" width="40" height="40" alt=""></span><div><strong>BlackholeCast</strong><p>Reproductor de podcasts de codi obert.</p></div></div>
+<nav aria-label="Peu de pàgina"><ul class="foot-links"><li><a href="/ca/privadesa/">Política de privadesa</a></li><li><a href="/ca/bloquejos/" aria-current="page">Bloquejos de LaLiga</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/LICENSE.md">Llicències</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/TRADEMARKS.md">Marca</a></li><li><a href="https://github.com/manelrv/blackholecast">GitHub</a></li><li><a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></li></ul></nav>
+<div class="foot-lang"><nav class="lang" aria-label="Idioma"><a href="/blocks/" lang="en" hreflang="en">EN</a><a href="/es/bloqueos/" lang="es" hreflang="es">ES</a><a href="/ca/bloquejos/" lang="ca" hreflang="ca" aria-current="page">CA</a></nav></div>
+</div></footer>
+</body>
+</html>
