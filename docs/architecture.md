@@ -724,6 +724,20 @@ Minimum OS versions (decided): **iOS 16**, **Android 8.0 (API 26)** and **macOS 
 - Android: `minSdk = 26` in `app/android/app/build.gradle.kts`.
 - App identifier (iOS bundle id and Android `applicationId`): **`com.blackholecast.app`**. It cannot change once the app is published in a store.
 
+### iOS privacy manifest and export compliance
+
+`app/ios/Runner/PrivacyInfo.xcprivacy` (a Resources file of the Runner target) declares no tracking and no tracking domains, and the data the app collects, all for app functionality: the account email, synced activity (subscriptions, progress, queue, history, statistics) and synced user content (bookmark notes, folders, smart lists, generated transcripts), linked to the account; the per-install device id attached to synced items, linked; podcast search terms, not linked (the search request carries no account identity; the server keeps them only in memory for a few minutes). It must stay in line with the App Store privacy labels and the privacy policy (`site/`).
+
+Required-reason APIs it declares, for the app's own code and plugins that ship no manifest of their own (the plugin manifests are merged by Xcode):
+
+- UserDefaults `CA92.1`: `home_widget` is linked on iOS and ships no manifest (the app only calls it on Android); `workmanager_apple`, `background_downloader` and `flutter_local_notifications` declare it themselves.
+- Disk space `85F4.1` and `E174.1`: `AppDelegate.swift` `freeSpace`, shown in the transcription panel and checked before downloading a model.
+- File timestamp `C617.1`: SQLite (`sqlite3`, no manifest) reads the metadata of the app's own database files. The Flutter engine declares its own (file timestamp, system boot time).
+
+A new plugin or native call in one of Apple's required-reason categories updates this file in the same change.
+
+`Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`, so App Store Connect stops asking the export compliance question for every build. The app implements no encryption of its own: it uses standard TLS for HTTPS (the BoringSSL that `dart:io` ships in the Flutter engine, and the system's) and the Keychain; hashes (`package:crypto`) are not encryption. Before the App Store release, confirm the French (ANSSI) case (`odd/tasks/mobile-launch.md`, L9).
+
 ## macOS (T3a of `odd/tasks/adaptive-layout.md`)
 
 The first desktop platform, from the same Flutter code. Build and run (Apple Silicon, Xcode, no paid developer team needed): `cd app && flutter build macos --debug --dart-define-from-file=dart_defines.dev.json`, then open `build/macos/Build/Products/Debug/BlackholeCast.app` (or `flutter run -d macos`). The window behaviour is T3b (below); the menu bar and media keys are T3c. The adaptive shell picks the layout from the window width.
