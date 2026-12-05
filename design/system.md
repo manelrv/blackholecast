@@ -376,3 +376,7 @@ Auto-transcription T6 (`design/auto-transcription/02-seccion-transcripciones.htm
 - **Large (4×2):** the compact row with a 64 px artwork, then a 4 dp amber progress bar on the `--hair` track and a muted "Up next: <title>" line (hidden when the queue is empty).
 - **Empty state:** the placeholder glyph, "Nothing playing" and "Open BlackholeCast"; no buttons or progress. The system font is used (RemoteViews), Space Grotesk is not required.
 - **Accent use:** amber only for the progress bar and the play / pause button.
+
+## iOS launch screen
+
+`app/ios/Runner/Base.lproj/LaunchScreen.storyboard`, shown until Flutter draws its first frame. The app icon's orbit mark alone (D30: the faint track at 35%, the amber arc and the satellite; no glow, no hole, no wordmark), 96 pt, centred, on the theme background. It follows the system appearance like the app (`ThemeMode.system`): dark is `--void` with the `--muted` track and `--corona` arc; light is the `--void` paper `#F6F1E7` with the light `--muted` track and the light `--corona` `#985000`. Images (`LaunchImage.imageset`, light and dark at 1x to 3x) and the background colour (`LaunchBackground.colorset`) come from `tool/app-icon/icon.py launch`, never edited by hand. The Android launch background is unchanged (white).
