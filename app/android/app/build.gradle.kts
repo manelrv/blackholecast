@@ -8,13 +8,21 @@ plugins {
 }
 
 // Release signing for Google Play (Play App Signing: this is the upload key).
-// android/key.properties (git-ignored, never committed) names the keystore,
-// which lives outside the repository, and its passwords. Without the file a
-// release build is signed with the debug key, so `flutter run --release` and CI
-// keep working; such a build cannot be uploaded to Play. See docs/architecture.md.
+// Only a store build asks for it, with BLACKHOLECAST_UPLOAD_SIGNING=1; it then
+// reads android/key.properties (git-ignored, never committed), which names the
+// keystore outside the repository and its passwords, and fails if the file is
+// missing. Every other release build (CI, `flutter run --release`, installs on
+// our own phones) stays signed with the debug key, so it can still update the
+// app already on a device in place. See docs/architecture.md.
+val uploadSigning = System.getenv("BLACKHOLECAST_UPLOAD_SIGNING") == "1"
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties().apply {
-    if (keystorePropertiesFile.exists()) FileInputStream(keystorePropertiesFile).use { load(it) }
+    if (uploadSigning) {
+        check(keystorePropertiesFile.exists()) {
+            "BLACKHOLECAST_UPLOAD_SIGNING=1 needs android/key.properties (see docs/architecture.md)"
+        }
+        FileInputStream(keystorePropertiesFile).use { load(it) }
+    }
 }
 
 android {
@@ -47,7 +55,7 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (uploadSigning) {
             create("upload") {
                 storeFile = file(keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
