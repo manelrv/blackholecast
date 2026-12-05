@@ -896,6 +896,13 @@ The podcast screen and History remember their list controls (ux-review T4e, D26)
 
 Empty and loading states of collections (ux-review T4f) share three widgets in `ui/widgets/empty_state.dart`: `EmptyState` (muted icon, title, optional hint and optional outlined call to action) for every empty collection (Library, folder, Up Next, History, Statistics, Downloads, Bookmarks, smart list, podcast tabs and archived view), `NoMatchLine` (one muted centered line) for a search with no match, and `CollectionLoading` (a centered `CircularProgressIndicator`). A collection built from a `StreamProvider` shows the spinner until the first value (`hasValue`/`hasError`), never `?? const []` as the empty state; Up Next tracks it with a `_loaded` flag because its list is also edited locally.
 
+## Android release signing (T6 of `odd/tasks/mobile-launch.md`)
+
+- Google Play uses Play App Signing: Google holds the app signing key and we sign uploads with our **upload key**. The upload keystore lives outside the repository (`~/.android-keys/blackholecast-upload.jks`, backed up by the maintainer) and is never committed; a lost upload key can be reset through Play Console support, a leaked one must be reset the same way.
+- `app/android/key.properties` (git-ignored) names the keystore and its passwords: `storeFile`, `storePassword`, `keyAlias` (`upload`), `keyPassword`. When it exists, `app/android/app/build.gradle.kts` signs release builds with it; when it does not (CI, other machines) release builds fall back to the debug key, so `flutter run --release` keeps working, but such a build cannot be uploaded to Play.
+- Store build: `flutter build appbundle --release` with the same `--dart-define`s as the other app builds (see App build); the bundle is `app/build/app/outputs/bundle/release/app-release.aab`. Raise the build number (`version:` in `pubspec.yaml`, the part after `+`) for every upload.
+- Apps installed from Play are signed by Google's key, so they cannot update a development build on the same phone (signature mismatch) and vice versa: switching means uninstalling, which deletes local data (sign in first so sync restores it).
+
 ## Website
 
 - `site/` is the public website at https://blackholecast.com: the landing page (`/`, `/es/`, `/ca/`, from the chosen design `design/landing/04-combined.html`) and the privacy policy the stores require (`/privacy/`, `/es/privacidad/`, `/ca/privadesa/`). Plain HTML and one stylesheet (`site/assets/site.css`, tokens from `design/system.md`); no build step, no JavaScript, no cookies and no third-party requests (Space Grotesk is self-hosted under its OFL licence).
