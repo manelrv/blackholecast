@@ -17,6 +17,20 @@ Future<bool> openSignIn(BuildContext context) async {
   return signedIn ?? false;
 }
 
+/// The message of a failed code request. When the server is unreachable the
+/// block status says whether a LaLiga block is the cause (it never throws).
+Future<String> _requestCodeError(
+  WidgetRef ref,
+  AppLocalizations l10n,
+  AccountException e,
+) async {
+  if (e.kind == AccountFailureKind.network) {
+    final block = await ref.read(blockStatusSourceProvider).current();
+    if (block != null) return accountBlockedMessage(l10n, block);
+  }
+  return accountErrorMessage(l10n, e);
+}
+
 /// Step 1: the email the code is sent to.
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
@@ -58,7 +72,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     try {
       await repository.requestCode(email, locale);
     } on AccountException catch (e) {
-      error = accountErrorMessage(l10n, e);
+      error = await _requestCodeError(ref, l10n, e);
     }
     if (!mounted) return;
     setState(() {
@@ -213,7 +227,7 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
     } on AccountException catch (e) {
       if (e.kind == AccountFailureKind.rateLimited) wait = e.retryAfter;
       // With a known wait the countdown on the button says it.
-      if (wait == null) error = accountErrorMessage(l10n, e);
+      if (wait == null) error = await _requestCodeError(ref, l10n, e);
     }
     if (!mounted) return;
     setState(() {

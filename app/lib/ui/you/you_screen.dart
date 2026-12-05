@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/account_repository.dart';
+import '../../domain/sync.dart';
 import '../../domain/listening_stats.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../account/sign_in_screen.dart';
+import '../account/block_why_button.dart';
 import '../account/sync_text.dart';
 import '../settings/about_screen.dart';
 import '../settings/account_screen.dart';
@@ -178,13 +180,20 @@ class _AccountCard extends ConsumerWidget {
               ),
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: sync.syncing
-                      ? null
-                      : () => unawaited(
-                          ref.read(syncControllerProvider).syncNow(),
-                        ),
-                  child: Text(l10n.accountSyncNow),
+                child: Wrap(
+                  children: [
+                    TextButton(
+                      onPressed: sync.syncing
+                          ? null
+                          : () => unawaited(
+                              ref.read(syncControllerProvider).syncNow(),
+                            ),
+                      child: Text(l10n.accountSyncNow),
+                    ),
+                    if (sync.block != null &&
+                        sync.failure == SyncFailureKind.network)
+                      const BlockWhyButton(),
+                  ],
                 ),
               ),
             ],

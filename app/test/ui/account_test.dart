@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/domain/account_repository.dart';
+import 'package:blackholecast/domain/block_status.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/settings/account_screen.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_account_repository.dart';
+import '../support/fake_block_status_source.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
 
@@ -27,6 +29,7 @@ Future<void> openSettings(
   FakeAccountRepository account, {
   String locale = 'en',
   bool available = true,
+  FakeBlockStatusSource? blocks,
 }) async {
   await pumpApp(
     tester,
@@ -36,6 +39,7 @@ Future<void> openSettings(
       accountRepositoryProvider.overrideWithValue(account),
       accountClockProvider.overrideWithValue(() => fakeNow),
       accountsAvailableProvider.overrideWithValue(available),
+      if (blocks != null) blockStatusSourceProvider.overrideWithValue(blocks),
     ],
   );
   await openYouEntry(tester, l10nOf(locale).settingsTitle);
@@ -251,6 +255,67 @@ void main() {
         expect(find.text(l10n.accountEmailExplain), findsOneWidget);
       });
     }
+
+    testWidgets('requesting a code: unreachable during a block says so', (
+      tester,
+    ) async {
+      final blocks = FakeBlockStatusSource(
+        const BlockNotice(['Movistar', 'DIGI']),
+      );
+      final account = FakeAccountRepository()
+        ..requestCodeError = const AccountException(AccountFailureKind.network);
+      await openSettings(tester, account, blocks: blocks);
+      await tapSignIn(tester);
+      await typeInto(tester, 'ana@example.com');
+      await tapButton(tester, l10n.accountSendCode);
+      expect(blocks.asked, 1);
+      expect(
+        find.text(l10n.accountErrorBlocked('Movistar, DIGI')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.accountErrorNetwork), findsNothing);
+      expect(find.text(l10n.accountEmailExplain), findsOneWidget);
+    });
+
+    testWidgets('requesting a code: a block with no ISP names', (tester) async {
+      final blocks = FakeBlockStatusSource(const BlockNotice([]));
+      final account = FakeAccountRepository()
+        ..requestCodeError = const AccountException(AccountFailureKind.network);
+      await openSettings(tester, account, blocks: blocks);
+      await tapSignIn(tester);
+      await typeInto(tester, 'ana@example.com');
+      await tapButton(tester, l10n.accountSendCode);
+      expect(find.text(l10n.accountErrorBlockedNoIsps), findsOneWidget);
+    });
+
+    testWidgets('requesting a code: unreachable and no block, plain message', (
+      tester,
+    ) async {
+      final blocks = FakeBlockStatusSource();
+      final account = FakeAccountRepository()
+        ..requestCodeError = const AccountException(AccountFailureKind.network);
+      await openSettings(tester, account, blocks: blocks);
+      await tapSignIn(tester);
+      await typeInto(tester, 'ana@example.com');
+      await tapButton(tester, l10n.accountSendCode);
+      expect(find.text(l10n.accountErrorNetwork), findsOneWidget);
+    });
+
+    testWidgets('requesting a code: other errors never ask for the status', (
+      tester,
+    ) async {
+      final blocks = FakeBlockStatusSource(const BlockNotice([]));
+      final account = FakeAccountRepository()
+        ..requestCodeError = const AccountException(
+          AccountFailureKind.mailFailed,
+        );
+      await openSettings(tester, account, blocks: blocks);
+      await tapSignIn(tester);
+      await typeInto(tester, 'ana@example.com');
+      await tapButton(tester, l10n.accountSendCode);
+      expect(blocks.asked, 0);
+      expect(find.text(l10n.accountErrorMailFailed), findsOneWidget);
+    });
 
     testWidgets('requesting a code: rate limited says how long to wait', (
       tester,

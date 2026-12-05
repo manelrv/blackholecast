@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/account_repository.dart';
+import '../../domain/sync.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../account/account_messages.dart';
 import '../account/sign_in_screen.dart';
+import '../account/block_why_button.dart';
 import '../account/sync_text.dart';
 
 /// The account details (S16–S20, S10): sign in (optional), then the email, the
@@ -172,6 +174,10 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
               subtitle:
                   sync.queuePartial && !sync.syncing && sync.failure == null
                   ? Text(l10n.accountSyncPartial)
+                  : null,
+              trailing:
+                  sync.block != null && sync.failure == SyncFailureKind.network
+                  ? const BlockWhyButton()
                   : null,
             ),
             ListTile(

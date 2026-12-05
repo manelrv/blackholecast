@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../domain/account_repository.dart';
+import '../domain/block_status.dart';
 import '../domain/sync.dart';
 
 /// Decides when sync runs and what the Account section shows about it (S18).
@@ -30,6 +31,7 @@ class SyncController {
     required this._runner,
     required this._account,
     required this._isForeground,
+    this._blockStatus,
     this.debounce = const Duration(seconds: 5),
     this.maxWait = const Duration(seconds: 30),
     this.backoff = const [
@@ -49,6 +51,9 @@ class SyncController {
   final SyncRunner _runner;
   final Stream<AccountState> _account;
   final bool Function() _isForeground;
+
+  /// Asked only when a run fails because the server is unreachable.
+  final BlockStatusSource? _blockStatus;
   final DateTime Function() _now;
 
   /// Elapsed monotonic time (a [Stopwatch]): the rate-limit wait is measured
@@ -171,7 +176,13 @@ class SyncController {
       last = await _runner.lastSyncedAt();
     } catch (_) {}
     if (_signedIn && last != null) {
-      _set(SyncStatus(lastSyncedAt: last, failure: _status.failure));
+      _set(
+        SyncStatus(
+          lastSyncedAt: last,
+          failure: _status.failure,
+          block: _status.block,
+        ),
+      );
     }
     // After any run still in flight for the previous session: it is fenced
     // off and writes nothing, so this one starts fresh.
@@ -287,15 +298,30 @@ class SyncController {
       _waitUntil = _monotonic() + delay;
       _waitShownUntil = _now().add(delay);
     }
+    final block = failure.kind == SyncFailureKind.network
+        ? await _blockNotice()
+        : null;
+    if (!_signedIn || _disposed) return false;
     _set(
       SyncStatus(
         lastSyncedAt: _status.lastSyncedAt,
         failure: failure.kind,
         retryAt: _waitShownUntil,
+        block: block,
       ),
     );
     if (delay != null) _scheduleRetry(delay);
     return false;
+  }
+
+  /// The block the status file reports, if any; the source never throws, a
+  /// surprise counts as no block.
+  Future<BlockNotice?> _blockNotice() async {
+    try {
+      return await _blockStatus?.current();
+    } catch (_) {
+      return null;
+    }
   }
 
   /// The next backoff step, but at least what the server asked for.

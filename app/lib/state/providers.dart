@@ -20,6 +20,7 @@ import '../app/app_info.dart';
 import '../data/account/account_api.dart';
 import '../data/app_storage.dart';
 import '../data/url_launcher_opener.dart';
+import '../data/network/block_status_source.dart';
 import '../data/account/auth_session.dart';
 import '../data/account/device_name.dart';
 import '../data/account/secure_account_token_store.dart';
@@ -118,6 +119,7 @@ import '../domain/search_repository.dart';
 import '../domain/search_service.dart';
 import '../domain/sleep_timer.dart';
 import '../domain/feed_submission.dart';
+import '../domain/block_status.dart';
 import '../domain/sync.dart';
 import '../domain/generated_transcript_sync.dart';
 import '../domain/transcript_index.dart';
@@ -131,6 +133,16 @@ final httpClientProvider = Provider<http.Client>((ref) {
   ref.onDispose(client.close);
   return client;
 });
+
+/// Whether a block of the server (LaLiga, S3 of
+/// `odd/tasks/laliga-block-notice.md`) is known; asked only after the server
+/// was unreachable.
+final blockStatusSourceProvider = Provider<BlockStatusSource>(
+  (ref) => HttpBlockStatusSource(
+    client: ref.watch(httpClientProvider),
+    userAgent: userAgent,
+  ),
+);
 
 final feedFetcherProvider = Provider<FeedFetcher>(
   (ref) =>
@@ -256,6 +268,7 @@ final syncEngineProvider = Provider<SyncRunner?>((ref) {
 /// the first reader, which starts it.
 final syncControllerProvider = Provider<SyncController>((ref) {
   final controller = SyncController(
+    blockStatus: ref.watch(blockStatusSourceProvider),
     runner: ref.watch(syncEngineProvider) ?? const DisabledSyncRunner(),
     account: ref.watch(accountRepositoryProvider).watch(),
     isForeground: () => ref.read(appForegroundProvider).value,
