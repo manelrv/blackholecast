@@ -6,6 +6,7 @@
 Needs macOS `say`, `ffmpeg` and Python Playwright with Chromium (for the
 covers, like store/google-play/src/render.py). Writes:
 
+  out/base.txt                  the --base of the feeds (run.sh regenerates when it differs)
   out/feeds/<slug>.xml          RSS 2.0 with Podcasting 2.0 tags, URLs under --base
   out/covers/<slug>.png         1400 x 1400, rendered from covers/<slug>.svg
   out/audio/<slug>/<n>.m4a      spoken by `say`, padded with room tone to the length in the feed
@@ -122,6 +123,7 @@ def main():
     for d in ("feeds", "covers", "audio", "transcripts", "chapters"):
         (out / d).mkdir(parents=True, exist_ok=True)
     now = dt.datetime.now(dt.timezone.utc)
+    (out / "base.txt").write_text(base)
 
     asyncio.run(render_covers(out))
 
