@@ -29,3 +29,6 @@ __pycache__/
 
 # Throwaway spikes (never shipped)
 spike/
+
+# Store screenshots: generated demo podcasts (tool/store-screenshots/demo)
+tool/store-screenshots/demo/out/

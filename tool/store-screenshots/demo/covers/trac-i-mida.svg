@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#F2C230"/>
+  <rect x="110" y="110" width="1180" height="1180" fill="none" stroke="#141414" stroke-width="10"/>
+  <g stroke="#141414" stroke-width="6">
+    <path d="M110 300 H1290"/><path d="M110 500 H1290"/><path d="M330 110 V1290"/><path d="M1070 110 V1290"/>
+  </g>
+  <path d="M330 1090 L700 300 L1070 1090" fill="none" stroke="#141414" stroke-width="40" stroke-linejoin="miter"/>
+  <circle cx="700" cy="860" r="110" fill="#D9381E"/>
+  <text x="140" y="1200" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="150" font-weight="800" fill="#141414" letter-spacing="-4">Traç i Mida</text>
+</svg>

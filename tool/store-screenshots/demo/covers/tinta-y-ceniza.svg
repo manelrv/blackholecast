@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#2A1B22"/>
+  <rect x="160" y="170" width="1080" height="1060" fill="#E8D9BD"/>
+  <g fill="#2A1B22" opacity=".85">
+    <rect x="240" y="270" width="720" height="22"/><rect x="240" y="330" width="900" height="14"/><rect x="240" y="370" width="860" height="14"/>
+    <rect x="240" y="410" width="900" height="14"/><rect x="240" y="450" width="780" height="14"/><rect x="240" y="490" width="880" height="14"/>
+  </g>
+  <path d="M1240 760 L900 1230 H1240 Z" fill="#2A1B22"/>
+  <path d="M600 1230 Q760 980 880 760 Q960 640 1060 700 Q930 900 900 1230 Z" fill="#B7432C"/>
+  <circle cx="500" cy="760" r="150" fill="none" stroke="#B7432C" stroke-width="18"/>
+  <text x="160" y="1330" font-family="Georgia, 'Times New Roman', serif" font-size="125" font-style="italic" fill="#E8D9BD">Tinta y Ceniza</text>
+</svg>

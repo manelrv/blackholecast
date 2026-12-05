@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#2F5D3A"/>
+  <circle cx="1030" cy="330" r="150" fill="#F6D58E"/>
+  <path d="M0 860 Q350 700 700 820 T1400 760 V1400 H0 Z" fill="#244A2E"/>
+  <path d="M0 1010 Q300 900 640 990 T1400 930 V1400 H0 Z" fill="#183823"/>
+  <g stroke="#8BC07A" stroke-width="14" stroke-linecap="round" fill="none">
+    <path d="M200 1060 q-10 -200 -70 -300"/><path d="M200 1060 q30 -220 100 -330"/><path d="M200 1060 q-30 -150 20 -270"/>
+    <path d="M520 1000 q-20 -160 -80 -240"/><path d="M520 1000 q30 -190 90 -280"/>
+    <path d="M900 980 q-10 -190 -80 -280"/><path d="M900 980 q40 -170 110 -250"/><path d="M900 980 q-40 -120 10 -220"/>
+  </g>
+  <g fill="#F5E9D0">
+    <ellipse cx="460" cy="500" rx="55" ry="38"/><circle cx="520" cy="470" r="26"/><path d="M405 500 l-60 -26 l56 44 z"/>
+  </g>
+  <text x="110" y="1190" font-family="Georgia, 'Times New Roman', serif" font-size="150" font-weight="700" fill="#F5E9D0">Hedgerow</text>
+  <text x="110" y="1320" font-family="Georgia, 'Times New Roman', serif" font-size="150" font-style="italic" fill="#F6D58E">Hours</text>
+</svg>
