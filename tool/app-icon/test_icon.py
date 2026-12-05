@@ -1,5 +1,5 @@
 """Tests for icon.py: python3 -m unittest discover -s tool/app-icon (no browser or ImageMagick needed)."""
-import contextlib, io, os, shutil, sys, tempfile, unittest
+import contextlib, io, json, os, shutil, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -166,6 +166,45 @@ class ChromeLookupTest(unittest.TestCase):
                 mock.patch.object(icon, "MACOS_CHROME", "/nonexistent"):
             with self.assertRaisesRegex(icon.IconError, "BHC_CHROME"):
                 icon.find_chrome()
+
+
+class LaunchTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = self.tmp.name
+        self.rendered = []
+
+        def record(svg, out, size):
+            self.rendered.append((os.path.basename(out), size, svg))
+            fake_render(svg, out, size)
+
+        p = mock.patch.object(icon, "render", record)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_launch_writes_light_and_dark_images_and_background(self):
+        icon.generate(["launch"], root=self.root)
+        files = snapshot(self.root)
+        names = {"LaunchImage.png": 96, "LaunchImage@2x.png": 192, "LaunchImage@3x.png": 288,
+                 "LaunchImageDark.png": 96, "LaunchImageDark@2x.png": 192, "LaunchImageDark@3x.png": 288}
+        self.assertEqual({n: s for n, s, _ in self.rendered}, names)
+        for name in names:
+            self.assertEqual(files[f"{icon.LAUNCH}/{name}"], "new")
+        images = json.loads(files[f"{icon.LAUNCH}/Contents.json"])["images"]
+        dark = [i["filename"] for i in images if i.get("appearances") == [{"appearance": "luminosity", "value": "dark"}]]
+        self.assertEqual(dark, ["LaunchImageDark.png", "LaunchImageDark@2x.png", "LaunchImageDark@3x.png"])
+        colours = json.loads(files[f"{icon.LAUNCH_BACKGROUND}/Contents.json"])["colors"]
+        hexes = {"dark" if c.get("appearances") else "any":
+                 "".join(c["color"]["components"][k][2:] for k in ("red", "green", "blue")) for c in colours}
+        self.assertEqual(hexes, {"any": "F6F1E7", "dark": "05060A"})
+
+    def test_launch_artwork_uses_each_theme(self):
+        dark, light = icon.launch_svg("dark"), icon.launch_svg("light")
+        self.assertIn('fill="#05060A"', dark)
+        self.assertIn('stroke="#FFB454"', dark)
+        self.assertIn('fill="#F6F1E7"', light)
+        self.assertIn('stroke="#985000"', light)
 
 
 class MasterTest(unittest.TestCase):

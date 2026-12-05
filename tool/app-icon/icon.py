@@ -3,8 +3,9 @@
 Writes the master SVGs, renders the iOS PNGs with headless Chrome, writes
 the Android adaptive icon as vector drawables and the macOS icon set (the
 artwork on a rounded rectangle with the standard margins and a soft shadow,
-transparent corners). Run from the repo root:
-python3 tool/app-icon/icon.py [ios|android|macos ...]  (needs a Chromium-based browser and ImageMagick).
+transparent corners), and the iOS launch screen mark (the ring alone, light
+and dark, with its background colour). Run from the repo root:
+python3 tool/app-icon/icon.py [ios|android|macos|launch ...]  (needs a Chromium-based browser and ImageMagick).
 
 Generation is atomic: everything is rendered into a temporary directory and
 only when every output succeeded are the files moved into place. On any
@@ -17,12 +18,16 @@ chrome on PATH, else the macOS Google Chrome app.
 import json, os, shutil, subprocess, sys, tempfile
 
 VOID, RAISED, TEXT, MUTED, CORONA = "#05060A", "#131724", "#EEF0F6", "#A3ABC0", "#FFB454"
+# Light theme variant (design/system.md): paper, muted ink and the darker amber.
+PAPER, MUTED_LIGHT, CORONA_LIGHT = "#F6F1E7", "#5A5345", "#985000"
 MACOS_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 CHROME_NAMES = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IOS = "app/ios/Runner/Assets.xcassets/AppIcon.appiconset"
 RES = "app/android/app/src/main/res"
 MACOS = "app/macos/Runner/Assets.xcassets/AppIcon.appiconset"
+LAUNCH = "app/ios/Runner/Assets.xcassets/LaunchImage.imageset"
+LAUNCH_BACKGROUND = "app/ios/Runner/Assets.xcassets/LaunchBackground.colorset"
 
 
 class IconError(Exception):
@@ -293,7 +298,47 @@ def macos(stage, root):
     write_json(os.path.join(out, "Contents.json"), {"images": images, "info": {"version": 1, "author": "xcode"}})
 
 
-PLATFORMS = {"ios": (ios, IOS), "android": (android, None), "macos": (macos, MACOS)}
+# iOS launch screen (LaunchScreen.storyboard): the ring, arc and satellite on
+# the theme background, no glow, cropped to the ring (viewBox 22..78), centred
+# at 96 pt. Light and dark appearances, like the app's ThemeMode.system.
+LAUNCH_PT = 96
+LAUNCH_THEMES = {"light": (PAPER, MUTED_LIGHT, CORONA_LIGHT), "dark": (VOID, MUTED, CORONA)}
+
+
+def launch_svg(theme):
+    bg, track, accent = LAUNCH_THEMES[theme]
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="22 22 56 56">
+<rect x="22" y="22" width="56" height="56" fill="{bg}"/>
+<circle cx="{C}" cy="{C}" r="{R_TRACK}" fill="none" stroke="{track}" stroke-opacity="{num(ALPHA_TRACK)}" stroke-width="{TRACK_W}"/>
+<path d="{ARC}" fill="none" stroke="{accent}" stroke-width="{ARC_W}" stroke-linecap="round"/>
+<circle cx="{num(SAT_X)}" cy="{SAT_Y}" r="{num(R_SAT)}" fill="{accent}"/></svg>"""
+
+
+def colour_components(hex_colour):
+    h = hex_colour.lstrip("#")
+    return {"alpha": "1.000", "red": f"0x{h[0:2]}", "green": f"0x{h[2:4]}", "blue": f"0x{h[4:6]}"}
+
+
+def launch(stage, root):
+    out = os.path.join(stage, LAUNCH)
+    images = []
+    for theme, suffix in (("light", ""), ("dark", "Dark")):
+        for scale in (1, 2, 3):
+            name = f"LaunchImage{suffix}{'' if scale == 1 else f'@{scale}x'}.png"
+            render(launch_svg(theme), os.path.join(out, name), LAUNCH_PT * scale)
+            entry = {"idiom": "universal", "filename": name, "scale": f"{scale}x"}
+            if theme == "dark":
+                entry = {"appearances": [{"appearance": "luminosity", "value": "dark"}], **entry}
+            images.append(entry)
+    write_json(os.path.join(out, "Contents.json"), {"images": images, "info": {"version": 1, "author": "xcode"}})
+    colours = [{"idiom": "universal", "color": {"color-space": "srgb", "components": colour_components(PAPER)}},
+               {"idiom": "universal", "appearances": [{"appearance": "luminosity", "value": "dark"}],
+                "color": {"color-space": "srgb", "components": colour_components(VOID)}}]
+    write_json(os.path.join(stage, LAUNCH_BACKGROUND, "Contents.json"),
+               {"colors": colours, "info": {"version": 1, "author": "xcode"}})
+
+
+PLATFORMS = {"ios": (ios, IOS), "android": (android, None), "macos": (macos, MACOS), "launch": (launch, LAUNCH)}
 
 
 def _unique_temp(dest, tag):
