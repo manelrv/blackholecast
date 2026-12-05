@@ -1,7 +1,28 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing for Google Play (Play App Signing: this is the upload key).
+// Only a store build asks for it, with BLACKHOLECAST_UPLOAD_SIGNING=1; it then
+// reads android/key.properties (git-ignored, never committed), which names the
+// keystore outside the repository and its passwords, and fails if the file is
+// missing. Every other release build (CI, `flutter run --release`, installs on
+// our own phones) stays signed with the debug key, so it can still update the
+// app already on a device in place. See docs/architecture.md.
+val uploadSigning = System.getenv("BLACKHOLECAST_UPLOAD_SIGNING") == "1"
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (uploadSigning) {
+        check(keystorePropertiesFile.exists()) {
+            "BLACKHOLECAST_UPLOAD_SIGNING=1 needs android/key.properties (see docs/architecture.md)"
+        }
+        FileInputStream(keystorePropertiesFile).use { load(it) }
+    }
 }
 
 android {
@@ -33,11 +54,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (uploadSigning) {
+            create("upload") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 }
