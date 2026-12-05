@@ -4,9 +4,10 @@
 // pictures by logging `SCREENSHOT <name>` (see run.sh).
 //
 //   tool/store-screenshots/run.sh <en|es|ca>
+//   tool/store-screenshots/run-ios.sh <en|es|ca> <iphone|ipad>
 //
-// Needs the demo feeds served at SCREENSHOT_BASE (the emulator reaches the
-// computer at 10.0.2.2) and the driver in test_driver/integration_test.dart.
+// Needs the demo feeds served at SCREENSHOT_BASE (the Android emulator reaches
+// the computer at 10.0.2.2, the iOS simulator at localhost) and the driver in test_driver/integration_test.dart.
 import 'dart:async' show unawaited;
 
 import 'package:blackholecast/app/app.dart';
@@ -24,12 +25,15 @@ import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:blackholecast/ui/player/transcript_sheet.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
+import 'package:blackholecast/ui/shell/app_shell.dart' show ShellTab;
 import 'package:blackholecast/ui/stats/stats_screen.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../test/support/fake_model_manager.dart';
 
 const _locale = String.fromEnvironment('SCREENSHOT_LOCALE', defaultValue: 'en');
 const _base = String.fromEnvironment(
@@ -120,12 +124,20 @@ Episode _episode(Podcast podcast, int n) =>
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // The iOS simulator only runs debug builds: no "DEBUG" ribbon in the pictures.
+  WidgetsApp.debugAllowBannerOverride = false;
   final plan = _plans[_locale] ?? (throw StateError('Unknown $_locale'));
 
   testWidgets('store screenshots ($_locale)', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final container = ProviderContainer(
-      overrides: await bootstrapAudio(database: db),
+      overrides: [
+        ...await bootstrapAudio(database: db),
+        // Debug builds (the only ones iOS simulators run) assert on the
+        // circular read between the real model manager and the benchmark
+        // that watches it; the pictures need no transcription models.
+        transcriptionModelManagerProvider.overrideWithValue(FakeModelManager()),
+      ],
     );
     addTearDown(container.dispose);
 
@@ -300,8 +312,13 @@ void main() {
       await settle(3500);
     }
 
+    // The bottom bar on phones, the sidebar on tablets.
     Future<void> tab(int index) async {
-      await tester.tap(find.byType(NavigationDestination).at(index));
+      final bar = find.byType(NavigationDestination);
+      final target = bar.evaluate().isNotEmpty
+          ? bar.at(index)
+          : find.byKey(ValueKey('sidebar-nav-${ShellTab.values[index].name}'));
+      await tester.tap(target);
       await settle(1500);
     }
 
@@ -345,7 +362,10 @@ void main() {
     await shot('04-library');
 
     // 05 A podcast page.
-    final navigator = Navigator.of(tester.element(find.byType(NavigationBar)));
+    final shell = find.byType(NavigationBar).evaluate().isNotEmpty
+        ? find.byType(NavigationBar)
+        : find.byKey(const ValueKey('sidebar'));
+    final navigator = Navigator.of(tester.element(shell));
     unawaited(
       navigator.push<void>(
         MaterialPageRoute(

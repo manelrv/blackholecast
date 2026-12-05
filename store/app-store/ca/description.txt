@@ -1,0 +1,29 @@
+BlackholeCast és un reproductor de podcasts de codi obert que respecta la teva privadesa: sense anuncis, sense rastrejadors i sense analítica. Tota l'app funciona sense compte.
+
+Escolta millor
+• Retalla silencis i reforça la veu als episodis descarregats; cada podcast recorda la seva pròpia velocitat (de 0,5× a 3×)
+• Capítols, temporitzador per dormir, salt d'introduccions i finals, i salt de capítols de patrocini
+• Cua «Següent» i marcadors amb notes
+• Descàrregues per escoltar sense xarxa i accessos ràpids des de la icona de l'app
+
+Transcripcions i cerca
+• Transcriu episodis al teu propi dispositiu amb Whisper: l'àudio no surt mai del teu mòbil
+• Cerca dins de les transcripcions i salta directament a la línia
+• Mostra les transcripcions i els capítols que publiquen els podcasts (Podcasting 2.0)
+
+La teva biblioteca, a la teva manera
+• Carpetes i llistes intel·ligents
+• Feeds privats amb usuari o token
+• Importa i exporta les teves subscripcions en OPML
+• Historial i estadístiques d'escolta
+
+Sincronització opcional
+Entra només amb el teu correu, sense contrasenya, per sincronitzar subscripcions, progrés, cua, marcadors i més entre els teus dispositius. El servidor de sincronització també és de codi obert, així que pots muntar el teu.
+
+Codi obert
+L'app té llicència MPL-2.0 i el servidor AGPL-3.0. El codi és públic a GitHub: https://github.com/manelrv/blackholecast
+
+Disponible en català, castellà i anglès.
+
+Política de privadesa: https://blackholecast.com/ca/privadesa/
+Contacte: hola@blackholecast.com

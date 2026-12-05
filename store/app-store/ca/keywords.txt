@@ -1,0 +1,1 @@
+podcast,reproductor,transcripció,whisper,privadesa,rss,opml,sense connexió,capítols,carpetes
