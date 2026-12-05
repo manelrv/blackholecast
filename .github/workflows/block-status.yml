@@ -1,0 +1,99 @@
+name: Block status
+
+# Publishes status.json on the orphan branch `block-status` (the app reads it
+# from raw.githubusercontent.com when it cannot reach the server): whether
+# Spanish ISPs currently block the IPs of api.blackholecast.com. See
+# tool/block-status/check.py. Scheduled and manual runs only, never pull
+# requests: this job has write access.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: block-status
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish status
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      # The app treats a checkedAt older than 30 minutes as unknown, so the
+      # file is refreshed when it is older than 20 even if nothing changed.
+      MAX_AGE_MINUTES: "20"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          persist-credentials: false
+
+      - name: Test the checker
+        working-directory: main/tool/block-status
+        run: python3 -m unittest -v test_check
+
+      - name: Find the status branch
+        id: branch
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" block-status >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the status branch
+        if: steps.branch.outputs.exists == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: block-status
+          path: status
+
+      - name: Create the status branch (first run)
+        if: steps.branch.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --initial-branch=block-status status
+          git -C status remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          echo "Published by .github/workflows/block-status.yml on main: whether Spanish ISPs block the IPs of api.blackholecast.com. Only status.json lives here." > status/README.md
+
+      - name: Check and publish
+        working-directory: status
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/status.json"
+          python3 ../main/tool/block-status/check.py status.json --out "$out" | tee "$RUNNER_TEMP/check.log"
+          publish=false
+          if [ "$(tail -n 1 "$RUNNER_TEMP/check.log")" = "changed=true" ]; then
+            publish=true
+          elif python3 - <<'PY'
+          import json, os, sys
+          from datetime import datetime, timezone
+          try:
+              with open("status.json", encoding="utf-8") as f:
+                  at = datetime.strptime(json.load(f)["checkedAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+              age = (datetime.now(timezone.utc) - at).total_seconds() / 60
+          except Exception:
+              age = float("inf")
+          sys.exit(0 if age > int(os.environ["MAX_AGE_MINUTES"]) else 1)
+          PY
+          then
+            publish=true
+          fi
+          if [ "$publish" != "true" ]; then
+            echo "Nothing to publish."
+            exit 0
+          fi
+          cp "$out" status.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status.json README.md
+          git commit -m "chore(block-status): update" \
+            -m "Signed-off-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+          git push origin HEAD:block-status
