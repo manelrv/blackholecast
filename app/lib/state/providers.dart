@@ -624,9 +624,11 @@ final transcriptionModelManagerProvider = Provider<ModelManager>((ref) {
   unawaited(manager.start());
   // The speed check watches this manager for a download that finishes; it
   // lives as long as the manager does (read after this provider is built: it
-  // depends on it).
+  // depends on it). The read goes through the container: the manager only
+  // starts the check, it does not depend on it, and a `ref.read` here would
+  // make the two providers a circular dependency.
   Future.microtask(() {
-    if (ref.mounted) ref.read(transcriptionBenchmarkProvider);
+    if (ref.mounted) ref.container.read(transcriptionBenchmarkProvider);
   });
   return manager;
 });
