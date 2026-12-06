@@ -64,6 +64,12 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
   .lang{margin-left:auto}
   .foot-in{grid-template-columns:1fr}
   .wrap{padding:0 var(--lg)}
+  /* After .wrap, whose shorthand would otherwise drop the footer's vertical padding. */
+  .foot{margin-top:var(--xxl)}
+  .foot-in{gap:var(--lg);padding-top:var(--xxl);padding-bottom:calc(var(--xxl) + env(safe-area-inset-bottom))}
+  .foot-links{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--lg)}
+  .foot-links li:last-child{grid-column:1 / -1}
+  .foot-links a{font-size:15px}
 }
 
 .sb,.cap,.kk,.tm,.ln,.ttl,.sub,.dl,.sv{font-family:var(--sans)}
