@@ -310,7 +310,8 @@ void main() {
     testWidgets('says Nothing yet on every tile when it is empty', (
       tester,
     ) async {
-      await _pump(tester, const []);
+      // With no subscription at all Home shows "Start here" instead.
+      await _pump(tester, [podcastOf('A')]);
       await _reveal(tester, _tile('stats'));
       expect(find.text(l10n.homeActivity), findsOneWidget);
       for (final (id, title) in [
@@ -372,7 +373,7 @@ void main() {
       testWidgets('the $id tile opens its screen, back returns to Home', (
         tester,
       ) async {
-        await _pump(tester, const []);
+        await _pump(tester, [podcastOf('A')]);
         await openHomeActivity(tester, id);
         expect(find.byType(screen), findsOneWidget);
         await tester.pageBack();

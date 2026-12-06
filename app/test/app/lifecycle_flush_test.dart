@@ -1,5 +1,7 @@
 import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/app/lifecycle_flush.dart';
+import 'package:blackholecast/domain/discover.dart';
+import 'package:blackholecast/state/discover.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_discover.dart';
 import '../support/fake_folder_repository.dart';
 import '../support/fake_bookmark_repository.dart';
 import '../support/fake_history_repository.dart';
@@ -181,6 +184,14 @@ void main() {
           ),
           smartListRepositoryProvider.overrideWithValue(
             FakeSmartListRepository(),
+          ),
+          // Home with no subscriptions suggests trending podcasts: the
+          // directory's cache is a database read in production.
+          discoverRepositoryProvider.overrideWithValue(
+            DiscoverRepository(
+              api: FakeDiscoverApi(),
+              cache: MemoryDiscoverCache(),
+            ),
           ),
         ],
         child: const BlackholeCastApp(),

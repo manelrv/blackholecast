@@ -2,15 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The destinations a screen can be opened on from outside the shell.
-enum ShellOpenTab { home, library, you }
+enum ShellOpenTab { home, library, search, you }
 
-/// A request to show a destination of the shell at its root and put one
-/// screen on it (what the search actions do for History, Library lists...).
+/// A request to show a destination of the shell at its root and, with a
+/// [builder], put one screen on it (what the search actions do for History,
+/// Library lists...).
 class ShellOpenRequest {
   const ShellOpenRequest(this.tab, this.builder);
 
   final ShellOpenTab tab;
-  final WidgetBuilder builder;
+
+  /// The screen to put on [tab]; null only shows the tab.
+  final WidgetBuilder? builder;
 }
 
 /// The latest [ShellOpenRequest]; the shell listens and runs each one. Each
@@ -26,4 +29,8 @@ class ShellOpenNotifier extends Notifier<ShellOpenRequest?> {
 
   void open(ShellOpenTab tab, WidgetBuilder builder) =>
       state = ShellOpenRequest(tab, builder);
+
+  /// Shows [tab] at its root with nothing on it, and no keyboard (Home's
+  /// "keep discovering" opens Search to its shelves).
+  void show(ShellOpenTab tab) => state = ShellOpenRequest(tab, null);
 }

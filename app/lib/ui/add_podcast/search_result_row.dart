@@ -125,6 +125,7 @@ class SearchResultRow extends StatelessWidget {
             ),
             const SizedBox(width: BhcSpacing.md),
             _FollowControl(
+              title: result.title,
               following: following,
               busy: busy,
               enabled: enabled,
@@ -139,12 +140,14 @@ class SearchResultRow extends StatelessWidget {
 
 class _FollowControl extends StatelessWidget {
   const _FollowControl({
+    required this.title,
     required this.following,
     required this.busy,
     required this.enabled,
     required this.onFollow,
   });
 
+  final String title;
   final bool following;
   final bool busy;
   final bool enabled;
@@ -188,7 +191,12 @@ class _FollowControl extends StatelessWidget {
     }
     return OutlinedButton(
       onPressed: enabled ? onFollow : null,
-      child: Text(l10n.searchFollow),
+      // Named after the podcast for a screen reader.
+      child: Semantics(
+        label: l10n.searchFollowTitle(title),
+        excludeSemantics: true,
+        child: Text(l10n.searchFollow),
+      ),
     );
   }
 }

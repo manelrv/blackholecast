@@ -9,6 +9,7 @@ import 'package:blackholecast/data/widget/widget_publisher.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
 import 'package:blackholecast/domain/download.dart';
+import 'package:blackholecast/domain/discover.dart';
 import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
@@ -17,6 +18,8 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/state/chapter_downloads.dart';
+import 'package:blackholecast/state/discover.dart';
+import 'package:blackholecast/state/first_run.dart';
 import 'package:blackholecast/state/providers.dart';
 
 import 'dart:io';
@@ -28,6 +31,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../data/database/drift_queue_repository_test.dart' show subscribeAll;
+import '../support/fake_discover.dart';
 import '../support/fake_folder_repository.dart';
 import '../support/fake_background_refresh_scheduler.dart';
 import '../support/fake_auto_downloader.dart';
@@ -107,6 +111,23 @@ void main() {
     widgetSink: widgetSink,
     widgetArtwork: _NoArtwork(),
   );
+
+  test('the welcome flag is the device settings table, never synced', () async {
+    final overrides = await boot(
+      initService: (_) async => throw StateError('no service'),
+    );
+    final container = ProviderContainer(overrides: overrides);
+    addTearDown(container.dispose);
+    final welcome = container.read(welcomeRepositoryProvider);
+    expect(welcome, isA<SettingsWelcomeRepository>());
+    expect(await welcome.isSeen(), isFalse);
+    await welcome.markSeen();
+    final row = await (db.select(
+      db.settings,
+    )..where((s) => s.key.equals('welcome_seen'))).getSingle();
+    expect(row.value, 'true');
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
 
   test(
     'starts the widget publisher: the player state reaches the widget',
@@ -522,9 +543,11 @@ void main() {
 
   testWidgets('the app builds after a failed init', (tester) async {
     // Real async: the downloads start in the background and use the database.
-    final overrides = (await tester.runAsync(
-      () => boot(initService: (_) async => throw StateError('no service')),
-    ))!;
+    final overrides = (await tester.runAsync(() async {
+      // Not a first run: the welcome would otherwise show over Home.
+      await SettingsWelcomeRepository(db).markSeen();
+      return boot(initService: (_) async => throw StateError('no service'));
+    }))!;
     await tester.pumpWidget(
       ProviderScope(
         // The bootstrap database is real; keep the screen off it.
@@ -536,6 +559,14 @@ void main() {
           ),
           folderRepositoryProvider.overrideWithValue(FakeFolderRepository()),
           autoDownloaderProvider.overrideWithValue(FakeAutoDownloader()),
+          // Home with no subscriptions suggests trending podcasts: the
+          // directory's cache is a database read here.
+          discoverRepositoryProvider.overrideWithValue(
+            DiscoverRepository(
+              api: FakeDiscoverApi(),
+              cache: MemoryDiscoverCache(),
+            ),
+          ),
           // The real downloads stream (a live drift query) never settles in
           // fake async; the chapter saver is tested on its own.
           chapterDownloadsProvider.overrideWithValue(

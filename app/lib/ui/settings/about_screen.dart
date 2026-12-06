@@ -1,19 +1,23 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_info.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../welcome/welcome_flow.dart';
 import '../widgets/screen_header.dart';
 import '../widgets/readable_width.dart';
 
 /// Version, the open-source licenses page and the privacy line: the body of
 /// the About screen and of the About section of Settings.
-class AboutRows extends StatelessWidget {
+class AboutRows extends ConsumerWidget {
   const AboutRows({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final muted = BhcColors.of(context).muted;
     return Column(
@@ -36,6 +40,14 @@ class AboutRows extends StatelessWidget {
             applicationName: l10n.appTitle,
             applicationVersion: appVersion,
           ),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: BhcSpacing.edge,
+          ),
+          title: Text(l10n.aboutShowWelcome),
+          trailing: Icon(Icons.chevron_right, color: muted),
+          onTap: () => unawaited(showWelcome(context, ref)),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(

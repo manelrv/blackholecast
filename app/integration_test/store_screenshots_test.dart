@@ -18,6 +18,7 @@ import 'package:blackholecast/domain/folder.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/smart_list.dart';
+import 'package:blackholecast/state/first_run.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/bookmarks/bookmarks_screen.dart';
 import 'package:blackholecast/ui/home/home_screen.dart';
@@ -153,6 +154,9 @@ void main() {
     Podcast pod(String slug) => podcasts[slug]!;
 
     await container.read(appearanceRepositoryProvider).set(AppearanceMode.dark);
+    // The seeded library already has subscriptions, so the welcome would not
+    // show; say it anyway, so the pictures never depend on that rule.
+    await container.read(welcomeRepositoryProvider).markSeen();
 
     final folders = container.read(folderRepositoryProvider);
     final learning = await folders.create(

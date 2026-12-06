@@ -5,12 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/desktop_commands.dart' show DesktopShortcuts;
+import '../../domain/first_run.dart';
 import '../../domain/folder.dart';
+import '../../domain/account_repository.dart';
 import '../../domain/library_view.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../domain/shortcuts.dart';
 import '../../state/auto_transcription.dart';
+import '../../state/first_run.dart';
 import '../../state/providers.dart';
 import '../../state/transcribe_requests.dart';
 import '../add_podcast/add_podcast_screen.dart';
@@ -26,6 +29,7 @@ import '../opml/opml_flows.dart';
 import '../queue/queue_screen.dart';
 import '../settings/settings_screen.dart';
 import '../transcripts/generated_transcripts_screen.dart';
+import '../welcome/welcome_flow.dart';
 import '../you/you_screen.dart';
 import 'now_playing_column.dart';
 import 'player_only_view.dart';
@@ -111,6 +115,44 @@ class _AppShellState extends ConsumerState<AppShell> {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted) _dispatcher.attach(_runShortcut);
     });
+    unawaited(_checkWelcome());
+  }
+
+  /// First run (S2 of `odd/tasks/first-run.md`): once the library and the
+  /// account are known, a fresh install shows the welcome and an existing
+  /// user (subscriptions or a session) gets the flag set without seeing it.
+  Future<void> _checkWelcome() async {
+    final welcome = ref.read(welcomeRepositoryProvider);
+    if (await welcome.isSeen()) return;
+    // Listened to while their first value is awaited: a provider nobody
+    // listens to is not started by a read.
+    final listening = [
+      ref.listenManual(subscriptionsProvider, (_, _) {}),
+      ref.listenManual(accountStateProvider, (_, _) {}),
+    ];
+    final List<Podcast> subscriptions;
+    final AccountState account;
+    try {
+      subscriptions = await ref.read(subscriptionsProvider.future);
+      account = await ref.read(accountStateProvider.future);
+    } finally {
+      for (final l in listening) {
+        l.close();
+      }
+    }
+    if (!mounted) return;
+    switch (decideWelcome(
+      seen: false,
+      subscriptions: subscriptions.length,
+      account: account,
+    )) {
+      case WelcomeDecision.show:
+        await showWelcome(context, ref);
+      case WelcomeDecision.markSeen:
+        await welcome.markSeen();
+      case WelcomeDecision.nothing:
+        break;
+    }
   }
 
   @override
@@ -189,14 +231,17 @@ class _AppShellState extends ConsumerState<AppShell> {
     final tab = switch (request.tab) {
       ShellOpenTab.home => ShellTab.home,
       ShellOpenTab.library => ShellTab.library,
+      ShellOpenTab.search => ShellTab.search,
       ShellOpenTab.you => ShellTab.you,
     };
     _goTo(tab);
+    final builder = request.builder;
+    if (builder == null) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(
         _keys[tab.index].currentState?.push<void>(
-          MaterialPageRoute(builder: request.builder),
+          MaterialPageRoute(builder: builder),
         ),
       );
     });

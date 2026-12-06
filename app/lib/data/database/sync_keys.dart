@@ -203,6 +203,11 @@ abstract final class LocalSettings {
   /// expanded. Never in [SyncedSettings.keys].
   static const sidebarCollapsed = 'sidebar_collapsed';
 
+  /// The first-run welcome was shown, skipped or finished, or was never
+  /// needed (an existing user): `true`; anything else is not seen. Never in
+  /// [SyncedSettings.keys]: each device decides for itself.
+  static const welcomeSeen = 'welcome_seen';
+
   /// Prefix of the keys that hold the Discover cache (T5): `discover_cache:`
   /// plus a name, the value JSON text (trending, categories, podcasts by
   /// GUID). Everything in it comes from the directory; a device cache, never

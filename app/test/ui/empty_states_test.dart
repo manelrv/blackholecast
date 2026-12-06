@@ -91,28 +91,28 @@ void main() {
     });
 
     testWidgets('History', (tester) async {
-      await pumpApp(tester, FakePodcastRepository());
+      await pumpApp(tester, FakePodcastRepository([podcastOf('Alpha')]));
       await openHomeActivity(tester, 'history');
       _expectEmpty(_en.historyEmpty, Icons.history);
       expect(find.text(_en.historyEmptyHint), findsOneWidget);
     });
 
     testWidgets('Statistics', (tester) async {
-      await pumpApp(tester, FakePodcastRepository());
+      await pumpApp(tester, FakePodcastRepository([podcastOf('Alpha')]));
       await openHomeActivity(tester, 'stats');
       _expectEmpty(_en.statsEmpty, Icons.bar_chart);
       expect(find.text(_en.statsEmptyHint), findsOneWidget);
     });
 
     testWidgets('Downloads', (tester) async {
-      await pumpApp(tester, FakePodcastRepository());
+      await pumpApp(tester, FakePodcastRepository([podcastOf('Alpha')]));
       await openHomeActivity(tester, 'downloads');
       _expectEmpty(_en.downloadsEmpty, Icons.download_for_offline_outlined);
       expect(find.text(_en.downloadsEmptyHint), findsOneWidget);
     });
 
     testWidgets('Bookmarks', (tester) async {
-      await pumpApp(tester, FakePodcastRepository());
+      await pumpApp(tester, FakePodcastRepository([podcastOf('Alpha')]));
       await openHomeActivity(tester, 'bookmarks');
       _expectEmpty(_en.bookmarksEmpty, Icons.bookmark_border);
       expect(find.byKey(const ValueKey('bookmarks-empty')), findsOneWidget);
@@ -166,7 +166,11 @@ void main() {
       String activity,
       List<Override> overrides,
     ) async {
-      await pumpApp(tester, FakePodcastRepository(), overrides: overrides);
+      await pumpApp(
+        tester,
+        FakePodcastRepository([podcastOf('Alpha')]),
+        overrides: overrides,
+      );
       await openHomeActivity(tester, activity);
     }
 
