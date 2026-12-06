@@ -3,12 +3,13 @@
   "chosen": "04-orbita-con-pantallas.html",
   "handoffs": {
     "04-orbita-con-pantallas.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-12-06T10:50:17.590Z",
       "startedAt": "2026-12-06T10:50:24.009Z",
-      "implementedAt": null,
-      "feature": "odd/tasks/mobile-launch.md"
+      "implementedAt": "2026-12-06T11:03:25.448Z",
+      "feature": "odd/tasks/mobile-launch.md",
+      "note": "Implemented in site/ (en, es, ca) on branch feat/site-design; sticky header kept, amber progress bar dropped."
     }
   }
 }
