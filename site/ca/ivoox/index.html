@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Porta les teves subscripcions d'iVoox a BlackholeCast: copia la teva pàgina de subscripcions, enganxa-la aquí i obtén un fitxer OPML. Tot passa al teu navegador.">
+<meta name="color-scheme" content="dark light">
+<title>Importa les teves subscripcions d'iVoox · BlackholeCast</title>
+<link rel="stylesheet" href="/assets/site.css">
+<script type="module" src="/assets/ivoox-import.js"></script>
+<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="canonical" href="https://blackholecast.com/ca/ivoox/">
+<link rel="alternate" hreflang="en" href="https://blackholecast.com/ivoox/">
+<link rel="alternate" hreflang="es" href="https://blackholecast.com/es/ivoox/">
+<link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/ivoox/">
+<link rel="alternate" hreflang="x-default" href="https://blackholecast.com/ivoox/">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BlackholeCast">
+<meta property="og:title" content="Importa les teves subscripcions d'iVoox · BlackholeCast">
+<meta property="og:description" content="Porta les teves subscripcions d'iVoox a BlackholeCast: copia la teva pàgina de subscripcions, enganxa-la aquí i obtén un fitxer OPML. Tot passa al teu navegador.">
+<meta property="og:url" content="https://blackholecast.com/ca/ivoox/">
+<meta property="og:image" content="https://blackholecast.com/assets/og/ca.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BlackholeCast: la pantalla del reproductor de podcasts dins d’un anell orbital, amb el lema «Escolta podcasts sense que ningú t’escolti a tu.»">
+<meta property="og:locale" content="ca_ES">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Salta al contingut</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="/ca/" aria-label="BlackholeCast, inici"><span class="mark"><img src="/assets/mark.svg" width="36" height="36" alt=""></span>BlackholeCast</a>
+<div style="margin-left:auto"><nav class="lang" aria-label="Idioma"><a href="/ivoox/" lang="en" hreflang="en">EN</a><a href="/es/ivoox/" lang="es" hreflang="es">ES</a><a href="/ca/ivoox/" lang="ca" hreflang="ca" aria-current="page">CA</a></nav></div>
+</div></header>
+<main id="main"><article class="wrap legal">
+<p class="kicker">iVoox</p>
+<h1>Porta les teves subscripcions d'iVoox</h1>
+<p>Et passes a BlackholeCast? Copia la teva pàgina de subscripcions d'iVoox, enganxa-la aquí i obtén un fitxer amb tots els teus programes que l'app pot importar. Tot passa al teu navegador: el que enganxes no s'envia enlloc i mai ens dones la teva contrasenya d'iVoox.</p>
+
+<h2>Tres passos</h2>
+<ol class="ivoox-steps">
+<li><strong>Obre les teves subscripcions a iVoox.</strong> Al navegador d'un ordinador, entra a <a href="https://www.ivoox.com/" rel="noopener">ivoox.com</a>, inicia la sessió i obre la pàgina que llista les teves subscripcions.</li>
+<li><strong>Selecciona-ho tot i copia.</strong> Desplaça't fins al final de la pàgina perquè es carreguin tots els teus programes i prem Cmd+A i Cmd+C en un Mac, o Ctrl+A i Ctrl+C en Windows i Linux.</li>
+<li><strong>Enganxa-ho al requadre de sota.</strong> Fes clic al requadre i prem Cmd+V (Mac) o Ctrl+V (Windows, Linux).</li>
+</ol>
+
+<div data-ivoox
+ data-found-one="1 programa trobat." data-found-many="{n} programes trobats."
+ data-dups-one="1 duplicat eliminat." data-dups-many="{n} duplicats eliminats."
+ data-selected-one="1 seleccionat" data-selected-many="{n} seleccionats"
+ data-download-one="Baixa l'OPML (1 programa)" data-download-many="Baixa l'OPML ({n} programes)"
+ data-err-none="No hem trobat programes d'iVoox en el que has enganxat. Comprova que has copiat la teva pàgina de subscripcions d'ivoox.com amb Selecciona-ho tot i Copia, i torna a enganxar."
+ data-err-plain="Només ha arribat text sense format, que no té enllaços als programes. Torna a copiar la teva pàgina de subscripcions des d'ivoox.com en un navegador d'ordinador i enganxa-la aquí.">
+<div class="ivoox-paste" tabindex="0" role="group" aria-label="Enganxa aquí les teves subscripcions d'iVoox" data-ivoox-paste>Fes clic aquí i enganxa (Cmd+V o Ctrl+V)</div>
+<noscript><p class="ivoox-msg" data-kind="error">Aquesta pàgina necessita JavaScript per llegir el que enganxes. Funciona només al teu navegador i no envia res enlloc.</p></noscript>
+<p class="ivoox-msg" role="status" aria-live="polite" data-ivoox-msg></p>
+<section class="ivoox-result" data-ivoox-result hidden aria-label="Els teus programes">
+<h2>Els teus programes</h2>
+<div class="ivoox-actions">
+<span class="count" data-ivoox-count></span>
+<button type="button" class="btn" data-ivoox-all>Selecciona-ho tot</button>
+<button type="button" class="btn" data-ivoox-none>Treu la selecció</button>
+</div>
+<ul class="ivoox-list" data-ivoox-list></ul>
+<button type="button" class="btn primary" data-ivoox-download>Baixa l'OPML</button>
+</section>
+</div>
+
+<h2>Importa-ho a BlackholeCast</h2>
+<ol class="ivoox-steps">
+<li>Passa el fitxer <code>blackholecast-ivoox.opml</code> al mòbil (per exemple amb AirDrop, un correu a tu mateix o un núvol).</li>
+<li>A BlackholeCast obre Configuració &gt; Subscripcions &gt; Importar OPML i tria el fitxer.</li>
+<li>Marca els programes que vulguis i importa'ls.</li>
+</ol>
+
+<h2>Les teves dades</h2>
+<ul>
+<li>La pàgina llegeix el que enganxes dins del teu navegador. No es puja, no es desa i no s'envia ni a nosaltres ni a ningú, i la pàgina no té analítica.</li>
+<li>No necessites la teva contrasenya d'iVoox i no s'executa res a ivoox.com: la pàgina la copies tu.</li>
+<li>Cada programa s'afegeix amb el feed RSS públic que iVoox publica per a ell (alguns redirigeixen al feed propi de qui publica). Els termes d'iVoox s'apliquen als feeds d'iVoox: consulta'ls a <a href="https://legal.ivoox.com" rel="noopener">legal.ivoox.com</a>.</li>
+<li>BlackholeCast és un projecte independent i no està afiliat a iVoox. Aquesta importació porta només les teves subscripcions, no el teu historial d'escolta.</li>
+</ul>
+</article></main>
+<footer class="foot"><div class="wrap foot-in">
+<div class="foot-brand"><span class="mark"><img src="/assets/mark.svg" width="40" height="40" alt=""></span><div><strong>BlackholeCast</strong><p>Reproductor de podcasts de codi obert.</p></div></div>
+<nav aria-label="Peu de pàgina"><ul class="foot-links"><li><a href="/ca/privadesa/">Política de privadesa</a></li><li><a href="/ca/bloquejos/">Bloquejos de LaLiga</a></li><li><a href="/ca/preguntes/">Preguntes freqüents</a></li><li><a href="/ca/novetats/">Novetats</a></li><li><a href="/ca/servidor-propi/">Servidor propi</a></li><li><a href="/ca/premsa/">Premsa</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/LICENSE.md">Llicències</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/TRADEMARKS.md">Marca</a></li><li><a href="https://github.com/manelrv/blackholecast">GitHub</a></li><li><a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></li></ul></nav>
+<div class="foot-lang"><nav class="lang" aria-label="Idioma"><a href="/ivoox/" lang="en" hreflang="en">EN</a><a href="/es/ivoox/" lang="es" hreflang="es">ES</a><a href="/ca/ivoox/" lang="ca" hreflang="ca" aria-current="page">CA</a></nav></div>
+</div></footer>
+</body>
+</html>
