@@ -15,6 +15,7 @@ dependencies:
     path: packages/blackholecast_audio_engine
   connectivity_plus: ^7.3.2
   crypto: ^3.0.8
+  cronet_http: ^1.10.2
   cupertino_ui: ^1.1.7
   drift: ^2.35.4
   drift_flutter: ^0.3.1

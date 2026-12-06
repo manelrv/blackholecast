@@ -11,10 +11,12 @@ void main() {
   group('createPlatformHttpClient', () {
     final apple = MockClient((_) async => http.Response('', 200));
     final fallback = MockClient((_) async => http.Response('', 200));
+    final cronet = MockClient((_) async => http.Response('', 200));
 
     http.Client pick(TargetPlatform platform) => createPlatformHttpClient(
       platform: platform,
       apple: () => apple,
+      android: () => cronet,
       fallback: () => fallback,
     );
 
@@ -23,8 +25,20 @@ void main() {
       expect(pick(TargetPlatform.macOS), same(apple));
     });
 
-    test('dart:io client on Android, Windows, Linux and Fuchsia', () {
-      expect(pick(TargetPlatform.android), same(fallback));
+    test('Cronet client on Android', () {
+      expect(pick(TargetPlatform.android), same(cronet));
+    });
+
+    test('Android falls back to the dart:io client when Cronet fails', () {
+      final client = createPlatformHttpClient(
+        platform: TargetPlatform.android,
+        android: () => throw StateError('no Play Services'),
+        fallback: () => fallback,
+      );
+      expect(client, same(fallback));
+    });
+
+    test('dart:io client on Windows, Linux and Fuchsia', () {
       expect(pick(TargetPlatform.windows), same(fallback));
       expect(pick(TargetPlatform.linux), same(fallback));
       expect(pick(TargetPlatform.fuchsia), same(fallback));
