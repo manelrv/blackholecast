@@ -48,7 +48,7 @@ class HomeScreen extends ConsumerWidget {
                 titleKey: const ValueKey('home-title'),
                 date: clock(),
               ),
-              const ContinueListeningRow(),
+              ContinueListeningRow(clock: clock),
               NewEpisodesBlock(clock: clock),
               const SmartListsRow(),
               _ActivityGrid(clock: clock),

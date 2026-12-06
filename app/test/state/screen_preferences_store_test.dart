@@ -61,6 +61,18 @@ void main() {
     expect(reloaded.current.podcastSort, EpisodeSort.oldest);
   });
 
+  test('the duration sorts round trip across loads', () async {
+    final repo = await SettingsScreenPreferences.load(db);
+    for (final sort in [EpisodeSort.longest, EpisodeSort.shortest]) {
+      await repo.setPodcastSort(sort);
+      expect(
+        (await SettingsScreenPreferences.load(db)).current.podcastSort,
+        sort,
+      );
+    }
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
   test('the sidebar choice round trips across loads, local only', () async {
     final repo = await SettingsScreenPreferences.load(db);
     expect(repo.current.sidebarCollapsed, isFalse);

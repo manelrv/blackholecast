@@ -90,8 +90,9 @@ List<Episode> filterEpisodes(
       e,
 ];
 
-/// Sort direction chosen in the filter menu.
-enum EpisodeSort { newest, oldest }
+/// Sort order chosen in the filter menu: by publication date or by episode
+/// duration.
+enum EpisodeSort { newest, oldest, longest, shortest }
 
 /// The direction a podcast of [type] has until the listener chooses one:
 /// episodic podcasts newest first, serial ones in listening order.
@@ -101,8 +102,11 @@ EpisodeSort defaultEpisodeSort(PodcastType type) => switch (type) {
 };
 
 /// Returns [episodes] sorted by [sort] (`null`: the podcast's own listening
-/// order, see [sortEpisodes]). With a chosen direction the order is by
-/// publication time, undated episodes last, ties in feed order.
+/// order, see [sortEpisodes]). With a chosen order it is by publication time
+/// ([EpisodeSort.newest], [EpisodeSort.oldest]) or by duration
+/// ([EpisodeSort.longest], [EpisodeSort.shortest]); undated or unknown-length
+/// episodes come last either way, ties in feed order (equal durations: newest
+/// first, then feed order).
 List<Episode> sortEpisodesBy(
   Iterable<Episode> episodes,
   PodcastType type,
@@ -110,17 +114,33 @@ List<Episode> sortEpisodesBy(
 ) {
   if (sort == null) return sortEpisodes(episodes, type);
   final indexed = episodes.indexed.toList();
+  int byDate(Episode a, Episode b, {required bool newestFirst}) =>
+      switch ((a.publishedAt, b.publishedAt)) {
+        (null, null) => 0,
+        (null, _) => 1,
+        (_, null) => -1,
+        (final x?, final y?) => newestFirst ? y.compareTo(x) : x.compareTo(y),
+      };
+  int byLength(Episode a, Episode b, {required bool longestFirst}) =>
+      switch ((a.duration, b.duration)) {
+        (null, null) => 0,
+        (null, _) => 1,
+        (_, null) => -1,
+        (final x?, final y?) => longestFirst ? y.compareTo(x) : x.compareTo(y),
+      };
   indexed.sort((a, b) {
-    final da = a.$2.publishedAt;
-    final db = b.$2.publishedAt;
-    final byDate = switch ((da, db)) {
-      (null, null) => 0,
-      (null, _) => 1,
-      (_, null) => -1,
-      (final x?, final y?) =>
-        sort == EpisodeSort.newest ? y.compareTo(x) : x.compareTo(y),
+    final primary = switch (sort) {
+      EpisodeSort.newest => byDate(a.$2, b.$2, newestFirst: true),
+      EpisodeSort.oldest => byDate(a.$2, b.$2, newestFirst: false),
+      EpisodeSort.longest => byLength(a.$2, b.$2, longestFirst: true),
+      EpisodeSort.shortest => byLength(a.$2, b.$2, longestFirst: false),
     };
-    return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+    if (primary != 0) return primary;
+    if (sort == EpisodeSort.longest || sort == EpisodeSort.shortest) {
+      final d = byDate(a.$2, b.$2, newestFirst: true);
+      if (d != 0) return d;
+    }
+    return a.$1.compareTo(b.$1);
   });
   return [for (final (_, e) in indexed) e];
 }

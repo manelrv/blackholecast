@@ -1846,6 +1846,10 @@
   "@continueListeningTitle": {
     "description": "Heading of the row of started episodes at the top of the library."
   },
+  "continueListeningSeeAll": "See all",
+  "@continueListeningSeeAll": {
+    "description": "Last card of the Continue listening carousel on Home; opens the full listening history."
+  },
   "librarySubscriptionsHeader": "Subscriptions · {count}",
   "@librarySubscriptionsHeader": {
     "description": "Section header above the subscription list, with the number of subscriptions.",

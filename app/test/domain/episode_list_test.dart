@@ -4,12 +4,14 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Episode _ep(String guid, {String? title, DateTime? at}) => Episode(
-  guid: guid,
-  title: title ?? guid,
-  enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/$guid.mp3')),
-  publishedAt: at,
-);
+Episode _ep(String guid, {String? title, DateTime? at, Duration? length}) =>
+    Episode(
+      guid: guid,
+      title: title ?? guid,
+      enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/$guid.mp3')),
+      publishedAt: at,
+      duration: length,
+    );
 
 EpisodeDownload _dl(String guid, DownloadStatus status, {int bytes = 0}) =>
     EpisodeDownload(
@@ -193,6 +195,46 @@ void main() {
         _guids(sortEpisodesBy(eps, PodcastType.episodic, EpisodeSort.oldest)),
         ['old', 'mid', 'new', 'undated'],
       );
+    });
+
+    test('longest and shortest first, unknown length after the known', () {
+      final byLength = [
+        _ep('unknown-new', at: DateTime.utc(2024, 5)),
+        _ep('ten', length: const Duration(minutes: 10)),
+        _ep('sixty', length: const Duration(minutes: 60)),
+        _ep('unknown-old', at: DateTime.utc(2024, 1)),
+        _ep('thirty', length: const Duration(minutes: 30)),
+      ];
+      expect(
+        _guids(
+          sortEpisodesBy(byLength, PodcastType.episodic, EpisodeSort.longest),
+        ),
+        ['sixty', 'thirty', 'ten', 'unknown-new', 'unknown-old'],
+      );
+      expect(
+        _guids(
+          sortEpisodesBy(byLength, PodcastType.episodic, EpisodeSort.shortest),
+        ),
+        ['ten', 'thirty', 'sixty', 'unknown-new', 'unknown-old'],
+      );
+    });
+
+    test('equal lengths: newest date first, then feed order', () {
+      const l = Duration(minutes: 5);
+      final tied = [
+        _ep('a', length: l),
+        _ep('b', length: l, at: DateTime.utc(2024, 1)),
+        _ep('c', length: l, at: DateTime.utc(2024, 2)),
+        _ep('d', length: l),
+      ];
+      for (final sort in [EpisodeSort.longest, EpisodeSort.shortest]) {
+        expect(_guids(sortEpisodesBy(tied, PodcastType.episodic, sort)), [
+          'c',
+          'b',
+          'a',
+          'd',
+        ], reason: sort.name);
+      }
     });
 
     test('no choice keeps the podcast order (serial: by number)', () {

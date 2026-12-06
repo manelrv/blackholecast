@@ -109,6 +109,8 @@ class EpisodeFilterBar extends StatelessWidget {
               label: (s) => switch (s) {
                 EpisodeSort.newest => l10n.sortNewestFirst,
                 EpisodeSort.oldest => l10n.sortOldestFirst,
+                EpisodeSort.longest => l10n.smartListSortLongest,
+                EpisodeSort.shortest => l10n.smartListSortShortest,
               },
               onSelected: onSort,
             ),

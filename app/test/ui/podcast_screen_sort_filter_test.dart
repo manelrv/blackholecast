@@ -123,8 +123,16 @@ void main() {
           find.byType(CheckedPopupMenuItem<EpisodeSort>),
         )
         .toList();
-    expect(items.map((i) => i.value), [EpisodeSort.newest, EpisodeSort.oldest]);
-    expect(items.map((i) => i.checked), [true, false]);
+    expect(items.map((i) => i.value), EpisodeSort.values);
+    expect(items.map((i) => i.value), [
+      EpisodeSort.newest,
+      EpisodeSort.oldest,
+      EpisodeSort.longest,
+      EpisodeSort.shortest,
+    ]);
+    expect(find.text(l10n.smartListSortLongest), findsOneWidget);
+    expect(find.text(l10n.smartListSortShortest), findsOneWidget);
+    expect(items.map((i) => i.checked), [true, false, false, false]);
 
     await tester.tap(find.text(l10n.sortOldestFirst));
     await tester.pumpAndSettle();

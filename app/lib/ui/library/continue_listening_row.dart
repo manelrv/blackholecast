@@ -11,6 +11,7 @@ import '../../state/providers.dart';
 import '../episode/episode_actions_menu.dart';
 import '../episode/episode_notes_parts.dart' show isLoadedEpisode;
 import '../episode/transcribe_episode.dart';
+import '../history/history_screen.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -20,9 +21,13 @@ enum _CardAction { markPlayed, archive, transcribe }
 
 /// The "Continue listening" block at the top of the library (S24, S4): the
 /// most recent started, unfinished, unarchived episode as a hero card, then the
-/// rest (up to nine) as a row of smaller cards. Nothing when there are none.
+/// rest (up to nine) as a row of smaller cards, ending in a "See all" card
+/// that opens the History screen. Nothing when there are none.
 class ContinueListeningRow extends ConsumerWidget {
-  const ContinueListeningRow({super.key});
+  /// [clock] is handed to the History screen the "See all" card opens.
+  const ContinueListeningRow({super.key, this.clock = DateTime.now});
+
+  final DateTime Function() clock;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -77,12 +82,66 @@ class ContinueListeningRow extends ConsumerWidget {
                     position: item.position,
                   ),
                 ],
+                const SizedBox(width: BhcSpacing.md),
+                _SeeAllCard(clock: clock),
               ],
             ),
           ),
         ],
         const SizedBox(height: BhcSpacing.sm),
       ],
+    );
+  }
+}
+
+/// The last card of the carousel: opens the full History screen.
+class _SeeAllCard extends StatelessWidget {
+  const _SeeAllCard({required this.clock});
+
+  final DateTime Function() clock;
+
+  void _open(BuildContext context) => unawaited(
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => HistoryScreen(clock: clock)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = BhcColors.of(context);
+    return SizedBox(
+      key: const ValueKey('continue-see-all'),
+      width: ContinueListeningCard.cover,
+      height: ContinueListeningCard.cover,
+      child: Semantics(
+        button: true,
+        label: l10n.continueListeningSeeAll,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(BhcRadius.tile),
+          onTap: () => _open(context),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(BhcRadius.tile),
+              border: Border.all(color: colors.ringTrack),
+            ),
+            child: ExcludeSemantics(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.history),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.continueListeningSeeAll,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
