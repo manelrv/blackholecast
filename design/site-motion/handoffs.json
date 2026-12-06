@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "04-orbita-con-pantallas.html",
+  "handoffs": {
+    "04-orbita-con-pantallas.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-06T10:50:17.590Z",
+      "startedAt": "2026-12-06T10:50:24.009Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/mobile-launch.md"
+    }
+  }
+}

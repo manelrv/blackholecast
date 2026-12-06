@@ -1,0 +1,11 @@
+{
+  "title": "Web: capturas reales y animación",
+  "brief": "Rework of the landing page (site/, chosen design landing/04-combined): real app screenshots instead of the illustrated phone (store/google-play/screenshots/es-ES), visual polish, and motion the static site can ship (CSS-only: keyframes and scroll-driven animations under @supports, all inside prefers-reduced-motion: no-preference; no JS, no cookies, no remote resources). Spanish copy from site/es/index.html.",
+  "feature": "odd/tasks/mobile-launch.md",
+  "artboards": [
+    { "file": "01-orbita-viva.html", "title": "01 · Órbita viva", "tradeoff": "One real phone inside the orbit ring that draws itself, rows rise in on scroll. Closest to the current site and the app's identity; the least novel motion.", "width": 1440, "height": 5329 },
+    { "file": "02-abanico-de-pantallas.html", "title": "02 · Abanico de pantallas", "tradeoff": "Three fanned phones with depth and gentle parallax, plus a bounded crossfade. Shows the most of the app at first sight; heaviest page and busiest hero.", "width": 1440, "height": 4993 },
+    { "file": "03-recorrido-fijo.html", "title": "03 · Recorrido fijo", "tradeoff": "A sticky phone whose screen changes as the feature texts scroll by. Best storytelling of the features; depends on newer scroll-timeline CSS (static stacked fallback) and is the longest page.", "width": 1440, "height": 6180 },
+    { "file": "04-orbita-con-pantallas.html", "title": "04 · Órbita + pantallas (01 + 02)", "tradeoff": "01's orbit hero whose single phone plays one bounded crossfade (player → transcript → home → player, then rests). Shows three screens without a busier hero; +53 KB for two more screenshots.", "width": 1440, "height": 5329 }
+  ]
+}
