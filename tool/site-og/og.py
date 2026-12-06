@@ -7,9 +7,12 @@ stays inside the central 1000x530 so cropped previews keep it. Run from the
 repo root:  python3 tool/site-og/og.py  (needs a Chromium-based browser and
 ImageMagick).
 
-Generation is atomic: everything is rendered into a temporary directory and
-only when all three images succeeded are the files moved into place. On any
-failure the existing images stay untouched and the exit status is non-zero.
+Everything is rendered into a temporary directory first; only when all three
+images succeeded are they copied beside their destinations and renamed over
+them (each rename is atomic, so no image is ever left half written). A failure
+while rendering or copying leaves the existing images untouched; the exit
+status is non-zero on any failure. The images are committed, so git restores
+them if a rename ever fails midway.
 
 Browser: the BHC_CHROME or CHROME environment variable (a path), else the
 first of google-chrome, google-chrome-stable, chromium, chromium-browser or
@@ -120,8 +123,18 @@ def main():
             outs[lang] = os.path.join(tmp, f"{lang}.jpg")
             render(lang, outs[lang], tmp)
         os.makedirs(OUT, exist_ok=True)
-        for lang, path in outs.items():
-            shutil.move(path, os.path.join(OUT, f"{lang}.jpg"))
+        staged = {}
+        try:
+            for lang, path in outs.items():
+                staged[lang] = os.path.join(OUT, f".{lang}.jpg.new")
+                shutil.copyfile(path, staged[lang])
+        except OSError as e:
+            for p in staged.values():
+                if os.path.exists(p):
+                    os.remove(p)
+            raise OgError(f"could not stage the images: {e}")
+        for lang, path in staged.items():
+            os.replace(path, os.path.join(OUT, f"{lang}.jpg"))
             print(f"wrote site/assets/og/{lang}.jpg")
 
 
