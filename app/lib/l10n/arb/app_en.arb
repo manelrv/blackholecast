@@ -1577,6 +1577,73 @@
   "@accountSyncFailedNoRetry": {
     "description": "Account section: the last sync failed and the app will not retry by itself (for example the session was refused)."
   },
+  "accountSyncReasonNotSignedIn": "This device is not signed in",
+  "@accountSyncReasonNotSignedIn": {
+    "description": "Reason of the last failed sync: this device has no session."
+  },
+  "accountSyncReasonUnauthorized": "The server signed this device out",
+  "@accountSyncReasonUnauthorized": {
+    "description": "Reason of the last failed sync: the server refused the access token."
+  },
+  "accountSyncReasonInvalidCursor": "The server did not know where sync stopped",
+  "@accountSyncReasonInvalidCursor": {
+    "description": "Reason of the last failed sync: the server did not know the sync position."
+  },
+  "accountSyncReasonInvalidRequest": "The server refused the request",
+  "@accountSyncReasonInvalidRequest": {
+    "description": "Reason of the last failed sync: the server called the request malformed."
+  },
+  "accountSyncReasonUnavailable": "This server does not offer accounts",
+  "@accountSyncReasonUnavailable": {
+    "description": "Reason of the last failed sync: the server has no accounts or storage configured."
+  },
+  "accountSyncReasonNetwork": "Could not reach the server",
+  "@accountSyncReasonNetwork": {
+    "description": "Reason of the last failed sync: no connection, a timeout or a connection error."
+  },
+  "accountSyncReasonServer": "Server error",
+  "@accountSyncReasonServer": {
+    "description": "Reason of the last failed sync: the server answered with an error (5xx)."
+  },
+  "accountSyncReasonRateLimited": "Server busy, retrying later",
+  "@accountSyncReasonRateLimited": {
+    "description": "Reason of the last failed sync: the server asked this device to wait (429)."
+  },
+  "accountSyncReasonSessionChanged": "The session changed, trying again",
+  "@accountSyncReasonSessionChanged": {
+    "description": "Reason of the last failed sync: the account session changed while the sync started."
+  },
+  "accountSyncReasonQuotaExceeded": "Your server storage is full",
+  "@accountSyncReasonQuotaExceeded": {
+    "description": "Reason of the last failed sync: a transcript upload would go over the storage quota."
+  },
+  "accountSyncReasonPayloadTooLarge": "A transcript is too large to upload",
+  "@accountSyncReasonPayloadTooLarge": {
+    "description": "Reason of the last failed sync: a transcript is over the server's size limit."
+  },
+  "accountSyncReasonNotFound": "The server could not find an item",
+  "@accountSyncReasonNotFound": {
+    "description": "Reason of the last failed sync: the server has no such transcript."
+  },
+  "accountSyncReasonUnknown": "Unexpected error",
+  "@accountSyncReasonUnknown": {
+    "description": "Reason of the last failed sync: anything else."
+  },
+  "accountSyncReasonStatus": "{reason} ({status})",
+  "@accountSyncReasonStatus": {
+    "description": "Account section: a failure reason followed by the HTTP status of the server's answer, such as 'Server error (500)'.",
+    "placeholders": {
+      "reason": {"type": "String"},
+      "status": {"type": "int"}
+    }
+  },
+  "accountSyncLastAttempt": "Last attempt: {time}",
+  "@accountSyncLastAttempt": {
+    "description": "Account section: when the last sync attempt (a failed one) ended; {time} is a local time such as '2:32 PM', or with the date when it was not today.",
+    "placeholders": {
+      "time": {"type": "String"}
+    }
+  },
   "accountSyncPartial": "Part of your queue can't be synced and stays on this phone.",
   "@accountSyncPartial": {
     "description": "Account section: some queue entries cannot sync (too long, too many) and stay on this device."

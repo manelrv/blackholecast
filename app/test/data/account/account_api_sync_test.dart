@@ -175,6 +175,34 @@ void main() {
     });
   });
 
+  test(
+    'the failure keeps the HTTP status, and only when there is one',
+    () async {
+      Future<int?> statusOf(http.Response Function() response) async {
+        final client = api((_) async => response());
+        try {
+          await client.sync('tok', const SyncRequest());
+        } on SyncException catch (e) {
+          return e.statusCode;
+        }
+        return -1;
+      }
+
+      expect(await statusOf(() => errorResponse(500, 'internal_error')), 500);
+      expect(await statusOf(() => http.Response('bad gateway', 502)), 502);
+      expect(await statusOf(() => errorResponse(429, 'rate_limited')), 429);
+      expect(await statusOf(() => errorResponse(401, 'unauthorized')), 401);
+      expect(await statusOf(() => http.Response('not json', 200)), isNull);
+      final down = api((_) async => throw http.ClientException('down'));
+      await expectLater(
+        down.sync('t', const SyncRequest()),
+        throwsA(
+          isA<SyncException>().having((e) => e.statusCode, 'status', null),
+        ),
+      );
+    },
+  );
+
   test('a connection error is a network failure', () async {
     final client = api((_) async => throw http.ClientException('down'));
     expect(

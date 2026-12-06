@@ -54,9 +54,13 @@ enum SyncFailureKind {
 
 /// A failed sync run.
 class SyncException implements Exception {
-  const SyncException(this.kind, {this.retryAfter});
+  const SyncException(this.kind, {this.retryAfter, this.statusCode});
 
   final SyncFailureKind kind;
+
+  /// The HTTP status of the answer that failed the run, when there was one
+  /// (null for a network failure or an answer that could not be read).
+  final int? statusCode;
 
   /// For [SyncFailureKind.rateLimited]: how long the server asked to wait.
   final Duration? retryAfter;
@@ -82,6 +86,8 @@ class SyncStatus {
     this.queuePartial = false,
     this.retryAt,
     this.block,
+    this.failureStatusCode,
+    this.failedAt,
   });
 
   /// A run is in progress.
@@ -105,6 +111,13 @@ class SyncStatus {
   /// because of a known ISP block (the status file says so); null otherwise.
   final BlockNotice? block;
 
+  /// With a failure: the HTTP status of the answer, when there was one.
+  final int? failureStatusCode;
+
+  /// With a failure: when the failed run ended (device clock); null after a
+  /// success.
+  final DateTime? failedAt;
+
   @override
   bool operator ==(Object other) =>
       other is SyncStatus &&
@@ -113,11 +126,21 @@ class SyncStatus {
       other.failure == failure &&
       other.queuePartial == queuePartial &&
       other.retryAt == retryAt &&
-      other.block == block;
+      other.block == block &&
+      other.failureStatusCode == failureStatusCode &&
+      other.failedAt == failedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(syncing, lastSyncedAt, failure, queuePartial, retryAt, block);
+  int get hashCode => Object.hash(
+    syncing,
+    lastSyncedAt,
+    failure,
+    queuePartial,
+    retryAt,
+    block,
+    failureStatusCode,
+    failedAt,
+  );
 
   @override
   String toString() =>

@@ -119,6 +119,32 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
     }
   }
 
+  /// The partial-queue note, or the reason of a failure and the time of the
+  /// last attempt (nothing under the LaLiga block notice).
+  Widget? _syncSubtitle(
+    BuildContext context,
+    AppLocalizations l10n,
+    SyncStatus sync,
+  ) {
+    if (sync.queuePartial && !sync.syncing && sync.failure == null) {
+      return Text(l10n.accountSyncPartial);
+    }
+    final details = syncFailureDetails(
+      l10n,
+      sync,
+      ref.read(accountClockProvider)(),
+      Localizations.localeOf(context).toString(),
+    );
+    if (details == null) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(details.reason),
+        if (details.attempt.isNotEmpty) Text(details.attempt),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -171,10 +197,7 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
               title: Text(
                 syncStatusText(l10n, sync, ref.read(accountClockProvider)()),
               ),
-              subtitle:
-                  sync.queuePartial && !sync.syncing && sync.failure == null
-                  ? Text(l10n.accountSyncPartial)
-                  : null,
+              subtitle: _syncSubtitle(context, l10n, sync),
               trailing:
                   sync.block != null && sync.failure == SyncFailureKind.network
                   ? const BlockWhyButton()

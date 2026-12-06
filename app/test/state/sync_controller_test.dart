@@ -5,6 +5,7 @@ import 'package:blackholecast/domain/block_status.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:blackholecast/state/sync_controller.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart' show DebugPrintCallback, debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_block_status_source.dart';
@@ -787,4 +788,109 @@ void main() {
       });
     });
   });
+
+  group(
+    'the failure log and the last attempt (S2, S3 of sync-failure-diagnostics)',
+    () {
+      late List<String> printed;
+      late DebugPrintCallback previous;
+
+      setUp(() {
+        printed = [];
+        previous = debugPrint;
+        debugPrint = (String? message, {int? wrapWidth}) =>
+            printed.add(message ?? '');
+      });
+      tearDown(() => debugPrint = previous);
+
+      List<String> syncLines() =>
+          printed.where((l) => l.startsWith('sync:')).toList();
+
+      test('a network failure logs the kind only', () {
+        run((async) {
+          runner.failures.add(const SyncException(SyncFailureKind.network));
+          account.add(signedIn);
+          async.flushMicrotasks();
+          expect(syncLines(), ['sync: failed (network)']);
+        });
+      });
+
+      test('a failure with a status logs it, and nothing else', () {
+        run((async) {
+          runner.failures.add(
+            const SyncException(SyncFailureKind.server, statusCode: 503),
+          );
+          account.add(signedIn);
+          async.flushMicrotasks();
+          expect(syncLines(), ['sync: failed (server) http 503']);
+          expect(printed.join(), isNot(contains('ana@example.com')));
+          expect(printed.join(), isNot(contains('http:')));
+          expect(printed.join(), isNot(contains('https:')));
+        });
+      });
+
+      test('a rate limit logs 429', () {
+        run((async) {
+          runner.failures.add(
+            const SyncException(
+              SyncFailureKind.rateLimited,
+              retryAfter: Duration(seconds: 5),
+              statusCode: 429,
+            ),
+          );
+          account.add(signedIn);
+          async.flushMicrotasks();
+          expect(syncLines(), ['sync: failed (rateLimited) http 429']);
+        });
+      });
+
+      test(
+        'one line per failed run: the repeat after sessionChanged is one run',
+        () {
+          run((async) {
+            runner.failures.addAll(const [
+              SyncException(SyncFailureKind.sessionChanged),
+              SyncException(SyncFailureKind.network),
+            ]);
+            account.add(signedIn);
+            async.flushMicrotasks();
+            expect(runner.runs, 2);
+            expect(syncLines(), ['sync: failed (network)']);
+          });
+        },
+      );
+
+      test('a later failed run logs again, a success logs nothing', () {
+        run((async) {
+          runner.failures.addAll(const [
+            SyncException(SyncFailureKind.network),
+            SyncException(SyncFailureKind.network),
+          ]);
+          account.add(signedIn);
+          async.flushMicrotasks();
+          async.elapse(const Duration(seconds: 30));
+          expect(syncLines(), hasLength(2));
+          async.elapse(const Duration(minutes: 2));
+          expect(controller.status.failure, isNull);
+          expect(syncLines(), hasLength(2));
+        });
+      });
+
+      test('the status keeps the HTTP status and the time of the attempt', () {
+        run((async) {
+          runner.failures.add(
+            const SyncException(SyncFailureKind.server, statusCode: 500),
+          );
+          account.add(signedIn);
+          async.flushMicrotasks();
+          expect(controller.status.failureStatusCode, 500);
+          expect(controller.status.failedAt, wall);
+          async.elapse(const Duration(seconds: 30));
+          expect(controller.status.failure, isNull);
+          expect(controller.status.failureStatusCode, isNull);
+          expect(controller.status.failedAt, isNull);
+        });
+      });
+    },
+  );
 }
