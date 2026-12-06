@@ -2,9 +2,11 @@
 # Takes the App Store screenshots of one UI language on one iOS simulator and
 # copies them to store/app-store/screenshots/<listing locale>/<iphone|ipad>/.
 #
-#   tool/store-screenshots/run-ios.sh <en|es|ca> <iphone|ipad>
+#   tool/store-screenshots/run-ios.sh <en|es|ca> <iphone|iphone-6.3|ipad>
 #
-# iphone = simulator "iPhone 17 Pro Max" (6.9": 1320x2868),
+# iphone     = simulator "iPhone 17 Pro Max" (6.9": 1320x2868),
+# iphone-6.3 = simulator "iPhone 17 Pro" (6.3": 1206x2622; App Store Connect
+#              asks for the medium Dynamic Island size),
 # ipad   = simulator "iPad Pro 13-inch (M5)" (2064x2752).
 # When several runtimes have a simulator of that name, the oldest runtime is used (its iPad status bar has no app name);
 # SIMULATOR_UDID=<udid> picks another. Only simulators are ever touched, never
@@ -16,8 +18,8 @@
 # builds on simulators; the test turns the debug ribbon off.
 set -euo pipefail
 
-lang="${1:?usage: run-ios.sh <en|es|ca> <iphone|ipad>}"
-device="${2:?usage: run-ios.sh <en|es|ca> <iphone|ipad>}"
+lang="${1:?usage: run-ios.sh <en|es|ca> <iphone|iphone-6.3|ipad>}"
+device="${2:?usage: run-ios.sh <en|es|ca> <iphone|iphone-6.3|ipad>}"
 case "$lang" in
   en) listing=en-US ;;
   es) listing=es-ES ;;
@@ -26,6 +28,7 @@ case "$lang" in
 esac
 case "$device" in
   iphone) name="iPhone 17 Pro Max"; want="1320 2868 " ;;
+  iphone-6.3) name="iPhone 17 Pro"; want="1206 2622 " ;;
   ipad) name="iPad Pro 13-inch (M5)"; want="2064 2752 " ;;
   *) echo "unknown device: $device" >&2; exit 2 ;;
 esac
