@@ -174,8 +174,9 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 @media (max-width:1000px){.bb-cols{grid-template-columns:1fr}.bb-col{padding:var(--xl)}}
 
 /* Direction 4 (design/site-motion/04-orbita-con-pantallas.html): real screenshots in a phone frame.
-   Motion is CSS only, transform and opacity only, and lives inside prefers-reduced-motion: no-preference.
-   Without it (or without an animation ever running) every image and text is visible. */
+   Motion is CSS only (transform and opacity, plus the ring's stroke-dashoffset and the dots' colour) and lives inside
+   prefers-reduced-motion: no-preference. Without it (or without an animation ever running) all text and the player
+   screenshot are visible; the transcript and home layers only appear during the crossfade. */
 :root{--enter:280ms cubic-bezier(.2,.8,.2,1);--glowt:600ms ease-in-out;--glow:255,150,60}
 .phone{position:relative;isolation:isolate;display:block;width:var(--pw,260px);max-width:100%;padding:7px;border-radius:40px;background:var(--void);border:2px solid var(--hair);box-shadow:0 30px 60px rgba(0,0,0,.6);transition:transform var(--enter)}
 .phone img{display:block;width:100%;height:auto;border-radius:32px;background:var(--surface)}
