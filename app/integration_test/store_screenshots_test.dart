@@ -33,8 +33,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../test/support/fake_model_manager.dart';
-
 const _locale = String.fromEnvironment('SCREENSHOT_LOCALE', defaultValue: 'en');
 const _base = String.fromEnvironment(
   'SCREENSHOT_BASE',
@@ -131,13 +129,7 @@ void main() {
   testWidgets('store screenshots ($_locale)', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final container = ProviderContainer(
-      overrides: [
-        ...await bootstrapAudio(database: db),
-        // Debug builds (the only ones iOS simulators run) assert on the
-        // circular read between the real model manager and the benchmark
-        // that watches it; the pictures need no transcription models.
-        transcriptionModelManagerProvider.overrideWithValue(FakeModelManager()),
-      ],
+      overrides: [...await bootstrapAudio(database: db)],
     );
     addTearDown(container.dispose);
 
