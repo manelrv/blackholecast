@@ -203,6 +203,7 @@ func (a *accounts) deleteStaleBlobs(r *http.Request, userID string, ids []string
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), a.cfg.cleanupTime)
 	defer cancel()
 	if err := a.cfg.blobs.DeleteIfStale(ctx, userID, ids, a.cfg.now().Add(-store.CleanupGrace)); err != nil {
+		a.cfg.stats.StoreError("delete stale transcript")
 		a.cfg.logger.Error("store operation failed", "op", "delete stale transcript")
 	}
 }

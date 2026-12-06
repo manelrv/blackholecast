@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/mail"
 	"os"
 	"os/signal"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"blackholecast/server/internal/errsummary"
 	"blackholecast/server/internal/httpapi"
 	"blackholecast/server/internal/mailer"
 	"blackholecast/server/internal/podcastindex"
@@ -48,7 +50,13 @@ func run(addr string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	var extra []httpapi.Option
+	stats := errsummary.New(time.Now)
+	extra := []httpapi.Option{httpapi.WithStats(stats)}
+	if rep := newReporter(os.Getenv, stats, time.Now); rep != nil {
+		reported := make(chan struct{})
+		go func() { defer close(reported); rep.Run(ctx) }()
+		defer func() { stop(); <-reported }()
+	}
 	st, closeStore, err := openStore(ctx, os.Getenv)
 	if err != nil {
 		return err
@@ -268,13 +276,9 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 		httpapi.WithTrustCFConnectingIP(getenv("BLACKHOLECAST_TRUST_CF_CONNECTING_IP") == "true"),
 		httpapi.WithTranscriptLimits(transcriptLimits(getenv)),
 	}
-	if key := strings.TrimSpace(getenv("RESEND_API_KEY")); key != "" {
+	if key, from := mailSettings(getenv); key != "" {
 		if !strings.HasPrefix(key, "re_") {
 			slog.Warn("RESEND_API_KEY does not start with re_; check for quotes or extra characters around the pasted value")
-		}
-		from := strings.TrimSpace(getenv("MAIL_FROM"))
-		if from == "" {
-			from = defaultMailFrom
 		}
 		opts = append(opts, httpapi.WithMailer(newMailer(key, from)))
 	} else {
@@ -313,6 +317,57 @@ func newHandler(getenv func(string) string, extra ...httpapi.Option) http.Handle
 		opts = append(opts, httpapi.WithSubmitter(podcastindex.NewSubmitter(read, write)))
 	}
 	return httpapi.NewHandler(opts...)
+}
+
+// mailSettings returns the trimmed RESEND_API_KEY (empty when mail is not
+// configured) and the sender, MAIL_FROM or defaultMailFrom.
+func mailSettings(getenv func(string) string) (key, from string) {
+	key = strings.TrimSpace(getenv("RESEND_API_KEY"))
+	from = strings.TrimSpace(getenv("MAIL_FROM"))
+	if from == "" {
+		from = defaultMailFrom
+	}
+	return key, from
+}
+
+// defaultReportHour is the UTC hour of the daily server report when
+// BLACKHOLECAST_REPORT_HOUR_UTC is not set.
+const defaultReportHour = 7
+
+// newReporter builds the daily error summary mailer: BLACKHOLECAST_REPORT_EMAIL
+// is the recipient, BLACKHOLECAST_REPORT_HOUR_UTC (0-23, default 7) the hour,
+// and mail must be configured (RESEND_API_KEY). Unset address: off, silently.
+// Any invalid setting: off with a start-up warning that names the problem,
+// never a value.
+func newReporter(getenv func(string) string, stats *errsummary.Counters, now func() time.Time) *errsummary.Reporter {
+	raw := getenv("BLACKHOLECAST_REPORT_EMAIL")
+	if raw == "" {
+		return nil
+	}
+	to := strings.TrimSpace(raw)
+	if a, err := mail.ParseAddress(to); err != nil || a.Address != to || len(to) > 254 || strings.ContainsAny(to, " \t\r\n") {
+		slog.Warn("server report disabled: BLACKHOLECAST_REPORT_EMAIL is not a plain email address")
+		return nil
+	}
+	hour := defaultReportHour
+	if rawHour := getenv("BLACKHOLECAST_REPORT_HOUR_UTC"); rawHour != "" {
+		h, err := strconv.Atoi(strings.TrimSpace(rawHour))
+		if err != nil || h < 0 || h > 23 {
+			slog.Warn("server report disabled: BLACKHOLECAST_REPORT_HOUR_UTC must be a whole number from 0 to 23")
+			return nil
+		}
+		hour = h
+	}
+	key, from := mailSettings(getenv)
+	if key == "" {
+		slog.Warn("server report disabled: RESEND_API_KEY is not set")
+		return nil
+	}
+	slog.Info("server report enabled", "hour_utc", hour)
+	return &errsummary.Reporter{
+		Counters: stats, Mailer: newMailer(key, from), To: to, Hour: hour,
+		Version: version, Started: now(), Now: now,
+	}
 }
 
 // reviewAccount reads the app store review account: BLACKHOLECAST_REVIEW_EMAIL

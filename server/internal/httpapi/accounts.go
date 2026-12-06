@@ -134,6 +134,7 @@ func (a *accounts) internal(w http.ResponseWriter, r *http.Request, op string) {
 	if r.Context().Err() != nil {
 		return // the client went away
 	}
+	a.cfg.stats.StoreError(op)
 	a.cfg.logger.Error("store operation failed", "op", op)
 	writeError(w, http.StatusInternalServerError, "internal_error", "internal error")
 }
@@ -338,12 +339,15 @@ func (a *accounts) sendCode(r *http.Request, email, locale, code string, salt []
 		// Fixed category and status only; the error never carries the address.
 		attrs := []any{}
 		var me *mailer.Error
+		kind := "other"
 		if errors.As(err, &me) {
+			kind = me.Kind
 			attrs = append(attrs, "kind", me.Kind, "status", me.Status)
 			if me.Name != "" {
 				attrs = append(attrs, "provider_error", me.Name)
 			}
 		}
+		a.cfg.stats.MailFailure(kind)
 		a.cfg.logger.Warn("mail send failed", attrs...)
 	}
 	return err

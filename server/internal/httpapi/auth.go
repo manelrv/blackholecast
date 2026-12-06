@@ -96,6 +96,7 @@ func requireToken(cfg config, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		cfg.stats.TokenRejected()
 		if ok, retry := failures.allow(clientIP(r, cfg.trustCFIP)); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int(retry/time.Second)+1))
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")

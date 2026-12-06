@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"blackholecast/server/internal/errsummary"
 	"blackholecast/server/internal/mailer"
 	"blackholecast/server/internal/podcastindex"
 	"blackholecast/server/internal/store"
@@ -58,6 +59,8 @@ type config struct {
 	codeRateWin  time.Duration
 	reviewEmail  string
 	reviewCode   string
+
+	stats *errsummary.Counters
 }
 
 // Option customizes NewHandler.
@@ -70,6 +73,11 @@ func WithSearcher(s Searcher) Option { return func(c *config) { c.searcher = s }
 // WithLogger sets the logger (default slog.Default()). Search queries are
 // never logged regardless of the logger.
 func WithLogger(l *slog.Logger) Option { return func(c *config) { c.logger = l } }
+
+// WithStats counts every request by response status and route group, and the
+// mail, store and app-token failures, in c (see package errsummary). Only
+// fixed categories are counted. Without it nothing is counted.
+func WithStats(c *errsummary.Counters) Option { return func(cfg *config) { cfg.stats = c } }
 
 // WithClock injects the time source for cache expiry and rate limiting (tests).
 func WithClock(now func() time.Time) Option { return func(c *config) { c.now = now } }
