@@ -21,6 +21,7 @@ import 'about_screen.dart';
 import 'account_screen.dart';
 import 'effects_choices.dart';
 import 'generated_transcripts_section.dart';
+import 'report_problem_tile.dart';
 import 'transcription_models_section.dart';
 import 'transcription_settings_section.dart';
 
@@ -500,6 +501,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       rule,
                       GroupLabel(l10n.settingsAbout),
+                      ReportProblemTile(),
                       const AboutRows(),
                     ],
                   ),

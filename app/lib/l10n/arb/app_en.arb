@@ -3744,5 +3744,34 @@
   "startupErrorDetails": "Startup error details",
   "@startupErrorTitle": {"description": "Title of the screen shown when the app fails to start (for example, its database cannot be opened)."},
   "@startupErrorBody": {"description": "Explanation under the startup error title."},
-  "@startupErrorDetails": {"description": "Label of the technical error text on the startup error screen."}
+  "@startupErrorDetails": {"description": "Label of the technical error text on the startup error screen."},
+  "reportProblem": "Report a problem",
+  "@reportProblem": {
+    "description": "Settings row (and account details row after a failed sync) that opens an email to the maintainers with a diagnostic block."
+  },
+  "reportProblemSubject": "BlackholeCast problem report",
+  "@reportProblemSubject": {
+    "description": "Subject of the problem-report email."
+  },
+  "reportProblemPrompt": "Describe what happened:",
+  "@reportProblemPrompt": {
+    "description": "First line of the problem-report email body; the user writes under it."
+  },
+  "reportProblemNoMailTitle": "No email app found",
+  "@reportProblemNoMailTitle": {
+    "description": "Title of the dialog shown when no email app can open the report."
+  },
+  "reportProblemNoMailBody": "Send this to {address} from any email account. It has no personal data, and you can edit it first.",
+  "@reportProblemNoMailBody": {
+    "description": "Body of that dialog; {address} is the support email address.",
+    "placeholders": {"address": {"type": "String"}}
+  },
+  "reportProblemCopy": "Copy",
+  "@reportProblemCopy": {
+    "description": "Button that copies the diagnostic text."
+  },
+  "reportProblemCopied": "Copied",
+  "@reportProblemCopied": {
+    "description": "Snackbar after copying the diagnostic text."
+  }
 }
