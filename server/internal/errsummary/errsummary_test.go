@@ -68,8 +68,8 @@ func TestWrapCountsStatusClassesPerRouteGroup(t *testing.T) {
 	if len(s.Status) != len(want) {
 		t.Errorf("groups = %v", s.Status)
 	}
-	if got := s.Errors(); got != 11 {
-		t.Errorf("Errors() = %d, want 11", got)
+	if got := s.Errors(); got != 6 { // 5xx: sync, search, discover, other; 429: auth x2
+		t.Errorf("Errors() = %d, want 6", got)
 	}
 }
 
@@ -114,7 +114,7 @@ func TestExplicitCountersAndSnapshotAndReset(t *testing.T) {
 		s.StoreErrors["authenticate"] != 1 || s.TokenRejections != 2 {
 		t.Errorf("snapshot = %+v", s)
 	}
-	if s.Errors() != 3 || !s.Failed() {
+	if s.Errors() != 6 || !s.Failed() {
 		t.Errorf("Errors() = %d Failed() = %v", s.Errors(), s.Failed())
 	}
 
@@ -135,6 +135,26 @@ func TestSnapshotIsACopy(t *testing.T) {
 	serve(c, "/v1/sync", 500)
 	if s.Status["sync"]["5xx"] != 1 {
 		t.Errorf("snapshot changed after reset: %v", s.Status)
+	}
+}
+
+func TestPlainClientErrorsDoNotTrigger(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	serve(c, "/nope", 404)
+	serve(c, "/v1/auth/token", 400)
+	serve(c, "/v1/sync", 401)
+	serve(c, "/v1/transcripts/x", 413)
+	s := c.SnapshotAndReset()
+	if s.Failed() || s.Errors() != 0 {
+		t.Errorf("Failed() = %v Errors() = %d with only 4xx", s.Failed(), s.Errors())
+	}
+	serve(c, "/v1/search/podcasts", 429)
+	if s := c.SnapshotAndReset(); !s.Failed() || s.Errors() != 1 {
+		t.Errorf("a 429 must trigger: Failed() = %v Errors() = %d", s.Failed(), s.Errors())
+	}
+	serve(c, "/v1/sync", 500)
+	if s := c.SnapshotAndReset(); !s.Failed() || s.Errors() != 1 {
+		t.Errorf("a 5xx must trigger: Errors() = %d", s.Errors())
 	}
 }
 
@@ -209,7 +229,7 @@ func TestFormatSubjectAndBodyExact(t *testing.T) {
 	s := fullSnapshot()
 	s.Since = now.Add(-24 * time.Hour)
 	subject, body := errsummary.Format(s, "v1.2.3", now, started)
-	if want := "BlackholeCast server report 2026-12-07: 19 errors"; subject != want {
+	if want := "BlackholeCast server report 2026-12-07: 21 errors"; subject != want {
 		t.Errorf("subject = %q, want %q", subject, want)
 	}
 	want := `BlackholeCast server report 2026-12-07
@@ -242,7 +262,7 @@ App token rejections: 7
 func TestFormatSaysSinceWhenTheWindowIsShorter(t *testing.T) {
 	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
 	s := errsummary.Snapshot{Since: time.Date(2026, 12, 6, 21, 15, 0, 0, time.UTC), Requests: 4,
-		Status: map[string]map[string]int{"other": {"4xx": 1, "404": 1}}}
+		Status: map[string]map[string]int{"other": {"4xx": 1, "404": 1, "5xx": 1, "500": 1}}}
 	subject, body := errsummary.Format(s, "dev", now, now.Add(-time.Hour))
 	if subject != "BlackholeCast server report 2026-12-07: 1 error" {
 		t.Errorf("subject = %q", subject)
@@ -324,6 +344,35 @@ func TestSendNowMailsTheReportAndResets(t *testing.T) {
 	}
 	if c.SnapshotAndReset().Failed() {
 		t.Error("counters were not reset")
+	}
+}
+
+func TestSendNowSendsNothingForPlain4xx(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	serve(c, "/wp-login.php", 404)
+	serve(c, "/v1/auth/token", 400)
+	m := &fakeMailer{}
+	if err := newReporter(c, m, fixedClock(t0)).SendNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.sent) != 0 {
+		t.Errorf("sent %d emails for 404/400 only", len(m.sent))
+	}
+}
+
+func TestSendNowMailsAfterOne429AndKeepsOther4xxInTheBody(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	serve(c, "/wp-login.php", 404)
+	serve(c, "/v1/search/podcasts", 429)
+	m := &fakeMailer{}
+	if err := newReporter(c, m, fixedClock(t0)).SendNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.sent) != 1 || !strings.HasSuffix(m.sent[0].Subject, ": 1 error") {
+		t.Fatalf("sent = %+v", m.sent)
+	}
+	if !strings.Contains(m.sent[0].Text, "other") || !strings.Contains(m.sent[0].Text, "search") {
+		t.Errorf("4xx rows missing: %s", m.sent[0].Text)
 	}
 }
 

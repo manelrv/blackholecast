@@ -166,21 +166,23 @@ func (c *Counters) SnapshotAndReset() Snapshot {
 	return s
 }
 
-// Errors is the number in the report subject: the 4xx and 5xx responses plus
-// the mail send failures. Store errors and token rejections are not added
-// because they are already 500 and 401 responses.
+// Errors counts the events that trigger a report and give its subject number:
+// 5xx and 429 responses, mail send failures, store errors and app-token
+// rejections. Plain 4xx (404 scanners, 400s) are not triggers. A store error
+// is also a 500 and a throttled rejection also a 429, so those count twice.
 func (s Snapshot) Errors() int {
-	n := 0
+	n := s.TokenRejections
 	for _, m := range s.Status {
-		n += m["4xx"] + m["5xx"]
+		n += m["5xx"] + m["429"]
 	}
 	for _, v := range s.MailFailures {
+		n += v
+	}
+	for _, v := range s.StoreErrors {
 		n += v
 	}
 	return n
 }
 
-// Failed reports whether anything other than successful requests happened.
-func (s Snapshot) Failed() bool {
-	return s.Errors() > 0 || s.TokenRejections > 0 || len(s.StoreErrors) > 0
-}
+// Failed reports whether the window holds a trigger (see Errors).
+func (s Snapshot) Failed() bool { return s.Errors() > 0 }
