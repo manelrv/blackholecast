@@ -1,3 +1,4 @@
+import 'package:blackholecast/app/app_info.dart';
 import 'package:blackholecast/domain/account_repository.dart';
 import 'package:blackholecast/domain/sync.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -72,7 +73,7 @@ void main() {
         body,
         contains(
           '--- Diagnostics (you can edit or delete this) ---\n'
-          'App: 0.1.0 (4)\n'
+          'App: $appVersion ($appBuild)\n'
           'Platform: TestOS 1.2\n'
           'Language: $locale\n'
           'Server: none\n'
@@ -97,7 +98,7 @@ void main() {
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text(t.reportProblemNoMailTitle), findsOneWidget);
     expect(find.textContaining('hola@blackholecast.com'), findsWidgets);
-    expect(find.textContaining('App: 0.1.0 (4)'), findsOneWidget);
+    expect(find.textContaining('App: $appVersion ($appBuild)'), findsOneWidget);
 
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
