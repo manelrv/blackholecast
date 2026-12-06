@@ -122,8 +122,17 @@ func (c *Counters) record(p string, code int) {
 func (c *Counters) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+		defer func() {
+			p := recover()
+			if p != nil && !sw.written {
+				sw.code = http.StatusInternalServerError // net/http will drop the connection
+			}
+			c.record(r.URL.Path, sw.code)
+			if p != nil {
+				panic(p)
+			}
+		}()
 		next.ServeHTTP(sw, r)
-		c.record(r.URL.Path, sw.code)
 	})
 }
 
@@ -139,6 +148,11 @@ func (w *statusWriter) WriteHeader(code int) {
 		w.code, w.written = code, true
 	}
 	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	w.written = true // an implicit 200 when WriteHeader was not called
+	return w.ResponseWriter.Write(b)
 }
 
 // Unwrap lets http.ResponseController reach Flush and the like.
@@ -186,3 +200,29 @@ func (s Snapshot) Errors() int {
 
 // Failed reports whether the window holds a trigger (see Errors).
 func (s Snapshot) Failed() bool { return s.Errors() > 0 }
+
+// Merge adds a snapshot back into the live counters (a report that could not be
+// sent); the window then starts at the earlier of the two.
+func (c *Counters) Merge(s Snapshot) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if s.Since.Before(c.since) {
+		c.since = s.Since
+	}
+	c.requests += s.Requests
+	for g, m := range s.Status {
+		if c.status[g] == nil {
+			c.status[g] = map[string]int{}
+		}
+		for k, v := range m {
+			c.status[g][k] += v
+		}
+	}
+	for k, v := range s.MailFailures {
+		c.mail[k] += v
+	}
+	for k, v := range s.StoreErrors {
+		c.store[k] += v
+	}
+	c.rejected += s.TokenRejections
+}

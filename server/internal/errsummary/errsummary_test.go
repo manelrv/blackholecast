@@ -505,3 +505,123 @@ func TestRunStopsOnShutdownWithoutSending(t *testing.T) {
 		t.Error("sent on shutdown")
 	}
 }
+
+// ---- review advisories ----
+
+func TestWrapCountsAnImplicit200AndIgnoresALaterWriteHeader(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	h := c.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("body"))
+		w.WriteHeader(http.StatusInternalServerError) // net/http ignores this
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/sync", nil))
+	s := c.SnapshotAndReset()
+	if s.Requests != 1 || len(s.Status) != 0 || s.Failed() {
+		t.Errorf("counted as an error: %+v", s)
+	}
+}
+
+func TestWrapCountsAPanickingHandlerAs500AndRepanics(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	h := c.Wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }))
+	func() {
+		defer func() {
+			if r := recover(); r != "boom" {
+				t.Errorf("recovered %v, want the original panic value", r)
+			}
+		}()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/v1/sync", nil))
+	}()
+	s := c.SnapshotAndReset()
+	if s.Requests != 1 || s.Status["sync"]["5xx"] != 1 || s.Status["sync"]["500"] != 1 {
+		t.Errorf("snapshot = %+v", s)
+	}
+}
+
+func TestWrapKeepsTheStatusAlreadySentWhenTheHandlerPanicsLater(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	h := c.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(200)
+		panic("late")
+	}))
+	func() {
+		defer func() { _ = recover() }()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/v1/sync", nil))
+	}()
+	if s := c.SnapshotAndReset(); s.Requests != 1 || s.Failed() {
+		t.Errorf("snapshot = %+v", s)
+	}
+}
+
+func TestAFailedSendKeepsTheCountsAndTheEarlierSince(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	set := func(v time.Time) { mu.Lock(); now = v; mu.Unlock() }
+
+	c := errsummary.New(func() time.Time { return time.Date(2026, 12, 6, 7, 0, 0, 0, time.UTC) })
+	serve(c, "/v1/sync", 500)
+	c.MailFailure("network")
+	m := &fakeMailer{err: &mailer.Error{Kind: "network"}}
+	r := newReporter(c, m, clock)
+	if err := r.SendNow(context.Background()); err == nil {
+		t.Fatal("expected the send error")
+	}
+	if m.sent[0].IdempotencyKey != "server-report-2026-12-07" {
+		t.Errorf("first key = %q", m.sent[0].IdempotencyKey)
+	}
+
+	// New activity after the failed send, then the next day's run.
+	serve(c, "/v1/discover/trending", 502)
+	set(time.Date(2026, 12, 8, 7, 0, 0, 0, time.UTC))
+	m.err = nil
+	if err := r.SendNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.sent) != 2 {
+		t.Fatalf("sent = %d", len(m.sent))
+	}
+	got := m.sent[1]
+	if got.IdempotencyKey != "server-report-2026-12-08" {
+		t.Errorf("second key = %q", got.IdempotencyKey)
+	}
+	if !strings.HasSuffix(got.Subject, ": 3 errors") { // two 5xx and one mail failure
+		t.Errorf("subject = %q", got.Subject)
+	}
+	for _, want := range []string{"since 2026-12-06 07:00 UTC", "sync", "discover", "network: 1", "Requests: 2"} {
+		if !strings.Contains(got.Text, want) {
+			t.Errorf("email lacks %q:\n%s", want, got.Text)
+		}
+	}
+	if c.SnapshotAndReset().Failed() {
+		t.Error("counters not reset after the successful send")
+	}
+}
+
+func TestMergeAddsCountsAndKeepsTheEarlierSince(t *testing.T) {
+	c := errsummary.New(fixedClock(t0))
+	serve(c, "/v1/sync", 500)
+	c.StoreError("sync")
+	c.TokenRejected()
+	old := c.SnapshotAndReset()
+	later := t0.Add(24 * time.Hour)
+	c2 := errsummary.New(fixedClock(later))
+	serve(c2, "/v1/sync", 503)
+	c2.StoreError("sync")
+	c2.Merge(old)
+	s := c2.SnapshotAndReset()
+	if !s.Since.Equal(t0) || s.Requests != 2 || s.Status["sync"]["5xx"] != 2 || s.Status["sync"]["500"] != 1 ||
+		s.Status["sync"]["503"] != 1 || s.StoreErrors["sync"] != 2 || s.TokenRejections != 1 {
+		t.Errorf("merged = %+v", s)
+	}
+}
+
+func TestFormatSaysSinceForALongerWindowToo(t *testing.T) {
+	now := time.Date(2026, 12, 8, 7, 0, 0, 0, time.UTC)
+	s := errsummary.Snapshot{Since: now.Add(-48 * time.Hour), Requests: 1, StoreErrors: map[string]int{"sync": 1}}
+	_, body := errsummary.Format(s, "v", now, now.Add(-time.Hour))
+	if !strings.Contains(body, "Window: since 2026-12-06 07:00 UTC (longer than 24 h, it includes a report that could not be sent)\n") {
+		t.Errorf("body = %s", body)
+	}
+}

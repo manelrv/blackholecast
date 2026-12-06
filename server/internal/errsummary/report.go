@@ -29,9 +29,13 @@ func Format(s Snapshot, version string, now, started time.Time) (subject, body s
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "BlackholeCast server report %s\n\n", date)
-	if now.Sub(s.Since) < day {
-		fmt.Fprintf(&b, "Window: since %s UTC (shorter than 24 h, the counters restart with the server)\n", s.Since.UTC().Format("2006-01-02 15:04"))
-	} else {
+	since := s.Since.UTC().Format("2006-01-02 15:04")
+	switch d := now.Sub(s.Since); {
+	case d < day:
+		fmt.Fprintf(&b, "Window: since %s UTC (shorter than 24 h, the counters restart with the server)\n", since)
+	case d >= day+time.Hour:
+		fmt.Fprintf(&b, "Window: since %s UTC (longer than 24 h, it includes a report that could not be sent)\n", since)
+	default:
 		fmt.Fprintf(&b, "Window: last 24 h, ending %s UTC\n", now.Format("2006-01-02 15:04"))
 	}
 	fmt.Fprintf(&b, "Server: %s, up %s\n", version, uptime(now.Sub(started)))
@@ -137,14 +141,19 @@ func (r *Reporter) SendNow(ctx context.Context) error {
 	}
 	now := r.Now()
 	subject, body := Format(s, r.Version, now, r.Started)
-	return r.Mailer.Send(ctx, mailer.Message{
+	err := r.Mailer.Send(ctx, mailer.Message{
 		To: r.To, Subject: subject, Text: body,
 		IdempotencyKey: "server-report-" + now.UTC().Format("2006-01-02"),
 	})
+	if err != nil {
+		// Keep the window: the next run reports it (under its own day's key).
+		r.Counters.Merge(s)
+	}
+	return err
 }
 
 // Run sends the report every day at Hour until ctx ends. A failed send is
-// logged as a fixed category and status; that window's counts are dropped.
+// logged as a fixed category and status; its counts stay for the next run.
 func (r *Reporter) Run(ctx context.Context) {
 	after := r.After
 	if after == nil {
