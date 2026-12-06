@@ -1,6 +1,7 @@
 package podcastindex
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ErrNotFound means Podcast Index does not know the requested podcast.
@@ -52,9 +54,22 @@ type PersonEpisode struct {
 // getJSON signs and sends GET path?params and decodes the envelope into v. A
 // body that is not JSON, or whose status is not true, is errDecode.
 func (c *Client) getJSON(ctx context.Context, path string, params url.Values, v any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path+"?"+params.Encode(), nil)
+	return c.doJSON(ctx, http.MethodGet, path, params, nil, v)
+}
+
+// doJSON signs and sends method path?params (with body as its JSON payload
+// when not nil) and decodes the envelope into v, as getJSON.
+func (c *Client) doJSON(ctx context.Context, method, path string, params url.Values, body []byte, v any) error {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path+"?"+params.Encode(), rd)
 	if err != nil {
 		return fmt.Errorf("%w: build request", ErrUpstream)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	c.sign(req)
 	resp, err := c.send(req)
@@ -86,6 +101,10 @@ type discoverFeed struct {
 	PodcastGUID string            `json:"podcastGuid"`
 	TrendScore  *float64          `json:"trendScore"`
 	Categories  map[string]string `json:"categories"`
+
+	// Unix seconds of the newest episode (trending); 0 when absent.
+	NewestItemPublishTime int64 `json:"newestItemPublishTime"`
+	EpisodeCount          int   `json:"episodeCount"` // batch/byguid
 }
 
 // podcast maps a feed; ok is false for entries that are not podcasts with an
@@ -111,12 +130,41 @@ func (f discoverFeed) podcast() (DiscoverPodcast, bool) {
 	}, true
 }
 
-// Trending calls GET /podcasts/trending?max=&lang=&cat=, dropping entries that
-// are not podcasts with an http(s) feed URL and de-duplicating by feed URL.
-// langs and cat are omitted when empty.
+const (
+	// trendingMaxAge: a trending podcast is kept only if its newest episode is
+	// at most this old.
+	trendingMaxAge = 30 * 24 * time.Hour
+	// trendingMinEpisodes: ... and it has at least this many episodes.
+	trendingMinEpisodes = 10
+	// trendingOverfetch is how many times max entries are asked upstream, as
+	// the quality filter drops many; trendingFetchCap bounds the ask.
+	trendingOverfetch = 4
+	trendingFetchCap  = 200
+)
+
+// trendingNotCat is sent as `notcat`: Religion & Spirituality (Buddhism 60,
+// Christianity 61, Hinduism 62, Islam 63, Judaism 64, Religion 65,
+// Spirituality 66) and Kids & Family (Kids 36, Family 37, Parenting 38,
+// Pets 39, Animals 40, Stories 41). Podcast Index's category ids come from
+// the podcast namespace categories.json
+// (https://github.com/Podcastindex-org/podcast-namespace/blob/main/categories.json),
+// which lists each word of a subcategory name ("Pets & Animals") separately.
+const trendingNotCat = "36,37,38,39,40,41,60,61,62,63,64,65,66"
+
+// Trending calls GET /podcasts/trending?max=&lang=&cat=&notcat=, dropping
+// entries that are not podcasts with an http(s) feed URL and de-duplicating by
+// feed URL. langs and cat are omitted when empty.
+//
+// Quality filter: of an over-fetched list only the entries with a podcast GUID
+// whose newest episode is at most 30 days old (by the client clock) and that
+// have at least 10 episodes (one POST /podcasts/batch/byguid for all of them)
+// are kept, in upstream order, at most max. A failed batch lookup fails the
+// whole call (an unfiltered list would break the contract; the caller falls
+// back to its stale answer).
 func (c *Client) Trending(ctx context.Context, langs []string, cat string, max int) ([]DiscoverPodcast, error) {
 	params := url.Values{}
-	params.Set("max", strconv.Itoa(max))
+	params.Set("max", strconv.Itoa(min(max*trendingOverfetch, trendingFetchCap)))
+	params.Set("notcat", trendingNotCat)
 	if len(langs) > 0 {
 		params.Set("lang", strings.Join(langs, ","))
 	}
@@ -132,18 +180,62 @@ func (c *Client) Trending(ctx context.Context, langs []string, cat string, max i
 	if body.Feeds == nil {
 		return nil, errDecode
 	}
-	out := make([]DiscoverPodcast, 0, len(body.Feeds))
+	cutoff := c.now().Add(-trendingMaxAge).Unix()
+	cands := make([]DiscoverPodcast, 0, len(body.Feeds))
 	seen := make(map[string]struct{}, len(body.Feeds))
 	for _, f := range body.Feeds {
 		p, ok := f.podcast()
-		if !ok {
+		if !ok || p.PodcastGUID == nil || f.NewestItemPublishTime < cutoff {
 			continue
 		}
 		if _, dup := seen[p.FeedURL]; dup {
 			continue
 		}
 		seen[p.FeedURL] = struct{}{}
-		out = append(out, p)
+		cands = append(cands, p)
+	}
+	if len(cands) == 0 {
+		return []DiscoverPodcast{}, nil
+	}
+	counts, err := c.episodeCounts(ctx, cands)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DiscoverPodcast, 0, max)
+	for _, p := range cands {
+		if len(out) == max {
+			break
+		}
+		if counts[*p.PodcastGUID] >= trendingMinEpisodes {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// episodeCounts calls POST /podcasts/batch/byguid with the GUIDs of ps and
+// returns the episode count of each GUID Podcast Index knows.
+func (c *Client) episodeCounts(ctx context.Context, ps []DiscoverPodcast) (map[string]int, error) {
+	guids := make([]string, 0, len(ps))
+	for _, p := range ps {
+		guids = append(guids, *p.PodcastGUID)
+	}
+	payload, err := json.Marshal(guids)
+	if err != nil {
+		return nil, errDecode
+	}
+	var body struct {
+		Feeds []discoverFeed `json:"feeds"`
+	}
+	if err := c.doJSON(ctx, http.MethodPost, "/podcasts/batch/byguid", url.Values{}, payload, &body); err != nil {
+		return nil, err
+	}
+	if body.Feeds == nil {
+		return nil, errDecode
+	}
+	out := make(map[string]int, len(body.Feeds))
+	for _, f := range body.Feeds {
+		out[f.PodcastGUID] = f.EpisodeCount
 	}
 	return out, nil
 }
@@ -225,12 +317,22 @@ func (c *Client) Categories(ctx context.Context) ([]Category, error) {
 // then), or the feed is not a podcast with an http(s) feed URL. A null or
 // missing feed object is a bad body (errDecode), not an unknown GUID.
 func (c *Client) PodcastByGUID(ctx context.Context, guid string) (*DiscoverPodcast, error) {
+	return c.lookupFeed(ctx, "/podcasts/byguid", "guid", guid)
+}
+
+// PodcastByFeedURL calls GET /podcasts/byfeedurl?url=, answering like
+// PodcastByGUID.
+func (c *Client) PodcastByFeedURL(ctx context.Context, feedURL string) (*DiscoverPodcast, error) {
+	return c.lookupFeed(ctx, "/podcasts/byfeedurl", "url", feedURL)
+}
+
+func (c *Client) lookupFeed(ctx context.Context, path, key, value string) (*DiscoverPodcast, error) {
 	var body struct {
 		Feed json.RawMessage `json:"feed"`
 	}
 	params := url.Values{}
-	params.Set("guid", guid)
-	err := c.getJSON(ctx, "/podcasts/byguid", params, &body)
+	params.Set(key, value)
+	err := c.getJSON(ctx, path, params, &body)
 	var se *statusError
 	if errors.As(err, &se) && (se.code == http.StatusBadRequest || se.code == http.StatusNotFound) {
 		return nil, ErrNotFound

@@ -34,7 +34,10 @@ type fakeDiscoverer struct {
 	newShows []podcastindex.DiscoverPodcast
 	cats     []podcastindex.Category
 	byGUID   *podcastindex.DiscoverPodcast // nil: ErrNotFound
-	persons  []podcastindex.PersonEpisode
+
+	byFeedURL    map[string]*podcastindex.DiscoverPodcast // missing: ErrNotFound
+	byFeedURLErr map[string]error                         // per feed URL, over byFeedURL
+	persons      []podcastindex.PersonEpisode
 }
 
 func (f *fakeDiscoverer) enter(name string) error {
@@ -136,6 +139,21 @@ func (f *fakeDiscoverer) PodcastByGUID(_ context.Context, guid string) (*podcast
 	return f.byGUID, nil
 }
 
+func (f *fakeDiscoverer) PodcastByFeedURL(_ context.Context, feedURL string) (*podcastindex.DiscoverPodcast, error) {
+	if err := f.enter("byfeedurl"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.byFeedURLErr[feedURL]; err != nil {
+		return nil, err
+	}
+	if p := f.byFeedURL[feedURL]; p != nil {
+		return p, nil
+	}
+	return nil, podcastindex.ErrNotFound
+}
+
 func (f *fakeDiscoverer) SearchByPerson(_ context.Context, q string, max int) ([]podcastindex.PersonEpisode, error) {
 	err := f.enter("byperson")
 	f.mu.Lock()
@@ -157,9 +175,10 @@ const (
 	newShowsURL   = "/v1/discover/newshows"
 	byGUIDURL     = "/v1/podcasts/byguid?guid=g-1"
 	byPersonURL   = "/v1/discover/byperson?q=Ana+Ruiz"
+	homeURL       = "/v1/discover/home?lang=fr" // no curated list: one upstream call
 )
 
-var allDiscoverURLs = []string{trendingURL, categoriesURL, newShowsURL, byGUIDURL, byPersonURL}
+var allDiscoverURLs = []string{trendingURL, categoriesURL, newShowsURL, byGUIDURL, byPersonURL, homeURL}
 
 func TestTrendingMapsParamsAndResponse(t *testing.T) {
 	f := &fakeDiscoverer{trending: []podcastindex.DiscoverPodcast{{

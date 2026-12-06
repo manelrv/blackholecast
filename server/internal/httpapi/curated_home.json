@@ -1,0 +1,36 @@
+{
+  "en": [
+    "https://feeds.simplecast.com/Sl5CSM3S",
+    "https://feeds.simplecast.com/EmVW7VGp",
+    "https://feeds.simplecast.com/BqbsxVfO",
+    "https://feeds.simplecast.com/6HKOhNgS",
+    "https://feeds.npr.org/510289/podcast.xml",
+    "https://feed.songexploder.net/SongExploder",
+    "https://feeds.simplecast.com/Y8lFbOT4",
+    "https://feeds.simplecast.com/kwWc0lhf"
+  ],
+  "es": [
+    "https://feeds.ivoox.com/feed_fg_f167643_filtro_1.xml",
+    "https://feeds.ivoox.com/feed_fg_f1320674_filtro_1.xml",
+    "https://feeds.ivoox.com/feed_fg_f1584763_filtro_1.xml",
+    "https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml",
+    "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/b9075595-43ce-4bdd-9a4c-b1ea01352a3d/e4eb1040-260e-4556-a9c7-b1ea01352a67/podcast.rss",
+    "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/b3c9b6e7-72ba-45c4-aff9-b1e7012d213b/092b66a8-4329-4183-bb12-b1e7012d216f/podcast.rss",
+    "https://fapi-top.prisasd.com/podcast/playser/nadie_sabe_nada/itunestfp/podcast.xml",
+    "https://feeds.simplecast.com/TjkG2gz_",
+    "https://feeds.acast.com/public/shows/69779e4cf4b515342e3b249c",
+    "https://fapi-top.prisasd.com/api/v2/feed-rss/playser/un-libro-una-hora/itunestfp",
+    "https://www.omnycontent.com/d/playlist/2446592a-b80e-4d28-a4fd-ae4c0140ac11/9afe58f0-d402-4e05-a5ce-aead00a0ba96/fd25a142-cbf1-4f2b-9146-aead00a0bab7/podcast.rss",
+    "https://www.omnycontent.com/d/playlist/2446592a-b80e-4d28-a4fd-ae4c0140ac11/172ad2c5-9214-4b21-85fe-aeaa01143b70/58c58f5a-82b3-4be2-aa54-aeaa01143b82/podcast.rss"
+  ],
+  "ca": [
+    "https://dinamics.3cat.cat/public/podcast/catradio/xml/9/5/podprograma1859.xml",
+    "https://anchor.fm/s/10e30d900/podcast/rss",
+    "https://dinamics.3cat.cat/public/podcast/catradio/xml/7/3/podprograma2037.xml",
+    "https://dinamics.3cat.cat/public/podcast/catradio/xml/7/3/podprograma1737.xml",
+    "https://dinamics.3cat.cat/public/podcast/catradio/xml/6/6/podprograma1566.xml",
+    "https://api.audioteca.rac1.cat/rss/la-competencia/el-greatest-hit",
+    "https://api.audioteca.rac1.cat/rss/el-mon/el-perque-de-tot-plegat",
+    "https://dinamics.3cat.cat/public/podcast/catradio/xml/5/7/podseccio6275.xml"
+  ]
+}
