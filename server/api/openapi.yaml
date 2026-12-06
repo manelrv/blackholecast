@@ -142,12 +142,19 @@ paths:
       description: >
         Proxies Podcast Index `podcasts/trending`. Entries without an http(s)
         feed URL are dropped, and so are entries whose `medium` is set and is
-        not `podcast`. Answers are cached in memory for 1 hour per sorted
+        not `podcast`. A quality filter then keeps only podcasts whose newest
+        episode is at most 30 days old and that have at least 10 episodes
+        (looked up in one Podcast Index `podcasts/batch/byguid` call; entries
+        without a podcast GUID are dropped), and asks Podcast Index to leave
+        out the Religion & Spirituality and Kids & Family categories and their
+        subcategories (`notcat`). The server asks upstream for more entries
+        than `max` and trims the filtered list to `max`. Answers are cached in
+        memory for 1 hour per sorted
         `lang` list, `cat` and `max`. Concurrent misses for one key make one
         upstream call. When Podcast Index answers 429 or 5xx (or fails) and an
         older answer is cached, that answer is served with `X-Cache: stale`;
         otherwise 503 `discover_upstream_failed`. Requests are rate limited per
-        client IP (shared by the five discover endpoints). No client IP or
+        client IP (shared by the six discover endpoints). No client IP or
         identity is forwarded upstream. Parameters are never logged.
       tags: [discover]
       security:
@@ -203,6 +210,65 @@ paths:
                       - { id: 62, name: History }
                     podcastGuid: 9b024349-ccf0-5f69-a609-6b82873eab3c
                     trendScore: 58
+        "400":
+          $ref: "#/components/responses/DiscoverInvalidRequest"
+        "401":
+          $ref: "#/components/responses/DiscoverUnauthorized"
+        "429":
+          $ref: "#/components/responses/DiscoverRateLimited"
+        "503":
+          $ref: "#/components/responses/DiscoverUnavailable"
+  /v1/discover/home:
+    get:
+      operationId: getHomeSuggestions
+      summary: Suggestions for the Home start block
+      description: >
+        The curated podcasts for `lang` first, in the order of the server's
+        curated list (a file in the server repository, edited by pull
+        request), then the filtered trending podcasts of
+        `/v1/discover/trending` for the same language, without repeating a
+        feed URL, trimmed to `max`. Curated feeds are resolved with Podcast
+        Index `podcasts/byfeedurl` (cached 24 hours); a feed Podcast Index
+        does not know or that fails is skipped. A language without a curated
+        list gets only trending. Caching (1 hour per `lang` and `max`), stale
+        fallback, rate limit and privacy as in `/v1/discover/trending`.
+      tags: [discover]
+      security:
+        - AppToken: []
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          description: >
+            One BCP-47 primary language subtag (2 or 3 letters,
+            case-insensitive). Empty or absent: no curated list, trending in
+            any language.
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2,3}$"
+          example: es
+        - name: max
+          in: query
+          required: false
+          description: Maximum number of podcasts.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 8
+      responses:
+        "200":
+          description: Suggested podcasts (possibly none).
+          headers:
+            X-Cache:
+              description: "`stale` when an expired cached answer was served because Podcast Index failed."
+              schema:
+                type: string
+                enum: [stale]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendingResponse"
         "400":
           $ref: "#/components/responses/DiscoverInvalidRequest"
         "401":

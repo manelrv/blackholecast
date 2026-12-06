@@ -92,10 +92,11 @@ class HomeTrendingState {
   );
 }
 
-/// Trending podcasts in the device language for Home's empty state: the same
-/// repository, cache and refresh rule as the Discover shelves of Search (the
-/// cached copy first, the directory when there is none or it is older than an
-/// hour; a failed ask keeps the copy). Only alive while Home shows the block.
+/// Home suggestions in the device language for Home's empty state (curated
+/// first, then trending): the same repository, TTL and refresh rule as the
+/// Discover shelves of Search, under its own cache key (the cached copy first,
+/// the directory when there is none or it is older than an hour; a failed ask
+/// keeps the copy). Only alive while Home shows the block.
 class HomeTrendingController extends Notifier<HomeTrendingState> {
   @override
   HomeTrendingState build() {
@@ -108,8 +109,8 @@ class HomeTrendingController extends Notifier<HomeTrendingState> {
   /// always asks.
   Future<void> load({bool force = false}) async {
     final repo = ref.read(discoverRepositoryProvider);
-    final languages = [?state.language];
-    final cached = await repo.cachedTrending(languages: languages);
+    final language = state.language;
+    final cached = await repo.cachedHomeSuggestions(language: language);
     if (!ref.mounted) return;
     final stale = cached == null || force || repo.trendingNeedsRefresh(cached);
     state = state.copyWith(
@@ -119,7 +120,7 @@ class HomeTrendingController extends Notifier<HomeTrendingState> {
     );
     if (!stale) return;
     try {
-      final fresh = await repo.fetchTrending(languages: languages);
+      final fresh = await repo.fetchHomeSuggestions(language: language);
       if (!ref.mounted) return;
       state = state.copyWith(podcasts: fresh.value, loading: false);
     } on SearchException catch (e) {

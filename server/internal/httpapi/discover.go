@@ -25,10 +25,12 @@ type Discoverer interface {
 	NewShows(ctx context.Context, langs []string, max int) ([]podcastindex.DiscoverPodcast, error)
 	Categories(ctx context.Context) ([]podcastindex.Category, error)
 	PodcastByGUID(ctx context.Context, guid string) (*podcastindex.DiscoverPodcast, error)
+	PodcastByFeedURL(ctx context.Context, feedURL string) (*podcastindex.DiscoverPodcast, error)
 	SearchByPerson(ctx context.Context, q string, max int) ([]podcastindex.PersonEpisode, error)
 }
 
-// WithDiscoverer enables the /v1/discover/* routes and GET /v1/podcasts/byguid.
+// WithDiscoverer enables the /v1/discover/* routes (trending, categories, new
+// shows, home, by person) and GET /v1/podcasts/byguid.
 func WithDiscoverer(d Discoverer) Option { return func(c *config) { c.discoverer = d } }
 
 const (
@@ -249,6 +251,7 @@ type flightCache[V any] struct {
 	mu      sync.Mutex
 	name    string // endpoint, for the failure log
 	capped  bool   // counts against the guard's capped places
+	nested  bool   // looked up from inside another cache's fetch, which already holds a slot
 	max     int
 	now     func() time.Time
 	guard   *fetchGuard
@@ -290,7 +293,7 @@ func (c *flightCache[V]) do(ctx context.Context, key string, fetch func(context.
 	f, running := c.calls[key]
 	busy := false
 	if !running && !(have && now.Before(e.retryAfter)) {
-		if c.guard.acquire(c.capped) {
+		if c.nested || c.guard.acquire(c.capped) {
 			f, running = &call[V]{done: make(chan struct{})}, true
 			c.calls[key] = f
 			go c.run(context.WithoutCancel(ctx), key, f, fetch)
@@ -327,7 +330,9 @@ func (c *flightCache[V]) run(ctx context.Context, key string, f *call[V], fetch 
 	if err != nil {
 		c.guard.fail(c.name, err)
 	}
-	c.guard.release(c.capped)
+	if !c.nested {
+		c.guard.release(c.capped)
+	}
 	close(f.done)
 }
 
@@ -366,6 +371,9 @@ type discoverHandler struct {
 	categories *flightCache[[]discoverCategory]
 	newShows   *flightCache[[]discoverPodcast]
 	byGUID     *flightCache[*discoverPodcast] // nil value: unknown GUID
+	home       *flightCache[[]discoverPodcast]
+	byFeedURL  *flightCache[*discoverPodcast] // nil value: unknown feed URL; nested in home
+	curated    map[string][]string
 	byPerson   *flightCache[personResponse]
 }
 
@@ -379,16 +387,21 @@ func registerDiscoverRoutes(mux *http.ServeMux, cfg config) {
 		newShows:   newFlightCache[[]discoverPodcast]("newshows", cfg.cacheSize, cfg.now, guard),
 		byGUID:     newFlightCache[*discoverPodcast]("byguid", cfg.cacheSize, cfg.now, guard),
 		byPerson:   newFlightCache[personResponse]("byperson", cfg.cacheSize, cfg.now, guard),
+		home:       newFlightCache[[]discoverPodcast]("home", cfg.cacheSize, cfg.now, guard),
+		byFeedURL:  newFlightCache[*discoverPodcast]("byfeedurl", cfg.cacheSize, cfg.now, guard),
+		curated:    loadCuratedHome(),
 	}
 	h.byGUID.capped, h.byPerson.capped = true, true
+	h.byFeedURL.nested = true
 	mux.HandleFunc("GET /v1/discover/trending", h.guard(h.serveTrending))
 	mux.HandleFunc("GET /v1/discover/categories", h.guard(h.serveCategories))
 	mux.HandleFunc("GET /v1/discover/newshows", h.guard(h.serveNewShows))
+	mux.HandleFunc("GET /v1/discover/home", h.guard(h.serveHome))
 	mux.HandleFunc("GET /v1/podcasts/byguid", h.guard(h.serveByGUID))
 	mux.HandleFunc("GET /v1/discover/byperson", h.guard(h.serveByPerson))
 }
 
-// guard applies the per-IP rate limit, shared by the five endpoints, and
+// guard applies the per-IP rate limit, shared by the six endpoints, and
 // parses the query strictly (malformed pairs are a 400, not silently dropped).
 func (h *discoverHandler) guard(next func(http.ResponseWriter, *http.Request, url.Values)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -476,12 +489,17 @@ func parseLangs(raw string) ([]string, bool) {
 // parseMax reads the optional max parameter (1 to 50, default 30); ok is false
 // after answering 400.
 func parseMax(w http.ResponseWriter, query url.Values) (int, bool) {
+	return parseMaxBetween(w, query, defaultTrendingMax, maxTrendingMax)
+}
+
+// parseMaxBetween reads the optional max parameter (1 to limit, default def).
+func parseMaxBetween(w http.ResponseWriter, query url.Values, def, limit int) (int, bool) {
 	if _, present := query["max"]; !present {
-		return defaultTrendingMax, true
+		return def, true
 	}
 	n, err := strconv.Atoi(query.Get("max"))
-	if err != nil || n < 1 || n > maxTrendingMax {
-		badRequest(w, "max must be an integer between 1 and 50")
+	if err != nil || n < 1 || n > limit {
+		badRequest(w, "max must be an integer between 1 and "+strconv.Itoa(limit))
 		return 0, false
 	}
 	return n, true

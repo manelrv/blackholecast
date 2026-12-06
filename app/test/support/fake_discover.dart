@@ -22,6 +22,9 @@ class FakeDiscoverApi implements DiscoverApi {
   /// New shows by languages (joined by commas; empty is any).
   final newShowsBy = <String, List<DiscoverPodcast>>{};
   final guids = <String, DiscoverPodcast>{};
+
+  /// Home suggestions by language (empty is any).
+  final homeBy = <String, List<DiscoverPodcast>>{};
   final people = <String, List<DiscoverPodcast>>{};
 
   SearchException? failure;
@@ -31,6 +34,7 @@ class FakeDiscoverApi implements DiscoverApi {
 
   final trendingCalls = <String>[];
   final newShowsCalls = <String>[];
+  final homeCalls = <String>[];
   var categoryCalls = 0;
   final guidCalls = <String>[];
   final personCalls = <String>[];
@@ -49,6 +53,18 @@ class FakeDiscoverApi implements DiscoverApi {
     await trendingGate;
     if (failure != null) throw failure!;
     return trendingBy[key] ?? const [];
+  }
+
+  @override
+  Future<List<DiscoverPodcast>> homeSuggestions({
+    String? language,
+    int max = 8,
+  }) async {
+    final key = language ?? '';
+    homeCalls.add(key);
+    await trendingGate;
+    if (failure != null) throw failure!;
+    return homeBy[key] ?? const [];
   }
 
   @override

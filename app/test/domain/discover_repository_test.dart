@@ -155,6 +155,80 @@ void main() {
     });
   });
 
+  group('home suggestions', () {
+    test('nothing cached reads as null', () async {
+      expect(await repository.cachedHomeSuggestions(language: 'es'), isNull);
+    });
+
+    test('a fetch is stored under its own key, apart from trending', () async {
+      api.homeBy['es'] = [discoverPodcastOf('Curado')];
+      api.trendingBy['es|'] = [discoverPodcastOf('Hoy')];
+      final fetched = await repository.fetchHomeSuggestions(language: 'es');
+      expect(api.homeCalls, ['es']);
+      expect(api.trendingCalls, isEmpty);
+      expect(fetched.fetchedAt, now);
+
+      final cached = await repository.cachedHomeSuggestions(language: 'es');
+      expect(cached!.value.single.title, 'Curado');
+      expect(cached.fetchedAt, now);
+      expect(cache.values.keys, ['home|es']);
+      // Trending and other languages do not see it, and the other way round.
+      expect(await repository.cachedTrending(languages: ['es']), isNull);
+      expect(await repository.cachedHomeSuggestions(language: 'ca'), isNull);
+      await repository.fetchTrending(languages: ['es']);
+      expect(
+        (await repository.cachedHomeSuggestions(language: 'es'))!
+            .value
+            .single
+            .title,
+        'Curado',
+      );
+    });
+
+    test('no language asks for any and has its own entry', () async {
+      api.homeBy[''] = [discoverPodcastOf('Curado', language: null)];
+      await repository.fetchHomeSuggestions();
+      expect(api.homeCalls, ['']);
+      expect(await repository.cachedHomeSuggestions(), isNotNull);
+      expect(cache.values.keys, ['home|']);
+    });
+
+    test('older than 24 h is not served; just under is', () async {
+      api.homeBy['es'] = [discoverPodcastOf('Curado')];
+      await repository.fetchHomeSuggestions(language: 'es');
+      now = now.add(const Duration(hours: 23, minutes: 59));
+      expect(await repository.cachedHomeSuggestions(language: 'es'), isNotNull);
+      now = now.add(const Duration(minutes: 2));
+      expect(await repository.cachedHomeSuggestions(language: 'es'), isNull);
+    });
+
+    test('is stale for a refresh when older than 1 h', () async {
+      api.homeBy['es'] = [discoverPodcastOf('Curado')];
+      final fetched = await repository.fetchHomeSuggestions(language: 'es');
+      now = now.add(const Duration(hours: 1));
+      expect(repository.trendingNeedsRefresh(fetched), isFalse);
+      now = now.add(const Duration(minutes: 1));
+      expect(repository.trendingNeedsRefresh(fetched), isTrue);
+    });
+
+    test('a failed fetch throws and keeps the cached copy', () async {
+      api.homeBy['es'] = [discoverPodcastOf('Curado')];
+      await repository.fetchHomeSuggestions(language: 'es');
+      api.failure = const SearchException(SearchErrorKind.network, 'x');
+      await expectLater(
+        repository.fetchHomeSuggestions(language: 'es'),
+        throwsA(isA<SearchException>()),
+      );
+      expect(
+        (await repository.cachedHomeSuggestions(language: 'es'))!
+            .value
+            .single
+            .title,
+        'Curado',
+      );
+    });
+  });
+
   group('categories', () {
     test('cached for 7 days', () async {
       api.categoryList = [history, science];
