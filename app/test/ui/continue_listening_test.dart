@@ -6,6 +6,7 @@ import 'package:blackholecast/ui/episode/episode_detail_screen.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/history/history_screen.dart';
 import 'package:blackholecast/ui/library/continue_listening_row.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -206,6 +207,91 @@ void main() {
     expect(cards(), findsNWidgets(10));
     expect(find.byType(ContinueListeningHero), findsOneWidget);
     expect(find.byType(ContinueListeningCard), findsNWidgets(9));
+  });
+
+  group('See all card', () {
+    final seeAll = find.byKey(const ValueKey('continue-see-all'));
+
+    testWidgets('ends the carousel and opens the History screen', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(
+        tester,
+        seed: (s) {
+          s.seed(alpha.feedUrl, 'one', started);
+          s.seed(alpha.feedUrl, 'two', started);
+        },
+      );
+      expect(seeAll, findsOneWidget);
+      expect(
+        find.descendant(
+          of: seeAll,
+          matching: find.text(l10n.continueListeningSeeAll),
+        ),
+        findsOneWidget,
+      );
+      // After the last episode card.
+      expect(
+        tester.getTopLeft(seeAll).dx,
+        greaterThan(tester.getTopLeft(card('two')).dx),
+      );
+      expect(tester.getSize(seeAll).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(seeAll).width, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSemantics(
+          find.descendant(
+            of: seeAll,
+            matching: find.bySemanticsLabel(l10n.continueListeningSeeAll),
+          ),
+        ),
+        matchesSemantics(
+          label: l10n.continueListeningSeeAll,
+          isButton: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+          isFocusable: true,
+        ),
+      );
+      await tester.tap(seeAll);
+      await tester.pumpAndSettle();
+      expect(find.byType(HistoryScreen), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('is not there when only the hero is shown', (tester) async {
+      await open(tester, seed: (s) => s.seed(alpha.feedUrl, 'one', started));
+      expect(find.byType(ContinueListeningHero), findsOneWidget);
+      expect(seeAll, findsNothing);
+    });
+
+    testWidgets('is not there when nothing was started', (tester) async {
+      await open(tester);
+      expect(seeAll, findsNothing);
+    });
+
+    testWidgets('is one card past the ten on a wide window', (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final many = podcastOf(
+        'Many',
+        episodes: [
+          for (var i = 0; i < 12; i++) episodeOf('e$i', duration: _thirty),
+        ],
+      );
+      await open(
+        tester,
+        podcasts: [many],
+        seed: (s) {
+          for (var i = 0; i < 12; i++) {
+            s.seed(many.feedUrl, 'e$i', started);
+          }
+        },
+      );
+      expect(cards(), findsNWidgets(10));
+      expect(seeAll, findsOneWidget);
+    });
   });
 
   testWidgets('tapping a card plays the episode', (tester) async {

@@ -363,6 +363,7 @@
   "podcastShowArchived": "Mostra els arxivats",
   "podcastNoArchived": "No hi ha episodis arxivats",
   "continueListeningTitle": "Continua escoltant",
+  "continueListeningSeeAll": "Veure-ho tot",
   "librarySubscriptionsHeader": "Subscripcions · {count}",
   "libraryTitle": "Biblioteca",
   "libraryTimeLeft": "{hours, plural, =0{{minutes, plural, =0{< 1 min} other{{minutes} min}}} other{{minutes, plural, =0{{hours} h} other{{hours} h {minutes} min}}}}",
