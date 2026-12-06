@@ -97,9 +97,11 @@ class FileWidgetArtwork implements WidgetArtwork {
     final stopwatch = Stopwatch()..start();
     Duration left() => timeout - stopwatch.elapsed;
     final response = await client.send(request).timeout(timeout);
-    if (response.statusCode != 200) return null;
+    if (response.statusCode != 200) return _release(response);
     final declared = response.contentLength;
-    if (declared != null && declared > _maxDownload) return null;
+    if (declared != null && declared > _maxDownload) {
+      return _release(response);
+    }
     final out = BytesBuilder(copy: false);
     var size = 0;
     await for (final chunk in response.stream.timeout(
@@ -111,6 +113,12 @@ class FileWidgetArtwork implements WidgetArtwork {
     }
     if (size == 0) return null;
     return out.takeBytes();
+  }
+
+  /// Ends a body we do not read, so a native client stops producing it.
+  static Future<Uint8List?> _release(http.StreamedResponse response) async {
+    await response.stream.listen((_) {}).cancel();
+    return null;
   }
 
   /// A name for [url] that does not reveal it (FNV-1a, 64 bit).

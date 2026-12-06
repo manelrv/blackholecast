@@ -19,6 +19,7 @@ import 'package:http/http.dart' as http;
 import '../app/app_info.dart';
 import '../data/account/account_api.dart';
 import '../data/app_storage.dart';
+import '../data/network/platform_http_client.dart';
 import '../data/url_launcher_mail_opener.dart';
 import '../data/url_launcher_opener.dart';
 import '../data/network/block_status_source.dart';
@@ -131,8 +132,8 @@ import 'feed_refresh_controller.dart';
 import 'sync_controller.dart';
 
 final httpClientProvider = Provider<http.Client>((ref) {
-  final client = http.Client();
-  ref.onDispose(client.close);
+  final client = createPlatformHttpClient();
+  ref.onDispose(() => closeQuietly(client));
   return client;
 });
 
