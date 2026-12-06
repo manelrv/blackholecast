@@ -22,13 +22,13 @@ import '../widgets/cover_image.dart';
 /// Podcasts the empty Home suggests.
 const homeStartRows = 4;
 
-/// The title of the trending list: "Trending in Español" (English capitalizes
+/// The title of the recommended list: "Recommended in Español" (English capitalizes
 /// the name, Spanish and Catalan write it in lower case), or the plain one
 /// when the device language is not known.
 String homeStartTitle(AppLocalizations l10n, String? language) {
-  if (language == null) return l10n.homeStartTrending;
+  if (language == null) return l10n.homeStartRecommended;
   final name = discoverLanguageName(language);
-  return l10n.homeStartTrendingIn(
+  return l10n.homeStartRecommendedIn(
     l10n.localeName == 'en' ? name : name.toLowerCase(),
   );
 }
@@ -78,7 +78,7 @@ class HomeStartBlock extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(l10n.homeStartTrendingSubtitle, style: muted),
+                Text(l10n.homeStartRecommendedSubtitle, style: muted),
               ],
             ],
           ),

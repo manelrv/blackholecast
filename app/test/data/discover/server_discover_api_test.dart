@@ -132,6 +132,50 @@ void main() {
     expect(seen.headers.containsKey('X-App-Token'), isFalse);
   });
 
+  test('homeSuggestions sends the language, max and app token; a feed that '
+      'is not http(s) is dropped', () async {
+    late http.Request seen;
+    final result = await api(
+      MockClient((request) async {
+        seen = request;
+        return json({
+          'podcasts': [
+            podcast('https://f.example.com/c.xml', 'Curado'),
+            podcast('ftp://f.example.com/x.xml', 'Bad scheme'),
+          ],
+        });
+      }),
+      token: 'fake-token',
+    ).homeSuggestions(language: 'es', max: 12);
+    expect(seen.url.path, '/v1/discover/home');
+    expect(seen.url.queryParameters, {'lang': 'es', 'max': '12'});
+    expect(seen.headers['X-App-Token'], 'fake-token');
+    expect(seen.headers['User-Agent'], 'BlackholeCast/test');
+    expect(seen.followRedirects, isFalse);
+    expect(result.single.title, 'Curado');
+    expect(result.single.podcastGuid, 'g-Curado');
+  });
+
+  test('homeSuggestions without a language sends none and asks for 8; a '
+      'body that does not match the API is malformed', () async {
+    late http.Request seen;
+    await api(
+      MockClient((request) async {
+        seen = request;
+        return json({'podcasts': <Object>[]});
+      }),
+    ).homeSuggestions();
+    expect(seen.url.queryParameters, {'max': '8'});
+    expect(seen.headers.containsKey('X-App-Token'), isFalse);
+
+    expect(
+      await failureOf(
+        api(MockClient((_) async => json({'nope': 1}))).homeSuggestions(),
+      ),
+      SearchErrorKind.malformedResponse,
+    );
+  });
+
   test('categories', () async {
     final result = await api(
       MockClient((request) async {

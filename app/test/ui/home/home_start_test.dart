@@ -66,7 +66,7 @@ void main() {
     picker = FakeOpmlFilePicker();
     account = FakeAccountRepository();
     now = DateTime.utc(2026, 12, 6, 12);
-    api.trendingBy['es|'] = [
+    api.homeBy['es'] = [
       discoverPodcastOf('Hora', author: 'Marta'),
       discoverPodcastOf('Sobremesa', author: 'Pau'),
       discoverPodcastOf('Tinta', author: 'Colectivo'),
@@ -76,13 +76,13 @@ void main() {
   });
 
   group('no subscriptions: Start here (S2)', () {
-    testWidgets('trending in the device language with Follow, and the three '
+    testWidgets('recommended in the device language with Follow, and the three '
         'ways to start', (tester) async {
       await open(tester);
       expect(key('home-start'), findsOneWidget);
       expect(find.text(l10n.homeStartKicker.toUpperCase()), findsOneWidget);
-      expect(find.text(l10n.homeStartTrendingIn('Español')), findsOneWidget);
-      expect(find.text(l10n.homeStartTrendingSubtitle), findsOneWidget);
+      expect(find.text(l10n.homeStartRecommendedIn('Español')), findsOneWidget);
+      expect(find.text(l10n.homeStartRecommendedSubtitle), findsOneWidget);
       // The first four of the directory's answer, each with Follow.
       for (final t in ['Hora', 'Sobremesa', 'Tinta', 'Ruido']) {
         expect(trendingRow(t), findsOneWidget, reason: t);
@@ -119,35 +119,36 @@ void main() {
       expect(find.text(l10n.homeNothingYet), findsNothing);
     });
 
-    testWidgets('it asks the same directory and cache as Search, for the '
-        'device language', (tester) async {
+    testWidgets('it asks the home suggestions, not trending, with its own '
+        'cache entry, for the device language', (tester) async {
       await open(tester);
-      expect(api.trendingCalls, ['es|']);
-      expect(cache.values.keys, contains('trending|es|'));
+      expect(api.trendingCalls, isEmpty);
+      expect(api.homeCalls, ['es']);
+      expect(cache.values.keys, ['home|es']);
     });
 
     testWidgets('the Spanish and Catalan copy', (tester) async {
       await open(tester, locale: 'es');
       final es = l10nOf('es');
-      expect(find.text(es.homeStartTrendingIn('español')), findsOneWidget);
-      expect(find.text('Tendencias en español'), findsOneWidget);
+      expect(find.text(es.homeStartRecommendedIn('español')), findsOneWidget);
+      expect(find.text('Recomendados en español'), findsOneWidget);
       expect(find.text(es.homeStartKicker.toUpperCase()), findsOneWidget);
     });
 
     testWidgets('the Catalan copy', (tester) async {
-      api.trendingBy['ca|'] = [discoverPodcastOf('Hora', language: 'ca')];
+      api.homeBy['ca'] = [discoverPodcastOf('Hora', language: 'ca')];
       await open(tester, locale: 'ca', device: 'ca-ES');
-      expect(find.text('Tendències en català'), findsOneWidget);
+      expect(find.text('Recomanats en català'), findsOneWidget);
       expect(find.text('COMENÇA AQUÍ'), findsOneWidget);
       expect(trendingRow('Hora'), findsOneWidget);
     });
 
     testWidgets('an unknown device language asks for any and says only '
-        '"Trending podcasts"', (tester) async {
-      api.trendingBy['|'] = [discoverPodcastOf('Hora', language: null)];
+        '"Recommended podcasts"', (tester) async {
+      api.homeBy[''] = [discoverPodcastOf('Hora', language: null)];
       await open(tester, device: '');
-      expect(api.trendingCalls, ['|']);
-      expect(find.text(l10n.homeStartTrending), findsOneWidget);
+      expect(api.homeCalls, ['']);
+      expect(find.text(l10n.homeStartRecommended), findsOneWidget);
     });
 
     testWidgets('a cached copy shows at once and a failed ask keeps it', (
@@ -157,7 +158,7 @@ void main() {
         api: api,
         cache: cache,
         now: () => now.subtract(const Duration(hours: 3)),
-      ).fetchTrending(languages: ['es']);
+      ).fetchHomeSuggestions(language: 'es');
       api.failure = const SearchException(SearchErrorKind.network, 'down');
       await open(tester);
       expect(trendingRow('Hora'), findsOneWidget);
@@ -239,13 +240,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(key('home-start-error'), findsNothing);
       expect(trendingRow('Hora'), findsOneWidget);
-      expect(api.trendingCalls.length, 2);
+      expect(api.homeCalls.length, 2);
     });
 
     testWidgets('empty answer: one muted line, the actions stay', (
       tester,
     ) async {
-      api.trendingBy['es|'] = [];
+      api.homeBy['es'] = [];
       await open(tester);
       expect(find.text(l10n.homeStartTrendingEmpty), findsOneWidget);
       expect(find.byType(SearchSkeleton), findsNothing);
@@ -263,7 +264,7 @@ void main() {
       await open(tester);
       expect(key('home-start-error'), findsNothing);
       expect(find.byType(SearchSkeleton), findsNothing);
-      expect(find.text(l10n.homeStartTrendingIn('Español')), findsNothing);
+      expect(find.text(l10n.homeStartRecommendedIn('Español')), findsNothing);
       expect(key('home-start-search'), findsOneWidget);
       expect(find.text(l10n.homeStartHint), findsOneWidget);
     });
@@ -303,7 +304,7 @@ void main() {
       expect(trendingRow('Hora'), findsNothing);
       expect(key('home-start-row'), findsOneWidget);
       expect(find.text(l10n.homeStartKeepDiscovering), findsOneWidget);
-      expect(find.text(l10n.homeStartTrendingIn('Español')), findsOneWidget);
+      expect(find.text(l10n.homeStartRecommendedIn('Español')), findsOneWidget);
       expect(find.text(l10n.homeStartHint), findsNothing);
       await tester.scrollUntilVisible(
         find.text(l10n.homeActivity),
@@ -325,7 +326,7 @@ void main() {
       await open(tester, subscriptions: [followed('Alpha')]);
       expect(
         find.bySemanticsLabel(
-          l10n.homeStartMoreSemantics(l10n.homeStartTrendingIn('Español')),
+          l10n.homeStartMoreSemantics(l10n.homeStartRecommendedIn('Español')),
         ),
         findsOneWidget,
       );
@@ -372,7 +373,7 @@ void main() {
       );
       expect(key('home-start'), findsNothing);
       expect(key('home-start-row'), findsNothing);
-      expect(api.trendingCalls, isEmpty);
+      expect(api.homeCalls, isEmpty);
       await tester.scrollUntilVisible(
         find.text(l10n.homeActivity),
         200,

@@ -122,6 +122,13 @@ abstract interface class DiscoverApi {
 
   Future<List<DiscoverCategory>> categories();
 
+  /// Home's first-run list in [language] (one subtag; null: any): the
+  /// curated podcasts first, then the filtered trending.
+  Future<List<DiscoverPodcast>> homeSuggestions({
+    String? language,
+    int max = 8,
+  });
+
   /// The newest podcasts of the directory in [languages] (empty: any).
   Future<List<DiscoverPodcast>> newShows({
     required List<String> languages,
@@ -160,6 +167,12 @@ class UnconfiguredDiscoverApi implements DiscoverApi {
 
   @override
   Future<List<DiscoverCategory>> categories() async => _fail();
+
+  @override
+  Future<List<DiscoverPodcast>> homeSuggestions({
+    String? language,
+    int max = 8,
+  }) async => _fail();
 
   @override
   Future<List<DiscoverPodcast>> newShows({
@@ -201,6 +214,9 @@ class DiscoverRepository {
   static String _newShowsKey(List<String> languages) =>
       'newshows|${_sorted(languages).join(',')}';
 
+  static String _homeKey(String? language) =>
+      'home|${language?.trim().toLowerCase() ?? ''}';
+
   static const _categoriesKey = 'categories';
   static String _guidKey(String guid) => 'guid|$guid';
 
@@ -235,6 +251,34 @@ class DiscoverRepository {
     return Cached(podcasts, at);
   }
 
+  /// The cached home suggestions for [language]; null when there is none or
+  /// it is older than 24 h (like trending, but under its own key).
+  Future<Cached<List<DiscoverPodcast>>?> cachedHomeSuggestions({
+    String? language,
+  }) async {
+    final entry = await _read(_homeKey(language));
+    if (entry == null || age(entry.at) > discoverTrendingTtl) return null;
+    final data = entry.data;
+    if (data is! List) return null;
+    return Cached([
+      for (final p in data) ?DiscoverPodcast.fromJson(p),
+    ], entry.at);
+  }
+
+  /// Asks the directory for the home suggestions and stores the answer.
+  Future<Cached<List<DiscoverPodcast>>> fetchHomeSuggestions({
+    String? language,
+  }) async {
+    final podcasts = await _api.homeSuggestions(
+      language: language?.trim().toLowerCase(),
+    );
+    final at = _now();
+    await _write(_homeKey(language), at, [
+      for (final p in podcasts) p.toJson(),
+    ]);
+    return Cached(podcasts, at);
+  }
+
   /// The cached new shows for these languages; null when there is none or it
   /// is older than 24 h (like trending).
   Future<Cached<List<DiscoverPodcast>>?> cachedNewShows({
@@ -261,7 +305,8 @@ class DiscoverRepository {
     return Cached(podcasts, at);
   }
 
-  /// Whether opening Discover asks trending (or the new shows) again.
+  /// Whether opening Discover asks trending (or the new shows, or Home's
+  /// suggestions) again.
   bool trendingNeedsRefresh(Cached<Object?> cached) =>
       age(cached.fetchedAt) > discoverTrendingRefreshAfter;
 
