@@ -104,7 +104,8 @@ void main() {
         NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever,
       );
       expect(config.cache, isNull);
-    });
+      // Needs the Objective-C runtime: macOS hosts only (CI runs on Linux).
+    }, skip: Platform.isMacOS ? false : 'needs the macOS Objective-C runtime');
   });
 
   group('useAudioProxyForHeaders', () {
