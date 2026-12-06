@@ -6,6 +6,7 @@ import 'package:blackholecast/domain/sync.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_account_repository.dart';
@@ -101,6 +102,99 @@ void main() {
       final t = l10nOf('en');
       expect(find.text(t.accountSyncFailedNoRetry), findsOneWidget);
       expect(find.text(t.accountSyncFailed), findsNothing);
+    });
+
+    group('the failure reason (S3 of sync-failure-diagnostics)', () {
+      final attempt = DateTime(2026, 11, 20, 14, 32);
+
+      testWidgets('shows the reason and the time of the last attempt, until a '
+          'success', (tester) async {
+        sync = FakeSyncController(
+          SyncStatus(
+            failure: SyncFailureKind.server,
+            failureStatusCode: 500,
+            failedAt: attempt,
+          ),
+        );
+        await openSettings(
+          tester,
+          FakeAccountRepository(signedIn),
+          clock: () => attempt,
+        );
+        final t = l10nOf('en');
+        expect(find.text('Server error (500)'), findsOneWidget);
+        expect(
+          find.text(
+            t.accountSyncLastAttempt(DateFormat.jm('en').format(attempt)),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(t.accountSyncFailed), findsOneWidget);
+
+        sync.emit(SyncStatus(lastSyncedAt: attempt));
+        await tester.pumpAndSettle();
+        expect(find.text('Server error (500)'), findsNothing);
+        expect(find.textContaining('Last attempt'), findsNothing);
+      });
+
+      testWidgets('a network failure without a block says it could not reach '
+          'the server', (tester) async {
+        sync = FakeSyncController(
+          SyncStatus(failure: SyncFailureKind.network, failedAt: attempt),
+        );
+        await openSettings(tester, FakeAccountRepository(signedIn));
+        expect(find.text('Could not reach the server'), findsOneWidget);
+      });
+
+      testWidgets('a failure from another day shows the date too', (
+        tester,
+      ) async {
+        final old = DateTime(2026, 11, 18, 9, 5);
+        sync = FakeSyncController(
+          SyncStatus(failure: SyncFailureKind.network, failedAt: old),
+        );
+        await openSettings(
+          tester,
+          FakeAccountRepository(signedIn),
+          clock: () => attempt,
+        );
+        final t = l10nOf('en');
+        expect(
+          find.text(
+            t.accountSyncLastAttempt(
+              '${DateFormat.MMMd('en').format(old)}, ${DateFormat.jm('en').format(old)}',
+            ),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('the LaLiga block notice keeps priority', (tester) async {
+        sync = FakeSyncController(
+          SyncStatus(
+            failure: SyncFailureKind.network,
+            failedAt: attempt,
+            block: const BlockNotice(['Movistar']),
+          ),
+        );
+        await openSettings(tester, FakeAccountRepository(signedIn));
+        final t = l10nOf('en');
+        expect(find.text(t.accountSyncBlocked('Movistar')), findsOneWidget);
+        expect(find.text('Could not reach the server'), findsNothing);
+        expect(find.textContaining('Last attempt'), findsNothing);
+      });
+
+      testWidgets('es', (tester) async {
+        sync = FakeSyncController(
+          SyncStatus(failure: SyncFailureKind.unauthorized, failedAt: attempt),
+        );
+        await openSettings(
+          tester,
+          FakeAccountRepository(signedIn),
+          locale: 'es',
+        );
+        expect(find.textContaining('Último intento'), findsOneWidget);
+      });
     });
 
     testWidgets('a rate limit shows the wait, then the plain failure', (

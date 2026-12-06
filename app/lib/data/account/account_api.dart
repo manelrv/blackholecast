@@ -142,9 +142,13 @@ class AccountApi implements SyncTransport, TranscriptTransport {
       throw SyncException(
         SyncFailureKind.rateLimited,
         retryAfter: _syncRetryAfter(response),
+        statusCode: 429,
       );
     }
-    throw SyncException(switch ((response.statusCode, code)) {
+    throw SyncException(statusCode: response.statusCode, switch ((
+      response.statusCode,
+      code,
+    )) {
       (400, 'invalid_cursor') => SyncFailureKind.invalidCursor,
       (400, _) => SyncFailureKind.invalidRequest,
       // The app-token guard answers with the same code as the bearer guard:
@@ -222,9 +226,13 @@ class AccountApi implements SyncTransport, TranscriptTransport {
       return SyncException(
         SyncFailureKind.rateLimited,
         retryAfter: _syncRetryAfter(response),
+        statusCode: 429,
       );
     }
-    return SyncException(switch ((response.statusCode, code)) {
+    return SyncException(statusCode: response.statusCode, switch ((
+      response.statusCode,
+      code,
+    )) {
       (413, 'quota_exceeded') => SyncFailureKind.quotaExceeded,
       (413, _) => SyncFailureKind.payloadTooLarge,
       (400, _) => SyncFailureKind.invalidRequest,

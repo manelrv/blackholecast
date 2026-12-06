@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+
 import '../domain/account_repository.dart';
 import '../domain/block_status.dart';
 import '../domain/sync.dart';
@@ -302,12 +304,18 @@ class SyncController {
         ? await _blockNotice()
         : null;
     if (!_signedIn || _disposed) return false;
+    // One fixed line per failed run (the repeat after `sessionChanged` is the
+    // same run); `debugPrint` prints in release builds too. Kind and status
+    // only: never an address, token, id or answer body.
+    debugPrint(syncFailureLogLine(failure));
     _set(
       SyncStatus(
         lastSyncedAt: _status.lastSyncedAt,
         failure: failure.kind,
         retryAt: _waitShownUntil,
         block: block,
+        failureStatusCode: failure.statusCode,
+        failedAt: _now(),
       ),
     );
     if (delay != null) _scheduleRetry(delay);
@@ -340,6 +348,14 @@ class SyncController {
       unawaited(_sync());
     });
   }
+}
+
+/// `sync: failed (network)` or `sync: failed (server) http 503`.
+@visibleForTesting
+String syncFailureLogLine(SyncException failure) {
+  final status = failure.statusCode;
+  return 'sync: failed (${failure.kind.name})'
+      '${status == null ? '' : ' http $status'}';
 }
 
 /// The runner of a build or state with nothing to sync (no server): runs do
