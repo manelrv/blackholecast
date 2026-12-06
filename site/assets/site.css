@@ -205,7 +205,6 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 @media (max-width:1000px){.orbit{max-width:420px;margin-bottom:var(--xl)}}
 @media (max-width:560px){
   .orbit .phone{--pw:200px}.art .phone{--pw:200px}.duo .phone:first-child{--pw:170px}.duo .phone+.phone{--pw:140px;margin-left:-24px}
-  .art{min-height:400px}
 }
 @keyframes enter{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 @keyframes enter-t{from{transform:translateY(16px)}to{transform:none}}
