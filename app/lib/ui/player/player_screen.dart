@@ -11,6 +11,7 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../bookmarks/bookmark_now.dart';
+import '../podcast/podcast_screen.dart';
 import '../queue/queue_screen.dart';
 import '../shell/window_size.dart' show WindowSizeClass;
 import '../theme/bhc_colors.dart';
@@ -146,13 +147,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         if (state.podcast != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
+                          Semantics(
+                            button: true,
+                            label: l10n.episodeDetailOpenPodcast(
                               state.podcast!.title,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colors.muted,
+                            ),
+                            excludeSemantics: true,
+                            child: InkWell(
+                              key: const ValueKey('player-podcast'),
+                              borderRadius: BorderRadius.circular(
+                                BhcRadius.row,
+                              ),
+                              onTap: () => unawaited(
+                                Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        PodcastScreen(podcast: state.podcast!),
+                                  ),
+                                ),
+                              ),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    state.podcast!.title,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.muted,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),

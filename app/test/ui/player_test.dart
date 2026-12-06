@@ -4,6 +4,7 @@ import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/ui/player/mini_player.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
+import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -184,6 +185,41 @@ void main() {
     expect(find.byType(Slider), findsOneWidget);
     expect(find.text('0:00'), findsOneWidget);
     expect(find.text('10:00'), findsOneWidget);
+  });
+
+  testWidgets('the podcast name opens the podcast page', (tester) async {
+    final handle = tester.ensureSemantics();
+    await openPlayerScreen(tester);
+    final name = find.byKey(const ValueKey('player-podcast'));
+    expect(name, findsOneWidget);
+    expect(
+      find.descendant(of: name, matching: find.text('Alpha')),
+      findsOneWidget,
+    );
+    expect(tester.getSize(name).height, greaterThanOrEqualTo(48));
+    expect(
+      find.bySemanticsLabel(l10n.episodeDetailOpenPodcast('Alpha')),
+      findsOneWidget,
+    );
+    expect(find.byType(PodcastScreen), findsNothing);
+
+    await tester.tap(name);
+    await tester.pumpAndSettle();
+    expect(find.byType(PodcastScreen), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(PodcastScreen),
+        matching: find.text('Pilot'),
+      ),
+      findsOneWidget,
+    );
+
+    // Back returns to the player.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(PodcastScreen), findsNothing);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('player screen play/pause toggles', (tester) async {
