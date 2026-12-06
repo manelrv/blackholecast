@@ -1,0 +1,28 @@
+{
+  "title": "Primera vez: bienvenida e Inicio vacío",
+  "brief": "Primera ejecución sin suscripciones ni sesión (S1–S3 de odd/tasks/first-run.md). Cada tablero muestra: (a) la bienvenida de 3 pantallas (qué es BlackholeCast y promesa de privacidad; qué la hace distinta: transcripción en el móvil, recorte de silencios, sincronización opcional o servidor propio; empezar con Buscar / Importar OPML / Iniciar sesión, «Empezar» y «Saltar»); (b) el Inicio vacío con el bloque «Empieza aquí» (tendencias en el idioma del dispositivo desde Podcast Index con «Seguir», buscar, importar OPML, iniciar sesión) y lo que sustituye a «Listas» y las cuatro casillas «Aún nada»; (c) el Inicio tras seguir 1–2 podcasts; (d) la bienvenida en tablet/escritorio; (e) una variante en tema claro. Sistema Event edition, oscuro; interfaz en español (tú); datos de demostración.",
+  "feature": "odd/tasks/first-run.md",
+  "artboards": [
+    {
+      "file": "01-orbita-pantalla-completa.html",
+      "title": "A · Órbita, pantallas completas",
+      "tradeoff": "La más emotiva y con más identidad (anillo orbital como ilustración), pero tres pantallas antes del primer podcast",
+      "width": 1560,
+      "height": 2940
+    },
+    {
+      "file": "02-una-pantalla-desplegable.html",
+      "title": "B · Una pantalla, tres puntos",
+      "tradeoff": "La más rápida y barata de mantener (un acordeón, acciones dentro), pero con menos momento de bienvenida y sin las 3 pantallas que se pidieron",
+      "width": 1560,
+      "height": 2940
+    },
+    {
+      "file": "03-tarjeta-en-el-inicio.html",
+      "title": "C · Inicio que enseña",
+      "tradeoff": "Lo útil se ve a la primera y enseña sobre la marcha, pero la introducción pesa menos y es más fácil de cerrar sin leer",
+      "width": 1560,
+      "height": 2940
+    }
+  ]
+}
