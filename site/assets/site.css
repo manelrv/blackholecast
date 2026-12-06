@@ -242,4 +242,13 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
   @supports (animation-timeline:view()){
     .rise{animation:enter linear both;animation-timeline:view();animation-range:entry 0% cover 25%}
   }
+  /* Where the hero stacks (1000 px and below) the phone sits below the fold, so the timed cycle would be over before
+     anyone sees it: there the same cycle follows the scroll, from the phone half in view to half out of view.
+     Without scroll-driven animation support it stays timed (and is usually missed, resting on the player). */
+  @media (max-width:1000px){
+    @supports (animation-timeline:view()){
+      .orbit{view-timeline:--phone block}
+      .stack img:nth-child(n+2),.dots i:nth-child(n){animation-delay:0s;animation-fill-mode:both;animation-timeline:--phone;animation-range:entry 50% exit 50%}
+    }
+  }
 }
