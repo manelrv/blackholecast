@@ -147,4 +147,25 @@
 <xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/premsa/"/>
 <xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/press/"/>
 </url>
+<url>
+<loc>https://blackholecast.com/ivoox/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/ivoox/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/es/ivoox/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/ivoox/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/ca/ivoox/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/ivoox/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/ivoox/"/>
+</url>
 </urlset>
