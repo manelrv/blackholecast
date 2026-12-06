@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
 import 'package:blackholecast/app/app.dart';
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/app/bootstrap.dart';
@@ -110,6 +113,7 @@ void main() {
     initTimeout: initTimeout,
     widgetSink: widgetSink,
     widgetArtwork: _NoArtwork(),
+    createClient: () => MockClient((_) async => http.Response('', 200)),
   );
 
   test('the welcome flag is the device settings table, never synced', () async {

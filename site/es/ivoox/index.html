@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Trae tus suscripciones de iVoox a BlackholeCast: copia tu página de suscripciones, pégala aquí y obtén un archivo OPML. Todo ocurre en tu navegador.">
+<meta name="color-scheme" content="dark light">
+<title>Importa tus suscripciones de iVoox · BlackholeCast</title>
+<link rel="stylesheet" href="/assets/site.css">
+<script type="module" src="/assets/ivoox-import.js"></script>
+<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="canonical" href="https://blackholecast.com/es/ivoox/">
+<link rel="alternate" hreflang="en" href="https://blackholecast.com/ivoox/">
+<link rel="alternate" hreflang="es" href="https://blackholecast.com/es/ivoox/">
+<link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/ivoox/">
+<link rel="alternate" hreflang="x-default" href="https://blackholecast.com/ivoox/">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BlackholeCast">
+<meta property="og:title" content="Importa tus suscripciones de iVoox · BlackholeCast">
+<meta property="og:description" content="Trae tus suscripciones de iVoox a BlackholeCast: copia tu página de suscripciones, pégala aquí y obtén un archivo OPML. Todo ocurre en tu navegador.">
+<meta property="og:url" content="https://blackholecast.com/es/ivoox/">
+<meta property="og:image" content="https://blackholecast.com/assets/og/es.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BlackholeCast: la pantalla del reproductor de podcasts dentro de un anillo orbital, con el lema «Escucha podcasts sin que nadie te escuche a ti.»">
+<meta property="og:locale" content="es_ES">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ca_ES">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="/es/" aria-label="BlackholeCast, inicio"><span class="mark"><img src="/assets/mark.svg" width="36" height="36" alt=""></span>BlackholeCast</a>
+<div style="margin-left:auto"><nav class="lang" aria-label="Idioma"><a href="/ivoox/" lang="en" hreflang="en">EN</a><a href="/es/ivoox/" lang="es" hreflang="es" aria-current="page">ES</a><a href="/ca/ivoox/" lang="ca" hreflang="ca">CA</a></nav></div>
+</div></header>
+<main id="main"><article class="wrap legal">
+<p class="kicker">iVoox</p>
+<h1>Trae tus suscripciones de iVoox</h1>
+<p>¿Te pasas a BlackholeCast? Copia tu página de suscripciones de iVoox, pégala aquí y obtén un archivo con todos tus programas que la app puede importar. Todo ocurre en tu navegador: lo que pegas no se envía a ninguna parte y nunca nos das tu contraseña de iVoox.</p>
+
+<h2>Tres pasos</h2>
+<ol class="ivoox-steps">
+<li><strong>Abre tus suscripciones en iVoox.</strong> En el navegador de un ordenador, entra en <a href="https://www.ivoox.com/" rel="noopener">ivoox.com</a>, inicia sesión y abre la página que lista tus suscripciones.</li>
+<li><strong>Selecciona todo y copia.</strong> Desplázate hasta el final de la página para que carguen todos tus programas y pulsa Cmd+A y Cmd+C en Mac, o Ctrl+A y Ctrl+C en Windows y Linux.</li>
+<li><strong>Pégalo en el recuadro de abajo.</strong> Haz clic en el recuadro y pulsa Cmd+V (Mac) o Ctrl+V (Windows, Linux).</li>
+</ol>
+
+<div data-ivoox
+ data-found-one="1 programa encontrado." data-found-many="{n} programas encontrados."
+ data-dups-one="1 duplicado eliminado." data-dups-many="{n} duplicados eliminados."
+ data-selected-one="1 seleccionado" data-selected-many="{n} seleccionados"
+ data-download-one="Descargar OPML (1 programa)" data-download-many="Descargar OPML ({n} programas)"
+ data-err-none="No hemos encontrado programas de iVoox en lo que has pegado. Comprueba que has copiado tu página de suscripciones de ivoox.com con Seleccionar todo y Copiar, y vuelve a pegar."
+ data-err-plain="Solo ha llegado texto sin formato, que no tiene enlaces a los programas. Vuelve a copiar tu página de suscripciones desde ivoox.com en un navegador de ordenador y pégala aquí.">
+<div class="ivoox-paste" tabindex="0" role="group" aria-label="Pega aquí tus suscripciones de iVoox" data-ivoox-paste>Haz clic aquí y pega (Cmd+V o Ctrl+V)</div>
+<noscript><p class="ivoox-msg" data-kind="error">Esta página necesita JavaScript para leer lo que pegas. Funciona solo en tu navegador y no envía nada a ninguna parte.</p></noscript>
+<p class="ivoox-msg" role="status" aria-live="polite" data-ivoox-msg></p>
+<section class="ivoox-result" data-ivoox-result hidden aria-label="Tus programas">
+<h2>Tus programas</h2>
+<div class="ivoox-actions">
+<span class="count" data-ivoox-count></span>
+<button type="button" class="btn" data-ivoox-all>Seleccionar todo</button>
+<button type="button" class="btn" data-ivoox-none>Quitar selección</button>
+</div>
+<ul class="ivoox-list" data-ivoox-list></ul>
+<button type="button" class="btn primary" data-ivoox-download>Descargar OPML</button>
+</section>
+</div>
+
+<h2>Impórtalo en BlackholeCast</h2>
+<ol class="ivoox-steps">
+<li>Pasa el archivo <code>blackholecast-ivoox.opml</code> a tu móvil (por ejemplo con AirDrop, un correo a ti mismo o una nube).</li>
+<li>En BlackholeCast abre Ajustes &gt; Suscripciones &gt; Importar OPML y elige el archivo.</li>
+<li>Marca los programas que quieras e impórtalos.</li>
+</ol>
+
+<h2>Tus datos</h2>
+<ul>
+<li>La página lee lo que pegas dentro de tu navegador. No se sube, no se guarda y no se envía ni a nosotros ni a nadie, y la página no tiene analítica.</li>
+<li>No necesitas tu contraseña de iVoox y no se ejecuta nada en ivoox.com: la página la copias tú.</li>
+<li>Cada programa se añade con el feed RSS público que iVoox publica para él (algunos redirigen al feed propio de quien publica). Los términos de iVoox se aplican a los feeds de iVoox: consúltalos en <a href="https://legal.ivoox.com" rel="noopener">legal.ivoox.com</a>.</li>
+<li>BlackholeCast es un proyecto independiente y no está afiliado a iVoox. Esta importación trae solo tus suscripciones, no tu historial de escucha.</li>
+</ul>
+</article></main>
+<footer class="foot"><div class="wrap foot-in">
+<div class="foot-brand"><span class="mark"><img src="/assets/mark.svg" width="40" height="40" alt=""></span><div><strong>BlackholeCast</strong><p>Reproductor de podcasts de código abierto.</p></div></div>
+<nav aria-label="Pie de página"><ul class="foot-links"><li><a href="/es/privacidad/">Política de privacidad</a></li><li><a href="/es/bloqueos/">Bloqueos de LaLiga</a></li><li><a href="/es/preguntas/">Preguntas frecuentes</a></li><li><a href="/es/novedades/">Novedades</a></li><li><a href="/es/servidor-propio/">Servidor propio</a></li><li><a href="/es/prensa/">Prensa</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/LICENSE.md">Licencias</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/TRADEMARKS.md">Marca</a></li><li><a href="https://github.com/manelrv/blackholecast">GitHub</a></li><li><a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></li></ul></nav>
+<div class="foot-lang"><nav class="lang" aria-label="Idioma"><a href="/ivoox/" lang="en" hreflang="en">EN</a><a href="/es/ivoox/" lang="es" hreflang="es" aria-current="page">ES</a><a href="/ca/ivoox/" lang="ca" hreflang="ca">CA</a></nav></div>
+</div></footer>
+</body>
+</html>

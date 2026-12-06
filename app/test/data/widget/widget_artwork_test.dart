@@ -70,6 +70,34 @@ void main() {
     expect(File(path!).existsSync(), isTrue);
   });
 
+  var wasCancelled = false;
+  setUp(() => wasCancelled = false);
+
+  group('a response that is not read is released', () {
+    Future<bool> cancelled({required int status, int? length}) async {
+      final body = StreamController<List<int>>(
+        onCancel: () => wasCancelled = true,
+      );
+      addTearDown(() => body.close());
+      final client = _StreamClient(
+        http.StreamedResponse(body.stream, status, contentLength: length),
+      );
+      expect(
+        await store(client).fetch(Uri.parse('https://img.test/a')),
+        isNull,
+      );
+      return wasCancelled;
+    }
+
+    test('a bad status cancels the body', () async {
+      expect(await cancelled(status: 404), isTrue);
+    });
+
+    test('a declared oversize cancels the body', () async {
+      expect(await cancelled(status: 200, length: 9 * 1024 * 1024), isTrue);
+    });
+  });
+
   test('only http(s), 200 and a decodable image give a file', () async {
     var calls = 0;
     final client = MockClient((_) async {
@@ -119,10 +147,8 @@ void main() {
   });
 
   test('a declared length over 8 MB is refused before the body', () async {
-    var read = false;
     final client = MockClient.streaming((request, _) async {
       Stream<List<int>> chunks() async* {
-        read = true;
         yield [1];
       }
 
@@ -133,7 +159,7 @@ void main() {
       );
     });
     expect(await store(client).fetch(Uri.parse('https://img.test/b')), isNull);
-    expect(read, isFalse);
+    expect(names(), isEmpty);
   });
 
   test('a request that never answers times out', () async {
@@ -232,4 +258,13 @@ Future<Uint8List> _png(int w, int h) async {
 Future<ui.Image> _decode(Uint8List bytes) async {
   final codec = await ui.instantiateImageCodec(bytes);
   return (await codec.getNextFrame()).image;
+}
+
+class _StreamClient extends http.BaseClient {
+  _StreamClient(this.response);
+  final http.StreamedResponse response;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async =>
+      response;
 }
