@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 import 'package:just_audio/just_audio.dart';
 
 import '../../domain/playback_effects.dart';
+import '../network/platform_http_client.dart';
 import 'android_effects.dart';
 import 'playback_engine.dart';
 
@@ -25,7 +26,9 @@ class JustAudioEngine implements PlaybackEngine {
          (android == null) == (effects == null),
          'android and effects go together',
        ),
-       _audio = audio ?? AudioPlayer(),
+       _audio =
+           audio ??
+           AudioPlayer(useProxyForRequestHeaders: useAudioProxyForHeaders()),
        _android = android,
        _effects = effects {
     if (android != null) {

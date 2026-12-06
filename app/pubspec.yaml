@@ -59,6 +59,7 @@ dependencies:
   # Windows only; see docs/architecture.md, Windows.
   just_audio_windows: ^0.2.4
   audio_service_win: ^0.1.0
+  cupertino_http: ^3.2.0
 
 # just_audio 0.10.6 with a patched Android side (adjustable silence skipping);
 # see third_party/just_audio/README.md.
