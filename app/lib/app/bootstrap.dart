@@ -58,6 +58,7 @@ import '../data/shortcuts/quick_actions_platform.dart';
 import '../data/window/method_channel_desktop_window.dart';
 import '../data/window/method_channel_window_controls_source.dart';
 import '../domain/sleep_timer.dart';
+import '../state/first_run.dart';
 import '../state/providers.dart';
 import 'app_info.dart';
 import 'platform_services.dart';
@@ -363,6 +364,7 @@ Future<List<Override>> bootstrapAudio({
     appearanceRepositoryProvider.overrideWithValue(appearance),
     libraryPreferencesRepositoryProvider.overrideWithValue(libraryPreferences),
     screenPreferencesRepositoryProvider.overrideWithValue(screenPreferences),
+    welcomeRepositoryProvider.overrideWithValue(SettingsWelcomeRepository(db)),
     playbackEffectsStoreProvider.overrideWithValue(effects),
     downloadManagerProvider.overrideWithValue(downloads),
     episodeChaptersProvider.overrideWithValue(chapters),

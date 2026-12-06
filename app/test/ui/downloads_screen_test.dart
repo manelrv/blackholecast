@@ -88,7 +88,7 @@ double top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
 
 void main() {
   testWidgets('Home has a downloads tile', (tester) async {
-    await pumpApp(tester, FakePodcastRepository());
+    await pumpApp(tester, FakePodcastRepository([podcastOf('Alpha')]));
     await openTab(tester, ShellTab.home);
     expect(
       find.byKey(const ValueKey('home-activity-downloads')),
@@ -473,9 +473,10 @@ void main() {
     testWidgets('a podcast that is not subscribed is shown as unknown', (
       tester,
     ) async {
+      // Another podcast is followed (Home hides its activity with none).
       await open(
         tester,
-        podcasts: [],
+        podcasts: [podcastOf('Other')],
         downloads: [
           dl(alpha, 'A1', DownloadStatus.downloaded, bytes: 10, total: 10),
         ],

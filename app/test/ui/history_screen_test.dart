@@ -92,7 +92,7 @@ void main() {
   testWidgets('the You tab opens the history', (tester) async {
     await pumpApp(
       tester,
-      FakePodcastRepository(),
+      FakePodcastRepository([podcastOf('Alpha')]),
       history: FakeHistoryRepository(),
     );
     await openTab(tester, ShellTab.home);

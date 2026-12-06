@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-orbita-pantalla-completa.html",
+  "handoffs": {
+    "01-orbita-pantalla-completa.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-06T19:07:52.931Z",
+      "startedAt": "2026-12-06T19:08:08.829Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/first-run.md",
+      "note": "Implementing in Flutter on branch feat/first-run (worktree)"
+    }
+  }
+}

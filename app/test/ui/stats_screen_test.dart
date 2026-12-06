@@ -133,7 +133,11 @@ DateTime? toOf(FakeListeningStatsRepository r) => r.watched.last.$1.to;
 void main() {
   testWidgets('the You tab opens the statistics', (tester) async {
     final repo = FakeListeningStatsRepository();
-    await pumpApp(tester, FakePodcastRepository(), stats: repo);
+    await pumpApp(
+      tester,
+      FakePodcastRepository([podcastOf('Alpha')]),
+      stats: repo,
+    );
     await openTab(tester, ShellTab.home);
     expect(find.byKey(const ValueKey('home-activity-stats')), findsOneWidget);
     expect(find.byIcon(Icons.bar_chart), findsOneWidget);
