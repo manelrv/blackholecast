@@ -72,7 +72,7 @@ func TestCuratedFileHasTheApprovedLists(t *testing.T) {
 	first := map[string][]string{
 		"en": {"https://feeds.simplecast.com/Sl5CSM3S", "https://feeds.simplecast.com/EmVW7VGp"},
 		"es": {
-			"https://feeds.ivoox.com/feed_fg_f167643_filtro_1.xml", "https://feeds.ivoox.com/feed_fg_f1320674_filtro_1.xml",
+			"https://www.ivoox.com/feed_fg_f167643_filtro_1.xml", "https://feeds.ivoox.com/feed_fg_f1320674_filtro_1.xml",
 			"https://feeds.ivoox.com/feed_fg_f1584763_filtro_1.xml", "https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml",
 		},
 		"ca": {"https://dinamics.3cat.cat/public/podcast/catradio/xml/9/5/podprograma1859.xml", "https://anchor.fm/s/10e30d900/podcast/rss"},
@@ -98,6 +98,29 @@ func TestCuratedFileHasTheApprovedLists(t *testing.T) {
 	}
 	if len(m) != 3 {
 		t.Errorf("languages = %d, want en, es, ca only", len(m))
+	}
+}
+
+// Podcast Index's byfeedurl is an exact match on the URL it indexed, which is
+// not always the one the publisher serves today. These two curated shows are
+// indexed (podcastindex_feeds.db of 2026-12-05) under:
+//   - Hard Fork (feed id 1026613): https://feeds.simplecast.com/l2i9YnTd, not
+//     the Apple Podcasts feed https://feeds.simplecast.com/6HKOhNgS;
+//   - El hijo del aprendiz de Satanás (feed id 3242820): www.ivoox.com, not
+//     feeds.ivoox.com as its siblings.
+func TestHomeCuratedFeedsUseTheURLPodcastIndexIndexed(t *testing.T) {
+	known := map[string]string{
+		"en": "https://feeds.simplecast.com/l2i9YnTd",
+		"es": "https://www.ivoox.com/feed_fg_f167643_filtro_1.xml",
+	}
+	titles := map[string]string{"en": "Hard Fork", "es": "El hijo del aprendiz de Satanás"}
+	for lang, u := range known {
+		f := &fakeDiscoverer{byFeedURL: map[string]*podcastindex.DiscoverPodcast{
+			u: {FeedURL: u, Title: titles[lang], Categories: []podcastindex.Category{}},
+		}}
+		if got := homeTitles(t, homePath+"?lang="+lang+"&max=20", f); got != titles[lang] {
+			t.Errorf("%s: titles = %q, want %q (the curated file must list %s)", lang, got, titles[lang], u)
+		}
 	}
 }
 
