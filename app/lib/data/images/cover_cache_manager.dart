@@ -8,6 +8,8 @@ import 'package:flutter_cache_manager/file.dart' show File;
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:image/image.dart' as img;
 
+import '../network/platform_http_client.dart';
+
 /// Longest side, in pixels, of a stored cover thumbnail (S2). Covers come at
 /// 1400-3000 px; the biggest we draw (the player) needs well under 600.
 const coverDiskSide = 600;
@@ -29,9 +31,15 @@ Duration coverValidity(String key, Duration maxAge) =>
 /// inherits the validity of its original, so this covers thumbnails and the
 /// covers kept as is alike.
 class CoverFileService extends FileService {
-  CoverFileService([FileService? inner]) : _inner = inner ?? HttpFileService();
+  CoverFileService([FileService? inner]) : _injected = inner;
 
-  final FileService _inner;
+  final FileService? _injected;
+
+  /// Built on first use, so a manager that never downloads (tests, a cache
+  /// hit) never opens a platform HTTP client. Covers go through the OS
+  /// network stack like every other request (S2 of `odd/tasks/os-tls.md`).
+  late final FileService _inner =
+      _injected ?? HttpFileService(httpClient: createPlatformHttpClient());
 
   @override
   Future<FileServiceResponse> get(

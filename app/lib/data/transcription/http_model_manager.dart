@@ -36,7 +36,7 @@ class _Transfer {
 ///   as upstream; the transfer goes to `<name>.part`, which is resumed with a
 ///   `Range` request, and is renamed only after its size and SHA-256 match the
 ///   catalogue.
-/// - It sends one GET per attempt, nothing else: no body, no cookies, no
+/// - It sends one GET per `Range` window, nothing else: no body, no cookies, no
 ///   credentials, no identifiers.
 /// - Wi-Fi only unless [allowMobileData] says otherwise (the app's "Download
 ///   using mobile data" setting); a switch to mobile data mid-transfer pauses it.
@@ -53,6 +53,7 @@ class HttpModelManager implements ModelManager {
     List<TranscriptionModel> models = transcriptionModels,
     this.freeSpaceMargin = 100 * 1024 * 1024,
     this.stallTimeout = const Duration(seconds: 30),
+    this.rangeWindow = 8 * 1024 * 1024,
     this.userAgent,
   }) : _models = {for (final m in models) m.id: m} {
     for (final id in _models.keys) {
@@ -65,6 +66,11 @@ class HttpModelManager implements ModelManager {
 
   /// A transfer that receives nothing for this long is interrupted.
   final Duration stallTimeout;
+
+  /// Size of each `Range` request. A window is read and written before the
+  /// next is asked, which bounds the memory a client that keeps producing
+  /// while the subscription is paused can fill.
+  final int rangeWindow;
 
   final String? userAgent;
 
@@ -385,7 +391,11 @@ class HttpModelManager implements ModelManager {
     _set(id, const ModelStatus.ready());
   }
 
-  /// One GET (with `Range` when resuming) written to [part].
+  /// The model written to [part] in `Range` windows of [rangeWindow] bytes:
+  /// each window is read to its end and written before the next is asked, so
+  /// the memory in use stays bounded whatever the HTTP client does while the
+  /// subscription is paused (the platform clients keep producing). A server
+  /// that answers 200 (no range support) is read as one stream.
   Future<_End> _transfer(
     TranscriptionModel model,
     File part,
@@ -393,50 +403,97 @@ class HttpModelManager implements ModelManager {
     int existing,
   ) async {
     final id = model.id;
-    if (transfer.shutdown) return _End.shutdown;
-    http.StreamedResponse? response;
-    for (var attempt = 0; attempt < 2; attempt++) {
+    var pos = existing;
+    var restarted = false;
+    while (pos < model.bytes) {
+      if (transfer.shutdown) return _End.shutdown;
+      if (transfer.discard) return _End.cancel;
+      final last = (pos + rangeWindow).clamp(1, model.bytes) - 1;
       final request = http.Request('GET', model.url);
       if (userAgent != null) request.headers['user-agent'] = userAgent!;
-      if (existing > 0) request.headers['range'] = 'bytes=$existing-';
+      request.headers['range'] = 'bytes=$pos-$last';
+      final http.StreamedResponse answer;
       try {
-        response = await _client.send(request).timeout(stallTimeout);
+        answer = await _client.send(request).timeout(stallTimeout);
       } on Object {
         return transfer.discard ? _End.cancel : _End.network;
       }
       if (transfer.discard) {
-        _drain(response);
+        _drain(answer);
         return _End.cancel;
       }
-      if (response.statusCode == 416 && existing > 0) {
+      if (answer.statusCode == 416 && pos > 0 && !restarted) {
         // The partial file does not fit what the server has: start again.
-        _drain(response);
+        _drain(answer);
         await _discard(model, part);
-        existing = 0;
+        restarted = true;
+        pos = 0;
         _set(id, ModelStatus.downloading(received: 0, total: model.bytes));
         continue;
       }
-      break;
-    }
-    final answer = response!;
-    var append = false;
-    if (answer.statusCode == 206) {
-      final range = RegExp(r'^bytes (\d+)-')
+      if (answer.statusCode == 200) {
+        // Range ignored: the whole file follows, as one stream.
+        final (reason, _) = await _read(
+          model,
+          part,
+          transfer,
+          answer,
+          append: false,
+          from: 0,
+          limit: model.bytes,
+        );
+        return reason;
+      }
+      if (answer.statusCode != 206) {
+        _drain(answer);
+        return _End.server;
+      }
+      final range = RegExp(r'^bytes (\d+)-(\d+)(?:/(\d+))?')
           .firstMatch(answer.headers['content-range'] ?? '');
-      if (range == null || int.parse(range.group(1)!) != existing) {
+      final end = range == null ? null : int.parse(range.group(2)!);
+      if (range == null ||
+          int.parse(range.group(1)!) != pos ||
+          end! < pos ||
+          end > last) {
         _drain(answer);
         await _discard(model, part);
         return _End.network;
       }
-      append = true;
-    } else if (answer.statusCode == 200) {
-      // Range ignored (or a first request): the whole file follows.
-      existing = 0;
-    } else {
-      _drain(answer);
-      return _End.server;
+      final total = int.tryParse(range.group(3) ?? '');
+      if (total != null && total != model.bytes) {
+        // Not the file the catalogue describes.
+        _drain(answer);
+        return _End.overflow;
+      }
+      final (reason, received) = await _read(
+        model,
+        part,
+        transfer,
+        answer,
+        append: true,
+        from: pos,
+        limit: end + 1,
+      );
+      if (reason != _End.done) return reason;
+      if (received != end + 1) return _End.network; // the window ended short
+      pos = received;
     }
+    return _End.done;
+  }
 
+  /// Writes the body of [answer] to [part] (appending, or from scratch) and
+  /// returns why it ended and how many bytes of the model are on disk, counting
+  /// from [from]. More than [limit] bytes in total is an overflow.
+  Future<(_End, int)> _read(
+    TranscriptionModel model,
+    File part,
+    _Transfer transfer,
+    http.StreamedResponse answer, {
+    required bool append,
+    required int from,
+    required int limit,
+  }) async {
+    final id = model.id;
     final sink = part.openWrite(
       mode: append ? FileMode.append : FileMode.write,
     );
@@ -449,8 +506,8 @@ class HttpModelManager implements ModelManager {
     if (transfer.discard) end(_End.cancel);
     if (transfer.shutdown) end(_End.shutdown);
 
-    var received = existing;
-    var lastEmitted = existing;
+    var received = from;
+    var lastEmitted = from;
     final step = (model.bytes ~/ 200).clamp(1, model.bytes);
     late final StreamSubscription<List<int>> sub;
     sub = answer.stream
@@ -463,7 +520,7 @@ class HttpModelManager implements ModelManager {
           (chunk) {
             if (ended.isCompleted) return;
             received += chunk.length;
-            if (received > model.bytes) return end(_End.overflow);
+            if (received > limit) return end(_End.overflow);
             sub.pause();
             sink.add(chunk);
             sink.flush().then((_) {
@@ -501,12 +558,12 @@ class HttpModelManager implements ModelManager {
       await sink.flush();
       await sink.close();
     } on Object {
-      if (reason == _End.done) return _End.storage;
+      if (reason == _End.done) return (_End.storage, received);
     }
     if (reason == _End.done) {
       _set(id, ModelStatus.downloading(received: received, total: model.bytes));
     }
-    return reason;
+    return (reason, received);
   }
 
   /// Ends a response we do not read, so its connection is released.

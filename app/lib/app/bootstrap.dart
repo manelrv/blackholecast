@@ -4,8 +4,8 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:blackholecast_audio_engine/blackholecast_audio_engine.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 
 import '../data/background/workmanager_refresh_scheduler.dart';
@@ -14,6 +14,7 @@ import '../data/chapters/companion_http.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
+import '../data/network/platform_http_client.dart';
 import '../data/database/drift_bookmark_repository.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_history_repository.dart';
@@ -111,7 +112,12 @@ EpisodePlayer _createPlayer(
       ? JustAudioAndroidEffects()
       : null;
   final core = JustAudioEpisodePlayer(
-    audio: androidEffects?.player ?? AudioPlayer(handleInterruptions: false),
+    audio:
+        androidEffects?.player ??
+        AudioPlayer(
+          handleInterruptions: false,
+          useProxyForRequestHeaders: useAudioProxyForHeaders(),
+        ),
     engine: androidEffects == null
         ? null
         : JustAudioEngine(
@@ -219,8 +225,12 @@ Future<List<Override>> bootstrapAudio({
   WidgetSink? widgetSink,
   WidgetArtwork? widgetArtwork,
   Duration? initTimeout,
+  http.Client Function()? createClient,
 }) async {
   final db = database ?? openDeviceDatabase();
+  // One OS-stack client for chapters, feeds and the widget artwork (the
+  // three used one each); [createClient] replaces it in tests.
+  final client = (createClient ?? createPlatformHttpClient)();
   // Read before the first frame, so the theme starts as stored.
   final appearance = await SettingsAppearanceRepository.load(db);
   final libraryPreferences = await SettingsLibraryPreferences.load(db);
@@ -235,7 +245,7 @@ Future<List<Override>> bootstrapAudio({
   );
   // Shared by the player and the widgets (one in-memory cache).
   final chapters = ChaptersService(
-    http: CompanionHttp(client: http.Client(), userAgent: userAgent),
+    http: CompanionHttp(client: client, userAgent: userAgent),
     store: downloads,
     localFiles: downloads,
     credentials: const SecureCredentialStore(),
@@ -265,7 +275,7 @@ Future<List<Override>> bootstrapAudio({
   final bookmarks = DriftBookmarkRepository(db);
   final podcasts = DriftPodcastRepository(
     db,
-    FeedFetcher(client: http.Client(), userAgent: userAgent),
+    FeedFetcher(client: client, userAgent: userAgent),
   );
   final sleepTimer = SleepTimer(player, flush: tracker.flush);
   final advancer = QueueAdvancer(
@@ -288,7 +298,7 @@ Future<List<Override>> bootstrapAudio({
       sink: widgetSink ?? const HomeWidgetSink(),
       artwork:
           widgetArtwork ??
-          FileWidgetArtwork(client: http.Client(), userAgent: userAgent),
+          FileWidgetArtwork(client: client, userAgent: userAgent),
     );
   }
 

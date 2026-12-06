@@ -13,6 +13,7 @@ import '../database/drift_playback_settings_repository.dart';
 import '../database/drift_podcast_repository.dart';
 import '../database/smart_list_automation_data.dart';
 import '../feed/feed_fetcher.dart';
+import '../network/platform_http_client.dart';
 import 'local_notifications_notifier.dart';
 
 /// Entry point of the background isolate, registered with `workmanager`.
@@ -43,7 +44,7 @@ Future<bool> executeBackgroundRefresh({
   var ok = false;
   try {
     database = (openDatabase ?? openDeviceDatabase)();
-    client = (createClient ?? http.Client.new)();
+    client = (createClient ?? createPlatformHttpClient)();
     ok = await (run ?? _run)(database, client);
   } catch (e) {
     debugPrint('Background refresh setup failed (${e.runtimeType}).');

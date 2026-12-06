@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 /// A fake HTTP server for the model download: serves [bytes], honours
-/// `Range: bytes=N-` like the real host (206 with `Content-Range`), and can be
+/// `Range: bytes=N-` and `bytes=N-M` like the real host (206 with `Content-Range`), and can be
 /// told to cut the connection, ignore Range, answer an error or wait.
 class FakeModelServer extends http.BaseClient {
   FakeModelServer(this.bytes);
@@ -49,12 +49,16 @@ class FakeModelServer extends http.BaseClient {
       );
     }
     var start = 0;
+    var stop = bytes.length;
     var status = 200;
     final headers = <String, String>{};
     final range = request.headers['range'];
     if (range != null && !ignoreRange) {
-      final match = RegExp(r'^bytes=(\d+)-$').firstMatch(range);
+      final match = RegExp(r'^bytes=(\d+)-(\d*)$').firstMatch(range);
       start = int.parse(match!.group(1)!);
+      if (match.group(2)!.isNotEmpty) {
+        stop = (int.parse(match.group(2)!) + 1).clamp(0, bytes.length);
+      }
       if (start >= bytes.length) {
         return http.StreamedResponse(
           Stream<List<int>>.empty(),
@@ -63,27 +67,26 @@ class FakeModelServer extends http.BaseClient {
         );
       }
       status = 206;
-      headers['content-range'] =
-          'bytes $start-${bytes.length - 1}/${bytes.length}';
+      headers['content-range'] = 'bytes $start-${stop - 1}/${bytes.length}';
     }
     return http.StreamedResponse(
-      _body(start),
+      _body(start, stop),
       status,
-      contentLength: bytes.length - start,
+      contentLength: stop - start,
       headers: headers,
       request: request,
     );
   }
 
-  Stream<List<int>> _body(int start) async* {
+  Stream<List<int>> _body(int start, int stop) async* {
     var sent = 0;
     var at = start;
-    while (at < bytes.length) {
+    while (at < stop) {
       if (interruptAfter != null && sent >= interruptAfter!) {
         throw http.ClientException('connection lost');
       }
       if (endAfter != null && sent >= endAfter!) return;
-      final end = (at + chunkSize).clamp(0, bytes.length);
+      final end = (at + chunkSize).clamp(0, stop);
       yield bytes.sublist(at, end);
       sent += end - at;
       at = end;
