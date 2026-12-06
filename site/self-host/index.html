@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="How to run your own BlackholeCast sync server: what you need, the settings it reads and how to point the app at it.">
+<meta name="color-scheme" content="dark light">
+<title>Run your own server · BlackholeCast</title>
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/content.css">
+<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="canonical" href="https://blackholecast.com/self-host/">
+<link rel="alternate" hreflang="en" href="https://blackholecast.com/self-host/">
+<link rel="alternate" hreflang="es" href="https://blackholecast.com/es/servidor-propio/">
+<link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/servidor-propi/">
+<link rel="alternate" hreflang="x-default" href="https://blackholecast.com/self-host/">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BlackholeCast">
+<meta property="og:title" content="Run your own server · BlackholeCast">
+<meta property="og:description" content="How to run your own BlackholeCast sync server: what you need, the settings it reads and how to point the app at it.">
+<meta property="og:url" content="https://blackholecast.com/self-host/">
+<meta property="og:image" content="https://blackholecast.com/assets/og/en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BlackholeCast: the podcast player screen inside an orbit ring, with the headline “Listen to podcasts without anyone listening to you.”">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="ca_ES">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="/" aria-label="BlackholeCast, home"><span class="mark"><img src="/assets/mark.svg" width="36" height="36" alt=""></span>BlackholeCast</a>
+<div style="margin-left:auto"><nav class="lang" aria-label="Language"><a href="/self-host/" lang="en" hreflang="en" aria-current="page">EN</a><a href="/es/servidor-propio/" lang="es" hreflang="es">ES</a><a href="/ca/servidor-propi/" lang="ca" hreflang="ca">CA</a></nav></div>
+</div></header>
+<main id="main"><article class="wrap legal gp">
+<p class="kicker">Self-hosting</p>
+<h1>Run your own server</h1>
+<p class="lede">BlackholeCast works without an account and without our server. The sync server is open source (AGPL-3.0), so if you want sync on your own machine you can run it yourself. This is the short version; the repository has the details.</p>
+
+<h2>What you need</h2>
+<ul>
+<li><strong>Go <code>1.27.4</code></strong> to build and run the server from source, or Docker: <code>server/Dockerfile</code> builds a small static image that listens on port 8080.</li><li><strong>PostgreSQL</strong> for accounts and sync, through <code>DATABASE_URL</code>. Migrations run on start-up. Without it the server still starts, but the account routes answer <code>503 accounts_unavailable</code>.</li><li>Optional: your own <a href="https://api.podcastindex.org/">Podcast Index</a> key and secret for search and discovery. Without them those endpoints answer 503 and the rest keeps working.</li><li>Optional: a <a href="https://resend.com">Resend</a> API key to email the sign-in codes. Without it, code requests answer <code>503 mail_unavailable</code>.</li>
+</ul>
+
+<h2>Run it</h2>
+<p>From a checkout of the <a href="https://github.com/manelrv/blackholecast">repository</a>:</p>
+<pre><code>cd server
+go test ./...
+go run ./cmd/blackholecast-server            # listens on :8080</code></pre>
+<p>In another terminal, check that it answers:</p>
+<pre><code>curl http://localhost:8080/health            # {&quot;status&quot;:&quot;ok&quot;}</code></pre>
+<p>The listen address is the <code>-addr</code> flag or the <code>BLACKHOLECAST_ADDR</code> environment variable (default <code>:8080</code>).</p>
+
+<h2>Settings</h2>
+<p>These are the environment variables for running your own server. Never commit real values.</p>
+<dl class="vars"><div><dt><code>DATABASE_URL</code></dt><dd>Postgres connection URL. Turns on accounts and sync.</dd></div><div><dt><code>BLACKHOLECAST_APP_TOKEN</code></dt><dd>When set, every /v1 request must send it as X-App-Token. When unset, every request is allowed, including the account routes: for development only (the server logs a warning).</dd></div><div><dt><code>PODCASTINDEX_API_KEY</code><code>PODCASTINDEX_API_SECRET</code></dt><dd>Both are needed for search and discovery.</dd></div><div><dt><code>PODCASTINDEX_RW_KEY</code><code>PODCASTINDEX_RW_SECRET</code></dt><dd>Optional. Both together let the server submit feeds that users add by link to the Podcast Index.</dd></div><div><dt><code>RESEND_API_KEY</code></dt><dd>Sends the sign-in code emails.</dd></div><div><dt><code>MAIL_FROM</code></dt><dd>Sender of those emails. The default is our own address, so set yours, on a domain verified in Resend.</dd></div><div><dt><code>BLACKHOLECAST_ADDR</code></dt><dd>Listen address. Default :8080.</dd></div><div><dt><code>BLACKHOLECAST_TRUST_CF_CONNECTING_IP</code></dt><dd>Set to true only if the server is reachable exclusively through a Cloudflare Tunnel; otherwise leave it unset.</dd></div><div><dt><code>BLACKHOLECAST_REPORT_EMAIL</code><code>BLACKHOLECAST_REPORT_HOUR_UTC</code></dt><dd>Optional daily summary of server errors by email (needs RESEND_API_KEY). Hour 0 to 23, default 7.</dd></div><div><dt><code>BLACKHOLECAST_TRANSCRIPT_MAX_BYTES</code><code>BLACKHOLECAST_TRANSCRIPT_QUOTA_BYTES</code><code>BLACKHOLECAST_TRANSCRIPT_QUOTA_COUNT</code></dt><dd>Optional limits for synced transcripts. Defaults: 1 MiB per transcript, 100 MiB and 1000 transcripts per user.</dd></div></dl>
+
+<h2>Point the app at your server</h2>
+<p>The server address is fixed when the app is built (<code>BLACKHOLECAST_API_URL</code>, a Flutter dart-define); it is not a setting inside the app. The app from TestFlight or the stores keeps talking to our server, so to use yours you have to build the app from source with your address:</p>
+<pre><code>export BLACKHOLECAST_API_URL=&#x27;https://your-server.example&#x27;
+export BLACKHOLECAST_APP_TOKEN=&#x27;your-app-token&#x27;   # never commit a real value
+
+flutter run \
+  --dart-define=BLACKHOLECAST_API_URL=&quot;$BLACKHOLECAST_API_URL&quot; \
+  --dart-define=BLACKHOLECAST_APP_TOKEN=&quot;$BLACKHOLECAST_APP_TOKEN&quot;</code></pre>
+<p>Run it from <code>app/</code>. If the server has <code>BLACKHOLECAST_APP_TOKEN</code> set, build with the same value; it ships inside the app, so it is not a secret. Without <code>BLACKHOLECAST_API_URL</code> the app never calls a server and searches Apple's iTunes directory. Use https: over plain http search and feeds work, but signing in and sync refuse to run (only a debug build can allow it, for development on your local network).</p>
+
+<h2>More</h2>
+<ul>
+<li><a href="https://github.com/manelrv/blackholecast#server">Server section of the repository README</a>: run, test, search setup.</li><li><a href="https://github.com/manelrv/blackholecast/blob/main/docs/architecture.md">Architecture</a>: server, deployment, accounts and search in detail.</li><li><a href="https://github.com/manelrv/blackholecast/blob/main/LICENSE.md">Licences</a>: the server is AGPL-3.0; if you run a modified server for other people, you share your changes.</li>
+</ul>
+</article></main>
+<footer class="foot"><div class="wrap foot-in">
+<div class="foot-brand"><span class="mark"><img src="/assets/mark.svg" width="40" height="40" alt=""></span><div><strong>BlackholeCast</strong><p>Open-source podcast player.</p></div></div>
+<nav aria-label="Footer"><ul class="foot-links"><li><a href="/privacy/">Privacy policy</a></li><li><a href="/blocks/">LaLiga blocks</a></li><li><a href="/faq/">FAQ</a></li><li><a href="/changelog/">Changelog</a></li><li><a href="/self-host/" aria-current="page">Self-hosting</a></li><li><a href="/press/">Press kit</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/LICENSE.md">Licences</a></li><li><a href="https://github.com/manelrv/blackholecast/blob/main/TRADEMARKS.md">Trademark</a></li><li><a href="https://github.com/manelrv/blackholecast">GitHub</a></li><li><a href="mailto:hola@blackholecast.com">hola@blackholecast.com</a></li></ul></nav>
+<div class="foot-lang"><nav class="lang" aria-label="Language"><a href="/self-host/" lang="en" hreflang="en" aria-current="page">EN</a><a href="/es/servidor-propio/" lang="es" hreflang="es">ES</a><a href="/ca/servidor-propi/" lang="ca" hreflang="ca">CA</a></nav></div>
+</div></footer>
+</body>
+</html>
