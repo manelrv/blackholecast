@@ -11,6 +11,7 @@ import '../account/account_messages.dart';
 import '../account/sign_in_screen.dart';
 import '../account/block_why_button.dart';
 import '../account/sync_text.dart';
+import 'report_problem_tile.dart';
 
 /// The account details (S16–S20, S10): sign in (optional), then the email, the
 /// sync status, Sync now, Sign out and Delete account. Shown by the account
@@ -211,6 +212,8 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
                   ? null
                   : () => unawaited(ref.read(syncControllerProvider).syncNow()),
             ),
+            if (sync.failure != null && !sync.syncing)
+              ReportProblemTile(key: ValueKey('account-report-problem')),
             ListTile(
               leading: const Icon(Icons.logout),
               title: Text(l10n.accountSignOut),

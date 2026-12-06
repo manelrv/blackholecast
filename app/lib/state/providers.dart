@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory;
+import 'dart:io' show Directory, Platform;
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show PlatformDispatcher;
 
@@ -19,6 +19,7 @@ import 'package:http/http.dart' as http;
 import '../app/app_info.dart';
 import '../data/account/account_api.dart';
 import '../data/app_storage.dart';
+import '../data/url_launcher_mail_opener.dart';
 import '../data/url_launcher_opener.dart';
 import '../data/network/block_status_source.dart';
 import '../data/account/auth_session.dart';
@@ -91,6 +92,7 @@ import '../data/images/cover_cache_manager.dart';
 import 'cover_preloader.dart';
 import '../domain/screen_preferences.dart';
 import '../domain/external_link_opener.dart';
+import '../domain/mail_link_opener.dart';
 import '../domain/feed_refresh.dart';
 import '../domain/library_view.dart';
 import '../domain/listening_history_recorder.dart';
@@ -1181,6 +1183,30 @@ final episodeEffectsProvider = Provider<PlaybackEffects>((ref) {
 final externalLinkOpenerProvider = Provider<ExternalLinkOpener>(
   (ref) => const UrlLauncherOpener(),
 );
+
+/// Opens the "Report a problem" email draft in the user's mail app. Tests
+/// override it.
+final mailLinkOpenerProvider = Provider<MailLinkOpener>(
+  (ref) => const UrlLauncherMailOpener(),
+);
+
+/// The OS name and version for the problem report ("macOS 15.2"). Tests
+/// override it.
+final platformDescriptionProvider = Provider<String>((ref) {
+  final os = switch (Platform.operatingSystem) {
+    'ios' => 'iOS',
+    'macos' => 'macOS',
+    'android' => 'Android',
+    'windows' => 'Windows',
+    'linux' => 'Linux',
+    final other => other,
+  };
+  final version = Platform.operatingSystemVersion
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final text = '$os $version'.trim();
+  return text.length > 80 ? text.substring(0, 80) : text;
+});
 
 /// Unified search (T1 of `odd/tasks/unified-search.md`): the local groups from
 /// the device database, Discover from [searchRepositoryProvider].

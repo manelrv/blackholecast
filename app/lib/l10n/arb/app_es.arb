@@ -988,5 +988,12 @@
   "keepOnTopWindowMenuFailed": "No se pudo abrir el menú de la ventana. Pulsa Alt+Espacio para abrirlo y elige «Siempre encima».",
   "startupErrorTitle": "BlackholeCast no pudo iniciarse",
   "startupErrorBody": "La app no pudo abrir sus datos, así que no se ha modificado nada. Ciérrala y ábrela de nuevo. Si sigue ocurriendo, informa de los detalles de abajo.",
-  "startupErrorDetails": "Detalles del error de inicio"
+  "startupErrorDetails": "Detalles del error de inicio",
+  "reportProblem": "Informar de un problema",
+  "reportProblemSubject": "Informe de problema de BlackholeCast",
+  "reportProblemPrompt": "Describe lo que ha pasado:",
+  "reportProblemNoMailTitle": "No hay app de correo",
+  "reportProblemNoMailBody": "Envía esto a {address} desde cualquier cuenta de correo. No lleva datos personales y puedes editarlo antes.",
+  "reportProblemCopy": "Copiar",
+  "reportProblemCopied": "Copiado"
 }
