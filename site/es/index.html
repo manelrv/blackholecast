@@ -31,120 +31,25 @@
 <div class="stores"><a class="store" href="#beta-ios">iOS · TestFlight<small>Próximamente</small></a><a class="store" href="#beta-android">Android · Google Play<small>Próximamente</small></a></div>
 <p class="platline">iPhone, iPad y Android. Mac, Windows y Linux después.</p>
 </div>
-<figure class="shot-wrap">
-<div class="device">
-<!-- PROVISIONAL: this slot holds a real app screenshot. The illustrated player screen below is a stand-in
-     (from design/landing/04-combined.html). Replace the whole <svg> with the real screenshot, the same ones used
-     for the store listings (T4), e.g.:
-     <img src="/assets/screens/es/player.png" width="1170" height="2436" alt="Pantalla del reproductor de BlackholeCast con la transcripción en curso" loading="eager">
-     Slot: 296:616 ratio (about 9:19), object-fit: cover, rounded by .shot. -->
-<div class="shot"><svg viewBox="2 2 296 616" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="ph-t ph-d">
-<title id="ph-t">Pantalla del reproductor de BlackholeCast</title>
-<desc id="ph-d">Un móvil muestra el anillo orbital con el progreso del episodio en ámbar, la barra de reproducción, los controles y la hoja de transcripción con la línea actual resaltada. Datos de demostración.</desc>
-<defs>
-<radialGradient id="pg1" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#FF963C" stop-opacity=".30"/><stop offset="1" stop-color="#FF963C" stop-opacity="0"/></radialGradient>
-<radialGradient id="pg2" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#131724"/><stop offset="1" stop-color="#0C0E15"/></radialGradient>
-<clipPath id="pclip"><rect x="2" y="2" width="296" height="616" rx="44"/></clipPath>
-<filter id="pglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
-</defs>
-<g clip-path="url(#pclip)">
-<rect x="2" y="2" width="296" height="300" fill="url(#pg1)"/>
-<rect x="104" y="12" width="92" height="24" rx="12" fill="#0C0E15"/>
-<text x="26" y="30" class="sb">9:41</text>
-<text x="274" y="30" class="sb" text-anchor="end">100 %</text>
-<text x="150" y="56" class="cap" text-anchor="middle">REPRODUCIENDO</text>
-<circle cx="150" cy="170" r="92" fill="#FF963C" opacity=".28" filter="url(#pglow)"/>
-<circle cx="150" cy="170" r="84" fill="url(#pg2)" stroke="#2A3043"/>
-<circle cx="150" cy="170" r="62" fill="none" stroke="#2A3043"/><circle cx="150" cy="170" r="40" fill="none" stroke="#2A3043"/><circle cx="150" cy="170" r="18" fill="#05060A" stroke="#2A3043"/>
-<circle cx="150" cy="170" r="104" fill="none" stroke="#A3ABC0" stroke-opacity=".4" stroke-width="2"/>
-<circle cx="150" cy="170" r="104" fill="none" stroke="#FFB454" stroke-width="3" stroke-linecap="round" stroke-dasharray="405 654" transform="rotate(-90 150 170)"/>
-<circle cx="78.800" cy="245.800" r="4.500" fill="#FFB454"/>
-<text x="150" y="312" class="ttl" text-anchor="middle">Cómo suena una ciudad dormida</text>
-<text x="150" y="332" class="sub" text-anchor="middle">Frecuencias · Episodio 112</text>
-<rect x="30" y="352" width="240" height="3" rx="1.500" fill="#A3ABC0" fill-opacity=".4"/>
-<rect x="30" y="352" width="149" height="3" rx="1.500" fill="#FFB454"/>
-<text x="30" y="374" class="tm">24:18</text><text x="270" y="374" class="tm" text-anchor="end">−14:52</text>
-<g fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round">
-<path d="M78 406a14 14 0 1 1-6 11M78 398v8h-8" transform="translate(-3 -2)"/>
-<path d="M222 406a14 14 0 1 0 6 11M222 398v8h8" transform="translate(3 -2)"/>
-</g>
-<text x="75" y="448" class="tm" text-anchor="middle">10 s</text><text x="225" y="448" class="tm" text-anchor="middle">30 s</text>
-<circle cx="150" cy="418" r="30" fill="#FFB454" style="filter:drop-shadow(0 0 10px rgba(255,180,84,.38))"/>
-<path d="M142 405v26l22-13z" fill="#1A1004"/>
-<rect x="14" y="466" width="272" height="170" rx="16" fill="#0C0E15" stroke="#2A3043"/>
-<text x="30" y="492" class="kk">TRANSCRIPCIÓN</text>
-<text x="30" y="516" class="ln m">24:02</text><text x="70" y="516" class="ln m">…y entonces el ruido de fondo</text>
-<rect x="22" y="526" width="256" height="48" rx="10" fill="#131724"/>
-<text x="30" y="546" class="ln m">24:18</text><text x="70" y="546" class="ln t">Es la ciudad respirando, dice la</text><text x="70" y="564" class="ln t">ingeniera, no es silencio.</text>
-<text x="30" y="596" class="ln m">24:31</text><text x="70" y="596" class="ln m">Y tú la escuchas mejor de noche.</text>
-</g>
-</svg></div>
-</div>
-<figcaption>Ilustración con datos de demostración.</figcaption>
+<figure class="orbit">
+<svg viewBox="0 0 600 600" aria-hidden="true" focusable="false"><circle class="track" cx="300" cy="300" r="270"/><circle class="arc" cx="300" cy="300" r="270" pathLength="100" transform="rotate(-90 300 300)"/><g class="sat"><circle cx="300" cy="30" r="9"/></g></svg>
+<div class="phone"><div class="stack"><img src="/assets/screens/es/player.webp" width="540" height="960" alt="Pantalla del reproductor de BlackholeCast: la portada dentro de un anillo, el episodio «Cómo suena una ciudad dormida», los controles de reproducción y el botón de pausa en ámbar."><img src="/assets/screens/es/transcript.webp" width="540" height="960" alt="" aria-hidden="true"><img src="/assets/screens/es/home.webp" width="540" height="960" alt="" aria-hidden="true"></div></div>
+<figcaption class="scap">Capturas reales de la app, con datos de demostración.</figcaption>
+<div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
 </figure>
 </div></section>
 <section class="strip" id="privacidad" aria-label="Nuestros compromisos"><div class="wrap"><ul><li><h3>Sin anuncios ni rastreo</h3><p>Ni en la app ni en esta web: sin anuncios, sin rastreadores, sin cookies ni analítica.</p></li><li><h3>Tu audio no sale de tu dispositivo</h3><p>Whisper transcribe en tu móvil o tu ordenador. El audio nunca se sube.</p></li><li><h3>Código abierto, y tu servidor si quieres</h3><p>La app y el servidor son públicos: sincroniza con el nuestro o monta el tuyo.</p></li></ul></div></section>
 <section class="tr" id="funciones" aria-labelledby="tr0"><div class="wrap tr-in">
-<div class="art" role="presentation"><svg viewBox="0 0 360 250" role="img" aria-labelledby="a-t"><title id="a-t">El audio se convierte en texto dentro del dispositivo, sin subirse nunca</title>
-<rect x="16" y="14" width="328" height="146" rx="16" fill="#05060A" stroke="#A3ABC0" stroke-dasharray="5 5"/>
-<text x="32" y="38" class="kk">TU DISPOSITIVO</text>
-<g fill="#EEF0F6"><rect x="34" y="95" width="3" height="10" rx="1.500"/><rect x="42" y="87" width="3" height="26" rx="1.500"/><rect x="50" y="79" width="3" height="42" rx="1.500"/><rect x="58" y="90" width="3" height="20" rx="1.500"/><rect x="66" y="74" width="3" height="52" rx="1.500"/><rect x="74" y="85" width="3" height="30" rx="1.500"/><rect x="82" y="92" width="3" height="16" rx="1.500"/><rect x="90" y="81" width="3" height="38" rx="1.500"/><rect x="98" y="95" width="3" height="10" rx="1.500"/><rect x="106" y="87" width="3" height="26" rx="1.500"/><rect x="114" y="79" width="3" height="42" rx="1.500"/><rect x="122" y="90" width="3" height="20" rx="1.500"/><rect x="130" y="74" width="3" height="52" rx="1.500"/><rect x="138" y="85" width="3" height="30" rx="1.500"/></g>
-<path d="M156 100h34m-7-7 7 7-7 7" fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/>
-<g fill="#131724" stroke="#2A3043"><rect x="204" y="72" width="124" height="56" rx="10"/></g>
-<g fill="#A3ABC0" fill-opacity=".6"><rect x="214" y="84" width="104" height="4" rx="2"/><rect x="214" y="96" width="84" height="4" rx="2"/><rect x="214" y="108" width="96" height="4" rx="2"/></g>
-<text x="34" y="146" class="dl">Audio</text><text x="204" y="146" class="dl">Transcripción (whisper)</text>
-<g transform="translate(120 188)"><path d="M6 24a9 9 0 0 1 3-17 12 12 0 0 1 23 3 8 8 0 0 1 2 14z" fill="none" stroke="#A3ABC0" stroke-width="1.600" stroke-linejoin="round"/><path d="M2 30 38 2" stroke="#EEF0F6" stroke-width="2" stroke-linecap="round"/></g>
-<text x="170" y="209" class="sv">El audio no sale</text><text x="170" y="228" class="dl">El audio nunca se sube.</text>
-</svg>
-<div class="gap"><svg viewBox="0 0 360 250" role="img" aria-labelledby="b-t"><title id="b-t">Buscar «memoria» muestra episodios cuya transcripción contiene la palabra, con la hora de la línea</title>
-<rect x="16" y="14" width="328" height="44" rx="14" fill="#131724"/>
-<g fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linecap="round"><circle cx="40" cy="35" r="7"/><path d="m45 40 6 6"/></g>
-<text x="64" y="40" class="sv" style="font-size:15px">memoria</text>
-<text x="16" y="88" class="kk">EN TRANSCRIPCIONES</text>
-<g><text x="16" y="116" class="sv">La memoria de las máquinas</text><text x="344" y="116" class="tm" text-anchor="end">24:18</text>
-<text x="16" y="136" class="dl">…la <tspan fill="#EEF0F6" font-weight="700" text-decoration="underline">memoria</tspan> de una ciudad dormida…</text></g>
-<path d="M16 154h328" stroke="#2A3043"/>
-<g><text x="16" y="182" class="sv">Cuaderno de campo</text><text x="344" y="182" class="tm" text-anchor="end">1:02:03</text>
-<text x="16" y="202" class="dl">…tiene mala <tspan fill="#EEF0F6" font-weight="700" text-decoration="underline">memoria</tspan> para los nombres…</text></g>
-<path d="M16 220h328" stroke="#2A3043"/>
-</svg></div></div>
-<div class="txt"><p class="kicker">Transcripción y búsqueda</p><h2 id="tr0">Tu voz y tus podcasts se quedan contigo</h2><p class="lead">Transcribe cualquier episodio que aún no tenga transcripción con Whisper (si hace falta, se descarga antes), que se ejecuta en tu móvil o tu ordenador, y busca después dentro del texto: te lleva a la línea exacta. Es opcional: descargas el modelo solo si quieres.</p><ul class="ticks"><li>Sin envío de audio a ningún servidor</li><li>La búsqueda mira dentro de las transcripciones y muestra la mejor línea con su hora</li><li>Transcripciones del feed (Podcasting 2.0) y las generadas por ti</li></ul></div>
+<div class="art rise"><span class="ringbg" aria-hidden="true"></span><div class="phone"><img src="/assets/screens/es/transcript.webp" width="540" height="960" alt="Hoja de transcripción de la app: cada línea con su hora y la línea que suena ahora resaltada." loading="lazy"></div></div>
+<div class="txt rise"><p class="kicker">Transcripción y búsqueda</p><h2 id="tr0">Tu voz y tus podcasts se quedan contigo</h2><p class="lead">Transcribe cualquier episodio que aún no tenga transcripción con Whisper (si hace falta, se descarga antes), que se ejecuta en tu móvil o tu ordenador, y busca después dentro del texto: te lleva a la línea exacta. Es opcional: descargas el modelo solo si quieres.</p><ul class="ticks"><li>Sin envío de audio a ningún servidor</li><li>La búsqueda mira dentro de las transcripciones y muestra la mejor línea con su hora</li><li>Transcripciones del feed (Podcasting 2.0) y las generadas por ti</li></ul></div>
 </div></section><section class="tr flip" aria-labelledby="tr2"><div class="wrap tr-in">
-<div class="art" role="presentation"><svg viewBox="0 0 360 250" role="img" aria-labelledby="c-t"><title id="c-t">La misma grabación antes y después de recortar los silencios: queda más corta</title>
-<text x="16" y="30" class="kk">ANTES</text>
-<g fill="#EEF0F6"><rect x="16" y="63" width="3" height="14" rx="1.500"/><rect x="24" y="55" width="3" height="30" rx="1.500"/><rect x="32" y="48" width="3" height="44" rx="1.500"/><rect x="40" y="59" width="3" height="22" rx="1.500"/><rect x="48" y="45" width="3" height="50" rx="1.500"/><rect x="56" y="53" width="3" height="34" rx="1.500"/><rect x="64" y="61" width="3" height="18" rx="1.500"/><rect x="72" y="50" width="3" height="40" rx="1.500"/><rect x="80" y="63" width="3" height="14" rx="1.500"/><rect x="88" y="55" width="3" height="30" rx="1.500"/><rect x="96" y="48" width="3" height="44" rx="1.500"/><rect x="104" y="59" width="3" height="22" rx="1.500"/></g>
-<g fill="none" stroke="#A3ABC0" stroke-dasharray="3 4"><rect x="112" y="46" width="44" height="48" rx="6"/><rect x="250" y="46" width="44" height="48" rx="6"/></g>
-<g fill="#EEF0F6"><rect x="168" y="48" width="3" height="44" rx="1.500"/><rect x="176" y="59" width="3" height="22" rx="1.500"/><rect x="184" y="45" width="3" height="50" rx="1.500"/><rect x="192" y="53" width="3" height="34" rx="1.500"/><rect x="200" y="61" width="3" height="18" rx="1.500"/><rect x="208" y="50" width="3" height="40" rx="1.500"/><rect x="216" y="48" width="3" height="44" rx="1.500"/><rect x="224" y="59" width="3" height="22" rx="1.500"/><rect x="232" y="45" width="3" height="50" rx="1.500"/><rect x="240" y="53" width="3" height="34" rx="1.500"/><rect x="298" y="63" width="3" height="14" rx="1.500"/><rect x="306" y="55" width="3" height="30" rx="1.500"/><rect x="314" y="48" width="3" height="44" rx="1.500"/><rect x="322" y="59" width="3" height="22" rx="1.500"/><rect x="330" y="45" width="3" height="50" rx="1.500"/><rect x="338" y="53" width="3" height="34" rx="1.500"/></g>
-<text x="134" y="112" class="dl" text-anchor="middle">silencio</text><text x="272" y="112" class="dl" text-anchor="middle">silencio</text>
-<text x="16" y="160" class="kk">DESPUÉS</text>
-<g fill="#EEF0F6"><rect x="16" y="193" width="3" height="14" rx="1.500"/><rect x="24" y="185" width="3" height="30" rx="1.500"/><rect x="32" y="178" width="3" height="44" rx="1.500"/><rect x="40" y="189" width="3" height="22" rx="1.500"/><rect x="48" y="175" width="3" height="50" rx="1.500"/><rect x="56" y="183" width="3" height="34" rx="1.500"/><rect x="64" y="191" width="3" height="18" rx="1.500"/><rect x="72" y="180" width="3" height="40" rx="1.500"/><rect x="80" y="193" width="3" height="14" rx="1.500"/><rect x="88" y="185" width="3" height="30" rx="1.500"/><rect x="96" y="178" width="3" height="44" rx="1.500"/><rect x="104" y="189" width="3" height="22" rx="1.500"/><rect x="112" y="178" width="3" height="44" rx="1.500"/><rect x="120" y="189" width="3" height="22" rx="1.500"/><rect x="128" y="175" width="3" height="50" rx="1.500"/><rect x="136" y="183" width="3" height="34" rx="1.500"/><rect x="144" y="191" width="3" height="18" rx="1.500"/><rect x="152" y="180" width="3" height="40" rx="1.500"/><rect x="160" y="178" width="3" height="44" rx="1.500"/><rect x="168" y="189" width="3" height="22" rx="1.500"/><rect x="176" y="175" width="3" height="50" rx="1.500"/><rect x="184" y="183" width="3" height="34" rx="1.500"/><rect x="192" y="193" width="3" height="14" rx="1.500"/><rect x="200" y="185" width="3" height="30" rx="1.500"/><rect x="208" y="178" width="3" height="44" rx="1.500"/><rect x="216" y="189" width="3" height="22" rx="1.500"/><rect x="224" y="175" width="3" height="50" rx="1.500"/><rect x="232" y="183" width="3" height="34" rx="1.500"/></g>
-<rect x="16" y="232" width="240" height="3" rx="1.500" fill="#A3ABC0" fill-opacity=".4"/><rect x="16" y="232" width="150" height="3" rx="1.500" fill="#FFB454"/>
-</svg></div>
-<div class="txt"><p class="kicker">Escucha</p><h2 id="tr2">Más episodios en el mismo tiempo</h2><p class="lead">Recorta silencios y refuerza la voz sin que suene raro. Cada podcast recuerda su propia velocidad.</p><ul class="ticks"><li>Recorte de silencios y refuerzo de voz (en iOS, solo en episodios descargados)</li><li>Velocidad de 0,5× a 3×</li><li>Capítulos, temporizador de sueño y retoma donde lo dejaste</li></ul></div>
-</div></section><section class="tr" id="codigo-abierto" aria-labelledby="tr4"><div class="wrap tr-in">
-<div class="art" role="presentation"><svg class="sync" viewBox="0 0 440 230" role="img" aria-labelledby="sy-t"><title id="sy-t">Tus dispositivos sincronizan con el servidor oficial o con el tuyo</title>
-<g fill="#0C0E15" stroke="#EEF0F6" stroke-width="1.600"><rect x="12" y="20" width="116" height="44" rx="10"/><rect x="12" y="93" width="116" height="44" rx="10"/><rect x="12" y="166" width="116" height="44" rx="10"/></g>
-<text x="70" y="47" class="sv" text-anchor="middle">Móvil</text><text x="70" y="120" class="sv" text-anchor="middle">Tableta</text><text x="70" y="193" class="sv" text-anchor="middle">Ordenador</text>
-<g fill="none" stroke="#A3ABC0" stroke-width="1.600" stroke-dasharray="4 5"><path d="M128 42h30v73M128 115h60M128 188h30v-73"/><path d="M188 115h24q24 0 24-60h20M212 115q24 0 24 60h20"/></g>
-<g fill="#0C0E15" stroke="#EEF0F6" stroke-width="1.600"><rect x="256" y="20" width="172" height="70" rx="14"/><rect x="256" y="140" width="172" height="70" rx="14"/></g>
-<text x="342" y="52" class="sv" text-anchor="middle">Servidor oficial</text><text x="342" y="72" class="dl" text-anchor="middle">Sincronización básica gratis</text>
-<text x="342" y="172" class="sv" text-anchor="middle">Tu servidor</text><text x="342" y="192" class="dl" text-anchor="middle">Autoalojado · AGPL-3.0</text>
-<text x="342" y="121" class="dl" text-anchor="middle">o</text>
-</svg></div>
-<div class="txt"><p class="kicker">Sincronización y código abierto</p><h2 id="tr4">Sincroniza con nuestro servidor o con el tuyo</h2><p class="lead">La app y el servidor de sincronización son públicos. Puedes leerlos, auditarlos y, si quieres, montar tu propio servidor y compilar la app apuntando a él.</p><ul class="ticks"><li>La app: MPL-2.0. El servidor: AGPL-3.0</li><li>Sincronización básica gratis en el servidor oficial</li><li>Sin cuenta, la app funciona entera</li></ul><div class="cta"><a class="btn" href="https://github.com/manelrv/blackholecast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Ver en GitHub</a><a class="btn" href="https://github.com/manelrv/blackholecast/tree/main/server">Montar tu servidor</a></div><p class="note">La sincronización básica es gratis en el servidor oficial. Más adelante habrá extras de pago en nuestro servicio alojado; lo que corre en tu dispositivo es gratis y sin límites.</p></div>
+<div class="art rise"><span class="ringbg" aria-hidden="true"></span><div class="phone"><img src="/assets/screens/es/stats.webp" width="450" height="800" alt="Estadísticas de la semana: 5 h 19 min escuchadas, 1 h 42 min ahorradas con velocidad, silencios recortados y 7 episodios terminados." loading="lazy"></div></div>
+<div class="txt rise"><p class="kicker">Escucha</p><h2 id="tr2">Más episodios en el mismo tiempo</h2><p class="lead">Recorta silencios y refuerza la voz sin que suene raro. Cada podcast recuerda su propia velocidad.</p><ul class="ticks"><li>Recorte de silencios y refuerzo de voz (en iOS, solo en episodios descargados)</li><li>Velocidad de 0,5× a 3×</li><li>Capítulos, temporizador de sueño y retoma donde lo dejaste</li></ul></div>
+</div></section><section class="tr" id="codigo-abierto" aria-labelledby="tr4"><div class="wrap tr-solo">
+<div class="txt rise"><p class="kicker">Sincronización y código abierto</p><h2 id="tr4">Sincroniza con nuestro servidor o con el tuyo</h2><p class="lead">La app y el servidor de sincronización son públicos. Puedes leerlos, auditarlos y, si quieres, montar tu propio servidor y compilar la app apuntando a él.</p><ul class="ticks"><li>La app: MPL-2.0. El servidor: AGPL-3.0</li><li>Sincronización básica gratis en el servidor oficial</li><li>Sin cuenta, la app funciona entera</li></ul><div class="cta"><a class="btn" href="https://github.com/manelrv/blackholecast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Ver en GitHub</a><a class="btn" href="https://github.com/manelrv/blackholecast/tree/main/server">Montar tu servidor</a></div><p class="note">La sincronización básica es gratis en el servidor oficial. Más adelante habrá extras de pago en nuestro servicio alojado; lo que corre en tu dispositivo es gratis y sin límites.</p></div>
 </div></section><section class="tr flip" aria-labelledby="tr3"><div class="wrap tr-in">
-<div class="art" role="presentation"><svg viewBox="0 0 360 250" role="img" aria-labelledby="e-t"><title id="e-t">Carpetas de podcasts y una lista inteligente con su número de episodios</title>
-<text x="16" y="24" class="kk">TUS CARPETAS</text>
-<path d="M16 38h328" stroke="#2A3043"/>
-<g fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linejoin="round" transform="translate(32 48)"><path d="M0 6a4 4 0 0 1 4-4h6l3 4h9a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z"/></g><text x="76" y="68" class="sv" style="font-size:15px">Ciencia</text><text x="344" y="68" class="tm" text-anchor="end">8 podcasts</text>
-<path d="M16 86h328" stroke="#2A3043"/>
-<g fill="none" stroke="#EEF0F6" stroke-width="1.600" stroke-linejoin="round" transform="translate(32 96)"><path d="M0 6a4 4 0 0 1 4-4h6l3 4h9a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4z"/></g><text x="76" y="116" class="sv" style="font-size:15px">Noticias</text><text x="344" y="116" class="tm" text-anchor="end">5 podcasts</text>
-<path d="M16 134h328" stroke="#2A3043"/>
-<text x="16" y="168" class="kk">LISTA INTELIGENTE</text>
-<rect x="16" y="180" width="328" height="56" rx="14" fill="#131724" stroke="#2A3043"/>
-<text x="32" y="205" class="sv" style="font-size:15px">Sin escuchar · menos de 30 min</text><text x="32" y="224" class="dl">Se actualiza sola · 12 episodios</text>
-</svg></div>
-<div class="txt"><p class="kicker">Biblioteca</p><h2 id="tr3">Una biblioteca grande, ordenada</h2><p class="lead">Agrupa podcasts en carpetas, guarda filtros como listas inteligentes y marca momentos con notas.</p><ul class="ticks"><li>Cola «Siguiente», marcadores con notas</li><li>Importa y exporta tus suscripciones en OPML</li></ul></div>
+<div class="art rise"><span class="ringbg" aria-hidden="true"></span><div class="duo"><div class="phone"><img src="/assets/screens/es/library.webp" width="450" height="800" alt="Biblioteca de la app con las carpetas «Aprender» y «Escucha lenta», los podcasts sin carpeta y la barra de pestañas." loading="lazy"></div><div class="phone"><img src="/assets/screens/es/bookmarks.webp" width="450" height="800" alt="Pantalla de marcadores: lista de notas, cada una con la hora del momento marcado y el episodio." loading="lazy"></div></div></div>
+<div class="txt rise"><p class="kicker">Biblioteca</p><h2 id="tr3">Una biblioteca grande, ordenada</h2><p class="lead">Agrupa podcasts en carpetas, guarda filtros como listas inteligentes y marca momentos con notas.</p><ul class="ticks"><li>Cola «Siguiente», marcadores con notas</li><li>Importa y exporta tus suscripciones en OPML</li></ul></div>
 </div></section>
 <section class="more" aria-labelledby="h-more"><div class="wrap">
 <p class="kicker">Y además</p><h2 id="h-more">Lo demás que ya funciona</h2>

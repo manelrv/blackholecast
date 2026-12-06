@@ -929,7 +929,7 @@ Empty and loading states of collections (ux-review T4f) share three widgets in `
 - The three languages are separate files with the same markup; a change to one page is made in all three.
 - The privacy policy describes the data flows in this document (Account and sync, logs, service providers). A change to what the app or the server collects or sends updates the policy in the same change.
 - `.github/workflows/pages.yml` publishes `site/` to GitHub Pages on every push to `main` that touches it (or by hand). The custom domain is set in the repository's Pages settings (a `CNAME` file is ignored by workflow deployments); DNS for blackholecast.com is on Cloudflare.
-- The hero holds an illustrated player until real app screenshots exist (the same ones as the store listings); see the comment in each page.
+- The hero and the feature rows use the real app screenshots from `store/google-play/screenshots/` (the same ones as the store listings), copied as webp into `site/assets/screens/<lang>/` (each page uses its own language's). Motion is CSS only (an orbit ring with a one-cycle screen crossfade in the hero, a rise on scroll for the rows) and lives inside `prefers-reduced-motion: no-preference`; without it, or if an animation never runs, everything is visible. The header keeps its sticky behaviour. Design: `design/site-motion/04-orbita-con-pantallas.html`.
 
 ## CI
 
