@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cupertino_http/cupertino_http.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -91,6 +92,18 @@ void main() {
       });
       final container = ProviderContainer()..read(provider);
       expect(container.dispose, returnsNormally);
+    });
+  });
+
+  group('appleSessionConfiguration', () {
+    test('cookies are off both ways and nothing is cached', () {
+      final config = appleSessionConfiguration();
+      expect(config.httpShouldSetCookies, isFalse);
+      expect(
+        config.httpCookieAcceptPolicy,
+        NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever,
+      );
+      expect(config.cache, isNull);
     });
   });
 

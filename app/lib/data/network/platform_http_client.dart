@@ -15,7 +15,8 @@ import 'package:http/http.dart' as http;
 /// example where JNI is unavailable), `http.Client()` (dart:io). Windows,
 /// Linux and Fuchsia keep `http.Client()`.
 ///
-/// URLSession uses an ephemeral configuration and the Cronet engine has its
+/// URLSession uses an ephemeral configuration with cookies disabled and no
+/// cache, and the Cronet engine has its
 /// cache disabled and no storage path: no disk cache or stored credentials,
 /// like the dart:io client they replace. Callers keep
 /// their own timeouts, redirect policy (`followRedirects`) and headers.
@@ -58,9 +59,19 @@ void closeQuietly(http.Client client) {
   }
 }
 
-http.Client _appleClient() => CupertinoClient.fromSessionConfiguration(
-  URLSessionConfiguration.ephemeralSessionConfiguration(),
-);
+http.Client _appleClient() =>
+    CupertinoClient.fromSessionConfiguration(appleSessionConfiguration());
+
+/// Ephemeral (no disk cache or credential storage) with cookies explicitly
+/// off: none are sent and none are accepted from a response, so nothing
+/// identifies the app between requests.
+@visibleForTesting
+URLSessionConfiguration appleSessionConfiguration() =>
+    URLSessionConfiguration.ephemeralSessionConfiguration()
+      ..httpShouldSetCookies = false
+      ..httpCookieAcceptPolicy =
+          NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever
+      ..cache = null;
 
 /// The Cronet engine of this isolate, built on first use and shared by every
 /// client (an engine is costly and owns the connection pools). A failure is

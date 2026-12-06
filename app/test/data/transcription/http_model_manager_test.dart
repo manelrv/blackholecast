@@ -24,7 +24,7 @@ void main() {
   var allowMobile = false;
   final managers = <HttpModelManager>[];
 
-  HttpModelManager build() {
+  HttpModelManager build({int? window}) {
     final manager = HttpModelManager(
       directory: () async => dir,
       client: server,
@@ -34,6 +34,7 @@ void main() {
       models: [model],
       freeSpaceMargin: margin,
       stallTimeout: const Duration(seconds: 5),
+      rangeWindow: window ?? 8 * 1024 * 1024,
     );
     managers.add(manager);
     return manager;
@@ -155,7 +156,7 @@ void main() {
       await manager.download(model.id);
       status = manager.status(model.id);
       expect(status, const ModelStatus.ready());
-      expect(server.requests.last.headers['range'], 'bytes=100000-');
+      expect(server.requests.last.headers['range'], 'bytes=100000-299999');
       expect(finalFile().readAsBytesSync(), bytes);
       expect(partFile().existsSync(), isFalse);
     },
@@ -173,7 +174,7 @@ void main() {
     server.interruptAfter = null;
     await again.download(model.id);
     expect(again.status(model.id), const ModelStatus.ready());
-    expect(server.requests.last.headers['range'], 'bytes=100000-');
+    expect(server.requests.last.headers['range'], 'bytes=100000-299999');
   });
 
   test('a server that ignores Range restarts from zero', () async {
@@ -421,5 +422,112 @@ void main() {
     await manager.download(model.id);
     await manager.download(model.id);
     expect(server.requests, hasLength(1));
+  });
+
+  group('Range windows', () {
+    List<String?> ranges() => [
+      for (final r in server.requests) r.headers['range'],
+    ];
+
+    test('are requested in order, each with its own range', () async {
+      final manager = build(window: 128000);
+      await manager.start();
+      await manager.download(model.id);
+      expect(ranges(), [
+        'bytes=0-127999',
+        'bytes=128000-255999',
+        'bytes=256000-299999',
+      ]);
+      expect(manager.status(model.id), const ModelStatus.ready());
+      expect(finalFile().readAsBytesSync(), bytes);
+      expect(partFile().existsSync(), isFalse);
+    });
+
+    test('a window is read to its end before the next is asked', () async {
+      final manager = build(window: 100000);
+      await manager.start();
+      server.gate = Completer<void>();
+      final done = manager.download(model.id);
+      await server.firstChunk.future;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(server.requests, hasLength(1));
+      server.gate!.complete();
+      await done;
+      expect(server.requests, hasLength(3));
+    });
+
+    test('resume from a partial file starts at its end', () async {
+      partFile()
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(bytes.sublist(0, 100000));
+      final manager = build(window: 100000);
+      await manager.start();
+      await manager.download(model.id);
+      expect(ranges(), ['bytes=100000-199999', 'bytes=200000-299999']);
+      expect(manager.status(model.id), const ModelStatus.ready());
+      expect(finalFile().readAsBytesSync(), bytes);
+    });
+
+    test('a server that answers 200 is read as one stream', () async {
+      server.ignoreRange = true;
+      final manager = build(window: 100000);
+      await manager.start();
+      await manager.download(model.id);
+      expect(server.requests, hasLength(1));
+      expect(manager.status(model.id), const ModelStatus.ready());
+      expect(finalFile().readAsBytesSync(), bytes);
+    });
+
+    test('the checksum is still verified', () async {
+      server.bytes = Uint8List.fromList(bytes)..[250000] ^= 0xff;
+      final manager = build(window: 100000);
+      await manager.start();
+      await manager.download(model.id);
+      expect(manager.status(model.id).failure, ModelFailure.corrupt);
+      expect(finalFile().existsSync(), isFalse);
+      expect(partFile().existsSync(), isFalse);
+    });
+
+    test('a 416 on resume drops the partial and starts again', () async {
+      partFile()
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(Uint8List(bytes.length - 10));
+      server.bytes = Uint8List.fromList(bytes.sublist(0, bytes.length - 20));
+      final manager = build(window: 100000);
+      await manager.start();
+      await manager.download(model.id);
+      // The server holds another file: 416, a fresh start, then rejected.
+      expect(server.requests.map((r) => r.headers['range']), [
+        'bytes=299990-299999',
+        'bytes=0-99999',
+      ]);
+      expect(manager.status(model.id).failure, ModelFailure.corrupt);
+      expect(partFile().existsSync(), isFalse);
+    });
+
+    test('cancel in the middle of a window discards everything', () async {
+      server.gate = Completer<void>();
+      final manager = build(window: 100000);
+      await manager.start();
+      final done = manager.download(model.id);
+      await server.firstChunk.future;
+      await manager.cancel(model.id);
+      await done;
+      expect(manager.status(model.id), const ModelStatus.absent());
+      expect(partFile().existsSync(), isFalse);
+      expect(server.requests, hasLength(1));
+    });
+
+    test('an interruption mid-window keeps what arrived and resumes', () async {
+      server.interruptAfter = 50000;
+      final manager = build(window: 100000);
+      await manager.start();
+      await manager.download(model.id);
+      expect(manager.status(model.id).receivedBytes, 50000);
+      server.interruptAfter = null;
+      await manager.download(model.id);
+      expect(server.requests.last.headers['range'], 'bytes=250000-299999');
+      expect(finalFile().readAsBytesSync(), bytes);
+    });
   });
 }
