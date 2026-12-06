@@ -63,4 +63,88 @@
 <xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/bloquejos/"/>
 <xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/blocks/"/>
 </url>
+<url>
+<loc>https://blackholecast.com/faq/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/faq/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/preguntas/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/preguntes/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/faq/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/es/preguntas/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/faq/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/preguntas/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/preguntes/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/faq/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/ca/preguntes/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/faq/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/preguntas/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/preguntes/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/faq/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/changelog/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/changelog/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/novedades/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/novetats/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/changelog/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/es/novedades/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/changelog/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/novedades/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/novetats/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/changelog/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/ca/novetats/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/changelog/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/novedades/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/novetats/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/changelog/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/self-host/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/self-host/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/servidor-propio/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/servidor-propi/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/self-host/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/es/servidor-propio/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/self-host/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/servidor-propio/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/servidor-propi/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/self-host/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/ca/servidor-propi/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/self-host/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/servidor-propio/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/servidor-propi/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/self-host/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/press/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/press/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/prensa/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/premsa/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/press/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/es/prensa/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/press/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/prensa/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/premsa/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/press/"/>
+</url>
+<url>
+<loc>https://blackholecast.com/ca/premsa/</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://blackholecast.com/press/"/>
+<xhtml:link rel="alternate" hreflang="es" href="https://blackholecast.com/es/prensa/"/>
+<xhtml:link rel="alternate" hreflang="ca" href="https://blackholecast.com/ca/premsa/"/>
+<xhtml:link rel="alternate" hreflang="x-default" href="https://blackholecast.com/press/"/>
+</url>
 </urlset>

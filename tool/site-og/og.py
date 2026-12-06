@@ -1,8 +1,9 @@
 """Generates the share-preview images site/assets/og/{en,es,ca}.jpg (1200x630).
 
 Each image: void background with the soft glow, the orbit ring mark,
-"BlackholeCast", the landing's headline in that language and the real player
-screenshot (site/assets/screens/<lang>/player.webp) in a phone frame. Content
+"BlackholeCast", the landing's headline in that language and the real iPhone player
+screenshot (site/assets/screens/<lang>/player.webp, from store/app-store/screenshots) in a
+phone frame. Content
 stays inside the central 1000x530 so cropped previews keep it. Run from the
 repo root:  python3 tool/site-og/og.py  (needs a Chromium-based browser and
 ImageMagick).
@@ -75,9 +76,9 @@ svg.ring{{position:absolute;left:740px;top:35px;width:560px;height:560px;overflo
 .brand img{{width:72px;height:72px;border-radius:18px}}
 h1{{position:absolute;left:100px;top:190px;width:600px;margin:0;font-weight:700;font-size:58px;line-height:64px;letter-spacing:-.01em}}
 .url{{position:absolute;left:100px;bottom:80px;font-size:26px;line-height:32px;color:#A3ABC0}}
-.phone{{position:absolute;left:803px;top:50px;width:281px;padding:10px;border-radius:44px;background:#05060A;
+.phone{{position:absolute;left:828px;top:52px;width:230px;padding:10px;border-radius:44px;background:#05060A;
 border:3px solid #2A3043;box-shadow:0 30px 60px rgba(0,0,0,.6)}}
-.phone img{{display:block;width:281px;height:500px;border-radius:34px}}
+.phone img{{display:block;width:230px;height:500px;border-radius:34px}}
 </style></head><body>
 <div class="base"></div><div class="glow"></div>
 <svg class="ring" viewBox="0 0 600 600"><circle cx="300" cy="300" r="270" fill="none" stroke="#A3ABC0" stroke-opacity=".4" stroke-width="3"/>
