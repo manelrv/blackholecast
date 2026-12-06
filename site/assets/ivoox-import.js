@@ -89,8 +89,10 @@ export function parseIvoox(content) {
     if (!name) {
       const before = src.slice(0, m.index);
       const rows = [...before.matchAll(/<(?:tr|li)[\s>]/gi)];
-      if (rows.length > 0) {
-        const row = before.slice(rows[rows.length - 1].index);
+      // Only a row or item still open at the link counts: a closed one
+      // belongs to something else.
+      const row = rows.length > 0 ? before.slice(rows[rows.length - 1].index) : '';
+      if (row && !/<\/(?:tr|li)\s*>/i.test(row)) {
         name = altOf(row);
         if (!name) {
           const links = [...row.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)];
@@ -106,7 +108,9 @@ export function parseIvoox(content) {
   const seenInAnchors = new Set(found.keys());
   const bare = new RegExp(ID_PATTERNS.map((r) => r.source).join('|'), 'g');
   const bareSeen = new Set();
-  while ((m = bare.exec(src))) {
+  // Text only: attribute values (alt, title, data-*) are not URLs to follow.
+  const text = src.replace(/<[^>]*>/g, ' ');
+  while ((m = bare.exec(text))) {
     const id = m[1] ?? m[2] ?? m[3];
     if (seenInAnchors.has(id)) continue;
     if (bareSeen.has(id)) duplicates += 1;

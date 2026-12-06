@@ -89,3 +89,17 @@ test('entities in names are decoded once', () => {
   const html = '<a href="ajx-enviar-podcast_p0_5_1.html">A &amp;amp; B &#233; &#x41;</a>';
   assert.equal(parseIvoox(html).programmes[0].name, 'A &amp; B é A');
 });
+
+test('a nameless share link does not borrow a title from a closed item', () => {
+  const html = '<ul><li><img alt="Unrelated"></li></ul>' +
+    '<p><a href="/ajx-enviar-podcast_p0_20_1.html"></a></p>';
+  assert.deepEqual(parseIvoox(html), {
+    programmes: [{ id: '20', name: 'iVoox 20' }],
+    duplicates: 0,
+  });
+});
+
+test('feed-like text in image metadata is not a feed URL', () => {
+  const html = '<img alt="Note: feed_fg_f1773">';
+  assert.deepEqual(parseIvoox(html), { programmes: [], duplicates: 0 });
+});
