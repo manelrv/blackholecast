@@ -159,6 +159,8 @@
   "exportAllPreparing": "Preparant les teves dades…",
   "exportAllTranscripts": "Transcripcions: {done} de {total}",
   "exportAllFailed": "No s'han pogut exportar les teves dades.",
+  "exportAllRedactedTitle": "Contrasenyes eliminades",
+  "exportAllRedactedEpisodes": "{count, plural, =1{S'ha eliminat la contrasenya de l'identificador d'1 episodi de «{podcast}». El seu progrés no es recuperarà en importar.} other{S'ha eliminat la contrasenya dels identificadors de {count} episodis de «{podcast}». El seu progrés no es recuperarà en importar.}}",
   "settingsImportAllData": "Importar dades",
   "settingsImportAllDataHint": "Combina un ZIP creat amb «Exportar totes les teves dades» amb aquesta biblioteca. No se substitueix ni s'esborra res.",
   "importAllConfirmTitle": "Importar aquestes dades?",

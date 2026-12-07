@@ -50,7 +50,12 @@ class ArchiveDataExporter implements DataExporter {
     final now = _clock();
     onProgress?.call(const DataExportProgress(0, 0));
 
-    final documents = await buildExportDocuments(db, now);
+    final redactions = GuidRedactions();
+    final documents = await buildExportDocuments(
+      db,
+      now,
+      redactions: redactions,
+    );
     final podcasts = await (db.select(
       db.podcasts,
     )..where((p) => p.removed.equals(false))).get();
@@ -78,7 +83,10 @@ class ArchiveDataExporter implements DataExporter {
     for (final row in rows) {
       final file = await transcripts.vttFile(Uri.parse(row.feedUrl), row.guid);
       if (file != null) {
-        files.add({'path': file.path, 'entry': transcriptIndexEntry(row)});
+        files.add({
+          'path': file.path,
+          'entry': transcriptIndexEntry(row, redactions),
+        });
       }
     }
 
@@ -97,7 +105,17 @@ class ArchiveDataExporter implements DataExporter {
       );
       await _build(job, onProgress);
       final bytes = await target.readAsBytes();
-      return DataExport(fileName: dataExportFileName(now), bytes: bytes);
+      final titles = {
+        for (final p in await db.select(db.podcasts).get()) p.feedUrl: p.title,
+      };
+      return DataExport(
+        fileName: dataExportFileName(now),
+        bytes: bytes,
+        redactions: [
+          for (final e in redactions.counts.entries)
+            GuidRedaction(titles[e.key] ?? Uri.parse(e.key).host, e.value),
+        ]..sort((a, b) => a.podcast.compareTo(b.podcast)),
+      );
     } finally {
       try {
         if (target.existsSync()) target.deleteSync();

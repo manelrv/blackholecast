@@ -21,12 +21,28 @@ class DataExportProgress {
   final int total;
 }
 
-/// A finished export: the ZIP's [fileName] and [bytes].
+/// Episodes of one podcast whose identifier (GUID) embedded a password and
+/// was exported without it (S5 of `odd/tasks/data-export.md`): [podcast] is
+/// the podcast's title, [episodes] how many episodes. Never carries a GUID.
+class GuidRedaction {
+  const GuidRedaction(this.podcast, this.episodes);
+
+  final String podcast;
+  final int episodes;
+}
+
+/// A finished export: the ZIP's [fileName] and [bytes], and the [redactions]
+/// the archive needed (empty for nearly every library).
 class DataExport {
-  const DataExport({required this.fileName, required this.bytes});
+  const DataExport({
+    required this.fileName,
+    required this.bytes,
+    this.redactions = const [],
+  });
 
   final String fileName;
   final Uint8List bytes;
+  final List<GuidRedaction> redactions;
 }
 
 abstract interface class DataExporter {

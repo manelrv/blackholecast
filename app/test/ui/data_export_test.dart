@@ -1,3 +1,4 @@
+import 'package:blackholecast/domain/data_export.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +91,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(l10n.exportAllFailed), findsOneWidget);
   });
+
+  testWidgets('a notice says how many episodes lost the password from '
+      'their identifier, and of which podcast, after the export', (
+    tester,
+  ) async {
+    final exporter = FakeDataExporter();
+    final sharer = FakeFileSharer();
+    await openAndTap(tester, exporter, sharer);
+    exporter.complete(
+      const [80, 75, 5, 6],
+      const [GuidRedaction('Alpha', 1), GuidRedaction('Beta', 3)],
+    );
+    await tester.pumpAndSettle();
+    expect(sharer.shared, hasLength(1));
+    expect(
+      find.byKey(const ValueKey('data-export-redactions')),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.exportAllRedactedTitle), findsOneWidget);
+    expect(
+      find.text(l10n.exportAllRedactedEpisodes(1, 'Alpha')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(l10n.exportAllRedactedEpisodes(3, 'Beta')),
+      findsOneWidget,
+    );
+    expect(l10n.exportAllRedactedEpisodes(3, 'Beta'), contains('3 episodes'));
+    expect(l10n.exportAllRedactedEpisodes(1, 'Alpha'), contains('1 episode '));
+  });
+
+  testWidgets('no notice when no identifier needed a change', (tester) async {
+    final exporter = FakeDataExporter();
+    await openAndTap(tester, exporter, FakeFileSharer());
+    exporter.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('data-export-redactions')), findsNothing);
+  });
+
+  for (final locale in ['es', 'ca']) {
+    testWidgets('$locale: the redaction notice is translated', (tester) async {
+      final t = lookupAppLocalizations(Locale(locale));
+      final exporter = FakeDataExporter();
+      await openAndTap(tester, exporter, FakeFileSharer(), locale: locale);
+      exporter.complete(const [80], const [GuidRedaction('Alpha', 2)]);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(t.exportAllRedactedEpisodes(2, 'Alpha')),
+        findsOneWidget,
+      );
+      expect(t.exportAllRedactedEpisodes(2, 'Alpha'), contains('Alpha'));
+      expect(t.exportAllRedactedTitle, isNot(l10n.exportAllRedactedTitle));
+      expect(
+        t.exportAllRedactedEpisodes(1, 'Alpha'),
+        isNot(t.exportAllRedactedEpisodes(2, 'Alpha')),
+      );
+    });
+  }
 
   for (final locale in ['es', 'ca']) {
     testWidgets('$locale: the entry is translated', (tester) async {

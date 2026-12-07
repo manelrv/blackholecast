@@ -785,6 +785,18 @@
   "@exportAllFailed": {
     "description": "Shown when the data export could not be built or shared."
   },
+  "exportAllRedactedTitle": "Passwords removed",
+  "@exportAllRedactedTitle": {
+    "description": "Title of the notice shown after an export in which a password was removed from episode identifiers."
+  },
+  "exportAllRedactedEpisodes": "{count, plural, =1{The password was removed from the identifier of 1 episode of “{podcast}”. Its progress will not be recovered when importing.} other{The password was removed from the identifiers of {count} episodes of “{podcast}”. Their progress will not be recovered when importing.}}",
+  "@exportAllRedactedEpisodes": {
+    "description": "One line of the post-export notice: how many episodes of a podcast had a password removed from their identifier (never shows the identifier).",
+    "placeholders": {
+      "count": {"type": "int"},
+      "podcast": {"type": "String"}
+    }
+  },
   "settingsImportAllData": "Import your data",
   "@settingsImportAllData": {
     "description": "Settings item that imports a BlackholeCast data export ZIP, merging it with this device's data."

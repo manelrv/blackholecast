@@ -744,6 +744,143 @@ void main() {
     );
   });
 
+  test('S5: a GUID that embeds a password is exported without it, in every '
+      'file, and the local identity is untouched', () async {
+    const secret = 'GUID-PASSWORD';
+    const raw = 'https://user:$secret@cdn.example.com/a.mp3';
+    const clean = 'https://cdn.example.com/a.mp3';
+    await db
+        .into(db.podcasts)
+        .insert(
+          PodcastsCompanion.insert(
+            feedUrl: feed,
+            title: 'Alpha',
+            type: 'episodic',
+            addedAt: t1,
+            updatedAt: t2,
+            deviceId: 'dev-a',
+          ),
+        );
+    await db
+        .into(db.episodeStates)
+        .insert(
+          EpisodeStatesCompanion.insert(
+            feedUrl: feed,
+            guid: raw,
+            positionMs: const Value(5),
+            updatedAt: t2,
+            deviceId: 'dev-a',
+          ),
+        );
+    await db
+        .into(db.episodeStates)
+        .insert(
+          EpisodeStatesCompanion.insert(
+            feedUrl: feed,
+            guid: 'plain-guid',
+            updatedAt: t2,
+            deviceId: 'dev-a',
+          ),
+        );
+    await db
+        .into(db.episodeArchive)
+        .insert(
+          EpisodeArchiveCompanion.insert(
+            feedUrl: feed,
+            guid: raw,
+            updatedAt: t2,
+            deviceId: 'dev-a',
+          ),
+        );
+    await db
+        .into(db.listeningHistory)
+        .insert(
+          ListeningHistoryCompanion.insert(
+            feedUrl: feed,
+            guid: raw,
+            listenedAt: t1,
+            episodeTitle: 'E',
+            podcastTitle: 'Alpha',
+            enclosureUrl: raw,
+            updatedAt: t2,
+            deviceId: 'dev-a',
+          ),
+        );
+    await db
+        .into(db.bookmarks)
+        .insert(
+          BookmarksCompanion.insert(
+            id: 'b0000000-0000-4000-8000-000000000009',
+            feedUrl: feed,
+            guid: raw,
+            positionMs: 1,
+            createdAt: t1,
+            updatedAt: t2,
+            deviceId: 'dev-a',
+          ),
+        );
+    await db
+        .into(db.queueItems)
+        .insert(
+          QueueItemsCompanion.insert(
+            feedUrl: feed,
+            guid: raw,
+            position: 0,
+            addedAt: t1,
+          ),
+        );
+    final vtt = vttOf('secret episode');
+    await store.write(Uri.parse(feed), raw, vtt);
+    await db
+        .into(db.generatedTranscripts)
+        .insert(
+          GeneratedTranscriptsCompanion.insert(
+            id: generatedTranscriptId(Uri.parse(feed), raw),
+            feedUrl: feed,
+            guid: raw,
+            size: vtt.length,
+            sha256: transcriptSha256(vtt),
+            createdAt: t1,
+            updatedAt: t2,
+            deviceId: 'dev-a',
+            downloaded: const Value(true),
+          ),
+        );
+
+    final out = await exporter.export();
+
+    final a = ZipDecoder().decodeBytes(out.bytes);
+    for (final f in a.files) {
+      expect(f.name, isNot(contains(secret)));
+      if (f.isFile) {
+        expect(utf8.decode(f.content as List<int>), isNot(contains(secret)));
+      }
+    }
+    final guids = {
+      for (final e in list(a, 'episodes.json', 'episodes')) e['guid'],
+      for (final e in list(a, 'history.json', 'history')) e['guid'],
+      for (final e in list(a, 'bookmarks.json', 'bookmarks')) e['guid'],
+      for (final e in list(a, 'queue.json', 'items')) e['guid'],
+      for (final e in list(a, 'transcripts/index.json', 'transcripts'))
+        e['guid'],
+    };
+    expect(guids, {clean, 'plain-guid'});
+    expect(
+      list(a, 'transcripts/index.json', 'transcripts').single['file'],
+      'transcripts/${generatedTranscriptId(Uri.parse(feed), clean)}.vtt',
+    );
+    // The local identity is untouched.
+    expect(
+      (await db.select(db.episodeStates).get()).map((s) => s.guid),
+      containsAll([raw, 'plain-guid']),
+    );
+    expect((await db.select(db.queueItems).getSingle()).guid, raw);
+    // One affected episode of Alpha, never the GUID.
+    expect(out.redactions, hasLength(1));
+    expect(out.redactions.single.podcast, 'Alpha');
+    expect(out.redactions.single.episodes, 1);
+  });
+
   test('leaves no temporary file behind', () async {
     await seed();
     await run();

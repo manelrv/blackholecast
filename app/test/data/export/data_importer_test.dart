@@ -944,6 +944,57 @@ void main() {
     });
   });
 
+  group('S5: a redacted GUID', () {
+    const raw = 'https://user:GUID-PASSWORD@cdn.example.com/a.mp3';
+    const clean = 'https://cdn.example.com/a.mp3';
+
+    test('is merged like any other state row: it matches no episode, the '
+        'local credentialed episode is untouched, and the archive imports', () async {
+      await seed(srcDb, at: t2, device: 'dev-src', v: 1);
+      await srcDb
+          .into(srcDb.episodeStates)
+          .insert(
+            EpisodeStatesCompanion.insert(
+              feedUrl: feed,
+              guid: raw,
+              positionMs: const Value(777),
+              updatedAt: t2,
+              deviceId: 'dev-src',
+            ),
+          );
+      await dst.db
+          .into(dst.db.episodeStates)
+          .insert(
+            EpisodeStatesCompanion.insert(
+              feedUrl: feed,
+              guid: raw,
+              positionMs: const Value(5),
+              updatedAt: t0,
+              deviceId: 'dev-local',
+            ),
+          );
+      final out = await ArchiveDataExporter(
+        db: srcDb,
+        transcripts: srcStore,
+        tempDirectory: () async =>
+            Directory('${scratch.path}/export_tmp')
+              ..createSync(recursive: true),
+        clock: () => exportedAt,
+      ).export();
+      expect(out.redactions.single.episodes, 1);
+
+      await importArchive(out.bytes);
+
+      final rows = await dst.db.select(dst.db.episodeStates).get();
+      final byGuid = {for (final r in rows) r.guid: r};
+      // Local identity and state are as they were.
+      expect(byGuid[raw]!.positionMs, 5);
+      // The redacted state is an orphan row under the guid it was exported as.
+      expect(byGuid[clean]!.positionMs, 777);
+      expect(await dst.db.select(dst.db.episodes).get(), isEmpty);
+    });
+  });
+
   group('refused archives write nothing', () {
     late Map<String, List<int>> files;
     late Map<String, Map<String, Object?>> beforeLibrary;

@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/data_export.dart';
+import '../../domain/generated_transcript_sync.dart' show generatedTranscriptId;
 import '../database/app_database.dart';
 import '../database/sync_keys.dart';
 
@@ -42,6 +43,32 @@ String stripUserInfo(String url) => url.replaceFirstMapped(
   (m) => m.group(1)!,
 );
 
+/// [guid] without `user:password@` when it is an http(s) URL that has any (a
+/// feed without episode identifiers uses the audio URL as the GUID, S5 of
+/// `odd/tasks/data-export.md`); any other GUID is returned as it is. The
+/// stored GUID is never changed, only what is written to the archive.
+String redactGuid(String guid) => guid.replaceFirstMapped(
+  RegExp(r'^(https?://)[^/?#]*@', caseSensitive: false),
+  (m) => m.group(1)!,
+);
+
+/// The episodes whose GUID [apply] had to change, by feed URL.
+class GuidRedactions {
+  final _episodes = <String, Set<String>>{};
+
+  /// The GUID to write for the episode [guid] of [feedUrl].
+  String apply(String feedUrl, String guid) {
+    final out = redactGuid(guid);
+    if (out != guid) _episodes.putIfAbsent(feedUrl, () => {}).add(guid);
+    return out;
+  }
+
+  /// Episodes affected, by feed URL.
+  Map<String, int> get counts => {
+    for (final e in _episodes.entries) e.key: e.value.length,
+  };
+}
+
 Object? _decode(String json) {
   try {
     return jsonDecode(json);
@@ -54,8 +81,10 @@ Object? _decode(String json) {
 /// index, which the writer builds from what it could add).
 Future<Map<String, Map<String, Object?>>> buildExportDocuments(
   AppDatabase db,
-  DateTime now,
-) async {
+  DateTime now, {
+  GuidRedactions? redactions,
+}) async {
+  final redact = (redactions ?? GuidRedactions()).apply;
   final podcasts = await (db.select(
     db.podcasts,
   )..orderBy([(p) => OrderingTerm.asc(p.feedUrl)])).get();
@@ -142,7 +171,7 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
         for (final k in episodeKeys)
           {
             'feedUrl': k.$1,
-            'guid': k.$2,
+            'guid': redact(k.$1, k.$2),
             'title': titles[k],
             'played': states[k]?.played ?? false,
             'playedAt': _iso(states[k]?.playedAt),
@@ -160,7 +189,7 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
         for (final h in history)
           {
             'feedUrl': h.feedUrl,
-            'guid': h.guid,
+            'guid': redact(h.feedUrl, h.guid),
             'listenedAt': _iso(h.listenedAt),
             'episodeTitle': h.episodeTitle,
             'podcastTitle': h.podcastTitle,
@@ -195,7 +224,7 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
           {
             'id': b.id,
             'feedUrl': b.feedUrl,
-            'guid': b.guid,
+            'guid': redact(b.feedUrl, b.guid),
             'positionMs': b.positionMs,
             'note': b.note,
             'createdAt': _iso(b.createdAt),
@@ -212,7 +241,7 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
         for (final q in queueItems)
           {
             'feedUrl': q.feedUrl,
-            'guid': q.guid,
+            'guid': redact(q.feedUrl, q.guid),
             'position': q.position,
             'addedAt': _iso(q.addedAt),
           },
@@ -292,16 +321,28 @@ Map<String, Object?> transcriptsIndexDocument(
   List<Map<String, Object?>> entries,
 ) => _doc(now, {'transcripts': entries});
 
-/// One row of the transcripts index, for a stored generated transcript.
-Map<String, Object?> transcriptIndexEntry(GeneratedTranscriptRow r) => {
-  'file': 'transcripts/${r.id}.vtt',
-  'feedUrl': r.feedUrl,
-  'guid': r.guid,
-  'language': r.language,
-  'model': r.model,
-  'size': r.size,
-  'sha256': r.sha256,
-  'createdAt': _iso(r.createdAt),
-  'updatedAt': _iso(r.updatedAt),
-  'deviceId': r.deviceId,
-};
+/// One row of the transcripts index, for a stored generated transcript. A
+/// GUID that embeds a password is written without it, and the file is named
+/// by the id of that episode identity, so the archive stays self-consistent
+/// (the import checks the id against the feed URL and GUID).
+Map<String, Object?> transcriptIndexEntry(
+  GeneratedTranscriptRow r, [
+  GuidRedactions? redactions,
+]) {
+  final guid = (redactions ?? GuidRedactions()).apply(r.feedUrl, r.guid);
+  final id = guid == r.guid
+      ? r.id
+      : generatedTranscriptId(Uri.parse(r.feedUrl), guid);
+  return {
+    'file': 'transcripts/$id.vtt',
+    'feedUrl': r.feedUrl,
+    'guid': guid,
+    'language': r.language,
+    'model': r.model,
+    'size': r.size,
+    'sha256': r.sha256,
+    'createdAt': _iso(r.createdAt),
+    'updatedAt': _iso(r.updatedAt),
+    'deviceId': r.deviceId,
+  };
+}

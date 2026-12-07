@@ -76,6 +76,7 @@ Future<void> exportAllData(BuildContext context, WidgetRef ref) async {
     messenger.showSnackBar(SnackBar(content: Text(l10n.exportAllFailed)));
     return;
   }
+  final redactions = export.redactions;
   try {
     await ref
         .read(fileSharerProvider)
@@ -87,5 +88,37 @@ Future<void> exportAllData(BuildContext context, WidgetRef ref) async {
         );
   } catch (_) {
     messenger.showSnackBar(SnackBar(content: Text(l10n.exportAllFailed)));
+    return;
+  }
+  // Said after the export, never with the identifier or the password.
+  if (redactions.isNotEmpty && context.mounted) {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const ValueKey('data-export-redactions'),
+        title: Text(l10n.exportAllRedactedTitle),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final r in redactions)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    l10n.exportAllRedactedEpisodes(r.episodes, r.podcast),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(MaterialLocalizations.of(context).okButtonLabel),
+          ),
+        ],
+      ),
+    );
   }
 }

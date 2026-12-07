@@ -32,8 +32,10 @@ open formats any app or script can read.
   listening happened.
 - An episode is identified by its feed URL and its GUID (`feedUrl` + `guid`),
   as in the podcast's RSS feed. Identifiers are copied as the feed provides
-  them: for a feed without its own identifiers the GUID is the audio URL, which
-  may include any credentials embedded in it. Feed URLs are normalized
+  them, except that a password embedded in an identifier (a feed without its own
+  identifiers uses the audio URL, which may carry `user:password@`) is removed:
+  this archive never holds passwords, so such an episode will not match when
+  imported and its progress is not recovered. Feed URLs are normalized
   (lower-case host, no fragment).
 - `updatedAt` and `deviceId` are the stamp of an item: when it last changed and
   on which installation. When the same item exists in two places, the one with
