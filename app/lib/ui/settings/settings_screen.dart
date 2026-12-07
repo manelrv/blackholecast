@@ -18,6 +18,8 @@ import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
 import '../widgets/readable_width.dart';
 import 'about_screen.dart';
+import 'data_export_flow.dart';
+import 'data_import_flow.dart';
 import 'account_screen.dart';
 import 'effects_choices.dart';
 import 'generated_transcripts_section.dart';
@@ -481,6 +483,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           onTap: () =>
                               exportOpmlSubscriptions(entryContext, ref),
                         ),
+                      ),
+                      Builder(
+                        builder: (entryContext) => ListTile(
+                          key: const ValueKey('settings-export-all'),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: BhcSpacing.edge,
+                          ),
+                          leading: const Icon(Icons.folder_zip_outlined),
+                          title: Text(l10n.settingsExportAllData),
+                          subtitle: Text(l10n.settingsExportAllDataHint),
+                          onTap: () => exportAllData(entryContext, ref),
+                        ),
+                      ),
+                      ListTile(
+                        key: const ValueKey('settings-import-all'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: BhcSpacing.edge,
+                        ),
+                        leading: const Icon(Icons.unarchive_outlined),
+                        title: Text(l10n.settingsImportAllData),
+                        subtitle: Text(l10n.settingsImportAllDataHint),
+                        onTap: () => importAllData(context, ref),
                       ),
                       rule,
                       GroupLabel(l10n.settingsAccount),

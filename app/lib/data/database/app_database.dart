@@ -395,13 +395,18 @@ class AppDatabase extends _$AppDatabase {
   /// by the last syncs; 0 before the first one.
   Future<int> clockOffsetMs() async => _counter(SyncKeys.clockOffsetMs);
 
+  /// [local] (a device clock reading) in the clock stamps are made in: the
+  /// device clock corrected by [clockOffsetMs]. Records nothing.
+  Future<int> stampClockMs(DateTime local) async =>
+      local.millisecondsSinceEpoch + await clockOffsetMs();
+
   /// The stamp of a local change of a synced item: [local] (a device clock
   /// reading) corrected by [clockOffsetMs], but at least one millisecond after
   /// the last stamp this installation gave, so two edits in one wire
   /// millisecond still order. Whole milliseconds, UTC. Records it, so call it
   /// inside the transaction of the change.
   Future<DateTime> allocateStamp(DateTime local) async {
-    final corrected = local.millisecondsSinceEpoch + await clockOffsetMs();
+    final corrected = await stampClockMs(local);
     final last = await _counter(SyncKeys.lastStamp);
     final next = corrected > last ? corrected : last + 1;
     await _setCounter(SyncKeys.lastStamp, next);
@@ -418,6 +423,12 @@ class AppDatabase extends _$AppDatabase {
   /// Random 128-bit id (32 hex digits) of this installation, created on the
   /// first call and kept in `settings`. Stamped on every local change.
   Future<String> deviceId() => _deviceId ??= _loadOrCreateDeviceId();
+
+  /// The device id if this installation already has one; unlike [deviceId]
+  /// it never creates (and so never writes) it.
+  Future<String?> existingDeviceId() async => (await (select(
+    settings,
+  )..where((s) => s.key.equals(deviceIdKey))).getSingleOrNull())?.value;
 
   Future<String> _loadOrCreateDeviceId() async {
     final random = Random.secure();

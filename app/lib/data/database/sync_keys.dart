@@ -72,6 +72,10 @@ String statsKey(String day, String feedUrl, String deviceId) =>
 
 /// Sync bookkeeping kept in the `settings` key/value table (device-local).
 abstract final class SyncKeys {
+  /// Prefix of the settings key that remembers the stamp bound an imported
+  /// archive was clamped to (followed by the archive's SHA-256).
+  static const importClampPrefix = 'import_clamp_';
+
   /// The opaque cursor of the last applied page; absent means "everything".
   static const cursor = 'sync_cursor';
 

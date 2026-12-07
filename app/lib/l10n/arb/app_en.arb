@@ -761,6 +761,194 @@
   "@settingsExportOpmlHint": {
     "description": "Hint under the OPML export item in settings; warns that private feed links are included."
   },
+  "settingsExportAllData": "Export all your data",
+  "@settingsExportAllData": {
+    "description": "Settings item that exports everything (subscriptions, history, progress, bookmarks, stats, queue, lists, folders, settings, transcripts) as a ZIP of open files."
+  },
+  "settingsExportAllDataHint": "Save a ZIP with your subscriptions, history, progress, bookmarks, stats and transcripts in open formats. It may contain private feed links; it has no passwords or account data.",
+  "@settingsExportAllDataHint": {
+    "description": "Hint under the export-all item in settings; says what the ZIP holds and that it has no passwords or account data but may hold private feed links."
+  },
+  "exportAllPreparing": "Preparing your data…",
+  "@exportAllPreparing": {
+    "description": "Title of the dialog shown while the data export is being built."
+  },
+  "exportAllTranscripts": "Transcripts: {done} of {total}",
+  "@exportAllTranscripts": {
+    "description": "Progress line of the data export: transcripts written to the ZIP of the total.",
+    "placeholders": {
+      "done": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "exportAllFailed": "Could not export your data.",
+  "@exportAllFailed": {
+    "description": "Shown when the data export could not be built or shared."
+  },
+  "exportAllRedactedTitle": "Passwords removed",
+  "@exportAllRedactedTitle": {
+    "description": "Title of the notice shown after an export in which a password was removed from episode identifiers."
+  },
+  "exportAllRedactedEpisodes": "{count, plural, =1{The password was removed from the identifier of 1 episode of “{podcast}”. Its progress will not be recovered when importing.} other{The password was removed from the identifiers of {count} episodes of “{podcast}”. Their progress will not be recovered when importing.}}",
+  "@exportAllRedactedEpisodes": {
+    "description": "One line of the post-export notice: how many episodes of a podcast had a password removed from their identifier (never shows the identifier).",
+    "placeholders": {
+      "count": {"type": "int"},
+      "podcast": {"type": "String"}
+    }
+  },
+  "settingsImportAllData": "Import your data",
+  "@settingsImportAllData": {
+    "description": "Settings item that imports a BlackholeCast data export ZIP, merging it with this device's data."
+  },
+  "settingsImportAllDataHint": "Merge a ZIP made by “Export all your data” into this library. Nothing is replaced and nothing is deleted.",
+  "@settingsImportAllDataHint": {
+    "description": "Hint under the import-data item in settings."
+  },
+  "importAllConfirmTitle": "Import this data?",
+  "@importAllConfirmTitle": {
+    "description": "Title of the confirmation before a data import."
+  },
+  "importAllConfirmBody": "The file is merged with what is on this device. For each item the newest version wins: whatever is newer on this device stays as it is, and nothing is replaced wholesale. Nothing is deleted, except items the file marks as removed more recently than this device changed them (for example a podcast you unsubscribed from).",
+  "@importAllConfirmBody": {
+    "description": "Body of the confirmation before a data import: it merges, newest wins, never deletes except newer removals in the file."
+  },
+  "importAllConfirmAction": "Import",
+  "@importAllConfirmAction": {
+    "description": "Confirm button of the data import dialog."
+  },
+  "importAllReading": "Reading the file…",
+  "@importAllReading": {
+    "description": "Title of the progress dialog while the export file is read and checked."
+  },
+  "importAllMerging": "Merging your data…",
+  "@importAllMerging": {
+    "description": "Title of the progress dialog while the data is merged."
+  },
+  "importAllDoneTitle": "Import finished",
+  "@importAllDoneTitle": {
+    "description": "Title of the summary shown after a data import."
+  },
+  "importAllNothing": "The file had nothing to import.",
+  "@importAllNothing": {
+    "description": "Summary line when an export file held no items."
+  },
+  "importAllCounts": "{type}: {added} added, {updated} updated, {skipped} skipped as older",
+  "@importAllCounts": {
+    "description": "One line of the import summary: counts of one data type.",
+    "placeholders": {
+      "type": {"type": "String"},
+      "added": {"type": "int"},
+      "updated": {"type": "int"},
+      "skipped": {"type": "int"}
+    }
+  },
+    "importAllStatsLocal": "Listening stats counted on other devices stay on this device; they only reach your account if that device syncs them.",
+  "@importAllStatsLocal": {
+    "description": "Summary note shown when imported listening stats came from another device: they are not sent by this device."
+  },
+  "importAllNotImportable": "{type}: {count, plural, =1{1 item was not imported} other{{count} items were not imported}} (their identifier was removed when the file was made)",
+  "@importAllNotImportable": {
+    "description": "Import summary line: items of one data type that could not be imported because the export removed their identifier (it held a password).",
+    "placeholders": {
+      "type": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+"importAllTranscriptsFailed": "{count, plural, =1{1 transcript could not be saved on this device.} other{{count} transcripts could not be saved on this device.}}",
+  "@importAllTranscriptsFailed": {
+    "description": "Summary line: transcripts that were merged but whose text could not be saved.",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "importTypeSubscriptions": "Subscriptions",
+  "@importTypeSubscriptions": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeEpisodes": "Episode progress and archive",
+  "@importTypeEpisodes": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeHistory": "History",
+  "@importTypeHistory": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeStats": "Listening stats",
+  "@importTypeStats": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeBookmarks": "Bookmarks",
+  "@importTypeBookmarks": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeQueue": "Queue",
+  "@importTypeQueue": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeSmartLists": "Smart lists",
+  "@importTypeSmartLists": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeFolders": "Folders",
+  "@importTypeFolders": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeSettings": "Settings",
+  "@importTypeSettings": {
+    "description": "Data type name in the import summary."
+  },
+  "importTypeTranscripts": "Transcripts",
+  "@importTypeTranscripts": {
+    "description": "Data type name in the import summary."
+  },
+  "importAllErrorTitle": "Nothing was imported",
+  "@importAllErrorTitle": {
+    "description": "Title of the dialog that explains why a data import was refused."
+  },
+  "importAllErrorUnreadable": "This is not a valid ZIP file, or it is damaged.",
+  "@importAllErrorUnreadable": {
+    "description": "Import error: not a ZIP or damaged."
+  },
+  "importAllErrorNotExport": "This file is not a BlackholeCast data export.",
+  "@importAllErrorNotExport": {
+    "description": "Import error: a ZIP that is not an export."
+  },
+  "importAllErrorVersion": "This export was made by a newer version of BlackholeCast. Update the app to import it.",
+  "@importAllErrorVersion": {
+    "description": "Import error: the export has a newer format version."
+  },
+  "importAllErrorMalformed": "The export is damaged or not in the expected format.",
+  "@importAllErrorMalformed": {
+    "description": "Import error: a file of the export does not parse or has wrong values."
+  },
+  "importAllErrorTooLarge": "This file is too large to import.",
+  "@importAllErrorTooLarge": {
+    "description": "Import error: over the size limits."
+  },
+  "importAllErrorUnsafe": "This file has entries with unsafe names, so it was rejected.",
+  "@importAllErrorUnsafe": {
+    "description": "Import error: an entry name that could leave the archive."
+  },
+  "importAllErrorChecksum": "A transcript in the file does not match its checksum: the file was altered or damaged.",
+  "@importAllErrorChecksum": {
+    "description": "Import error: transcript hash mismatch."
+  },
+  "importAllErrorFailed": "Something went wrong while saving. Your data was not changed.",
+  "@importAllErrorFailed": {
+    "description": "Import error: the merge failed and was rolled back."
+  },
+  "importAllErrorFile": "Problem in: {file}",
+  "@importAllErrorFile": {
+    "description": "Detail line naming the file of the export where the problem is.",
+    "placeholders": {
+      "file": {"type": "String"}
+    }
+  },
+  "importAllReadFailed": "The file could not be read.",
+  "@importAllReadFailed": {
+    "description": "Shown when the chosen file could not be read."
+  },
   "opmlImportAction": "Import OPML",
   "@opmlImportAction": {
     "description": "The one label of the OPML import action: button in the empty library and item in Settings > Subscriptions. OPML is a file format; keep the acronym."

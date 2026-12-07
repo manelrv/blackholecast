@@ -41,6 +41,13 @@ Future<void> open(
     scrollable: find.byType(Scrollable).first,
   );
   await tester.pumpAndSettle();
+  // The rows above (the data import and export entries) decide where the
+  // scroll stops: bring the action the tests tap clear of the app bar.
+  final deleteAll = byKey('generated-transcripts-delete-all');
+  if (deleteAll.evaluate().isNotEmpty) {
+    await tester.ensureVisible(deleteAll);
+    await tester.pumpAndSettle();
+  }
 }
 
 /// Holds "Delete all" until the test releases it.

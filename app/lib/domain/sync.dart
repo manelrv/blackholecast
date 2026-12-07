@@ -168,3 +168,48 @@ abstract interface class SyncRunner {
   /// the server would refuse, or beyond the queue limits.
   Future<bool> queueNotFullySynced();
 }
+
+/// What merging one item with the stored one did: the item was new here
+/// ([added]), replaced an older one or a tombstone ([updated]), or changed
+/// nothing ([skipped]: the stored stamp is newer or equal, or the item is
+/// outside the limits the sync rules enforce).
+enum MergeOutcome { added, updated, skipped }
+
+/// How many items of one kind each [MergeOutcome] took.
+class MergeCounts {
+  int added = 0;
+  int updated = 0;
+  int skipped = 0;
+
+  void count(MergeOutcome outcome) {
+    switch (outcome) {
+      case MergeOutcome.added:
+        added++;
+      case MergeOutcome.updated:
+        updated++;
+      case MergeOutcome.skipped:
+        skipped++;
+    }
+  }
+
+  int get total => added + updated + skipped;
+}
+
+/// What merging a data export did ([MergeCounts] by sync kind, see
+/// `SyncKind`) and how many transcripts it won whose file could not be kept.
+class ImportMergeResult {
+  const ImportMergeResult(
+    this.counts, {
+    this.transcriptFilesFailed = 0,
+    this.foreignStats = false,
+  });
+
+  final Map<String, MergeCounts> counts;
+
+  /// Transcript rows that won the merge but whose text could not be saved
+  /// (the disk refused it, or a newer local change took the row meanwhile).
+  final int transcriptFilesFailed;
+
+  /// Counters of another device were stored; they are not queued for sync.
+  final bool foreignStats;
+}

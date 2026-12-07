@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart'
         setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 
 import '../app/app_info.dart';
 import '../data/account/account_api.dart';
@@ -33,6 +34,9 @@ import '../data/chapters/companion_http.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/feed/feed_page_finder.dart';
+import '../data/export/archive_data_exporter.dart';
+import '../data/export/archive_data_importer.dart';
+import '../data/export/platform_data_archive_picker.dart';
 import '../data/opml/platform_opml_files.dart';
 import '../data/database/drift_search_service.dart';
 import '../data/search/fallback_search_repository.dart';
@@ -81,6 +85,8 @@ import '../domain/background_refresh.dart';
 import '../domain/chapter.dart';
 import '../domain/continue_listening.dart';
 import '../domain/credential_store.dart';
+import '../domain/data_export.dart';
+import '../domain/data_import.dart';
 import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
@@ -461,6 +467,57 @@ final transcriptIndexProvider = Provider<TranscriptIndex>(
   (ref) => DriftTranscriptIndex(ref.watch(databaseProvider)),
 );
 
+/// The files of the transcripts generated on this device, outside the
+/// downloads (kept when a download is deleted), excluded from backups like the
+/// models.
+final generatedTranscriptStoreProvider = Provider<GeneratedTranscriptStore>(
+  (ref) => GeneratedTranscriptStore(
+    directory: () async {
+      final support = await appDataDirectory();
+      return Directory('${support.path}/generated_transcripts');
+    },
+    storage: PlatformDeviceStorage(),
+  ),
+);
+
+/// Builds the "Export all your data" ZIP (D22 phase 5). Tests override it
+/// with a fake.
+final dataExporterProvider = Provider<DataExporter>(
+  (ref) => ArchiveDataExporter(
+    db: ref.watch(databaseProvider),
+    transcripts: ref.watch(generatedTranscriptStoreProvider),
+    tempDirectory: getTemporaryDirectory,
+    appVersion: appVersion,
+  ),
+);
+
+/// Imports a "Export all your data" ZIP (D22 phase 5, T2): merges it with the
+/// sync rules, whether or not an account is signed in; new subscriptions are
+/// fetched and the downloads of removed ones deleted like for a remote change.
+/// Tests override it with a fake.
+final dataImporterProvider = Provider<DataImporter>((ref) {
+  final podcasts = ref.watch(podcastRepositoryProvider);
+  final transcripts = ref.watch(episodeTranscriptsProvider);
+  return ArchiveDataImporter(
+    engine: SyncEngine.merging(
+      db: ref.watch(databaseProvider),
+      refreshFeed: (feedUrl) async {
+        await podcasts.refresh(feedUrl);
+      },
+      onRemoteUnsubscribed: podcasts.cleanUpRemoteUnsubscribe,
+      generatedFiles: transcripts is GeneratedTranscriptFiles
+          ? transcripts as GeneratedTranscriptFiles
+          : null,
+    ),
+    tempDirectory: getTemporaryDirectory,
+  );
+});
+
+/// File chooser for the data import. Tests override it with a fake.
+final dataArchivePickerProvider = Provider<DataArchivePicker>(
+  (ref) => const SystemDataArchivePicker(),
+);
+
 /// Finds the transcripts of an episode (S14): what was saved with the
 /// download, else the file over HTTP. Tests override it with a fake.
 final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
@@ -476,13 +533,7 @@ final episodeTranscriptsProvider = Provider<EpisodeTranscripts>((ref) {
     index: _LazyTranscriptIndex(() => ref.read(transcriptIndexProvider)),
     // Generated transcripts live outside the downloads (kept when a download
     // is deleted), excluded from backups like the models.
-    generated: GeneratedTranscriptStore(
-      directory: () async {
-        final support = await appDataDirectory();
-        return Directory('${support.path}/generated_transcripts');
-      },
-      storage: PlatformDeviceStorage(),
-    ),
+    generated: ref.watch(generatedTranscriptStoreProvider),
     // What this device generates and deletes is recorded for sync (D35).
     ledger: _LazyLedger(() => ref.read(generatedTranscriptsProvider)),
     downloadedEpisodes: () async => [
