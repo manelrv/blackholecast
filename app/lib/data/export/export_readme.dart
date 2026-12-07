@@ -38,7 +38,8 @@ open formats any app or script can read.
   marker, `redacted:` followed by random characters, the same in every file of
   the archive and different for each episode. An item with such a marker cannot
   be matched to an episode, so an import skips it and its progress is not
-  recovered. Feed URLs are normalized
+  recovered. An import skips ANY identifier that starts with `redacted:`,
+  a genuine one included. Feed URLs are normalized
   (lower-case host, no fragment).
 - `updatedAt` and `deviceId` are the stamp of an item: when it last changed and
   on which installation. When the same item exists in two places, the one with

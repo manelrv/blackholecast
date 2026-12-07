@@ -1567,6 +1567,97 @@ void main() {
       );
     });
 
+    test('a marked item still needs a valid shape: the full validation '
+        'runs before it is skipped', () async {
+      const marker = 'redacted:00000000000000000000000000000001';
+      Future<void> malformed(
+        String file,
+        String key,
+        Map<String, Object?> item,
+      ) => refused(
+        zip(edited(files, file, (d) => (d[key] as List).add(item))),
+        DataImportFailure.malformed,
+        file: file,
+      );
+      // A marked bookmark without an id.
+      await malformed('bookmarks.json', 'bookmarks', {
+        'feedUrl': feed,
+        'guid': marker,
+        'positionMs': 1,
+        'note': '',
+        'createdAt': t0.toIso8601String(),
+        'removed': false,
+        'updatedAt': t2.toIso8601String(),
+        'deviceId': 'dev-src',
+      });
+      // A marked history entry without its titles.
+      await malformed('history.json', 'history', {
+        'feedUrl': feed,
+        'guid': marker,
+        'listenedAt': t0.toIso8601String(),
+        'removed': false,
+        'updatedAt': t2.toIso8601String(),
+        'deviceId': 'dev-src',
+      });
+      // A marked episode state of the wrong type.
+      await malformed('episodes.json', 'episodes', {
+        'feedUrl': feed,
+        'guid': marker,
+        'played': 'yes',
+        'positionMs': 1,
+        'updatedAt': t2.toIso8601String(),
+        'deviceId': 'dev-src',
+      });
+      // A marked queue entry with no valid feed URL, and one with no position.
+      await malformed('queue.json', 'items', {
+        'feedUrl': 'not a URL',
+        'guid': marker,
+        'position': 9,
+      });
+      await malformed('queue.json', 'items', {'feedUrl': feed, 'guid': marker});
+      // A marked transcript entry without its metadata.
+      final name = files.keys.firstWhere((n) => n.endsWith('.vtt'));
+      final entry =
+          ((jsonDecode(utf8.decode(files['transcripts/index.json']!))
+                          as Map)['transcripts']
+                      as List)
+                  .first
+              as Map<String, Object?>;
+      final markedId = generatedTranscriptId(feedUri, marker);
+      await refused(
+        zip({
+          ...edited(files, 'transcripts/index.json', (d) {
+            (d['transcripts'] as List).add(
+              {...entry, 'file': 'transcripts/$markedId.vtt', 'guid': marker}
+                ..remove('language'),
+            );
+          }),
+          'transcripts/$markedId.vtt': files[name]!,
+        }),
+        DataImportFailure.malformed,
+        file: 'transcripts/index.json',
+      );
+    });
+
+    test('counts a marked entry even when the queue has no stamp', () async {
+      final before = (await library(dst.db))['queue.json'];
+      final summary = await importArchive(
+        zip(
+          edited(files, 'queue.json', (d) {
+            d['updatedAt'] = null;
+            d['deviceId'] = null;
+            (d['items'] as List).add({
+              'feedUrl': feed,
+              'guid': 'redacted:00000000000000000000000000000002',
+              'position': 5,
+            });
+          }),
+        ),
+      );
+      expect(summary.counts[DataImportType.queue]!.notImportable, 1);
+      expect((await library(dst.db))['queue.json'], before);
+    });
+
     test(
       'a malformed queue.json is refused whole, never half-merged',
       () async {
