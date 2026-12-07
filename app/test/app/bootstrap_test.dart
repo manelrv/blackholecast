@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
+
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -58,6 +60,13 @@ class _FakeCommands implements WidgetCommandSource {
   @override
   void listen(Future<void> Function(WidgetCommand command) onCommand) =>
       deliver = onCommand;
+}
+
+class _DeferredPausePlayer extends FakeEpisodePlayer {
+  final pauseStarted = Completer<void>();
+  @override
+  Future<void> pause() async => pauseStarted.complete();
+  void finishPause() => emit(state.copyWith(playing: false));
 }
 
 class _SpySink implements WidgetSink {
@@ -187,6 +196,52 @@ void main() {
     await commands.deliver!(WidgetCommand.skipForward);
     expect(player.seekCalls, hasLength(1));
     expect(player.seekCalls.single, const Duration(seconds: 30));
+  });
+
+  test('widget intent waits for its delayed pause state to be saved', () async {
+    final deferred = _DeferredPausePlayer();
+    player = deferred;
+    final sink = _SpySink();
+    await boot(
+      initService: (builder) async => builder(),
+      widgetSink: sink,
+      widgetCommands: MethodChannelWidgetCommandSource(),
+    );
+    await pumpEventQueue();
+    await deferred.play(
+      Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P'),
+      Episode(
+        guid: 'g',
+        title: 'T',
+        enclosure: Enclosure(url: Uri.parse('https://x.test/a.mp3')),
+      ),
+    );
+    await pumpEventQueue();
+    expect(sink.saved.last[WidgetKeys.playing], true);
+
+    var answered = false;
+    Object? savedAtReply;
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    final reply = binding.defaultBinaryMessenger.handlePlatformMessage(
+      'blackholecast/widget_commands',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('run', 'toggle'),
+      ),
+      (_) {
+        answered = true;
+        savedAtReply = sink.saved.last[WidgetKeys.playing];
+      },
+    );
+    await deferred.pauseStarted.future;
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    expect(answered, isFalse, reason: 'the pause state has not arrived yet');
+
+    deferred.finishPause();
+    await reply;
+    await pumpEventQueue();
+    expect(answered, isTrue);
+    expect(savedAtReply, false, reason: 'the reply comes after the save');
+    expect(sink.saved.last[WidgetKeys.playing], false);
   });
 
   test('no widget command source on a platform without one', () async {

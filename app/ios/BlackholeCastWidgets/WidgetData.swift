@@ -83,6 +83,11 @@ struct PlayerSnapshot: Equatable {
   var artworkPath: String?
   var publishedAt: Date
   var labels: WidgetLabels
+  /// Where the episode's timeline starts (`published_at - position` of the
+  /// publication). Entries projected from one publication keep it, so every
+  /// entry's timer ends at the same date even when the position is clamped at
+  /// the end of the episode. Nil: derived from `publishedAt` and `position`.
+  var start: Date? = nil
 
   /// A playing state older than this is drawn as paused. The app saves the
   /// position every 15 s while it plays and reloads the widget at least every
@@ -108,7 +113,7 @@ struct PlayerSnapshot: Equatable {
   /// paused, empty or without a duration.
   var playbackRange: ClosedRange<Date>? {
     guard hasEpisode, playing, let duration, duration > 0 else { return nil }
-    let start = publishedAt.addingTimeInterval(-position)
+    let start = start ?? publishedAt.addingTimeInterval(-position)
     return start...start.addingTimeInterval(duration)
   }
 
@@ -127,6 +132,7 @@ struct PlayerSnapshot: Equatable {
   /// [playbackRange] does not change).
   func projected(to date: Date) -> PlayerSnapshot {
     var s = self
+    s.start = start ?? publishedAt.addingTimeInterval(-position)
     let moved = position + max(date.timeIntervalSince(publishedAt), 0)
     s.position = duration.map { min(moved, $0) } ?? moved
     s.publishedAt = date

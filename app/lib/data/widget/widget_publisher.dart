@@ -287,8 +287,13 @@ class WidgetPublisher {
     final previous = _published;
     final seeked = previous != null && _lastSeek != _state.seekCount;
     _lastSeek = _state.seekCount;
+    // A new load is a change even when every displayed field is the same (a
+    // "Bonus" episode after another): told by the player's load id, which is
+    // never published.
+    final newLoad = _lastLoadId != _state.loadId;
+    _lastLoadId = _state.loadId;
     final immediate =
-        previous == null || !_sameShape(previous, content) || seeked;
+        previous == null || !_sameShape(previous, content) || seeked || newLoad;
     var reload = true;
     if (!immediate) {
       final due =
@@ -307,6 +312,7 @@ class WidgetPublisher {
   }
 
   int _lastSeek = 0;
+  int _lastLoadId = 0;
 
   void _publish(Map<String, Object?> content, {required bool reload}) {
     _published = content;

@@ -369,8 +369,9 @@ Future<List<Override>> bootstrapAudio({
           await states.watchStarted().first,
           await podcasts.watchSubscriptions().first,
         );
-        if (items.isEmpty) return;
+        if (items.isEmpty) return false;
         await advancer.playNow(items.first.podcast, items.first.episode);
+        return true;
       },
     );
     (widgetCommands ?? MethodChannelWidgetCommandSource()).listen((c) async {

@@ -136,7 +136,10 @@ void main() {
       runner = WidgetCommandRunner(
         player: player,
         skipForward: () async => skips++,
-        resumeLast: () async => resumes++,
+        resumeLast: () async {
+          resumes++;
+          return false;
+        },
       );
     });
 
@@ -167,6 +170,36 @@ void main() {
         expect(skips, 1);
       },
     );
+
+    test('ordinary progress does not acknowledge a pending skip', () async {
+      await player.play(_podcast, _episode);
+      final delayed = WidgetCommandRunner(
+        player: player,
+        skipForward: () async {},
+        resumeLast: () async => false,
+      );
+      var answered = false;
+      final reply = delayed.run(WidgetCommand.skipForward).then((_) {
+        answered = true;
+      });
+      player.emit(player.state.copyWith(position: const Duration(seconds: 1)));
+      await pumpEventQueue();
+      final answeredOnProgress = answered;
+      await player.seek(const Duration(seconds: 31));
+      await pumpEventQueue();
+      expect(answered, isTrue, reason: 'the seek answers, not the timeout');
+      await reply;
+      expect(answeredOnProgress, isFalse);
+    });
+
+    test('toggle with nothing to resume answers at once', () async {
+      final done = await Future.any([
+        runner.run(WidgetCommand.togglePlayPause).then((_) => true),
+        Future<bool>.delayed(const Duration(milliseconds: 500), () => false),
+      ]);
+      expect(done, isTrue);
+      expect(resumes, 1);
+    });
 
     test('a failure never throws into the system', () async {
       final failing = WidgetCommandRunner(
