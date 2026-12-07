@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/sync_keys.dart';
 import 'package:blackholecast/data/export/archive_data_exporter.dart';
@@ -744,11 +745,10 @@ void main() {
     );
   });
 
-  test('S5: a GUID that embeds a password is exported without it, in every '
-      'file, and the local identity is untouched', () async {
+  test('S5: a GUID that embeds a password is exported as an opaque marker, the '
+      'same in every file, and the local identity is untouched', () async {
     const secret = 'GUID-PASSWORD';
     const raw = 'https://user:$secret@cdn.example.com/a.mp3';
-    const clean = 'https://cdn.example.com/a.mp3';
     await db
         .into(db.podcasts)
         .insert(
@@ -850,6 +850,13 @@ void main() {
     final out = await exporter.export();
 
     final a = ZipDecoder().decodeBytes(out.bytes);
+    String all(Archive z) => z.files
+        .map(
+          (f) => f.isFile
+              ? '${f.name}${utf8.decode(f.content as List<int>)}'
+              : f.name,
+        )
+        .join();
     for (final f in a.files) {
       expect(f.name, isNot(contains(secret)));
       if (f.isFile) {
@@ -864,10 +871,21 @@ void main() {
       for (final e in list(a, 'transcripts/index.json', 'transcripts'))
         e['guid'],
     };
-    expect(guids, {clean, 'plain-guid'});
+    // One marker for that identity, in every file, and the plain one as is.
+    final marker = guids.whereType<String>().firstWhere(
+      (g) => g != 'plain-guid',
+    );
+    expect(guids, {marker, 'plain-guid'});
+    expect(marker, matches(RegExp(r'^redacted:[0-9a-f]{32}$')));
+    // It reveals nothing: not the URL, not a hash of the GUID.
+    expect(marker, isNot(contains('cdn.example.com')));
+    expect(
+      all(a),
+      isNot(contains(sha256.convert(utf8.encode(raw)).toString())),
+    );
     expect(
       list(a, 'transcripts/index.json', 'transcripts').single['file'],
-      'transcripts/${generatedTranscriptId(Uri.parse(feed), clean)}.vtt',
+      'transcripts/${generatedTranscriptId(Uri.parse(feed), marker)}.vtt',
     );
     // The local identity is untouched.
     expect(
@@ -880,6 +898,33 @@ void main() {
     expect(out.redactions.single.podcast, 'Alpha');
     expect(out.redactions.single.episodes, 1);
   });
+
+  test(
+    'S5: an omitted stale transcript does not count as a redaction',
+    () async {
+      const raw = 'https://user:GUID-PASSWORD@cdn.example.com/a.mp3';
+      await store.write(Uri.parse(feed), raw, vttOf('old'));
+      await db
+          .into(db.generatedTranscripts)
+          .insert(
+            GeneratedTranscriptsCompanion.insert(
+              id: generatedTranscriptId(Uri.parse(feed), raw),
+              feedUrl: feed,
+              guid: raw,
+              size: 3,
+              sha256: transcriptSha256(vttOf('new')),
+              createdAt: t1,
+              updatedAt: t2,
+              deviceId: 'dev-a',
+              downloaded: const Value(true),
+            ),
+          );
+      final out = await exporter.export();
+      expect(out.redactions, isEmpty);
+      final a = ZipDecoder().decodeBytes(out.bytes);
+      expect(list(a, 'transcripts/index.json', 'transcripts'), isEmpty);
+    },
+  );
 
   test('leaves no temporary file behind', () async {
     await seed();

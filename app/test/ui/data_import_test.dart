@@ -42,7 +42,8 @@ const summary = DataImportSummary(
       updated: 1,
       skipped: 2,
     ),
-    DataImportType.bookmarks: DataImportCounts(skipped: 4),
+    DataImportType.bookmarks: DataImportCounts(skipped: 4, notImportable: 2),
+    DataImportType.queue: DataImportCounts(notImportable: 1),
   },
   transcriptFilesFailed: 2,
   statsFromOtherDevices: true,
@@ -95,6 +96,19 @@ void main() {
     expect(
       find.text(l10n.importAllCounts(l10n.importTypeBookmarks, 0, 0, 4)),
       findsOneWidget,
+    );
+    // Items whose identifier the export removed are said, per type.
+    expect(
+      find.text(l10n.importAllNotImportable(l10n.importTypeBookmarks, 2)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(l10n.importAllNotImportable(l10n.importTypeQueue, 1)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(l10n.importAllCounts(l10n.importTypeQueue, 0, 0, 0)),
+      findsNothing,
     );
     expect(find.text(l10n.importAllTranscriptsFailed(2)), findsOneWidget);
     expect(find.text(l10n.importAllStatsLocal), findsOneWidget);
@@ -243,6 +257,18 @@ void main() {
         allOf(contains('3'), contains('2')),
       );
       expect(t.importAllTranscriptsFailed(2), contains('2'));
+      expect(
+        t.importAllNotImportable('X', 2),
+        allOf(contains('X'), contains('2')),
+      );
+      expect(
+        t.importAllNotImportable('X', 2),
+        isNot(l10n.importAllNotImportable('X', 2)),
+      );
+      expect(
+        t.importAllNotImportable('X', 1),
+        isNot(t.importAllNotImportable('X', 2)),
+      );
     });
   }
 }

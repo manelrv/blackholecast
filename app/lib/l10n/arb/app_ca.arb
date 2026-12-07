@@ -172,6 +172,7 @@
   "importAllNothing": "El fitxer no tenia res per importar.",
   "importAllCounts": "{type}: {added} afegits, {updated} actualitzats, {skipped} omesos per ser més antics",
     "importAllStatsLocal": "Les estadístiques d'escolta comptades en altres dispositius es queden en aquest; només arriben al teu compte si aquell dispositiu sincronitza.",
+  "importAllNotImportable": "{type}: {count, plural, =1{1 element no s'ha importat} other{{count} elements no s'han importat}} (el seu identificador es va eliminar en crear el fitxer)",
 "importAllTranscriptsFailed": "{count, plural, =1{No s'ha pogut desar 1 transcripció en aquest dispositiu.} other{No s'han pogut desar {count} transcripcions en aquest dispositiu.}}",
   "importTypeSubscriptions": "Subscripcions",
   "importTypeEpisodes": "Progrés i arxiu d'episodis",

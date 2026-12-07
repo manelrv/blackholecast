@@ -27,6 +27,7 @@ import '../../domain/generated_transcript_sync.dart' show generatedTranscriptId;
 import '../../domain/transcript.dart' show TranscriptFormat, transcriptMaxBytes;
 import '../api/generated/exports.dart';
 import '../database/sync_keys.dart';
+import 'export_documents.dart' show redactedGuidPrefix;
 import '../sync/sync_engine.dart' show SyncEngine;
 import '../transcripts/transcript_parsers.dart' show parseTranscript;
 
@@ -85,7 +86,16 @@ class StagedTranscript {
 /// What a valid archive holds: the items as `SyncChanges` JSON and the staged
 /// transcript files.
 class ReadArchive {
-  const ReadArchive(this.changes, this.transcripts, this.archiveSha256);
+  const ReadArchive(
+    this.changes,
+    this.transcripts,
+    this.archiveSha256,
+    this.notImportable,
+  );
+
+  /// Items skipped because their identifier was removed by the export (it
+  /// started with `redacted:`), by sync kind: they are not in [changes].
+  final Map<String, int> notImportable;
 
   /// The lower-case hex SHA-256 of the archive file: its identity.
   final String archiveSha256;
@@ -186,7 +196,8 @@ ReadArchive readDataArchive(
     }
   }
 
-  final r = _Items();
+  final skipped = <String, int>{};
+  final r = _Items(skipped);
   final changes = <String, Object?>{
     'subscriptions': r.list(
       'subscriptions.json',
@@ -202,29 +213,32 @@ ReadArchive readDataArchive(
       },
       SyncSubscription.fromJson,
     ),
-    ..._episodes(r, documents['episodes.json']!),
+    ..._episodes(r, documents['episodes.json']!, skipped),
     'history': r.list(
       'history.json',
       documents['history.json']!,
       'history',
-      (i) => {
-        'feed_url': i.str('feedUrl'),
-        'guid': i.str('guid'),
-        'listened_at': i.time('listenedAt'),
-        'episode_title': i.str('episodeTitle'),
-        'podcast_title': i.str('podcastTitle'),
-        'image_url': i.str('imageUrl'),
-        // A removed entry is scrubbed locally (no enclosure); the sync item
-        // still carries a URL there, as the engine sends it: the feed URL.
-        'enclosure_url': i.boolean('removed') && i.str('enclosureUrl').isEmpty
-            ? i.str('feedUrl')
-            : i.str('enclosureUrl'),
-        'duration_ms': i.integer('durationMs'),
-        'published_at': i.timeOrNull('publishedAt'),
-        'removed': i.boolean('removed'),
-        'updated_at': i.time('updatedAt'),
-        'device_id': i.str('deviceId'),
-      },
+      (i) => i.redacted(SyncKind.history)
+          ? null
+          : {
+              'feed_url': i.str('feedUrl'),
+              'guid': i.str('guid'),
+              'listened_at': i.time('listenedAt'),
+              'episode_title': i.str('episodeTitle'),
+              'podcast_title': i.str('podcastTitle'),
+              'image_url': i.str('imageUrl'),
+              // A removed entry is scrubbed locally (no enclosure); the sync item
+              // still carries a URL there, as the engine sends it: the feed URL.
+              'enclosure_url':
+                  i.boolean('removed') && i.str('enclosureUrl').isEmpty
+                  ? i.str('feedUrl')
+                  : i.str('enclosureUrl'),
+              'duration_ms': i.integer('durationMs'),
+              'published_at': i.timeOrNull('publishedAt'),
+              'removed': i.boolean('removed'),
+              'updated_at': i.time('updatedAt'),
+              'device_id': i.str('deviceId'),
+            },
       SyncHistory.fromJson,
     ),
     'listening_stats': r.list(
@@ -247,17 +261,19 @@ ReadArchive readDataArchive(
       'bookmarks.json',
       documents['bookmarks.json']!,
       'bookmarks',
-      (i) => {
-        'id': i.str('id'),
-        'feed_url': i.str('feedUrl'),
-        'guid': i.str('guid'),
-        'position_ms': i.integer('positionMs'),
-        'note': i.str('note'),
-        'created_at': i.time('createdAt'),
-        'removed': i.boolean('removed'),
-        'updated_at': i.time('updatedAt'),
-        'device_id': i.str('deviceId'),
-      },
+      (i) => i.redacted(SyncKind.bookmark)
+          ? null
+          : {
+              'id': i.str('id'),
+              'feed_url': i.str('feedUrl'),
+              'guid': i.str('guid'),
+              'position_ms': i.integer('positionMs'),
+              'note': i.str('note'),
+              'created_at': i.time('createdAt'),
+              'removed': i.boolean('removed'),
+              'updated_at': i.time('updatedAt'),
+              'device_id': i.str('deviceId'),
+            },
       SyncBookmark.fromJson,
     ),
     ..._queue(r, documents['queue.json']!),
@@ -381,6 +397,16 @@ ReadArchive readDataArchive(
           parseTranscript(vtt, TranscriptFormat.vtt).segments.isEmpty) {
         throw i.bad();
       }
+      // Verified like any other, then skipped: the export removed its
+      // identifier.
+      if (guid.startsWith(redactedGuidPrefix)) {
+        skipped.update(
+          SyncKind.generatedTranscript,
+          (n) => n + 1,
+          ifAbsent: () => 1,
+        );
+        return null;
+      }
       staged.add(StagedTranscript(id, path));
       return {
         'id': id,
@@ -409,16 +435,34 @@ ReadArchive readDataArchive(
       throw DataImportException(DataImportFailure.malformed, name);
     }
   }
-  return ReadArchive(changes, staged, sha256.convert(bytes).toString());
+  return ReadArchive(
+    changes,
+    staged,
+    sha256.convert(bytes).toString(),
+    skipped,
+  );
 }
 
-Map<String, Object?> _episodes(_Items r, Map<String, Object?> doc) {
+Map<String, Object?> _episodes(
+  _Items r,
+  Map<String, Object?> doc,
+  Map<String, int> skipped,
+) {
   final states = <Map<String, Object?>>[];
   final archives = <Map<String, Object?>>[];
   r.list('episodes.json', doc, 'episodes', (i) {
     final feedUrl = i.str('feedUrl');
     final guid = i.str('guid');
     final stamp = i.timeOrNull('updatedAt');
+    if (guid.startsWith(redactedGuidPrefix)) {
+      // The export removed this identifier: nothing to match, nothing to
+      // merge; counted under the kinds it would have been.
+      void skip(String kind) =>
+          skipped.update(kind, (n) => n + 1, ifAbsent: () => 1);
+      if (stamp != null) skip(SyncKind.episodeState);
+      if (i.booleanOrNull('archived') != null) skip(SyncKind.episodeArchive);
+      return null;
+    }
     if (stamp != null) {
       states.add({
         'feed_url': feedUrl,
@@ -467,6 +511,9 @@ Map<String, Object?> _queue(_Items r, Map<String, Object?> doc) {
   final entries = r.list(file, doc, 'items', (e) {
     final feedUrl = e.str('feedUrl');
     final guid = e.str('guid');
+    // An entry whose identifier the export removed is dropped; the others
+    // keep their order.
+    if (e.redacted(SyncKind.queue, count: stamp != null)) return null;
     if (SyncEngine.normalizedFeed(feedUrl) != feedUrl ||
         guid.isEmpty ||
         !seen.add((feedUrl, guid))) {
@@ -621,6 +668,10 @@ Map<String, Object?> _parseDocument(String name, Uint8List bytes) {
 
 /// Reads the lists of one document into wire items.
 class _Items {
+  _Items(this.skipped);
+
+  final Map<String, int> skipped;
+
   /// The items of [key] in [doc], each converted by [convert] (null: nothing
   /// to merge) and checked with [parse], the wire model's own decoder.
   List<Map<String, Object?>> list(
@@ -639,7 +690,7 @@ class _Items {
       if (element is! Map<String, Object?>) {
         throw DataImportException(DataImportFailure.malformed, file);
       }
-      final converted = convert(_Item(file, element));
+      final converted = convert(_Item(file, element, skipped));
       if (converted != null) out.add(converted);
     }
     return check(file, out, parse);
@@ -664,7 +715,20 @@ class _Items {
 /// One JSON object of a document, read with typed accessors that refuse a
 /// missing key or a wrong type.
 class _Item {
-  _Item(this.file, this.map);
+  _Item(this.file, this.map, [Map<String, int>? skipped])
+    : _skipped = skipped ?? {};
+
+  final Map<String, int> _skipped;
+
+  /// Whether this item's `guid` is a marker the export wrote in place of an
+  /// identifier with a password; counted under [kind] unless [count] is
+  /// false.
+  bool redacted(String kind, {bool count = true}) {
+    final guid = map['guid'];
+    if (guid is! String || !guid.startsWith(redactedGuidPrefix)) return false;
+    if (count) _skipped.update(kind, (n) => n + 1, ifAbsent: () => 1);
+    return true;
+  }
 
   final String file;
   final Map<String, Object?> map;

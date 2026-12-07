@@ -144,7 +144,7 @@ Everything not built yet lives here, in one list: roadmap items, ideas and follo
 **Small follow-ups (2026-12-07)**
 
 - **Home curated list (D38):** Popap is skipped (Podcast Index only has a stale `http` URL for it); La Sotana, Entiende Tu Mente and La Escóbula de la Brújula are not confirmed to resolve.
-- **Credentials in fallback episode identifiers:** feeds without `<guid>` use the enclosure URL as the episode identifier; if that URL embeds `user:password@`, sync and the data export carry it. Stripping it would change episode identity (duplicates, lost state), so it needs a migration plan. Documented in the export README (D39).
+- **Credentials in fallback episode identifiers:** feeds without `<guid>` use the enclosure URL as the episode identifier; if that URL embeds `user:password@`, sync still carries it (the data export replaces it with an opaque `redacted:` marker and the import skips those items, D39 / S5). Stripping it at the source would change episode identity (duplicates, lost state), so it needs a migration plan.
 - **Android "Open with" for OPML:** file managers that send `application/octet-stream` without `.opml` in the URI do not offer the app. An octet-stream filter would list it for every unknown file, so it was not added.
 
 **Technical follow-ups**

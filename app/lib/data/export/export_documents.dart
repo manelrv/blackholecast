@@ -11,6 +11,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 
@@ -43,29 +44,60 @@ String stripUserInfo(String url) => url.replaceFirstMapped(
   (m) => m.group(1)!,
 );
 
-/// [guid] without `user:password@` when it is an http(s) URL that has any (a
-/// feed without episode identifiers uses the audio URL as the GUID, S5 of
-/// `odd/tasks/data-export.md`); any other GUID is returned as it is. The
-/// stored GUID is never changed, only what is written to the archive.
-String redactGuid(String guid) => guid.replaceFirstMapped(
-  RegExp(r'^(https?://)[^/?#]*@', caseSensitive: false),
-  (m) => m.group(1)!,
-);
+/// The prefix of the identifier an export writes in place of a GUID that
+/// embeds a password (S5 of `odd/tasks/data-export.md`); an import skips every
+/// item whose GUID starts with it.
+const redactedGuidPrefix = 'redacted:';
 
-/// The episodes whose GUID [apply] had to change, by feed URL.
+/// Whether [guid] is an http(s) URL with `user:password@` in it (a feed
+/// without episode identifiers uses the audio URL as the GUID).
+bool guidHasUserInfo(String guid) =>
+    RegExp(r'^https?://[^/?#]*@', caseSensitive: false).hasMatch(guid);
+
+/// Gives each GUID that embeds a password an opaque marker for one export:
+/// `redacted:` and 128 random bits (never a hash of the GUID, which could be
+/// guessed), one marker per `(feed URL, GUID)` and the same in every file of
+/// the export, so the archive stays consistent and two identities that differ
+/// only by their credentials stay two. The stored GUID is never changed. Also
+/// counts the episodes whose data was actually written, by feed URL.
 class GuidRedactions {
-  final _episodes = <String, Set<String>>{};
+  GuidRedactions([Random? random]) : _random = random ?? Random.secure();
 
-  /// The GUID to write for the episode [guid] of [feedUrl].
+  final Random _random;
+  final _markers = <(String, String), String>{};
+  final _written = <String, Set<String>>{};
+
+  /// The identifier to write for [guid] of [feedUrl]: [guid] itself, or its
+  /// marker.
+  String markerFor(String feedUrl, String guid) {
+    if (!guidHasUserInfo(guid)) return guid;
+    return _markers.putIfAbsent((feedUrl, guid), () {
+      while (true) {
+        final marker =
+            '$redactedGuidPrefix${[for (var i = 0; i < 16; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join()}';
+        if (!_markers.containsValue(marker)) return marker;
+      }
+    });
+  }
+
+  /// [markerFor], for a GUID that is written to the archive right now.
   String apply(String feedUrl, String guid) {
-    final out = redactGuid(guid);
-    if (out != guid) _episodes.putIfAbsent(feedUrl, () => {}).add(guid);
+    final out = markerFor(feedUrl, guid);
+    if (out != guid) _written.putIfAbsent(feedUrl, () => {}).add(guid);
     return out;
   }
 
-  /// Episodes affected, by feed URL.
+  /// The data of the episode [guid] of [feedUrl] was written (a transcript
+  /// that was added to the archive).
+  void written(String feedUrl, String guid) {
+    if (guidHasUserInfo(guid)) {
+      _written.putIfAbsent(feedUrl, () => {}).add(guid);
+    }
+  }
+
+  /// Episodes whose data was written, by feed URL.
   Map<String, int> get counts => {
-    for (final e in _episodes.entries) e.key: e.value.length,
+    for (final e in _written.entries) e.key: e.value.length,
   };
 }
 
@@ -329,7 +361,7 @@ Map<String, Object?> transcriptIndexEntry(
   GeneratedTranscriptRow r, [
   GuidRedactions? redactions,
 ]) {
-  final guid = (redactions ?? GuidRedactions()).apply(r.feedUrl, r.guid);
+  final guid = (redactions ?? GuidRedactions()).markerFor(r.feedUrl, r.guid);
   final id = guid == r.guid
       ? r.id
       : generatedTranscriptId(Uri.parse(r.feedUrl), guid);

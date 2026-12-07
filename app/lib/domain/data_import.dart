@@ -65,12 +65,23 @@ enum DataImportType {
 /// included) and left alone ([skipped]: the device has the same or a newer
 /// one, or sync's own limits refuse the item).
 class DataImportCounts {
-  const DataImportCounts({this.added = 0, this.updated = 0, this.skipped = 0});
+  const DataImportCounts({
+    this.added = 0,
+    this.updated = 0,
+    this.skipped = 0,
+    this.notImportable = 0,
+  });
 
   final int added;
   final int updated;
   final int skipped;
 
+  /// Items the archive carries but that cannot be imported: their identifier
+  /// was removed by the export (S5 of `odd/tasks/data-export.md`, it embedded
+  /// a password). Never written and never counted in [total].
+  final int notImportable;
+
+  /// Items that went through the merge.
   int get total => added + updated + skipped;
 }
 
@@ -95,6 +106,8 @@ class DataImportSummary {
   int get added => counts.values.fold(0, (sum, c) => sum + c.added);
   int get updated => counts.values.fold(0, (sum, c) => sum + c.updated);
   int get skipped => counts.values.fold(0, (sum, c) => sum + c.skipped);
+  int get notImportable =>
+      counts.values.fold(0, (sum, c) => sum + c.notImportable);
 }
 
 /// How far an import is.

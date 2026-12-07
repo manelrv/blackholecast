@@ -80,13 +80,13 @@ class ArchiveDataExporter implements DataExporter {
               ..orderBy([(t) => OrderingTerm.asc(t.id)]))
             .get();
     final files = <Map<String, Object?>>[];
+    final byFile = <String, (String, String)>{};
     for (final row in rows) {
       final file = await transcripts.vttFile(Uri.parse(row.feedUrl), row.guid);
       if (file != null) {
-        files.add({
-          'path': file.path,
-          'entry': transcriptIndexEntry(row, redactions),
-        });
+        final entry = transcriptIndexEntry(row, redactions);
+        byFile[entry['file']! as String] = (row.feedUrl, row.guid);
+        files.add({'path': file.path, 'entry': entry});
       }
     }
 
@@ -103,7 +103,12 @@ class ArchiveDataExporter implements DataExporter {
         transcriptFiles: files,
         now: now,
       );
-      await _build(job, onProgress);
+      await _build(job, onProgress, (files) {
+        for (final f in files) {
+          final key = byFile[f];
+          if (key != null) redactions.written(key.$1, key.$2);
+        }
+      });
       final bytes = await target.readAsBytes();
       final titles = {
         for (final p in await db.select(db.podcasts).get()) p.feedUrl: p.title,
@@ -147,11 +152,16 @@ class _Job {
 Future<void> _build(
   _Job job,
   void Function(DataExportProgress)? onProgress,
+  void Function(List<String> files) onAdded,
 ) async {
   final port = ReceivePort();
   final done = Completer<void>();
   final sub = port.listen((message) {
-    if (message is List && message.length == 2 && message[0] == 'progress') {
+    if (message is List && message.length == 2 && message[0] == 'added') {
+      onAdded((message[1] as List).cast<String>());
+    } else if (message is List &&
+        message.length == 2 &&
+        message[0] == 'progress') {
       onProgress?.call(
         DataExportProgress(
           (message[1] as List)[0] as int,
@@ -248,6 +258,10 @@ void _worker(List<Object?> args) async {
           .convert(transcriptsIndexDocument(now, added)),
     );
     await zip.close();
+    out.send([
+      'added',
+      [for (final e in added) e['file']! as String],
+    ]);
     out.send('done');
   } catch (e) {
     out.send(['error', e.runtimeType.toString()]);

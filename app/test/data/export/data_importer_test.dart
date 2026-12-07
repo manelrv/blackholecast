@@ -944,54 +944,239 @@ void main() {
     });
   });
 
-  group('S5: a redacted GUID', () {
-    const raw = 'https://user:GUID-PASSWORD@cdn.example.com/a.mp3';
+  group('S5: an identifier the export removed', () {
+    const raw1 = 'https://user1:SECRET-ONE@cdn.example.com/a.mp3';
+    const raw2 = 'https://user2:SECRET-TWO@cdn.example.com/a.mp3';
     const clean = 'https://cdn.example.com/a.mp3';
+    const bookmark2 = 'b0000000-0000-4000-8000-000000000002';
 
-    test('is merged like any other state row: it matches no episode, the '
-        'local credentialed episode is untouched, and the archive imports', () async {
-      await seed(srcDb, at: t2, device: 'dev-src', v: 1);
+    Future<DataExport> exportSrc() => ArchiveDataExporter(
+      db: srcDb,
+      transcripts: srcStore,
+      tempDirectory: () async =>
+          Directory('${scratch.path}/export_tmp')..createSync(recursive: true),
+      clock: () => exportedAt,
+    ).export();
+
+    /// Every kind of data for [guid] in the source library.
+    Future<void> credentialed(
+      String guid, {
+      String bookmark = bookmark2,
+    }) async {
       await srcDb
           .into(srcDb.episodeStates)
           .insert(
             EpisodeStatesCompanion.insert(
               feedUrl: feed,
-              guid: raw,
+              guid: guid,
               positionMs: const Value(777),
               updatedAt: t2,
               deviceId: 'dev-src',
             ),
           );
+      await srcDb
+          .into(srcDb.episodeArchive)
+          .insert(
+            EpisodeArchiveCompanion.insert(
+              feedUrl: feed,
+              guid: guid,
+              updatedAt: t2,
+              deviceId: 'dev-src',
+            ),
+          );
+      await srcDb
+          .into(srcDb.listeningHistory)
+          .insert(
+            ListeningHistoryCompanion.insert(
+              feedUrl: feed,
+              guid: guid,
+              listenedAt: t2,
+              episodeTitle: 'E',
+              podcastTitle: 'P',
+              enclosureUrl: 'https://cdn.example.com/a.mp3',
+              updatedAt: t2,
+              deviceId: 'dev-src',
+            ),
+          );
+      await srcDb
+          .into(srcDb.bookmarks)
+          .insert(
+            BookmarksCompanion.insert(
+              id: bookmark,
+              feedUrl: feed,
+              guid: guid,
+              positionMs: 9,
+              note: const Value('from the file'),
+              createdAt: t0,
+              updatedAt: t2,
+              deviceId: 'dev-src',
+            ),
+          );
+      await seedTranscript(
+        srcDb,
+        guid,
+        'transcript text',
+        at: t2,
+        device: 'dev-src',
+        putFile: (b) async {
+          await srcStore.write(feedUri, guid, b);
+        },
+      );
+    }
+
+    Future<void> queueOf(List<String> guids) async {
+      await srcDb.delete(srcDb.queueItems).go();
+      for (final (i, g) in guids.indexed) {
+        await srcDb
+            .into(srcDb.queueItems)
+            .insert(
+              QueueItemsCompanion.insert(
+                feedUrl: feed,
+                guid: g,
+                position: i,
+                addedAt: t0,
+              ),
+            );
+      }
+      await srcDb
+          .into(srcDb.queueMeta)
+          .insertOnConflictUpdate(
+            QueueMetaCompanion.insert(
+              id: const Value(1),
+              updatedAt: t2,
+              deviceId: 'dev-src',
+            ),
+          );
+    }
+
+    test(
+      'two identities that differ only by credentials do not make the '
+      'archive unimportable (queue, transcripts), and no secret is in it',
+      () async {
+        await credentialed(raw1);
+        await credentialed(
+          raw2,
+          bookmark: 'b0000000-0000-4000-8000-000000000003',
+        );
+        await queueOf([raw1, raw2, 'ep-1']);
+        final out = await exportSrc();
+        expect(out.redactions.single.episodes, 2);
+        final files = unzip(out.bytes);
+        for (final e in files.entries) {
+          expect(e.key, isNot(contains('SECRET')));
+          expect(
+            utf8.decode(e.value, allowMalformed: true),
+            isNot(contains('SECRET')),
+          );
+        }
+
+        final summary = await importArchive(out.bytes);
+
+        expect(
+          (await dst.db.select(dst.db.queueItems).get()).map((q) => q.guid),
+          ['ep-1'],
+        );
+        expect(summary.notImportable, greaterThan(0));
+      },
+    );
+
+    test(
+      'every item with such an identifier is skipped and counted per '
+      'type, never written, never queued; the others import in order',
+      () async {
+        await seed(srcDb, at: t2, device: 'dev-src', v: 1);
+        await credentialed(raw1);
+        await queueOf(['ep-1', raw1, 'ep-2']);
+        final out = await exportSrc();
+
+        final summary = await importArchive(out.bytes);
+
+        Future<List<String>> guids() async => [
+          for (final r in await dst.db.select(dst.db.episodeStates).get())
+            r.guid,
+          for (final r in await dst.db.select(dst.db.episodeArchive).get())
+            r.guid,
+          for (final r in await dst.db.select(dst.db.listeningHistory).get())
+            r.guid,
+          for (final r in await dst.db.select(dst.db.bookmarks).get()) r.guid,
+          for (final r in await dst.db.select(dst.db.queueItems).get()) r.guid,
+          for (final r
+              in await dst.db.select(dst.db.generatedTranscripts).get())
+            r.guid,
+        ];
+        expect(
+          (await guids()).where((g) => g.startsWith('redacted:')),
+          isEmpty,
+        );
+        expect(
+          (await dst.db.select(dst.db.queueItems).get()).map((q) => q.guid),
+          ['ep-1', 'ep-2'],
+        );
+        expect(dst.files.kept, isEmpty);
+        for (final (kind, key) in await outbox(dst.db)) {
+          expect(key, isNot(contains('redacted:')), reason: kind);
+          expect(kind, isNot(SyncKind.generatedTranscript));
+        }
+        int skipped(DataImportType t) => summary.counts[t]?.notImportable ?? 0;
+        expect(skipped(DataImportType.episodes), 2);
+        expect(skipped(DataImportType.history), 1);
+        expect(skipped(DataImportType.bookmarks), 1);
+        expect(skipped(DataImportType.queue), 1);
+        expect(skipped(DataImportType.transcripts), 1);
+        expect(summary.notImportable, 6);
+        expect(summary.counts[DataImportType.transcripts]?.total ?? 0, 0);
+        // The rest merged as usual.
+        expect(summary.counts[DataImportType.bookmarks]!.added, 1);
+      },
+    );
+
+    test('a removed identifier never touches the local bookmark with the '
+        'same UUID', () async {
+      await credentialed(raw1);
+      await dst.db
+          .into(dst.db.bookmarks)
+          .insert(
+            BookmarksCompanion.insert(
+              id: bookmark2,
+              feedUrl: feed,
+              guid: 'ep-real',
+              positionMs: 1,
+              note: const Value('mine'),
+              createdAt: t0,
+              updatedAt: t0,
+              deviceId: 'dev-local',
+            ),
+          );
+      await dst.db.delete(dst.db.syncOutbox).go();
+      final before = await raw(dst.db);
+
+      await importArchive((await exportSrc()).bytes);
+
+      final row = await dst.db.select(dst.db.bookmarks).getSingle();
+      expect((row.guid, row.note), ('ep-real', 'mine'));
+      expect(await outbox(dst.db), isEmpty);
+      expect(await raw(dst.db), before);
+    });
+
+    test('a removed identifier never overwrites the state of a real episode '
+        'with the same URL without credentials', () async {
+      await credentialed(raw1);
       await dst.db
           .into(dst.db.episodeStates)
           .insert(
             EpisodeStatesCompanion.insert(
               feedUrl: feed,
-              guid: raw,
+              guid: clean,
               positionMs: const Value(5),
               updatedAt: t0,
               deviceId: 'dev-local',
             ),
           );
-      final out = await ArchiveDataExporter(
-        db: srcDb,
-        transcripts: srcStore,
-        tempDirectory: () async =>
-            Directory('${scratch.path}/export_tmp')
-              ..createSync(recursive: true),
-        clock: () => exportedAt,
-      ).export();
-      expect(out.redactions.single.episodes, 1);
 
-      await importArchive(out.bytes);
+      await importArchive((await exportSrc()).bytes);
 
-      final rows = await dst.db.select(dst.db.episodeStates).get();
-      final byGuid = {for (final r in rows) r.guid: r};
-      // Local identity and state are as they were.
-      expect(byGuid[raw]!.positionMs, 5);
-      // The redacted state is an orphan row under the guid it was exported as.
-      expect(byGuid[clean]!.positionMs, 777);
-      expect(await dst.db.select(dst.db.episodes).get(), isEmpty);
+      final row = await dst.db.select(dst.db.episodeStates).getSingle();
+      expect((row.guid, row.positionMs, row.deviceId), (clean, 5, 'dev-local'));
     });
   });
 

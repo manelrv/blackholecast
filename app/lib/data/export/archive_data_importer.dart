@@ -106,7 +106,7 @@ class ArchiveDataImporter implements DataImporter {
         throw const DataImportException(DataImportFailure.failed);
       }
       return DataImportSummary(
-        counts: _byType(merged.counts),
+        counts: _byType(merged.counts, read.notImportable),
         transcriptFilesFailed: merged.transcriptFilesFailed,
         statsFromOtherDevices: merged.foreignStats,
       );
@@ -136,19 +136,35 @@ const _typeOfKind = {
   SyncKind.generatedTranscript: DataImportType.transcripts,
 };
 
-Map<DataImportType, DataImportCounts> _byType(Map<String, MergeCounts> counts) {
+Map<DataImportType, DataImportCounts> _byType(
+  Map<String, MergeCounts> counts,
+  Map<String, int> notImportable,
+) {
   final sums = <DataImportType, List<int>>{};
-  for (final MapEntry(key: kind, value: c) in counts.entries) {
+  void add(String kind, int added, int updated, int skipped, int refused) {
     final type = _typeOfKind[kind];
-    if (type == null || c.total == 0) continue;
-    final sum = sums.putIfAbsent(type, () => [0, 0, 0]);
-    sum[0] += c.added;
-    sum[1] += c.updated;
-    sum[2] += c.skipped;
+    if (type == null || added + updated + skipped + refused == 0) return;
+    final sum = sums.putIfAbsent(type, () => [0, 0, 0, 0]);
+    sum[0] += added;
+    sum[1] += updated;
+    sum[2] += skipped;
+    sum[3] += refused;
+  }
+
+  for (final MapEntry(key: kind, value: c) in counts.entries) {
+    add(kind, c.added, c.updated, c.skipped, 0);
+  }
+  for (final MapEntry(key: kind, value: n) in notImportable.entries) {
+    add(kind, 0, 0, 0, n);
   }
   return {
     for (final type in DataImportType.values)
       if (sums[type] case final s?)
-        type: DataImportCounts(added: s[0], updated: s[1], skipped: s[2]),
+        type: DataImportCounts(
+          added: s[0],
+          updated: s[1],
+          skipped: s[2],
+          notImportable: s[3],
+        ),
   };
 }

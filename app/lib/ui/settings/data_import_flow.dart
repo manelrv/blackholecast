@@ -119,18 +119,30 @@ Future<void> _showSummary(BuildContext context, DataImportSummary summary) {
           children: [
             if (summary.counts.isEmpty) Text(l10n.importAllNothing),
             for (final type in DataImportType.values)
-              if (summary.counts[type] case final c?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    l10n.importAllCounts(
-                      _typeLabel(l10n, type),
-                      c.added,
-                      c.updated,
-                      c.skipped,
+              if (summary.counts[type] case final c?) ...[
+                if (c.total > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      l10n.importAllCounts(
+                        _typeLabel(l10n, type),
+                        c.added,
+                        c.updated,
+                        c.skipped,
+                      ),
                     ),
                   ),
-                ),
+                if (c.notImportable > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      l10n.importAllNotImportable(
+                        _typeLabel(l10n, type),
+                        c.notImportable,
+                      ),
+                    ),
+                  ),
+              ],
             // The engine only ever sends a device's own counters.
             if (summary.statsFromOtherDevices)
               Padding(

@@ -172,6 +172,7 @@
   "importAllNothing": "El archivo no tenía nada que importar.",
   "importAllCounts": "{type}: {added} añadidos, {updated} actualizados, {skipped} omitidos por ser más antiguos",
     "importAllStatsLocal": "Las estadísticas de escucha contadas en otros dispositivos se quedan en este; solo llegan a tu cuenta si ese dispositivo sincroniza.",
+  "importAllNotImportable": "{type}: {count, plural, =1{1 elemento no se importó} other{{count} elementos no se importaron}} (su identificador se quitó al crear el archivo)",
 "importAllTranscriptsFailed": "{count, plural, =1{No se pudo guardar 1 transcripción en este dispositivo.} other{No se pudieron guardar {count} transcripciones en este dispositivo.}}",
   "importTypeSubscriptions": "Suscripciones",
   "importTypeEpisodes": "Progreso y archivo de episodios",

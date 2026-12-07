@@ -847,6 +847,14 @@
   "@importAllStatsLocal": {
     "description": "Summary note shown when imported listening stats came from another device: they are not sent by this device."
   },
+  "importAllNotImportable": "{type}: {count, plural, =1{1 item was not imported} other{{count} items were not imported}} (their identifier was removed when the file was made)",
+  "@importAllNotImportable": {
+    "description": "Import summary line: items of one data type that could not be imported because the export removed their identifier (it held a password).",
+    "placeholders": {
+      "type": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
 "importAllTranscriptsFailed": "{count, plural, =1{1 transcript could not be saved on this device.} other{{count} transcripts could not be saved on this device.}}",
   "@importAllTranscriptsFailed": {
     "description": "Summary line: transcripts that were merged but whose text could not be saved.",
