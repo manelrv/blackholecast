@@ -554,7 +554,7 @@ void main() {
         'language': 'en',
         'model': 'base',
         'size': first['size'],
-        'sha256': first['sha256'],
+        'sha256': isA<String>(),
         'createdAt': '2026-11-01T10:00:00.123Z',
         'updatedAt': '2026-11-02T11:00:00.000Z',
         'deviceId': 'dev-a',
@@ -564,6 +564,7 @@ void main() {
         expect(vtt, startsWith('WEBVTT'));
         expect(vtt, contains('-->'));
         expect(e['size'], utf8.encode(vtt).length);
+        expect(e['sha256'], transcriptSha256(utf8.encode(vtt)));
       }
       expect(text(a, first['file']! as String), contains('Hello world'));
       expect(progress.last, (2, 2));

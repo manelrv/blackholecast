@@ -122,7 +122,14 @@ ReadArchive readDataArchive(
     if (!_safeName(name) || entry.isSymbolicLink || entry.isHardLink) {
       throw const DataImportException(DataImportFailure.unsafePath);
     }
-    if (!entry.isFile) continue;
+    if (!entry.isFile) {
+      // The only directory entry a ZIP tool may add for this layout; any
+      // other would sit outside the guards and the namespace check below.
+      if (name != 'transcripts/') {
+        throw DataImportException(DataImportFailure.malformed, name);
+      }
+      continue;
+    }
     final limit = _transcriptFile.hasMatch(name)
         ? limits.transcriptBytes
         : limits.documentBytes;

@@ -807,16 +807,15 @@ void main() {
     });
   });
 
-  group('stamps in the future are clamped like the server does', () {
+  group('stamps in the future are clamped to the import moment', () {
     final now = DateTime.utc(2026, 12, 7, 12);
-    final clamp = now.add(const Duration(minutes: 2));
     final nextYear = now.add(const Duration(days: 365));
 
     test('an item a year ahead does not beat a local item edited after '
-        'now plus 2 minutes, and merges by the clamped stamp', () async {
+        'the import moment', () async {
       await seed(
         dst.db,
-        at: clamp.add(const Duration(seconds: 1)),
+        at: now.add(const Duration(seconds: 1)),
         device: 'dev-local',
         v: 1,
       );
@@ -830,10 +829,10 @@ void main() {
     });
 
     test('a clamped item still wins over an older local one, with the '
-        'clamped stamp', () async {
+        'import moment as its stamp', () async {
       await seed(
         dst.db,
-        at: now.add(const Duration(minutes: 1)),
+        at: now.subtract(const Duration(minutes: 1)),
         device: 'dev-local',
         v: 1,
       );
@@ -846,7 +845,7 @@ void main() {
         (await dst.db.select(dst.db.bookmarks).getSingle()).note,
         'note 2',
       );
-      // Every stamp of every kind is at most the bound.
+      // Every stamp of every kind is at most the import moment.
       var stamps = 0;
       void walk(Object? node) {
         if (node is Map) {
@@ -854,7 +853,7 @@ void main() {
             if ((e.key == 'updatedAt' || e.key == 'archivedUpdatedAt') &&
                 e.value != null) {
               stamps++;
-              expect(e.value, clamp.toIso8601String(), reason: '$node');
+              expect(e.value, now.toIso8601String(), reason: '$node');
             }
             walk(e.value);
           }
@@ -867,37 +866,51 @@ void main() {
       expect(stamps, greaterThan(10));
     });
 
-    test('re-importing a clamped archive later changes nothing and queues '
-        'nothing, and still cannot beat edits made since', () async {
+    test('re-import preserves a real edit within the clamp window', () async {
       await seed(srcDb, at: nextYear, device: 'dev-src', v: 2);
       final zip = await export(srcDb, srcStore);
       await importArchive(zip);
-      // The user edits right after the import.
-      final edit = clamp.add(const Duration(minutes: 3));
-      await (dst.db.update(dst.db.bookmarks)).write(
-        BookmarksCompanion(note: const Value('edited'), updatedAt: Value(edit)),
-      );
+      // A normal edit 30 seconds later, stamped by the repository.
+      dst.now = now.add(const Duration(seconds: 30));
+      await dst.bookmarks.setNote(bookmarkId, 'edited');
       await dst.db.delete(dst.db.syncOutbox).go();
       final before = await raw(dst.db);
 
       dst.now = now.add(const Duration(days: 1));
       final again = await importArchive(zip);
 
+      expect(
+        (await dst.db.select(dst.db.bookmarks).getSingle()).note,
+        'edited',
+      );
       expect(await raw(dst.db), before);
       expect(await outbox(dst.db), isEmpty);
       expect(again.added + again.updated, 0);
     });
 
-    test('an item one minute ahead is kept as it is', () async {
-      final ahead = now.add(const Duration(minutes: 1));
+    test('items stamped at or before the import moment are untouched; one a '
+        'minute ahead is clamped to it', () async {
+      final past = now.subtract(const Duration(minutes: 1));
       await seed(dst.db, at: t1, device: 'dev-local', v: 1);
-      await seed(srcDb, at: ahead, device: 'dev-src', v: 2);
-
+      await seed(srcDb, at: past, device: 'dev-src', v: 2);
       await importArchive(await export(srcDb, srcStore));
+      expect(
+        (await dst.db.select(dst.db.bookmarks).getSingle()).updatedAt.toUtc(),
+        past,
+      );
 
-      final bookmark = await dst.db.select(dst.db.bookmarks).getSingle();
-      expect(bookmark.note, 'note 2');
-      expect(bookmark.updatedAt.toUtc(), ahead);
+      await dst.db.delete(dst.db.bookmarks).go();
+      await seed(
+        srcDb,
+        at: now.add(const Duration(minutes: 1)),
+        device: 'dev-src',
+        v: 2,
+      );
+      await importArchive(await export(srcDb, srcStore));
+      expect(
+        (await dst.db.select(dst.db.bookmarks).getSingle()).updatedAt.toUtc(),
+        now,
+      );
     });
   });
 
@@ -1248,6 +1261,30 @@ void main() {
           DataImportFailure.unreadable,
         );
       }
+    });
+
+    test('an unclaimed directory under transcripts is refused; the plain '
+        'transcripts/ directory entry is fine', () async {
+      Uint8List withEntries(List<ArchiveFile> extra) {
+        final archive = Archive();
+        for (final e in files.entries) {
+          archive.addFile(ArchiveFile.bytes(e.key, e.value));
+        }
+        extra.forEach(archive.addFile);
+        return Uint8List.fromList(ZipEncoder().encode(archive));
+      }
+
+      for (final name in ['transcripts/orphan/', 'docs/', 'other/sub/']) {
+        await refused(
+          withEntries([ArchiveFile.directory(name)]),
+          DataImportFailure.malformed,
+          file: name,
+        );
+      }
+      final summary = await importArchive(
+        withEntries([ArchiveFile.directory('transcripts/')]),
+      );
+      expect(summary.added + summary.updated, greaterThan(0));
     });
 
     test('an unindexed payload in transcripts/ is refused', () async {
