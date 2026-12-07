@@ -85,7 +85,10 @@ class StagedTranscript {
 /// What a valid archive holds: the items as `SyncChanges` JSON and the staged
 /// transcript files.
 class ReadArchive {
-  const ReadArchive(this.changes, this.transcripts);
+  const ReadArchive(this.changes, this.transcripts, this.archiveSha256);
+
+  /// The lower-case hex SHA-256 of the archive file: its identity.
+  final String archiveSha256;
 
   final Map<String, Object?> changes;
   final List<StagedTranscript> transcripts;
@@ -97,7 +100,6 @@ ReadArchive readDataArchive(
   Uint8List bytes,
   String stagingPath, [
   DataImportLimits limits = const DataImportLimits(),
-  int? latestStampMs,
 ]) {
   if (bytes.length > limits.archiveBytes) {
     throw const DataImportException(DataImportFailure.tooLarge);
@@ -137,13 +139,33 @@ ReadArchive readDataArchive(
   if (!files.containsKey('README.md') || !_jsonFiles.any(files.containsKey)) {
     throw const DataImportException(DataImportFailure.notAnExport);
   }
+  // Every file entry is inflated and checked (declared size, CRC32, the
+  // counted limits), the ones the import never reads included: nothing in an
+  // accepted archive is unverified. Transcript files wait on disk, in the
+  // scratch directory, for the index to claim them.
+  final contents = <String, Uint8List>{};
+  final vttPaths = <String, String>{};
+  for (final MapEntry(key: name, value: entry) in files.entries) {
+    final bytes = _read(entry, budget);
+    if (_transcriptFile.hasMatch(name)) {
+      final path = '$stagingPath/entry-${vttPaths.length}.vtt';
+      File(path).writeAsBytesSync(bytes, flush: true);
+      vttPaths[name] = path;
+    } else if (name.startsWith('transcripts/') &&
+        name != 'transcripts/index.json') {
+      // Only `<id>.vtt` and the index live there.
+      throw DataImportException(DataImportFailure.malformed, name);
+    } else if (_jsonFiles.contains(name)) {
+      contents[name] = bytes;
+    }
+  }
   final documents = <String, Map<String, Object?>>{};
   for (final name in _jsonFiles) {
-    final entry = files[name];
-    if (entry == null) {
+    final bytes = contents[name];
+    if (bytes == null) {
       throw DataImportException(DataImportFailure.malformed, name);
     }
-    documents[name] = _parseDocument(name, _read(entry, budget));
+    documents[name] = _parseDocument(name, bytes);
   }
   // Versions before shapes: a newer file may well have a shape this reader
   // does not know.
@@ -331,9 +353,9 @@ ReadArchive readDataArchive(
       final id = _transcriptFile.hasMatch(file)
           ? file.substring('transcripts/'.length, file.length - '.vtt'.length)
           : null;
-      final entry = files[file];
+      final path = vttPaths[file];
       if (id == null ||
-          entry == null ||
+          path == null ||
           uri == null ||
           !uri.hasScheme ||
           id != generatedTranscriptId(uri, guid) ||
@@ -343,7 +365,7 @@ ReadArchive readDataArchive(
       final expected = i.str('sha256');
       final size = i.integer('size');
       if (!_hex64.hasMatch(expected) || size < 0) throw i.bad();
-      final vtt = _read(entry, budget);
+      final vtt = File(path).readAsBytesSync();
       if (sha256.convert(vtt).toString() != expected) {
         throw DataImportException(DataImportFailure.checksumMismatch, file);
       }
@@ -352,8 +374,6 @@ ReadArchive readDataArchive(
           parseTranscript(vtt, TranscriptFormat.vtt).segments.isEmpty) {
         throw i.bad();
       }
-      final path = '$stagingPath/${staged.length}.vtt';
-      File(path).writeAsBytesSync(vtt, flush: true);
       staged.add(StagedTranscript(id, path));
       return {
         'id': id,
@@ -372,8 +392,17 @@ ReadArchive readDataArchive(
     SyncGeneratedTranscript.fromJson,
   );
   changes['generated_transcript'] = generated;
-  if (latestStampMs != null) _clampStamps(changes, latestStampMs);
-  return ReadArchive(changes, staged);
+  // A transcript file nothing in the index claims is not part of an export.
+  for (final name in vttPaths.keys) {
+    final id = name.substring(
+      'transcripts/'.length,
+      name.length - '.vtt'.length,
+    );
+    if (!seen.contains(id)) {
+      throw DataImportException(DataImportFailure.malformed, name);
+    }
+  }
+  return ReadArchive(changes, staged, sha256.convert(bytes).toString());
 }
 
 Map<String, Object?> _episodes(_Items r, Map<String, Object?> doc) {
@@ -424,15 +453,26 @@ Map<String, Object?> _queue(_Items r, Map<String, Object?> doc) {
   const file = 'queue.json';
   final i = _Item(file, doc);
   final stamp = i.timeOrNull('updatedAt');
-  // Never used: no stamp, nothing to merge.
-  if (stamp == null) return {};
+  // The list is checked whether or not the queue has a stamp, and every entry
+  // must be one the merge would keep: it replaces the whole local queue, so a
+  // dropped entry would silently shorten it.
+  final seen = <(String, String)>{};
   final entries = r.list(file, doc, 'items', (e) {
+    final feedUrl = e.str('feedUrl');
+    final guid = e.str('guid');
+    if (SyncEngine.normalizedFeed(feedUrl) != feedUrl ||
+        guid.isEmpty ||
+        !seen.add((feedUrl, guid))) {
+      throw e.bad();
+    }
     return {
       'position': e.integer('position'),
-      'feed_url': e.str('feedUrl'),
-      'guid': e.str('guid'),
+      'feed_url': feedUrl,
+      'guid': guid,
     };
   }, (_) => null);
+  // Never used: no stamp, nothing to merge.
+  if (stamp == null) return {};
   entries.sort(
     (a, b) => (a['position'] as int).compareTo(b['position'] as int),
   );
@@ -451,14 +491,18 @@ Map<String, Object?> _queue(_Items r, Map<String, Object?> doc) {
   return {'queue': queue};
 }
 
-/// The stamps the merge compares (`updated_at` of every item and of the
-/// queue) are at most [latest], the bound the server applies to a pushed
-/// stamp (its clock plus 2 minutes): a file cannot win for ever with a stamp
-/// in the future. An earlier stamp is untouched.
-void _clampStamps(Map<String, Object?> changes, int latest) {
+/// Limits the stamps the merge compares (`updated_at` of every item and of
+/// the queue) to [latest], in place; an earlier stamp is untouched. Answers
+/// whether any stamp was lowered. See `ArchiveDataImporter` for where the
+/// bound comes from.
+bool clampStamps(Map<String, Object?> changes, int latest) {
+  var clamped = false;
   void clamp(Map<Object?, Object?> item) {
     final at = item['updated_at'];
-    if (at is int && at > latest) item['updated_at'] = latest;
+    if (at is int && at > latest) {
+      item['updated_at'] = latest;
+      clamped = true;
+    }
   }
 
   for (final value in changes.values) {
@@ -470,6 +514,7 @@ void _clampStamps(Map<String, Object?> changes, int latest) {
       clamp(value);
     }
   }
+  return clamped;
 }
 
 /// Entry names that stay inside an archive: relative, `/` separated, no `.`

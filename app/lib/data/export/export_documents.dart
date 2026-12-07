@@ -32,6 +32,16 @@ Map<String, Object?> _doc(DateTime now, Map<String, Object?> body) => {
   ...body,
 };
 
+/// [url] without `user:password@`. Feed URLs are stored normalized, which
+/// already removes userinfo (`normalizeFeedUrl`), and may keep a token in the
+/// path or query (the approved exception, D14); every other URL (images,
+/// enclosures, a podcast's site) passes through here so a password someone's
+/// feed put in one never leaves the device in an archive.
+String stripUserInfo(String url) => url.replaceFirstMapped(
+  RegExp(r'^([A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@'),
+  (m) => m.group(1)!,
+);
+
 Object? _decode(String json) {
   try {
     return jsonDecode(json);
@@ -154,8 +164,8 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
             'listenedAt': _iso(h.listenedAt),
             'episodeTitle': h.episodeTitle,
             'podcastTitle': h.podcastTitle,
-            'imageUrl': h.imageUrl,
-            'enclosureUrl': h.enclosureUrl,
+            'imageUrl': stripUserInfo(h.imageUrl),
+            'enclosureUrl': stripUserInfo(h.enclosureUrl),
             'durationMs': h.durationMs,
             'publishedAt': _iso(h.publishedAt),
             'removed': h.removed,

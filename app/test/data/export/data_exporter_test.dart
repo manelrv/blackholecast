@@ -9,6 +9,7 @@ import 'package:blackholecast/data/export/archive_data_exporter.dart';
 import 'package:blackholecast/data/transcripts/generated_transcript_store.dart';
 import 'package:blackholecast/data/transcripts/webvtt_writer.dart';
 import 'package:blackholecast/domain/data_export.dart';
+import 'package:blackholecast/domain/generated_transcript_sync.dart';
 import 'package:blackholecast/domain/transcript.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -286,13 +287,13 @@ void main() {
         .into(db.generatedTranscripts)
         .insert(
           GeneratedTranscriptsCompanion.insert(
-            id: 'a' * 63 + (guid == 'ep-1' ? '1' : '2'),
+            id: generatedTranscriptId(Uri.parse(feed), guid),
             feedUrl: feed,
             guid: guid,
             language: const Value('en'),
             model: const Value('base'),
             size: vtt.length,
-            sha256: 'f' * 64,
+            sha256: transcriptSha256(vtt),
             createdAt: t1,
             updatedAt: t2,
             deviceId: 'dev-a',
@@ -546,13 +547,14 @@ void main() {
       expect(index.length, 2);
       final first = index.firstWhere((e) => e['guid'] == 'ep-1');
       expect(first, {
-        'file': 'transcripts/${'a' * 63}1.vtt',
+        'file':
+            'transcripts/${generatedTranscriptId(Uri.parse(feed), 'ep-1')}.vtt',
         'feedUrl': feed,
         'guid': 'ep-1',
         'language': 'en',
         'model': 'base',
         'size': first['size'],
-        'sha256': 'f' * 64,
+        'sha256': first['sha256'],
         'createdAt': '2026-11-01T10:00:00.123Z',
         'updatedAt': '2026-11-02T11:00:00.000Z',
         'deviceId': 'dev-a',
@@ -609,14 +611,15 @@ void main() {
           .into(db.generatedTranscripts)
           .insert(
             GeneratedTranscriptsCompanion.insert(
-              id: '$n' * 64,
+              id: generatedTranscriptId(Uri.parse(feed), 'big-$n'),
               feedUrl: feed,
               guid: 'big-$n',
               size: vtt.length,
-              sha256: 'f' * 64,
+              sha256: transcriptSha256(vtt),
               createdAt: t1,
               updatedAt: t2,
               deviceId: 'dev-a',
+              downloaded: const Value(true),
             ),
           );
     }
@@ -631,6 +634,112 @@ void main() {
     expect(
       out.bytes.length,
       lessThan(vtts.fold<int>(0, (n, f) => n + f.size) ~/ 2),
+    );
+  });
+
+  Future<void> seedRow(
+    String guid,
+    List<int> rowBytes, {
+    required bool downloaded,
+  }) => db
+      .into(db.generatedTranscripts)
+      .insert(
+        GeneratedTranscriptsCompanion.insert(
+          id: generatedTranscriptId(Uri.parse(feed), guid),
+          feedUrl: feed,
+          guid: guid,
+          size: rowBytes.length,
+          sha256: transcriptSha256(rowBytes),
+          createdAt: t1,
+          updatedAt: t2,
+          deviceId: 'dev-a',
+          downloaded: Value(downloaded),
+        ),
+      );
+
+  Uint8List vttOf(String cue) => Uint8List.fromList(
+    utf8.encode(
+      encodeWebVtt([
+        TranscriptSegment(
+          start: Duration.zero,
+          end: const Duration(seconds: 2),
+          text: cue,
+        ),
+      ]),
+    ),
+  );
+
+  test('the index describes exactly the bytes archived: a row newer than the '
+      'file on disk (replacement pending) is left out', () async {
+    await seedTranscript('ep-1', 'kept');
+    // A newer row (downloaded false) over the old file of the same episode.
+    await store.write(Uri.parse(feed), 'ep-2', vttOf('old text'));
+    await seedRow('ep-2', vttOf('new text'), downloaded: false);
+    // downloaded says true but the file is not what the row hashes.
+    await store.write(Uri.parse(feed), 'ep-3', vttOf('old three'));
+    await seedRow('ep-3', vttOf('new three'), downloaded: true);
+
+    final a = await run();
+
+    final index = list(a, 'transcripts/index.json', 'transcripts');
+    expect(index.map((e) => e['guid']), ['ep-1']);
+    expect(a.files.where((f) => f.name.endsWith('.vtt')), hasLength(1));
+    for (final e in index) {
+      final bytes = a.findFile(e['file']! as String)!.content as List<int>;
+      expect(e['sha256'], transcriptSha256(bytes));
+      expect(e['size'], bytes.length);
+    }
+  });
+
+  test('export excludes explicit userinfo from every URL but the feed URLs, '
+      'and the feed URLs of this app never carry any', () async {
+    const secret = 'PASSWORD-SENTINEL';
+    await db
+        .into(db.podcasts)
+        .insert(
+          PodcastsCompanion.insert(
+            feedUrl: feed,
+            title: 'Alpha',
+            type: 'episodic',
+            link: const Value(
+              'https://user:$secret@site.example.com/show?x=1#f',
+            ),
+            addedAt: t1,
+            updatedAt: t2,
+            deviceId: 'dev-a',
+          ),
+        );
+    await db
+        .into(db.listeningHistory)
+        .insert(
+          ListeningHistoryCompanion.insert(
+            feedUrl: feed,
+            guid: 'ep-1',
+            listenedAt: t1,
+            episodeTitle: 'E',
+            podcastTitle: 'P',
+            imageUrl: const Value(
+              'https://u:$secret@img.example.com/c.jpg?s=1',
+            ),
+            enclosureUrl: 'https://user:$secret@cdn.example.com/a.mp3?t=2',
+            updatedAt: t2,
+            deviceId: 'dev-a',
+          ),
+        );
+
+    final a = await run();
+
+    final all = a.files
+        .where((f) => f.isFile)
+        .map((f) => text(a, f.name))
+        .join('\n');
+    expect(all, isNot(contains(secret)));
+    final h = list(a, 'history.json', 'history').single;
+    expect(h['enclosureUrl'], 'https://cdn.example.com/a.mp3?t=2');
+    expect(h['imageUrl'], 'https://img.example.com/c.jpg?s=1');
+    expect(
+      text(a, 'subscriptions.opml'),
+      contains('https://site.example.com/show?x=1'),
     );
   });
 

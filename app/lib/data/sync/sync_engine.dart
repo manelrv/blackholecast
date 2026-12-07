@@ -321,6 +321,10 @@ class SyncEngine implements SyncRunner {
     }
   }
 
+  /// The stamp bound recorded under [key] by an earlier import, if any.
+  Future<int?> recordedClampBound(String key) async =>
+      int.tryParse(await _get(key) ?? '');
+
   /// Merges [changes], items read from a data export (T2 of
   /// `odd/tasks/data-export.md`), with exactly the rule of a pulled page: per
   /// item the greater `(updated_at, device_id)` wins, a newer tombstone
@@ -336,9 +340,12 @@ class SyncEngine implements SyncRunner {
   Future<ImportMergeResult> mergeImported(
     SyncChanges changes, {
     Future<Uint8List?> Function(String transcriptId)? transcriptBytes,
+    (String key, int bound)? clampLedger,
   }) async {
-    _deviceId = await _db.deviceId();
-    final own = _deviceId;
+    // Never created here: a merge that fails must leave the database as it
+    // was, and nothing in it needs the id (an installation without one has
+    // no counters of its own to tell from the others').
+    final own = await _db.existingDeviceId() ?? '';
     final effects = _Effects();
     final counts = <String, MergeCounts>{};
     final queued = <(String, String)>[];
@@ -363,6 +370,8 @@ class SyncEngine implements SyncRunner {
           if (kind == SyncKind.generatedTranscript) wonTranscripts.add(itemKey);
         },
       );
+      // Part of the same transaction: recorded only for a merge that commits.
+      if (clampLedger case (final key, final bound)) await _put(key, '$bound');
       if (queued.isEmpty) return;
       final first = await _db.allocateOutboxGenerations(queued.length);
       await _db.batch((batch) {
@@ -1579,6 +1588,8 @@ class SyncEngine implements SyncRunner {
   /// it is not an http(s) URL with a host or carries credentials (userinfo):
   /// that is checked on the raw URL, because normalizing strips it and the
   /// item would then overwrite the row of the credential-free URL.
+  static String? normalizedFeed(String url) => _normalizedFeed(url);
+
   static String? _normalizedFeed(String url) {
     // A literal '@' in the authority (between "//" and the next "/", "?" or
     // "#") is userinfo, even an empty one; in the path or query it is data.

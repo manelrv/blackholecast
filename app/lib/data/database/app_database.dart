@@ -419,6 +419,12 @@ class AppDatabase extends _$AppDatabase {
   /// first call and kept in `settings`. Stamped on every local change.
   Future<String> deviceId() => _deviceId ??= _loadOrCreateDeviceId();
 
+  /// The device id if this installation already has one; unlike [deviceId]
+  /// it never creates (and so never writes) it.
+  Future<String?> existingDeviceId() async => (await (select(
+    settings,
+  )..where((s) => s.key.equals(deviceIdKey))).getSingleOrNull())?.value;
+
   Future<String> _loadOrCreateDeviceId() async {
     final random = Random.secure();
     final fresh = [

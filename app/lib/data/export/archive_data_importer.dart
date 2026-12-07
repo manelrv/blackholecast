@@ -62,17 +62,24 @@ class ArchiveDataImporter implements DataImporter {
       // Locals only: the isolate must not capture this object (the database).
       final path = staging.path;
       final bounds = limits;
-      // The server's bound on a stamp: its clock plus 2 minutes.
-      final latest = _clock().toUtc().millisecondsSinceEpoch + 2 * 60 * 1000;
       try {
-        read = await Isolate.run(
-          () => readDataArchive(bytes, path, bounds, latest),
-        );
+        read = await Isolate.run(() => readDataArchive(bytes, path, bounds));
       } on DataImportException {
         rethrow;
       } catch (_) {
         throw const DataImportException(DataImportFailure.unreadable);
       }
+      // The server's bound on a stamp is its clock plus 2 minutes. An archive
+      // that needed clamping keeps the bound of its first import (recorded
+      // under its SHA-256, in the merge transaction), so the same file
+      // imported later clamps to the same stamps: they are equal to the
+      // stored ones, nothing changes and nothing is queued, and the file
+      // still cannot beat what the user edited after that first import.
+      final ledgerKey = '${SyncKeys.importClampPrefix}${read.archiveSha256}';
+      final recorded = await engine.recordedClampBound(ledgerKey);
+      final bound =
+          recorded ?? _clock().toUtc().millisecondsSinceEpoch + 2 * 60 * 1000;
+      final clamped = clampStamps(read.changes, bound);
       final SyncChanges changes;
       try {
         changes = SyncChanges.fromJson(read.changes);
@@ -85,6 +92,7 @@ class ArchiveDataImporter implements DataImporter {
       try {
         merged = await engine.mergeImported(
           changes,
+          clampLedger: clamped && recorded == null ? (ledgerKey, bound) : null,
           transcriptBytes: (id) async {
             final path = staged[id];
             return path == null ? null : File(path).readAsBytes();

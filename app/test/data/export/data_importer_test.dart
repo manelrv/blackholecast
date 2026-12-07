@@ -111,6 +111,24 @@ void main() {
     for (final r in await db.select(db.syncOutbox).get()) (r.kind, r.itemKey),
   };
 
+  /// Every row of every table, as text: "byte-identical" means this does not
+  /// change (settings and the outbox with their counters included).
+  Future<Map<String, List<String>>> raw(AppDatabase db) async {
+    final tables = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' "
+          "AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )
+        .get();
+    final out = <String, List<String>>{};
+    for (final t in tables) {
+      final name = t.read<String>('name');
+      final rows = await db.customSelect('SELECT * FROM "$name"').get();
+      out[name] = [for (final r in rows) r.data.toString()]..sort();
+    }
+    return out;
+  }
+
   /// One item of every kind, with values that depend on [v] and the stamp
   /// [at] by [device]; the keys are the same for every call.
   Future<void> seed(
@@ -849,6 +867,27 @@ void main() {
       expect(stamps, greaterThan(10));
     });
 
+    test('re-importing a clamped archive later changes nothing and queues '
+        'nothing, and still cannot beat edits made since', () async {
+      await seed(srcDb, at: nextYear, device: 'dev-src', v: 2);
+      final zip = await export(srcDb, srcStore);
+      await importArchive(zip);
+      // The user edits right after the import.
+      final edit = clamp.add(const Duration(minutes: 3));
+      await (dst.db.update(dst.db.bookmarks)).write(
+        BookmarksCompanion(note: const Value('edited'), updatedAt: Value(edit)),
+      );
+      await dst.db.delete(dst.db.syncOutbox).go();
+      final before = await raw(dst.db);
+
+      dst.now = now.add(const Duration(days: 1));
+      final again = await importArchive(zip);
+
+      expect(await raw(dst.db), before);
+      expect(await outbox(dst.db), isEmpty);
+      expect(again.added + again.updated, 0);
+    });
+
     test('an item one minute ahead is kept as it is', () async {
       final ahead = now.add(const Duration(minutes: 1));
       await seed(dst.db, at: t1, device: 'dev-local', v: 1);
@@ -867,6 +906,8 @@ void main() {
     late Map<String, Map<String, Object?>> beforeLibrary;
     late Set<(String, String)> beforeOutbox;
     late Set<String> beforeFiles;
+    late Map<String, List<String>> beforeRaw;
+    late Map<String, Uint8List> beforeFileBytes;
 
     setUp(() async {
       // Local data older than the archive: a partial merge would show.
@@ -883,6 +924,8 @@ void main() {
       beforeLibrary = await library(dst.db);
       beforeOutbox = await outbox(dst.db);
       beforeFiles = dst.files.kept.keys.toSet();
+      beforeRaw = await raw(dst.db);
+      beforeFileBytes = Map.of(dst.files.kept);
     });
 
     Future<void> refused(
@@ -902,6 +945,10 @@ void main() {
       expect(await library(dst.db), beforeLibrary);
       expect(await outbox(dst.db), beforeOutbox);
       expect(dst.files.kept.keys.toSet(), beforeFiles);
+      // Byte-identical: every row of every table (the device id, the outbox
+      // generations and the other counters included) and every file.
+      expect(await raw(dst.db), beforeRaw);
+      expect(dst.files.kept, beforeFileBytes);
       expect(
         await dst.db.select(dst.db.generatedTranscripts).get(),
         hasLength(1),
@@ -1149,6 +1196,133 @@ void main() {
       );
     });
 
+    /// Sets a 32-bit field of the local header (offset [local]) and the
+    /// central header (offset [central]) of entry [name]; both must exist.
+    Uint8List patched(
+      Uint8List zip,
+      String name,
+      int local,
+      int central,
+      int value,
+    ) {
+      final out = Uint8List.fromList(zip);
+      final bytes = utf8.encode(name);
+      final view = ByteData.sublistView(out);
+      var count = 0;
+      for (var i = 0; i + 4 < out.length; i++) {
+        final isLocal = view.getUint32(i, Endian.little) == 0x04034b50;
+        final isCentral = view.getUint32(i, Endian.little) == 0x02014b50;
+        if (!isLocal && !isCentral) continue;
+        final nameAt = i + (isLocal ? 30 : 46);
+        if (nameAt + bytes.length > out.length ||
+            !listEquals(out.sublist(nameAt, nameAt + bytes.length), bytes)) {
+          continue;
+        }
+        view.setUint32(i + (isLocal ? local : central), value, Endian.little);
+        count++;
+      }
+      expect(count, 2);
+      return out;
+    }
+
+    test('a refused merge does not initialize the device ID', () async {
+      Future<bool> hasDeviceId() async =>
+          (await dst.db.select(dst.db.settings).get()).any(
+            (r) => r.key == AppDatabase.deviceIdKey,
+          );
+      expect(await hasDeviceId(), isFalse);
+      await dst.db.customStatement(
+        'CREATE TRIGGER fail_import BEFORE INSERT ON sync_outbox '
+        "BEGIN SELECT RAISE(ABORT, 'no'); END",
+      );
+      await refused(zip(files), DataImportFailure.failed);
+      expect(await hasDeviceId(), isFalse);
+    });
+
+    test('an entry the import does not read is still checked: a wrong CRC '
+        'in subscriptions.opml, README.md or an unknown file', () async {
+      for (final name in ['subscriptions.opml', 'README.md', 'extra.bin']) {
+        final withExtra = zip({...files, 'extra.bin': utf8.encode('payload')});
+        await refused(
+          patched(withExtra, name, 14, 16, 0x12345678),
+          DataImportFailure.unreadable,
+        );
+      }
+    });
+
+    test('an unindexed payload in transcripts/ is refused', () async {
+      final unindexed = 'transcripts/${'c' * 64}.vtt';
+      await refused(
+        zip({...files, unindexed: utf8.encode(vtt('smuggled'))}),
+        DataImportFailure.malformed,
+        file: unindexed,
+      );
+      await refused(
+        zip({...files, 'transcripts/notes.txt': utf8.encode('x')}),
+        DataImportFailure.malformed,
+        file: 'transcripts/notes.txt',
+      );
+    });
+
+    test(
+      'a malformed queue.json is refused whole, never half-merged',
+      () async {
+        await refused(
+          zip(
+            edited(files, 'queue.json', (d) {
+              d['updatedAt'] = null;
+              d['items'] = 'not a list';
+            }),
+          ),
+          DataImportFailure.malformed,
+          file: 'queue.json',
+        );
+        await refused(
+          zip(
+            edited(files, 'queue.json', (d) {
+              d['items'] = null;
+            }),
+          ),
+          DataImportFailure.malformed,
+          file: 'queue.json',
+        );
+        for (final bad in [
+          {'feedUrl': 'not a URL', 'guid': 'g', 'position': 0},
+          {'feedUrl': 'ftp://a.example.com/f', 'guid': 'g', 'position': 0},
+          {
+            'feedUrl': 'https://u:p@a.example.com/f',
+            'guid': 'g',
+            'position': 0,
+          },
+          {'feedUrl': feed, 'guid': '', 'position': 0},
+        ]) {
+          await refused(
+            zip(
+              edited(files, 'queue.json', (d) {
+                (d['items'] as List).add(bad);
+              }),
+            ),
+            DataImportFailure.malformed,
+            file: 'queue.json',
+          );
+        }
+        // The same entry twice would be dropped by the merge.
+        await refused(
+          zip(
+            edited(files, 'queue.json', (d) {
+              (d['items'] as List).add({
+                'feedUrl': feed,
+                'guid': 'ep-3',
+                'position': 1,
+              });
+            }),
+          ),
+          DataImportFailure.malformed,
+          file: 'queue.json',
+        );
+      },
+    );
+
     test('data that inflates past the size its headers declare', () async {
       // A valid history.json padded to 300 KB (it compresses to almost
       // nothing), then both headers (local and central) made to say 100 bytes.
@@ -1157,23 +1331,7 @@ void main() {
       ) as Map<String, Object?>;
       final padded = utf8.encode('${jsonEncode(doc)}${' ' * 300000}');
       final honest = zip({...files, 'history.json': padded});
-      final lying = Uint8List.fromList(honest);
-      final name = utf8.encode('history.json');
-      final view = ByteData.sublistView(lying);
-      var patched = 0;
-      for (var i = 0; i + 4 < lying.length; i++) {
-        final isLocal = view.getUint32(i, Endian.little) == 0x04034b50;
-        final isCentral = view.getUint32(i, Endian.little) == 0x02014b50;
-        if (!isLocal && !isCentral) continue;
-        final nameAt = i + (isLocal ? 30 : 46);
-        if (nameAt + name.length > lying.length ||
-            !listEquals(lying.sublist(nameAt, nameAt + name.length), name)) {
-          continue;
-        }
-        view.setUint32(i + (isLocal ? 22 : 24), 100, Endian.little);
-        patched++;
-      }
-      expect(patched, 2);
+      final lying = patched(honest, 'history.json', 22, 24, 100);
       await refused(lying, DataImportFailure.tooLarge);
     });
 

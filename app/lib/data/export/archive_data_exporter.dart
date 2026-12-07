@@ -14,6 +14,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:drift/drift.dart';
 
 import '../../domain/data_export.dart';
@@ -58,15 +59,19 @@ class ArchiveDataExporter implements DataExporter {
         Podcast(
           feedUrl: Uri.parse(p.feedUrl),
           title: p.title,
-          link: p.link == null ? null : Uri.tryParse(p.link!),
+          link: p.link == null ? null : Uri.tryParse(stripUserInfo(p.link!)),
         ),
     ], now: now);
 
     // Only transcripts this device holds as a file; the rest of the synced
     // rows have nothing to write.
+    // A row not downloaded describes bytes this device does not hold (a
+    // replacement is pending), so it has nothing to write.
     final rows =
         await (db.select(db.generatedTranscripts)
-              ..where((t) => t.removed.equals(false))
+              ..where(
+                (t) => t.removed.equals(false) & t.downloaded.equals(true),
+              )
               ..orderBy([(t) => OrderingTerm.asc(t.id)]))
             .get();
     final files = <Map<String, Object?>>[];
@@ -199,8 +204,20 @@ void _worker(List<Object?> args) async {
       final entry = (f['entry'] as Map).cast<String, Object?>();
       final file = File(f['path'] as String);
       if (!file.existsSync()) continue;
-      // Streamed from disk, one entry at a time.
-      await zip.addFile(file, entry['file'] as String);
+      // One transcript at a time (at most 5 MiB). The index must describe
+      // exactly the bytes archived: a file that is not what its row hashes
+      // (a replacement still pending) is left out, never written under the
+      // row's hash.
+      final bytes = file.readAsBytesSync();
+      if (bytes.length != entry['size'] ||
+          sha256.convert(bytes).toString() != entry['sha256']) {
+        out.send([
+          'progress',
+          [added.length, files.length],
+        ]);
+        continue;
+      }
+      zip.addArchiveFile(ArchiveFile.bytes(entry['file'] as String, bytes));
       added.add(entry);
       out.send([
         'progress',
