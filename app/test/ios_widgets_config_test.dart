@@ -189,19 +189,40 @@ void main() {
         .readAsStringSync()
         .split('struct LargeView: View {')[1]
         .split('// MARK: - Lock screen')[0];
-    final withoutQueue = large.replaceAll(
-      RegExp(r'^ {8}if let next\b.*?^ {8}\}', multiLine: true, dotAll: true),
-      '',
-    );
+    // Remove the whole `if let next ... { ... }` block, whatever the
+    // indentation, by matching its braces.
+    final start = large.indexOf(RegExp(r'if let next\b'));
+    expect(start, greaterThanOrEqualTo(0));
+    final open = large.indexOf('{', start);
+    var depth = 0;
+    var end = open;
+    for (var i = open; i < large.length; i++) {
+      if (large[i] == '{') depth++;
+      if (large[i] == '}' && --depth == 0) {
+        end = i + 1;
+        break;
+      }
+    }
+    final withoutQueue = large.replaceRange(start, end, '');
     expect(withoutQueue, contains('SkipForwardControl('));
   });
 
-  test('S4: Runner localizes both widget intent titles', () {
+  test('S4: Runner localizes both widget intent titles like the extension', () {
+    Map<String, String> read(String path) => {
+      for (final m in RegExp(
+        r'^"([^"]+)"\s*=\s*"([^"]*)";',
+        multiLine: true,
+      ).allMatches(File(path).readAsStringSync()))
+        m.group(1)!: m.group(2)!,
+    };
     for (final language in ['en', 'es', 'ca']) {
-      final strings = File('ios/Runner/$language.lproj/Localizable.strings')
-          .readAsStringSync();
+      final runner = read('ios/Runner/$language.lproj/Localizable.strings');
+      final extension = read(
+        'ios/BlackholeCastWidgets/$language.lproj/Localizable.strings',
+      );
       for (final key in ['widget.intent.toggle', 'widget.intent.skipForward']) {
-        expect(strings, contains('"$key"'), reason: '$language: $key');
+        expect(extension[key], isNotNull, reason: '$language: $key');
+        expect(runner[key], extension[key], reason: '$language: $key');
       }
     }
   });

@@ -7,12 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0AE272D5DC82723C236553CB /* WidgetTimelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CFCF7CED6E852EFCF2805A9 /* WidgetTimelineTests.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		2330F07380886FBB6CBD953B /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA33A7D8A92E641451812F98 /* WidgetIntents.swift */; };
 		2BEB646135D40E2480E2BD12 /* BlackholeCastWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1444CB68C5A218653548BDE /* BlackholeCastWidgets.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3583EB50A3A49E94ED54D7EB /* WidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACD672BA35B8B2FA53EE8DC /* WidgetViews.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
+		4CF8E3AF03E608F1F83425BB /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600CF819422297F9721E40FD /* WidgetData.swift */; };
 		5CA5B4BF0B4BA8E6F7E8CA09 /* SpaceGrotesk-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BF26FB1F93E46804570FDFCE /* SpaceGrotesk-Medium.ttf */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
@@ -85,6 +87,7 @@
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		40304C0FFAE9205D666431DD /* BlackholeCastWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BlackholeCastWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5CFCF7CED6E852EFCF2805A9 /* WidgetTimelineTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetTimelineTests.swift; sourceTree = "<group>"; };
 		600CF819422297F9721E40FD /* WidgetData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetData.swift; sourceTree = "<group>"; };
 		72FE650FB9B3F6B557CEB995 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		745CB32A7995C635C5F1E4C6 /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -146,6 +149,7 @@
 			isa = PBXGroup;
 			children = (
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
+				5CFCF7CED6E852EFCF2805A9 /* WidgetTimelineTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -420,6 +424,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
+				0AE272D5DC82723C236553CB /* WidgetTimelineTests.swift in Sources */,
+				4CF8E3AF03E608F1F83425BB /* WidgetData.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -587,6 +593,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.blackholecast.app.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -604,6 +611,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.blackholecast.app.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -619,6 +627,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.blackholecast.app.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

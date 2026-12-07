@@ -335,6 +335,33 @@ void main() {
         },
       );
 
+      test(
+        'a different load with identical display fields reloads immediately',
+        () async {
+          Episode bonus(String guid) => Episode(
+            guid: guid,
+            title: 'Bonus',
+            duration: const Duration(minutes: 30),
+            enclosure: Enclosure(url: Uri.parse('https://cdn.test/$guid.mp3')),
+          );
+          await p2.play(_podcast, bonus('bonus-a'));
+          await settle();
+          await tick(15);
+          expect(sink2.current[WidgetKeys.positionMs], 15000);
+          final reloads = sink2.refreshes;
+          await p2.play(_podcast, bonus('bonus-b'));
+          await settle();
+          expect(sink2.current[WidgetKeys.positionMs], 0);
+          expect(sink2.refreshes, reloads + 1);
+          final everything = sink2.saved.expand((m) => m.values).join('|');
+          expect(
+            everything,
+            isNot(contains('bonus-')),
+            reason: 'S3: no identity',
+          );
+        },
+      );
+
       test('play, pause and seek always reload at once', () async {
         var n = sink2.refreshes;
         p2.emit(
