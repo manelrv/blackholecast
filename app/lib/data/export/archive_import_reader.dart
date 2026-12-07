@@ -273,7 +273,7 @@ ReadArchive readDataArchive(
       SyncBookmark.fromJson,
       kind: SyncKind.bookmark,
     ),
-    ..._queue(r, documents['queue.json']!),
+    ..._queue(r, documents['queue.json']!, skipped),
     'smart_list': r.list(
       'lists.json',
       documents['lists.json']!,
@@ -499,7 +499,11 @@ Map<String, Object?> _episodes(
   };
 }
 
-Map<String, Object?> _queue(_Items r, Map<String, Object?> doc) {
+Map<String, Object?> _queue(
+  _Items r,
+  Map<String, Object?> doc,
+  Map<String, int> skipped,
+) {
   const file = 'queue.json';
   final i = _Item(file, doc);
   final stamp = i.timeOrNull('updatedAt');
@@ -523,28 +527,49 @@ Map<String, Object?> _queue(_Items r, Map<String, Object?> doc) {
         'position': e.integer('position'),
         'feed_url': feedUrl,
         'guid': guid,
+        // The documented entry shape: validated, though the merge ignores it.
+        'added_at': e.time('addedAt'),
       };
     },
-    (_) => null,
-    kind: SyncKind.queue,
+    // Every entry decodes with the wire model, marked or not.
+    (e) =>
+        SyncQueueEntry.fromJson({'feed_url': e['feed_url'], 'guid': e['guid']}),
   );
-  // Never used: no stamp, nothing to merge.
-  if (stamp == null) return {};
-  entries.sort(
-    (a, b) => (a['position'] as int).compareTo(b['position'] as int),
-  );
+  if (stamp != null) {
+    entries.sort(
+      (a, b) => (a['position'] as int).compareTo(b['position'] as int),
+    );
+  }
   final queue = {
     'items': [
       for (final e in entries) {'feed_url': e['feed_url'], 'guid': e['guid']},
     ],
     'updated_at': stamp,
-    'device_id': i.str('deviceId'),
+    'device_id': stamp == null ? null : i.str('deviceId'),
   };
-  try {
-    SyncQueue.fromJson(queue);
-  } catch (_) {
-    throw const DataImportException(DataImportFailure.malformed, file);
+  if (stamp != null) {
+    try {
+      SyncQueue.fromJson(queue);
+    } catch (_) {
+      throw const DataImportException(DataImportFailure.malformed, file);
+    }
   }
+  // A queue holding an entry whose identifier the export removed
+  // (`redacted:`) is not merged at all: it replaces the whole local queue, so
+  // merging it without that entry would silently shorten it. Every entry of
+  // it counts as not importable. A queue without one keeps the sync rule
+  // (whole list, newest stamp wins); an unstamped queue is never merged.
+  if (entries.any(
+    (e) => (e['guid'] as String).startsWith(redactedGuidPrefix),
+  )) {
+    skipped.update(
+      SyncKind.queue,
+      (n) => n + entries.length,
+      ifAbsent: () => entries.length,
+    );
+    return {};
+  }
+  if (stamp == null) return {};
   return {'queue': queue};
 }
 

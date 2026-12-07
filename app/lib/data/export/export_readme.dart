@@ -39,7 +39,9 @@ open formats any app or script can read.
   the archive and different for each episode. An item with such a marker cannot
   be matched to an episode, so an import skips it and its progress is not
   recovered. An import skips ANY identifier that starts with `redacted:`,
-  a genuine one included. Feed URLs are normalized
+  a genuine one included. A queue (`queue.json`) that contains such an entry
+  is not imported at all, so it never replaces or shortens the queue on the
+  device that imports. Feed URLs are normalized
   (lower-case host, no fragment).
 - `updatedAt` and `deviceId` are the stamp of an item: when it last changed and
   on which installation. When the same item exists in two places, the one with

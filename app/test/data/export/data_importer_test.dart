@@ -1073,8 +1073,8 @@ void main() {
         final summary = await importArchive(out.bytes);
 
         expect(
-          (await dst.db.select(dst.db.queueItems).get()).map((q) => q.guid),
-          ['ep-1'],
+          await dst.db.select(dst.db.queueItems).get(),
+          isEmpty, // a queue with a marked entry is not merged at all
         );
         expect(summary.notImportable, greaterThan(0));
       },
@@ -1108,10 +1108,8 @@ void main() {
           (await guids()).where((g) => g.startsWith('redacted:')),
           isEmpty,
         );
-        expect(
-          (await dst.db.select(dst.db.queueItems).get()).map((q) => q.guid),
-          ['ep-1', 'ep-2'],
-        );
+        // The queue holds a marked entry, so it is not merged at all.
+        expect(await dst.db.select(dst.db.queueItems).get(), isEmpty);
         expect(dst.files.kept, isEmpty);
         for (final (kind, key) in await outbox(dst.db)) {
           expect(key, isNot(contains('redacted:')), reason: kind);
@@ -1121,9 +1119,9 @@ void main() {
         expect(skipped(DataImportType.episodes), 2);
         expect(skipped(DataImportType.history), 1);
         expect(skipped(DataImportType.bookmarks), 1);
-        expect(skipped(DataImportType.queue), 1);
+        expect(skipped(DataImportType.queue), 3); // every entry of the queue
         expect(skipped(DataImportType.transcripts), 1);
-        expect(summary.notImportable, 6);
+        expect(summary.notImportable, 8);
         expect(summary.counts[DataImportType.transcripts]?.total ?? 0, 0);
         // The rest merged as usual.
         expect(summary.counts[DataImportType.bookmarks]!.added, 1);
@@ -1156,6 +1154,41 @@ void main() {
       expect((row.guid, row.note), ('ep-real', 'mine'));
       expect(await outbox(dst.db), isEmpty);
       expect(await raw(dst.db), before);
+    });
+
+    test('a newer queue with a marked entry never changes the local queue: '
+        'marker-only, and mixed with a normal entry', () async {
+      await seed(dst.db, at: t1, device: 'dev-local', v: 1);
+      final before = (await library(dst.db))['queue.json'];
+      expect((before!['items'] as List), isNotEmpty);
+      for (final guids in [
+        ['redacted:00000000000000000000000000000004'],
+        ['ep-9', 'redacted:00000000000000000000000000000004'],
+      ]) {
+        await srcDb.delete(srcDb.queueItems).go();
+        await queueOf(guids);
+        await dst.db.delete(dst.db.syncOutbox).go();
+
+        final summary = await importArchive((await exportSrc()).bytes);
+
+        expect((await library(dst.db))['queue.json'], before);
+        expect(
+          summary.counts[DataImportType.queue]!.notImportable,
+          guids.length,
+        );
+        expect(summary.counts[DataImportType.queue]!.total, 0);
+        expect(
+          (await outbox(dst.db)).where((e) => e.$1 == SyncKind.queue),
+          isEmpty,
+        );
+      }
+      // Without a marker the whole-list newest-wins rule is unchanged.
+      await queueOf(['ep-9']);
+      await importArchive((await exportSrc()).bytes);
+      expect(
+        (await dst.db.select(dst.db.queueItems).get()).map((q) => q.guid),
+        ['ep-9'],
+      );
     });
 
     test('a removed identifier never overwrites the state of a real episode '
@@ -1639,6 +1672,32 @@ void main() {
       );
     });
 
+    test('rejects a malformed addedAt on a marked queue entry, and one that '
+        'is missing', () async {
+      for (final addedAt in <Object?>['yesterday', 5, null]) {
+        await refused(
+          zip(
+            edited(files, 'queue.json', (d) {
+              (d['items'] as List).add({
+                'feedUrl': feed,
+                'guid': 'redacted:00000000000000000000000000000003',
+                'position': 9,
+                'addedAt': ?addedAt,
+              });
+            }),
+          ),
+          DataImportFailure.malformed,
+          file: 'queue.json',
+        );
+      }
+      // An entry that is not a map is no entry.
+      await refused(
+        zip(edited(files, 'queue.json', (d) => (d['items'] as List).add(7))),
+        DataImportFailure.malformed,
+        file: 'queue.json',
+      );
+    });
+
     test('counts a marked entry even when the queue has no stamp', () async {
       final before = (await library(dst.db))['queue.json'];
       final summary = await importArchive(
@@ -1650,11 +1709,14 @@ void main() {
               'feedUrl': feed,
               'guid': 'redacted:00000000000000000000000000000002',
               'position': 5,
+              'addedAt': t0.toIso8601String(),
             });
           }),
         ),
       );
-      expect(summary.counts[DataImportType.queue]!.notImportable, 1);
+      // Not merged, so the whole queue (the file's entry and the marked one)
+      // is counted.
+      expect(summary.counts[DataImportType.queue]!.notImportable, 2);
       expect((await library(dst.db))['queue.json'], before);
     });
 
