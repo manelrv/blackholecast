@@ -150,6 +150,7 @@ class WidgetPublisher {
     required this.artwork,
     DateTime Function()? now,
     this.progressInterval = widgetProgressInterval,
+    this.progressReloadInterval,
   }) : _now = now ?? DateTime.now {
     _subs = [
       queue.listen((entries) {
@@ -180,6 +181,17 @@ class WidgetPublisher {
   final WidgetArtwork artwork;
   final DateTime Function() _now;
   final Duration progressInterval;
+
+  /// How often progress alone asks the widget to redraw. Null: at every
+  /// publish (Android's RemoteViews cannot move on by themselves). On iOS the
+  /// widget moves the ring and the times on by itself from the published
+  /// position (time-based views), so a progress publish only saves the data
+  /// and a reload is spent every [progressReloadInterval], enough to keep the
+  /// widget's idea of "still playing" fresh: WidgetKit budgets reloads, and a
+  /// pause must find one left. Play, pause, seek, load, queue and language
+  /// changes always reload.
+  final Duration? progressReloadInterval;
+  DateTime? _reloadedAt;
   late final List<StreamSubscription<Object?>> _subs;
 
   PlaybackState _state = PlaybackState.idle;
@@ -277,6 +289,7 @@ class WidgetPublisher {
     _lastSeek = _state.seekCount;
     final immediate =
         previous == null || !_sameShape(previous, content) || seeked;
+    var reload = true;
     if (!immediate) {
       final due =
           _state.playing &&
@@ -284,13 +297,18 @@ class WidgetPublisher {
           _now().difference(_publishedAt!) >= progressInterval &&
           previous[WidgetKeys.positionMs] != content[WidgetKeys.positionMs];
       if (!due) return;
+      final every = progressReloadInterval;
+      reload =
+          every == null ||
+          _reloadedAt == null ||
+          _now().difference(_reloadedAt!) >= every;
     }
-    _publish(content);
+    _publish(content, reload: reload);
   }
 
   int _lastSeek = 0;
 
-  void _publish(Map<String, Object?> content) {
+  void _publish(Map<String, Object?> content, {required bool reload}) {
     _published = content;
     _publishedAt = _now();
     final stamped = {
@@ -312,7 +330,10 @@ class WidgetPublisher {
         }
         _startArtwork();
         await sink.save(stamped);
-        await sink.refresh();
+        if (reload) {
+          await sink.refresh();
+          _reloadedAt = _now();
+        }
       } catch (e) {
         debugPrint('Widget update failed (${e.runtimeType}).');
         // Not delivered: the next change publishes again.

@@ -306,6 +306,8 @@ Future<List<Override>> bootstrapAudio({
       queue: queue.watch(),
       skipForward: settings.watch().map((s) => s.skipForward).distinct(),
       labels: ios ? deviceWidgetLabels() : null,
+      // The iOS widget animates by itself between reloads.
+      progressReloadInterval: ios ? const Duration(minutes: 2) : null,
       sink: widgetSink ?? const HomeWidgetSink(),
       artwork:
           widgetArtwork ??

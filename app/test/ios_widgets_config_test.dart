@@ -222,4 +222,30 @@ void main() {
         .readAsStringSync();
     expect(intents, contains('await WidgetCommandBridge.shared.run('));
   });
+
+  test('the times move by themselves while playing and the views never read the clock', () {
+    final views = File('ios/BlackholeCastWidgets/WidgetViews.swift')
+        .readAsStringSync();
+    // Elapsed and remaining are time-based views over the published position
+    // (no reload needed); the ring is drawn from the entry.
+    expect(
+      views,
+      contains('Text(timerInterval: range, pauseTime: nil, countsDown: false'),
+    );
+    expect(
+      views,
+      contains('Text(timerInterval: range, pauseTime: nil, countsDown: true'),
+    );
+    // Reading Date() while a view is built would freeze at the last build.
+    expect(views, isNot(contains('Date()')));
+    expect(views, isNot(contains('Date.now')));
+    final data = File('ios/BlackholeCastWidgets/WidgetData.swift')
+        .readAsStringSync();
+    // The anchor is the published position at the published time, in the
+    // units the Dart publisher writes (epoch milliseconds, milliseconds).
+    expect(data, contains('publishedAt.addingTimeInterval(-position)'));
+    expect(data, contains(r'$0 / 1000'));
+    expect(data, contains('static let entryInterval: TimeInterval = 15'));
+    expect(data, contains('static let freshness: TimeInterval = 150'));
+  });
 }

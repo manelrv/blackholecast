@@ -16,23 +16,22 @@ struct PlayerProvider: TimelineProvider {
     if context.isPreview {
       completion(PlayerEntry(date: .now, snapshot: .sample, isPreview: true))
     } else {
-      completion(PlayerEntry(date: .now, snapshot: PlayerSnapshot.load().at(.now)))
+      let now = Date()
+      completion(PlayerEntry(date: now, snapshot: PlayerSnapshot.entries(for: .load(), now: now)[0].snapshot))
     }
   }
 
-  /// The published state, moved on with the clock while it is fresh (the app
-  /// publishes at least every 15 s while it plays and reloads the timeline),
-  /// then drawn as paused once it is stale (the app is gone).
+  /// The published state. While it plays the elapsed and remaining times are
+  /// time-based views (`playbackRange`) that move by themselves with no reload
+  /// at all; the ring and the satellite are drawn, so the timeline places them
+  /// with an entry every 15 s up to the freshness limit and a last entry draws
+  /// the state as paused once it is stale (the app is gone). The app reloads
+  /// on every play, pause, seek and load, and every 2 min while playing.
   func getTimeline(in context: Context, completion: @escaping (Timeline<PlayerEntry>) -> Void) {
     let stored = PlayerSnapshot.load()
     let now = Date()
-    var dates = [now]
-    if stored.hasEpisode, stored.playing {
-      dates += (1...3).map { now.addingTimeInterval(Double($0) * 15) }
-      dates.append(stored.publishedAt.addingTimeInterval(PlayerSnapshot.freshness + 1))
-    }
-    let entries = Set(dates.filter { $0 >= now }).sorted().map {
-      PlayerEntry(date: $0, snapshot: stored.at($0))
+    let entries = PlayerSnapshot.entries(for: stored, now: now).map {
+      PlayerEntry(date: $0.date, snapshot: $0.snapshot)
     }
     completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60))))
   }

@@ -84,10 +84,11 @@ struct PlayerSnapshot: Equatable {
   var publishedAt: Date
   var labels: WidgetLabels
 
-  /// A playing state older than this is drawn as paused: the app publishes
-  /// every 15 s while it plays, so a silence means it is gone (the same rule
-  /// as the Android widget, with some room for WidgetKit's own delays).
-  static let freshness: TimeInterval = 45
+  /// A playing state older than this is drawn as paused. The app saves the
+  /// position every 15 s while it plays and reloads the widget at least every
+  /// 2 min (progress itself needs no reload: see [playbackRange]), so a longer
+  /// silence means the app is gone.
+  static let freshness: TimeInterval = 150
 
   var progress: Double? {
     guard let duration, duration > 0 else { return nil }
@@ -99,21 +100,59 @@ struct PlayerSnapshot: Equatable {
     return max(duration - position, 0)
   }
 
-  /// The snapshot as it will look at [date]: a playing episode moves on with
-  /// the clock while the data is fresh, and turns paused when it is not.
-  func at(_ date: Date) -> PlayerSnapshot {
-    guard hasEpisode, playing else { return self }
-    // Never beyond the freshness limit: once the state is stale the ring
-    // stops where it last was shown, it does not jump back to the stored
-    // position.
-    let age = min(date.timeIntervalSince(publishedAt), Self.freshness)
+  /// While playing: the span of dates over which the episode plays, anchored
+  /// so that `publishedAt` is at `position`. The views draw the ring, the
+  /// elapsed and the remaining time from it with SwiftUI's time-based views
+  /// (`ProgressView(timerInterval:)`, `Text(timerInterval:)`), which the
+  /// system keeps moving without any reload or timeline entry. Nil when
+  /// paused, empty or without a duration.
+  var playbackRange: ClosedRange<Date>? {
+    guard hasEpisode, playing, let duration, duration > 0 else { return nil }
+    let start = publishedAt.addingTimeInterval(-position)
+    return start...start.addingTimeInterval(duration)
+  }
+
+  /// The same state drawn as paused where it stopped being believed: the
+  /// position moves on to the freshness limit and no further (it never jumps
+  /// back to the stored one).
+  var stale: PlayerSnapshot {
     var s = self
-    if date.timeIntervalSince(publishedAt) > Self.freshness { s.playing = false }
-    if age > 0 {
-      let moved = position + age
-      s.position = duration.map { min(moved, $0) } ?? moved
-    }
+    s.playing = false
+    let moved = position + Self.freshness
+    s.position = duration.map { min(moved, $0) } ?? moved
     return s
+  }
+
+  /// The same playing state moved on to [date] (the anchor of
+  /// [playbackRange] does not change).
+  func projected(to date: Date) -> PlayerSnapshot {
+    var s = self
+    let moved = position + max(date.timeIntervalSince(publishedAt), 0)
+    s.position = duration.map { min(moved, $0) } ?? moved
+    s.publishedAt = date
+    return s
+  }
+
+  /// Seconds between the entries of a playing timeline: they place the ring
+  /// and the satellite; the times are time-based views and move by
+  /// themselves.
+  static let entryInterval: TimeInterval = 15
+
+  /// The entries of the timeline at [now]. A playing state that is fresh gets
+  /// an entry every [entryInterval] up to the freshness limit, and the stale
+  /// look right after it; anything else is a single static entry.
+  static func entries(for stored: PlayerSnapshot, now: Date) -> [(date: Date, snapshot: PlayerSnapshot)] {
+    guard stored.hasEpisode, stored.playing else { return [(now, stored)] }
+    let limit = stored.publishedAt.addingTimeInterval(freshness)
+    if now >= limit { return [(now, stored.stale)] }
+    var out = [(date: Date, snapshot: PlayerSnapshot)]()
+    var date = now
+    while date < limit {
+      out.append((date, stored.projected(to: date)))
+      date = date.addingTimeInterval(entryInterval)
+    }
+    out.append((limit.addingTimeInterval(1), stored.stale))
+    return out
   }
 
   static func load() -> PlayerSnapshot {

@@ -282,6 +282,86 @@ void main() {
     expect(sink.current[WidgetKeys.playing], false);
   });
 
+  group(
+    'with a progress reload interval (iOS: the widget animates itself)',
+    () {
+      late FakeEpisodePlayer p2;
+      late _Sink sink2;
+      late WidgetPublisher pub2;
+      var clock2 = DateTime(2026, 1, 1);
+
+      setUp(() async {
+        clock2 = DateTime(2026, 1, 1);
+        p2 = FakeEpisodePlayer();
+        sink2 = _Sink();
+        pub2 = WidgetPublisher(
+          player: p2,
+          queue: const Stream<List<QueueEntry>>.empty(),
+          skipForward: const Stream<int>.empty(),
+          sink: sink2,
+          artwork: _Artwork(),
+          now: () => clock2,
+          progressReloadInterval: const Duration(minutes: 2),
+        );
+        await p2.play(_podcast, _episode('A'));
+        await settle();
+      });
+      tearDown(() => pub2.dispose());
+
+      Future<void> tick(int seconds) async {
+        clock2 = clock2.add(const Duration(seconds: 15));
+        p2.emit(p2.state.copyWith(position: Duration(seconds: seconds)));
+        await settle();
+      }
+
+      test(
+        'progress is still saved every 15 s but reloads only every 2 min',
+        () async {
+          final saves = sink2.saved.length;
+          final reloads = sink2.refreshes;
+          for (var i = 1; i <= 7; i++) {
+            await tick(15 * i);
+          }
+          expect(sink2.saved.length, saves + 7, reason: 'data stays current');
+          expect(sink2.refreshes, reloads, reason: '105 s: no reload yet');
+          await tick(120);
+          expect(sink2.saved.length, saves + 8);
+          expect(
+            sink2.refreshes,
+            reloads + 1,
+            reason: '120 s since the last reload',
+          );
+          expect(sink2.current[WidgetKeys.positionMs], 120000);
+        },
+      );
+
+      test('play, pause and seek always reload at once', () async {
+        var n = sink2.refreshes;
+        p2.emit(
+          p2.state.copyWith(
+            playing: false,
+            position: const Duration(seconds: 7),
+          ),
+        );
+        await settle();
+        expect(sink2.refreshes, n + 1);
+        n = sink2.refreshes;
+        p2.emit(p2.state.copyWith(playing: true));
+        await settle();
+        expect(sink2.refreshes, n + 1);
+        n = sink2.refreshes;
+        p2.emit(
+          p2.state.copyWith(
+            position: const Duration(seconds: 90),
+            seekCount: 1,
+          ),
+        );
+        await settle();
+        expect(sink2.refreshes, n + 1);
+      });
+    },
+  );
+
   group('HomeWidgetSink on iOS', () {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('home_widget');

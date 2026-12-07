@@ -102,6 +102,38 @@ struct SkipForwardControl: View {
   }
 }
 
+/// The elapsed time: counting by itself while playing, fixed when paused.
+struct ElapsedText: View {
+  var snapshot: PlayerSnapshot
+
+  var body: some View {
+    if let range = snapshot.playbackRange {
+      Text(timerInterval: range, pauseTime: nil, countsDown: false, showsHours: (snapshot.duration ?? 0) >= 3600)
+        .monospacedDigit()
+    } else {
+      Text(formatClock(snapshot.position)).monospacedDigit()
+    }
+  }
+}
+
+/// The time left in the app's template ("{time} left"): counting down by
+/// itself while playing, a rounded "38 min" when paused.
+struct RemainingLabel: View {
+  var snapshot: PlayerSnapshot
+
+  var body: some View {
+    let parts = snapshot.labels.remaining.components(separatedBy: "{time}")
+    if let range = snapshot.playbackRange, parts.count == 2 {
+      Text(parts[0])
+        + Text(timerInterval: range, pauseTime: nil, countsDown: true, showsHours: (snapshot.duration ?? 0) >= 3600)
+          .monospacedDigit()
+        + Text(parts[1])
+    } else if let text = remainingText(snapshot) {
+      Text(text)
+    }
+  }
+}
+
 func formatClock(_ seconds: TimeInterval) -> String {
   let total = Int(max(seconds, 0))
   let h = total / 3600, m = (total % 3600) / 60, s = total % 60
@@ -230,8 +262,9 @@ struct MediumView: View {
           Spacer(minLength: 0)
           HStack(spacing: 4) {
             SkipForwardControl(snapshot: snapshot)
-            if let remaining = remainingText(snapshot) {
-              Text(remaining).font(.system(size: 11, weight: .medium)).foregroundColor(Tokens.muted)
+            if snapshot.duration != nil {
+              RemainingLabel(snapshot: snapshot)
+                .font(.system(size: 11, weight: .medium)).foregroundColor(Tokens.muted)
                 .lineLimit(1)
             }
           }
@@ -262,15 +295,16 @@ struct LargeView: View {
           RingPlayer(snapshot: snapshot, diameter: 176, coverInset: 17, buttonSize: 56)
           HStack {
             VStack(alignment: .leading, spacing: 0) {
-              Text(formatClock(snapshot.position)).font(Tokens.display(13, .bold))
+              ElapsedText(snapshot: snapshot).font(Tokens.display(13, .bold))
                 .foregroundColor(Tokens.text)
               Text(snapshot.labels.elapsed).font(.system(size: 11, weight: .medium))
-                .foregroundColor(Tokens.muted)
+                .foregroundColor(Tokens.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
+            .frame(width: 72, alignment: .leading)
             Spacer()
             // Beside the ring there is room for two short lines only.
-            if let remaining = remainingText(snapshot) {
-              Text(remaining).font(.system(size: 11, weight: .medium))
+            if snapshot.duration != nil {
+              RemainingLabel(snapshot: snapshot).font(.system(size: 11, weight: .medium))
                 .foregroundColor(Tokens.muted)
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
@@ -348,7 +382,14 @@ struct RectangularAccessoryView: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(snapshot.title).font(.headline).lineLimit(1)
         Text(snapshot.podcast).font(.caption).lineLimit(1)
-        ProgressView(value: snapshot.progress ?? 0).progressViewStyle(.linear).padding(.top, 2)
+        Group {
+          if let range = snapshot.playbackRange {
+            ProgressView(timerInterval: range, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+          } else {
+            ProgressView(value: snapshot.progress ?? 0)
+          }
+        }
+        .progressViewStyle(.linear).padding(.top, 2)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
