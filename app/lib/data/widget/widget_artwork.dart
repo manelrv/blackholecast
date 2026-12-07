@@ -7,12 +7,23 @@ import 'dart:ui' as ui;
 
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:path_provider_foundation/path_provider_foundation.dart';
 
 /// Longest side of the stored artwork, in pixels.
 const widgetArtworkMaxSide = 256;
 
 /// Largest image accepted from the network.
 const _maxDownload = 8 * 1024 * 1024;
+
+/// The App Group's shared container (iOS): the widget extension reads the
+/// artwork from there; the app's own storage is not visible to it.
+Future<Directory> appGroupDirectory() async {
+  final path = await PathProviderFoundation().getContainerPath(
+    appGroupIdentifier: 'group.com.blackholecast.app',
+  );
+  if (path == null) throw StateError('App Group container unavailable');
+  return Directory(path);
+}
 
 /// Turns a downloaded image into a small file for the widget.
 abstract interface class WidgetArtwork {

@@ -1041,5 +1041,12 @@
   "opmlStartOnlyNewHint": "Lo anterior queda como escuchado; lo tienes siempre en «Todos» y puedes recuperarlo cuando quieras.",
   "opmlStartAllUnplayed": "Todo sin escuchar",
   "podcastMarkAllUnplayed": "Marcar todo como no escuchado",
-  "podcastMarkedAllUnplayed": "{count, plural, =1{1 episodio marcado como no escuchado} other{{count} episodios marcados como no escuchados}}"
+  "podcastMarkedAllUnplayed": "{count, plural, =1{1 episodio marcado como no escuchado} other{{count} episodios marcados como no escuchados}}",
+  "widgetNothingPlaying": "Nada en reproducción",
+  "widgetOpenApp": "Abrir BlackholeCast",
+  "widgetUpNext": "A continuación",
+  "widgetPlaying": "Reproduciendo",
+  "widgetPaused": "En pausa",
+  "widgetElapsed": "transcurrido",
+  "widgetRemaining": "{time} restantes"
 }

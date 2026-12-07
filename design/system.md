@@ -122,7 +122,7 @@ All motion is off when `MediaQuery.disableAnimations` is true. Flutter: `BhcMoti
 
 Amber is allowed in three places only:
 
-1. The ring: player progress only (the orbit ring is not used around square covers).
+1. The ring: player progress only, in the player and in the iOS widgets that show the same progress (`design/ios-widgets/02-anillo-orbital.html`, decided 2026-12-07); the orbit ring is not used around square covers.
 2. Progress markers: scrubber marker, mini-player bar, linear progress bars (library cards), progress indicators.
 3. The one primary action: play / pause (and `FilledButton` as primary); in the library, the hero card's play button.
 

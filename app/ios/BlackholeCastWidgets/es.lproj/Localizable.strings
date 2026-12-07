@@ -1,0 +1,6 @@
+"widget.displayName" = "BlackholeCast";
+"widget.description" = "Lo que suena, con su progreso.";
+"widget.nothingPlaying" = "Nada en reproducción";
+"widget.openApp" = "Abrir BlackholeCast";
+"widget.intent.toggle" = "Reproducir o pausar";
+"widget.intent.skipForward" = "Adelantar";

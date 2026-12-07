@@ -41,7 +41,13 @@ enum ShortcutAction {
   importOpml('import_opml'),
 
   /// Export the subscriptions as an OPML file.
-  exportOpml('export_opml');
+  exportOpml('export_opml'),
+
+  // Widgets (iOS).
+
+  /// Open the player over the shell, without changing what plays: a tap on a
+  /// home-screen or lock-screen widget.
+  player('player');
 
   const ShortcutAction(this.id);
 

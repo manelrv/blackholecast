@@ -3865,5 +3865,34 @@
   "podcastMarkAllUnplayed": "Mark all as unplayed",
   "@podcastMarkAllUnplayed": {"description": "Podcast page overflow menu item: marks every episode of the podcast as unplayed."},
   "podcastMarkedAllUnplayed": "{count, plural, =1{1 episode marked as unplayed} other{{count} episodes marked as unplayed}}",
-  "@podcastMarkedAllUnplayed": {"description": "Message after marking every episode of the podcast unplayed; the count is how many episodes changed.", "placeholders": {"count": {"type": "int", "format": "decimalPattern"}}}
+  "@podcastMarkedAllUnplayed": {"description": "Message after marking every episode of the podcast unplayed; the count is how many episodes changed.", "placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "widgetNothingPlaying": "Nothing playing",
+  "@widgetNothingPlaying": {
+    "description": "Home-screen and lock-screen widget (iOS) title when no episode is loaded."
+  },
+  "widgetOpenApp": "Open BlackholeCast",
+  "@widgetOpenApp": {
+    "description": "Widget (iOS) hint under \"Nothing playing\": tapping opens the app. BlackholeCast is the brand name."
+  },
+  "widgetUpNext": "Up next",
+  "@widgetUpNext": {
+    "description": "Widget (iOS) small caption above the next queued episode."
+  },
+  "widgetPlaying": "Playing",
+  "@widgetPlaying": {
+    "description": "Widget (iOS) small caption of the medium widget while an episode plays."
+  },
+  "widgetPaused": "Paused",
+  "@widgetPaused": {
+    "description": "Widget (iOS) small caption of the medium widget while an episode is paused."
+  },
+  "widgetElapsed": "elapsed",
+  "@widgetElapsed": {
+    "description": "Widget (iOS) caption under the elapsed time of the large widget, e.g. \"1:02:14 elapsed\" (the time is above it)."
+  },
+  "widgetRemaining": "{time} left",
+  "@widgetRemaining": {
+    "description": "Widget (iOS) time left of the episode; time is formatted by the system, like \"38 min\".",
+    "placeholders": {"time": {"type": "String"}}
+  }
 }

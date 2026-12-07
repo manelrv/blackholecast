@@ -1,0 +1,28 @@
+{
+  "title": "Widgets de pantalla de inicio de iOS",
+  "brief": "Tres direcciones para los widgets de iOS de BlackholeCast (WidgetKit): systemSmall, systemMedium, systemLarge y accesorios de pantalla de bloqueo; estados reproduciendo, en pausa y vacío; claro y oscuro; iOS 16 (solo abre la app) frente a iOS 17+ (botones con App Intents).",
+  "feature": "odd/tasks/ios-widgets.md",
+  "artboards": [
+    {
+      "file": "01-portada-protagonista.html",
+      "title": "A · Portada protagonista",
+      "tradeoff": "Reconocible de un vistazo y sencillo de construir; menos densidad (en pequeño no hay salto, el texto va sobre la portada) y sin accesorios de bloqueo.",
+      "width": 1440,
+      "height": 3704
+    },
+    {
+      "file": "02-anillo-orbital.html",
+      "title": "B · Anillo orbital",
+      "tradeoff": "Identidad máxima y progreso legible; portada circular pequeña, título de una línea en pequeño y pide una excepción a la regla «el anillo solo en el reproductor».",
+      "width": 1440,
+      "height": 4672
+    },
+    {
+      "file": "03-cola-y-bloqueo.html",
+      "title": "C · Cola y pantalla de bloqueo",
+      "tradeoff": "Máxima utilidad (cola visible, accesorios de bloqueo); texto de 11–12 pt, más datos en el App Group y más trabajo de implementación; la portada pierde protagonismo.",
+      "width": 1440,
+      "height": 4692
+    }
+  ]
+}

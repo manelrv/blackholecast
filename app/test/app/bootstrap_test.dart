@@ -8,6 +8,7 @@ import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/app/bootstrap.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
+import 'package:blackholecast/data/widget/widget_commands.dart';
 import 'package:blackholecast/data/widget/widget_publisher.dart';
 import 'package:blackholecast/data/downloads/drift_download_manager.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
@@ -50,6 +51,13 @@ import '../support/queue_repository_contract.dart'
 class _NoArtwork implements WidgetArtwork {
   @override
   Future<String?> fetch(Uri url, {bool Function()? isCurrent}) async => null;
+}
+
+class _FakeCommands implements WidgetCommandSource {
+  void Function(WidgetCommand)? deliver;
+  @override
+  void listen(void Function(WidgetCommand command) onCommand) =>
+      deliver = onCommand;
 }
 
 class _SpySink implements WidgetSink {
@@ -97,6 +105,7 @@ void main() {
     BackgroundRefreshScheduler? scheduler,
     Duration? initTimeout,
     WidgetSink? widgetSink,
+    WidgetCommandSource? widgetCommands,
   }) => bootstrapAudio(
     database: db,
     createPlayer: (_, localFiles, _) {
@@ -112,6 +121,7 @@ void main() {
     refreshScheduler: scheduler ?? FakeBackgroundRefreshScheduler(),
     initTimeout: initTimeout,
     widgetSink: widgetSink,
+    widgetCommands: widgetCommands,
     widgetArtwork: _NoArtwork(),
     createClient: () => MockClient((_) async => http.Response('', 200)),
   );
@@ -153,6 +163,40 @@ void main() {
       expect(sink.refreshes, greaterThan(1));
     },
   );
+
+  test('widget buttons act on the player like its own buttons', () async {
+    final commands = _FakeCommands();
+    await boot(
+      initService: (builder) async => builder(),
+      widgetCommands: commands,
+    );
+    await pumpEventQueue();
+    expect(commands.deliver, isNotNull);
+    await player.play(
+      Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P'),
+      Episode(
+        guid: 'g',
+        title: 'T',
+        enclosure: Enclosure(url: Uri.parse('https://x.test/a.mp3')),
+      ),
+    );
+    commands.deliver!(WidgetCommand.togglePlayPause);
+    await pumpEventQueue();
+    expect(player.pauseCalls, 1);
+    commands.deliver!(WidgetCommand.togglePlayPause);
+    await pumpEventQueue();
+    expect(player.resumeCalls, 1);
+    commands.deliver!(WidgetCommand.skipForward);
+    await pumpEventQueue();
+    expect(player.seekCalls, hasLength(1));
+    expect(player.seekCalls.single, const Duration(seconds: 30));
+  });
+
+  test('no widget command source on a platform without one', () async {
+    // The test platform (macOS or Linux host) has no App Intents.
+    await boot(initService: (builder) async => builder());
+    await pumpEventQueue();
+  });
 
   test('registers the background refresh once at start', () async {
     final scheduler = FakeBackgroundRefreshScheduler();

@@ -13,13 +13,25 @@ class SceneDelegate: FlutterSceneDelegate {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     for context in connectionOptions.urlContexts {
       OpmlOpenBridge.shared.open(url: context.url)
+      WidgetLink.open(context.url)
     }
   }
 
   override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
     for context in URLContexts {
       OpmlOpenBridge.shared.open(url: context.url)
+      WidgetLink.open(context.url)
     }
     super.scene(scene, openURLContexts: URLContexts)
+  }
+}
+
+/// A tap on a widget opens `blackholecast://player`: the app shows the player
+/// through the shortcut channel (the app has Flutter deep linking off, so no
+/// URL reaches the Dart router).
+enum WidgetLink {
+  static func open(_ url: URL) {
+    guard url.scheme == "blackholecast", url.host == "player" else { return }
+    Task { @MainActor in ShortcutBridge.shared.run("player") }
   }
 }

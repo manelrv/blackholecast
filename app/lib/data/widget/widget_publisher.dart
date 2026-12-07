@@ -1,4 +1,5 @@
-/// Publishes what the Android home-screen widget shows (S2, S4).
+/// Publishes what the home-screen widgets show (Android, S2 and S4 of
+/// `odd/tasks/widgets.md`; iOS, S2 to S5 of `odd/tasks/ios-widgets.md`).
 library;
 
 import 'dart:async';
@@ -7,13 +8,18 @@ import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../../domain/episode_player.dart';
+import '../../domain/playback_settings.dart' show defaultSkipForward;
+import '../../l10n/generated/app_localizations.dart';
 import '../../domain/queue_repository.dart';
 import 'widget_artwork.dart';
 
-export 'widget_artwork.dart' show FileWidgetArtwork, WidgetArtwork;
+export 'widget_artwork.dart'
+    show FileWidgetArtwork, WidgetArtwork, appGroupDirectory;
 
 /// Preference keys shared with the Kotlin widget providers
-/// (`app/android/.../widget/WidgetData.kt`). Only these are ever stored.
+/// (`app/android/.../widget/WidgetData.kt`) and the Swift widget extension
+/// (`app/ios/BlackholeCastWidgets/WidgetData.swift`). Only these are ever
+/// stored.
 abstract final class WidgetKeys {
   static const hasEpisode = 'has_episode';
   static const title = 'title';
@@ -25,7 +31,29 @@ abstract final class WidgetKeys {
   static const skipForwardSeconds = 'skip_forward_s';
   static const artworkPath = 'artwork_path';
   static const publishedAtMs = 'published_at_ms';
+
+  // The words the iOS widget shows, in the app's language (from the ARB
+  // files): the extension has no user-facing strings of its own.
+  static const labelNothingPlaying = 'label_nothing_playing';
+  static const labelOpenApp = 'label_open_app';
+  static const labelUpNext = 'label_up_next';
+  static const labelPlaying = 'label_playing';
+  static const labelPaused = 'label_paused';
+  static const labelPlay = 'label_play';
+  static const labelPause = 'label_pause';
+  static const labelSkipForward = 'label_skip_forward';
+  static const labelElapsed = 'label_elapsed';
+
+  /// A template: the widget replaces `{time}` with the formatted time.
+  static const labelRemaining = 'label_remaining';
 }
+
+/// The App Group the app and the iOS widget extension share
+/// (`ios/Runner/Runner.entitlements`, `ios/BlackholeCastWidgets/`).
+const iosAppGroupId = 'group.com.blackholecast.app';
+
+/// The `kind` of the one iOS widget (all sizes and lock-screen accessories).
+const iosWidgetKind = 'BlackholeCastPlayer';
 
 /// Where the widget's data goes.
 abstract interface class WidgetSink {
@@ -59,12 +87,20 @@ bool isOurWidgetProvider(String? className) {
   return widgetProviders.contains(qualified);
 }
 
-/// [WidgetSink] over the `home_widget` plugin.
+/// [WidgetSink] over the `home_widget` plugin. On iOS the data goes to the
+/// App Group's `UserDefaults` and a refresh reloads the WidgetKit timelines
+/// of [iosWidgetKind].
 class HomeWidgetSink implements WidgetSink {
-  const HomeWidgetSink();
+  const HomeWidgetSink({this.platform});
+
+  /// The platform to act for; the one the app runs on when null.
+  final TargetPlatform? platform;
+
+  bool get _ios => (platform ?? defaultTargetPlatform) == TargetPlatform.iOS;
 
   @override
   Future<void> save(Map<String, Object?> values) async {
+    if (_ios) await HomeWidget.setAppGroupId(iosAppGroupId);
     for (final entry in values.entries) {
       await HomeWidget.saveWidgetData<Object?>(entry.key, entry.value);
     }
@@ -73,11 +109,16 @@ class HomeWidgetSink implements WidgetSink {
   @override
   Future<bool> hasWidgets() async {
     final installed = await HomeWidget.getInstalledWidgets();
+    if (_ios) return installed.any((w) => w.iOSKind == iosWidgetKind);
     return installed.any((w) => isOurWidgetProvider(w.androidClassName));
   }
 
   @override
   Future<void> refresh() async {
+    if (_ios) {
+      await HomeWidget.updateWidget(iOSName: iosWidgetKind);
+      return;
+    }
     for (final name in widgetProviders) {
       await HomeWidget.updateWidget(qualifiedAndroidName: name);
     }
@@ -104,6 +145,7 @@ class WidgetPublisher {
     required EpisodePlayer player,
     required Stream<List<QueueEntry>> queue,
     required Stream<int> skipForward,
+    Stream<AppLocalizations>? labels,
     required this.sink,
     required this.artwork,
     DateTime Function()? now,
@@ -120,6 +162,11 @@ class WidgetPublisher {
         _skip = s;
         _changed();
       }, onError: (_) {}),
+      if (labels != null)
+        labels.listen((l) {
+          _l10n = l;
+          _changed();
+        }, onError: (_) {}),
       player.states.listen((s) {
         _state = s;
         _changed();
@@ -139,6 +186,7 @@ class WidgetPublisher {
   String? _nextGuid;
   String? _nextTitle;
   int? _skip;
+  AppLocalizations? _l10n;
 
   Map<String, Object?>? _published;
   DateTime? _publishedAt;
@@ -156,7 +204,28 @@ class WidgetPublisher {
     return e.imageUrl ?? _state.podcast?.imageUrl;
   }
 
-  Map<String, Object?> _content() {
+  /// The widget's words in the app's language; empty until [labels] gave one
+  /// (the Android widget has its own resources and passes none).
+  Map<String, Object?> _labels() {
+    final l = _l10n;
+    if (l == null) return const {};
+    return {
+      WidgetKeys.labelNothingPlaying: l.widgetNothingPlaying,
+      WidgetKeys.labelOpenApp: l.widgetOpenApp,
+      WidgetKeys.labelUpNext: l.widgetUpNext,
+      WidgetKeys.labelPlaying: l.widgetPlaying,
+      WidgetKeys.labelPaused: l.widgetPaused,
+      WidgetKeys.labelPlay: l.playerPlay,
+      WidgetKeys.labelPause: l.playerPause,
+      WidgetKeys.labelSkipForward: l.playerForward(_skip ?? defaultSkipForward),
+      WidgetKeys.labelElapsed: l.widgetElapsed,
+      WidgetKeys.labelRemaining: l.widgetRemaining('{time}'),
+    };
+  }
+
+  Map<String, Object?> _content() => {..._episodeContent(), ..._labels()};
+
+  Map<String, Object?> _episodeContent() {
     final episode = _state.episode;
     if (episode == null) {
       return {

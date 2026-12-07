@@ -1,0 +1,6 @@
+"widget.displayName" = "BlackholeCast";
+"widget.description" = "What is playing, with its progress.";
+"widget.nothingPlaying" = "Nothing playing";
+"widget.openApp" = "Open BlackholeCast";
+"widget.intent.toggle" = "Play or pause";
+"widget.intent.skipForward" = "Skip forward";

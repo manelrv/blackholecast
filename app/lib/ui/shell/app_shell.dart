@@ -183,6 +183,16 @@ class _AppShellState extends ConsumerState<AppShell> {
             rootNavigator: true,
           ).push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen())),
         );
+      case ShortcutAction.player:
+        // Playback is untouched: the player shows what is loaded. What is
+        // over the shell closes first, so the player is not opened twice.
+        final navigator = Navigator.of(context, rootNavigator: true)
+          ..popUntil((r) => r.isFirst);
+        unawaited(
+          navigator.push<void>(
+            MaterialPageRoute(builder: (_) => const PlayerScreen()),
+          ),
+        );
       case ShortcutAction.upNext:
         _goTo(ShellTab.upNext);
       case ShortcutAction.newEpisodes:
