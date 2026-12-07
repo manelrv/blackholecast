@@ -343,6 +343,15 @@ class WidgetPublisher {
     if (path != null) _changed();
   }
 
+  /// Completes once what the player has done so far is saved and its reload
+  /// asked for (a short pause lets the player's state event arrive first).
+  /// For the widget buttons: the system reloads the widget when an intent
+  /// ends, and by then the new state must already be stored.
+  Future<void> settled() async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await _writes;
+  }
+
   Future<void> dispose() async {
     _disposed = true;
     _recheck?.cancel();

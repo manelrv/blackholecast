@@ -183,4 +183,43 @@ void main() {
       }
     }
   });
+
+  test('S2: the large widget keeps skip with an empty queue', () {
+    final large = File('ios/BlackholeCastWidgets/WidgetViews.swift')
+        .readAsStringSync()
+        .split('struct LargeView: View {')[1]
+        .split('// MARK: - Lock screen')[0];
+    final withoutQueue = large.replaceAll(
+      RegExp(r'^ {8}if let next\b.*?^ {8}\}', multiLine: true, dotAll: true),
+      '',
+    );
+    expect(withoutQueue, contains('SkipForwardControl('));
+  });
+
+  test('S4: Runner localizes both widget intent titles', () {
+    for (final language in ['en', 'es', 'ca']) {
+      final strings = File('ios/Runner/$language.lproj/Localizable.strings')
+          .readAsStringSync();
+      for (final key in ['widget.intent.toggle', 'widget.intent.skipForward']) {
+        expect(strings, contains('"$key"'), reason: '$language: $key');
+      }
+    }
+  });
+
+  test('an intent ends only after Dart has published the new state', () {
+    // WidgetKit reloads the widget when the intent ends; if it ended before
+    // the pause was published, the timeline would still project the old
+    // "playing" state and the ring would keep advancing.
+    final bridge = File('ios/Runner/WidgetCommandBridge.swift')
+        .readAsStringSync();
+    expect(bridge, contains('func run(_ id: String) async'));
+    expect(
+      bridge,
+      matches(RegExp(r'invokeMethod\("run", arguments: id\) \{ _ in')),
+    );
+    expect(bridge, contains('answerTimeout'));
+    final intents = File('ios/BlackholeCastWidgets/WidgetIntents.swift')
+        .readAsStringSync();
+    expect(intents, contains('await WidgetCommandBridge.shared.run('));
+  });
 }

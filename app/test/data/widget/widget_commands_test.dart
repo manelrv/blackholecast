@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/data/widget/widget_commands.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:flutter/services.dart';
@@ -59,7 +61,8 @@ void main() {
 
     test('a run call delivers the command at once', () async {
       final got = <WidgetCommand>[];
-      MethodChannelWidgetCommandSource(now: () => now).listen(got.add);
+      MethodChannelWidgetCommandSource(now: () => now)
+          .listen((c) async => got.add(c));
       await nativeRun('toggle');
       await nativeRun('skip_forward');
       expect(got, WidgetCommand.values);
@@ -67,7 +70,8 @@ void main() {
 
     test('unknown or malformed ids are ignored', () async {
       final got = <WidgetCommand>[];
-      MethodChannelWidgetCommandSource(now: () => now).listen(got.add);
+      MethodChannelWidgetCommandSource(now: () => now)
+          .listen((c) async => got.add(c));
       await nativeRun('bogus');
       await nativeRun(null);
       await nativeRun(7);
@@ -83,15 +87,38 @@ void main() {
         {'id': 'skip_forward', 'at': now.millisecondsSinceEpoch - 29000},
       ];
       final got = <WidgetCommand>[];
-      MethodChannelWidgetCommandSource(now: () => now).listen(got.add);
+      MethodChannelWidgetCommandSource(now: () => now)
+          .listen((c) async => got.add(c));
       await Future<void>.delayed(Duration.zero);
       expect(got, [WidgetCommand.togglePlayPause, WidgetCommand.skipForward]);
       expect(takeCalls, 1);
     });
 
+    test('the run call is answered only after the command finished', () async {
+      final done = Completer<void>();
+      final order = <String>[];
+      MethodChannelWidgetCommandSource(now: () => now).listen((c) async {
+        await done.future;
+        order.add('finished');
+      });
+      final answered = binding.defaultBinaryMessenger.handlePlatformMessage(
+        _channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('run', 'toggle'),
+        ),
+        (_) => order.add('answered'),
+      );
+      await pumpEventQueue();
+      expect(order, isEmpty);
+      done.complete();
+      await answered;
+      await pumpEventQueue();
+      expect(order, ['finished', 'answered']);
+    });
+
     test('no native side: nothing happens', () async {
       binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, null);
-      MethodChannelWidgetCommandSource().listen((_) {});
+      MethodChannelWidgetCommandSource().listen((_) async {});
       await Future<void>.delayed(Duration.zero);
     });
   });

@@ -103,11 +103,13 @@ struct PlayerSnapshot: Equatable {
   /// the clock while the data is fresh, and turns paused when it is not.
   func at(_ date: Date) -> PlayerSnapshot {
     guard hasEpisode, playing else { return self }
-    let age = date.timeIntervalSince(publishedAt)
+    // Never beyond the freshness limit: once the state is stale the ring
+    // stops where it last was shown, it does not jump back to the stored
+    // position.
+    let age = min(date.timeIntervalSince(publishedAt), Self.freshness)
     var s = self
-    if age > Self.freshness {
-      s.playing = false
-    } else if age > 0 {
+    if date.timeIntervalSince(publishedAt) > Self.freshness { s.playing = false }
+    if age > 0 {
       let moved = position + age
       s.position = duration.map { min(moved, $0) } ?? moved
     }

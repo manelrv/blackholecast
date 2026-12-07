@@ -38,7 +38,10 @@ const widgetCommandMaxAge = Duration(seconds: 30);
 
 /// The platform side of the widget buttons.
 abstract interface class WidgetCommandSource {
-  void listen(void Function(WidgetCommand command) onCommand);
+  /// [onCommand] completes when the command is done and its effect has been
+  /// published to the widget: the native side answers the intent only then,
+  /// so the reload WidgetKit does after an intent already sees the new state.
+  void listen(Future<void> Function(WidgetCommand command) onCommand);
 }
 
 /// [WidgetCommandSource] over the `blackholecast/widget_commands` channel.
@@ -59,19 +62,19 @@ class MethodChannelWidgetCommandSource implements WidgetCommandSource {
   final DateTime Function() _now;
 
   @override
-  void listen(void Function(WidgetCommand command) onCommand) {
-    void deliver(Object? id) {
+  void listen(Future<void> Function(WidgetCommand command) onCommand) {
+    Future<void> deliver(Object? id) async {
       final command = WidgetCommand.fromId(id);
-      if (command != null) onCommand(command);
+      if (command != null) await onCommand(command);
     }
 
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'run') deliver(call.arguments);
+      if (call.method == 'run') await deliver(call.arguments);
     });
     unawaited(_takePending(deliver));
   }
 
-  Future<void> _takePending(void Function(Object?) deliver) async {
+  Future<void> _takePending(Future<void> Function(Object?) deliver) async {
     try {
       final entries = await _channel.invokeListMethod<Object?>('takePending');
       for (final entry in entries ?? const <Object?>[]) {
@@ -80,7 +83,7 @@ class MethodChannelWidgetCommandSource implements WidgetCommandSource {
         if (at is! int) continue;
         final age = _now().difference(DateTime.fromMillisecondsSinceEpoch(at));
         if (age > widgetCommandMaxAge) continue;
-        deliver(entry['id']);
+        await deliver(entry['id']);
       }
     } on MissingPluginException {
       // No native side (tests, other platforms).

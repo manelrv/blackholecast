@@ -297,10 +297,11 @@ Future<List<Override>> bootstrapAudio({
     states: () => states,
   );
 
+  WidgetPublisher? widgetPublisher;
   // Its stream subscriptions keep it reachable for the life of the app.
   if (widgetSink != null || currentPlatformServices.homeWidget) {
     final ios = defaultTargetPlatform == TargetPlatform.iOS;
-    WidgetPublisher(
+    widgetPublisher = WidgetPublisher(
       player: player,
       queue: queue.watch(),
       skipForward: settings.watch().map((s) => s.skipForward).distinct(),
@@ -370,9 +371,11 @@ Future<List<Override>> bootstrapAudio({
         await advancer.playNow(items.first.podcast, items.first.episode);
       },
     );
-    (widgetCommands ?? MethodChannelWidgetCommandSource()).listen(
-      (c) => unawaited(runner.run(c)),
-    );
+    (widgetCommands ?? MethodChannelWidgetCommandSource()).listen((c) async {
+      await runner.run(c);
+      // The intent ends when this does; WidgetKit then reloads the widget.
+      await widgetPublisher?.settled();
+    });
   }
   try {
     await (setUpSession ?? _setUpSession)(player);

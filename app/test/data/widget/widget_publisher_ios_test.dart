@@ -227,6 +227,61 @@ void main() {
     },
   );
 
+  test(
+    'settled waits for the save and the reload that follow a change',
+    () async {
+      await player.play(_podcast, _episode('A'));
+      player.emit(player.state.copyWith(playing: false));
+      await publisher.settled();
+      expect(sink.current[WidgetKeys.playing], false);
+      expect(sink.refreshes, greaterThan(1));
+    },
+  );
+
+  test('pause publishes at once, frozen, and asks for a reload', () async {
+    await player.play(_podcast, _episode('A'));
+    await settle();
+    // Two progress publishes, 15 s apart, then a pause 3 s after the last.
+    clock = clock.add(const Duration(seconds: 15));
+    player.emit(player.state.copyWith(position: const Duration(seconds: 15)));
+    await settle();
+    clock = clock.add(const Duration(seconds: 3));
+    final before = sink.refreshes;
+    final saves = sink.saved.length;
+    player.emit(
+      player.state.copyWith(
+        playing: false,
+        position: const Duration(seconds: 18),
+      ),
+    );
+    await settle();
+    expect(sink.saved.length, saves + 1, reason: 'not throttled');
+    expect(sink.refreshes, before + 1, reason: 'a reload follows the save');
+    expect(sink.current[WidgetKeys.playing], false);
+    expect(sink.current[WidgetKeys.positionMs], 18000);
+    expect(
+      sink.current[WidgetKeys.publishedAtMs],
+      clock.millisecondsSinceEpoch,
+    );
+  });
+
+  test('a seek while paused publishes the new position and reloads', () async {
+    await player.play(_podcast, _episode('A'));
+    player.emit(player.state.copyWith(playing: false));
+    await settle();
+    final before = sink.refreshes;
+    player.emit(
+      player.state.copyWith(
+        position: const Duration(seconds: 90),
+        seekCount: 1,
+      ),
+    );
+    await settle();
+    expect(sink.refreshes, before + 1);
+    expect(sink.current[WidgetKeys.positionMs], 90000);
+    expect(sink.current[WidgetKeys.playing], false);
+  });
+
   group('HomeWidgetSink on iOS', () {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('home_widget');

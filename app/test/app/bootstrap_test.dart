@@ -54,9 +54,9 @@ class _NoArtwork implements WidgetArtwork {
 }
 
 class _FakeCommands implements WidgetCommandSource {
-  void Function(WidgetCommand)? deliver;
+  Future<void> Function(WidgetCommand)? deliver;
   @override
-  void listen(void Function(WidgetCommand command) onCommand) =>
+  void listen(Future<void> Function(WidgetCommand command) onCommand) =>
       deliver = onCommand;
 }
 
@@ -180,14 +180,11 @@ void main() {
         enclosure: Enclosure(url: Uri.parse('https://x.test/a.mp3')),
       ),
     );
-    commands.deliver!(WidgetCommand.togglePlayPause);
-    await pumpEventQueue();
+    await commands.deliver!(WidgetCommand.togglePlayPause);
     expect(player.pauseCalls, 1);
-    commands.deliver!(WidgetCommand.togglePlayPause);
-    await pumpEventQueue();
+    await commands.deliver!(WidgetCommand.togglePlayPause);
     expect(player.resumeCalls, 1);
-    commands.deliver!(WidgetCommand.skipForward);
-    await pumpEventQueue();
+    await commands.deliver!(WidgetCommand.skipForward);
     expect(player.seekCalls, hasLength(1));
     expect(player.seekCalls.single, const Duration(seconds: 30));
   });

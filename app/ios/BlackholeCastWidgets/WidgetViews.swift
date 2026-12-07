@@ -281,17 +281,18 @@ struct LargeView: View {
         TitleBlock(snapshot: snapshot, titleSize: 16, podcastSize: 12, titleLines: 2, alignment: .center)
           .frame(maxWidth: .infinity)
         Spacer(minLength: 0)
-        if let next = snapshot.nextTitle, !next.isEmpty {
-          Divider().overlay(Tokens.hair)
-          HStack(spacing: 10) {
+        Divider().overlay(Tokens.hair)
+        HStack(spacing: 10) {
+          // Skip stays when the queue is empty (S2: it does not depend on Up Next).
+          if let next = snapshot.nextTitle, !next.isEmpty {
             VStack(alignment: .leading, spacing: 1) {
               Text(snapshot.labels.upNext).font(.system(size: 10, weight: .semibold)).tracking(1.4)
                 .textCase(.uppercase).foregroundColor(Tokens.muted)
               Text(next).font(Tokens.display(12)).foregroundColor(Tokens.text).lineLimit(1)
             }
-            Spacer(minLength: 0)
-            SkipForwardControl(snapshot: snapshot)
           }
+          Spacer(minLength: 0)
+          SkipForwardControl(snapshot: snapshot)
         }
       }
       .padding(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))
