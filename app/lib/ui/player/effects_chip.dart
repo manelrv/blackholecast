@@ -15,13 +15,14 @@ import '../theme/bhc_tokens.dart';
 /// they are paused for it when the engine could not apply them, and that the
 /// podcast's sponsor chapters are skipped (D23, whatever the engine: it is
 /// shown whenever the podcast's switch is on, chapters or not). Tapping it
-/// opens the effects options of the episode's podcast. Nothing shows when
-/// none of these is on.
+/// opens the effects options of the episode's podcast. When none of these is
+/// on it still shows, labelled with the options' name, so the effects can be
+/// turned on from the player.
 ///
-/// The effects are the podcast's own choice, else the general one. It shows
-/// only while the source playing goes through an engine that applies them
-/// ([PlaybackState.effectsApplied]): on iOS the effects process downloaded
-/// episodes only, so a streamed one shows nothing.
+/// The effects are the podcast's own choice, else the general one. They are
+/// listed only while the source playing goes through an engine that applies
+/// them ([PlaybackState.effectsApplied]): on iOS the effects process
+/// downloaded episodes only, so a streamed one shows the plain label.
 class EffectsChip extends ConsumerWidget {
   const EffectsChip({super.key});
 
@@ -47,8 +48,8 @@ class EffectsChip extends ConsumerWidget {
         ],
       if (sponsors) l10n.playerEffectsSponsors,
     ];
-    if (parts.isEmpty) return const SizedBox.shrink();
-    final label = parts.join(' · ');
+    // Nothing active: the chip still opens the options, under their name.
+    final label = parts.isEmpty ? l10n.playerEffectsTitle : parts.join(' · ');
     final colors = BhcColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: BhcSpacing.sm),
