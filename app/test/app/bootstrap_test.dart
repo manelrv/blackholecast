@@ -220,13 +220,17 @@ void main() {
     expect(sink.saved.last[WidgetKeys.playing], true);
 
     var answered = false;
+    Object? savedAtReply;
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     final reply = binding.defaultBinaryMessenger.handlePlatformMessage(
       'blackholecast/widget_commands',
       const StandardMethodCodec().encodeMethodCall(
         const MethodCall('run', 'toggle'),
       ),
-      (_) => answered = true,
+      (_) {
+        answered = true;
+        savedAtReply = sink.saved.last[WidgetKeys.playing];
+      },
     );
     await deferred.pauseStarted.future;
     await Future<void>.delayed(const Duration(milliseconds: 350));
@@ -236,6 +240,7 @@ void main() {
     await reply;
     await pumpEventQueue();
     expect(answered, isTrue);
+    expect(savedAtReply, false, reason: 'the reply comes after the save');
     expect(sink.saved.last[WidgetKeys.playing], false);
   });
 

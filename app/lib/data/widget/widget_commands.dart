@@ -108,14 +108,15 @@ class WidgetCommandRunner {
   final Future<void> Function() skipForward;
 
   /// Starts the most recent started episode: what play does when the app was
-  /// relaunched and nothing is loaded.
-  final Future<void> Function() resumeLast;
+  /// relaunched and nothing is loaded. Returns whether it started one.
+  final Future<bool> Function() resumeLast;
 
   /// How long [run] waits for the player to show the effect of a command.
   static const effectTimeout = Duration(milliseconds: 2000);
 
   /// Runs [command] and returns once the player's state shows its effect
-  /// (playing flipped, an episode loaded, or the position moved), or after
+  /// (playing flipped, an episode loaded, or a seek done), at once when the
+  /// command does nothing (no episode to resume or skip), or after
   /// [effectTimeout]: the native intent is answered only then, so the widget
   /// reload that follows an intent sees the resulting state.
   Future<void> run(WidgetCommand command) async {
@@ -125,7 +126,8 @@ class WidgetCommandRunner {
         case WidgetCommand.togglePlayPause:
           final effect = _effect(command, state);
           if (state.episode == null) {
-            await resumeLast();
+            // Nothing to resume: nothing will change, so answer now.
+            if (!await resumeLast()) return;
           } else if (state.playing) {
             await player.pause();
           } else {
@@ -153,8 +155,8 @@ class WidgetCommandRunner {
         before.episode == null
             ? s.episode != null
             : s.playing != before.playing,
-      WidgetCommand.skipForward =>
-        s.seekCount != before.seekCount || s.position != before.position,
+      // Only the seek marker: ordinary playback also moves the position.
+      WidgetCommand.skipForward => s.seekCount != before.seekCount,
     };
     final completer = Completer<void>();
     late final StreamSubscription<PlaybackState> sub;
