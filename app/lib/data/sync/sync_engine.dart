@@ -78,6 +78,27 @@ class SyncEngine implements SyncRunner {
     @visibleForTesting this.afterCommit,
   }) : _clock = clock ?? DateTime.now;
 
+  /// An engine that never talks to a server: it only merges items that came
+  /// from somewhere else (the data export import, [mergeImported]) with the
+  /// rules of a pulled page, on the same database.
+  SyncEngine.merging({
+    required AppDatabase db,
+    DateTime Function()? clock,
+    Future<void> Function(Uri feedUrl)? refreshFeed,
+    Future<void> Function(Uri feedUrl, int revision)? onRemoteUnsubscribed,
+    GeneratedTranscriptFiles? generatedFiles,
+  }) : this(
+         db: db,
+         transport: const _NoTransport(),
+         credentials: () async =>
+             throw const SyncException(SyncFailureKind.notSignedIn),
+         commit: <T>(int generation, Future<T> Function() body) => body(),
+         clock: clock,
+         refreshFeed: refreshFeed,
+         onRemoteUnsubscribed: onRemoteUnsubscribed,
+         generatedFiles: generatedFiles,
+       );
+
   /// Items per request (the server accepts 1000 and 1 MiB).
   final int maxItemsPerRequest;
   static const _maxRequestBytes = 700 * 1024;
@@ -298,6 +319,93 @@ class SyncEngine implements SyncRunner {
         _ => SyncFailureKind.unknown,
       });
     }
+  }
+
+  /// Merges [changes], items read from a data export (T2 of
+  /// `odd/tasks/data-export.md`), with exactly the rule of a pulled page: per
+  /// item the greater `(updated_at, device_id)` wins, a newer tombstone
+  /// removes, nothing the items do not carry is deleted. All the rows and the
+  /// outbox entries of the winners are one transaction, so a failure leaves
+  /// the database as it was. The winners keep their stamps and are queued for
+  /// the next sync (counters of another device are the one exception: only
+  /// this device's counters are ever sent, see `_statsItemOf`). After the
+  /// commit the text of each transcript that won is saved through
+  /// [transcriptBytes] (null: not available), like a downloaded one, and the
+  /// follow-ups of a pulled page run (fetching new subscriptions, removing
+  /// the downloads of unsubscribed ones).
+  Future<ImportMergeResult> mergeImported(
+    SyncChanges changes, {
+    Future<Uint8List?> Function(String transcriptId)? transcriptBytes,
+  }) async {
+    _deviceId = await _db.deviceId();
+    final own = _deviceId;
+    final effects = _Effects();
+    final counts = <String, MergeCounts>{};
+    final queued = <(String, String)>[];
+    final wonTranscripts = <String>[];
+    var foreignStats = false;
+    await _write(() async {
+      await _applyChanges(
+        changes,
+        effects,
+        (_, _, _) => false,
+        queueKeys: const {},
+        replay: false,
+        record: (kind, itemKey, outcome) {
+          counts.putIfAbsent(kind, MergeCounts.new).count(outcome);
+          if (outcome == MergeOutcome.skipped) return;
+          if (kind == SyncKind.listeningStats &&
+              parseStatsKey(itemKey)?.$3 != own) {
+            foreignStats = true;
+            return;
+          }
+          queued.add((kind, itemKey));
+          if (kind == SyncKind.generatedTranscript) wonTranscripts.add(itemKey);
+        },
+      );
+      if (queued.isEmpty) return;
+      final first = await _db.allocateOutboxGenerations(queued.length);
+      await _db.batch((batch) {
+        batch.insertAll(_db.syncOutbox, [
+          for (final (i, (kind, itemKey)) in queued.indexed)
+            SyncOutboxCompanion.insert(
+              kind: kind,
+              itemKey: itemKey,
+              enqueuedAt: first + i,
+            ),
+        ], mode: InsertMode.insertOrReplace);
+      });
+    });
+    _toFetch.addAll(effects.fetch);
+    var failed = 0;
+    final bytesOf = transcriptBytes;
+    if (wonTranscripts.isNotEmpty && _generatedFiles != null) {
+      for (final id in wonTranscripts) {
+        try {
+          final row = await _transcriptRow(id);
+          if (row == null || row.removed || row.downloaded) continue;
+          final vtt = bytesOf == null ? null : await bytesOf(id);
+          if (vtt == null ||
+              transcriptSha256(vtt) != row.sha256 ||
+              !await _keepBytes(row, vtt)) {
+            failed++;
+          }
+        } catch (_) {
+          // The rows are committed; this text is counted as not saved.
+          failed++;
+        }
+      }
+    }
+    try {
+      await _afterApplied(effects);
+    } finally {
+      _startFetches();
+    }
+    return ImportMergeResult(
+      counts,
+      transcriptFilesFailed: failed,
+      foreignStats: foreignStats,
+    );
   }
 
   @override
@@ -728,7 +836,7 @@ class SyncEngine implements SyncRunner {
   Future<Object?> _settingOf(String name, String deviceId) async {
     if (!SyncedSettings.keys.contains(name)) return null;
     final raw = await _get(name);
-    final value = raw == null ? null : _typedSetting(name, raw);
+    final value = raw == null ? null : typedSetting(name, raw);
     if (value == null) return null;
     final stamp = await (_db.select(
       _db.settingStamps,
@@ -1158,7 +1266,7 @@ class SyncEngine implements SyncRunner {
   }
 
   /// The JSON value of a stored setting, null when it is not valid.
-  static Object? _typedSetting(String name, String raw) {
+  static Object? typedSetting(String name, String raw) {
     switch (name) {
       case SyncedSettings.speed:
         final v = double.tryParse(raw);
@@ -1282,54 +1390,28 @@ class SyncEngine implements SyncRunner {
       }
 
       final effects = _Effects();
-      final changes = response.changes;
-      for (final s in changes.subscriptions) {
-        await _applySubscription(s, effects, adopt);
-      }
-      for (final s in changes.episodeStates) {
-        await _applyEpisodeState(s, adopt);
-      }
-      if (changes.queue case final queue?) {
-        await _applyQueue(queue, adopt, chunk.queueKeys);
-      }
-      for (final s in changes.settings) {
-        await _applySetting(s, adopt);
-      }
-      // A server from before this kind sends no key: none.
-      for (final s
-          in changes.podcastSettings ?? const <SyncPodcastSettings>[]) {
-        await _applyPodcastSettings(s, adopt, replay);
-      }
-      for (final h in changes.history ?? const <SyncHistory>[]) {
-        await _applyHistory(h, adopt);
-      }
-      for (final r in changes.listeningStats ?? const <SyncListeningStat>[]) {
-        await _applyStat(r, adopt, replay);
-      }
-      // A server from before this kind sends no key: none.
-      for (final a in changes.episodeArchive ?? const <SyncEpisodeArchive>[]) {
-        await _applyArchive(a, adopt);
-      }
-      // A server from before this kind sends no key: none.
-      for (final l in changes.smartList ?? const <SyncSmartList>[]) {
-        await _applySmartList(l, adopt, replay);
-      }
-      // Likewise for a server from before bookmarks.
-      for (final k in changes.bookmark ?? const <SyncBookmark>[]) {
-        await _applyBookmark(k, adopt);
-      }
-      // Likewise for a server from before folders: folders, then memberships.
-      for (final f in changes.folder ?? const <SyncFolder>[]) {
-        await _applyFolder(f, adopt);
-      }
-      for (final m in changes.podcastFolder ?? const <SyncPodcastFolder>[]) {
-        await _applyPodcastFolder(m, adopt);
-      }
-      // Likewise for a server from before generated transcripts.
-      for (final g
-          in changes.generatedTranscript ?? const <SyncGeneratedTranscript>[]) {
-        await _applyGeneratedTranscript(g, adopt, effects);
-      }
+      final pulled = response.changes;
+      await _applyChanges(
+        SyncChanges(
+          subscriptions: pulled.subscriptions,
+          episodeStates: pulled.episodeStates,
+          queue: pulled.queue,
+          settings: pulled.settings,
+          podcastSettings: pulled.podcastSettings,
+          history: pulled.history,
+          listeningStats: pulled.listeningStats,
+          episodeArchive: pulled.episodeArchive,
+          smartList: pulled.smartList,
+          bookmark: pulled.bookmark,
+          folder: pulled.folder,
+          podcastFolder: pulled.podcastFolder,
+          generatedTranscript: pulled.generatedTranscript,
+        ),
+        effects,
+        adopt,
+        queueKeys: chunk.queueKeys,
+        replay: replay,
+      );
       await _put(SyncKeys.cursor, response.cursor);
       await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
       if (replay) {
@@ -1343,6 +1425,13 @@ class SyncEngine implements SyncRunner {
     });
     _toFetch.addAll(effects.fetch);
     await afterCommit?.call();
+    await _afterApplied(effects);
+  }
+
+  /// What a committed set of applied changes leaves to do outside the
+  /// database: the files of removed transcripts and the downloads and login of
+  /// podcasts unsubscribed elsewhere.
+  Future<void> _afterApplied(_Effects effects) async {
     await _deleteRemovedTranscripts(effects.removedTranscripts);
     final cleanup = _onRemoteUnsubscribed;
     if (cleanup == null) return;
@@ -1353,6 +1442,94 @@ class SyncEngine implements SyncRunner {
       } catch (_) {
         // The tombstone is stored; start-up removes leftover downloads.
       }
+    }
+  }
+
+  /// Merges every item of [changes], kind by kind, in a transaction already
+  /// open. [record] hears the outcome of each item with its outbox key.
+  Future<void> _applyChanges(
+    SyncChanges changes,
+    _Effects effects,
+    bool Function(String, String, String) adopt, {
+    required Set<(String, String)> queueKeys,
+    required bool replay,
+    void Function(String kind, String itemKey, MergeOutcome outcome)? record,
+  }) async {
+    String feed(String url) => _normalizedFeed(url) ?? url;
+    for (final s in changes.subscriptions ?? const <SyncSubscription>[]) {
+      final o = await _applySubscription(s, effects, adopt);
+      record?.call(SyncKind.subscription, feed(s.feedUrl), o);
+    }
+    for (final s in changes.episodeStates ?? const <SyncEpisodeState>[]) {
+      final o = await _applyEpisodeState(s, adopt);
+      record?.call(
+        SyncKind.episodeState,
+        episodeStateKey(feed(s.feedUrl), s.guid),
+        o,
+      );
+    }
+    if (changes.queue case final queue?) {
+      final o = await _applyQueue(queue, adopt, queueKeys);
+      record?.call(SyncKind.queue, '', o);
+    }
+    for (final s in changes.settings ?? const <SyncSetting>[]) {
+      final o = await _applySetting(s, adopt);
+      record?.call(SyncKind.setting, s.key, o);
+    }
+    // A server from before this kind sends no key: none.
+    for (final s in changes.podcastSettings ?? const <SyncPodcastSettings>[]) {
+      final o = await _applyPodcastSettings(s, adopt, replay);
+      record?.call(SyncKind.podcastSettings, feed(s.feedUrl), o);
+    }
+    for (final h in changes.history ?? const <SyncHistory>[]) {
+      final o = await _applyHistory(h, adopt);
+      record?.call(
+        SyncKind.history,
+        episodeStateKey(feed(h.feedUrl), h.guid),
+        o,
+      );
+    }
+    for (final r in changes.listeningStats ?? const <SyncListeningStat>[]) {
+      final o = await _applyStat(r, adopt, replay);
+      record?.call(
+        SyncKind.listeningStats,
+        statsKey(r.day, feed(r.feedUrl), r.deviceId),
+        o,
+      );
+    }
+    // A server from before this kind sends no key: none.
+    for (final a in changes.episodeArchive ?? const <SyncEpisodeArchive>[]) {
+      final o = await _applyArchive(a, adopt);
+      record?.call(
+        SyncKind.episodeArchive,
+        episodeStateKey(feed(a.feedUrl), a.guid),
+        o,
+      );
+    }
+    // A server from before this kind sends no key: none.
+    for (final l in changes.smartList ?? const <SyncSmartList>[]) {
+      final o = await _applySmartList(l, adopt, replay);
+      record?.call(SyncKind.smartList, l.id, o);
+    }
+    // Likewise for a server from before bookmarks.
+    for (final k in changes.bookmark ?? const <SyncBookmark>[]) {
+      final o = await _applyBookmark(k, adopt);
+      record?.call(SyncKind.bookmark, k.id, o);
+    }
+    // Likewise for a server from before folders: folders, then memberships.
+    for (final f in changes.folder ?? const <SyncFolder>[]) {
+      final o = await _applyFolder(f, adopt);
+      record?.call(SyncKind.folder, f.id, o);
+    }
+    for (final m in changes.podcastFolder ?? const <SyncPodcastFolder>[]) {
+      final o = await _applyPodcastFolder(m, adopt);
+      record?.call(SyncKind.podcastFolder, feed(m.feedUrl), o);
+    }
+    // Likewise for a server from before generated transcripts.
+    for (final g
+        in changes.generatedTranscript ?? const <SyncGeneratedTranscript>[]) {
+      final o = await _applyGeneratedTranscript(g, adopt, effects);
+      record?.call(SyncKind.generatedTranscript, g.id, o);
     }
   }
 
@@ -1417,13 +1594,13 @@ class SyncEngine implements SyncRunner {
     return normalizeFeedUrl(uri).toString();
   }
 
-  Future<void> _applySubscription(
+  Future<MergeOutcome> _applySubscription(
     SyncSubscription s,
     _Effects effects,
     bool Function(String, String, String) adopt,
   ) async {
     final feedUrl = _normalizedFeed(s.feedUrl);
-    if (feedUrl == null) return;
+    if (feedUrl == null) return MergeOutcome.skipped;
     final local = await (_db.select(
       _db.podcasts,
     )..where((p) => p.feedUrl.equals(feedUrl))).getSingleOrNull();
@@ -1434,7 +1611,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     if (local == null) {
       await _db
@@ -1480,7 +1657,7 @@ class SyncEngine implements SyncRunner {
     }
     if (!s.removed) {
       if (local == null || local.removed) effects.fetch.add(feedUrl);
-      return;
+      return local == null ? MergeOutcome.added : MergeOutcome.updated;
     }
     // Like unsubscribe: the episodes and states stay, the queue rows go (the
     // downloads and the saved login are cleaned up after the commit). The
@@ -1492,14 +1669,15 @@ class SyncEngine implements SyncRunner {
     if (local != null && !local.removed) {
       effects.unsubscribed[feedUrl] = local.revision + 1;
     }
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
-  Future<void> _applyEpisodeState(
+  Future<MergeOutcome> _applyEpisodeState(
     SyncEpisodeState s,
     bool Function(String, String, String) adopt,
   ) async {
     final feedUrl = _normalizedFeed(s.feedUrl);
-    if (feedUrl == null || s.guid.isEmpty) return;
+    if (feedUrl == null || s.guid.isEmpty) return MergeOutcome.skipped;
     final local =
         await (_db.select(_db.episodeStates)
               ..where((r) => r.feedUrl.equals(feedUrl) & r.guid.equals(s.guid)))
@@ -1515,7 +1693,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     await _db
         .into(_db.episodeStates)
@@ -1530,9 +1708,10 @@ class SyncEngine implements SyncRunner {
             deviceId: s.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
-  Future<void> _applyQueue(
+  Future<MergeOutcome> _applyQueue(
     SyncQueue q,
     bool Function(String, String, String) adopt,
     Set<(String, String)> sentKeys,
@@ -1555,7 +1734,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     final seen = <(String, String)>{};
     final entries = <(String, String)>[];
@@ -1636,15 +1815,16 @@ class SyncEngine implements SyncRunner {
             deviceId: q.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
-  Future<void> _applySetting(
+  Future<MergeOutcome> _applySetting(
     SyncSetting s,
     bool Function(String, String, String) adopt,
   ) async {
-    if (!SyncedSettings.keys.contains(s.key)) return;
+    if (!SyncedSettings.keys.contains(s.key)) return MergeOutcome.skipped;
     final stored = _storedSetting(s.key, s.value);
-    if (stored == null) return;
+    if (stored == null) return MergeOutcome.skipped;
     final stamp = await (_db.select(
       _db.settingStamps,
     )..where((r) => r.key.equals(s.key))).getSingleOrNull();
@@ -1655,7 +1835,7 @@ class SyncEngine implements SyncRunner {
       stamp?.updatedAt,
       stamp?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     await _put(s.key, stored);
     await _db
@@ -1667,9 +1847,10 @@ class SyncEngine implements SyncRunner {
             deviceId: s.deviceId,
           ),
         );
+    return stamp == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
-  Future<void> _applyPodcastSettings(
+  Future<MergeOutcome> _applyPodcastSettings(
     SyncPodcastSettings s,
     bool Function(String, String, String) adopt,
     bool replay,
@@ -1679,7 +1860,7 @@ class SyncEngine implements SyncRunner {
         !_podcastSpeed(s.speed) ||
         !isSkipSeconds(s.skipIntroSeconds) ||
         !isSkipSeconds(s.skipOutroSeconds)) {
-      return;
+      return MergeOutcome.skipped;
     }
     final local = await (_db.select(
       _db.podcastPlaybackSettings,
@@ -1692,7 +1873,7 @@ class SyncEngine implements SyncRunner {
       local?.deviceId,
       replay: replay,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     final speed = s.speed;
     await _db
@@ -1713,9 +1894,10 @@ class SyncEngine implements SyncRunner {
             deviceId: s.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
-  Future<void> _applyHistory(
+  Future<MergeOutcome> _applyHistory(
     SyncHistory h,
     bool Function(String, String, String) adopt,
   ) async {
@@ -1725,7 +1907,7 @@ class SyncEngine implements SyncRunner {
         !_validGuid(feedUrl, h.guid) ||
         enclosure == null ||
         !enclosure.hasScheme) {
-      return;
+      return MergeOutcome.skipped;
     }
     final local =
         await (_db.select(_db.listeningHistory)
@@ -1738,7 +1920,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     final publishedAt = h.publishedAt;
     await _db
@@ -1762,15 +1944,18 @@ class SyncEngine implements SyncRunner {
             deviceId: h.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
   /// Never queued: a pulled item is already on the server.
-  Future<void> _applyArchive(
+  Future<MergeOutcome> _applyArchive(
     SyncEpisodeArchive a,
     bool Function(String, String, String) adopt,
   ) async {
     final feedUrl = _normalizedFeed(a.feedUrl);
-    if (feedUrl == null || !_validGuid(feedUrl, a.guid)) return;
+    if (feedUrl == null || !_validGuid(feedUrl, a.guid)) {
+      return MergeOutcome.skipped;
+    }
     final local =
         await (_db.select(_db.episodeArchive)
               ..where((r) => r.feedUrl.equals(feedUrl) & r.guid.equals(a.guid)))
@@ -1786,7 +1971,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     await _db
         .into(_db.episodeArchive)
@@ -1799,19 +1984,20 @@ class SyncEngine implements SyncRunner {
             deviceId: a.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
   /// Never queued: a pulled item is already on the server. A definition key
   /// this build does not know (a newer app added it) is ignored; an item whose
   /// values are outside the limits is ignored whole.
-  Future<void> _applySmartList(
+  Future<MergeOutcome> _applySmartList(
     SyncSmartList l,
     bool Function(String, String, String) adopt,
     bool replay,
   ) async {
     final colour = SmartListColour.fromToken(l.colour.value);
     final definition = SmartListDefinition.fromJson(l.definition.toJson());
-    if (colour == null || definition == null) return;
+    if (colour == null || definition == null) return MergeOutcome.skipped;
     final list = SmartList(
       id: l.id,
       name: l.name,
@@ -1823,7 +2009,7 @@ class SyncEngine implements SyncRunner {
         l.deviceId.isEmpty ||
         l.deviceId.runes.length > 64 ||
         _forbidden.hasMatch(l.deviceId)) {
-      return;
+      return MergeOutcome.skipped;
     }
     final local = await (_db.select(
       _db.smartLists,
@@ -1836,7 +2022,7 @@ class SyncEngine implements SyncRunner {
       local?.deviceId,
       replay: replay,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     await _db
         .into(_db.smartLists)
@@ -1851,11 +2037,12 @@ class SyncEngine implements SyncRunner {
             deviceId: l.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
   /// Never queued: a pulled item is already on the server. An item whose
   /// values are outside the limits is ignored whole.
-  Future<void> _applyBookmark(
+  Future<MergeOutcome> _applyBookmark(
     SyncBookmark k,
     bool Function(String, String, String) adopt,
   ) async {
@@ -1873,7 +2060,7 @@ class SyncEngine implements SyncRunner {
         )..remove(BookmarkIssue.feedUrl)).isNotEmpty ||
         k.updatedAt < 0 ||
         k.createdAt < 0) {
-      return;
+      return MergeOutcome.skipped;
     }
     final local = await (_db.select(
       _db.bookmarks,
@@ -1885,7 +2072,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     await _db
         .into(_db.bookmarks)
@@ -1902,6 +2089,7 @@ class SyncEngine implements SyncRunner {
             deviceId: k.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
   /// Never queued: a pulled item is already on the server. An item whose
@@ -1909,7 +2097,7 @@ class SyncEngine implements SyncRunner {
   /// and GUID, is ignored whole. A live item whose bytes this device does not
   /// hold waits in the download queue (`downloaded` false); a tombstone's file
   /// is deleted after the page is committed ([_deleteRemovedTranscripts]).
-  Future<void> _applyGeneratedTranscript(
+  Future<MergeOutcome> _applyGeneratedTranscript(
     SyncGeneratedTranscript g,
     bool Function(String, String, String) adopt,
     _Effects effects,
@@ -1925,7 +2113,7 @@ class SyncEngine implements SyncRunner {
         ) ||
         g.updatedAt < 0 ||
         g.createdAt < 0) {
-      return;
+      return MergeOutcome.skipped;
     }
     final local = await _transcriptRow(g.id);
     if (!_wins(
@@ -1935,7 +2123,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     // The very bytes this device holds stay downloaded.
     final same =
@@ -1976,6 +2164,7 @@ class SyncEngine implements SyncRunner {
       // A deleted transcript frees quota: uploads are tried again.
       await _db.clearTranscriptQuotaFull();
     }
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
   /// Deletes the files of the tombstones a page applied, unless the episode
@@ -2141,35 +2330,43 @@ class SyncEngine implements SyncRunner {
         debugPrint('sync: a downloaded transcript did not match its hash');
         return true;
       }
-      // Written only if the row still expects these bytes at the moment of
-      // the write, inside the episode's section: a local regeneration or
-      // deletion made while this was fetched is never overwritten.
-      if (!await files.writeDownloaded(
-        feedUrl,
-        row.guid,
-        vtt,
-        stillExpected: () async {
-          final current = await _transcriptRow(row.id);
-          return current != null &&
-              !current.removed &&
-              current.sha256 == row.sha256;
-        },
-        language: row.language,
-        model: row.model,
-      )) {
-        return true;
-      }
-      final after = await _transcriptRow(row.id);
-      if (after == null || after.removed) {
-        await files.delete(feedUrl, row.guid);
-      } else if (after.sha256 == row.sha256) {
-        await _markDownloaded(row);
-      }
+      await _keepBytes(row, vtt);
       return true;
     } on SyncException catch (e) {
       // No blob (yet) is that transcript's problem only.
       return e.kind == SyncFailureKind.notFound;
     }
+  }
+
+  /// Keeps [vtt], the bytes [row] announces, and marks the row downloaded.
+  /// Written only if the row still expects these bytes at the moment of the
+  /// write, inside the episode's section: a local regeneration or deletion
+  /// made meanwhile is never overwritten. False when nothing was kept.
+  Future<bool> _keepBytes(GeneratedTranscriptRow row, Uint8List vtt) async {
+    final files = _generatedFiles!;
+    final feedUrl = Uri.parse(row.feedUrl);
+    if (!await files.writeDownloaded(
+      feedUrl,
+      row.guid,
+      vtt,
+      stillExpected: () async {
+        final current = await _transcriptRow(row.id);
+        return current != null &&
+            !current.removed &&
+            current.sha256 == row.sha256;
+      },
+      language: row.language,
+      model: row.model,
+    )) {
+      return false;
+    }
+    final after = await _transcriptRow(row.id);
+    if (after == null || after.removed) {
+      await files.delete(feedUrl, row.guid);
+      return false;
+    }
+    if (after.sha256 == row.sha256) await _markDownloaded(row);
+    return true;
   }
 
   Future<void> _markDownloaded(GeneratedTranscriptRow row) =>
@@ -2199,13 +2396,13 @@ class SyncEngine implements SyncRunner {
   /// Never queued: a pulled item is already on the server. An item whose
   /// values are outside the limits (or whose colour or icon this build does
   /// not know) is ignored whole.
-  Future<void> _applyFolder(
+  Future<MergeOutcome> _applyFolder(
     SyncFolder f,
     bool Function(String, String, String) adopt,
   ) async {
     final colour = SmartListColour.fromToken(f.colour.value);
     final icon = FolderIcon.fromToken(f.icon.value);
-    if (colour == null || icon == null) return;
+    if (colour == null || icon == null) return MergeOutcome.skipped;
     final folder = Folder(
       id: f.id,
       name: f.name,
@@ -2217,7 +2414,7 @@ class SyncEngine implements SyncRunner {
     if (folder.issues.isNotEmpty ||
         !_deviceIdValid(f.deviceId) ||
         f.updatedAt < 0) {
-      return;
+      return MergeOutcome.skipped;
     }
     final local = await (_db.select(
       _db.folders,
@@ -2229,7 +2426,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     await _db
         .into(_db.folders)
@@ -2245,12 +2442,13 @@ class SyncEngine implements SyncRunner {
             deviceId: f.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
   /// Never queued: a pulled item is already on the server. The folder is not
   /// looked up: a membership naming a folder not received yet (or deleted)
   /// is stored and reads as loose until the folder arrives.
-  Future<void> _applyPodcastFolder(
+  Future<MergeOutcome> _applyPodcastFolder(
     SyncPodcastFolder m,
     bool Function(String, String, String) adopt,
   ) async {
@@ -2260,7 +2458,7 @@ class SyncEngine implements SyncRunner {
         (folderId != null && !isCanonicalUuid(folderId)) ||
         !_deviceIdValid(m.deviceId) ||
         m.updatedAt < 0) {
-      return;
+      return MergeOutcome.skipped;
     }
     final local = await (_db.select(
       _db.podcastFolders,
@@ -2272,7 +2470,7 @@ class SyncEngine implements SyncRunner {
       local?.updatedAt,
       local?.deviceId,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     await _db
         .into(_db.podcastFolders)
@@ -2284,12 +2482,13 @@ class SyncEngine implements SyncRunner {
             deviceId: m.deviceId,
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
   /// A counters row of any device. Only the owning device writes a row, so
   /// the stamp rule decides between the copies of one row; a row of another
   /// device is never edited here, only replaced by a newer copy of itself.
-  Future<void> _applyStat(
+  Future<MergeOutcome> _applyStat(
     SyncListeningStat r,
     bool Function(String, String, String) adopt,
     bool replay,
@@ -2305,7 +2504,7 @@ class SyncEngine implements SyncRunner {
           r.skipSavedMs,
           r.trimSavedMs,
         )) {
-      return;
+      return MergeOutcome.skipped;
     }
     final local =
         await (_db.select(_db.listeningStats)..where(
@@ -2327,7 +2526,7 @@ class SyncEngine implements SyncRunner {
       local?.deviceId,
       replay: replay,
     )) {
-      return;
+      return MergeOutcome.skipped;
     }
     await _db
         .into(_db.listeningStats)
@@ -2343,6 +2542,7 @@ class SyncEngine implements SyncRunner {
             updatedAt: _time(r.updatedAt),
           ),
         );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
   // --- background fetches -------------------------------------------------------
@@ -2502,4 +2702,13 @@ class _Effects {
 
   /// The generated transcripts whose tombstone a page applied.
   final removedTranscripts = <(Uri, String)>[];
+}
+
+/// The transport of [SyncEngine.merging]: there is no server.
+class _NoTransport implements SyncTransport {
+  const _NoTransport();
+
+  @override
+  Future<SyncResponse> sync(String accessToken, SyncRequest request) =>
+      throw const SyncException(SyncFailureKind.notSignedIn);
 }

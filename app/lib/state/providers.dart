@@ -35,6 +35,8 @@ import '../data/credentials/secure_credential_store.dart';
 import '../data/feed/feed_fetcher.dart';
 import '../data/feed/feed_page_finder.dart';
 import '../data/export/archive_data_exporter.dart';
+import '../data/export/archive_data_importer.dart';
+import '../data/export/platform_data_archive_picker.dart';
 import '../data/opml/platform_opml_files.dart';
 import '../data/database/drift_search_service.dart';
 import '../data/search/fallback_search_repository.dart';
@@ -84,6 +86,7 @@ import '../domain/chapter.dart';
 import '../domain/continue_listening.dart';
 import '../domain/credential_store.dart';
 import '../domain/data_export.dart';
+import '../domain/data_import.dart';
 import '../domain/delete_after_listening.dart';
 import '../domain/download.dart';
 import '../domain/download_manager.dart';
@@ -486,6 +489,33 @@ final dataExporterProvider = Provider<DataExporter>(
     tempDirectory: getTemporaryDirectory,
     appVersion: appVersion,
   ),
+);
+
+/// Imports a "Export all your data" ZIP (D22 phase 5, T2): merges it with the
+/// sync rules, whether or not an account is signed in; new subscriptions are
+/// fetched and the downloads of removed ones deleted like for a remote change.
+/// Tests override it with a fake.
+final dataImporterProvider = Provider<DataImporter>((ref) {
+  final podcasts = ref.watch(podcastRepositoryProvider);
+  final transcripts = ref.watch(episodeTranscriptsProvider);
+  return ArchiveDataImporter(
+    engine: SyncEngine.merging(
+      db: ref.watch(databaseProvider),
+      refreshFeed: (feedUrl) async {
+        await podcasts.refresh(feedUrl);
+      },
+      onRemoteUnsubscribed: podcasts.cleanUpRemoteUnsubscribe,
+      generatedFiles: transcripts is GeneratedTranscriptFiles
+          ? transcripts as GeneratedTranscriptFiles
+          : null,
+    ),
+    tempDirectory: getTemporaryDirectory,
+  );
+});
+
+/// File chooser for the data import. Tests override it with a fake.
+final dataArchivePickerProvider = Provider<DataArchivePicker>(
+  (ref) => const SystemDataArchivePicker(),
 );
 
 /// Finds the transcripts of an episode (S14): what was saved with the
