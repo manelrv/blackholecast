@@ -146,11 +146,17 @@ void main() {
   });
 
   group('player effects chip and sheet', () {
-    testWidgets('no effects and no sponsor skipping: no chip', (tester) async {
+    testWidgets('no effects and no sponsor skipping: the plain label', (
+      tester,
+    ) async {
       await openPlayer(tester);
       await tester.tap(find.byType(MiniPlayer));
       await tester.pumpAndSettle();
-      expect(chip, findsNothing);
+      final en = lookupAppLocalizations(const Locale('en'));
+      expect(
+        find.descendant(of: chip, matching: find.text(en.playerEffectsTitle)),
+        findsOneWidget,
+      );
     });
 
     testWidgets('sponsor skipping on shows in the chip, alone or with the '

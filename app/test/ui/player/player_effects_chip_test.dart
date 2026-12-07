@@ -27,6 +27,11 @@ void main() {
   );
   final episode = podcast.episodes.single;
   final chip = find.byKey(const ValueKey('player-effects-chip'));
+  // No effect active: the chip only names the options it opens.
+  final idle = find.descendant(
+    of: chip,
+    matching: find.text(en.playerEffectsTitle),
+  );
 
   late FakePodcastPlaybackSettingsRepository settings;
   late FakeEpisodePlayer player;
@@ -71,9 +76,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('no effects: no indicator', (tester) async {
+  testWidgets('no effects: the chip still opens the effects options', (
+    tester,
+  ) async {
     await open(tester);
-    expect(chip, findsNothing);
+    expect(idle, findsOneWidget);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(find.text(en.playerEffectsPodcastHint), findsOneWidget);
+    expect(find.widgetWithText(ListTile, en.settingsTrimSilences), findsOne);
   });
 
   testWidgets('the general trim level shows', (tester) async {
@@ -123,7 +134,7 @@ void main() {
         voiceBoost: false,
       ),
     );
-    expect(chip, findsNothing);
+    expect(idle, findsOneWidget);
   });
 
   testWidgets("the podcast's own choice shows over general off", (
@@ -141,13 +152,16 @@ void main() {
 
   testWidgets('a change of the override shows live', (tester) async {
     await open(tester);
-    expect(chip, findsNothing);
+    expect(idle, findsOneWidget);
     await settings.setVoiceBoost(podcast.feedUrl, true);
     await tester.pumpAndSettle();
-    expect(chip, findsOneWidget);
+    expect(
+      find.descendant(of: chip, matching: find.text('Voice boost')),
+      findsOneWidget,
+    );
     await settings.setVoiceBoost(podcast.feedUrl, null);
     await tester.pumpAndSettle();
-    expect(chip, findsNothing);
+    expect(idle, findsOneWidget);
   });
 
   testWidgets('tapping it opens the effects options, which save for the '
@@ -188,15 +202,15 @@ void main() {
     expect(find.text(en.playerEffectsTitle), findsOneWidget);
   });
 
-  testWidgets('paused effects with nothing chosen show nothing', (
+  testWidgets('paused effects with nothing chosen show the plain label', (
     tester,
   ) async {
     await open(tester, unavailable: true);
-    expect(chip, findsNothing);
+    expect(idle, findsOneWidget);
   });
 
   group('iOS processes downloaded episodes only', () {
-    testWidgets('a streamed episode shows no indicator', (tester) async {
+    testWidgets('a streamed episode shows the plain label', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       try {
         await open(
@@ -204,7 +218,7 @@ void main() {
           global: const PlaybackEffects(trim: TrimLevel.light),
           applied: false,
         );
-        expect(chip, findsNothing);
+        expect(idle, findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -256,7 +270,7 @@ void main() {
         applied: false,
         downloads: downloads,
       );
-      expect(chip, findsNothing);
+      expect(idle, findsOneWidget);
       final load = player.state.loadId;
       downloads.seed(
         EpisodeDownload(
@@ -268,7 +282,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(player.state.loadId, load);
-      expect(chip, findsNothing);
+      expect(idle, findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
