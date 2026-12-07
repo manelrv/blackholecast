@@ -69,7 +69,9 @@ class ArchiveDataImporter implements DataImporter {
       } catch (_) {
         throw const DataImportException(DataImportFailure.unreadable);
       }
-      // A stamp in the future is clamped to the import moment (the server's
+      // A stamp in the future is clamped to the import moment, in the clock
+      // every repository stamps with (the device clock corrected by the
+      // learned server offset), sampled once here, after validation (the server's
       // bound is its clock plus 2 minutes; the narrower window means any real
       // edit made after the import, even seconds later, beats the file on a
       // re-import). An archive
@@ -80,7 +82,7 @@ class ArchiveDataImporter implements DataImporter {
       // still cannot beat what the user edited after that first import.
       final ledgerKey = '${SyncKeys.importClampPrefix}${read.archiveSha256}';
       final recorded = await engine.recordedClampBound(ledgerKey);
-      final bound = recorded ?? _clock().toUtc().millisecondsSinceEpoch;
+      final bound = recorded ?? await engine.stampClockMs(_clock());
       final clamped = clampStamps(read.changes, bound);
       final SyncChanges changes;
       try {

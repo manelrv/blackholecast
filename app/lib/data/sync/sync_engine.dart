@@ -321,6 +321,9 @@ class SyncEngine implements SyncRunner {
     }
   }
 
+  /// [local] in the clock local changes are stamped with (the database's).
+  Future<int> stampClockMs(DateTime local) => _db.stampClockMs(local);
+
   /// The stamp bound recorded under [key] by an earlier import, if any.
   Future<int?> recordedClampBound(String key) async =>
       int.tryParse(await _get(key) ?? '');

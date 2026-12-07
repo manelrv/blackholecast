@@ -888,6 +888,36 @@ void main() {
       expect(again.added + again.updated, 0);
     });
 
+    test('the bound is in the clock the repositories stamp with: a real '
+        'edit 30 s after the import wins with a -60 s clock offset', () async {
+      await dst.db
+          .into(dst.db.settings)
+          .insert(
+            SettingsCompanion.insert(
+              key: SyncKeys.clockOffsetMs,
+              value: '-60000',
+            ),
+          );
+      await seed(srcDb, at: nextYear, device: 'dev-src', v: 2);
+      final zip = await export(srcDb, srcStore);
+      await importArchive(zip);
+      dst.now = now.add(const Duration(seconds: 30));
+      await dst.bookmarks.setNote(bookmarkId, 'edited');
+      await dst.db.delete(dst.db.syncOutbox).go();
+      final before = await raw(dst.db);
+
+      dst.now = now.add(const Duration(days: 1));
+      final again = await importArchive(zip);
+
+      expect(
+        (await dst.db.select(dst.db.bookmarks).getSingle()).note,
+        'edited',
+      );
+      expect(await raw(dst.db), before);
+      expect(await outbox(dst.db), isEmpty);
+      expect(again.added + again.updated, 0);
+    });
+
     test('items stamped at or before the import moment are untouched; one a '
         'minute ahead is clamped to it', () async {
       final past = now.subtract(const Duration(minutes: 1));
