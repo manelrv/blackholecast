@@ -81,6 +81,8 @@ void main() {
           'settings',
           'import_opml',
           'export_opml',
+          // Widgets (iOS): tap on a home-screen widget.
+          'player',
         ],
       );
       expect(ShortcutAction.fromId('up_next'), ShortcutAction.upNext);
@@ -149,6 +151,22 @@ void main() {
       expect(find.byType(PlayerScreen), findsNothing);
       expect(selectedTab(tester), ShellTab.home.index);
       expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
+    });
+
+    testWidgets('player opens the player and changes nothing in playback', (
+      tester,
+    ) async {
+      final (platform, player) = await open(
+        tester,
+        states: startedStates(),
+        tab: ShellTab.library,
+      );
+      platform.tap(ShortcutAction.player);
+      await tester.pumpAndSettle();
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      expect(player.playCalls, isEmpty);
+      expect(player.pauseCalls, 0);
+      expect(player.resumeCalls, 0);
     });
 
     testWidgets('up next opens the Up Next tab at its root', (tester) async {

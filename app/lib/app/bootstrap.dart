@@ -38,9 +38,12 @@ import '../data/player/just_audio_episode_player.dart';
 import '../data/player/linux_audio.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../data/player/native_effects_engine.dart';
+import '../data/widget/widget_commands.dart';
+import '../data/widget/widget_locale.dart';
 import '../data/widget/widget_publisher.dart';
 import '../domain/background_refresh.dart';
 import '../domain/clip_player.dart';
+import '../domain/continue_listening.dart';
 import '../domain/chapter.dart' show EpisodeChapters;
 import '../domain/download_manager.dart';
 import '../domain/downloader.dart';
@@ -204,9 +207,11 @@ const audioServiceInitTimeout = Duration(seconds: 10);
 /// Also registers the periodic background refresh with [refreshScheduler]
 /// (`workmanager` by default); a failure is only logged.
 ///
-/// On Android also starts the [WidgetPublisher] that keeps the home-screen
-/// widget current (S2); [widgetSink] and [widgetArtwork] replace the plugin
-/// and the artwork download in tests.
+/// On Android and iOS also starts the [WidgetPublisher] that keeps the
+/// home-screen widgets current (S2); [widgetSink] and [widgetArtwork] replace
+/// the plugin and the artwork download in tests. On iOS the publisher also
+/// sends the widget's words in the device language, and the widget buttons
+/// (play/pause, skip forward) reach the player through [widgetCommands].
 ///
 /// The parameters replace the platform pieces in tests.
 Future<List<Override>> bootstrapAudio({
@@ -226,6 +231,7 @@ Future<List<Override>> bootstrapAudio({
   BackgroundRefreshScheduler? refreshScheduler,
   WidgetSink? widgetSink,
   WidgetArtwork? widgetArtwork,
+  WidgetCommandSource? widgetCommands,
   Duration? initTimeout,
   http.Client Function()? createClient,
 }) async {
@@ -291,16 +297,26 @@ Future<List<Override>> bootstrapAudio({
     states: () => states,
   );
 
+  WidgetPublisher? widgetPublisher;
   // Its stream subscriptions keep it reachable for the life of the app.
   if (widgetSink != null || currentPlatformServices.homeWidget) {
-    WidgetPublisher(
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    widgetPublisher = WidgetPublisher(
       player: player,
       queue: queue.watch(),
       skipForward: settings.watch().map((s) => s.skipForward).distinct(),
+      labels: ios ? deviceWidgetLabels() : null,
+      // The iOS widget animates by itself between reloads.
+      progressReloadInterval: ios ? const Duration(minutes: 2) : null,
       sink: widgetSink ?? const HomeWidgetSink(),
       artwork:
           widgetArtwork ??
-          FileWidgetArtwork(client: client, userAgent: userAgent),
+          FileWidgetArtwork(
+            client: client,
+            userAgent: userAgent,
+            // The widget extension reads the file: it lives in the App Group.
+            directory: ios ? appGroupDirectory : null,
+          ),
     );
   }
 
@@ -333,6 +349,35 @@ Future<List<Override>> bootstrapAudio({
         .timeout(initTimeout ?? audioServiceInitTimeout);
   } catch (e) {
     debugPrint('Background audio unavailable (${e.runtimeType}).');
+  }
+  // The widget buttons (iOS 17+): an App Intent in this process sends them.
+  if (widgetCommands != null || currentPlatformServices.appIntents) {
+    final runner = WidgetCommandRunner(
+      player: player,
+      skipForward: () async {
+        final h = handler;
+        if (h != null) return h.fastForward();
+        final state = player.state;
+        final s = await settings.watch().first;
+        await player.seek(
+          skipBy(state.position, s.skipForwardDuration, state.duration),
+        );
+      },
+      resumeLast: () async {
+        // What the Resume shortcut plays: the first Continue listening item.
+        final items = continueListening(
+          await states.watchStarted().first,
+          await podcasts.watchSubscriptions().first,
+        );
+        if (items.isEmpty) return;
+        await advancer.playNow(items.first.podcast, items.first.episode);
+      },
+    );
+    (widgetCommands ?? MethodChannelWidgetCommandSource()).listen((c) async {
+      await runner.run(c);
+      // The intent ends when this does; WidgetKit then reloads the widget.
+      await widgetPublisher?.settled();
+    });
   }
   try {
     await (setUpSession ?? _setUpSession)(player);

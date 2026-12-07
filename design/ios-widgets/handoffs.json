@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "02-anillo-orbital.html",
+  "handoffs": {
+    "02-anillo-orbital.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-07T12:00:14.821Z",
+      "startedAt": "2026-12-07T12:00:22.189Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/ios-widgets.md",
+      "note": "Implementing B with two-line small title and skip on medium; lock-screen widgets; Space Grotesk."
+    }
+  }
+}

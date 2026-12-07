@@ -48,7 +48,7 @@ class PlatformServices {
   /// The iPadOS window controls query.
   final bool windowControls;
 
-  /// The home-screen widget (Android).
+  /// The home-screen widgets (Android; iOS WidgetKit extension).
   final bool homeWidget;
 
   /// The native desktop window (macOS, Linux, Windows): player-only shrink,
@@ -152,7 +152,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     quickActions: ios || android,
     appIntents: ios,
     windowControls: ios,
-    homeWidget: android,
+    homeWidget: ios || android,
     desktopWindow: desktop,
     menuBar: platform == TargetPlatform.macOS,
     unifiedTitleBar: desktop,

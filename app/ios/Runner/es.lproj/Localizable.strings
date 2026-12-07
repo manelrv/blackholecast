@@ -6,3 +6,7 @@
 "Open the new episodes of your podcasts." = "Abre los nuevos episodios de tus podcasts.";
 "Search" = "Buscar";
 "Search for podcasts and episodes." = "Busca podcasts y episodios.";
+
+/* Widget intents (iOS 17+), also declared in Runner. */
+"widget.intent.toggle" = "Reproducir o pausar";
+"widget.intent.skipForward" = "Adelantar";

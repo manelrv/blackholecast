@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('platformServicesFor', () {
     test('iOS: native engine, background refresh, quick actions, intents, '
-        'window controls, on-device transcription; no widgets', () {
+        'window controls, on-device transcription, widgets', () {
       const s = PlatformServices(
         nativeAudioEngine: true,
         androidEffects: false,
@@ -13,7 +13,7 @@ void main() {
         quickActions: true,
         appIntents: true,
         windowControls: true,
-        homeWidget: false,
+        homeWidget: true,
         desktopWindow: false,
         menuBar: false,
         unifiedTitleBar: false,

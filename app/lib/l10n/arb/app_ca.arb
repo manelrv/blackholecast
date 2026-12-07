@@ -1041,5 +1041,12 @@
   "opmlStartOnlyNewHint": "Allò anterior queda com a escoltat; sempre ho tens a «Tots» i ho pots recuperar quan vulguis.",
   "opmlStartAllUnplayed": "Tot sense escoltar",
   "podcastMarkAllUnplayed": "Marca-ho tot com a no escoltat",
-  "podcastMarkedAllUnplayed": "{count, plural, =1{1 episodi marcat com a no escoltat} other{{count} episodis marcats com a no escoltats}}"
+  "podcastMarkedAllUnplayed": "{count, plural, =1{1 episodi marcat com a no escoltat} other{{count} episodis marcats com a no escoltats}}",
+  "widgetNothingPlaying": "Res en reproducció",
+  "widgetOpenApp": "Obre BlackholeCast",
+  "widgetUpNext": "A continuació",
+  "widgetPlaying": "Reproduint",
+  "widgetPaused": "En pausa",
+  "widgetElapsed": "transcorregut",
+  "widgetRemaining": "{time} restants"
 }

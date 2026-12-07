@@ -82,13 +82,14 @@
 	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
-		<!-- The app's own defaults: home_widget is linked on iOS and ships no manifest (the app only calls it on Android). -->
+		<!-- The app's own defaults, and the App Group's defaults shared with the widget extension (1C8F.1): home_widget is linked on iOS and ships no manifest. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 		<!-- AppDelegate "freeSpace": shown in the transcription panel (85F4.1) and checked before downloading a model (E174.1). -->
