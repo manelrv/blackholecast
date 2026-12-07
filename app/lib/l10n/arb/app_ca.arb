@@ -1035,5 +1035,11 @@
   "homeStartKeepDiscovering": "Segueix descobrint",
   "homeStartMoreSemantics": "Veure'n més: {title}",
   "aboutShowWelcome": "Mostra la benvinguda",
-  "searchFollowTitle": "Segueix {title}"
+  "searchFollowTitle": "Segueix {title}",
+  "opmlStartTitle": "Des d'on vols començar?",
+  "opmlStartOnlyNew": "Només el nou",
+  "opmlStartOnlyNewHint": "Allò anterior queda com a escoltat; sempre ho tens a «Tots» i ho pots recuperar quan vulguis.",
+  "opmlStartAllUnplayed": "Tot sense escoltar",
+  "podcastMarkAllUnplayed": "Marca-ho tot com a no escoltat",
+  "podcastMarkedAllUnplayed": "{count, plural, =1{1 episodi marcat com a no escoltat} other{{count} episodis marcats com a no escoltats}}"
 }

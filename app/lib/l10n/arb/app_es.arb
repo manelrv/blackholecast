@@ -1035,5 +1035,11 @@
   "homeStartKeepDiscovering": "Sigue descubriendo",
   "homeStartMoreSemantics": "Ver más: {title}",
   "aboutShowWelcome": "Mostrar la bienvenida",
-  "searchFollowTitle": "Seguir {title}"
+  "searchFollowTitle": "Seguir {title}",
+  "opmlStartTitle": "¿Desde dónde quieres empezar?",
+  "opmlStartOnlyNew": "Solo lo nuevo",
+  "opmlStartOnlyNewHint": "Lo anterior queda como escuchado; lo tienes siempre en «Todos» y puedes recuperarlo cuando quieras.",
+  "opmlStartAllUnplayed": "Todo sin escuchar",
+  "podcastMarkAllUnplayed": "Marcar todo como no escuchado",
+  "podcastMarkedAllUnplayed": "{count, plural, =1{1 episodio marcado como no escuchado} other{{count} episodios marcados como no escuchados}}"
 }

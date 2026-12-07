@@ -3,7 +3,9 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 
 import '../data/feed/feed_fetcher.dart';
+import '../domain/episode_state_repository.dart';
 import '../domain/opml_feed.dart';
+import '../domain/podcast.dart' show Podcast;
 import '../domain/podcast_repository.dart';
 
 enum OpmlImportPhase { preview, importing, done }
@@ -14,6 +16,16 @@ enum OpmlEntryStatus {
   running,
   added,
   failed,
+}
+
+/// Where the listener starts in the podcasts an import adds (S3).
+enum OpmlStartPoint {
+  /// Like a newly followed podcast: every episode unplayed.
+  allUnplayed,
+
+  /// Every episode published up to the import moment is marked played; only
+  /// later ones stay unplayed.
+  onlyNew,
 }
 
 /// One podcast of the file, with its choice and its import result.
@@ -45,7 +57,10 @@ class OpmlImportController extends ChangeNotifier {
     required List<OpmlFeed> feeds,
     required Set<Uri> subscribed,
     this.concurrency = 4,
-  }) : entries = List.unmodifiable([
+    this._states,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now,
+       entries = List.unmodifiable([
          for (final feed in feeds)
            OpmlImportEntry(
              feed: feed,
@@ -56,6 +71,16 @@ class OpmlImportController extends ChangeNotifier {
        ]);
 
   final PodcastRepository _repository;
+
+  /// Where [OpmlStartPoint.onlyNew] writes the played marks.
+  final EpisodeStateRepository? _states;
+  final DateTime Function() _clock;
+
+  OpmlStartPoint _startPoint = OpmlStartPoint.allUnplayed;
+
+  /// With [OpmlStartPoint.onlyNew]: the import moment, taken when [start] is
+  /// called and kept for retries.
+  DateTime? _cutoff;
 
   /// Most subscribes in flight at once.
   final int concurrency;
@@ -76,6 +101,11 @@ class OpmlImportController extends ChangeNotifier {
   List<OpmlImportEntry> _batch = const [];
 
   int get selectedCount => entries.where((e) => e.selected).length;
+
+  /// Selected podcasts the import would add (not already followed): the
+  /// start point only matters when this is above zero.
+  int get selectedNewCount =>
+      entries.where((e) => e.selected && !e.alreadySubscribed).length;
 
   /// Podcasts in the current run.
   int get total => _batch.length;
@@ -126,10 +156,24 @@ class OpmlImportController extends ChangeNotifier {
 
   /// Imports the selected podcasts; completes when the run ends. Does
   /// nothing when nothing is selected or a run is in progress.
-  Future<void> start() => _run([
-    for (final e in entries)
-      if (e.selected && e.status == OpmlEntryStatus.idle) e,
-  ]);
+  ///
+  /// With [OpmlStartPoint.onlyNew], each podcast this run adds has its
+  /// episodes published up to the moment of this call marked played as soon
+  /// as it is stored (see [_import]); podcasts that were already followed are
+  /// never imported, so their episode states are never touched. A retry
+  /// ([retryFailed]) keeps the choice and the cutoff.
+  Future<void> start({OpmlStartPoint startPoint = OpmlStartPoint.allUnplayed}) {
+    final batch = [
+      for (final e in entries)
+        if (e.selected && e.status == OpmlEntryStatus.idle) e,
+    ];
+    if (batch.isEmpty || _phase == OpmlImportPhase.importing) {
+      return Future.value();
+    }
+    _startPoint = startPoint;
+    _cutoff = startPoint == OpmlStartPoint.onlyNew ? _clock().toUtc() : null;
+    return _run(batch);
+  }
 
   /// Runs the failed podcasts again.
   Future<void> retryFailed() => _run(failed);
@@ -169,8 +213,9 @@ class OpmlImportController extends ChangeNotifier {
     entry.status = OpmlEntryStatus.running;
     notifyListeners();
     try {
-      await _repository.subscribe(entry.feed.feedUrl);
+      final podcast = await _repository.subscribe(entry.feed.feedUrl);
       entry.status = OpmlEntryStatus.added;
+      await _markEarlierPlayed(podcast);
     } on FeedFetchException catch (e) {
       entry.status = OpmlEntryStatus.failed;
       entry.errorKind = e.kind;
@@ -179,6 +224,29 @@ class OpmlImportController extends ChangeNotifier {
       entry.errorKind = FeedFetchErrorKind.network;
     }
     notifyListeners();
+  }
+
+  /// [OpmlStartPoint.onlyNew]: subscribe stores the feed's episodes before it
+  /// returns, so the cutoff applies right here and no later refresh can
+  /// race it. An episode with no date counts as earlier (it is in the feed
+  /// now); one dated after the cutoff (scheduled) stays unplayed. An episode
+  /// that already has stored state (a re-followed podcast) keeps it. Best
+  /// effort: the podcast is already added, so a failed write must not turn
+  /// it into a failed import.
+  Future<void> _markEarlierPlayed(Podcast podcast) async {
+    final cutoff = _cutoff;
+    final states = _states;
+    if (_startPoint != OpmlStartPoint.onlyNew ||
+        cutoff == null ||
+        states == null) {
+      return;
+    }
+    try {
+      await states.markPlayedMany(podcast.feedUrl, [
+        for (final e in podcast.episodes)
+          if (e.publishedAt == null || !e.publishedAt!.isAfter(cutoff)) e.guid,
+      ], onlyUntouched: true);
+    } catch (_) {}
   }
 
   @override

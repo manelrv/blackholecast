@@ -189,6 +189,76 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     });
   }
 
+  /// Episodes written per transaction by the `...Many` methods.
+  static const _batchSize = 500;
+
+  @override
+  Future<void> markPlayedMany(
+    Uri feedUrl,
+    Iterable<String> guids, {
+    bool onlyUntouched = false,
+  }) => _writeMany(feedUrl, guids, played: true, onlyUntouched: onlyUntouched);
+
+  @override
+  Future<void> markUnplayedMany(Uri feedUrl, Iterable<String> guids) =>
+      _writeMany(feedUrl, guids, played: false);
+
+  Future<void> _writeMany(
+    Uri feedUrl,
+    Iterable<String> guids, {
+    required bool played,
+    bool onlyUntouched = false,
+  }) async {
+    final unique = guids.toSet().toList();
+    if (unique.isEmpty) return;
+    final deviceId = await _db.deviceId();
+    final key = _key(feedUrl);
+    for (var i = 0; i < unique.length; i += _batchSize) {
+      final chunk = unique.sublist(
+        i,
+        i + _batchSize < unique.length ? i + _batchSize : unique.length,
+      );
+      final transitions = await _db.transaction(() async {
+        final already = {
+          for (final s in await (_db.select(
+            _db.episodeStates,
+          )..where((s) => s.feedUrl.equals(key) & s.guid.isIn(chunk))).get())
+            if (onlyUntouched
+                ? (s.played || s.positionMs > 0 || s.playedAt != null)
+                : s.played)
+              s.guid,
+        };
+        final changed = <String>[];
+        for (final guid in chunk) {
+          if (played && already.contains(guid)) continue;
+          final now = await _db.allocateStamp(_clock());
+          await _db
+              .into(_db.episodeStates)
+              .insertOnConflictUpdate(
+                EpisodeStatesCompanion.insert(
+                  feedUrl: key,
+                  guid: guid,
+                  positionMs: const Value(0),
+                  played: Value(played),
+                  playedAt: Value(played ? now : null),
+                  updatedAt: now,
+                  deviceId: deviceId,
+                ),
+              );
+          await _db.enqueueSync(
+            SyncKind.episodeState,
+            episodeStateKey(key, guid),
+          );
+          if (played) changed.add(guid);
+        }
+        return changed;
+      });
+      for (final guid in transitions) {
+        _played.add(EpisodeRef(feedUrl, guid));
+      }
+    }
+  }
+
   @override
   Future<void> restoreState(
     Uri feedUrl,

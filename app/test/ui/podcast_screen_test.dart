@@ -167,6 +167,86 @@ void main() {
     expect(calls.single.$2.title, 'Pilot');
   });
 
+  group('mark all as unplayed (S3)', () {
+    final alpha = podcastOf(
+      'Alpha',
+      episodes: [episodeOf('a1'), episodeOf('a2'), episodeOf('a3')],
+    );
+    final beta = Podcast(
+      feedUrl: Uri.parse('https://example.com/beta.xml'),
+      title: 'Beta',
+      episodes: [episodeOf('b1')],
+    );
+    final played = EpisodeState(played: true, playedAt: DateTime.utc(2026));
+
+    Future<FakeEpisodeStateRepository> openMenu(WidgetTester tester) async {
+      final states = FakeEpisodeStateRepository()
+        ..seed(alpha.feedUrl, 'a1', played)
+        ..seed(
+          alpha.feedUrl,
+          'a2',
+          const EpisodeState(position: Duration(minutes: 3)),
+        )
+        ..seed(beta.feedUrl, 'b1', played);
+      await pumpApp(
+        tester,
+        FakePodcastRepository([alpha, beta]),
+        episodeStates: states,
+      );
+      await tester.tap(find.text('Alpha'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.pumpAndSettle();
+      return states;
+    }
+
+    testWidgets('unplays every episode of this podcast and no other', (
+      tester,
+    ) async {
+      final states = await openMenu(tester);
+      await tester.tap(find.text(l10n.podcastMarkAllUnplayed));
+      await tester.pumpAndSettle();
+
+      expect(states.markUnplayedCalls.map((c) => c.$2).toSet(), {'a1', 'a2'});
+      expect(await states.get(alpha.feedUrl, 'a1'), const EpisodeState());
+      expect(await states.get(alpha.feedUrl, 'a2'), const EpisodeState());
+      expect((await states.get(beta.feedUrl, 'b1')).played, isTrue);
+      expect(find.text(l10n.podcastMarkedAllUnplayed(2)), findsOneWidget);
+    });
+
+    testWidgets('Undo puts back what each episode had', (tester) async {
+      final states = await openMenu(tester);
+      await tester.tap(find.text(l10n.podcastMarkAllUnplayed));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.episodeArchivedUndo));
+      await tester.pumpAndSettle();
+
+      expect((await states.get(alpha.feedUrl, 'a1')).played, isTrue);
+      expect(
+        (await states.get(alpha.feedUrl, 'a2')).position,
+        const Duration(minutes: 3),
+      );
+    });
+
+    testWidgets('is disabled when no episode is played or started', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakePodcastRepository([alpha]));
+      await tester.tap(find.text('Alpha'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.pumpAndSettle();
+
+      final item = tester.widget<PopupMenuItem<Object?>>(
+        find.ancestor(
+          of: find.text(l10n.podcastMarkAllUnplayed),
+          matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+        ),
+      );
+      expect(item.enabled, isFalse);
+    });
+  });
+
   testWidgets('unsubscribe returns to the library and removes the podcast', (
     tester,
   ) async {

@@ -3,12 +3,18 @@ import 'dart:convert';
 
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/data/opml/opml_parser.dart';
+import 'package:blackholecast/domain/opml_feed.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_repository.dart'
+    show normalizeFeedUrl;
+import 'package:blackholecast/state/opml_import_controller.dart';
+import 'package:blackholecast/ui/opml/opml_import_screen.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_episode_state_repository.dart';
 import '../support/fake_opml_files.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
@@ -44,11 +50,13 @@ Future<void> pump(
   FakePodcastRepository? repository,
   FakeOpmlFilePicker? picker,
   FakeFileSharer? sharer,
+  FakeEpisodeStateRepository? states,
   String locale = 'en',
 }) => pumpApp(
   tester,
   repository ?? FakePodcastRepository(),
   locale: locale,
+  episodeStates: states,
   overrides: [
     opmlFilePickerProvider.overrideWithValue(picker ?? FakeOpmlFilePicker()),
     fileSharerProvider.overrideWithValue(sharer ?? FakeFileSharer()),
@@ -73,6 +81,18 @@ Future<void> tapSettingsItem(WidgetTester tester, String title) async {
   // The flows await the picker and the repository before they navigate.
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pumpAndSettle();
+}
+
+/// Taps the preview's Import button and answers the start-point question.
+Future<void> tapImport(WidgetTester tester, int count, {String? choice}) async {
+  await tester.tap(
+    find.widgetWithText(FilledButton, l10n.opmlImportButton(count)),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(choice ?? l10n.opmlStartAllUnplayed));
+  // Past the dialog's exit animation.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 void main() {
@@ -249,6 +269,148 @@ void main() {
     });
   });
 
+  group('start point (S3)', () {
+    final oneFeed = utf8.encode(
+      '<opml><body><outline type="rss" text="Orbit" '
+      'xmlUrl="https://orbit.example.com/feed.xml"/></body></opml>',
+    );
+
+    Podcast orbit() => Podcast(
+      feedUrl: Uri.parse('https://orbit.example.com/feed.xml'),
+      title: 'Orbit',
+      episodes: [
+        episodeOf('old', publishedAt: DateTime.utc(2020)),
+        episodeOf('future', publishedAt: DateTime.utc(2999)),
+      ],
+    );
+
+    Future<void> openPreview(
+      WidgetTester tester, {
+      FakePodcastRepository? repository,
+      FakeEpisodeStateRepository? states,
+    }) async {
+      await pump(
+        tester,
+        repository: repository,
+        states: states,
+        picker: FakeOpmlFilePicker(bytes: oneFeed),
+      );
+      await tapSettingsImport(tester);
+    }
+
+    testWidgets('asks once, with both options and the explanation', (
+      tester,
+    ) async {
+      final repository = FakePodcastRepository()..result = orbit();
+      await openPreview(tester, repository: repository);
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(1)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.opmlStartTitle), findsOneWidget);
+      expect(find.text(l10n.opmlStartOnlyNew), findsOneWidget);
+      expect(find.text(l10n.opmlStartOnlyNewHint), findsOneWidget);
+      expect(find.text(l10n.opmlStartAllUnplayed), findsOneWidget);
+      expect(repository.subscribeCalls, isEmpty);
+
+      await tester.tap(find.text(l10n.opmlStartAllUnplayed));
+      await tester.pumpAndSettle();
+      expect(repository.subscribeCalls, hasLength(1));
+      expect(find.text(l10n.opmlStartTitle), findsNothing);
+    });
+
+    testWidgets('the Spanish texts are the ones the user wrote', (
+      tester,
+    ) async {
+      final es = lookupAppLocalizations(const Locale('es'));
+      expect(es.opmlStartTitle, '¿Desde dónde quieres empezar?');
+      expect(es.opmlStartOnlyNew, 'Solo lo nuevo');
+      expect(
+        es.opmlStartOnlyNewHint,
+        'Lo anterior queda como escuchado; lo tienes siempre en «Todos» y '
+        'puedes recuperarlo cuando quieras.',
+      );
+      expect(es.opmlStartAllUnplayed, 'Todo sin escuchar');
+    });
+
+    testWidgets('no question when the import adds no new podcast', (
+      tester,
+    ) async {
+      final repository = FakePodcastRepository();
+      final feedUrl = Uri.parse('https://orbit.example.com/feed.xml');
+      final controller = OpmlImportController(
+        repository: repository,
+        feeds: [OpmlFeed(feedUrl: feedUrl, title: 'Orbit')],
+        subscribed: {normalizeFeedUrl(feedUrl)},
+      );
+      // The preview never selects a followed podcast; force it to reach the
+      // button with nothing new.
+      controller.entries.single.selected = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: OpmlImportScreen(controller: controller),
+        ),
+      );
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(1)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.opmlStartTitle), findsNothing);
+      expect(repository.subscribeCalls, hasLength(1));
+    });
+
+    testWidgets('dismissing the question cancels the import', (tester) async {
+      final repository = FakePodcastRepository()..result = orbit();
+      final states = FakeEpisodeStateRepository();
+      await openPreview(tester, repository: repository, states: states);
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(1)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.opmlStartTitle), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, l10n.opmlImportButton(1)),
+        findsOneWidget,
+      );
+      expect(repository.subscribeCalls, isEmpty);
+      expect(states.markPlayedCalls, isEmpty);
+    });
+
+    testWidgets('everything unplayed imports as before, no episode state', (
+      tester,
+    ) async {
+      final repository = FakePodcastRepository()..result = orbit();
+      final states = FakeEpisodeStateRepository();
+      await openPreview(tester, repository: repository, states: states);
+      await tapImport(tester, 1);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.opmlSummaryAdded(1)), findsOneWidget);
+      expect(states.markPlayedCalls, isEmpty);
+    });
+
+    testWidgets('only the new marks the earlier episodes played', (
+      tester,
+    ) async {
+      final repository = FakePodcastRepository()..result = orbit();
+      final states = FakeEpisodeStateRepository();
+      await openPreview(tester, repository: repository, states: states);
+      await tapImport(tester, 1, choice: l10n.opmlStartOnlyNew);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.opmlSummaryAdded(1)), findsOneWidget);
+      expect(states.markPlayedCalls.map((c) => c.$2), ['old']);
+    });
+  });
+
   group('import', () {
     testWidgets('shows progress, then the summary with failures', (
       tester,
@@ -265,9 +427,7 @@ void main() {
       );
       await tapSettingsImport(tester);
 
-      await tester.tap(
-        find.widgetWithText(FilledButton, l10n.opmlImportButton(3)),
-      );
+      await tapImport(tester, 3);
       await tester.pump();
       await tester.pump();
       expect(find.text(l10n.opmlImporting), findsOneWidget);
@@ -294,9 +454,7 @@ void main() {
         picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)),
       );
       await tapSettingsImport(tester);
-      await tester.tap(
-        find.widgetWithText(FilledButton, l10n.opmlImportButton(3)),
-      );
+      await tapImport(tester, 3);
       await tester.pumpAndSettle();
 
       repository.failing = {};
@@ -326,9 +484,7 @@ void main() {
         picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)),
       );
       await tapSettingsImport(tester);
-      await tester.tap(
-        find.widgetWithText(FilledButton, l10n.opmlImportButton(2)),
-      );
+      await tapImport(tester, 2);
       await tester.pumpAndSettle();
 
       expect(find.text(l10n.opmlSummaryAdded(2)), findsOneWidget);
@@ -357,9 +513,7 @@ void main() {
         ),
       );
       await tapSettingsImport(tester);
-      await tester.tap(
-        find.widgetWithText(FilledButton, l10n.opmlImportButton(6)),
-      );
+      await tapImport(tester, 6);
       await tester.pump();
       await tester.pump();
       expect(repository.subscribeCalls, hasLength(4));

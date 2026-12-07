@@ -32,7 +32,7 @@ import '../widgets/support_link.dart';
 
 export '../widgets/format_duration.dart' show formatDuration;
 
-enum _MenuAction { moveToFolder, unsubscribe }
+enum _MenuAction { moveToFolder, markAllUnplayed, unsubscribe }
 
 /// A subscribed podcast and its episodes, in listening order.
 class PodcastScreen extends ConsumerStatefulWidget {
@@ -209,6 +209,43 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     navigator.pop();
   }
 
+  /// Menu: every episode that is played or started goes back to unplayed
+  /// (like the single-episode "mark unplayed": position cleared too), in one
+  /// batch of synced writes. [changed] holds those episodes' states, which
+  /// Undo restores. Not asked first: Undo is the way back, as for the
+  /// selection's bulk marks.
+  Future<void> _markAllUnplayed(
+    Podcast podcast,
+    Map<String, EpisodeState> changed,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final states = ref.read(episodeStateRepositoryProvider);
+    try {
+      await states.markUnplayedMany(podcast.feedUrl, changed.keys);
+    } catch (_) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.selectionActionFailed)));
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.podcastMarkedAllUnplayed(changed.length)),
+          action: SnackBarAction(
+            label: l10n.episodeArchivedUndo,
+            onPressed: () => unawaited(() async {
+              for (final e in changed.entries) {
+                await states.restoreState(podcast.feedUrl, e.key, e.value);
+              }
+            }()),
+          ),
+        ),
+      );
+  }
+
   static EpisodeState _archivedCopy(EpisodeState s) => EpisodeState(
     position: s.position,
     played: s.played,
@@ -297,6 +334,13 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         e.guid: _swiped.contains(e.guid)
             ? _archivedCopy(states[e.guid] ?? const EpisodeState())
             : states[e.guid] ?? const EpisodeState(),
+    };
+    // What "Mark all as unplayed" changes: the played and the started ones.
+    final changedByUnplay = {
+      for (final e in podcast.episodes)
+        if (effective[e.guid]!.played ||
+            effective[e.guid]!.position > Duration.zero)
+          e.guid: effective[e.guid]!,
     };
     // Tab, order and Show archived are one global choice for every podcast
     // (device only). Until an order is picked each podcast keeps its own
@@ -399,6 +443,8 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                       switch (action) {
                         case _MenuAction.moveToFolder:
                           await showMoveToFolderSheet(context, ref, podcast);
+                        case _MenuAction.markAllUnplayed:
+                          await _markAllUnplayed(podcast, changedByUnplay);
                         case _MenuAction.unsubscribe:
                           await _unsubscribe(podcast);
                       }
@@ -407,6 +453,11 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                       PopupMenuItem(
                         value: _MenuAction.moveToFolder,
                         child: Text(l10n.folderMoveTo),
+                      ),
+                      PopupMenuItem(
+                        value: _MenuAction.markAllUnplayed,
+                        enabled: changedByUnplay.isNotEmpty,
+                        child: Text(l10n.podcastMarkAllUnplayed),
                       ),
                       PopupMenuItem(
                         value: _MenuAction.unsubscribe,

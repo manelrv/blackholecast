@@ -100,6 +100,25 @@ abstract interface class EpisodeStateRepository {
   /// zero (so it reads as unplayed, not started). Emits no played event.
   Future<void> markUnplayed(Uri feedUrl, String guid);
 
+  /// [markPlayed] for each of [guids] of one feed, in transactions of at most
+  /// 500 episodes: the same state, sync records and played events as one call
+  /// each, without a transaction per episode. An episode already played is
+  /// left as it is (its `playedAt` and sync stamp do not move).
+  ///
+  /// With [onlyUntouched], an episode that has any stored state (played flag,
+  /// position or `playedAt`) is left exactly as it is; only episodes with none
+  /// are marked.
+  Future<void> markPlayedMany(
+    Uri feedUrl,
+    Iterable<String> guids, {
+    bool onlyUntouched = false,
+  });
+
+  /// [markUnplayed] for each of [guids] of one feed, batched like
+  /// [markPlayedMany]. Every listed episode is written, so its position is
+  /// cleared too.
+  Future<void> markUnplayedMany(Uri feedUrl, Iterable<String> guids);
+
   /// Writes [previous]'s played flag, `playedAt` and position exactly, as one
   /// new change (to undo a bulk mark). Archived is untouched. Emits no played
   /// event.
