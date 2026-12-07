@@ -32,9 +32,48 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- The VIEW intents above carry a file, not a route: Flutter must
+                 not push their URI as the initial route. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Opening .opml files (lib/data/opml/incoming_opml_source.dart):
+                 file managers and mail apps send ACTION_VIEW with an OPML or
+                 XML mime type, or a generic one for a name ending in .opml. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="text/x-opml"/>
+                <data android:mimeType="text/opml"/>
+                <data android:mimeType="application/xml"/>
+                <data android:mimeType="text/xml"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:host="*"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.opml"/>
+                <data android:pathPattern=".*\\..*\\.opml"/>
+                <data android:pathPattern=".*\\..*\\..*\\.opml"/>
+            </intent-filter>
+            <!-- Share an .opml file to the app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/x-opml"/>
+                <data android:mimeType="text/opml"/>
             </intent-filter>
         </activity>
         <!-- audio_service: media playback foreground service and headset

@@ -1,7 +1,10 @@
 package com.blackholecast.app
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.os.StatFs
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -10,8 +13,38 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : AudioServiceActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // A restored activity gets its old intent again: the file was
+        // already handled.
+        if (savedInstanceState == null) handleOpenedFile(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpenedFile(intent)
+    }
+
+    private fun handleOpenedFile(intent: Intent?) {
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val uri: Uri? = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+                }
+            else -> null
+        }
+        if (uri == null) return
+        OpmlOpenBridge.open(contentResolver, uri)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        OpmlOpenBridge.attach(flutterEngine)
         // Free space for the on-device transcription models
         // (lib/data/transcription/device_storage.dart). Backup exclusion on
         // Android is in the backup rules XML, not here.

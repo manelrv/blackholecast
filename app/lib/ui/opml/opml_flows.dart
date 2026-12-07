@@ -15,24 +15,50 @@ import 'opml_import_screen.dart';
 /// Import entry point (S4): choose a file, read it, open the preview.
 /// Problems with the file are shown in a snackbar.
 Future<void> startOpmlImport(BuildContext context, WidgetRef ref) async {
+  final List<int>? bytes;
+  try {
+    bytes = await ref.read(opmlFilePickerProvider).pickFile();
+  } catch (e) {
+    if (context.mounted) showOpmlImportError(context, e);
+    return;
+  }
+  if (bytes == null || !context.mounted) return;
+  await openOpmlImport(context, ref, bytes);
+}
+
+/// A file opened with the app from outside: the same preview as the picker's,
+/// or the error the file deserves.
+Future<void> openOpenedOpmlFile(
+  BuildContext context,
+  WidgetRef ref,
+  OpenedOpmlFile file,
+) async {
+  final bytes = file.bytes;
+  if (bytes == null) {
+    showOpmlImportError(
+      context,
+      file.failure == OpenedOpmlFailure.tooLarge
+          ? const OpmlParseException(OpmlParseErrorKind.tooLarge)
+          : file.failure,
+    );
+    return;
+  }
+  await openOpmlImport(context, ref, bytes);
+}
+
+/// Parses [bytes] and opens the import preview; problems are shown in a
+/// snackbar.
+Future<void> openOpmlImport(
+  BuildContext context,
+  WidgetRef ref,
+  List<int> bytes,
+) async {
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
   final repository = ref.read(podcastRepositoryProvider);
   void show(String message) =>
       messenger.showSnackBar(SnackBar(content: Text(message)));
-
-  final List<int>? bytes;
-  try {
-    bytes = await ref.read(opmlFilePickerProvider).pickFile();
-  } on OpmlParseException catch (e) {
-    show(_parseError(l10n, e.kind));
-    return;
-  } catch (_) {
-    show(l10n.opmlErrorRead);
-    return;
-  }
-  if (bytes == null) return;
 
   try {
     final feeds = parseOpml(bytes);
@@ -59,6 +85,21 @@ Future<void> startOpmlImport(BuildContext context, WidgetRef ref) async {
   } on OpmlParseException catch (e) {
     show(_parseError(l10n, e.kind));
   }
+}
+
+/// Shows why a file could not be read as an import: the parse error of an
+/// [OpmlParseException], else the generic read error.
+void showOpmlImportError(BuildContext context, Object? error) {
+  final l10n = AppLocalizations.of(context);
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        error is OpmlParseException
+            ? _parseError(l10n, error.kind)
+            : l10n.opmlErrorRead,
+      ),
+    ),
+  );
 }
 
 String _parseError(AppLocalizations l10n, OpmlParseErrorKind kind) =>

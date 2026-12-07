@@ -119,6 +119,10 @@ class MainFlutterWindow: NSWindow {
       }
     }
 
+    // `blackholecast/opml_open`: .opml files opened with the app
+    // (AppDelegate.swift, lib/data/opml/incoming_opml_source.dart).
+    OpmlOpenBridge.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
+
     super.awakeFromNib()
   }
 

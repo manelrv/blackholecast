@@ -784,6 +784,12 @@ final opmlFilePickerProvider = Provider<OpmlFilePicker>(
   (ref) => const SystemOpmlFilePicker(),
 );
 
+/// Files opened with the app from outside (Files, Finder, file managers);
+/// overridden in `main` where the platform has a native side.
+final incomingOpmlSourceProvider = Provider<IncomingOpmlSource>(
+  (ref) => const NoIncomingOpmlSource(),
+);
+
 /// System share sheet for OPML export (S5). Tests override it with a fake.
 final fileSharerProvider = Provider<FileSharer>(
   (ref) => const SharePlusFileSharer(),
