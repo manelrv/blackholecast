@@ -51,6 +51,7 @@ Future<void> startOpmlImport(BuildContext context, WidgetRef ref) async {
             repository: repository,
             feeds: feeds,
             subscribed: subscribed,
+            states: ref.read(episodeStateRepositoryProvider),
           ),
         ),
       ),

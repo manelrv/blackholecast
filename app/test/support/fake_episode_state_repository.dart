@@ -124,6 +124,32 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   }
 
   @override
+  Future<void> markPlayedMany(
+    Uri feedUrl,
+    Iterable<String> guids, {
+    bool onlyUntouched = false,
+  }) async {
+    for (final guid in guids) {
+      final state = await get(feedUrl, guid);
+      if (onlyUntouched
+          ? (state.played ||
+                state.position > Duration.zero ||
+                state.playedAt != null)
+          : state.played) {
+        continue;
+      }
+      await markPlayed(feedUrl, guid);
+    }
+  }
+
+  @override
+  Future<void> markUnplayedMany(Uri feedUrl, Iterable<String> guids) async {
+    for (final guid in guids) {
+      await markUnplayed(feedUrl, guid);
+    }
+  }
+
+  @override
   Future<void> restoreState(
     Uri feedUrl,
     String guid,

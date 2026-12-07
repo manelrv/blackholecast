@@ -3853,5 +3853,17 @@
   "aboutShowWelcome": "Show welcome",
   "@aboutShowWelcome": {"description": "About row that shows the first-run welcome again."},
   "searchFollowTitle": "Follow {title}",
-  "@searchFollowTitle": {"description": "Screen reader label of a result's Follow button; {title} is the podcast.", "placeholders": {"title": {"type": "String"}}}
+  "@searchFollowTitle": {"description": "Screen reader label of a result's Follow button; {title} is the podcast.", "placeholders": {"title": {"type": "String"}}},
+  "opmlStartTitle": "Where do you want to start?",
+  "@opmlStartTitle": {"description": "Title of the question asked once before an OPML import starts: where the listener wants to start."},
+  "opmlStartOnlyNew": "Only what's new",
+  "@opmlStartOnlyNew": {"description": "Choice: everything published up to the import moment is marked as played; only new episodes stay unplayed."},
+  "opmlStartOnlyNewHint": "Earlier episodes are marked as played; you can always find them in “All” and bring them back whenever you want.",
+  "@opmlStartOnlyNewHint": {"description": "Explanation under the 'only new' choice; «Todos»/“All” is the podcast page's All tab."},
+  "opmlStartAllUnplayed": "Everything unplayed",
+  "@opmlStartAllUnplayed": {"description": "Choice: the imported podcasts start like a newly followed one, every episode unplayed."},
+  "podcastMarkAllUnplayed": "Mark all as unplayed",
+  "@podcastMarkAllUnplayed": {"description": "Podcast page overflow menu item: marks every episode of the podcast as unplayed."},
+  "podcastMarkedAllUnplayed": "{count, plural, =1{1 episode marked as unplayed} other{{count} episodes marked as unplayed}}",
+  "@podcastMarkedAllUnplayed": {"description": "Message after marking every episode of the podcast unplayed; the count is how many episodes changed.", "placeholders": {"count": {"type": "int", "format": "decimalPattern"}}}
 }

@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
+import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/opml_feed.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
 import 'package:blackholecast/state/opml_import_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_episode_state_repository.dart';
+import '../support/pump_app.dart' show episodeOf;
 
 /// Repository whose subscribe calls wait until the test releases them.
 class ScriptedRepository implements PodcastRepository {
@@ -19,6 +23,7 @@ class ScriptedRepository implements PodcastRepository {
   final calls = <Uri>[];
   final stored = <Uri>{};
   final failures = <Uri, Object>{};
+  final episodes = <Uri, List<Episode>>{};
   final _gates = <Uri, Completer<void>>{};
   int active = 0;
   int maxActive = 0;
@@ -37,7 +42,11 @@ class ScriptedRepository implements PodcastRepository {
       final failure = failures[feedUrl];
       if (failure != null) throw failure;
       stored.add(feedUrl);
-      return Podcast(feedUrl: feedUrl, title: 'stored');
+      return Podcast(
+        feedUrl: feedUrl,
+        title: 'stored',
+        episodes: episodes[feedUrl] ?? const [],
+      );
     } finally {
       active--;
     }
@@ -315,6 +324,114 @@ void main() {
       await done;
       expect(repository.stored, {url(1), url(2)});
       expect(repository.calls, hasLength(2));
+    });
+  });
+
+  group('start point (S3)', () {
+    final cutoff = DateTime.utc(2026, 12, 7, 12);
+    Episode ep(String guid, DateTime? at) => episodeOf(guid, publishedAt: at);
+
+    (ScriptedRepository, FakeEpisodeStateRepository, OpmlImportController)
+    build({Set<Uri> subscribed = const {}}) {
+      final repository = ScriptedRepository();
+      final states = FakeEpisodeStateRepository();
+      final controller = OpmlImportController(
+        repository: repository,
+        feeds: [feed(1), feed(2)],
+        subscribed: subscribed,
+        states: states,
+        clock: () => cutoff,
+      );
+      return (repository, states, controller);
+    }
+
+    test('everything unplayed (the default) writes no episode state', () async {
+      final (repository, states, controller) = build();
+      repository.episodes[url(1)] = [ep('old', DateTime.utc(2020))];
+
+      await controller.start();
+
+      expect(states.markPlayedCalls, isEmpty);
+      expect(await states.get(url(1), 'old'), const EpisodeState());
+    });
+
+    test('only new marks what was published up to the cutoff', () async {
+      final (repository, states, controller) = build();
+      repository.episodes[url(1)] = [
+        ep('old', DateTime.utc(2020)),
+        ep('exact', cutoff),
+        ep('later', cutoff.add(const Duration(seconds: 1))),
+        ep('undated', null),
+      ];
+
+      await controller.start(startPoint: OpmlStartPoint.onlyNew);
+
+      expect((await states.get(url(1), 'old')).played, isTrue);
+      expect((await states.get(url(1), 'exact')).played, isTrue);
+      expect((await states.get(url(1), 'undated')).played, isTrue);
+      expect((await states.get(url(1), 'later')).played, isFalse);
+    });
+
+    test('only new leaves podcasts that were already followed alone', () async {
+      final (repository, states, controller) = build(
+        subscribed: {normalizeFeedUrl(url(2))},
+      );
+      repository.episodes[url(1)] = [ep('a', DateTime.utc(2020))];
+      repository.episodes[url(2)] = [ep('b', DateTime.utc(2020))];
+
+      await controller.start(startPoint: OpmlStartPoint.onlyNew);
+
+      expect(repository.calls, [url(1)]);
+      expect(states.markPlayedCalls.map((c) => c.$1), everyElement(url(1)));
+      expect((await states.get(url(2), 'b')).played, isFalse);
+    });
+
+    test('only new never overwrites state a re-followed podcast has', () async {
+      final (repository, states, controller) = build();
+      repository.episodes[url(1)] = [
+        ep('started', DateTime.utc(2020)),
+        ep('played', DateTime.utc(2020, 2)),
+        ep('untouched', DateTime.utc(2020, 3)),
+      ];
+      const started = EpisodeState(position: Duration(minutes: 7));
+      final played = EpisodeState(
+        played: true,
+        playedAt: DateTime.utc(2025, 5, 5),
+      );
+      states.seed(url(1), 'started', started);
+      states.seed(url(1), 'played', played);
+
+      await controller.start(startPoint: OpmlStartPoint.onlyNew);
+
+      expect(await states.get(url(1), 'started'), started);
+      expect(await states.get(url(1), 'played'), played);
+      expect((await states.get(url(1), 'untouched')).played, isTrue);
+    });
+
+    test('only new marks nothing for a podcast that failed', () async {
+      final (repository, states, controller) = build();
+      repository.episodes[url(1)] = [ep('a', DateTime.utc(2020))];
+      repository.failures[url(1)] = fetchError(FeedFetchErrorKind.network);
+
+      await controller.start(startPoint: OpmlStartPoint.onlyNew);
+
+      expect(states.markPlayedCalls, isEmpty);
+    });
+
+    test('a retry keeps the choice and the original cutoff', () async {
+      final (repository, states, controller) = build();
+      repository.episodes[url(1)] = [
+        ep('old', DateTime.utc(2020)),
+        ep('later', cutoff.add(const Duration(days: 1))),
+      ];
+      repository.failures[url(1)] = fetchError(FeedFetchErrorKind.network);
+      await controller.start(startPoint: OpmlStartPoint.onlyNew);
+
+      repository.failures.remove(url(1));
+      await controller.retryFailed();
+
+      expect((await states.get(url(1), 'old')).played, isTrue);
+      expect((await states.get(url(1), 'later')).played, isFalse);
     });
   });
 }

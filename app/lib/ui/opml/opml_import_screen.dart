@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -37,6 +39,59 @@ class _OpmlImportScreenState extends State<OpmlImportScreen> {
           OpmlImportPhase.done => _Summary(controller: controller),
         },
       ),
+    );
+  }
+}
+
+/// Asks where to start (S3), once per import, then runs it; imports directly
+/// when it would add no new podcast. Dismissing the
+/// question (Cancel, outside tap, back) cancels: nothing is imported and the
+/// preview stays as it was.
+Future<void> _chooseAndStart(
+  BuildContext context,
+  OpmlImportController controller,
+) async {
+  if (controller.selectedNewCount == 0) {
+    await controller.start();
+    return;
+  }
+  final choice = await showDialog<OpmlStartPoint>(
+    context: context,
+    builder: (_) => const _StartPointDialog(),
+  );
+  if (choice == null) return;
+  await controller.start(startPoint: choice);
+}
+
+class _StartPointDialog extends StatelessWidget {
+  const _StartPointDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.opmlStartTitle),
+      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text(l10n.opmlStartOnlyNew),
+            subtitle: Text(l10n.opmlStartOnlyNewHint),
+            onTap: () => Navigator.of(context).pop(OpmlStartPoint.onlyNew),
+          ),
+          ListTile(
+            title: Text(l10n.opmlStartAllUnplayed),
+            onTap: () => Navigator.of(context).pop(OpmlStartPoint.allUnplayed),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+      ],
     );
   }
 }
@@ -97,7 +152,9 @@ class _Preview extends StatelessWidget {
             child: SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: count == 0 ? null : controller.start,
+                onPressed: count == 0
+                    ? null
+                    : () => unawaited(_chooseAndStart(context, controller)),
                 child: Text(l10n.opmlImportButton(count)),
               ),
             ),

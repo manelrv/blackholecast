@@ -279,6 +279,111 @@ void main() {
     });
   });
 
+  group('bulk marks', () {
+    Future<Set<(String, String)>> outbox() async => {
+      for (final r in await db.select(db.syncOutbox).get()) (r.kind, r.itemKey),
+    };
+
+    test(
+      'markPlayedMany marks each episode played and queues its sync',
+      () async {
+        await repository.savePosition(feed, 'g1', const Duration(seconds: 30));
+        await db.delete(db.syncOutbox).go();
+        final events = <EpisodeRef>[];
+        final sub = repository.playedEvents.listen(events.add);
+
+        await repository.markPlayedMany(feed, ['g1', 'g2']);
+        await pumpEventQueue();
+
+        for (final guid in ['g1', 'g2']) {
+          final state = await repository.get(feed, guid);
+          expect(state.played, isTrue);
+          expect(state.position, Duration.zero);
+          expect(state.playedAt, isNotNull);
+        }
+        expect(await outbox(), {
+          ('episode_state', '$feed\ng1'),
+          ('episode_state', '$feed\ng2'),
+        });
+        expect(events.map((e) => e.guid), ['g1', 'g2']);
+        await sub.cancel();
+      },
+    );
+
+    test('markPlayedMany leaves an already played episode untouched', () async {
+      await repository.markPlayed(feed, 'g1');
+      final before = (await rows()).single;
+      await db.delete(db.syncOutbox).go();
+      now = now.add(const Duration(hours: 1));
+
+      await repository.markPlayedMany(feed, ['g1']);
+
+      final after = (await rows()).single;
+      expect(after.updatedAt, before.updatedAt);
+      expect(after.playedAt, before.playedAt);
+      expect(await outbox(), isEmpty);
+    });
+
+    test(
+      'markUnplayedMany clears played and position, and queues sync',
+      () async {
+        await repository.markPlayed(feed, 'g1');
+        await repository.savePosition(feed, 'g2', const Duration(seconds: 40));
+        await db.delete(db.syncOutbox).go();
+
+        await repository.markUnplayedMany(feed, ['g1', 'g2']);
+
+        for (final guid in ['g1', 'g2']) {
+          expect(await repository.get(feed, guid), const EpisodeState());
+        }
+        expect(await outbox(), {
+          ('episode_state', '$feed\ng1'),
+          ('episode_state', '$feed\ng2'),
+        });
+      },
+    );
+
+    test('a long list is written in full, across batches', () async {
+      final guids = [for (var i = 0; i < 1200; i++) 'g$i'];
+      await repository.markPlayedMany(feed, guids);
+      expect((await rows()).where((r) => r.played), hasLength(1200));
+      expect(await outbox(), hasLength(1200));
+    });
+
+    test('onlyUntouched skips any episode that has stored state', () async {
+      await repository.markPlayed(feed, 'played');
+      await repository.savePosition(
+        feed,
+        'started',
+        const Duration(minutes: 5),
+      );
+      final before = {for (final r in await rows()) r.guid: r};
+      await db.delete(db.syncOutbox).go();
+
+      await repository.markPlayedMany(feed, [
+        'played',
+        'started',
+        'fresh',
+      ], onlyUntouched: true);
+
+      expect((await repository.get(feed, 'fresh')).played, isTrue);
+      final after = {for (final r in await rows()) r.guid: r};
+      for (final guid in ['played', 'started']) {
+        expect(after[guid]!.updatedAt, before[guid]!.updatedAt);
+        expect(after[guid]!.positionMs, before[guid]!.positionMs);
+        expect(after[guid]!.played, before[guid]!.played);
+      }
+      expect(await outbox(), {('episode_state', '$feed\nfresh')});
+    });
+
+    test('only the given feed is written', () async {
+      final other = Uri.parse('https://b.example.com/feed');
+      await repository.markPlayed(other, 'g1');
+      await repository.markUnplayedMany(feed, ['g1']);
+      expect((await repository.get(other, 'g1')).played, isTrue);
+    });
+  });
+
   group('archive (S2)', () {
     Future<Set<(String, String)>> outbox() async => {
       for (final r in await db.select(db.syncOutbox).get()) (r.kind, r.itemKey),
