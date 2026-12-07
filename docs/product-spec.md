@@ -125,7 +125,7 @@ Everything not built yet lives here, in one list: roadmap items, ideas and follo
 **Unblocked by the paid Apple Developer Program (December 2026)**
 
 - **iOS home-screen widgets.** Android widgets are done (PR #68, `odd/tasks/widgets.md`); iOS waited for App Groups, a capability of the paid account.
-- **CarPlay.** Android Auto is done (PR #67). CarPlay needs the CarPlay audio entitlement, which Apple grants on request to paid accounts.
+- **CarPlay.** Android Auto is done (PR #67). CarPlay needs the CarPlay audio entitlement (`com.apple.developer.carplay-audio`), which Apple grants on request to paid accounts: requested by the maintainer on 2026-12-07 at developer.apple.com/contact/carplay (app type Audio), waiting for Apple. Once granted, add it to the `com.blackholecast.app` provisioning profiles, then build the CarPlay scene.
 
 **Roadmap not built yet (D22 and the version table)**
 
