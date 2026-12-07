@@ -116,19 +116,34 @@ Note for the future privacy policy: podcast hosts may measure downloads on their
 | Next (picked 2026-11-25 from the podcast apps study, D22) | Phase 1, listen better: silence trimming with levels and per-podcast settings, voice boost / volume levelling, bookmarks with notes; podcast folders (D24); sponsor segments (D23) |
 | Later | YouTube channels as feeds, article/RSS reader, EPUB, Apple Watch / Wear OS companions |
 
-### Ideas and follow-ups for later (collected 2026-12-03)
+What is still pending from this table is listed in the Backlog below.
 
-Not scheduled and not decided; each needs a study or the maintainer's decision before work starts.
+### Backlog (the single list of pending work, updated 2026-12-07)
 
-**Product ideas**
+Everything not built yet lives here, in one list: roadmap items, ideas and follow-ups. The version table above is history; what is still pending from it is repeated here.
+
+**Unblocked by the paid Apple Developer Program (December 2026)**
+
+- **iOS home-screen widgets.** Android widgets are done (PR #68, `odd/tasks/widgets.md`); iOS waited for App Groups, a capability of the paid account.
+- **CarPlay.** Android Auto is done (PR #67). CarPlay needs the CarPlay audio entitlement, which Apple grants on request to paid accounts.
+
+**Roadmap not built yet (D22 and the version table)**
+
+- **Live radio** (radio-browser.info), planned for v1.3.
+- **Phase 5, open:** gpodder-compatible sync, export of your data (today only OPML, which covers subscriptions), more Podcasting 2.0.
+- **Later:** YouTube channels as feeds, an article/RSS reader, EPUB, Apple Watch and Wear OS companions.
+
+**Product ideas** (not decided; each needs a study or the maintainer's decision before work starts)
 
 - **Community themes.** A theme is a declarative file with no code: palette (light/dark), typography, shapes (corner radius, border style including bevelled), effects (glow, shadows), density and motion. The community can write and share themes; examples are a terminal look and a 1990s-desktop look. Components must read these style primitives instead of fixed shapes. A loader validates themes strictly and falls back to the default theme. The clean-room rule applies to the themes we ship (styles of an era, never another product's assets or identity). Theme and font licences need a decision on what licence community themes use (D4 is decided for the code).
-- **Landing page** for the public launch:
-  - what the app does, per-platform downloads and the open source repository;
-  - en/es/ca, built from `design/system.md` with the gentle-design canvas;
-  - plans and prices are still open (D4 decided the model, not the prices).
-- **gentle-shell extension:** BlackholeCast inside the terminal (sign in, sync, play). Notes in `odd/tasks/gentle-shell-extension.md`.
 - **Transcripts in the user's own cloud** (opt-in, for privacy): only the transcript bytes go to the user's storage, starting with WebDAV/Nextcloud and Google Drive's app data folder; sync metadata stays on our server, which remains the default. Server cost alone is better solved first by moving transcript blobs to object storage behind the existing `BlobStore` interface.
+- **gentle-shell extension:** BlackholeCast inside the terminal (sign in, sync, play). Notes in `odd/tasks/gentle-shell-extension.md`.
+- **Landing page:** done (blackholecast.com, en/es/ca). Plans and prices are still open: D4 decided the model, not the prices.
+
+**Small follow-ups (2026-12-07)**
+
+- **Home curated list (D38):** Popap is skipped (Podcast Index only has a stale `http` URL for it); La Sotana, Entiende Tu Mente and La Escóbula de la Brújula are not confirmed to resolve.
+- **Android "Open with" for OPML:** file managers that send `application/octet-stream` without `.opml` in the URI do not offer the app. An octet-stream filter would list it for every unknown file, so it was not added.
 
 **Technical follow-ups**
 
@@ -136,8 +151,9 @@ Not scheduled and not decided; each needs a study or the maintainer's decision b
 - **TLS on a fresh Windows:** Windows installs some root certificates only when a system component first needs them, and Dart's TLS does not trigger that, so a first download from some hosts can fail. Plan: verify the server's chain with Windows itself when Dart rejects it.
 - **Flatpak:** the manifest in `packaging/flatpak/` has never been built.
 - **Untested on real hardware:** Linux on x86-64 and Windows on x64.
+- **macOS Developer ID / DMG:** signing and notarization are not done yet (archived builds keep the engine symbols since PR #154).
 
-**D4** is decided (2026-12-04). Prices and plan contents, which the landing page needs, are still open.
+**D4** is decided (2026-12-04). Prices and plan contents are still open.
 
 ### Paid hosted services (candidates)
 
