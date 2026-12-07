@@ -63,6 +63,8 @@ import workmanager_apple
     attachStorageChannel(messenger: engineBridge.applicationRegistrar.messenger())
     attachThermalChannel(messenger: engineBridge.applicationRegistrar.messenger())
     attachLogChannel(messenger: engineBridge.applicationRegistrar.messenger())
+    // Opened .opml files; see OpmlOpenBridge below and SceneDelegate.swift.
+    OpmlOpenBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
   }
 
   private func attachLogChannel(messenger: FlutterBinaryMessenger) {
@@ -130,5 +132,77 @@ import workmanager_apple
       }
     }
     storageChannel = channel
+  }
+}
+
+/// Carries an .opml file the user opened with the app (Files, Mail, Safari
+/// downloads, share sheet) to Dart (lib/data/opml/incoming_opml_source.dart).
+/// Kept in this file so the Xcode project needs no new source entry.
+///
+/// One method channel, `blackholecast/opml_open`:
+/// - Swift -> Dart `open({name, bytes})` or `open({name, error})`: a file
+///   arrived while Dart listens (warm start). `error` is `tooLarge` or
+///   `unreadable`.
+/// - Dart -> Swift `takePending`: returns (and clears) the files that arrived
+///   before Dart was ready (cold start) and marks Dart as listening, so every
+///   later file is sent with `open`.
+/// Each file goes through exactly one of the two paths.
+final class OpmlOpenBridge {
+  static let shared = OpmlOpenBridge()
+
+  /// The same limit as `opmlMaxBytes` in lib/data/opml/opml_parser.dart.
+  private static let maxBytes = 5 * 1024 * 1024
+
+  private var channel: FlutterMethodChannel?
+  private var dartReady = false
+  private var pending: [[String: Any]] = []
+
+  private init() {}
+
+  /// Registers the channel on the app's engine (AppDelegate).
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "blackholecast/opml_open", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "takePending" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let self else { return result([[String: Any]]()) }
+      self.dartReady = true
+      let files = self.pending
+      self.pending = []
+      result(files)
+    }
+    self.channel = channel
+  }
+
+  /// A file URL was opened: read it now (with security-scoped access, the
+  /// file may be in place in another app's container) and send it, or keep
+  /// it until Dart asks. Other URLs are ignored.
+  func open(url: URL) {
+    guard url.isFileURL else { return }
+    let file = OpmlOpenBridge.read(url)
+    if dartReady, let channel {
+      channel.invokeMethod("open", arguments: file)
+    } else {
+      pending.append(file)
+    }
+  }
+
+  private static func read(_ url: URL) -> [String: Any] {
+    let name = url.lastPathComponent
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    do {
+      if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxBytes {
+        return ["name": name, "error": "tooLarge"]
+      }
+      let data = try Data(contentsOf: url)
+      if data.count > maxBytes { return ["name": name, "error": "tooLarge"] }
+      return ["name": name, "bytes": FlutterStandardTypedData(bytes: data)]
+    } catch {
+      return ["name": name, "error": "unreadable"]
+    }
   }
 }

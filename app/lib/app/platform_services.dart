@@ -26,6 +26,7 @@ class PlatformServices {
     this.autoTranscription = false,
     this.clientDecorations = false,
     this.ctrlShortcuts = false,
+    this.openedFiles = false,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -88,6 +89,11 @@ class PlatformServices {
   /// destinations, search, the Ctrl+K action palette, F10 and F11.
   final bool ctrlShortcuts;
 
+  /// `.opml` files opened with the app from outside (Files, Finder, file
+  /// managers) reach it through the `blackholecast/opml_open` channel (iOS,
+  /// macOS, Android).
+  final bool openedFiles;
+
   /// Whether an audio engine applies silence trimming and voice boost (iOS
   /// and Android); elsewhere the rows that set them are not shown.
   bool get hasAudioEffects => nativeAudioEngine || androidEffects;
@@ -108,7 +114,8 @@ class PlatformServices {
       other.onDeviceTranscription == onDeviceTranscription &&
       other.autoTranscription == autoTranscription &&
       other.clientDecorations == clientDecorations &&
-      other.ctrlShortcuts == ctrlShortcuts;
+      other.ctrlShortcuts == ctrlShortcuts &&
+      other.openedFiles == openedFiles;
 
   @override
   int get hashCode => Object.hash(
@@ -126,6 +133,7 @@ class PlatformServices {
     autoTranscription,
     clientDecorations,
     ctrlShortcuts,
+    openedFiles,
   );
 }
 
@@ -153,6 +161,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     autoTranscription: platform == TargetPlatform.macOS || pcDesktop,
     clientDecorations: pcDesktop,
     ctrlShortcuts: pcDesktop,
+    openedFiles: ios || android || platform == TargetPlatform.macOS,
   );
 }
 

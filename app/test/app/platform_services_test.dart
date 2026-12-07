@@ -18,6 +18,7 @@ void main() {
         menuBar: false,
         unifiedTitleBar: false,
         onDeviceTranscription: true,
+        openedFiles: true,
       );
       expect(platformServicesFor(TargetPlatform.iOS), s);
     });
@@ -38,6 +39,7 @@ void main() {
           menuBar: false,
           unifiedTitleBar: false,
           onDeviceTranscription: true,
+          openedFiles: true,
         );
         expect(platformServicesFor(TargetPlatform.android), s);
       },
@@ -58,6 +60,7 @@ void main() {
         unifiedTitleBar: true,
         onDeviceTranscription: true,
         autoTranscription: true,
+        openedFiles: true,
       );
       expect(platformServicesFor(TargetPlatform.macOS), s);
     });
