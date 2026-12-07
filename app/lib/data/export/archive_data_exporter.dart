@@ -1,0 +1,220 @@
+/// The data export ZIP (T1 of `odd/tasks/data-export.md`).
+///
+/// The database is read on the calling isolate (a handful of queries); the
+/// ZIP is written on a short-lived isolate to a temporary file, one transcript
+/// at a time streamed from its file, so the UI thread never compresses and
+/// memory stays near the largest single transcript (at most 5 MiB) plus the
+/// JSON documents. The finished archive is read back once to hand to the
+/// share sheet; the temporary file is always removed.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:archive/archive_io.dart';
+import 'package:drift/drift.dart';
+
+import '../../domain/data_export.dart';
+import '../database/app_database.dart';
+import '../opml/opml_exporter.dart';
+import '../transcripts/generated_transcript_store.dart';
+import '../../domain/podcast.dart';
+import 'export_documents.dart';
+import 'export_readme.dart';
+
+class ArchiveDataExporter implements DataExporter {
+  ArchiveDataExporter({
+    required this.db,
+    required this.transcripts,
+    required this.tempDirectory,
+    this.appVersion = '',
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  final AppDatabase db;
+  final GeneratedTranscriptStore transcripts;
+
+  /// Where the archive is staged; the file is deleted before [export]
+  /// returns.
+  final Future<Directory> Function() tempDirectory;
+  final String appVersion;
+  final DateTime Function() _clock;
+
+  @override
+  Future<DataExport> export({
+    void Function(DataExportProgress)? onProgress,
+  }) async {
+    final now = _clock();
+    onProgress?.call(const DataExportProgress(0, 0));
+
+    final documents = await buildExportDocuments(db, now);
+    final podcasts = await (db.select(
+      db.podcasts,
+    )..where((p) => p.removed.equals(false))).get();
+    final opml = buildOpml([
+      for (final p in podcasts)
+        Podcast(
+          feedUrl: Uri.parse(p.feedUrl),
+          title: p.title,
+          link: p.link == null ? null : Uri.tryParse(p.link!),
+        ),
+    ], now: now);
+
+    // Only transcripts this device holds as a file; the rest of the synced
+    // rows have nothing to write.
+    final rows =
+        await (db.select(db.generatedTranscripts)
+              ..where((t) => t.removed.equals(false))
+              ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+            .get();
+    final files = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final file = await transcripts.vttFile(Uri.parse(row.feedUrl), row.guid);
+      if (file != null) {
+        files.add({'path': file.path, 'entry': transcriptIndexEntry(row)});
+      }
+    }
+
+    final dir = await tempDirectory();
+    final target = File(
+      '${dir.path}/export-${now.microsecondsSinceEpoch}-$pid.zip.tmp',
+    );
+    try {
+      final job = _Job(
+        target: target.path,
+        readme: exportReadme(exportedAt: now.toUtc(), appVersion: appVersion),
+        opml: opml,
+        documents: documents,
+        transcriptFiles: files,
+        now: now,
+      );
+      await _build(job, onProgress);
+      final bytes = await target.readAsBytes();
+      return DataExport(fileName: dataExportFileName(now), bytes: bytes);
+    } finally {
+      try {
+        if (target.existsSync()) target.deleteSync();
+      } on FileSystemException {
+        // A leftover in the temporary directory is swept by the system.
+      }
+    }
+  }
+}
+
+class _Job {
+  _Job({
+    required this.target,
+    required this.readme,
+    required this.opml,
+    required this.documents,
+    required this.transcriptFiles,
+    required this.now,
+  });
+
+  final String target;
+  final String readme;
+  final String opml;
+  final Map<String, Map<String, Object?>> documents;
+  final List<Map<String, Object?>> transcriptFiles;
+  final DateTime now;
+}
+
+Future<void> _build(
+  _Job job,
+  void Function(DataExportProgress)? onProgress,
+) async {
+  final port = ReceivePort();
+  final done = Completer<void>();
+  final sub = port.listen((message) {
+    if (message is List && message.length == 2 && message[0] == 'progress') {
+      onProgress?.call(
+        DataExportProgress(
+          (message[1] as List)[0] as int,
+          (message[1] as List)[1] as int,
+        ),
+      );
+    } else if (message == 'done') {
+      if (!done.isCompleted) done.complete();
+    } else if (!done.isCompleted) {
+      // An error report from the isolate, or its exit before it finished.
+      done.completeError(StateError('Export isolate failed: $message'));
+    }
+  });
+  Isolate? isolate;
+  try {
+    isolate = await Isolate.spawn(
+      _worker,
+      [
+        port.sendPort,
+        job.target,
+        job.readme,
+        job.opml,
+        {
+          for (final e in job.documents.entries)
+            e.key: const JsonEncoder.withIndent('  ').convert(e.value),
+        },
+        job.transcriptFiles,
+        job.now.toUtc().millisecondsSinceEpoch,
+      ],
+      onError: port.sendPort,
+      onExit: port.sendPort,
+    );
+    await done.future;
+  } finally {
+    await sub.cancel();
+    port.close();
+    isolate?.kill(priority: Isolate.immediate);
+  }
+}
+
+void _worker(List<Object?> args) async {
+  final out = args[0] as SendPort;
+  try {
+    final target = args[1] as String;
+    final readme = args[2] as String;
+    final opml = args[3] as String;
+    final documents = (args[4] as Map).cast<String, String>();
+    final files = (args[5] as List).cast<Map<Object?, Object?>>();
+    final now = DateTime.fromMillisecondsSinceEpoch(
+      args[6] as int,
+      isUtc: true,
+    );
+
+    final zip = ZipFileEncoder()..create(target, modified: now);
+    void text(String name, String content) =>
+        zip.addArchiveFile(ArchiveFile.bytes(name, utf8.encode(content)));
+    text('README.md', readme);
+    text('subscriptions.opml', opml);
+    for (final e in documents.entries) {
+      text(e.key, e.value);
+    }
+    final added = <Map<String, Object?>>[];
+    out.send([
+      'progress',
+      [0, files.length],
+    ]);
+    for (final f in files) {
+      final entry = (f['entry'] as Map).cast<String, Object?>();
+      final file = File(f['path'] as String);
+      if (!file.existsSync()) continue;
+      // Streamed from disk, one entry at a time.
+      await zip.addFile(file, entry['file'] as String);
+      added.add(entry);
+      out.send([
+        'progress',
+        [added.length, files.length],
+      ]);
+    }
+    text(
+      'transcripts/index.json',
+      const JsonEncoder.withIndent('  ')
+          .convert(transcriptsIndexDocument(now, added)),
+    );
+    await zip.close();
+    out.send('done');
+  } catch (e) {
+    out.send(['error', e.runtimeType.toString()]);
+  }
+}

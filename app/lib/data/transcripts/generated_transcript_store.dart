@@ -112,6 +112,23 @@ class GeneratedTranscriptStore {
     }
   }
 
+  /// The `.vtt` file kept for the episode, or null when there is none (or it
+  /// is not a plain file). Lets a caller stream the file instead of holding
+  /// its bytes (the data export).
+  Future<File?> vttFile(Uri feedUrl, String guid) async {
+    try {
+      final file = await _file(feedUrl, guid, 'vtt');
+      if (file == null ||
+          FileSystemEntity.typeSync(file.path, followLinks: false) !=
+              FileSystemEntityType.file) {
+        return null;
+      }
+      return file;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Keeps [vtt] (at most [transcriptMaxBytes]) for the episode, replacing
   /// an earlier one. False when it is too large or the disk refuses.
   Future<bool> write(

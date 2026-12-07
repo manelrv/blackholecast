@@ -7,6 +7,8 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  # ZIP writer of the data export (already in the tree through `image`).
+  archive: ^4.7.1
   rxdart: ^0.28.0
   audio_service: ^0.18.19
   audio_session: ^0.2.4

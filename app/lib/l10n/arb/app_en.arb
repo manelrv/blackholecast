@@ -761,6 +761,30 @@
   "@settingsExportOpmlHint": {
     "description": "Hint under the OPML export item in settings; warns that private feed links are included."
   },
+  "settingsExportAllData": "Export all your data",
+  "@settingsExportAllData": {
+    "description": "Settings item that exports everything (subscriptions, history, progress, bookmarks, stats, queue, lists, folders, settings, transcripts) as a ZIP of open files."
+  },
+  "settingsExportAllDataHint": "Save a ZIP with your subscriptions, history, progress, bookmarks, stats and transcripts in open formats. It may contain private feed links; it has no passwords or account data.",
+  "@settingsExportAllDataHint": {
+    "description": "Hint under the export-all item in settings; says what the ZIP holds and that it has no passwords or account data but may hold private feed links."
+  },
+  "exportAllPreparing": "Preparing your data…",
+  "@exportAllPreparing": {
+    "description": "Title of the dialog shown while the data export is being built."
+  },
+  "exportAllTranscripts": "Transcripts: {done} of {total}",
+  "@exportAllTranscripts": {
+    "description": "Progress line of the data export: transcripts written to the ZIP of the total.",
+    "placeholders": {
+      "done": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "exportAllFailed": "Could not export your data.",
+  "@exportAllFailed": {
+    "description": "Shown when the data export could not be built or shared."
+  },
   "opmlImportAction": "Import OPML",
   "@opmlImportAction": {
     "description": "The one label of the OPML import action: button in the empty library and item in Settings > Subscriptions. OPML is a file format; keep the acronym."

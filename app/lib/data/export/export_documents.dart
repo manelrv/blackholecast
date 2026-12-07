@@ -1,0 +1,297 @@
+/// The JSON documents of the data export (T1 of `odd/tasks/data-export.md`).
+///
+/// Every document is a map ready for `jsonEncode`: `formatVersion`,
+/// `exportedAt` and one list per data type. Field names, units and merge
+/// stamps are documented in `export_readme.dart` (the README inside the ZIP)
+/// and in `docs/architecture.md`, "Data export". Rows are read whole from the
+/// database, tombstones included, because import (T2) needs the stamp of a
+/// deletion to merge newest-wins. Only the fields named here leave the
+/// database; device-local columns (refresh validators, credentials flag,
+/// download state, sync bookkeeping) never do.
+library;
+
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import '../../domain/data_export.dart';
+import '../database/app_database.dart';
+import '../database/sync_keys.dart';
+
+/// ISO 8601 in UTC, milliseconds (`2026-11-01T10:00:00.123Z`).
+String? _iso(DateTime? time) => time == null
+    ? null
+    : DateTime.fromMillisecondsSinceEpoch(
+        time.millisecondsSinceEpoch,
+        isUtc: true,
+      ).toIso8601String();
+
+Map<String, Object?> _doc(DateTime now, Map<String, Object?> body) => {
+  'formatVersion': exportFormatVersion,
+  'exportedAt': _iso(now),
+  ...body,
+};
+
+Object? _decode(String json) {
+  try {
+    return jsonDecode(json);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// The documents by file name (every JSON file except the transcripts
+/// index, which the writer builds from what it could add).
+Future<Map<String, Map<String, Object?>>> buildExportDocuments(
+  AppDatabase db,
+  DateTime now,
+) async {
+  final podcasts = await (db.select(
+    db.podcasts,
+  )..orderBy([(p) => OrderingTerm.asc(p.feedUrl)])).get();
+  final titles = {
+    for (final e in await db.select(db.episodes).get())
+      (e.feedUrl, e.guid): e.title,
+  };
+  final states = {
+    for (final s in await db.select(db.episodeStates).get())
+      (s.feedUrl, s.guid): s,
+  };
+  final archives = {
+    for (final a in await db.select(db.episodeArchive).get())
+      (a.feedUrl, a.guid): a,
+  };
+  final episodeKeys = {...states.keys, ...archives.keys}.toList()
+    ..sort((a, b) {
+      final c = a.$1.compareTo(b.$1);
+      return c != 0 ? c : a.$2.compareTo(b.$2);
+    });
+
+  final history =
+      await (db.select(db.listeningHistory)..orderBy([
+            (h) => OrderingTerm.asc(h.feedUrl),
+            (h) => OrderingTerm.asc(h.guid),
+          ]))
+          .get();
+  final stats =
+      await (db.select(db.listeningStats)..orderBy([
+            (s) => OrderingTerm.asc(s.day),
+            (s) => OrderingTerm.asc(s.feedUrl),
+            (s) => OrderingTerm.asc(s.deviceId),
+          ]))
+          .get();
+  final bookmarks = await (db.select(
+    db.bookmarks,
+  )..orderBy([(b) => OrderingTerm.asc(b.id)])).get();
+  final queueItems = await (db.select(
+    db.queueItems,
+  )..orderBy([(q) => OrderingTerm.asc(q.position)])).get();
+  final queueMeta = await (db.select(
+    db.queueMeta,
+  )..where((q) => q.id.equals(1))).getSingleOrNull();
+  final lists = await (db.select(
+    db.smartLists,
+  )..orderBy([(l) => OrderingTerm.asc(l.id)])).get();
+  final folders =
+      await (db.select(db.folders)..orderBy([
+            (f) => OrderingTerm.asc(f.position),
+            (f) => OrderingTerm.asc(f.id),
+          ]))
+          .get();
+  final members = await (db.select(
+    db.podcastFolders,
+  )..orderBy([(m) => OrderingTerm.asc(m.feedUrl)])).get();
+  final stampsByKey = {
+    for (final row in await db.select(db.settingStamps).get()) row.key: row,
+  };
+  final settings =
+      await (db.select(db.settings)
+            ..where((row) => row.key.isIn(SyncedSettings.keys))
+            ..orderBy([(row) => OrderingTerm.asc(row.key)]))
+          .get();
+  final podcastSettings = await (db.select(
+    db.podcastPlaybackSettings,
+  )..orderBy([(p) => OrderingTerm.asc(p.feedUrl)])).get();
+
+  return {
+    'subscriptions.json': _doc(now, {
+      'subscriptions': [
+        for (final p in podcasts)
+          {
+            'feedUrl': p.feedUrl,
+            'title': p.title,
+            'addedAt': _iso(p.addedAt),
+            'removed': p.removed,
+            'updatedAt': _iso(p.updatedAt),
+            'deviceId': p.deviceId,
+          },
+      ],
+    }),
+    'episodes.json': _doc(now, {
+      'episodes': [
+        for (final k in episodeKeys)
+          {
+            'feedUrl': k.$1,
+            'guid': k.$2,
+            'title': titles[k],
+            'played': states[k]?.played ?? false,
+            'playedAt': _iso(states[k]?.playedAt),
+            'positionMs': states[k]?.positionMs ?? 0,
+            'updatedAt': _iso(states[k]?.updatedAt),
+            'deviceId': states[k]?.deviceId,
+            'archived': archives[k]?.archived,
+            'archivedUpdatedAt': _iso(archives[k]?.updatedAt),
+            'archivedDeviceId': archives[k]?.deviceId,
+          },
+      ],
+    }),
+    'history.json': _doc(now, {
+      'history': [
+        for (final h in history)
+          {
+            'feedUrl': h.feedUrl,
+            'guid': h.guid,
+            'listenedAt': _iso(h.listenedAt),
+            'episodeTitle': h.episodeTitle,
+            'podcastTitle': h.podcastTitle,
+            'imageUrl': h.imageUrl,
+            'enclosureUrl': h.enclosureUrl,
+            'durationMs': h.durationMs,
+            'publishedAt': _iso(h.publishedAt),
+            'removed': h.removed,
+            'updatedAt': _iso(h.updatedAt),
+            'deviceId': h.deviceId,
+          },
+      ],
+    }),
+    'stats.json': _doc(now, {
+      'stats': [
+        for (final s in stats)
+          {
+            'day': s.day,
+            'feedUrl': s.feedUrl,
+            'deviceId': s.deviceId,
+            'listenedMs': s.listenedMs,
+            'speedSavedMs': s.speedSavedMs,
+            'skipSavedMs': s.skipSavedMs,
+            'trimSavedMs': s.trimSavedMs,
+            'updatedAt': _iso(s.updatedAt),
+          },
+      ],
+    }),
+    'bookmarks.json': _doc(now, {
+      'bookmarks': [
+        for (final b in bookmarks)
+          {
+            'id': b.id,
+            'feedUrl': b.feedUrl,
+            'guid': b.guid,
+            'positionMs': b.positionMs,
+            'note': b.note,
+            'createdAt': _iso(b.createdAt),
+            'removed': b.removed,
+            'updatedAt': _iso(b.updatedAt),
+            'deviceId': b.deviceId,
+          },
+      ],
+    }),
+    'queue.json': _doc(now, {
+      'updatedAt': _iso(queueMeta?.updatedAt),
+      'deviceId': queueMeta?.deviceId,
+      'items': [
+        for (final q in queueItems)
+          {
+            'feedUrl': q.feedUrl,
+            'guid': q.guid,
+            'position': q.position,
+            'addedAt': _iso(q.addedAt),
+          },
+      ],
+    }),
+    'lists.json': _doc(now, {
+      'lists': [
+        for (final l in lists)
+          {
+            'id': l.id,
+            'name': l.name,
+            'colour': l.colour,
+            'definition': _decode(l.definitionJson),
+            'removed': l.removed,
+            'updatedAt': _iso(l.updatedAt),
+            'deviceId': l.deviceId,
+          },
+      ],
+    }),
+    'folders.json': _doc(now, {
+      'folders': [
+        for (final f in folders)
+          {
+            'id': f.id,
+            'name': f.name,
+            'colour': f.colour,
+            'icon': f.icon,
+            'position': f.position,
+            'removed': f.removed,
+            'updatedAt': _iso(f.updatedAt),
+            'deviceId': f.deviceId,
+          },
+      ],
+      'podcastFolders': [
+        for (final m in members)
+          {
+            'feedUrl': m.feedUrl,
+            'folderId': m.folderId,
+            'updatedAt': _iso(m.updatedAt),
+            'deviceId': m.deviceId,
+          },
+      ],
+    }),
+    'settings.json': _doc(now, {
+      'settings': [
+        for (final row in settings)
+          {
+            'key': row.key,
+            'value': row.value,
+            'updatedAt': _iso(stampsByKey[row.key]?.updatedAt),
+            'deviceId': stampsByKey[row.key]?.deviceId,
+          },
+      ],
+      'podcastSettings': [
+        for (final p in podcastSettings)
+          {
+            'feedUrl': p.feedUrl,
+            'speed': p.speed,
+            'skipIntroSeconds': p.skipIntroSeconds,
+            'skipOutroSeconds': p.skipOutroSeconds,
+            'trimLevel': p.trimLevel,
+            'voiceBoost': p.voiceBoost,
+            'skipSponsorChapters': p.skipSponsorChapters,
+            'autoTranscribe': p.autoTranscribe,
+            'updatedAt': _iso(p.updatedAt),
+            'deviceId': p.deviceId,
+          },
+      ],
+    }),
+  };
+}
+
+/// The transcripts index document (written after the files, from the ones
+/// that were added). [entries] are the index rows, in JSON shape.
+Map<String, Object?> transcriptsIndexDocument(
+  DateTime now,
+  List<Map<String, Object?>> entries,
+) => _doc(now, {'transcripts': entries});
+
+/// One row of the transcripts index, for a stored generated transcript.
+Map<String, Object?> transcriptIndexEntry(GeneratedTranscriptRow r) => {
+  'file': 'transcripts/${r.id}.vtt',
+  'feedUrl': r.feedUrl,
+  'guid': r.guid,
+  'language': r.language,
+  'model': r.model,
+  'size': r.size,
+  'sha256': r.sha256,
+  'createdAt': _iso(r.createdAt),
+  'updatedAt': _iso(r.updatedAt),
+  'deviceId': r.deviceId,
+};
