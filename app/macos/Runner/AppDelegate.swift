@@ -80,10 +80,11 @@ final class OpmlOpenBridge {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     do {
-      if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxBytes {
-        return ["name": name, "error": "tooLarge"]
-      }
-      let data = try Data(contentsOf: url)
+      // Bounded even when the size metadata is missing or stale: read at most
+      // maxBytes + 1 bytes and reject when there is more.
+      let handle = try FileHandle(forReadingFrom: url)
+      defer { try? handle.close() }
+      let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
       if data.count > maxBytes { return ["name": name, "error": "tooLarge"] }
       return ["name": name, "bytes": FlutterStandardTypedData(bytes: data)]
     } catch {

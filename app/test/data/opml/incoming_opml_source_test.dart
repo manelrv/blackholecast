@@ -68,6 +68,23 @@ void main() {
     expect(got.last.fileName, 'c.opml');
   });
 
+  test('listening again (a new handshake) delivers only what is new', () async {
+    pending = [
+      payload('a.opml', [1]),
+    ];
+    final got = <OpenedOpmlFile>[];
+    final source = MethodChannelIncomingOpmlSource();
+    source.listen(got.add);
+    await Future<void>.delayed(Duration.zero);
+    pending = [
+      payload('b.opml', [2]),
+    ];
+    source.listen(got.add);
+    await Future<void>.delayed(Duration.zero);
+    expect([for (final f in got) f.fileName], ['a.opml', 'b.opml']);
+    expect(takeCalls, 2);
+  });
+
   test('a native read failure arrives as a failure without bytes', () async {
     final got = <OpenedOpmlFile>[];
     MethodChannelIncomingOpmlSource().listen(got.add);
