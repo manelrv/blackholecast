@@ -451,6 +451,10 @@
   "@playerSleepTimer": {
     "description": "Tooltip of the sleep timer button of the player and title of its sheet."
   },
+  "playerMoreActions": "Episode actions",
+  "@playerMoreActions": {
+    "description": "Tooltip and label of the ⋯ button of the players that opens the episode actions menu (download, transcribe, details...) for the playing episode."
+  },
   "sleepTimerEndOfEpisode": "End of episode",
   "@sleepTimerEndOfEpisode": {
     "description": "Sleep timer option: pause when the current episode ends."
