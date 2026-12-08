@@ -131,15 +131,12 @@ class MainFlutterWindow: NSWindow {
     if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
   }
 
-  /// What a double click on a title bar does, as the user set it in System
-  /// Settings (Desktop & Dock): zoom (the default and "Fill"), minimise or
-  /// nothing.
+  /// A double click on the title bar zooms, the macOS default. The user's
+  /// System Settings choice (AppleActionOnDoubleClick) is a global
+  /// preference that no required-reason declaration covers (D40), so it is
+  /// not read.
   private func titleBarDoubleClick() {
-    switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
-    case "None": return
-    case "Minimize": miniaturize(nil)
-    default: zoom(nil)
-    }
+    zoom(nil)
   }
 
   /// Uses the remembered frame when it still fits a current screen, else the

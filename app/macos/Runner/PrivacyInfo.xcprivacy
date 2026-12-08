@@ -83,7 +83,7 @@
 	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
-		<!-- UserDefaults.standard in MainFlutterWindow: the window frame autosave (the app's own data, CA92.1) and a read of AppleActionOnDoubleClick, which standard defaults resolve from the global domain so the custom title bar honours the user's double-click setting. No Apple reason names a global preference read; CA92.1 is the closest. No App Group on macOS. -->
+		<!-- The app's own defaults: the window frame autosave (MainFlutterWindow). No App Group on macOS. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
