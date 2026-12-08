@@ -337,9 +337,9 @@ void main() {
       await tester.tap(mini);
     } else {
       unawaited(
-        Navigator.of(tester.element(find.byType(NowPlayingColumn))).push<void>(
-          MaterialPageRoute(builder: (_) => const PlayerScreen()),
-        ),
+        Navigator.of(
+          tester.element(find.byType(NowPlayingColumn)),
+        ).push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen())),
       );
     }
     await settle(1500);
