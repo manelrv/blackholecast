@@ -9,15 +9,109 @@ import 'package:flutter_test/flutter_test.dart';
 /// checked: they stay component values (see odd/tasks/community-themes.md
 /// L7 and L8).
 final _patterns = <String, RegExp>{
-  'Radius.circular(<number>': RegExp(r'Radius\.circular\(\s*\d'),
+  'Radius.circular(<number>': RegExp(r'Radius\s*\.\s*circular\(\s*\d'),
   'StadiumBorder': RegExp(r'StadiumBorder'),
-  'BhcRadius.': RegExp(r'BhcRadius\.'),
-  'BhcType.display': RegExp(r'BhcType\.display'),
-  'BoxShadow(': RegExp(r'BoxShadow\('),
-  'Color(0x': RegExp(r'Color\(0x'),
-  'Colors.': RegExp(r'(?<![A-Za-z])Colors\.(?!transparent\b)'),
-  'Duration(milliseconds: <number>': RegExp(r'Duration\(milliseconds:\s*\d'),
+  'BhcRadius.': RegExp(r'BhcRadius\s*\.'),
+  'BhcType.display': RegExp(r'BhcType\s*\.\s*display'),
+  'BoxShadow(': RegExp(r'BoxShadow\s*\('),
+  'Color(0x': RegExp(r'Color\(\s*0x'),
+  'Color.fromARGB/fromRGBO': RegExp(r'Color\s*\.\s*from(ARGB|RGBO)\s*\('),
+  'Colors.': RegExp(r'(?<![A-Za-z])Colors\s*\.\s*(?!transparent\b)'),
+  'fontFamily: <string>': RegExp(
+    r'fontFamily\s*:\s*['
+    "'"
+    r'"]',
+  ),
+  'BhcMotionTokens.': RegExp(r'BhcMotionTokens\s*\.'),
+  'Duration(milliseconds: <number>': RegExp(
+    r'Duration\(\s*milliseconds\s*:\s*\d',
+  ),
 };
+
+/// [source] with comments (line and nested block) and the text inside
+/// strings turned into spaces, keeping quotes, newlines and every offset, so
+/// a match position still maps to its line.
+String blankCommentsAndStrings(String source) {
+  final out = StringBuffer();
+  var i = 0;
+  void blank(int from, int to) {
+    for (var k = from; k < to; k++) {
+      out.write(source[k] == '\n' ? '\n' : ' ');
+    }
+  }
+
+  while (i < source.length) {
+    final c = source[i];
+    if (source.startsWith('//', i)) {
+      var end = source.indexOf('\n', i);
+      if (end < 0) end = source.length;
+      blank(i, end);
+      i = end;
+    } else if (source.startsWith('/*', i)) {
+      var depth = 1;
+      var k = i + 2;
+      while (k < source.length && depth > 0) {
+        if (source.startsWith('/*', k)) {
+          depth++;
+          k += 2;
+        } else if (source.startsWith('*/', k)) {
+          depth--;
+          k += 2;
+        } else {
+          k++;
+        }
+      }
+      blank(i, k);
+      i = k;
+    } else if (c == "'" || c == '"') {
+      final raw = i > 0 && source[i - 1] == 'r';
+      final triple = source.startsWith(c * 3, i);
+      final quote = triple ? c * 3 : c;
+      out.write(quote);
+      var k = i + quote.length;
+      var braces = 0;
+      while (k < source.length) {
+        if (braces == 0 && source.startsWith(quote, k)) break;
+        if (!raw && source[k] == r'\') {
+          blank(k, k + 2 > source.length ? source.length : k + 2);
+          k += 2;
+          continue;
+        }
+        if (!raw && source.startsWith(r'${', k)) braces++;
+        if (braces > 0 && source[k] == '}') braces--;
+        if (!triple && braces == 0 && source[k] == '\n') break;
+        blank(k, k + 1);
+        k++;
+      }
+      if (k < source.length && source.startsWith(quote, k)) {
+        out.write(quote);
+        k += quote.length;
+      }
+      i = k;
+    } else {
+      out.write(c);
+      i++;
+    }
+  }
+  return out.toString();
+}
+
+/// Every style literal of [source] as (pattern name, 1-based line of the
+/// match start), in file order.
+List<(String, int)> styleMatches(String source) {
+  final code = blankCommentsAndStrings(source);
+  final hits = <(int, String)>[];
+  for (final MapEntry(key: name, value: regex) in _patterns.entries) {
+    for (final m in regex.allMatches(code)) {
+      hits.add((m.start, name));
+    }
+  }
+  hits.sort((a, b) => a.$1.compareTo(b.$1));
+  return [
+    for (final (start, name) in hits)
+      (name, '\n'.allMatches(code.substring(0, start)).length + 1),
+  ];
+}
 
 /// Literals that must stay outside the theme: path (under lib/ui/), pattern,
 /// how many occurrences, and why. A new occurrence beyond the count fails.
@@ -64,19 +158,13 @@ List<String> findStyleLiterals(
   final found = <String>[];
   final seen = <String, int>{};
   for (final MapEntry(key: path, value: text) in sources.entries) {
-    final lines = text.split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      if (lines[i].trimLeft().startsWith('//')) continue;
-      for (final MapEntry(key: name, value: regex) in _patterns.entries) {
-        for (final _ in regex.allMatches(lines[i])) {
-          final key = '$path|$name';
-          final used = seen[key] = (seen[key] ?? 0) + 1;
-          final allowed = allowlist
-              .where((a) => a.path == path && a.pattern == name)
-              .fold(0, (sum, a) => sum + a.count);
-          if (used > allowed) found.add('lib/ui/$path:${i + 1}: $name');
-        }
-      }
+    for (final (name, line) in styleMatches(text)) {
+      final key = '$path|$name';
+      final used = seen[key] = (seen[key] ?? 0) + 1;
+      final allowed = allowlist
+          .where((a) => a.path == path && a.pattern == name)
+          .fold(0, (sum, a) => sum + a.count);
+      if (used > allowed) found.add('lib/ui/$path:$line: $name');
     }
   }
   return found;
@@ -105,12 +193,9 @@ void main() {
 
   test('every allowlist entry still matches a literal', () {
     for (final a in _allowlist) {
-      final text = File('lib/ui/${a.path}').readAsStringSync();
-      final regex = _patterns[a.pattern]!;
-      final hits = text
-          .split('\n')
-          .where((l) => !l.trimLeft().startsWith('//'))
-          .fold(0, (n, l) => n + regex.allMatches(l).length);
+      final hits = styleMatches(File('lib/ui/${a.path}').readAsStringSync())
+          .where((m) => m.$1 == a.pattern)
+          .length;
       expect(hits, greaterThanOrEqualTo(a.count), reason: '${a.path} ${a.why}');
     }
   });
@@ -124,6 +209,9 @@ void main() {
       'BoxShadow(': 'boxShadow: [BoxShadow(blurRadius: 4)],',
       'Color(0x': 'color: const Color(0xFF000000),',
       'Colors.': 'color: Colors.white,',
+      'Color.fromARGB/fromRGBO': 'color: Color.fromARGB(255, 0, 0, 0),',
+      'fontFamily: <string>': "fontFamily: 'Mono',",
+      'BhcMotionTokens.': 'd: BhcMotionTokens.enter,',
       'Duration(milliseconds: <number>': 'd: const Duration(milliseconds: 90),',
     };
 
@@ -161,6 +249,53 @@ void main() {
         allowlist: const [entry],
       );
       expect(found, ['lib/ui/home/x.dart:2: Color(0x']);
+    });
+
+    test('catches common style literal spellings at the constructor line', () {
+      for (final snippet in [
+        'BorderRadius.circular(\n 4)',
+        'const Radius.circular(4)',
+        'BorderRadius.all(Radius.circular(4))',
+        'Color.fromARGB(255, 0, 0, 0)',
+        'Color.fromRGBO(0, 0, 0, 1)',
+        'Color(\n0xFF000000)',
+        'Duration(\nmilliseconds: 90)',
+        "fontFamily:\n'Mono'",
+      ]) {
+        final hits = findStyleLiterals({
+          'home/x.dart': '\n$snippet',
+        }, allowlist: const []);
+        expect(
+          hits.first,
+          startsWith('lib/ui/home/x.dart:2:'),
+          reason: snippet,
+        );
+      }
+    });
+
+    test('ignores block comments and string contents', () {
+      for (final snippet in [
+        '/* BorderRadius.circular(4) */',
+        '/* outer /* nested */ Color(0xFF000000) */',
+        "final s = 'Colors.white and BoxShadow(';",
+        'final s = "Radius.circular(4)";',
+        "final s = '''\nColor(0xFF000000)\n''';",
+        r"final s = 'it\'s Colors.red';",
+        r"final s = r'\Colors.red';",
+        "final s = 'v: \${Colors.transparent}';",
+      ]) {
+        final hits = findStyleLiterals({
+          'home/x.dart': snippet,
+        }, allowlist: const []);
+        expect(hits, isEmpty, reason: snippet);
+      }
+    });
+
+    test('code after a comment or string is still scanned', () {
+      final hits = findStyleLiterals({
+        'home/x.dart': "/* a */ var s = 'x'; var c = Colors.red;\n",
+      }, allowlist: const []);
+      expect(hits, ['lib/ui/home/x.dart:1: Colors.']);
     });
   });
 }
