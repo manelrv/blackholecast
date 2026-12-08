@@ -1,16 +1,23 @@
+import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:blackholecast/ui/player/speed_sheet.dart' show SpeedSheet;
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/shell/now_playing_column.dart';
+import 'package:blackholecast/ui/shell/player_only_view.dart';
+import 'package:blackholecast/ui/shell/shell_top_bar.dart'
+    show shellTopBarHeight, shellTopBarLeadingInset;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:blackholecast/ui/player/player_cover.dart' show PlayerCover;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_bookmark_repository.dart';
+import '../../support/fake_desktop_window.dart';
 import '../../support/fake_episode_player.dart';
 import '../../support/fake_podcast_repository.dart';
 import '../../support/pump_app.dart';
@@ -29,6 +36,7 @@ Future<FakeEpisodePlayer> pump(
   double height = 900,
   ShellTab tab = ShellTab.home,
   FakeBookmarkRepository? bookmarks,
+  List<Override> overrides = const [],
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, height);
@@ -40,6 +48,7 @@ Future<FakeEpisodePlayer> pump(
     tab: tab,
     player: player,
     bookmarks: bookmarks,
+    overrides: overrides,
   );
   await load(tester, player);
   return player;
@@ -188,6 +197,183 @@ void main() {
     final above = ring.top - window.top;
     final below = window.bottom - pause.bottom;
     expect((above - below).abs(), lessThan(80));
+  });
+
+  group('top row (S6)', () {
+    const mac = PlatformServices(
+      nativeAudioEngine: false,
+      androidEffects: false,
+      backgroundRefresh: false,
+      quickActions: false,
+      appIntents: false,
+      windowControls: false,
+      homeWidget: false,
+      desktopWindow: true,
+      menuBar: false,
+      unifiedTitleBar: true,
+      onDeviceTranscription: false,
+    );
+
+    Future<void> openAt(
+      WidgetTester tester,
+      PlatformServices services, {
+      double topPadding = 0,
+      FakeDesktopWindow? window,
+    }) async {
+      await pump(
+        tester,
+        1300,
+        overrides: [
+          platformServicesProvider.overrideWithValue(services),
+          desktopWindowProvider.overrideWithValue(
+            window ?? FakeDesktopWindow(),
+          ),
+        ],
+      );
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(360, 480);
+      // `TitleBarInset` adds the title bar's height to the top padding.
+      tester.view.padding = FakeViewPadding(top: topPadding);
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets('macOS: the buttons share the traffic lights\' row, clear of '
+        'them, and the ring takes the room', (tester) async {
+      await openAt(tester, mac, topPadding: shellTopBarHeight);
+      final buttons = [
+        exit,
+        find.byTooltip(l10n.bookmarkAdd),
+        find.byTooltip(l10n.shellPlayerOnlyKeepOnTop),
+      ];
+      for (final b in buttons) {
+        final rect = tester.getRect(b);
+        // The title bar row is 52 dp: its centre is y = 26.
+        expect(rect.center.dy, closeTo(shellTopBarHeight / 2, 1));
+        expect(
+          rect.left,
+          greaterThanOrEqualTo(shellTopBarLeadingInset),
+          reason: 'clear of the traffic lights',
+        );
+      }
+      final ring = tester.getRect(find.byType(PlayerCover));
+      expect(ring.top, greaterThanOrEqualTo(shellTopBarHeight));
+      // 480 - 52 (row) - 218 (controls and secondary row).
+      expect(ring.width, closeTo(210, 2));
+      final row = tester.getRect(find.byTooltip(l10n.playerSpeed));
+      expect(480 - row.bottom, lessThanOrEqualTo(8));
+    });
+
+    for (final csd in [false, true]) {
+      testWidgets('${csd ? 'Linux' : 'Windows'}: the row stays at the very '
+          'top, with no empty band', (tester) async {
+        await openAt(
+          tester,
+          PlatformServices(
+            nativeAudioEngine: false,
+            androidEffects: false,
+            backgroundRefresh: false,
+            quickActions: false,
+            appIntents: false,
+            windowControls: false,
+            homeWidget: false,
+            desktopWindow: true,
+            menuBar: false,
+            unifiedTitleBar: false,
+            onDeviceTranscription: false,
+            clientDecorations: csd,
+          ),
+        );
+        final window = tester.getRect(view);
+        final e = tester.getRect(exit);
+        expect(e.top - window.top, lessThanOrEqualTo(4));
+        final ring = tester.getRect(find.byType(PlayerCover));
+        expect(ring.top - e.bottom, lessThanOrEqualTo(4));
+        expect(e.overlaps(ring), isFalse);
+      });
+    }
+
+    testWidgets('the empty part of the row still drags the window; the '
+        'buttons still click', (tester) async {
+      final window = FakeDesktopWindow();
+      await openAt(tester, mac, topPadding: shellTopBarHeight, window: window);
+      // Empty part of the row, between the traffic lights and the buttons.
+      await tester.dragFrom(const Offset(100, 26), const Offset(20, 0));
+      expect(window.calls, contains('startDrag'));
+      await tester.tap(exit);
+      await tester.pumpAndSettle();
+      expect(view, findsNothing);
+    });
+  });
+
+  group('fills its window', () {
+    Future<void> openAt(WidgetTester tester, Size size) async {
+      await pump(tester, 1300);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final size in [const Size(360, 480), const Size(360, 600)]) {
+      testWidgets('${size.width.toInt()}x${size.height.toInt()}: no dead band '
+          'under the bottom row, the top buttons clear the ring', (
+        tester,
+      ) async {
+        await openAt(tester, size);
+        final window = tester.getRect(view);
+        final row = tester.getRect(find.byTooltip(l10n.playerSpeed));
+        // The bottom row is the window's last element: at most 8 dp
+        // (rounding, text metrics) of free room under it.
+        expect(window.bottom - row.bottom, lessThanOrEqualTo(8));
+        final ring = tester.getRect(find.byType(PlayerCover));
+        expect(ring.width, greaterThanOrEqualTo(PlayerOnlyView.minRing));
+        for (final button in [
+          exit,
+          find.byTooltip(l10n.bookmarkAdd),
+          find.byTooltip(l10n.shellPlayerOnlyKeepOnTop),
+        ]) {
+          if (button.evaluate().isEmpty) continue;
+          expect(
+            tester.getRect(button).overlaps(ring),
+            isFalse,
+            reason: 'top button over the ring',
+          );
+        }
+      });
+    }
+
+    testWidgets('the height constants are the real heights', (tester) async {
+      await openAt(tester, const Size(400, 700));
+      final ring = tester.getRect(find.byType(PlayerCover));
+      final row = tester.getRect(find.byTooltip(l10n.playerSpeed));
+      expect(
+        row.bottom - ring.bottom,
+        closeTo(
+          PlayerOnlyView.controlsHeight + PlayerOnlyView.secondaryHeight,
+          2,
+        ),
+      );
+      // Without the secondary row, the transport ends the block.
+      tester.view.physicalSize = const Size(400, 300);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(l10n.playerSpeed), findsNothing);
+      final ring2 = tester.getRect(find.byType(PlayerCover));
+      final pause = tester.getRect(find.byTooltip(l10n.playerPause));
+      final transport = find.ancestor(
+        of: find.byTooltip(l10n.playerPause),
+        matching: find.byType(Row),
+      );
+      final bottom = tester.getRect(transport.first).bottom;
+      expect(
+        bottom - ring2.bottom,
+        closeTo(PlayerOnlyView.controlsHeight, 2),
+        reason: 'pause at $pause',
+      );
+    });
   });
 
   testWidgets('the full player offers the mode from medium windows', (

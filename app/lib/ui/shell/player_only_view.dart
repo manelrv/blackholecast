@@ -20,6 +20,7 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/hairline_rule.dart';
 import 'command_palette.dart';
+import 'shell_top_bar.dart' show shellTopBarHeight, shellTopBarLeadingInset;
 
 /// The player-only layout (S6, T2e): the orbit ring with the artwork, title
 /// and podcast, the seek bar with its times and the transport controls, and
@@ -40,12 +41,13 @@ class PlayerOnlyView extends ConsumerStatefulWidget {
   static const double maxRing = 400;
   static const double minRing = 72;
 
-  /// Height kept for the title, podcast, seek bar and transport under the
-  /// ring.
-  static const double controlsHeight = 230;
+  /// Real height of the gap, title, podcast, seek bar and transport under
+  /// the ring (pinned by a test against the laid-out widgets).
+  static const double controlsHeight = 160;
 
-  /// Extra height of the secondary row (rule, speed and sleep timer). It is
-  /// dropped, before the ring, when the window is too short for it.
+  /// Real extra height of the secondary row (gap, rule, speed and sleep
+  /// timer). It is dropped, before the ring, when the room under the top
+  /// buttons is too short for it.
   static const double secondaryHeight = 58;
 
   @override
@@ -97,6 +99,11 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
       platformServicesProvider.select((s) => s.clientDecorations),
     );
     final keepOnTop = ref.watch(keepOnTopProvider);
+    // macOS: the content runs under a transparent title bar with the traffic
+    // lights; the top actions share its row.
+    final unified = ref.watch(
+      platformServicesProvider.select((s) => s.unifiedTitleBar),
+    );
     final bookmarks = state.podcast == null
         ? const <Bookmark>[]
         : ref
@@ -125,197 +132,243 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
         child: Scaffold(
           key: const ValueKey('player-only'),
           body: PlayerGlow(
-            child: SafeArea(
-              child: Stack(
-                children: [
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final width = (box.maxWidth - 2 * BhcSpacing.md).clamp(
-                        0.0,
-                        PlayerOnlyView.maxContentWidth,
-                      );
-                      // The ring grows with the room the text and controls
-                      // leave (up to [maxRing]), so a full-screen window shows
-                      // one centred player instead of a small ring far from
-                      // its controls.
-                      final showSecondary =
-                          box.maxHeight >=
-                          PlayerOnlyView.controlsHeight +
-                              PlayerOnlyView.secondaryHeight +
-                              PlayerOnlyView.minRing;
-                      final ring =
-                          (box.maxHeight -
-                                  PlayerOnlyView.controlsHeight -
-                                  (showSecondary
-                                      ? PlayerOnlyView.secondaryHeight
-                                      : 0))
-                              .clamp(0.0, width)
-                              .clamp(0.0, PlayerOnlyView.maxRing);
-                      return Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: BhcSpacing.md,
-                          ),
-                          child: SizedBox(
-                            width: width,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (ring >= PlayerOnlyView.minRing)
-                                  SizedBox.square(
-                                    dimension: ring,
-                                    child: FittedBox(
-                                      child: _menu(
-                                        state,
-                                        PlayerCover(
-                                          url:
-                                              episode.imageUrl ??
-                                              state.podcast?.imageUrl,
-                                          progress: progress,
-                                          position: state.position,
-                                        ),
+            // `TitleBarInset` pads the top by the title bar on macOS: the
+            // row below is that bar, so it is not padded twice.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: unified,
+              child: SafeArea(
+                child: Stack(
+                  children: [
+                    // macOS: the window has no title bar here, so the top
+                    // strip drags it and a double-click does the title-bar
+                    // action (the actions stay on top of it).
+                    if (window != null)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: unified
+                            ? shellTopBarHeight
+                            : PlayerOnlyView.dragStripHeight,
+                        child: GestureDetector(
+                          key: const ValueKey('player-only-drag'),
+                          behavior: HitTestBehavior.translucent,
+                          onPanStart: (_) => unawaited(window.startDrag()),
+                          onDoubleTap: () => unawaited(window.zoom()),
+                        ),
+                      ),
+                    Column(
+                      children: [
+                        // The window's top-end corner, in the flow so the ring never sits
+                        // under it: the transcript and bookmark actions beside the exit (always reachable,
+                        // unlike the secondary row, which drops in short windows).
+                        // macOS: the row is the title bar's (52 dp, centred with
+                        // the traffic lights), clear of them at the start.
+                        SizedBox(
+                          height: unified ? shellTopBarHeight : null,
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              start: unified ? shellTopBarLeadingInset : 0,
+                            ),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              // The window is narrow: a tooltip must wrap to fit in it.
+                              child: TooltipTheme(
+                                data: TooltipTheme.of(context).copyWith(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 240,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const TranscriptIconButton(
+                                      buttonKey: ValueKey(
+                                        'player-only-transcript',
                                       ),
                                     ),
-                                  ),
-                                const SizedBox(height: BhcSpacing.md),
-                                Text(
-                                  displayEpisodeTitle(
-                                    state.podcast?.title ?? '',
-                                    episode.title,
-                                  ),
-                                  style: theme.textTheme.titleLarge,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                if (state.podcast != null)
-                                  Text(
-                                    state.podcast!.title,
-                                    textAlign: TextAlign.center,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colors.muted,
+                                    if (state.podcast != null)
+                                      IconButton(
+                                        key: const ValueKey('player-bookmark'),
+                                        tooltip: l10n.bookmarkAdd,
+                                        icon: const Icon(
+                                          Icons.bookmark_add_outlined,
+                                        ),
+                                        onPressed: () => unawaited(
+                                          saveBookmarkNow(context, ref),
+                                        ),
+                                      ),
+                                    if (canKeepOnTop)
+                                      IconButton(
+                                        key: const ValueKey(
+                                          'player-only-keep-on-top',
+                                        ),
+                                        tooltip: keepOnTopSupported
+                                            ? l10n.shellPlayerOnlyKeepOnTop
+                                            : l10n.keepOnTopWindowMenu,
+                                        isSelected:
+                                            keepOnTop && keepOnTopSupported,
+                                        icon: const Icon(
+                                          Icons.push_pin_outlined,
+                                        ),
+                                        selectedIcon: const Icon(
+                                          Icons.push_pin,
+                                        ),
+                                        // Wayland: the app cannot pin itself, so the pin
+                                        // opens the compositor's window menu instead.
+                                        onPressed: keepOnTopSupported
+                                            ? () => ref
+                                                  .read(
+                                                    keepOnTopProvider.notifier,
+                                                  )
+                                                  .toggle()
+                                            : () => unawaited(
+                                                _showWindowMenu(window),
+                                              ),
+                                      ),
+                                    if (csd)
+                                      IconButton(
+                                        key: const ValueKey(
+                                          'player-only-palette',
+                                        ),
+                                        tooltip: l10n.menuActions,
+                                        icon: const CommandPaletteIcon(),
+                                        onPressed: () => unawaited(
+                                          showCommandPalette(context, ref),
+                                        ),
+                                      ),
+                                    IconButton(
+                                      key: const ValueKey('player-only-exit'),
+                                      tooltip: l10n.shellPlayerOnlyExit,
+                                      icon: const Icon(Icons.open_in_full),
+                                      onPressed: () => ref
+                                          .read(playerOnlyModeProvider.notifier)
+                                          .exit(),
                                     ),
-                                  ),
-                                PlayerSeekBar(
-                                  state: state,
-                                  bookmarks: [
-                                    for (final b in bookmarks) b.position,
+                                    if (csd && window != null)
+                                      IconButton(
+                                        key: const ValueKey(
+                                          'player-only-close',
+                                        ),
+                                        tooltip: l10n.windowClose,
+                                        icon: const Icon(Icons.close),
+                                        onPressed: () =>
+                                            unawaited(window.close()),
+                                      ),
                                   ],
-                                  dragging: _dragging,
-                                  onDrag: (v) => setState(() => _dragging = v),
-                                  onDragEnd: (v) {
-                                    setState(() => _dragging = null);
-                                    player.seek(
-                                      Duration(milliseconds: v.round()),
-                                    );
-                                  },
                                 ),
-                                PlayerTransport(state: state),
-                                if (showSecondary) ...[
-                                  const SizedBox(height: BhcSpacing.sm),
-                                  const HairlineRule(),
-                                  PlayerSecondaryRow(
-                                    speed: state.speed,
-                                    sleep: sleep,
-                                    podcast: state.podcast,
-                                    episode: episode,
-                                  ),
-                                ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      );
-                    },
-                  ),
-                  // macOS: the window has no title bar here, so the top
-                  // strip drags it and a double-click does the title-bar
-                  // action (the actions below stay on top of it).
-                  if (window != null)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: PlayerOnlyView.dragStripHeight,
-                      child: GestureDetector(
-                        key: const ValueKey('player-only-drag'),
-                        behavior: HitTestBehavior.translucent,
-                        onPanStart: (_) => unawaited(window.startDrag()),
-                        onDoubleTap: () => unawaited(window.zoom()),
-                      ),
-                    ),
-                  // Anchored to the window's top-end corner, not the column:
-                  // the transcript and bookmark actions beside the exit (always reachable,
-                  // unlike the secondary row, which drops in short windows).
-                  PositionedDirectional(
-                    top: 0,
-                    end: 0,
-                    // The window is narrow: a tooltip must wrap to fit in it.
-                    child: TooltipTheme(
-                      data: TooltipTheme.of(context).copyWith(
-                        constraints: const BoxConstraints(maxWidth: 240),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const TranscriptIconButton(
-                            buttonKey: ValueKey('player-only-transcript'),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, box) {
+                              final width = (box.maxWidth - 2 * BhcSpacing.md)
+                                  .clamp(0.0, PlayerOnlyView.maxContentWidth);
+                              // The ring grows with the room the text and controls
+                              // leave (up to [maxRing]), so a full-screen window shows
+                              // one centred player instead of a small ring far from
+                              // its controls.
+                              final showSecondary =
+                                  box.maxHeight >=
+                                  PlayerOnlyView.controlsHeight +
+                                      PlayerOnlyView.secondaryHeight +
+                                      PlayerOnlyView.minRing;
+                              final ring =
+                                  (box.maxHeight -
+                                          PlayerOnlyView.controlsHeight -
+                                          (showSecondary
+                                              ? PlayerOnlyView.secondaryHeight
+                                              : 0))
+                                      .clamp(0.0, width)
+                                      .clamp(0.0, PlayerOnlyView.maxRing);
+                              return Center(
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: BhcSpacing.md,
+                                  ),
+                                  child: SizedBox(
+                                    width: width,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (ring >= PlayerOnlyView.minRing)
+                                          SizedBox.square(
+                                            dimension: ring,
+                                            child: FittedBox(
+                                              child: _menu(
+                                                state,
+                                                PlayerCover(
+                                                  url:
+                                                      episode.imageUrl ??
+                                                      state.podcast?.imageUrl,
+                                                  progress: progress,
+                                                  position: state.position,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        const SizedBox(height: BhcSpacing.md),
+                                        Text(
+                                          displayEpisodeTitle(
+                                            state.podcast?.title ?? '',
+                                            episode.title,
+                                          ),
+                                          style: theme.textTheme.titleLarge,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        if (state.podcast != null)
+                                          Text(
+                                            state.podcast!.title,
+                                            textAlign: TextAlign.center,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(color: colors.muted),
+                                          ),
+                                        PlayerSeekBar(
+                                          state: state,
+                                          bookmarks: [
+                                            for (final b in bookmarks)
+                                              b.position,
+                                          ],
+                                          dragging: _dragging,
+                                          onDrag: (v) =>
+                                              setState(() => _dragging = v),
+                                          onDragEnd: (v) {
+                                            setState(() => _dragging = null);
+                                            player.seek(
+                                              Duration(milliseconds: v.round()),
+                                            );
+                                          },
+                                        ),
+                                        PlayerTransport(state: state),
+                                        if (showSecondary) ...[
+                                          const SizedBox(height: BhcSpacing.sm),
+                                          const HairlineRule(),
+                                          PlayerSecondaryRow(
+                                            speed: state.speed,
+                                            sleep: sleep,
+                                            podcast: state.podcast,
+                                            episode: episode,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          if (state.podcast != null)
-                            IconButton(
-                              key: const ValueKey('player-bookmark'),
-                              tooltip: l10n.bookmarkAdd,
-                              icon: const Icon(Icons.bookmark_add_outlined),
-                              onPressed: () =>
-                                  unawaited(saveBookmarkNow(context, ref)),
-                            ),
-                          if (canKeepOnTop)
-                            IconButton(
-                              key: const ValueKey('player-only-keep-on-top'),
-                              tooltip: keepOnTopSupported
-                                  ? l10n.shellPlayerOnlyKeepOnTop
-                                  : l10n.keepOnTopWindowMenu,
-                              isSelected: keepOnTop && keepOnTopSupported,
-                              icon: const Icon(Icons.push_pin_outlined),
-                              selectedIcon: const Icon(Icons.push_pin),
-                              // Wayland: the app cannot pin itself, so the pin
-                              // opens the compositor's window menu instead.
-                              onPressed: keepOnTopSupported
-                                  ? () => ref
-                                        .read(keepOnTopProvider.notifier)
-                                        .toggle()
-                                  : () => unawaited(_showWindowMenu(window)),
-                            ),
-                          if (csd)
-                            IconButton(
-                              key: const ValueKey('player-only-palette'),
-                              tooltip: l10n.menuActions,
-                              icon: const CommandPaletteIcon(),
-                              onPressed: () =>
-                                  unawaited(showCommandPalette(context, ref)),
-                            ),
-                          IconButton(
-                            key: const ValueKey('player-only-exit'),
-                            tooltip: l10n.shellPlayerOnlyExit,
-                            icon: const Icon(Icons.open_in_full),
-                            onPressed: () => ref
-                                .read(playerOnlyModeProvider.notifier)
-                                .exit(),
-                          ),
-                          if (csd && window != null)
-                            IconButton(
-                              key: const ValueKey('player-only-close'),
-                              tooltip: l10n.windowClose,
-                              icon: const Icon(Icons.close),
-                              onPressed: () => unawaited(window.close()),
-                            ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

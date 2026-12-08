@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +8,6 @@ import '../../domain/bookmark.dart';
 import '../../domain/chapter.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
-import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../bookmarks/bookmark_now.dart';
@@ -34,6 +34,10 @@ class PlayerScreen extends ConsumerStatefulWidget {
   /// Widest the content column grows on wide windows (the app bar keeps the
   /// full width).
   static const double maxContentWidth = 600;
+
+  /// Largest ring on a large window (a phone keeps the 296 dp artboard
+  /// size).
+  static const double maxRing = 400;
 
   @override
   ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
@@ -70,6 +74,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final entry = ref.watch(transcriptEntryProvider);
     final colors = BhcColors.of(context);
     final progress = totalMs > 0 ? (shownMs / totalMs).clamp(0.0, 1.0) : 0.0;
+    final cover = PlayerCover(
+      url: episode?.imageUrl ?? state.podcast?.imageUrl,
+      progress: progress,
+      position: state.position,
+    );
+    // From medium windows up (not a phone): cover, title and controls as one
+    // centred block.
+    final large =
+        MediaQuery.sizeOf(context).width >= WindowSizeClass.compactMax;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -97,8 +110,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               icon: const Icon(Icons.bookmark_add_outlined),
               onPressed: () => unawaited(saveBookmarkNow(context, ref)),
             ),
-          if (episode != null && state.podcast != null)
-            _ArchiveMenu(podcast: state.podcast!, episode: episode),
           IconButton(
             tooltip: l10n.queueOpen,
             icon: const Icon(Icons.queue_music),
@@ -121,21 +132,42 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       maxWidth: PlayerScreen.maxContentWidth,
                     ),
                     child: Column(
+                      // A large window shows one centred block (the ring
+                      // takes the room the rest leaves, up to [maxRing]);
+                      // a phone keeps the ring centred in the free room,
+                      // with the controls at the bottom.
+                      mainAxisSize: large ? MainAxisSize.min : MainAxisSize.max,
                       children: [
-                        Expanded(
-                          child: Center(
-                            // Scales down when a chapter row leaves less room.
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: PlayerCover(
-                                url:
-                                    episode.imageUrl ?? state.podcast?.imageUrl,
-                                progress: progress,
-                                position: state.position,
+                        if (large)
+                          Flexible(
+                            child: LayoutBuilder(
+                              builder: (context, box) {
+                                final ring = math.max(
+                                  0.0,
+                                  math.min(
+                                    math.min(box.maxHeight, box.maxWidth),
+                                    PlayerScreen.maxRing,
+                                  ),
+                                );
+                                return SizedBox.square(
+                                  dimension: ring,
+                                  child: FittedBox(child: cover),
+                                );
+                              },
+                            ),
+                          )
+                        else
+                          Expanded(
+                            child: Center(
+                              // Scales down when a chapter row leaves less
+                              // room.
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: cover,
                               ),
                             ),
                           ),
-                        ),
+                        if (large) const SizedBox(height: BhcSpacing.md),
                         Text(
                           displayEpisodeTitle(
                             state.podcast?.title ?? '',
@@ -232,6 +264,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           podcast: state.podcast,
                           episode: episode,
                         ),
+                        if (large) const SizedBox(height: BhcSpacing.lg),
                       ],
                     ),
                   ),
@@ -346,43 +379,6 @@ class _ChapterBar extends StatelessWidget {
           icon: const Icon(Icons.keyboard_double_arrow_right),
           onPressed: next == null ? null : () => player.seek(next),
         ),
-      ],
-    );
-  }
-}
-
-/// The ⋮ menu of the episode screen: archives the playing episode, or brings
-/// an archived one back (S24). Playing it never unarchives it.
-class _ArchiveMenu extends ConsumerWidget {
-  const _ArchiveMenu({required this.podcast, required this.episode});
-
-  final Podcast podcast;
-  final Episode episode;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final archived =
-        ref
-            .watch(episodeStatesProvider(podcast.feedUrl))
-            .value?[episode.guid]
-            ?.archived ??
-        false;
-    return PopupMenuButton<bool>(
-      tooltip: l10n.moreOptions,
-      onSelected: (archive) {
-        final states = ref.read(episodeStateRepositoryProvider);
-        unawaited(
-          archive
-              ? states.archive(podcast.feedUrl, episode.guid)
-              : states.unarchive(podcast.feedUrl, episode.guid),
-        );
-      },
-      itemBuilder: (_) => [
-        if (archived)
-          PopupMenuItem(value: false, child: Text(l10n.episodeMenuUnarchive))
-        else
-          PopupMenuItem(value: true, child: Text(l10n.episodeMenuArchive)),
       ],
     );
   }

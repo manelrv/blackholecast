@@ -63,6 +63,49 @@ Finder inMini(Finder f) =>
     find.descendant(of: find.byType(MiniPlayer), matching: f);
 
 void main() {
+  group('large windows', () {
+    Future<void> openAt(WidgetTester tester, Size size) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(599, 900);
+      addTearDown(tester.view.reset);
+      // The mini player (a compact window) opens the screen; then resize.
+      await openPlayerScreen(tester);
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets('1920x1040: cover, title and controls are one centred block, '
+        'with a margin under the bottom row', (tester) async {
+      await openAt(tester, const Size(1920, 1040));
+      final screen = tester.getRect(find.byType(PlayerScreen));
+      final ring = tester.getRect(find.byKey(const ValueKey('player-ring')));
+      final title = tester.getRect(find.text('Pilot'));
+      final row = tester.getRect(find.byTooltip(l10n.playerSpeed));
+      expect(title.top - ring.bottom, lessThanOrEqualTo(32));
+      expect(ring.width, greaterThan(296));
+      expect(ring.width, lessThanOrEqualTo(PlayerScreen.maxRing));
+      expect(screen.bottom - row.bottom, greaterThanOrEqualTo(24));
+      // Centred in the body (under the app bar).
+      final body = screen.top + kToolbarHeight;
+      final above = ring.top - body;
+      final below = screen.bottom - row.bottom;
+      expect((above - below).abs(), lessThan(32));
+    });
+
+    testWidgets('a phone keeps its layout: the ring in the free room, the '
+        'controls at the bottom', (tester) async {
+      await openAt(tester, const Size(390, 844));
+      final screen = tester.getRect(find.byType(PlayerScreen));
+      final ring = tester.getRect(find.byKey(const ValueKey('player-ring')));
+      final row = tester.getRect(find.byTooltip(l10n.playerSpeed));
+      expect(ring.width, 296);
+      expect(screen.bottom - row.bottom, lessThan(8));
+      final title = tester.getRect(find.text('Pilot'));
+      expect(title.top - ring.bottom, greaterThan(40));
+    });
+  });
+
   testWidgets('a long press and a right-click on the mini player open the '
       'episode actions', (tester) async {
     final player = await openLibrary(tester);
@@ -354,14 +397,14 @@ void main() {
       tester,
     ) async {
       final states = await openWith(tester, FakeEpisodeStateRepository());
-      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.tap(find.byKey(const ValueKey('player-more')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuUnarchive), findsNothing);
       await tester.tap(find.text(l10n.episodeMenuArchive));
       await tester.pumpAndSettle();
       expect(states.archiveCalls, [(podcast.feedUrl, 'Pilot')]);
       expect(find.byType(PlayerScreen), findsOneWidget);
-      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.tap(find.byKey(const ValueKey('player-more')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuUnarchive), findsOneWidget);
     });
@@ -373,7 +416,7 @@ void main() {
           (podcast.feedUrl, 'Pilot'): const EpisodeState(archived: true),
         }),
       );
-      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.tap(find.byKey(const ValueKey('player-more')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuArchive), findsNothing);
       await tester.tap(find.text(l10n.episodeMenuUnarchive));

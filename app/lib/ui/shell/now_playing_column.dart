@@ -62,6 +62,13 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
 
   double? _dragging;
 
+  /// Opens the full player on the root navigator (the cover and the header
+  /// button).
+  void _openPlayer() => unawaited(
+    Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen())),
+  );
+
   /// The list on screen: changes at once on a drag, replaced by every
   /// emission of the repository.
   List<QueueEntry>? _local;
@@ -151,6 +158,14 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                               compact: true,
                               iconSize: 20,
                             ),
+                            IconButton(
+                              key: const ValueKey('now-playing-open-button'),
+                              tooltip: l10n.playerOpen,
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 20,
+                              icon: const Icon(Icons.open_in_new),
+                              onPressed: _openPlayer,
+                            ),
                             // S6: the player-only layout.
                             IconButton(
                               key: const ValueKey('player-only-enter'),
@@ -171,24 +186,21 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                             label: l10n.playerOpen,
                             child: _menu(
                               state,
-                              GestureDetector(
-                                key: const ValueKey('now-playing-open'),
-                                onTap: () => unawaited(
-                                  Navigator.of(context).push<void>(
-                                    MaterialPageRoute(
-                                      builder: (_) => const PlayerScreen(),
-                                    ),
-                                  ),
-                                ),
-                                child: SizedBox.square(
-                                  dimension: NowPlayingColumn.ringSize,
-                                  child: FittedBox(
-                                    child: PlayerCover(
-                                      url:
-                                          episode.imageUrl ??
-                                          state.podcast?.imageUrl,
-                                      progress: progress,
-                                      position: state.position,
+                              MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  key: const ValueKey('now-playing-open'),
+                                  onTap: _openPlayer,
+                                  child: SizedBox.square(
+                                    dimension: NowPlayingColumn.ringSize,
+                                    child: FittedBox(
+                                      child: PlayerCover(
+                                        url:
+                                            episode.imageUrl ??
+                                            state.podcast?.imageUrl,
+                                        progress: progress,
+                                        position: state.position,
+                                      ),
                                     ),
                                   ),
                                 ),
