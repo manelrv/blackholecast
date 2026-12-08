@@ -32,8 +32,9 @@ abstract interface class DesktopWindow {
   /// area, T3d); the native side takes over until the button is released.
   Future<void> startDrag();
 
-  /// The title bar's double-click: zoom, minimise or nothing, as the user's
-  /// system setting says. On Linux it maximizes or restores the window.
+  /// The title bar's double-click: on macOS it zooms (the system default; the
+  /// user's setting is not read, D40). On Linux it maximizes or restores the
+  /// window.
   Future<void> zoom();
 
   /// Minimizes the window (the Linux header bar's button).
