@@ -14,6 +14,7 @@ import '../player/player_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/support_link.dart';
@@ -90,7 +91,7 @@ class EpisodeDetailScreen extends ConsumerWidget {
                 child: CoverImage(
                   url: episode.imageUrl ?? podcast.imageUrl,
                   size: 160,
-                  radius: BhcRadius.card,
+                  radius: BhcShapes.of(context).card,
                 ),
               ),
               const SizedBox(height: BhcSpacing.md),

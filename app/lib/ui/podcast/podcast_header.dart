@@ -5,6 +5,7 @@ import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/format_bytes.dart';
 
@@ -95,7 +96,7 @@ class PodcastHeader extends StatelessWidget {
               key: const ValueKey('podcast-cover'),
               url: podcast.imageUrl,
               size: 168,
-              radius: BhcRadius.tile,
+              radius: BhcShapes.of(context).tile,
             ),
             const SizedBox(height: BhcSpacing.lg),
             Semantics(

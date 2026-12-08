@@ -7,6 +7,7 @@ import '../../state/auto_transcription.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 
 /// A Mac not seen for longer than this is "not connected" (S13).
@@ -78,7 +79,7 @@ class MacQueueList extends ConsumerWidget {
               leading: CoverImage(
                 url: item.episode.imageUrl ?? item.podcast.imageUrl,
                 size: 48,
-                radius: BhcRadius.row,
+                radius: BhcShapes.of(context).row,
               ),
               title: Text(
                 item.episode.title,

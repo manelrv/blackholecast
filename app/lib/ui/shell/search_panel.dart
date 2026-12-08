@@ -15,6 +15,7 @@ import '../search/search_groups_view.dart'
 import '../search/search_rows.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/group_label.dart';
 
 /// Widest the search panel gets.
@@ -342,7 +343,7 @@ class SearchPanel extends ConsumerWidget {
       color: theme.colorScheme.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         side: BorderSide(
           color: BhcColors.of(context).hairline,
           width: BhcStroke.hairline,

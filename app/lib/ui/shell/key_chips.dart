@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/bhc_colors.dart';
-import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 
 /// Row height of the desktop pointer lists (the ☰ menu, the action palette
 /// and the shortcuts sheet): 40 dp, a documented exception to the 44 dp touch
@@ -28,7 +28,9 @@ class KeyChips extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(BhcRadius.small),
+                borderRadius: BorderRadius.circular(
+                  BhcShapes.of(context).small,
+                ),
                 border: Border.all(color: colors.hairline),
               ),
               child: Text(keys[i], style: style),

@@ -15,6 +15,7 @@ import '../episode/episode_detail_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/readable_width.dart';
@@ -161,7 +162,7 @@ class PersonScreen extends ConsumerWidget {
                   leading: CoverImage(
                     url: p.imageUrl,
                     size: 48,
-                    radius: BhcRadius.row,
+                    radius: BhcShapes.of(context).row,
                   ),
                   title: Text(
                     p.title,
@@ -281,7 +282,7 @@ class _Note extends StatelessWidget {
       padding: const EdgeInsets.all(BhcSpacing.md),
       decoration: BoxDecoration(
         color: colors.raised,
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         border: Border.all(color: colors.hairline),
       ),
       child: Row(
@@ -341,7 +342,7 @@ class _EpisodeRow extends StatelessWidget {
         leading: CoverImage(
           url: episode.imageUrl ?? podcast.imageUrl,
           size: 48,
-          radius: BhcRadius.row,
+          radius: BhcShapes.of(context).row,
         ),
         title: Text(
           episode.title,

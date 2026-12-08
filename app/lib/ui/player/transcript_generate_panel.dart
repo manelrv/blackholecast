@@ -20,6 +20,7 @@ import '../settings/transcription_models_section.dart'
     show modelFailureText, modelName;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/format_bytes.dart';
 import 'transcript_entry.dart';
 
@@ -639,7 +640,7 @@ class _ModelOption extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
-    final radius = BorderRadius.circular(BhcRadius.card);
+    final radius = BorderRadius.circular(BhcShapes.of(context).card);
     return Padding(
       padding: const EdgeInsets.only(bottom: BhcSpacing.sm),
       child: Semantics(

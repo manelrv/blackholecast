@@ -16,6 +16,7 @@ import '../library/smart_lists_row.dart';
 import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/format_bytes.dart';
 import '../widgets/screen_header.dart';
 import 'home_start.dart';
@@ -237,7 +238,7 @@ class _ActivityTile extends StatelessWidget {
     final colors = BhcColors.of(context);
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(BhcRadius.card),
+      borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

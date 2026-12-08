@@ -17,6 +17,7 @@ import '../podcast/podcast_screen.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/screen_header.dart';
@@ -396,7 +397,7 @@ class _SubscriptionCell extends ConsumerWidget {
         hasNewEpisode(podcast, states, now?.call() ?? DateTime.now());
     return InkWell(
       key: ValueKey(podcast.feedUrl),
-      borderRadius: BorderRadius.circular(BhcRadius.row),
+      borderRadius: BorderRadius.circular(BhcShapes.of(context).row),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => PodcastScreen(podcast: podcast)),
       ),
@@ -414,7 +415,7 @@ class _SubscriptionCell extends ConsumerWidget {
                 CoverImage(
                   url: podcast.imageUrl,
                   size: constraints.maxWidth,
-                  radius: BhcRadius.tile,
+                  radius: BhcShapes.of(context).tile,
                 ),
                 if (isNew)
                   PositionedDirectional(

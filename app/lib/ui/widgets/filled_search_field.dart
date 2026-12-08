@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 
 /// The filled search field of the Search tab (S7), for in-screen filtering:
 /// rounded (`card` radius), `surfaceContainerHigh` fill, no border, a search
@@ -77,7 +78,7 @@ class FilledSearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = BhcColors.of(context);
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(BhcRadius.card),
+      borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
       borderSide: BorderSide.none,
     );
     return ListenableBuilder(

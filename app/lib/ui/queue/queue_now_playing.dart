@@ -9,6 +9,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 
@@ -61,7 +62,7 @@ class QueueNowPlaying extends ConsumerWidget {
               CoverImage(
                 url: episode.imageUrl ?? podcast?.imageUrl,
                 size: cover,
-                radius: BhcRadius.row,
+                radius: BhcShapes.of(context).row,
               ),
               const SizedBox(width: BhcSpacing.md),
               Expanded(

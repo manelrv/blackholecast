@@ -29,6 +29,7 @@ import '../search/search_opener.dart';
 import '../search/unified_search_controller.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/feed_error_message.dart';
 import '../widgets/filled_search_field.dart';
 import '../widgets/screen_header.dart';
@@ -441,7 +442,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         key: const ValueKey('search-link-hint'),
         color: Theme.of(context).colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
           side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
         ),
         child: Padding(
@@ -648,7 +649,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         key: const ValueKey('search-url-card'),
         color: theme.colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
           side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
         ),
         child: Padding(

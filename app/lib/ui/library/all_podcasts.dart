@@ -11,6 +11,7 @@ import '../podcast/podcast_screen.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/filled_search_field.dart';
@@ -219,7 +220,11 @@ class _PodcastRow extends ConsumerWidget {
         ),
         child: Row(
           children: [
-            CoverImage(url: podcast.imageUrl, size: 56, radius: BhcRadius.tile),
+            CoverImage(
+              url: podcast.imageUrl,
+              size: 56,
+              radius: BhcShapes.of(context).tile,
+            ),
             const SizedBox(width: BhcSpacing.md),
             Expanded(
               child: Column(
@@ -260,7 +265,9 @@ class _PodcastRow extends ConsumerWidget {
                   ),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(BhcRadius.card),
+                    borderRadius: BorderRadius.circular(
+                      BhcShapes.of(context).card,
+                    ),
                   ),
                   child: Text(
                     '$unplayed',

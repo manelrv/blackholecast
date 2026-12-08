@@ -99,8 +99,9 @@ abstract final class BhcSpacing {
   static const double touch = 44;
 }
 
-/// Corner radii. Circle only for the player cover, the play button and person
-/// avatars.
+/// Corner radii of the standard theme. Components read them through
+/// `BhcShapes.of(context)` so a theme can change them. Circle only for the
+/// player cover, the play button and person avatars.
 abstract final class BhcRadius {
   /// Library "continue listening" tile.
   static const double tile = 15;
@@ -116,6 +117,15 @@ abstract final class BhcRadius {
 
   /// Small chips and focus outlines.
   static const double small = 6;
+
+  /// Cells inside a folder mosaic.
+  static const double cell = 4;
+
+  /// Thin progress and chart bars.
+  static const double bar = 2;
+
+  /// Pills: larger than half the height of any pill, so the ends are round.
+  static const double pill = 999;
 }
 
 /// Smart list colour markers (S4): each of the six names is the muted text

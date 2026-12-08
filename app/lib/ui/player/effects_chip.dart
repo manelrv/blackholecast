@@ -8,6 +8,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../settings/effects_choices.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_shapes.dart';
 import '../theme/bhc_tokens.dart';
 
 /// A small indicator in the player (listen-better, S2/S3): which effects are
@@ -59,9 +60,14 @@ class EffectsChip extends ConsumerWidget {
           child: Material(
             key: const ValueKey('player-effects-chip'),
             color: colors.text.withValues(alpha: 0.03),
-            shape: StadiumBorder(side: BorderSide(color: colors.hairline)),
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: colors.hairline),
+              borderRadius: BorderRadius.circular(BhcShapes.of(context).pill),
+            ),
             child: InkWell(
-              customBorder: const StadiumBorder(),
+              customBorder: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(BhcShapes.of(context).pill),
+              ),
               onTap: () => showEffectsSheet(context),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

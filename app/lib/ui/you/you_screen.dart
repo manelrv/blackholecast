@@ -17,6 +17,7 @@ import '../settings/settings_screen.dart';
 import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/group_label.dart';
 import '../widgets/hairline_rule.dart';
 import '../widgets/screen_header.dart';
@@ -210,7 +211,7 @@ class _AccountCard extends ConsumerWidget {
       child: Material(
         key: const ValueKey('you-account-card'),
         color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

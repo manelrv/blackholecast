@@ -9,6 +9,7 @@ import '../../state/providers.dart';
 import '../episode/episode_actions_menu.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/format_duration.dart';
@@ -127,7 +128,7 @@ class SoundbiteCard extends ConsumerWidget {
       padding: const EdgeInsets.all(BhcSpacing.md),
       decoration: BoxDecoration(
         color: colors.raised,
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         border: Border.all(color: colors.hairline),
       ),
       child: Column(
@@ -138,7 +139,7 @@ class SoundbiteCard extends ConsumerWidget {
               CoverImage(
                 url: episode.imageUrl ?? podcast.imageUrl,
                 size: 40,
-                radius: BhcRadius.row,
+                radius: BhcShapes.of(context).row,
               ),
               const SizedBox(width: BhcSpacing.md),
               Expanded(
@@ -192,7 +193,7 @@ class SoundbiteCard extends ConsumerWidget {
       podcast: podcast,
       episode: episode,
       child: InkWell(
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         onTap: onOpen,
         child: card,
       ),

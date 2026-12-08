@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/images/cover_cache_manager.dart';
 import '../../state/providers.dart';
-import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 
 /// Podcast cover; a placeholder icon when there is no URL or the image cannot
-/// be loaded. Rounded square by default ([radius], 8 by default so existing
-/// callers are unchanged; the artboard uses [BhcRadius.row] for list rows and
-/// [BhcRadius.tile] for tiles); a [circle] for the player.
+/// be loaded. Rounded square by default ([radius]; without it, 0.8 of the
+/// theme's [BhcShapes.row]; the artboard uses [BhcShapes.row] for list rows
+/// and [BhcShapes.tile] for tiles); a [circle] for the player.
 ///
 /// The image goes through the app's disk cache of 600 px thumbnails
 /// ([coverCacheManagerProvider]) and is decoded at the size it is drawn
@@ -22,7 +22,7 @@ class CoverImage extends ConsumerWidget {
     required this.url,
     required this.size,
     this.circle = false,
-    this.radius = 8,
+    this.radius,
   });
 
   final Uri? url;
@@ -31,8 +31,8 @@ class CoverImage extends ConsumerWidget {
   /// Clips to a circle (ignores [radius]).
   final bool circle;
 
-  /// Corner radius when not a [circle].
-  final double radius;
+  /// Corner radius when not a [circle]; null uses 0.8 of [BhcShapes.row].
+  final double? radius;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,6 +79,11 @@ class CoverImage extends ConsumerWidget {
     }
     return circle
         ? ClipOval(child: image)
-        : ClipRRect(borderRadius: BorderRadius.circular(radius), child: image);
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(
+              radius ?? BhcShapes.of(context).row * 0.8,
+            ),
+            child: image,
+          );
   }
 }

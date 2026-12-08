@@ -7,6 +7,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import 'app_shell.dart' show ShellTab, shellTabIcons;
 
@@ -208,7 +209,11 @@ class _ShellSidebarState extends ConsumerState<ShellSidebar> {
 
   Widget _podcast(Podcast p, ValueChanged<Podcast> onTap) => _Item(
     key: ValueKey('sidebar-podcast-${p.feedUrl}'),
-    leading: CoverImage(url: p.imageUrl, size: 28, radius: BhcRadius.row - 2),
+    leading: CoverImage(
+      url: p.imageUrl,
+      size: 28,
+      radius: BhcShapes.of(context).row * 0.8,
+    ),
     label: p.title,
     onTap: () => onTap(p),
   );
@@ -245,9 +250,9 @@ class _Item extends StatelessWidget {
       selected: selected,
       child: Material(
         color: selected ? colors.raised : const Color(0x00000000),
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         child: InkWell(
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: BhcSpacing.touch),

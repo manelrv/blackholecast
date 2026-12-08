@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../episode/episode_actions_menu.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/format_duration.dart';
 import '../widgets/relative_date.dart';
@@ -154,7 +155,7 @@ class PodcastHitRow extends StatelessWidget {
     leading: CoverImage(
       url: podcast.imageUrl,
       size: _cover(compact),
-      radius: BhcRadius.row,
+      radius: BhcShapes.of(context).row,
     ),
     title: podcast.title,
     subtitle: podcast.author?.trim(),
@@ -195,7 +196,7 @@ class EpisodeHitRow extends StatelessWidget {
         leading: CoverImage(
           url: hit.episode.imageUrl ?? hit.podcast.imageUrl,
           size: _cover(compact),
-          radius: BhcRadius.row,
+          radius: BhcShapes.of(context).row,
         ),
         title: hit.episode.title,
         subtitle: [
@@ -240,7 +241,7 @@ class TranscriptHitRow extends StatelessWidget {
         leading: CoverImage(
           url: hit.episode.imageUrl ?? hit.podcast.imageUrl,
           size: _cover(compact),
-          radius: BhcRadius.row,
+          radius: BhcShapes.of(context).row,
         ),
         title: hit.episode.title,
         subtitle: [
@@ -333,7 +334,7 @@ class DiscoverHitRow extends StatelessWidget {
     leading: CoverImage(
       url: result.imageUrl,
       size: _cover(true),
-      radius: BhcRadius.row,
+      radius: BhcShapes.of(context).row,
     ),
     title: result.title,
     subtitle: result.author?.trim(),

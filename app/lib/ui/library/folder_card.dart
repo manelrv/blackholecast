@@ -9,6 +9,7 @@ import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_folder_icons.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import 'folder_screen.dart';
 
@@ -66,7 +67,7 @@ class FolderCard extends ConsumerWidget {
       excludeSemantics: true,
       child: InkWell(
         key: ValueKey('folder-${folder.id}'),
-        borderRadius: BorderRadius.circular(BhcRadius.row),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).row),
         onTap: () => Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => FolderScreen(folderId: folder.id, now: now),
@@ -152,17 +153,21 @@ class _Mosaic extends StatelessWidget {
     final colors = BhcColors.of(context);
     final cell = (size - _gap) / 2;
     Widget tile(int i) => i < podcasts.length
-        ? CoverImage(url: podcasts[i].imageUrl, size: cell, radius: 4)
+        ? CoverImage(
+            url: podcasts[i].imageUrl,
+            size: cell,
+            radius: BhcShapes.of(context).cell,
+          )
         : Container(
             width: cell,
             height: cell,
             decoration: BoxDecoration(
               color: colors.raised,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(BhcShapes.of(context).cell),
             ),
           );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(BhcRadius.tile),
+      borderRadius: BorderRadius.circular(BhcShapes.of(context).tile),
       child: SizedBox(
         width: size,
         height: size,

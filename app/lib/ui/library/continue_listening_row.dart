@@ -15,6 +15,7 @@ import '../history/history_screen.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 
 enum _CardAction { markPlayed, archive, transcribe }
@@ -118,11 +119,11 @@ class _SeeAllCard extends StatelessWidget {
         button: true,
         label: l10n.continueListeningSeeAll,
         child: InkWell(
-          borderRadius: BorderRadius.circular(BhcRadius.tile),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).tile),
           onTap: () => _open(context),
           child: Ink(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(BhcRadius.tile),
+              borderRadius: BorderRadius.circular(BhcShapes.of(context).tile),
               border: Border.all(color: colors.ringTrack),
             ),
             child: ExcludeSemantics(
@@ -180,7 +181,7 @@ class _ProgressBar extends StatelessWidget {
         child: LinearProgressIndicator(
           value: value,
           minHeight: 3,
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).bar),
           color: Theme.of(context).colorScheme.primary,
           backgroundColor: BhcColors.of(context).ringTrack,
         ),
@@ -239,7 +240,7 @@ class _EpisodeCardShell extends ConsumerWidget {
             unawaited(_run(context, ref, _CardAction.archive)),
       },
       child: InkWell(
-        borderRadius: BorderRadius.circular(BhcRadius.row),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).row),
         onTap: () => ref.read(episodeTapProvider)(podcast, episode),
         onLongPress: () => unawaited(_showMenu(context, ref)),
         onSecondaryTapUp: (details) =>
@@ -294,7 +295,7 @@ class ContinueListeningHero extends ConsumerWidget {
           CoverImage(
             url: episode.imageUrl ?? podcast.imageUrl,
             size: cover,
-            radius: BhcRadius.tile,
+            radius: BhcShapes.of(context).tile,
           ),
           const SizedBox(width: BhcSpacing.lg),
           Expanded(
@@ -409,7 +410,7 @@ class ContinueListeningCard extends StatelessWidget {
             CoverImage(
               url: episode.imageUrl ?? podcast.imageUrl,
               size: cover,
-              radius: BhcRadius.tile,
+              radius: BhcShapes.of(context).tile,
             ),
             const SizedBox(height: 6),
             if (fraction != null)

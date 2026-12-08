@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import 'person_screen.dart';
 
 /// The initials shown for a person without an image: the first letter of the
@@ -181,7 +182,7 @@ class PeopleRow extends StatelessWidget {
             excludeSemantics: true,
             child: InkWell(
               key: ValueKey('person-${person.name}'),
-              borderRadius: BorderRadius.circular(BhcRadius.card),
+              borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
               onTap: () => unawaited(openPerson(context, person)),
               child: SizedBox(
                 width: _tileWidth,

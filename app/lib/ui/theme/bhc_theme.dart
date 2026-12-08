@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'bhc_colors.dart';
+import 'bhc_shapes.dart';
 import 'bhc_tokens.dart';
 
 /// Theme mode of the app. Both themes are defined; dark is the designed
@@ -10,10 +11,16 @@ const ThemeMode bhcThemeMode = ThemeMode.system;
 
 /// Builds the app themes from the Event edition tokens.
 abstract final class BhcTheme {
-  static ThemeData dark() => _build(BhcTokens.dark, Brightness.dark);
-  static ThemeData light() => _build(BhcTokens.light, Brightness.light);
+  static ThemeData dark({BhcShapes shapes = BhcShapes.standard}) =>
+      _build(BhcTokens.dark, Brightness.dark, shapes);
+  static ThemeData light({BhcShapes shapes = BhcShapes.standard}) =>
+      _build(BhcTokens.light, Brightness.light, shapes);
 
-  static ThemeData _build(BhcPalette p, Brightness brightness) {
+  static ThemeData _build(
+    BhcPalette p,
+    Brightness brightness,
+    BhcShapes shapes,
+  ) {
     final isDark = brightness == Brightness.dark;
     final colors = isDark ? BhcColors.dark : BhcColors.light;
 
@@ -66,7 +73,7 @@ abstract final class BhcTheme {
       dividerColor: p.hairline,
       splashFactory: NoSplash.splashFactory,
       textTheme: text,
-      extensions: <ThemeExtension<dynamic>>[colors, BhcMotion.standard],
+      extensions: <ThemeExtension<dynamic>>[colors, BhcMotion.standard, shapes],
       appBarTheme: AppBarThemeData(
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -97,7 +104,7 @@ abstract final class BhcTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           side: line,
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(shapes.card),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
@@ -109,8 +116,8 @@ abstract final class BhcTheme {
         dragHandleColor: p.hairline,
         shape: RoundedRectangleBorder(
           side: line,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(BhcRadius.mini),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(shapes.mini),
           ),
         ),
       ),
@@ -121,7 +128,7 @@ abstract final class BhcTheme {
         titleTextStyle: text.titleLarge,
         shape: RoundedRectangleBorder(
           side: line,
-          borderRadius: BorderRadius.circular(BhcRadius.mini),
+          borderRadius: BorderRadius.circular(shapes.mini),
         ),
       ),
       sliderTheme: SliderThemeData(
@@ -140,7 +147,7 @@ abstract final class BhcTheme {
         labelStyle: text.labelLarge,
         checkmarkColor: p.text,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(shapes.card),
         ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(

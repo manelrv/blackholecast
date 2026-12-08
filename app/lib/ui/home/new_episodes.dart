@@ -10,6 +10,7 @@ import '../episode/episode_actions_menu.dart';
 import '../episode/episode_detail_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/format_duration.dart';
 import '../widgets/group_label.dart';
@@ -203,7 +204,7 @@ class NewEpisodeRow extends ConsumerWidget {
               CoverImage(
                 url: item.episode.imageUrl ?? item.podcast.imageUrl,
                 size: 48,
-                radius: BhcRadius.tile,
+                radius: BhcShapes.of(context).tile,
               ),
               const SizedBox(width: BhcSpacing.md),
               Expanded(
