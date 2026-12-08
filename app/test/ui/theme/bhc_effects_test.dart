@@ -76,6 +76,40 @@ void main() {
     },
   );
 
+  test('standard cover and library effects switch with brightness', () {
+    final dark = BhcTheme.dark();
+    final light = BhcTheme.light();
+    for (final (from, to) in [(dark, light), (light, dark)]) {
+      for (final t in [0.25, 0.5, 0.75]) {
+        final theme = ThemeData.lerp(from, to, t);
+        final effects = theme.extension<BhcEffects>()!;
+        final expected = theme.brightness == Brightness.dark
+            ? BhcEffects.standard
+            : BhcEffects.light;
+        expect(effects.coverShadow, expected.coverShadow, reason: '$t');
+        expect(effects.topGlowOpacity, expected.topGlowOpacity, reason: '$t');
+      }
+    }
+  });
+
+  testWidgets('a light theme without the extension gets the light effects', (
+    tester,
+  ) async {
+    late BhcEffects effects;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light(),
+        home: Builder(
+          builder: (context) {
+            effects = BhcEffects.of(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(effects, BhcEffects.light);
+  });
+
   test('BhcTheme carries the effects it is built with', () {
     const flat = BhcEffects(
       playButtonShadow: BhcShadow.none,

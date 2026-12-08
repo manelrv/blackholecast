@@ -70,9 +70,13 @@ class BhcEffects extends ThemeExtension<BhcEffects> {
     topGlowOpacity: 0,
   );
 
-  /// The extension of the ambient theme (standard effects when absent).
-  static BhcEffects of(BuildContext context) =>
-      Theme.of(context).extension<BhcEffects>() ?? standard;
+  /// The extension of the ambient theme; when absent, the standard effects
+  /// for a dark theme and the light ones for a light theme.
+  static BhcEffects of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<BhcEffects>() ??
+        (theme.brightness == Brightness.light ? light : standard);
+  }
 
   /// Amber halo of the primary play button.
   final BhcShadow playButtonShadow;
@@ -115,9 +119,11 @@ class BhcEffects extends ThemeExtension<BhcEffects> {
         other.playButtonShadow,
         t,
       ),
-      coverShadow: BhcShadow.lerp(coverShadow, other.coverShadow, t),
+      // Present in one brightness only: they switch at the midpoint, as the
+      // brightness does, instead of fading through a half-strength halo.
+      coverShadow: t < 0.5 ? coverShadow : other.coverShadow,
       glowFalloff: l(glowFalloff, other.glowFalloff),
-      topGlowOpacity: l(topGlowOpacity, other.topGlowOpacity),
+      topGlowOpacity: t < 0.5 ? topGlowOpacity : other.topGlowOpacity,
       welcomeGlowOpacity: l(welcomeGlowOpacity, other.welcomeGlowOpacity),
     );
   }
