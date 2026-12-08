@@ -7,7 +7,6 @@ import '../../domain/bookmark.dart';
 import '../../domain/chapter.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
-import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../bookmarks/bookmark_now.dart';
@@ -97,8 +96,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               icon: const Icon(Icons.bookmark_add_outlined),
               onPressed: () => unawaited(saveBookmarkNow(context, ref)),
             ),
-          if (episode != null && state.podcast != null)
-            _ArchiveMenu(podcast: state.podcast!, episode: episode),
           IconButton(
             tooltip: l10n.queueOpen,
             icon: const Icon(Icons.queue_music),
@@ -346,43 +343,6 @@ class _ChapterBar extends StatelessWidget {
           icon: const Icon(Icons.keyboard_double_arrow_right),
           onPressed: next == null ? null : () => player.seek(next),
         ),
-      ],
-    );
-  }
-}
-
-/// The ⋮ menu of the episode screen: archives the playing episode, or brings
-/// an archived one back (S24). Playing it never unarchives it.
-class _ArchiveMenu extends ConsumerWidget {
-  const _ArchiveMenu({required this.podcast, required this.episode});
-
-  final Podcast podcast;
-  final Episode episode;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final archived =
-        ref
-            .watch(episodeStatesProvider(podcast.feedUrl))
-            .value?[episode.guid]
-            ?.archived ??
-        false;
-    return PopupMenuButton<bool>(
-      tooltip: l10n.moreOptions,
-      onSelected: (archive) {
-        final states = ref.read(episodeStateRepositoryProvider);
-        unawaited(
-          archive
-              ? states.archive(podcast.feedUrl, episode.guid)
-              : states.unarchive(podcast.feedUrl, episode.guid),
-        );
-      },
-      itemBuilder: (_) => [
-        if (archived)
-          PopupMenuItem(value: false, child: Text(l10n.episodeMenuUnarchive))
-        else
-          PopupMenuItem(value: true, child: Text(l10n.episodeMenuArchive)),
       ],
     );
   }

@@ -354,14 +354,14 @@ void main() {
       tester,
     ) async {
       final states = await openWith(tester, FakeEpisodeStateRepository());
-      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.tap(find.byKey(const ValueKey('player-more')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuUnarchive), findsNothing);
       await tester.tap(find.text(l10n.episodeMenuArchive));
       await tester.pumpAndSettle();
       expect(states.archiveCalls, [(podcast.feedUrl, 'Pilot')]);
       expect(find.byType(PlayerScreen), findsOneWidget);
-      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.tap(find.byKey(const ValueKey('player-more')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuUnarchive), findsOneWidget);
     });
@@ -373,7 +373,7 @@ void main() {
           (podcast.feedUrl, 'Pilot'): const EpisodeState(archived: true),
         }),
       );
-      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.tap(find.byKey(const ValueKey('player-more')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.episodeMenuArchive), findsNothing);
       await tester.tap(find.text(l10n.episodeMenuUnarchive));

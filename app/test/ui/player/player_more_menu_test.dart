@@ -113,4 +113,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(transcribe, findsOneWidget);
   });
+
+  testWidgets('the full player has no ⋮ menu: ⋯ is the only one and keeps '
+      'Archive', (tester) async {
+    await pump(tester, 700);
+    await tester.tap(find.byType(MiniPlayer));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(find.byTooltip(l10n.moreOptions), findsNothing);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.episodeMenuArchive), findsOneWidget);
+  });
+
+  testWidgets('compact player at the minimum window height (360x480) shows '
+      'the more button, opens it and does not overflow', (tester) async {
+    await openCompact(tester);
+    tester.view.physicalSize = const Size(360, 480);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(more, findsOneWidget);
+    final box = tester.getRect(more);
+    expect(box.top, greaterThanOrEqualTo(0));
+    expect(box.bottom, lessThanOrEqualTo(480));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(transcribe, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
