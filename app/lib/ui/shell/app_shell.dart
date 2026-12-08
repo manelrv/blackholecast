@@ -495,7 +495,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                               navigator: () => _navigator,
                               onAccount: () => _select(ShellTab.you.index),
                             ),
-                            Expanded(child: _layout()),
+                            // The bar is the inset `TitleBarInset` adds for
+                            // routes above the shell.
+                            Expanded(
+                              child: MediaQuery.removePadding(
+                                context: context,
+                                removeTop: true,
+                                child: _layout(),
+                              ),
+                            ),
                           ],
                         )
                       : _layout(),
