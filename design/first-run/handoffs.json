@@ -3,13 +3,13 @@
   "chosen": "01-orbita-pantalla-completa.html",
   "handoffs": {
     "01-orbita-pantalla-completa.html": {
-      "status": "implemented",
+      "status": "in_progress",
       "queued": false,
       "sentAt": "2026-12-06T19:07:52.931Z",
       "startedAt": "2026-12-06T19:08:08.829Z",
-      "implementedAt": "2026-12-06T20:42:36.987Z",
+      "implementedAt": null,
       "feature": "odd/tasks/first-run.md",
-      "note": "Merged in PR #146 (f9d3c55): welcome flow + Home start block."
+      "note": "Implementing in Flutter on branch feat/first-run (worktree)"
     }
   }
 }

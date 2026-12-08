@@ -3,13 +3,13 @@
   "chosen": "02-anillo-orbital.html",
   "handoffs": {
     "02-anillo-orbital.html": {
-      "status": "implemented",
+      "status": "in_progress",
       "queued": false,
       "sentAt": "2026-12-07T12:00:14.821Z",
       "startedAt": "2026-12-07T12:00:22.189Z",
-      "implementedAt": "2026-12-07T13:05:13.633Z",
+      "implementedAt": null,
       "feature": "odd/tasks/ios-widgets.md",
-      "note": "Implemented on feat/ios-widgets (PR); checked on the maintainer's iPhone: ring and times advance while playing, pause freezes."
+      "note": "Implementing B with two-line small title and skip on medium; lock-screen widgets; Space Grotesk."
     }
   }
 }

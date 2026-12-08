@@ -3,13 +3,12 @@
   "chosen": "04-mezcla.html",
   "handoffs": {
     "04-mezcla.html": {
-      "status": "implemented",
+      "status": "sent",
       "queued": false,
       "sentAt": "2026-12-02T09:52:16.840Z",
-      "startedAt": "2026-12-02T09:52:39.354Z",
-      "implementedAt": "2026-12-02T15:26:23.139Z",
-      "feature": "odd/tasks/discovery.md",
-      "note": "Merged in #92, #93, #94. Not done: Discover in the Mac top-bar panel, trailers of new shows (needs an endpoint), translated categories."
+      "startedAt": null,
+      "implementedAt": null,
+      "feature": "odd/tasks/discovery.md"
     }
   }
 }

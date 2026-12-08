@@ -3,13 +3,12 @@
   "chosen": "02-seccion-transcripciones.html",
   "handoffs": {
     "02-seccion-transcripciones.html": {
-      "status": "implemented",
+      "status": "sent",
       "queued": false,
       "sentAt": "2026-12-01T14:45:56.479Z",
-      "startedAt": "2026-12-01T15:46:27.863Z",
-      "implementedAt": "2026-12-02T08:43:22.629Z",
-      "feature": "odd/tasks/auto-transcription.md",
-      "note": "Merged in PR #88. Leftovers for later: filter chips, 'Hechas · N', last-seen date line."
+      "startedAt": null,
+      "implementedAt": null,
+      "feature": "odd/tasks/auto-transcription.md"
     }
   }
 }

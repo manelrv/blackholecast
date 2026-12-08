@@ -3,13 +3,12 @@
   "chosen": "04-cabecera-propia-y-paleta.html",
   "handoffs": {
     "04-cabecera-propia-y-paleta.html": {
-      "status": "in_progress",
+      "status": "sent",
       "queued": false,
       "sentAt": "2026-12-02T18:44:21.311Z",
-      "startedAt": "2026-12-02T18:58:38.986Z",
+      "startedAt": null,
       "implementedAt": null,
-      "feature": "odd/tasks/desktop-windows-linux.md",
-      "note": "Slice 1a (platform base) started on feat/linux-desktop; the UI of 04 is slice 1b."
+      "feature": "odd/tasks/desktop-windows-linux.md"
     }
   }
 }
