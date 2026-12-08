@@ -12,6 +12,7 @@ import '../../domain/episode_player.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../bookmarks/bookmark_now.dart';
+import '../episode/episode_actions_menu.dart';
 import '../player/player_controls.dart';
 import '../player/player_cover.dart';
 import '../player/transcript_card.dart' show TranscriptIconButton;
@@ -60,6 +61,19 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
     if (!await window.showWindowMenu()) {
       messenger.showSnackBar(SnackBar(content: Text(text)));
     }
+  }
+
+  /// A right-click on the artwork opens the episode actions, as in the Now
+  /// Playing column.
+  Widget _menu(PlaybackState state, Widget cover) {
+    final podcast = state.podcast;
+    return podcast == null
+        ? cover
+        : EpisodeMenuRegion(
+            podcast: podcast,
+            episode: state.episode!,
+            child: cover,
+          );
   }
 
   @override
@@ -151,12 +165,15 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                   SizedBox.square(
                                     dimension: ring,
                                     child: FittedBox(
-                                      child: PlayerCover(
-                                        url:
-                                            episode.imageUrl ??
-                                            state.podcast?.imageUrl,
-                                        progress: progress,
-                                        position: state.position,
+                                      child: _menu(
+                                        state,
+                                        PlayerCover(
+                                          url:
+                                              episode.imageUrl ??
+                                              state.podcast?.imageUrl,
+                                          progress: progress,
+                                          position: state.position,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -202,6 +219,8 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                   PlayerSecondaryRow(
                                     speed: state.speed,
                                     sleep: sleep,
+                                    podcast: state.podcast,
+                                    episode: episode,
                                   ),
                                 ],
                               ],

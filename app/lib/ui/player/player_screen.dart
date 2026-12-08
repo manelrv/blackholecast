@@ -226,7 +226,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         const EffectsChip(),
                         const SizedBox(height: BhcSpacing.sm),
                         const HairlineRule(),
-                        PlayerSecondaryRow(speed: state.speed, sleep: sleep),
+                        PlayerSecondaryRow(
+                          speed: state.speed,
+                          sleep: sleep,
+                          podcast: state.podcast,
+                          episode: episode,
+                        ),
                       ],
                     ),
                   ),

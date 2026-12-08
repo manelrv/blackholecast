@@ -88,6 +88,7 @@
   "playerSpeed": "Velocitat de reproducció",
   "playerSpeedValue": "{speed}×",
   "playerSleepTimer": "Temporitzador per dormir",
+  "playerMoreActions": "Accions de l'episodi",
   "sleepTimerEndOfEpisode": "Al final de l'episodi",
   "sleepTimerCancel": "Cancel·la el temporitzador",
   "sleepTimerRemaining": "Es posa en pausa en {time}",

@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
+import '../../domain/podcast.dart';
 import '../../domain/sleep_timer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../episode/episode_actions_menu.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -207,18 +209,25 @@ class PlayerSkipButton extends StatelessWidget {
 
 /// Speed and sleep timer as quiet text buttons between hairlines (the full
 /// player and the player-only view).
-class PlayerSecondaryRow extends StatelessWidget {
+class PlayerSecondaryRow extends ConsumerWidget {
   const PlayerSecondaryRow({
     super.key,
     required this.speed,
     required this.sleep,
+    this.podcast,
+    this.episode,
   });
 
   final double speed;
   final SleepTimerState sleep;
 
+  /// The playing episode: with both, a third ⋯ button opens the shared
+  /// episode actions menu for it.
+  final Podcast? podcast;
+  final Episode? episode;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final colors = BhcColors.of(context);
     final style = TextButton.styleFrom(
@@ -276,6 +285,33 @@ class PlayerSecondaryRow extends StatelessWidget {
             ),
           ),
         ),
+        if (podcast != null && episode != null) ...[
+          SizedBox(
+            height: 24,
+            child: VerticalDivider(width: 1, color: colors.hairline),
+          ),
+          Expanded(
+            child: Tooltip(
+              message: l10n.playerMoreActions,
+              // The button's own context, so the menu opens at the button.
+              child: Builder(
+                builder: (buttonContext) => TextButton(
+                  key: const ValueKey('player-more'),
+                  style: style,
+                  onPressed: () => unawaited(
+                    showEpisodeActionsMenu(
+                      buttonContext,
+                      ref,
+                      podcast: podcast!,
+                      episode: episode!,
+                    ),
+                  ),
+                  child: const Icon(Icons.more_horiz, size: 18),
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
