@@ -841,9 +841,10 @@ final incomingOpmlSourceProvider = Provider<IncomingOpmlSource>(
   (ref) => const NoIncomingOpmlSource(),
 );
 
-/// System share sheet for OPML export (S5). Tests override it with a fake.
+/// Where exports go: the share sheet on iOS and Android, the system save
+/// dialog on desktop. Tests override it with a fake.
 final fileSharerProvider = Provider<FileSharer>(
-  (ref) => const SharePlusFileSharer(),
+  (ref) => fileSharerFor(defaultTargetPlatform),
 );
 
 /// The disk cache of cover thumbnails (S2). Tests override it with a fake that
