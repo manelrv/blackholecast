@@ -14,6 +14,7 @@ import '../../state/providers.dart';
 import '../bookmarks/bookmark_now.dart';
 import '../podcast/podcast_screen.dart';
 import '../queue/queue_screen.dart';
+import '../shell/player_only_view.dart' show PlayerOnlyView;
 import '../shell/window_size.dart' show WindowSizeClass;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -164,6 +165,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                       PlayerScreen.maxRing,
                                     ),
                                   );
+                                  // Too small to be of use: no ring, the
+                                  // room goes to the title and controls.
+                                  if (ring < PlayerOnlyView.minRing) {
+                                    return const SizedBox.shrink();
+                                  }
                                   return SizedBox.square(
                                     dimension: ring,
                                     child: FittedBox(child: cover),
@@ -173,13 +179,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             )
                           else
                             Expanded(
-                              child: Center(
-                                // Scales down when a chapter row leaves less
-                                // room.
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: cover,
-                                ),
+                              child: LayoutBuilder(
+                                builder: (context, box) =>
+                                    // As in the large layout: below the
+                                    // compact player's minimum, no ring.
+                                    math.min(box.maxHeight, box.maxWidth) <
+                                        PlayerOnlyView.minRing
+                                    ? const SizedBox.shrink()
+                                    : Center(
+                                        // Scales down when a chapter row
+                                        // leaves less room.
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: cover,
+                                        ),
+                                      ),
                               ),
                             ),
                           if (large) const SizedBox(height: BhcSpacing.md),

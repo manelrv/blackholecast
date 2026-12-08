@@ -7,7 +7,9 @@ import 'package:blackholecast/domain/opml_files.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/bookmarks/bookmarks_screen.dart';
 import 'package:blackholecast/ui/player/player_cover.dart';
+import 'package:blackholecast/ui/player/player_controls.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
+import 'package:blackholecast/ui/shell/player_only_view.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/queue/queue_screen.dart';
 import 'package:blackholecast/ui/settings/settings_screen.dart';
@@ -280,10 +282,13 @@ void main() {
         matching: find.byType(AppBar),
       );
       final barBottom = tester.getBottomLeft(bar).dy;
-      expect(
-        tester.getTopLeft(find.byType(PlayerCover)).dy,
-        greaterThanOrEqualTo(barBottom),
-      );
+      // (A short window has no ring at all.)
+      if (find.byType(PlayerCover).evaluate().isNotEmpty) {
+        expect(
+          tester.getTopLeft(find.byType(PlayerCover)).dy,
+          greaterThanOrEqualTo(barBottom),
+        );
+      }
       expect(
         tester.getTopLeft(find.text('Pilot').first).dy,
         greaterThanOrEqualTo(barBottom),
@@ -303,6 +308,32 @@ void main() {
           0,
         );
       }
+    });
+  }
+
+  // A short window: the ring would be smaller than the compact player's
+  // minimum (`PlayerOnlyView.minRing`), so there is none and the room goes to
+  // the title and the controls; with room for it the ring stays.
+  for (final size in const [Size(900, 500), Size(560, 440)]) {
+    testWidgets('macOS ${size.width.toInt()}x${size.height.toInt()}: '
+        'no ring when it would be tiny', (tester) async {
+      await _pumpRoute(tester, TargetPlatform.macOS, _routes.first, size: size);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PlayerCover), findsNothing);
+      expect(find.text('Pilot'), findsWidgets);
+      expect(find.byType(PlayerTransport), findsOneWidget);
+      expect(find.byType(PlayerSeekBar), findsOneWidget);
+    });
+  }
+
+  for (final size in const [Size(900, 700), Size(560, 480)]) {
+    testWidgets('macOS ${size.width.toInt()}x${size.height.toInt()}: '
+        'a ring of ${PlayerOnlyView.minRing.toInt()} or more is shown', (
+      tester,
+    ) async {
+      await _pumpRoute(tester, TargetPlatform.macOS, _routes.first, size: size);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PlayerCover), findsOneWidget);
     });
   }
 }
