@@ -16,6 +16,7 @@ import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
@@ -452,7 +453,7 @@ class _SubscriptionCell extends ConsumerWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontFamily: BhcType.display,
+              fontFamily: BhcTypography.of(context).display,
               fontSize: 14,
               height: 1.2,
               fontWeight: BhcType.medium,

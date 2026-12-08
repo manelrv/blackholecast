@@ -16,6 +16,7 @@ import '../discover/followable_discover_row.dart';
 import '../opml/opml_flows.dart';
 import '../shell/shell_open.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
@@ -376,7 +377,7 @@ class HomeStartRow extends ConsumerWidget {
                       Text(
                         l10n.homeStartKeepDiscovering,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontFamily: BhcType.display,
+                          fontFamily: BhcTypography.of(context).display,
                           fontWeight: BhcType.medium,
                           fontSize: 15,
                         ),

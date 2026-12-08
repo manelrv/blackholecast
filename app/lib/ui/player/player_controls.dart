@@ -12,7 +12,7 @@ import '../../state/providers.dart';
 import '../episode/episode_actions_menu.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
-import '../theme/bhc_tokens.dart';
+import '../theme/bhc_typography.dart';
 import 'mini_player.dart' show PlayPauseButton;
 import 'player_scrubber.dart';
 import 'sleep_timer_sheet.dart';
@@ -59,7 +59,7 @@ class PlayerSeekBar extends ConsumerWidget {
     final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
     final shown = shownMs(state, dragging);
     final style = theme.textTheme.bodySmall?.copyWith(
-      fontFamily: BhcType.display,
+      fontFamily: BhcTypography.of(context).display,
       fontFeatures: const [FontFeature.tabularFigures()],
       color: colors.muted,
     );

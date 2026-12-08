@@ -14,6 +14,7 @@ import '../episode/transcribe_episode.dart';
 import '../history/history_screen.dart';
 import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
@@ -253,7 +254,7 @@ class _EpisodeCardShell extends ConsumerWidget {
 
 TextStyle? _displayTitle(ThemeData theme, {required double size}) =>
     theme.textTheme.titleMedium?.copyWith(
-      fontFamily: BhcType.display,
+      fontFamily: theme.extension<BhcTypography>()?.display ?? BhcType.display,
       fontSize: size,
       height: 1.2,
       letterSpacing: -0.2,

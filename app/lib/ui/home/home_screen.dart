@@ -15,6 +15,7 @@ import '../library/library_screen.dart' show refreshAllFeeds;
 import '../library/smart_lists_row.dart';
 import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/format_bytes.dart';
@@ -254,7 +255,7 @@ class _ActivityTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontFamily: BhcType.display,
+                  fontFamily: BhcTypography.of(context).display,
                   fontWeight: BhcType.medium,
                   color: colors.text,
                 ),

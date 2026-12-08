@@ -8,6 +8,7 @@ import '../lists/smart_list_editor_screen.dart';
 import '../lists/smart_list_labels.dart';
 import '../lists/smart_list_screen.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 
@@ -115,7 +116,7 @@ class _ListCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontFamily: BhcType.display,
+                      fontFamily: BhcTypography.of(context).display,
                       fontSize: 15,
                       height: 1.2,
                       fontWeight: BhcType.medium,
@@ -171,7 +172,7 @@ class _NewListCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontFamily: BhcType.display,
+                  fontFamily: BhcTypography.of(context).display,
                   fontSize: 15,
                   fontWeight: BhcType.medium,
                 ),

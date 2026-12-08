@@ -12,6 +12,7 @@ import '../episode/episode_actions_menu.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
@@ -391,7 +392,7 @@ class _HistoryTile extends ConsumerWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
-                fontFamily: BhcType.display,
+                fontFamily: BhcTypography.of(context).display,
                 fontWeight: BhcType.medium,
                 fontSize: 15,
                 height: 1.25,

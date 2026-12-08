@@ -16,6 +16,7 @@ import '../settings/account_screen.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/group_label.dart';
@@ -169,7 +170,7 @@ class _AccountCard extends ConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontFamily: BhcType.display,
+                  fontFamily: BhcTypography.of(context).display,
                   fontWeight: BhcType.medium,
                   color: colors.text,
                 ),
@@ -273,7 +274,7 @@ class _WeekStrip extends ConsumerWidget {
                   child: Text(
                     l10n.historyThisWeek(formatStatsDuration(l10n, listened)),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontFamily: BhcType.display,
+                      fontFamily: BhcTypography.of(context).display,
                       fontWeight: BhcType.medium,
                       color: colors.text,
                     ),

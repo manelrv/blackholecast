@@ -28,6 +28,7 @@ import '../search/search_actions.dart';
 import '../search/search_opener.dart';
 import '../search/unified_search_controller.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/feed_error_message.dart';
@@ -660,7 +661,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
               Text(
                 l10n.searchAddFeedTitle,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontFamily: BhcType.display,
+                  fontFamily: BhcTypography.of(context).display,
                   fontWeight: BhcType.medium,
                 ),
               ),

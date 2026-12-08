@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'bhc_colors.dart';
 import 'bhc_shapes.dart';
 import 'bhc_tokens.dart';
+import 'bhc_typography.dart';
 
 /// Theme mode of the app. Both themes are defined; dark is the designed
 /// default, and the app follows the system setting so a user on light gets
@@ -11,15 +12,20 @@ const ThemeMode bhcThemeMode = ThemeMode.system;
 
 /// Builds the app themes from the Event edition tokens.
 abstract final class BhcTheme {
-  static ThemeData dark({BhcShapes shapes = BhcShapes.standard}) =>
-      _build(BhcTokens.dark, Brightness.dark, shapes);
-  static ThemeData light({BhcShapes shapes = BhcShapes.standard}) =>
-      _build(BhcTokens.light, Brightness.light, shapes);
+  static ThemeData dark({
+    BhcShapes shapes = BhcShapes.standard,
+    BhcTypography typography = BhcTypography.standard,
+  }) => _build(BhcTokens.dark, Brightness.dark, shapes, typography);
+  static ThemeData light({
+    BhcShapes shapes = BhcShapes.standard,
+    BhcTypography typography = BhcTypography.standard,
+  }) => _build(BhcTokens.light, Brightness.light, shapes, typography);
 
   static ThemeData _build(
     BhcPalette p,
     Brightness brightness,
     BhcShapes shapes,
+    BhcTypography typography,
   ) {
     final isDark = brightness == Brightness.dark;
     final colors = isDark ? BhcColors.dark : BhcColors.light;
@@ -60,7 +66,7 @@ abstract final class BhcTheme {
       surfaceTint: const Color(0x00000000),
     );
 
-    final text = _textTheme(p);
+    final text = _textTheme(p, typography);
     const hairline = BorderSide(width: BhcStroke.hairline);
     final line = hairline.copyWith(color: p.hairline);
 
@@ -73,7 +79,12 @@ abstract final class BhcTheme {
       dividerColor: p.hairline,
       splashFactory: NoSplash.splashFactory,
       textTheme: text,
-      extensions: <ThemeExtension<dynamic>>[colors, BhcMotion.standard, shapes],
+      extensions: <ThemeExtension<dynamic>>[
+        colors,
+        BhcMotion.standard,
+        shapes,
+        typography,
+      ],
       appBarTheme: AppBarThemeData(
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -239,14 +250,14 @@ abstract final class BhcTheme {
     );
   }
 
-  static TextTheme _textTheme(BhcPalette p) {
+  static TextTheme _textTheme(BhcPalette p, BhcTypography typography) {
     TextStyle display(
       double size,
       double height, {
       double ls = 0,
       FontWeight w = BhcType.medium,
     }) => TextStyle(
-      fontFamily: BhcType.display,
+      fontFamily: typography.display,
       fontSize: size,
       height: height / size,
       letterSpacing: ls,
@@ -255,6 +266,7 @@ abstract final class BhcTheme {
     );
     TextStyle sans(double size, double height, FontWeight w, {double ls = 0}) =>
         TextStyle(
+          fontFamily: typography.body,
           fontSize: size,
           height: height / size,
           letterSpacing: ls,

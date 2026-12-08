@@ -6,6 +6,7 @@ import '../../domain/listening_stats.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
@@ -211,7 +212,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         formatStatsDuration(l10n, stats.total.listened),
         key: const ValueKey('stats-hero'),
         style: theme.textTheme.displayLarge?.copyWith(
-          fontFamily: BhcType.display,
+          fontFamily: BhcTypography.of(context).display,
           fontWeight: BhcType.medium,
           fontSize: 48,
           height: 1.15,
@@ -252,7 +253,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     Text(
                       formatStatsDuration(l10n, stats.total.saved),
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        fontFamily: BhcType.display,
+                        fontFamily: BhcTypography.of(context).display,
                         fontWeight: BhcType.medium,
                         color: colors.text,
                       ),
@@ -290,7 +291,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     Text(
                       l10n.statsEpisodesFinished(stats.episodesFinished),
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontFamily: BhcType.display,
+                        fontFamily: BhcTypography.of(context).display,
                         fontWeight: BhcType.medium,
                         color: colors.text,
                       ),
@@ -315,7 +316,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             child: Text(
               l10n.statsTopPodcasts,
               style: theme.textTheme.titleLarge?.copyWith(
-                fontFamily: BhcType.display,
+                fontFamily: BhcTypography.of(context).display,
                 fontWeight: BhcType.medium,
                 color: colors.text,
               ),
@@ -472,7 +473,7 @@ class _PodcastRow extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontFamily: BhcType.display,
+                          fontFamily: BhcTypography.of(context).display,
                           fontWeight: BhcType.medium,
                           fontSize: 15,
                           height: 1.25,

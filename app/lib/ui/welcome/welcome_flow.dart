@@ -14,6 +14,7 @@ import '../account/sign_in_screen.dart';
 import '../opml/opml_flows.dart';
 import '../shell/window_size.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import 'welcome_illustration.dart';
@@ -451,7 +452,7 @@ class _Page extends StatelessWidget {
 
     final titleStyle = dialog
         ? theme.textTheme.headlineSmall?.copyWith(
-            fontFamily: BhcType.display,
+            fontFamily: BhcTypography.of(context).display,
             fontWeight: BhcType.medium,
             fontSize: 22,
             height: 26 / 22,
@@ -673,7 +674,7 @@ class _Point extends StatelessWidget {
                   Text(
                     title,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontFamily: BhcType.display,
+                      fontFamily: BhcTypography.of(context).display,
                       fontWeight: BhcType.medium,
                       fontSize: 17,
                     ),
@@ -746,7 +747,7 @@ class _Way extends StatelessWidget {
                     Text(
                       title,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontFamily: BhcType.display,
+                        fontFamily: BhcTypography.of(context).display,
                         fontWeight: BhcType.medium,
                       ),
                     ),
