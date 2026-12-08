@@ -91,6 +91,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final motion = BhcMotion.of(context);
     final page = _Page(
       key: ValueKey(_step),
       step: _step,
@@ -98,8 +99,8 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
       onExit: _exit,
     );
     final body = AnimatedSwitcher(
-      duration: reduce ? Duration.zero : BhcMotionTokens.enter,
-      switchInCurve: BhcMotionTokens.enterCurve,
+      duration: reduce ? Duration.zero : motion.enter,
+      switchInCurve: motion.enterCurve,
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
         child: SlideTransition(
