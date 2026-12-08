@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/data_import.dart';
+import '../../domain/opml_files.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 
@@ -12,7 +13,6 @@ import '../../state/providers.dart';
 Future<void> importAllData(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final navigator = Navigator.of(context, rootNavigator: true);
 
   final List<int>? archive;
   try {
@@ -25,6 +25,41 @@ Future<void> importAllData(BuildContext context, WidgetRef ref) async {
     return;
   }
   if (archive == null || !context.mounted) return;
+  await confirmAndImportArchive(context, ref, archive);
+}
+
+/// A ZIP dropped on the window: the same flow as [importAllData] from the
+/// confirmation on, or the error the file deserves when the system could not
+/// read it. Nothing is imported before the user confirms.
+Future<void> importDroppedArchive(
+  BuildContext context,
+  WidgetRef ref,
+  OpenedOpmlFile file,
+) async {
+  final bytes = file.bytes;
+  if (bytes == null) {
+    await _showError(
+      context,
+      DataImportException(
+        file.failure == OpenedOpmlFailure.tooLarge
+            ? DataImportFailure.tooLarge
+            : DataImportFailure.unreadable,
+      ),
+    );
+    return;
+  }
+  await confirmAndImportArchive(context, ref, bytes);
+}
+
+/// The confirmation, the progress and the summary (or the error) for an
+/// [archive] already read.
+Future<void> confirmAndImportArchive(
+  BuildContext context,
+  WidgetRef ref,
+  List<int> archive,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final navigator = Navigator.of(context, rootNavigator: true);
 
   final confirmed = await showDialog<bool>(
     context: context,
