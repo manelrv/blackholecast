@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
+import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
@@ -137,6 +138,34 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(player.seekCalls.last, const Duration(minutes: 10, seconds: 15));
+  });
+
+  testWidgets('a header button opens the full player; the cover shows a '
+      'hand cursor', (tester) async {
+    await pump(tester, 1300);
+    final button = find.byKey(const ValueKey('now-playing-open-button'));
+    expect(button, findsOneWidget);
+    expect(find.byTooltip(l10n.playerOpen), findsOneWidget);
+    // Not the player-only icon.
+    final icon = tester.widget<Icon>(
+      find.descendant(of: button, matching: find.byType(Icon)),
+    );
+    expect(icon.icon, isNot(Icons.close_fullscreen));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(
+      location: tester.getCenter(
+        find.byKey(const ValueKey('now-playing-open')),
+      ),
+    );
+    await tester.pump();
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.click,
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
   });
 
   testWidgets('tapping the ring opens the full player', (tester) async {

@@ -5,6 +5,7 @@ import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:blackholecast/ui/player/speed_sheet.dart' show SpeedSheet;
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/shell/now_playing_column.dart';
+import 'package:blackholecast/ui/shell/player_only_view.dart';
 import 'package:flutter/services.dart';
 import 'package:blackholecast/ui/player/player_cover.dart' show PlayerCover;
 import 'package:flutter_test/flutter_test.dart';
@@ -188,6 +189,74 @@ void main() {
     final above = ring.top - window.top;
     final below = window.bottom - pause.bottom;
     expect((above - below).abs(), lessThan(80));
+  });
+
+  group('fills its window', () {
+    Future<void> openAt(WidgetTester tester, Size size) async {
+      await pump(tester, 1300);
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final size in [const Size(360, 480), const Size(360, 600)]) {
+      testWidgets('${size.width.toInt()}x${size.height.toInt()}: no dead band '
+          'under the bottom row, the top buttons clear the ring', (
+        tester,
+      ) async {
+        await openAt(tester, size);
+        final window = tester.getRect(view);
+        final row = tester.getRect(find.byTooltip(l10n.playerSpeed));
+        // The bottom row is the window's last element: at most 8 dp
+        // (rounding, text metrics) of free room under it.
+        expect(window.bottom - row.bottom, lessThanOrEqualTo(8));
+        final ring = tester.getRect(find.byType(PlayerCover));
+        expect(ring.width, greaterThanOrEqualTo(PlayerOnlyView.minRing));
+        for (final button in [
+          exit,
+          find.byTooltip(l10n.bookmarkAdd),
+          find.byTooltip(l10n.shellPlayerOnlyKeepOnTop),
+        ]) {
+          if (button.evaluate().isEmpty) continue;
+          expect(
+            tester.getRect(button).overlaps(ring),
+            isFalse,
+            reason: 'top button over the ring',
+          );
+        }
+      });
+    }
+
+    testWidgets('the height constants are the real heights', (tester) async {
+      await openAt(tester, const Size(400, 700));
+      final ring = tester.getRect(find.byType(PlayerCover));
+      final row = tester.getRect(find.byTooltip(l10n.playerSpeed));
+      expect(
+        row.bottom - ring.bottom,
+        closeTo(
+          PlayerOnlyView.controlsHeight + PlayerOnlyView.secondaryHeight,
+          2,
+        ),
+      );
+      // Without the secondary row, the transport ends the block.
+      tester.view.physicalSize = const Size(400, 300);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(l10n.playerSpeed), findsNothing);
+      final ring2 = tester.getRect(find.byType(PlayerCover));
+      final pause = tester.getRect(find.byTooltip(l10n.playerPause));
+      final transport = find.ancestor(
+        of: find.byTooltip(l10n.playerPause),
+        matching: find.byType(Row),
+      );
+      final bottom = tester.getRect(transport.first).bottom;
+      expect(
+        bottom - ring2.bottom,
+        closeTo(PlayerOnlyView.controlsHeight, 2),
+        reason: 'pause at $pause',
+      );
+    });
   });
 
   testWidgets('the full player offers the mode from medium windows', (
