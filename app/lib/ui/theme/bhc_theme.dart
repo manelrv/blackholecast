@@ -17,12 +17,28 @@ abstract final class BhcTheme {
     BhcShapes shapes = BhcShapes.standard,
     BhcTypography typography = BhcTypography.standard,
     BhcEffects effects = BhcEffects.standard,
-  }) => _build(BhcTokens.dark, Brightness.dark, shapes, typography, effects);
+    BhcMotion motion = BhcMotion.standard,
+  }) => _build(
+    BhcTokens.dark,
+    Brightness.dark,
+    shapes,
+    typography,
+    effects,
+    motion,
+  );
   static ThemeData light({
     BhcShapes shapes = BhcShapes.standard,
     BhcTypography typography = BhcTypography.standard,
     BhcEffects effects = BhcEffects.light,
-  }) => _build(BhcTokens.light, Brightness.light, shapes, typography, effects);
+    BhcMotion motion = BhcMotion.standard,
+  }) => _build(
+    BhcTokens.light,
+    Brightness.light,
+    shapes,
+    typography,
+    effects,
+    motion,
+  );
 
   static ThemeData _build(
     BhcPalette p,
@@ -30,6 +46,7 @@ abstract final class BhcTheme {
     BhcShapes shapes,
     BhcTypography typography,
     BhcEffects effects,
+    BhcMotion motion,
   ) {
     final isDark = brightness == Brightness.dark;
     final colors = isDark ? BhcColors.dark : BhcColors.light;
@@ -85,7 +102,7 @@ abstract final class BhcTheme {
       textTheme: text,
       extensions: <ThemeExtension<dynamic>>[
         colors,
-        BhcMotion.standard,
+        motion,
         shapes,
         typography,
         effects,

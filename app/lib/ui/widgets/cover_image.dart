@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/images/cover_cache_manager.dart';
 import '../../state/providers.dart';
+import '../theme/bhc_colors.dart' show BhcMotion;
 import '../theme/bhc_shapes.dart';
 
 /// Podcast cover; a placeholder icon when there is no URL or the image cannot
@@ -59,7 +60,7 @@ class CoverImage extends ConsumerWidget {
       );
       final fade = media.disableAnimations
           ? Duration.zero
-          : const Duration(milliseconds: 150);
+          : BhcMotion.of(context).fade;
       image = CachedNetworkImage(
         imageUrl: imageUrl.toString(),
         cacheManager: ref.watch(coverCacheManagerProvider),

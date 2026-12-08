@@ -89,7 +89,7 @@ class PersonAvatar extends ConsumerWidget {
                       .clamp(1, coverDiskSide),
                   fadeInDuration: MediaQuery.disableAnimationsOf(context)
                       ? Duration.zero
-                      : const Duration(milliseconds: 150),
+                      : BhcMotion.of(context).fade,
                   placeholder: (_, _) => initials,
                   errorWidget: (_, _, _) => initials,
                 ),

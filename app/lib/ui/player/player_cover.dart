@@ -129,7 +129,7 @@ class PlayerSatellite extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(end: turn),
-      duration: animate ? const Duration(seconds: 1) : Duration.zero,
+      duration: animate ? BhcMotion.of(context).satellite : Duration.zero,
       builder: (_, t, _) => CustomPaint(painter: _SatellitePainter(t, color)),
     );
   }

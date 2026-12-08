@@ -190,5 +190,14 @@ abstract final class BhcMotionTokens {
   /// Screen content entering: 280 ms, 16 px rise.
   static const enter = Duration(milliseconds: 280);
   static const Curve enterCurve = Cubic(0.2, 0.8, 0.2, 1);
+
+  /// Cover image fading in once it has loaded.
+  static const fade = Duration(milliseconds: 150);
+
+  /// Scrolling an item into view (transcript follow, settings jump).
+  static const scroll = Duration(milliseconds: 250);
+
+  /// The satellite catching up with the playback position.
+  static const satellite = Duration(seconds: 1);
   static const double enterRise = 16;
 }
