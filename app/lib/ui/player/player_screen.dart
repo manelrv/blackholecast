@@ -128,150 +128,162 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       body: episode == null
           ? const SizedBox.shrink()
           : PlayerGlow(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: BhcSpacing.edge,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: PlayerScreen.maxContentWidth,
-                    ),
-                    child: Column(
-                      // A large window shows one centred block (the ring
-                      // takes the room the rest leaves, up to [maxRing]);
-                      // a phone keeps the ring centred in the free room,
-                      // with the controls at the bottom.
-                      mainAxisSize: large ? MainAxisSize.min : MainAxisSize.max,
-                      children: [
-                        if (large)
-                          Flexible(
-                            child: LayoutBuilder(
-                              builder: (context, box) {
-                                final ring = math.max(
-                                  0.0,
-                                  math.min(
-                                    math.min(box.maxHeight, box.maxWidth),
-                                    PlayerScreen.maxRing,
-                                  ),
-                                );
-                                return SizedBox.square(
-                                  dimension: ring,
-                                  child: FittedBox(child: cover),
-                                );
-                              },
-                            ),
-                          )
-                        else
-                          Expanded(
-                            child: Center(
-                              // Scales down when a chapter row leaves less
-                              // room.
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: cover,
+              // The glow runs behind the bar; the content starts below it
+              // (the body's top padding is the bar's height behind a bar
+              // that is extended over the body, and 0 otherwise).
+              child: Builder(
+                builder: (bodyContext) => Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    BhcSpacing.edge,
+                    MediaQuery.paddingOf(bodyContext).top,
+                    BhcSpacing.edge,
+                    0,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: PlayerScreen.maxContentWidth,
+                      ),
+                      child: Column(
+                        // A large window shows one centred block (the ring
+                        // takes the room the rest leaves, up to [maxRing]);
+                        // a phone keeps the ring centred in the free room,
+                        // with the controls at the bottom.
+                        mainAxisSize: large
+                            ? MainAxisSize.min
+                            : MainAxisSize.max,
+                        children: [
+                          if (large)
+                            Flexible(
+                              child: LayoutBuilder(
+                                builder: (context, box) {
+                                  final ring = math.max(
+                                    0.0,
+                                    math.min(
+                                      math.min(box.maxHeight, box.maxWidth),
+                                      PlayerScreen.maxRing,
+                                    ),
+                                  );
+                                  return SizedBox.square(
+                                    dimension: ring,
+                                    child: FittedBox(child: cover),
+                                  );
+                                },
                               ),
-                            ),
-                          ),
-                        if (large) const SizedBox(height: BhcSpacing.md),
-                        Text(
-                          displayEpisodeTitle(
-                            state.podcast?.title ?? '',
-                            episode.title,
-                          ),
-                          style: theme.textTheme.headlineMedium,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (state.podcast != null)
-                          Semantics(
-                            button: true,
-                            label: l10n.episodeDetailOpenPodcast(
-                              state.podcast!.title,
-                            ),
-                            excludeSemantics: true,
-                            child: InkWell(
-                              key: const ValueKey('player-podcast'),
-                              borderRadius: BorderRadius.circular(
-                                BhcRadius.row,
-                              ),
-                              onTap: () => unawaited(
-                                Navigator.of(context).push<void>(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        PodcastScreen(podcast: state.podcast!),
-                                  ),
+                            )
+                          else
+                            Expanded(
+                              child: Center(
+                                // Scales down when a chapter row leaves less
+                                // room.
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: cover,
                                 ),
                               ),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 48,
+                            ),
+                          if (large) const SizedBox(height: BhcSpacing.md),
+                          Text(
+                            displayEpisodeTitle(
+                              state.podcast?.title ?? '',
+                              episode.title,
+                            ),
+                            style: theme.textTheme.headlineMedium,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (state.podcast != null)
+                            Semantics(
+                              button: true,
+                              label: l10n.episodeDetailOpenPodcast(
+                                state.podcast!.title,
+                              ),
+                              excludeSemantics: true,
+                              child: InkWell(
+                                key: const ValueKey('player-podcast'),
+                                borderRadius: BorderRadius.circular(
+                                  BhcRadius.row,
                                 ),
-                                child: Center(
-                                  child: Text(
-                                    state.podcast!.title,
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colors.muted,
+                                onTap: () => unawaited(
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                      builder: (_) => PodcastScreen(
+                                        podcast: state.podcast!,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      state.podcast!.title,
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(color: colors.muted),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (state.chapters.isNotEmpty)
-                          _ChapterBar(state: state, player: player),
-                        if (state.error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Text(
-                              l10n.playerError,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: theme.colorScheme.error),
+                          if (state.chapters.isNotEmpty)
+                            _ChapterBar(state: state, player: player),
+                          if (state.error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(
+                                l10n.playerError,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
                             ),
+                          PlayerSeekBar(
+                            state: state,
+                            bookmarks: [for (final b in bookmarks) b.position],
+                            dragging: _dragging,
+                            onDrag: (v) => setState(() => _dragging = v),
+                            onDragEnd: (v) {
+                              setState(() => _dragging = null);
+                              player.seek(Duration(milliseconds: v.round()));
+                            },
                           ),
-                        PlayerSeekBar(
-                          state: state,
-                          bookmarks: [for (final b in bookmarks) b.position],
-                          dragging: _dragging,
-                          onDrag: (v) => setState(() => _dragging = v),
-                          onDragEnd: (v) {
-                            setState(() => _dragging = null);
-                            player.seek(Duration(milliseconds: v.round()));
-                          },
-                        ),
-                        const SizedBox(height: BhcSpacing.sm),
-                        PlayerTransport(state: state),
-                        if (hasEpisodeNotes(episode) || bookmarks.isNotEmpty)
-                          _SheetCard(
-                            key: const ValueKey('notes-card'),
-                            label: l10n.episodeMenuDetails,
-                            onTap: () => openEpisodeDetail(
-                              context,
-                              state.podcast!,
-                              episode,
+                          const SizedBox(height: BhcSpacing.sm),
+                          PlayerTransport(state: state),
+                          if (hasEpisodeNotes(episode) || bookmarks.isNotEmpty)
+                            _SheetCard(
+                              key: const ValueKey('notes-card'),
+                              label: l10n.episodeMenuDetails,
+                              onTap: () => openEpisodeDetail(
+                                context,
+                                state.podcast!,
+                                episode,
+                              ),
                             ),
+                          if (entry.kind == TranscriptEntryKind.transcript)
+                            _SheetCard(
+                              key: const ValueKey('transcript-card'),
+                              label: l10n.playerTranscript,
+                              onTap: () => showTranscriptSheet(context),
+                            )
+                          else if (entry.kind != TranscriptEntryKind.none)
+                            TranscriptActionCard(entry: entry),
+                          const EffectsChip(),
+                          const SizedBox(height: BhcSpacing.sm),
+                          const HairlineRule(),
+                          PlayerSecondaryRow(
+                            speed: state.speed,
+                            sleep: sleep,
+                            podcast: state.podcast,
+                            episode: episode,
                           ),
-                        if (entry.kind == TranscriptEntryKind.transcript)
-                          _SheetCard(
-                            key: const ValueKey('transcript-card'),
-                            label: l10n.playerTranscript,
-                            onTap: () => showTranscriptSheet(context),
-                          )
-                        else if (entry.kind != TranscriptEntryKind.none)
-                          TranscriptActionCard(entry: entry),
-                        const EffectsChip(),
-                        const SizedBox(height: BhcSpacing.sm),
-                        const HairlineRule(),
-                        PlayerSecondaryRow(
-                          speed: state.speed,
-                          sleep: sleep,
-                          podcast: state.podcast,
-                          episode: episode,
-                        ),
-                        if (large) const SizedBox(height: BhcSpacing.lg),
-                      ],
+                          if (large) const SizedBox(height: BhcSpacing.lg),
+                        ],
+                      ),
                     ),
                   ),
                 ),

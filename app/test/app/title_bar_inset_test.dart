@@ -6,6 +6,7 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/opml_files.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/bookmarks/bookmarks_screen.dart';
+import 'package:blackholecast/ui/player/player_cover.dart';
 import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/queue/queue_screen.dart';
@@ -54,12 +55,13 @@ final _routes = <_Route>[
 Future<FakeDesktopWindow> _pumpRoute(
   WidgetTester tester,
   TargetPlatform platform,
-  _Route route,
-) async {
+  _Route route, {
+  Size size = const Size(1300, 900),
+}) async {
   debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1300, 900);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   final window = FakeDesktopWindow();
   final player = FakeEpisodePlayer();
@@ -258,4 +260,49 @@ void main() {
     );
     expect(bar.backgroundColor, const Color(0x00000000));
   });
+
+  // The ring and the title start below the bar (the glow may run behind it)
+  // at every size: a phone-size window must not draw the cover under the back
+  // button and the title.
+  final sizes = <(TargetPlatform, Size, bool)>[
+    (TargetPlatform.macOS, const Size(560, 550), false),
+    (TargetPlatform.macOS, const Size(400, 700), false),
+    (TargetPlatform.macOS, const Size(800, 500), true),
+    (TargetPlatform.iOS, const Size(390, 844), false),
+  ];
+  for (final (platform, size, large) in sizes) {
+    testWidgets('$platform ${size.width.toInt()}x${size.height.toInt()}: '
+        'the player content starts below the bar', (tester) async {
+      await _pumpRoute(tester, platform, _routes.first, size: size);
+      expect(tester.takeException(), isNull);
+      final bar = find.descendant(
+        of: find.byType(PlayerScreen),
+        matching: find.byType(AppBar),
+      );
+      final barBottom = tester.getBottomLeft(bar).dy;
+      expect(
+        tester.getTopLeft(find.byType(PlayerCover)).dy,
+        greaterThanOrEqualTo(barBottom),
+      );
+      expect(
+        tester.getTopLeft(find.text('Pilot').first).dy,
+        greaterThanOrEqualTo(barBottom),
+      );
+      // The actions are the same as before the title-bar row: the player-only
+      // button only from 600 dp up (not a phone).
+      expect(
+        find.byKey(const ValueKey('player-only-enter')),
+        large || size.width >= 600 ? findsOneWidget : findsNothing,
+      );
+      expect(find.byKey(const ValueKey('player-bookmark')), findsOneWidget);
+      expect(find.byTooltip('Open the queue'), findsOneWidget);
+      if (platform == TargetPlatform.macOS) {
+        // The glow still reaches the top of the window.
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey('player-glow'))).dy,
+          0,
+        );
+      }
+    });
+  }
 }
