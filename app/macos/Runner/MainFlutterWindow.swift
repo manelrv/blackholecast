@@ -12,6 +12,10 @@ class MainFlutterWindow: NSWindow {
   static let minContent = NSSize(width: 360, height: 480)
   static let defaultContent = NSSize(width: 1280, height: 820)
   static let playerOnlyContent = NSSize(width: 360, height: 600)
+  /// Player-only minimum (S8): the title-bar row (52) plus the title, seek bar
+  /// and transport (160) with 8 to spare; 320 fits the row's buttons
+  /// (lib/ui/shell/player_only_view.dart, `minWindowWidth` / `minWindowHeight`).
+  static let playerOnlyMinContent = NSSize(width: 320, height: 220)
 
   /// The frame to go back to when player-only mode ends (nil outside it).
   private var savedFrame: NSRect?
@@ -174,6 +178,7 @@ class MainFlutterWindow: NSWindow {
       // A full-screen window is left alone (the layout still switches).
       if savedFrame != nil || styleMask.contains(.fullScreen) { return }
       savedFrame = frame
+      contentMinSize = MainFlutterWindow.playerOnlyMinContent
       // Do not remember the small frame as the window's own.
       setFrameAutosaveName("")
       let size = frameRect(forContentRect: NSRect(origin: .zero, size: MainFlutterWindow.playerOnlyContent)).size
@@ -190,6 +195,7 @@ class MainFlutterWindow: NSWindow {
       guard let frame = savedFrame else { return }
       savedFrame = nil
       level = .normal
+      contentMinSize = MainFlutterWindow.minContent
       var target = frame
       if !fitsAScreen(target), let area = (screen ?? NSScreen.main)?.visibleFrame {
         target.origin.x = min(max(target.minX, area.minX), area.maxX - min(target.width, area.width))
