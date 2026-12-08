@@ -8,6 +8,7 @@ import '../discover/discover_labels.dart';
 import '../search/search_rows.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/group_label.dart';
 
@@ -84,7 +85,11 @@ class DiscoverPanel extends StatelessWidget {
       final i = index++;
       return SearchHitRow(
         key: ValueKey('discover-panel-$shelf-${p.feedUrl}'),
-        leading: CoverImage(url: p.imageUrl, size: 40, radius: BhcRadius.row),
+        leading: CoverImage(
+          url: p.imageUrl,
+          size: 40,
+          radius: BhcShapes.of(context).row,
+        ),
         title: p.title,
         subtitle: subtitle,
         compact: true,
@@ -99,7 +104,7 @@ class DiscoverPanel extends StatelessWidget {
       color: theme.colorScheme.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         side: BorderSide(
           color: BhcColors.of(context).hairline,
           width: BhcStroke.hairline,

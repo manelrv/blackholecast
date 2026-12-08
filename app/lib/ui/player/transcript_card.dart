@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import 'transcript_entry.dart';
 import 'transcript_sheet.dart';
 
@@ -77,7 +78,7 @@ class TranscriptActionCard extends ConsumerWidget {
               : l10n.transcribeRemaining(transcriptMinutesLeft(remaining)))
         : line;
     final muted = kind == TranscriptEntryKind.needsDownload;
-    final radius = BorderRadius.circular(BhcRadius.card);
+    final radius = BorderRadius.circular(BhcShapes.of(context).card);
     final content = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: BhcSpacing.md + 2,
@@ -183,7 +184,7 @@ class TranscriptCardBorder extends StatelessWidget {
         progress: progress.clamp(0.0, 1.0),
         track: colors.ringTrack,
         arc: paused ? colors.muted : colors.ring,
-        radius: BhcRadius.card,
+        radius: BhcShapes.of(context).card,
       ),
       child: child,
     );

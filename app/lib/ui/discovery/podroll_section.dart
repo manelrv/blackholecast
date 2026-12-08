@@ -13,6 +13,7 @@ import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import 'person_widgets.dart';
 
@@ -145,7 +146,7 @@ class _PodrollRow extends StatelessWidget {
       leading: CoverImage(
         url: followed?.imageUrl ?? item.imageUrl,
         size: 48,
-        radius: BhcRadius.row,
+        radius: BhcShapes.of(context).row,
       ),
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: author == null || author.isEmpty ? null : Text(author),

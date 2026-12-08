@@ -16,7 +16,9 @@ import '../discover/followable_discover_row.dart';
 import '../opml/opml_flows.dart';
 import '../shell/shell_open.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 
 /// Podcasts the empty Home suggests.
@@ -173,7 +175,7 @@ class _Trending extends ConsumerWidget {
             padding: const EdgeInsets.all(BhcSpacing.lg),
             decoration: BoxDecoration(
               color: theme.colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(BhcRadius.card),
+              borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
               border: Border.all(
                 color: colors.hairline,
                 width: BhcStroke.hairline,
@@ -265,7 +267,7 @@ class _Tile extends StatelessWidget {
         button: true,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
           child: Container(
             constraints: const BoxConstraints(minHeight: 84),
             padding: const EdgeInsets.all(BhcSpacing.md),
@@ -274,7 +276,7 @@ class _Tile extends StatelessWidget {
                 color: colors.hairline,
                 width: BhcStroke.hairline,
               ),
-              borderRadius: BorderRadius.circular(BhcRadius.card),
+              borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -342,7 +344,9 @@ class HomeStartRow extends ConsumerWidget {
                     height: 36,
                     decoration: BoxDecoration(
                       color: colors.raised,
-                      borderRadius: BorderRadius.circular(BhcRadius.row),
+                      borderRadius: BorderRadius.circular(
+                        BhcShapes.of(context).row,
+                      ),
                       border: Border.all(color: colors.hairline),
                     ),
                     child: Icon(Icons.search, size: 20, color: colors.text),
@@ -359,7 +363,7 @@ class HomeStartRow extends ConsumerWidget {
                             child: CoverImage(
                               url: covers[i],
                               size: 36,
-                              radius: BhcRadius.row,
+                              radius: BhcShapes.of(context).row,
                             ),
                           ),
                       ],
@@ -373,7 +377,7 @@ class HomeStartRow extends ConsumerWidget {
                       Text(
                         l10n.homeStartKeepDiscovering,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontFamily: BhcType.display,
+                          fontFamily: BhcTypography.of(context).display,
                           fontWeight: BhcType.medium,
                           fontSize: 15,
                         ),

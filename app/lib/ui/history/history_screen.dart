@@ -12,7 +12,9 @@ import '../episode/episode_actions_menu.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/filled_search_field.dart';
@@ -383,14 +385,14 @@ class _HistoryTile extends ConsumerWidget {
             leading: CoverImage(
               url: entry.imageUrl ?? entry.storedPodcast?.imageUrl,
               size: 56,
-              radius: BhcRadius.row,
+              radius: BhcShapes.of(context).row,
             ),
             title: Text(
               displayEpisodeTitle(entry.podcastTitle, entry.episodeTitle),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
-                fontFamily: BhcType.display,
+                fontFamily: BhcTypography.of(context).display,
                 fontWeight: BhcType.medium,
                 fontSize: 15,
                 height: 1.25,

@@ -8,7 +8,9 @@ import '../lists/smart_list_editor_screen.dart';
 import '../lists/smart_list_labels.dart';
 import '../lists/smart_list_screen.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 
 /// The "Lists" block of the library (S4): a row of cards, one per smart list
 /// (name in the display font with its colour marker, then the count and the
@@ -62,7 +64,7 @@ class SmartListsRow extends ConsumerWidget {
 const _cardWidth = 164.0;
 
 BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(
-  borderRadius: BorderRadius.circular(BhcRadius.card),
+  borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
   border: Border.all(
     color: BhcColors.of(context).hairline,
     width: BhcStroke.hairline,
@@ -83,7 +85,7 @@ class _ListCard extends StatelessWidget {
     final t = totals;
     return InkWell(
       key: ValueKey('smart-list-${list.id}'),
-      borderRadius: BorderRadius.circular(BhcRadius.card),
+      borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => SmartListScreen(listId: list.id)),
       ),
@@ -114,7 +116,7 @@ class _ListCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontFamily: BhcType.display,
+                      fontFamily: BhcTypography.of(context).display,
                       fontSize: 15,
                       height: 1.2,
                       fontWeight: BhcType.medium,
@@ -152,7 +154,7 @@ class _NewListCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return InkWell(
       key: const ValueKey('smart-list-new'),
-      borderRadius: BorderRadius.circular(BhcRadius.card),
+      borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => const SmartListEditorScreen()),
       ),
@@ -170,7 +172,7 @@ class _NewListCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontFamily: BhcType.display,
+                  fontFamily: BhcTypography.of(context).display,
                   fontSize: 15,
                   fontWeight: BhcType.medium,
                 ),

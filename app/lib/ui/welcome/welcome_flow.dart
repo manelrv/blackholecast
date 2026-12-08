@@ -14,7 +14,10 @@ import '../account/sign_in_screen.dart';
 import '../opml/opml_flows.dart';
 import '../shell/window_size.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_effects.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import 'welcome_illustration.dart';
 
 /// How the welcome was left. Closing it any other way (Android back on the
@@ -88,6 +91,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final motion = BhcMotion.of(context);
     final page = _Page(
       key: ValueKey(_step),
       step: _step,
@@ -95,8 +99,8 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
       onExit: _exit,
     );
     final body = AnimatedSwitcher(
-      duration: reduce ? Duration.zero : BhcMotionTokens.enter,
-      switchInCurve: BhcMotionTokens.enterCurve,
+      duration: reduce ? Duration.zero : motion.enter,
+      switchInCurve: motion.enterCurve,
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
         child: SlideTransition(
@@ -162,7 +166,9 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
                         center: const Alignment(-0.64, -1),
                         radius: 1.1,
                         colors: [
-                          colors.glow.withValues(alpha: 0.13),
+                          colors.glow.withValues(
+                            alpha: BhcEffects.of(context).welcomeGlowOpacity,
+                          ),
                           colors.glow.withValues(alpha: 0),
                         ],
                       ),
@@ -305,7 +311,9 @@ class _Footer extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 decoration: BoxDecoration(
                   color: i == step ? colors.text : colors.ringTrack,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(
+                    BhcShapes.of(context).pill,
+                  ),
                 ),
               ),
           ],
@@ -318,7 +326,9 @@ class _Footer extends StatelessWidget {
       onPressed: last ? () => onExit(WelcomeExit.start) : onNext,
       style: FilledButton.styleFrom(
         minimumSize: Size(dialog ? 0 : double.infinity, dialog ? 44 : 52),
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).pill),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 24),
       ),
       child: Text(last ? l10n.welcomeStart : l10n.welcomeNext),
@@ -329,7 +339,7 @@ class _Footer extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         minimumSize: Size(dialog ? 0 : BhcSpacing.touch + 8, dialog ? 44 : 52),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         ),
       ),
       child: Semantics(
@@ -446,7 +456,7 @@ class _Page extends StatelessWidget {
 
     final titleStyle = dialog
         ? theme.textTheme.headlineSmall?.copyWith(
-            fontFamily: BhcType.display,
+            fontFamily: BhcTypography.of(context).display,
             fontWeight: BhcType.medium,
             fontSize: 22,
             height: 26 / 22,
@@ -614,7 +624,7 @@ class _Chip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
         border: Border.all(color: colors.muted),
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -668,7 +678,7 @@ class _Point extends StatelessWidget {
                   Text(
                     title,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontFamily: BhcType.display,
+                      fontFamily: BhcTypography.of(context).display,
                       fontWeight: BhcType.medium,
                       fontSize: 17,
                     ),
@@ -726,7 +736,9 @@ class _Way extends StatelessWidget {
                 height: 40,
                 decoration: BoxDecoration(
                   color: colors.raised,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(
+                    BhcShapes.of(context).small * 2,
+                  ),
                   border: Border.all(color: colors.hairline),
                 ),
                 child: Icon(icon, color: colors.text),
@@ -739,7 +751,7 @@ class _Way extends StatelessWidget {
                     Text(
                       title,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontFamily: BhcType.display,
+                        fontFamily: BhcTypography.of(context).display,
                         fontWeight: BhcType.medium,
                       ),
                     ),

@@ -404,7 +404,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             Scrollable.ensureVisible(
                               target,
                               alignment: 0,
-                              duration: const Duration(milliseconds: 250),
+                              duration: BhcMotion.of(context).scroll,
                             );
                           }
                         },

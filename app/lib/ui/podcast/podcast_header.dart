@@ -4,7 +4,9 @@ import '../../domain/plain_text.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_effects.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/format_bytes.dart';
 
@@ -18,6 +20,7 @@ class PodcastHeaderGlow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BhcColors.of(context);
+    final falloff = BhcEffects.of(context).glowFalloff;
     final tint = colors.glow;
     return DecoratedBox(
       key: const ValueKey('podcast-glow'),
@@ -27,7 +30,7 @@ class PodcastHeaderGlow extends StatelessWidget {
           radius: 0.9,
           colors: [
             tint.withValues(alpha: colors.glowOpacity),
-            tint.withValues(alpha: colors.glowOpacity * 0.23),
+            tint.withValues(alpha: colors.glowOpacity * falloff),
             tint.withValues(alpha: 0),
           ],
           stops: const [0, 0.58, 0.9],
@@ -95,7 +98,7 @@ class PodcastHeader extends StatelessWidget {
               key: const ValueKey('podcast-cover'),
               url: podcast.imageUrl,
               size: 168,
-              radius: BhcRadius.tile,
+              radius: BhcShapes.of(context).tile,
             ),
             const SizedBox(height: BhcSpacing.lg),
             Semantics(

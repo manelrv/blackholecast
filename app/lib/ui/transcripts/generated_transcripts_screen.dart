@@ -13,6 +13,7 @@ import '../player/transcript_entry.dart'
     show playingGeneratedTranscriptProvider;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/format_bytes.dart';
@@ -346,7 +347,7 @@ class _GeneratedTranscriptsScreenState
       leading: CoverImage(
         url: episode?.imageUrl ?? podcast?.imageUrl,
         size: 48,
-        radius: BhcRadius.row,
+        radius: BhcShapes.of(context).row,
       ),
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Column(
@@ -468,7 +469,7 @@ class _QuotaBanner extends StatelessWidget {
       padding: const EdgeInsets.all(BhcSpacing.md),
       decoration: BoxDecoration(
         color: colors.raised,
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         border: Border.all(color: colors.hairline),
       ),
       child: Row(

@@ -7,6 +7,7 @@ import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/account/sign_in_screen.dart';
 import 'package:blackholecast/ui/settings/about_screen.dart';
 import 'package:blackholecast/ui/welcome/welcome_flow.dart';
+import 'package:blackholecast/ui/theme/bhc_colors.dart' show BhcMotion;
 import 'package:blackholecast/ui/theme/bhc_theme.dart';
 import 'package:blackholecast/ui/widgets/orbit_ring.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
@@ -14,6 +15,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -100,6 +102,44 @@ Future<void> toLastPage(WidgetTester tester) async {
 Podcast followed(String title) => podcastOf(title);
 
 void main() {
+  group('motion', () {
+    Future<AnimatedSwitcher> pumpFlow(
+      WidgetTester tester, {
+      required BhcMotion motion,
+      bool reduced = false,
+    }) async {
+      size(tester, 390);
+      reduceMotion(tester, on: reduced);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: BhcTheme.dark(motion: motion),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const WelcomeFlow(dialog: false),
+          ),
+        ),
+      );
+      return tester.widget<AnimatedSwitcher>(find.byType(AnimatedSwitcher));
+    }
+
+    const custom = BhcMotion(
+      enter: Duration(milliseconds: 900),
+      enterCurve: Curves.linear,
+    );
+
+    testWidgets('the page change reads the theme enter motion', (tester) async {
+      final switcher = await pumpFlow(tester, motion: custom);
+      expect(switcher.duration, const Duration(milliseconds: 900));
+      expect(switcher.switchInCurve, Curves.linear);
+    });
+
+    testWidgets('reduced motion still wins over the theme', (tester) async {
+      final switcher = await pumpFlow(tester, motion: custom, reduced: true);
+      expect(switcher.duration, Duration.zero);
+    });
+  });
+
   group('when it shows (S2)', () {
     testWidgets('a fresh install shows it, on page 1 of 3', (tester) async {
       await open(tester);

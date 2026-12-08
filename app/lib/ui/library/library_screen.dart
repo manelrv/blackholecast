@@ -16,7 +16,10 @@ import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_effects.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/screen_header.dart';
@@ -189,15 +192,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 }
 
-/// Faint radial glow behind the header (dark theme only).
+/// Faint radial glow behind the header (off in the light theme).
 class _TopGlow extends StatelessWidget {
   const _TopGlow();
 
   @override
   Widget build(BuildContext context) {
-    if (Theme.of(context).brightness != Brightness.dark) {
-      return const SizedBox.shrink();
-    }
+    final opacity = BhcEffects.of(context).topGlowOpacity;
+    if (opacity <= 0) return const SizedBox.shrink();
     final glow = BhcColors.of(context).glow;
     return IgnorePointer(
       child: DecoratedBox(
@@ -205,7 +207,10 @@ class _TopGlow extends StatelessWidget {
           gradient: RadialGradient(
             center: const Alignment(-0.64, -1),
             radius: 1.1,
-            colors: [glow.withValues(alpha: 0.13), glow.withValues(alpha: 0)],
+            colors: [
+              glow.withValues(alpha: opacity),
+              glow.withValues(alpha: 0),
+            ],
           ),
         ),
       ),
@@ -396,7 +401,7 @@ class _SubscriptionCell extends ConsumerWidget {
         hasNewEpisode(podcast, states, now?.call() ?? DateTime.now());
     return InkWell(
       key: ValueKey(podcast.feedUrl),
-      borderRadius: BorderRadius.circular(BhcRadius.row),
+      borderRadius: BorderRadius.circular(BhcShapes.of(context).row),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => PodcastScreen(podcast: podcast)),
       ),
@@ -414,7 +419,7 @@ class _SubscriptionCell extends ConsumerWidget {
                 CoverImage(
                   url: podcast.imageUrl,
                   size: constraints.maxWidth,
-                  radius: BhcRadius.tile,
+                  radius: BhcShapes.of(context).tile,
                 ),
                 if (isNew)
                   PositionedDirectional(
@@ -451,7 +456,7 @@ class _SubscriptionCell extends ConsumerWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontFamily: BhcType.display,
+              fontFamily: BhcTypography.of(context).display,
               fontSize: 14,
               height: 1.2,
               fontWeight: BhcType.medium,

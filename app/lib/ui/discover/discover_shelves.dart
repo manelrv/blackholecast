@@ -18,6 +18,7 @@ import '../episode/episode_actions_menu.dart';
 import '../episode/episode_detail_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/format_duration.dart';
 import 'discover_labels.dart';
@@ -119,7 +120,7 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
         padding: const EdgeInsets.all(BhcSpacing.lg),
         decoration: BoxDecoration(
           color: theme.colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
           border: Border.all(color: colors.hairline, width: BhcStroke.hairline),
         ),
         child: Column(
@@ -458,7 +459,7 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
               leading: CoverImage(
                 url: t.episode.imageUrl ?? t.podcast.imageUrl,
                 size: 48,
-                radius: BhcRadius.row,
+                radius: BhcShapes.of(context).row,
               ),
               title: Text(
                 t.episode.title,

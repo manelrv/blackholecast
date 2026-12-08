@@ -11,7 +11,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../queue/queue_screen.dart';
 import '../theme/bhc_colors.dart';
-import '../theme/bhc_tokens.dart';
+import '../theme/bhc_effects.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/hairline_rule.dart';
 import 'player_screen.dart';
@@ -78,7 +79,7 @@ class MiniPlayer extends ConsumerWidget {
                         CoverImage(
                           url: episode.imageUrl ?? state.podcast?.imageUrl,
                           size: 40,
-                          radius: BhcRadius.row,
+                          radius: BhcShapes.of(context).row,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -242,13 +243,7 @@ class _PlayPauseButtonState extends State<PlayPauseButton> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: amber.withValues(alpha: 0.38),
-              blurRadius: 34,
-              spreadRadius: 3,
-            ),
-          ],
+          boxShadow: BhcEffects.of(context).playButtonShadow.boxShadows(amber),
         ),
         child: FilledButton(
           style: FilledButton.styleFrom(

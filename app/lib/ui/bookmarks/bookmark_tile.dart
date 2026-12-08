@@ -9,6 +9,7 @@ import '../episode/episode_actions_menu.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../widgets/format_duration.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 
 enum _Action { edit, delete }
@@ -127,7 +128,7 @@ class _BookmarkTileState extends State<BookmarkTile> {
                       time,
                       key: const ValueKey('bookmark-time'),
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: BhcType.display,
+                        fontFamily: BhcTypography.of(context).display,
                         fontFeatures: const [FontFeature.tabularFigures()],
                         color: widget.onTap == null
                             ? colors.muted

@@ -18,6 +18,7 @@ import '../shell/player_only_view.dart' show PlayerOnlyView;
 import '../shell/window_size.dart' show WindowSizeClass;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/hairline_rule.dart';
 import 'chapters_sheet.dart';
 import 'effects_chip.dart';
@@ -217,7 +218,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               child: InkWell(
                                 key: const ValueKey('player-podcast'),
                                 borderRadius: BorderRadius.circular(
-                                  BhcRadius.row,
+                                  BhcShapes.of(context).row,
                                 ),
                                 onTap: () => unawaited(
                                   Navigator.of(context).push<void>(
@@ -325,12 +326,12 @@ class _SheetCard extends StatelessWidget {
         child: Material(
           color: colors.text.withValues(alpha: 0.03),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(BhcRadius.card),
+            borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
             side: BorderSide(color: colors.hairline),
           ),
           child: InkWell(
             customBorder: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(BhcRadius.card),
+              borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
             ),
             onTap: onTap,
             child: Padding(

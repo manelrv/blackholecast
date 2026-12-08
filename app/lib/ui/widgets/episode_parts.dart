@@ -5,6 +5,7 @@ import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_shapes.dart';
 import 'format_duration.dart';
 
 /// Pieces shared by the episode rows of the podcast screen and the queue.
@@ -71,7 +72,7 @@ class EpisodeProgressBar extends StatelessWidget {
     return LinearProgressIndicator(
       value: value,
       minHeight: 3,
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(BhcShapes.of(context).bar),
       color: Theme.of(context).colorScheme.primary,
       backgroundColor: BhcColors.of(context).ringTrack,
       semanticsLabel: AppLocalizations.of(context).episodeProgress,

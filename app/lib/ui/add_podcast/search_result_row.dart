@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/plain_text.dart';
 import '../../domain/search_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 
 /// One search result (S7): cover, title (display Medium), author, a one-line
@@ -82,7 +86,11 @@ class SearchResultRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            CoverImage(url: result.imageUrl, size: 56, radius: BhcRadius.row),
+            CoverImage(
+              url: result.imageUrl,
+              size: 56,
+              radius: BhcShapes.of(context).row,
+            ),
             const SizedBox(width: BhcSpacing.lg),
             Expanded(
               child: Column(
@@ -93,7 +101,7 @@ class SearchResultRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontFamily: BhcType.display,
+                      fontFamily: BhcTypography.of(context).display,
                       fontWeight: BhcType.medium,
                       fontSize: 15,
                       height: 1.25,
@@ -162,7 +170,11 @@ class _FollowControl extends StatelessWidget {
       return DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(BhcSpacing.xl),
+          // Capped at 24 so the ends stay as designed when large text makes
+          // the pill taller than 48.
+          borderRadius: BorderRadius.circular(
+            math.min(BhcShapes.of(context).pill, BhcSpacing.xl),
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -216,7 +228,7 @@ class SearchSkeleton extends StatelessWidget {
     Widget bar(double width, double height) => DecoratedBox(
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(BhcRadius.small),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).small),
       ),
       child: SizedBox(width: width, height: height),
     );
@@ -237,7 +249,9 @@ class SearchSkeleton extends StatelessWidget {
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: fill,
-                        borderRadius: BorderRadius.circular(BhcRadius.row),
+                        borderRadius: BorderRadius.circular(
+                          BhcShapes.of(context).row,
+                        ),
                       ),
                       child: const SizedBox.square(dimension: 56),
                     ),

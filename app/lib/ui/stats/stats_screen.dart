@@ -6,7 +6,9 @@ import '../../domain/listening_stats.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/episode_parts.dart' show episodeLength;
@@ -210,7 +212,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         formatStatsDuration(l10n, stats.total.listened),
         key: const ValueKey('stats-hero'),
         style: theme.textTheme.displayLarge?.copyWith(
-          fontFamily: BhcType.display,
+          fontFamily: BhcTypography.of(context).display,
           fontWeight: BhcType.medium,
           fontSize: 48,
           height: 1.15,
@@ -251,7 +253,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     Text(
                       formatStatsDuration(l10n, stats.total.saved),
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        fontFamily: BhcType.display,
+                        fontFamily: BhcTypography.of(context).display,
                         fontWeight: BhcType.medium,
                         color: colors.text,
                       ),
@@ -289,7 +291,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     Text(
                       l10n.statsEpisodesFinished(stats.episodesFinished),
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontFamily: BhcType.display,
+                        fontFamily: BhcTypography.of(context).display,
                         fontWeight: BhcType.medium,
                         color: colors.text,
                       ),
@@ -314,7 +316,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             child: Text(
               l10n.statsTopPodcasts,
               style: theme.textTheme.titleLarge?.copyWith(
-                fontFamily: BhcType.display,
+                fontFamily: BhcTypography.of(context).display,
                 fontWeight: BhcType.medium,
                 color: colors.text,
               ),
@@ -379,7 +381,7 @@ class _PeriodTabs extends StatelessWidget {
                           bottom: BorderSide(
                             color: period == selected
                                 ? colors.text
-                                : const Color(0x00000000),
+                                : Colors.transparent,
                             width: 2,
                           ),
                         ),
@@ -415,7 +417,7 @@ class _Tile extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
       ),
       child: Padding(
         padding: const EdgeInsets.all(BhcSpacing.lg),
@@ -453,7 +455,11 @@ class _PodcastRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CoverImage(url: podcast.imageUrl, size: 48, radius: BhcRadius.row),
+          CoverImage(
+            url: podcast.imageUrl,
+            size: 48,
+            radius: BhcShapes.of(context).row,
+          ),
           const SizedBox(width: BhcSpacing.md),
           Expanded(
             child: Column(
@@ -467,7 +473,7 @@ class _PodcastRow extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontFamily: BhcType.display,
+                          fontFamily: BhcTypography.of(context).display,
                           fontWeight: BhcType.medium,
                           fontSize: 15,
                           height: 1.25,
@@ -491,7 +497,9 @@ class _PodcastRow extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: colors.hairline,
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: BorderRadius.circular(
+                          BhcShapes.of(context).bar,
+                        ),
                       ),
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -502,7 +510,9 @@ class _PodcastRow extends StatelessWidget {
                             key: ValueKey('stats-share-${podcast.feedUrl}'),
                             decoration: BoxDecoration(
                               color: colors.muted,
-                              borderRadius: BorderRadius.circular(2),
+                              borderRadius: BorderRadius.circular(
+                                BhcShapes.of(context).bar,
+                              ),
                             ),
                           ),
                         ),
@@ -639,8 +649,8 @@ class StatsBar extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: color,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(3),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(BhcShapes.of(context).bar * 1.5),
                         ),
                       ),
                     ),

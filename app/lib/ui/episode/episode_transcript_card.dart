@@ -6,6 +6,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/auto_transcription.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 import '../transcripts/generated_transcripts_screen.dart';
 import '../widgets/transcript_mark.dart';
 
@@ -42,7 +43,7 @@ class EpisodeTranscriptCard extends ConsumerWidget {
       padding: const EdgeInsets.all(BhcSpacing.md),
       decoration: BoxDecoration(
         color: colors.raised,
-        borderRadius: BorderRadius.circular(BhcRadius.card),
+        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         border: Border.all(color: colors.hairline),
       ),
       child: Column(

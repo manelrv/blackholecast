@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'bhc_colors.dart';
+import 'bhc_effects.dart';
+import 'bhc_shapes.dart';
 import 'bhc_tokens.dart';
+import 'bhc_typography.dart';
 
 /// Theme mode of the app. Both themes are defined; dark is the designed
 /// default, and the app follows the system setting so a user on light gets
@@ -10,10 +13,41 @@ const ThemeMode bhcThemeMode = ThemeMode.system;
 
 /// Builds the app themes from the Event edition tokens.
 abstract final class BhcTheme {
-  static ThemeData dark() => _build(BhcTokens.dark, Brightness.dark);
-  static ThemeData light() => _build(BhcTokens.light, Brightness.light);
+  static ThemeData dark({
+    BhcShapes shapes = BhcShapes.standard,
+    BhcTypography typography = BhcTypography.standard,
+    BhcEffects effects = BhcEffects.standard,
+    BhcMotion motion = BhcMotion.standard,
+  }) => _build(
+    BhcTokens.dark,
+    Brightness.dark,
+    shapes,
+    typography,
+    effects,
+    motion,
+  );
+  static ThemeData light({
+    BhcShapes shapes = BhcShapes.standard,
+    BhcTypography typography = BhcTypography.standard,
+    BhcEffects effects = BhcEffects.light,
+    BhcMotion motion = BhcMotion.standard,
+  }) => _build(
+    BhcTokens.light,
+    Brightness.light,
+    shapes,
+    typography,
+    effects,
+    motion,
+  );
 
-  static ThemeData _build(BhcPalette p, Brightness brightness) {
+  static ThemeData _build(
+    BhcPalette p,
+    Brightness brightness,
+    BhcShapes shapes,
+    BhcTypography typography,
+    BhcEffects effects,
+    BhcMotion motion,
+  ) {
     final isDark = brightness == Brightness.dark;
     final colors = isDark ? BhcColors.dark : BhcColors.light;
 
@@ -53,7 +87,7 @@ abstract final class BhcTheme {
       surfaceTint: const Color(0x00000000),
     );
 
-    final text = _textTheme(p);
+    final text = _textTheme(p, typography);
     const hairline = BorderSide(width: BhcStroke.hairline);
     final line = hairline.copyWith(color: p.hairline);
 
@@ -66,7 +100,13 @@ abstract final class BhcTheme {
       dividerColor: p.hairline,
       splashFactory: NoSplash.splashFactory,
       textTheme: text,
-      extensions: <ThemeExtension<dynamic>>[colors, BhcMotion.standard],
+      extensions: <ThemeExtension<dynamic>>[
+        colors,
+        motion,
+        shapes,
+        typography,
+        effects,
+      ],
       appBarTheme: AppBarThemeData(
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -97,7 +137,7 @@ abstract final class BhcTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           side: line,
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(shapes.card),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
@@ -109,8 +149,8 @@ abstract final class BhcTheme {
         dragHandleColor: p.hairline,
         shape: RoundedRectangleBorder(
           side: line,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(BhcRadius.mini),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(shapes.mini),
           ),
         ),
       ),
@@ -121,7 +161,7 @@ abstract final class BhcTheme {
         titleTextStyle: text.titleLarge,
         shape: RoundedRectangleBorder(
           side: line,
-          borderRadius: BorderRadius.circular(BhcRadius.mini),
+          borderRadius: BorderRadius.circular(shapes.mini),
         ),
       ),
       sliderTheme: SliderThemeData(
@@ -140,7 +180,7 @@ abstract final class BhcTheme {
         labelStyle: text.labelLarge,
         checkmarkColor: p.text,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(shapes.card),
         ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
@@ -232,14 +272,14 @@ abstract final class BhcTheme {
     );
   }
 
-  static TextTheme _textTheme(BhcPalette p) {
+  static TextTheme _textTheme(BhcPalette p, BhcTypography typography) {
     TextStyle display(
       double size,
       double height, {
       double ls = 0,
       FontWeight w = BhcType.medium,
     }) => TextStyle(
-      fontFamily: BhcType.display,
+      fontFamily: typography.display,
       fontSize: size,
       height: height / size,
       letterSpacing: ls,
@@ -248,6 +288,7 @@ abstract final class BhcTheme {
     );
     TextStyle sans(double size, double height, FontWeight w, {double ls = 0}) =>
         TextStyle(
+          fontFamily: typography.body,
           fontSize: size,
           height: height / size,
           letterSpacing: ls,

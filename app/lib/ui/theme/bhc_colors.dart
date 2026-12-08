@@ -128,6 +128,9 @@ class BhcMotion extends ThemeExtension<BhcMotion> {
     this.glowCurve = BhcMotionTokens.glowCurve,
     this.enter = BhcMotionTokens.enter,
     this.enterCurve = BhcMotionTokens.enterCurve,
+    this.fade = BhcMotionTokens.fade,
+    this.scroll = BhcMotionTokens.scroll,
+    this.satellite = BhcMotionTokens.satellite,
   });
 
   static const standard = BhcMotion();
@@ -143,6 +146,9 @@ class BhcMotion extends ThemeExtension<BhcMotion> {
   final Curve glowCurve;
   final Duration enter;
   final Curve enterCurve;
+  final Duration fade;
+  final Duration scroll;
+  final Duration satellite;
 
   @override
   BhcMotion copyWith({
@@ -154,6 +160,9 @@ class BhcMotion extends ThemeExtension<BhcMotion> {
     Curve? glowCurve,
     Duration? enter,
     Curve? enterCurve,
+    Duration? fade,
+    Duration? scroll,
+    Duration? satellite,
   }) => BhcMotion(
     drift: drift ?? this.drift,
     press: press ?? this.press,
@@ -163,6 +172,9 @@ class BhcMotion extends ThemeExtension<BhcMotion> {
     glowCurve: glowCurve ?? this.glowCurve,
     enter: enter ?? this.enter,
     enterCurve: enterCurve ?? this.enterCurve,
+    fade: fade ?? this.fade,
+    scroll: scroll ?? this.scroll,
+    satellite: satellite ?? this.satellite,
   );
 
   /// Durations and curves do not interpolate; the nearer theme wins.

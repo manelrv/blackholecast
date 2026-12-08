@@ -18,6 +18,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/auto_transcription.dart'
     show DesktopKind, TranscriptOrigin, generatedTranscriptEntryProvider;
 import '../../state/providers.dart';
+import '../theme/bhc_colors.dart' show BhcMotion;
 import '../widgets/format_duration.dart';
 import '../episode/transcribe_episode.dart'
     show episodeHasGeneratedTranscriptProvider;
@@ -753,7 +754,7 @@ class _SyncedTranscriptState extends ConsumerState<_SyncedTranscript> {
             context,
             alignment: 0.35,
             duration: animate && attempt == 0
-                ? const Duration(milliseconds: 250)
+                ? BhcMotion.of(this.context).scroll
                 : Duration.zero,
             curve: Curves.easeInOut,
           ),

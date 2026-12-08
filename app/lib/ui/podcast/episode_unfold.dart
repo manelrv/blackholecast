@@ -7,6 +7,7 @@ import '../episode/episode_detail_screen.dart';
 import '../episode/episode_notes_parts.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../theme/bhc_shapes.dart';
 
 /// What opens under an [EpisodeRow] on wide windows (T2c of
 /// `odd/tasks/adaptive-layout.md`): Play, the link to the full detail, the
@@ -64,7 +65,7 @@ class EpisodeUnfold extends StatelessWidget {
         padding: const EdgeInsets.all(BhcSpacing.md),
         decoration: BoxDecoration(
           color: colors.raised,
-          borderRadius: BorderRadius.circular(BhcRadius.card),
+          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
