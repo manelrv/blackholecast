@@ -19,6 +19,7 @@ import '../widgets/cover_image.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/readable_width.dart';
 import 'person_widgets.dart';
+import '../widgets/bhc_app_bar.dart';
 
 /// The page of a person (`podcast:person`): header with the circular avatar,
 /// the roles seen and how many podcasts, how they were matched, the podcasts
@@ -97,7 +98,7 @@ class PersonScreen extends ConsumerWidget {
 
     return Scaffold(
       key: const ValueKey('person-screen'),
-      appBar: AppBar(),
+      appBar: BhcAppBar(),
       body: ReadableInset(
         builder: (context, inset) => ListView(
           padding: inset.add(const EdgeInsets.only(bottom: BhcSpacing.xl)),

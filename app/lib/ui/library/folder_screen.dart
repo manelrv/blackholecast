@@ -12,6 +12,7 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_folder_icons.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/bhc_app_bar.dart';
 
 enum _FolderAction { rename, colour, icon, earlier, later, delete }
 
@@ -132,7 +133,7 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
     final entry = layout.folders[index];
     final folder = entry.folder;
     return Scaffold(
-      appBar: AppBar(
+      appBar: BhcAppBar(
         title: Row(
           children: [
             Icon(

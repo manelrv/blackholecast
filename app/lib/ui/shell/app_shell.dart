@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/desktop_commands.dart' show DesktopShortcuts;
+import '../../app/title_bar_inset.dart' show TitleBarScope;
 import '../../domain/first_run.dart';
 import '../../domain/folder.dart';
 import '../../domain/account_repository.dart';
@@ -495,12 +496,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                               navigator: () => _navigator,
                               onAccount: () => _select(ShellTab.you.index),
                             ),
-                            // The bar is the inset `TitleBarInset` adds for
-                            // routes above the shell.
+                            // The bar is the title bar: what is under it is
+                            // not in the title-bar row `TitleBarInset` gives
+                            // the routes above the shell.
                             Expanded(
-                              child: MediaQuery.removePadding(
-                                context: context,
-                                removeTop: true,
+                              child: TitleBarScope(
+                                inRow: false,
                                 child: _layout(),
                               ),
                             ),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/opml_import_controller.dart';
 import '../widgets/feed_error_message.dart';
+import '../widgets/bhc_app_bar.dart';
 
 /// The three steps of an OPML import (S4) on one route: preview and choose,
 /// progress, summary. Owns [controller] and disposes it on leaving; podcasts
@@ -30,7 +31,7 @@ class _OpmlImportScreenState extends State<OpmlImportScreen> {
     final l10n = AppLocalizations.of(context);
     final controller = widget.controller;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.opmlImportTitle)),
+      appBar: BhcAppBar(title: Text(l10n.opmlImportTitle)),
       body: ListenableBuilder(
         listenable: controller,
         builder: (context, _) => switch (controller.phase) {

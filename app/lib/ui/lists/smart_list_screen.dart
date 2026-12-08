@@ -16,6 +16,7 @@ import '../theme/bhc_tokens.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/episode_selection.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/bhc_app_bar.dart';
 
 enum _MenuAction { delete }
 
@@ -238,7 +239,7 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
         ?.where((l) => l.id == widget.listId)
         .firstOrNull;
     if (list == null) {
-      return Scaffold(appBar: AppBar(), body: const SizedBox.shrink());
+      return Scaffold(appBar: BhcAppBar(), body: const SizedBox.shrink());
     }
     final all =
         ref.watch(smartListEpisodesProvider(list.id)).value ??
@@ -287,7 +288,7 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
                 onSelectAll: () =>
                     _selection.selectAll([for (final e in episodes) e.ref]),
               )
-            : AppBar(
+            : BhcAppBar(
                 actions: [
                   IconButton(
                     tooltip: l10n.episodeSelect,

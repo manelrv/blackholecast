@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/title_bar_inset.dart' show TitleBarScope;
 import '../../domain/episode_state_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
@@ -195,29 +196,33 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
         ? null
         : queueSummaryLine(l10n, _items, statesOf);
     final footer = _footer(l10n, statesOf);
+    final header = ScreenHeader(
+      title: l10n.queueTitle,
+      titleKey: const ValueKey('queue-title'),
+      subtitle: summary,
+      subtitleKey: const ValueKey('queue-meta'),
+      actions: [
+        Tooltip(
+          message: l10n.queueClear,
+          child: TextButton(
+            key: const ValueKey('queue-clear'),
+            onPressed: _items.isEmpty ? null : _confirmClear,
+            child: Text(l10n.queueClearAction),
+          ),
+        ),
+      ],
+    );
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            ReadableWidth(
-              child: ScreenHeader(
-                title: l10n.queueTitle,
-                titleKey: const ValueKey('queue-title'),
-                subtitle: summary,
-                subtitleKey: const ValueKey('queue-meta'),
-                actions: [
-                  Tooltip(
-                    message: l10n.queueClear,
-                    child: TextButton(
-                      key: const ValueKey('queue-clear'),
-                      onPressed: _items.isEmpty ? null : _confirmClear,
-                      child: Text(l10n.queueClearAction),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            // Above the shell on macOS the header is the title bar: the whole
+            // window's width, not the readable column.
+            if (TitleBarScope.inRowOf(context))
+              header
+            else
+              ReadableWidth(child: header),
             if (playing?.episode != null)
               ReadableWidth(child: QueueNowPlaying(playback: playing!)),
             Expanded(
