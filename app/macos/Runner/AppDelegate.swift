@@ -38,6 +38,23 @@ final class OpmlOpenBridge {
   /// The same limit as `opmlMaxBytes` in lib/data/opml/opml_parser.dart.
   private static let maxBytes = 5 * 1024 * 1024
 
+  /// The same limit as `dataImportMaxArchiveBytes` in
+  /// lib/domain/data_import.dart (a data export ZIP).
+  private static let maxArchiveBytes = 256 * 1024 * 1024
+
+  /// The file a drop on the window carries, when it is exactly one `.opml` or
+  /// `.zip` file; nil otherwise (several items, a folder, other types). Pure:
+  /// no file access.
+  static func acceptedDrop(_ urls: [URL]) -> URL? {
+    guard urls.count == 1, let url = urls.first, url.isFileURL,
+      !url.hasDirectoryPath
+    else { return nil }
+    switch url.pathExtension.lowercased() {
+    case "opml", "zip": return url
+    default: return nil
+    }
+  }
+
   private var channel: FlutterMethodChannel?
   private var dartReady = false
   private var pending: [[String: Any]] = []
@@ -62,6 +79,16 @@ final class OpmlOpenBridge {
     self.channel = channel
   }
 
+  /// A file dropped on the window: sent like a file opened with the app (the
+  /// drop grants access, read under security scope). Dart tells a `.zip` from
+  /// an OPML by the name. Returns whether the drop was accepted.
+  @discardableResult
+  func drop(urls: [URL]) -> Bool {
+    guard let url = OpmlOpenBridge.acceptedDrop(urls) else { return false }
+    open(url: url)
+    return true
+  }
+
   /// A file URL was opened: read it now (the sandbox grants read access to
   /// the files the user opens with the app) and send it, or keep it until
   /// Dart asks. Other URLs are ignored.
@@ -77,15 +104,16 @@ final class OpmlOpenBridge {
 
   private static func read(_ url: URL) -> [String: Any] {
     let name = url.lastPathComponent
+    let limit = url.pathExtension.lowercased() == "zip" ? maxArchiveBytes : maxBytes
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     do {
       // Bounded even when the size metadata is missing or stale: read at most
-      // maxBytes + 1 bytes and reject when there is more.
+      // limit + 1 bytes and reject when there is more.
       let handle = try FileHandle(forReadingFrom: url)
       defer { try? handle.close() }
-      let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
-      if data.count > maxBytes { return ["name": name, "error": "tooLarge"] }
+      let data = try handle.read(upToCount: limit + 1) ?? Data()
+      if data.count > limit { return ["name": name, "error": "tooLarge"] }
       return ["name": name, "bytes": FlutterStandardTypedData(bytes: data)]
     } catch {
       return ["name": name, "error": "unreadable"]

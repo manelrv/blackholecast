@@ -123,6 +123,9 @@ class MainFlutterWindow: NSWindow {
     // (AppDelegate.swift, lib/data/opml/incoming_opml_source.dart).
     OpmlOpenBridge.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
 
+    // Files dragged onto the window (.opml, .zip): see the extension below.
+    registerForDraggedTypes([.fileURL])
+
     super.awakeFromNib()
   }
 
@@ -195,5 +198,29 @@ class MainFlutterWindow: NSWindow {
       setFrame(target, display: true, animate: true)
       setFrameAutosaveName(MainFlutterWindow.autosaveName)
     }
+  }
+}
+
+/// Drag destination: an `.opml` or a data export `.zip` dropped on the window
+/// goes to `OpmlOpenBridge` (AppDelegate.swift), the same path as Open With.
+/// Anything else is refused, so the window shows no drop highlight.
+extension MainFlutterWindow: NSDraggingDestination {
+  private func droppedURLs(_ sender: NSDraggingInfo) -> [URL] {
+    let objects = sender.draggingPasteboard.readObjects(
+      forClasses: [NSURL.self],
+      options: [.urlReadingFileURLsOnly: true])
+    return (objects as? [URL]) ?? []
+  }
+
+  func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    return OpmlOpenBridge.acceptedDrop(droppedURLs(sender)) == nil ? [] : .copy
+  }
+
+  func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    return draggingEntered(sender)
+  }
+
+  func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    return OpmlOpenBridge.shared.drop(urls: droppedURLs(sender))
   }
 }

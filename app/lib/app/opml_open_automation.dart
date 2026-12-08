@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/opml_files.dart';
 import '../state/providers.dart';
 import '../ui/opml/opml_flows.dart';
+import '../ui/settings/data_import_flow.dart';
 
 /// Opens the OPML import preview for every `.opml` file the user opens with
-/// the app from outside (Files, Finder, a file manager): the ones that
+/// the app from outside (Files, Finder, a file manager, dropped on the macOS
+/// window), and the data import for a dropped `.zip`: the ones that
 /// arrived before the app was ready (a cold start) and the ones that arrive
 /// while it runs. Sits under the navigator (around the home screen), and acts
 /// after a frame so the screen exists whenever the file arrives.
@@ -30,7 +32,13 @@ class _OpmlOpenAutomationState extends ConsumerState<OpmlOpenAutomation> {
   void _onFile(OpenedOpmlFile file) {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      openOpenedOpmlFile(context, ref, file);
+      // A data export ZIP (dropped on the macOS window) starts the data
+      // import; anything else is an OPML file, as opened from Finder.
+      if (file.fileName.toLowerCase().endsWith('.zip')) {
+        importDroppedArchive(context, ref, file);
+      } else {
+        openOpenedOpmlFile(context, ref, file);
+      }
     });
     SchedulerBinding.instance.ensureVisualUpdate();
   }

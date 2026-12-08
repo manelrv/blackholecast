@@ -132,6 +132,7 @@ Everything not built yet lives here, in one list: roadmap items, ideas and follo
 **Roadmap not built yet (D22 and the version table)**
 
 - **Live radio** (radio-browser.info), planned for v1.3.
+- **Windows/Linux: drop files on the window.** On macOS an `.opml` or a data export `.zip` dropped on the window is imported (`odd/tasks/macos-drop-files.md`); the same for Windows and Linux is pending.
 - **Phase 5, open:** gpodder-compatible sync and more Podcasting 2.0. (Export and import of all your data is done: `odd/tasks/data-export.md`, D39.)
 - **Later:** YouTube channels as feeds, an article/RSS reader, EPUB, Apple Watch and Wear OS companions.
 
