@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_effects.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/orbit_ring.dart';
 
@@ -24,6 +25,7 @@ class PlayerGlow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BhcColors.of(context);
+    final falloff = BhcEffects.of(context).glowFalloff;
     final motion = BhcMotion.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final tint = colors.glow;
@@ -37,7 +39,7 @@ class PlayerGlow extends StatelessWidget {
           radius: 0.95,
           colors: [
             tint.withValues(alpha: colors.glowOpacity),
-            tint.withValues(alpha: colors.glowOpacity * 0.23),
+            tint.withValues(alpha: colors.glowOpacity * falloff),
             tint.withValues(alpha: 0),
           ],
           stops: const [0, 0.58, 0.9],
@@ -71,7 +73,6 @@ class PlayerCover extends StatelessWidget {
     final colors = BhcColors.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final period = BhcMotion.of(context).drift.inMicroseconds;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     // Driven by the position instead of a free-running controller: it only
     // moves while audio plays and never keeps the tree animating at rest.
     final turn = reduce ? 0.0 : position.inMicroseconds / period;
@@ -85,14 +86,8 @@ class PlayerCover extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              boxShadow: [
-                if (dark)
-                  BoxShadow(
-                    color: colors.glow.withValues(alpha: 0.42),
-                    blurRadius: 64,
-                    spreadRadius: 6,
-                  ),
-              ],
+              boxShadow: BhcEffects.of(context).coverShadow
+                  .boxShadows(colors.glow),
             ),
             child: CoverImage(
               url: url,

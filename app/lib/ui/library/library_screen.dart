@@ -16,6 +16,7 @@ import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_effects.dart';
 import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
@@ -191,15 +192,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 }
 
-/// Faint radial glow behind the header (dark theme only).
+/// Faint radial glow behind the header (off in the light theme).
 class _TopGlow extends StatelessWidget {
   const _TopGlow();
 
   @override
   Widget build(BuildContext context) {
-    if (Theme.of(context).brightness != Brightness.dark) {
-      return const SizedBox.shrink();
-    }
+    final opacity = BhcEffects.of(context).topGlowOpacity;
+    if (opacity <= 0) return const SizedBox.shrink();
     final glow = BhcColors.of(context).glow;
     return IgnorePointer(
       child: DecoratedBox(
@@ -207,7 +207,10 @@ class _TopGlow extends StatelessWidget {
           gradient: RadialGradient(
             center: const Alignment(-0.64, -1),
             radius: 1.1,
-            colors: [glow.withValues(alpha: 0.13), glow.withValues(alpha: 0)],
+            colors: [
+              glow.withValues(alpha: opacity),
+              glow.withValues(alpha: 0),
+            ],
           ),
         ),
       ),

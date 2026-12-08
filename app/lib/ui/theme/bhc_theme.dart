@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'bhc_colors.dart';
+import 'bhc_effects.dart';
 import 'bhc_shapes.dart';
 import 'bhc_tokens.dart';
 import 'bhc_typography.dart';
@@ -15,17 +16,20 @@ abstract final class BhcTheme {
   static ThemeData dark({
     BhcShapes shapes = BhcShapes.standard,
     BhcTypography typography = BhcTypography.standard,
-  }) => _build(BhcTokens.dark, Brightness.dark, shapes, typography);
+    BhcEffects effects = BhcEffects.standard,
+  }) => _build(BhcTokens.dark, Brightness.dark, shapes, typography, effects);
   static ThemeData light({
     BhcShapes shapes = BhcShapes.standard,
     BhcTypography typography = BhcTypography.standard,
-  }) => _build(BhcTokens.light, Brightness.light, shapes, typography);
+    BhcEffects effects = BhcEffects.light,
+  }) => _build(BhcTokens.light, Brightness.light, shapes, typography, effects);
 
   static ThemeData _build(
     BhcPalette p,
     Brightness brightness,
     BhcShapes shapes,
     BhcTypography typography,
+    BhcEffects effects,
   ) {
     final isDark = brightness == Brightness.dark;
     final colors = isDark ? BhcColors.dark : BhcColors.light;
@@ -84,6 +88,7 @@ abstract final class BhcTheme {
         BhcMotion.standard,
         shapes,
         typography,
+        effects,
       ],
       appBarTheme: AppBarThemeData(
         elevation: 0,

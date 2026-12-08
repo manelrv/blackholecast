@@ -215,7 +215,7 @@ class _Tab extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: selected ? colors.text : const Color(0x00000000),
+                color: selected ? colors.text : Colors.transparent,
                 width: 2,
               ),
             ),

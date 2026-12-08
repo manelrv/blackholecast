@@ -381,7 +381,7 @@ class _PeriodTabs extends StatelessWidget {
                           bottom: BorderSide(
                             color: period == selected
                                 ? colors.text
-                                : const Color(0x00000000),
+                                : Colors.transparent,
                             width: 2,
                           ),
                         ),

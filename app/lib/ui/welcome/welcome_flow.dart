@@ -14,6 +14,7 @@ import '../account/sign_in_screen.dart';
 import '../opml/opml_flows.dart';
 import '../shell/window_size.dart';
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_effects.dart';
 import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
@@ -164,7 +165,9 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
                         center: const Alignment(-0.64, -1),
                         radius: 1.1,
                         colors: [
-                          colors.glow.withValues(alpha: 0.13),
+                          colors.glow.withValues(
+                            alpha: BhcEffects.of(context).welcomeGlowOpacity,
+                          ),
                           colors.glow.withValues(alpha: 0),
                         ],
                       ),

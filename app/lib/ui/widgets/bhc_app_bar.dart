@@ -44,7 +44,7 @@ class BhcAppBar extends StatelessWidget implements PreferredSizeWidget {
       actions: actions,
       automaticallyImplyLeading: automaticallyImplyLeading,
       toolbarHeight: inRow ? titleBarHeight : null,
-      backgroundColor: inRow && transparent ? const Color(0x00000000) : null,
+      backgroundColor: inRow && transparent ? Colors.transparent : null,
       // Behind the controls: what they leave empty moves the window.
       flexibleSpace: inRow ? const TitleBarDragStrip() : null,
     );

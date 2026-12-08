@@ -249,7 +249,7 @@ class _Item extends StatelessWidget {
     return Semantics(
       selected: selected,
       child: Material(
-        color: selected ? colors.raised : const Color(0x00000000),
+        color: selected ? colors.raised : Colors.transparent,
         borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
         child: InkWell(
           borderRadius: BorderRadius.circular(BhcShapes.of(context).card),

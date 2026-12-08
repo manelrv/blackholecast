@@ -254,7 +254,9 @@ class _EpisodeCardShell extends ConsumerWidget {
 
 TextStyle? _displayTitle(ThemeData theme, {required double size}) =>
     theme.textTheme.titleMedium?.copyWith(
-      fontFamily: theme.extension<BhcTypography>()?.display ?? BhcType.display,
+      fontFamily:
+          theme.extension<BhcTypography>()?.display ??
+          BhcTypography.standard.display,
       fontSize: size,
       height: 1.2,
       letterSpacing: -0.2,
