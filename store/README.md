@@ -13,6 +13,7 @@ Every claim in the descriptions must be true of the released app; update them in
 
 - `app-store/<locale>/` for `en-US`, `es-ES` and `ca`: `name.txt` (at most 30 characters), `subtitle.txt` (30), `promotional_text.txt` (170), `description.txt` (4000; no Android-only features), `keywords.txt` (100, comma-separated, without words already in the name or subtitle), `support_url.txt`, `marketing_url.txt`, `privacy_url.txt`. Paste them into App Store Connect > the app > the version's localizations.
 - Screenshots: `app-store/screenshots/<locale>/iphone-6.3/` (6.3-inch, 1206x2622: the "iPhone with Dynamic Island (medium screen)" size App Store Connect asks for), `.../iphone/` (6.9-inch, kept for other uses) and `.../ipad/` (13-inch), taken like the Google Play ones (see Screenshots). The iPhone Duo size is optional and not provided: the simulator's outer display draws its status bar over the app's side.
+- macOS (D40): the Mac app is a platform of the same App Store Connect app (universal purchase). It needs its own version, Mac screenshots and the same review notes; the texts are shared with iOS except where they name iPhone-only features.
 
 ### App Store screenshots
 
