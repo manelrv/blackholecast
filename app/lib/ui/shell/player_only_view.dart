@@ -36,8 +36,16 @@ class PlayerOnlyView extends ConsumerStatefulWidget {
   /// Height of the strip that drags a desktop window (macOS).
   static const double dragStripHeight = 44;
 
-  /// Largest ring, and the smallest worth drawing (below it, only the text
-  /// and the controls show).
+  /// The smallest player-only window content (S8), the same numbers as the
+  /// native runners' player-only minimum: 320 wide (the title-bar row's
+  /// buttons, 78 dp of traffic-light inset + 4 x 48 dp, and the 16 dp side
+  /// padding fit) and 220 high: the 52 dp title-bar row ([shellTopBarHeight])
+  /// plus [controlsHeight] (160), with 8 dp to spare.
+  static const double minWindowWidth = 320;
+  static const double minWindowHeight = 220;
+
+  /// Largest ring, and the smallest worth drawing (below it, the ring is
+  /// dropped: it goes first when the window shrinks).
   static const double maxRing = 400;
   static const double minRing = 72;
 
@@ -46,7 +54,7 @@ class PlayerOnlyView extends ConsumerStatefulWidget {
   static const double controlsHeight = 160;
 
   /// Real extra height of the secondary row (gap, rule, speed and sleep
-  /// timer). It is dropped, before the ring, when the room under the top
+  /// timer, ⋯). It is dropped, after the ring, when the room under the top
   /// buttons is too short for it.
   static const double secondaryHeight = 58;
 
@@ -256,23 +264,22 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                           builder: (context, box) {
                             final width = (box.maxWidth - 2 * BhcSpacing.md)
                                 .clamp(0.0, PlayerOnlyView.maxContentWidth);
-                            // The ring grows with the room the text and controls
-                            // leave (up to [maxRing]), so a full-screen window shows
-                            // one centred player instead of a small ring far from
-                            // its controls.
+                            // Drop order when the window shrinks (S8): the ring
+                            // first (it grows with the room the text, controls and
+                            // secondary row leave, up to [maxRing], so a full-screen
+                            // window shows one centred player), then the secondary
+                            // row, leaving the title, seek bar and transport.
                             final showSecondary =
                                 box.maxHeight >=
                                 PlayerOnlyView.controlsHeight +
-                                    PlayerOnlyView.secondaryHeight +
-                                    PlayerOnlyView.minRing;
-                            final ring =
-                                (box.maxHeight -
-                                        PlayerOnlyView.controlsHeight -
-                                        (showSecondary
-                                            ? PlayerOnlyView.secondaryHeight
-                                            : 0))
-                                    .clamp(0.0, width)
-                                    .clamp(0.0, PlayerOnlyView.maxRing);
+                                    PlayerOnlyView.secondaryHeight;
+                            final ring = showSecondary
+                                ? (box.maxHeight -
+                                          PlayerOnlyView.controlsHeight -
+                                          PlayerOnlyView.secondaryHeight)
+                                      .clamp(0.0, width)
+                                      .clamp(0.0, PlayerOnlyView.maxRing)
+                                : 0.0;
                             return Center(
                               child: SingleChildScrollView(
                                 padding: const EdgeInsets.symmetric(

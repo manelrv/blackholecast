@@ -15,6 +15,10 @@ namespace {
 constexpr int kMinWidth = 360;
 constexpr int kMinHeight = 480;
 
+// Player-only minimum (S8): the header row, title, seek bar and transport
+// (lib/ui/shell/player_only_view.dart, minWindowWidth / minWindowHeight).
+constexpr int kPlayerOnlyMinWidth = 320;
+constexpr int kPlayerOnlyMinHeight = 220;
 // The mini window of the player-only mode, like the Mac: 360x600.
 constexpr int kPlayerOnlyWidth = 360;
 constexpr int kPlayerOnlyHeight = 600;
@@ -169,10 +173,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       GetWindowRect(hwnd, &window_rect);
       GetClientRect(hwnd, &client_rect);
       const double scale = ScaleOf(hwnd);
-      info->ptMinTrackSize.x = static_cast<LONG>(kMinWidth * scale) +
+      const int min_width = player_only_ ? kPlayerOnlyMinWidth : kMinWidth;
+      const int min_height = player_only_ ? kPlayerOnlyMinHeight : kMinHeight;
+      info->ptMinTrackSize.x = static_cast<LONG>(min_width * scale) +
                                (window_rect.right - window_rect.left) -
                                client_rect.right;
-      info->ptMinTrackSize.y = static_cast<LONG>(kMinHeight * scale) +
+      info->ptMinTrackSize.y = static_cast<LONG>(min_height * scale) +
                                (window_rect.bottom - window_rect.top) -
                                client_rect.bottom;
       return 0;

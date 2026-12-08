@@ -32,6 +32,10 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 static const gint kMinWidth = 360;
 static const gint kMinHeight = 480;
 
+// Player-only minimum (S8): the header row, title, seek bar and transport
+// (lib/ui/shell/player_only_view.dart, minWindowWidth / minWindowHeight).
+static const gint kPlayerOnlyMinWidth = 320;
+static const gint kPlayerOnlyMinHeight = 220;
 // The mini window of the player-only mode, like the macOS app: 360x600.
 static const gint kPlayerOnlyWidth = 360;
 static const gint kPlayerOnlyHeight = 600;
@@ -113,6 +117,13 @@ static void toggle_maximize(GtkWindow* window) {
   }
 }
 
+static void set_min_size(GtkWindow* window, gint width, gint height) {
+  GdkGeometry minimum = {};
+  minimum.min_width = width;
+  minimum.min_height = height;
+  gtk_window_set_geometry_hints(window, nullptr, &minimum, GDK_HINT_MIN_SIZE);
+}
+
 static void set_player_only(MyApplication* self, gboolean on) {
   GtkWindow* window = self->window;
   if (on == self->player_only) {
@@ -128,8 +139,10 @@ static void set_player_only(MyApplication* self, gboolean on) {
     if (self->saved_maximized) {
       gtk_window_unmaximize(window);
     }
+    set_min_size(window, kPlayerOnlyMinWidth, kPlayerOnlyMinHeight);
     gtk_window_resize(window, kPlayerOnlyWidth, kPlayerOnlyHeight);
   } else {
+    set_min_size(window, kMinWidth, kMinHeight);
     gtk_window_resize(window, self->saved_width, self->saved_height);
     if (self->saved_maximized) {
       gtk_window_maximize(window);
@@ -258,10 +271,7 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
-  GdkGeometry minimum = {};
-  minimum.min_width = kMinWidth;
-  minimum.min_height = kMinHeight;
-  gtk_window_set_geometry_hints(window, nullptr, &minimum, GDK_HINT_MIN_SIZE);
+  set_min_size(window, kMinWidth, kMinHeight);
   set_window_icon(window);
 
   // Our Flutter header bar is the title bar (client-side decorations): it has

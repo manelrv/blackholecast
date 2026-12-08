@@ -12,7 +12,10 @@ import 'package:blackholecast/ui/shell/shell_top_bar.dart'
     show shellTopBarHeight, shellTopBarLeadingInset;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:blackholecast/ui/player/player_controls.dart'
+    show PlayerSeekBar;
 import 'package:blackholecast/ui/player/player_cover.dart' show PlayerCover;
+import 'package:blackholecast/ui/theme/bhc_tokens.dart' show BhcSpacing;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,6 +26,20 @@ import '../../support/fake_podcast_repository.dart';
 import '../../support/pump_app.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
+
+const macServices = PlatformServices(
+  nativeAudioEngine: false,
+  androidEffects: false,
+  backgroundRefresh: false,
+  quickActions: false,
+  appIntents: false,
+  windowControls: false,
+  homeWidget: false,
+  desktopWindow: true,
+  menuBar: false,
+  unifiedTitleBar: true,
+  onDeviceTranscription: false,
+);
 
 final alpha = podcastOf('Alpha', episodes: [episodeOf('Pilot')]);
 
@@ -200,19 +217,7 @@ void main() {
   });
 
   group('top row (S6)', () {
-    const mac = PlatformServices(
-      nativeAudioEngine: false,
-      androidEffects: false,
-      backgroundRefresh: false,
-      quickActions: false,
-      appIntents: false,
-      windowControls: false,
-      homeWidget: false,
-      desktopWindow: true,
-      menuBar: false,
-      unifiedTitleBar: true,
-      onDeviceTranscription: false,
-    );
+    const mac = macServices;
 
     Future<void> openAt(
       WidgetTester tester,
@@ -353,22 +358,108 @@ void main() {
           2,
         ),
       );
-      // Without the secondary row, the transport ends the block.
-      tester.view.physicalSize = const Size(400, 300);
+      // No ring and no secondary row: the transport ends the block, and the
+      // block (gap included) is the controls' height.
+      tester.view.physicalSize = const Size(400, 200);
       await tester.pumpAndSettle();
       expect(find.byTooltip(l10n.playerSpeed), findsNothing);
-      final ring2 = tester.getRect(find.byType(PlayerCover));
-      final pause = tester.getRect(find.byTooltip(l10n.playerPause));
+      expect(find.byType(PlayerCover), findsNothing);
       final transport = find.ancestor(
         of: find.byTooltip(l10n.playerPause),
         matching: find.byType(Row),
       );
-      final bottom = tester.getRect(transport.first).bottom;
+      final top = tester.getRect(find.text('Pilot')).top;
       expect(
-        bottom - ring2.bottom,
-        closeTo(PlayerOnlyView.controlsHeight, 2),
-        reason: 'pause at $pause',
+        tester.getRect(transport.first).bottom - top,
+        closeTo(PlayerOnlyView.controlsHeight - BhcSpacing.md, 3),
       );
+    });
+  });
+
+  group('shrinking (S8): the ring drops first, then the secondary row', () {
+    Future<void> openAt(WidgetTester tester, Size size) async {
+      await pump(
+        tester,
+        1300,
+        overrides: [
+          platformServicesProvider.overrideWithValue(macServices),
+          desktopWindowProvider.overrideWithValue(FakeDesktopWindow()),
+        ],
+      );
+      await tester.tap(enter);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    void expectCore() {
+      expect(find.byTooltip(l10n.playerPause), findsOneWidget);
+      expect(find.byTooltip(l10n.playerBack(15)), findsOneWidget);
+      expect(find.byType(PlayerSeekBar), findsOneWidget);
+      expect(find.text('Pilot'), findsWidgets);
+      expect(exit, findsOneWidget);
+    }
+
+    testWidgets('the player-only minimum shows title, seek and transport', (
+      tester,
+    ) async {
+      await openAt(
+        tester,
+        const Size(
+          PlayerOnlyView.minWindowWidth,
+          PlayerOnlyView.minWindowHeight,
+        ),
+      );
+      expect(find.byType(PlayerCover), findsNothing);
+      expect(find.byTooltip(l10n.playerSpeed), findsNothing);
+      expect(find.byKey(const ValueKey('player-more')), findsNothing);
+      expectCore();
+      final window = tester.getRect(view);
+      final transport = tester.getRect(find.byTooltip(l10n.playerPause));
+      expect(transport.bottom, lessThanOrEqualTo(window.bottom));
+    });
+
+    testWidgets('a height where the ring would be under minRing: no ring, '
+        'the secondary row stays with the more button', (tester) async {
+      // Under the row: 288 = 160 + 58 + 70, the ring would be 70 < 72.
+      await openAt(tester, const Size(360, 52 + 288));
+      expect(find.byType(PlayerCover), findsNothing);
+      expect(find.byTooltip(l10n.playerSpeed), findsOneWidget);
+      expect(find.byKey(const ValueKey('player-more')), findsOneWidget);
+      expectCore();
+    });
+
+    testWidgets('just below the secondary row: it drops, the core stays', (
+      tester,
+    ) async {
+      await openAt(tester, const Size(360, 52 + 217));
+      expect(find.byType(PlayerCover), findsNothing);
+      expect(find.byTooltip(l10n.playerSpeed), findsNothing);
+      expectCore();
+    });
+
+    testWidgets('a tall window: ring and secondary row', (tester) async {
+      await openAt(tester, const Size(360, 52 + 290));
+      expect(find.byType(PlayerCover), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(PlayerCover)).width,
+        greaterThanOrEqualTo(PlayerOnlyView.minRing),
+      );
+      expect(find.byKey(const ValueKey('player-more')), findsOneWidget);
+      expectCore();
+    });
+
+    testWidgets('no overflow at any height down to the minimum', (
+      tester,
+    ) async {
+      await openAt(tester, const Size(320, 700));
+      for (var h = 700.0; h >= PlayerOnlyView.minWindowHeight; h -= 7) {
+        tester.view.physicalSize = Size(320, h);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'at 320x$h');
+        expectCore();
+      }
     });
   });
 
@@ -443,7 +534,7 @@ void main() {
       expect((b.top - e.top).abs(), lessThan(1));
     });
 
-    testWidgets('320x320: no overflow, transport stays, extras drop', (
+    testWidgets('320x320: no overflow, transport stays, no ring', (
       tester,
     ) async {
       await pump(tester, 1300);
@@ -454,7 +545,8 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byTooltip(l10n.playerPause), findsOneWidget);
       expect(find.byTooltip(l10n.playerBack(15)), findsOneWidget);
-      expect(find.byTooltip(l10n.playerSpeed), findsNothing);
+      expect(find.byType(PlayerCover), findsNothing);
+      expect(find.byTooltip(l10n.playerSpeed), findsOneWidget);
       expect(exit, findsOneWidget);
     });
 
