@@ -5,6 +5,7 @@
 //
 //   tool/store-screenshots/run.sh <en|es|ca>
 //   tool/store-screenshots/run-ios.sh <en|es|ca> <iphone|ipad>
+//   tool/store-screenshots/run-macos.sh <en|es|ca>
 //
 // Needs the demo feeds served at SCREENSHOT_BASE (the Android emulator reaches
 // the computer at 10.0.2.2, the iOS simulator at localhost) and the driver in test_driver/integration_test.dart.
@@ -27,6 +28,7 @@ import 'package:blackholecast/ui/player/player_screen.dart';
 import 'package:blackholecast/ui/player/transcript_sheet.dart';
 import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart' show ShellTab;
+import 'package:blackholecast/ui/shell/now_playing_column.dart';
 import 'package:blackholecast/ui/stats/stats_screen.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -328,8 +330,18 @@ void main() {
     await player.seek(const Duration(seconds: 13));
     await settle(1000);
 
-    // 01 Player, playing.
-    await tester.tap(find.byType(MiniPlayer));
+    // 01 Player, playing. Wide windows (the Mac) show the Now Playing column
+    // instead of the mini player: open the player the way the column does.
+    final mini = find.byType(MiniPlayer);
+    if (mini.evaluate().isNotEmpty) {
+      await tester.tap(mini);
+    } else {
+      unawaited(
+        Navigator.of(
+          tester.element(find.byType(NowPlayingColumn)),
+        ).push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen())),
+      );
+    }
     await settle(1500);
     expect(find.byType(PlayerScreen), findsOneWidget);
     await shot('01-player');
