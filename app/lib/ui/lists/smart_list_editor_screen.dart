@@ -18,6 +18,7 @@ import '../widgets/group_label.dart';
 import '../widgets/readable_width.dart';
 import 'smart_list_labels.dart';
 import 'smart_list_words_field.dart';
+import '../widgets/bhc_app_bar.dart';
 
 const _placeholderId = '00000000-0000-4000-8000-000000000000';
 const _defaultDays = 7;
@@ -180,7 +181,7 @@ class _SmartListEditorScreenState extends ConsumerState<SmartListEditorScreen> {
         if (!didPop) unawaited(_confirmDiscard());
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: BhcAppBar(
           leadingWidth: 104,
           leading: Align(
             alignment: AlignmentDirectional.centerStart,

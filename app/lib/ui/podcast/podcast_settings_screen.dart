@@ -11,6 +11,7 @@ import '../../state/auto_transcription.dart';
 import '../../state/providers.dart';
 import '../settings/effects_choices.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/bhc_app_bar.dart';
 
 /// Settings of one podcast (S10): Playback (a speed of its own, skip intro,
 /// skip outro, silence trimming and voice boost where the platform has them; synced between devices) and Downloads (automatic downloads of
@@ -174,7 +175,7 @@ class _PodcastSettingsScreenState extends ConsumerState<PodcastSettingsScreen> {
     final customSpeed = playback.speed != null;
     final shownSpeed = _dragging ?? playback.speed ?? globalSpeed;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.podcastSettingsTitle)),
+      appBar: BhcAppBar(title: Text(l10n.podcastSettingsTitle)),
       body: ReadableInset(
         builder: (context, inset) => ListView(
           padding: inset,

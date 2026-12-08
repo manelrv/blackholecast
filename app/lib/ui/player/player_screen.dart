@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/title_bar_inset.dart' show TitleBarScope;
 import '../../domain/bookmark.dart';
 import '../../domain/chapter.dart';
 import '../../domain/episode_list.dart';
@@ -26,6 +27,7 @@ import '../episode/episode_notes_parts.dart' show hasEpisodeNotes;
 import 'transcript_card.dart';
 import 'transcript_entry.dart';
 import 'transcript_sheet.dart';
+import '../widgets/bhc_app_bar.dart';
 
 /// Full player: cover, titles, seek bar and transport controls.
 class PlayerScreen extends ConsumerStatefulWidget {
@@ -83,8 +85,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     // centred block.
     final large =
         MediaQuery.sizeOf(context).width >= WindowSizeClass.compactMax;
+    // macOS, above the shell: the bar is the title bar and the glow reaches
+    // the top of the window behind it.
     return Scaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: TitleBarScope.inRowOf(context),
+      appBar: BhcAppBar(
+        transparent: true,
         title: Text(
           l10n.playerNowPlaying,
           style: theme.textTheme.titleMedium?.copyWith(

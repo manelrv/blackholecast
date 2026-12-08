@@ -29,6 +29,7 @@ import '../widgets/episode_selection.dart';
 import '../widgets/feed_error_message.dart';
 import '../widgets/filled_search_field.dart';
 import '../widgets/support_link.dart';
+import '../widgets/bhc_app_bar.dart';
 
 export '../widgets/format_duration.dart' show formatDuration;
 
@@ -302,7 +303,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     }
     if (subscriptions != null && stored == null) {
       return Scaffold(
-        appBar: AppBar(),
+        appBar: BhcAppBar(),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -427,7 +428,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                   for (final e in listed) EpisodeRef(podcast.feedUrl, e.guid),
                 ]),
               )
-            : AppBar(
+            : BhcAppBar(
                 title: _titleInBar
                     ? Text(decodeHtmlEntities(podcast.title))
                     : null,

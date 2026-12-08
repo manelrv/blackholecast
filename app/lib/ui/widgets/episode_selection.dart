@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import 'bhc_app_bar.dart';
 
 /// The selection of episodes of a list screen: whether selection mode is on
 /// and which episodes are picked, in the order they were picked. Screens own
@@ -91,7 +92,7 @@ class SelectionAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AppBar(
+    return BhcAppBar(
       automaticallyImplyLeading: false,
       leadingWidth: 96,
       leading: TextButton(

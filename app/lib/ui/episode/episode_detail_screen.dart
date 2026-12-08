@@ -21,6 +21,7 @@ import '../widgets/readable_width.dart';
 import 'episode_actions.dart';
 import 'episode_notes_parts.dart';
 import 'episode_transcript_card.dart';
+import '../widgets/bhc_app_bar.dart';
 
 /// Opens the detail screen of [episode] of [podcast].
 Future<void> openEpisodeDetail(
@@ -71,7 +72,7 @@ class EpisodeDetailScreen extends ConsumerWidget {
       if (length != null && length > Duration.zero) episodeLength(l10n, length),
     ].join(' · ');
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.episodeDetailTitle)),
+      appBar: BhcAppBar(title: Text(l10n.episodeDetailTitle)),
       body: ReadableInset(
         builder: (context, inset) => SingleChildScrollView(
           padding: inset.add(

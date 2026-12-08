@@ -217,7 +217,6 @@ void main() {
     Future<void> openAt(
       WidgetTester tester,
       PlatformServices services, {
-      double topPadding = 0,
       FakeDesktopWindow? window,
     }) async {
       await pump(
@@ -233,16 +232,13 @@ void main() {
       await tester.tap(enter);
       await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(360, 480);
-      // `TitleBarInset` adds the title bar's height to the top padding.
-      tester.view.padding = FakeViewPadding(top: topPadding);
-      addTearDown(tester.view.resetPadding);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
 
     testWidgets('macOS: the buttons share the traffic lights\' row, clear of '
         'them, and the ring takes the room', (tester) async {
-      await openAt(tester, mac, topPadding: shellTopBarHeight);
+      await openAt(tester, mac);
       final buttons = [
         exit,
         find.byTooltip(l10n.bookmarkAdd),
@@ -298,7 +294,7 @@ void main() {
     testWidgets('the empty part of the row still drags the window; the '
         'buttons still click', (tester) async {
       final window = FakeDesktopWindow();
-      await openAt(tester, mac, topPadding: shellTopBarHeight, window: window);
+      await openAt(tester, mac, window: window);
       // Empty part of the row, between the traffic lights and the buttons.
       await tester.dragFrom(const Offset(100, 26), const Offset(20, 0));
       expect(window.calls, contains('startDrag'));

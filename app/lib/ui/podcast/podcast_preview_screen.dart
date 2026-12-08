@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/feed_error_message.dart';
 import 'podcast_screen.dart' show formatDuration;
+import '../widgets/bhc_app_bar.dart';
 
 /// The episodes of a search result, read from its feed without subscribing.
 /// Pops with the subscribed `Podcast` when the user taps Subscribe.
@@ -81,7 +82,7 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
         ? const <Episode>[]
         : sortEpisodes(podcast.episodes, podcast.type);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: BhcAppBar(),
       body: ListView(
         children: [
           Padding(

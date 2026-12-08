@@ -8,6 +8,7 @@ import '../../domain/account_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import 'account_messages.dart';
+import '../widgets/bhc_app_bar.dart';
 
 /// Opens the sign-in flow: email, then the code. Completes with true once
 /// signed in.
@@ -90,7 +91,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.accountSignIn)),
+      appBar: BhcAppBar(title: Text(l10n.accountSignIn)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -254,7 +255,7 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
         if (didPop) _cancellation.cancel();
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(l10n.accountSignIn)),
+        appBar: BhcAppBar(title: Text(l10n.accountSignIn)),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(

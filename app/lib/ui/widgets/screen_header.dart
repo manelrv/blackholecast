@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/title_bar_inset.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 
@@ -10,6 +11,11 @@ import '../theme/bhc_tokens.dart';
 /// Optional parts: [date] (a small localized date line, end-aligned on the
 /// title's baseline), [subtitle] (a muted line under the title) and [actions]
 /// (trailing widgets, end of the row).
+///
+/// Above the shell on macOS (see `TitleBarInset`) the title row is the title
+/// bar: the window's top [titleBarHeight] dp, back arrow and title after
+/// [titleBarLeadingInset], actions at the end, centred with the traffic
+/// lights, and its empty area moves the window; the subtitle goes under it.
 class ScreenHeader extends StatelessWidget {
   const ScreenHeader({
     super.key,
@@ -45,6 +51,9 @@ class ScreenHeader extends StatelessWidget {
         style: theme.textTheme.displayMedium?.copyWith(fontSize: 30),
       ),
     );
+    if (TitleBarScope.inRowOf(context) && date == null) {
+      return _inTitleBar(context, titleText);
+    }
     final Widget center;
     if (date != null) {
       final locale = Localizations.localeOf(context).toString();
@@ -101,6 +110,64 @@ class ScreenHeader extends StatelessWidget {
       child: Row(
         children: [if (canPop) const BackButton(), center, ...actions],
       ),
+    );
+  }
+
+  Widget _inTitleBar(BuildContext context, Widget titleText) {
+    final canPop = Navigator.of(context).canPop();
+    final subtitleText = subtitle;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: titleBarHeight,
+          child: Stack(
+            children: [
+              const Positioned.fill(child: TitleBarDragStrip()),
+              Positioned.fill(
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: titleBarLeadingInset,
+                    end: actions.isEmpty ? BhcSpacing.edge : BhcSpacing.sm,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (canPop) const BackButton(),
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: canPop ? 0 : BhcSpacing.sm,
+                          ),
+                          // Not a hit target: the empty bar drags the window.
+                          child: IgnorePointer(child: titleText),
+                        ),
+                      ),
+                      ...actions,
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (subtitleText != null)
+          Padding(
+            // Under the title.
+            padding: EdgeInsetsDirectional.fromSTEB(
+              titleBarLeadingInset + (canPop ? 48 : BhcSpacing.sm),
+              0,
+              BhcSpacing.edge,
+              BhcSpacing.sm,
+            ),
+            child: Text(
+              subtitleText,
+              key: subtitleKey,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: BhcColors.of(context).muted),
+            ),
+          ),
+      ],
     );
   }
 }

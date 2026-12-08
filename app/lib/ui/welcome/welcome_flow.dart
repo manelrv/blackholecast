@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../app/title_bar_inset.dart' show TitleBarScope;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -167,9 +169,10 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
                     ),
                     child: SafeArea(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
+                        padding: EdgeInsets.fromLTRB(
                           BhcSpacing.edge,
-                          0,
+                          // No bar of its own: clear of the traffic lights.
+                          TitleBarScope.topOf(context),
                           BhcSpacing.edge,
                           BhcSpacing.xl,
                         ),
