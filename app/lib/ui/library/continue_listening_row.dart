@@ -120,12 +120,13 @@ class _SeeAllCard extends StatelessWidget {
         button: true,
         label: l10n.continueListeningSeeAll,
         child: InkWell(
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).tile),
+          customBorder: BhcShapes.of(context)
+              .border(BhcShapes.of(context).tile),
           onTap: () => _open(context),
           child: Ink(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(BhcShapes.of(context).tile),
-              border: Border.all(color: colors.ringTrack),
+            decoration: BhcShapes.of(context).decoration(
+              BhcShapes.of(context).tile,
+              side: BorderSide(color: colors.ringTrack),
             ),
             child: ExcludeSemantics(
               child: Column(
@@ -241,7 +242,7 @@ class _EpisodeCardShell extends ConsumerWidget {
             unawaited(_run(context, ref, _CardAction.archive)),
       },
       child: InkWell(
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).row),
+        customBorder: BhcShapes.of(context).border(BhcShapes.of(context).row),
         onTap: () => ref.read(episodeTapProvider)(podcast, episode),
         onLongPress: () => unawaited(_showMenu(context, ref)),
         onSecondaryTapUp: (details) =>

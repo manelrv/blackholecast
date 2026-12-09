@@ -27,11 +27,9 @@ class KeyChips extends StatelessWidget {
             padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : 4),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(
-                  BhcShapes.of(context).small,
-                ),
-                border: Border.all(color: colors.hairline),
+              decoration: BhcShapes.of(context).decoration(
+                BhcShapes.of(context).small,
+                side: BorderSide(color: colors.hairline),
               ),
               child: Text(keys[i], style: style),
             ),

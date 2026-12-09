@@ -78,7 +78,7 @@ class TranscriptActionCard extends ConsumerWidget {
               : l10n.transcribeRemaining(transcriptMinutesLeft(remaining)))
         : line;
     final muted = kind == TranscriptEntryKind.needsDownload;
-    final radius = BorderRadius.circular(BhcShapes.of(context).card);
+    final shapes = BhcShapes.of(context);
     final content = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: BhcSpacing.md + 2,
@@ -118,8 +118,8 @@ class TranscriptActionCard extends ConsumerWidget {
     );
     final card = Material(
       color: colors.text.withValues(alpha: muted ? 0.015 : 0.03),
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
+      shape: shapes.border(
+        shapes.card,
         // The running card draws its own border (progress).
         side: entry.isJob
             ? BorderSide.none
@@ -131,7 +131,7 @@ class TranscriptActionCard extends ConsumerWidget {
       ),
       child: actionable
           ? InkWell(
-              customBorder: RoundedRectangleBorder(borderRadius: radius),
+              customBorder: shapes.border(shapes.card),
               onTap: () => unawaited(showTranscriptSheet(context)),
               child: content,
             )
@@ -185,6 +185,7 @@ class TranscriptCardBorder extends StatelessWidget {
         track: colors.ringTrack,
         arc: paused ? colors.muted : colors.ring,
         radius: BhcShapes.of(context).card,
+        corner: BhcShapes.of(context).corner,
       ),
       child: child,
     );
@@ -197,12 +198,14 @@ class _BorderPainter extends CustomPainter {
     required this.track,
     required this.arc,
     required this.radius,
+    required this.corner,
   });
 
   final double progress;
   final Color track;
   final Color arc;
   final double radius;
+  final BhcCorner corner;
 
   static const _track = 2.0;
   static const _arc = 3.0;
@@ -217,6 +220,17 @@ class _BorderPainter extends CustomPainter {
       size.height - _arc,
     );
     final r = math.min(radius, math.min(rect.width, rect.height) / 2);
+    if (corner == BhcCorner.chamfer) {
+      return Path()
+        ..moveTo(rect.center.dx, rect.top)
+        ..lineTo(rect.right, rect.top)
+        ..lineTo(rect.right, rect.bottom - r)
+        ..lineTo(rect.right - r, rect.bottom)
+        ..lineTo(rect.left, rect.bottom)
+        ..lineTo(rect.left, rect.top + r)
+        ..lineTo(rect.left + r, rect.top)
+        ..close();
+    }
     final d = Radius.circular(r);
     return Path()
       ..moveTo(rect.center.dx, rect.top)
@@ -266,7 +280,11 @@ class _BorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BorderPainter old) =>
-      old.progress != progress || old.track != track || old.arc != arc;
+      old.progress != progress ||
+      old.track != track ||
+      old.arc != arc ||
+      old.radius != radius ||
+      old.corner != corner;
 }
 
 /// The transcript button of the Now Playing column and the player-only view

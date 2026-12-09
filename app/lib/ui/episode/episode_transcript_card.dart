@@ -41,10 +41,10 @@ class EpisodeTranscriptCard extends ConsumerWidget {
       key: const ValueKey('episode-transcript-mark'),
       margin: const EdgeInsets.only(top: BhcSpacing.md),
       padding: const EdgeInsets.all(BhcSpacing.md),
-      decoration: BoxDecoration(
+      decoration: BhcShapes.of(context).decoration(
+        BhcShapes.of(context).card,
         color: colors.raised,
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-        border: Border.all(color: colors.hairline),
+        side: BorderSide(color: colors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

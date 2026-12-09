@@ -168,13 +168,11 @@ class _FollowControl extends StatelessWidget {
     final colors = theme.colorScheme;
     if (following) {
       return DecoratedBox(
-        decoration: BoxDecoration(
+        // Capped at 24 so the ends stay as designed when large text makes
+        // the pill taller than 48.
+        decoration: BhcShapes.of(context).decoration(
+          math.min(BhcShapes.of(context).pill, BhcSpacing.xl),
           color: colors.surfaceContainerHighest,
-          // Capped at 24 so the ends stay as designed when large text makes
-          // the pill taller than 48.
-          borderRadius: BorderRadius.circular(
-            math.min(BhcShapes.of(context).pill, BhcSpacing.xl),
-          ),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -226,10 +224,8 @@ class SearchSkeleton extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final fill = Theme.of(context).colorScheme.surfaceContainerHighest;
     Widget bar(double width, double height) => DecoratedBox(
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).small),
-      ),
+      decoration: BhcShapes.of(context)
+          .decoration(BhcShapes.of(context).small, color: fill),
       child: SizedBox(width: width, height: height),
     );
     return Semantics(
@@ -247,12 +243,8 @@ class SearchSkeleton extends StatelessWidget {
                 child: Row(
                   children: [
                     DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: fill,
-                        borderRadius: BorderRadius.circular(
-                          BhcShapes.of(context).row,
-                        ),
-                      ),
+                      decoration: BhcShapes.of(context)
+                          .decoration(BhcShapes.of(context).row, color: fill),
                       child: const SizedBox.square(dimension: 56),
                     ),
                     const SizedBox(width: BhcSpacing.lg),

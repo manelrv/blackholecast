@@ -68,7 +68,7 @@ class FolderCard extends ConsumerWidget {
       excludeSemantics: true,
       child: InkWell(
         key: ValueKey('folder-${folder.id}'),
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).row),
+        customBorder: BhcShapes.of(context).border(BhcShapes.of(context).row),
         onTap: () => Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => FolderScreen(folderId: folder.id, now: now),
@@ -162,13 +162,11 @@ class _Mosaic extends StatelessWidget {
         : Container(
             width: cell,
             height: cell,
-            decoration: BoxDecoration(
-              color: colors.raised,
-              borderRadius: BorderRadius.circular(BhcShapes.of(context).cell),
-            ),
+            decoration: BhcShapes.of(context)
+                .decoration(BhcShapes.of(context).cell, color: colors.raised),
           );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(BhcShapes.of(context).tile),
+    return BhcShapes.of(context).clip(
+      BhcShapes.of(context).tile,
       child: SizedBox(
         width: size,
         height: size,

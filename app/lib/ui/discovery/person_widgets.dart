@@ -182,7 +182,8 @@ class PeopleRow extends StatelessWidget {
             excludeSemantics: true,
             child: InkWell(
               key: ValueKey('person-${person.name}'),
-              borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+              customBorder: BhcShapes.of(context)
+                  .border(BhcShapes.of(context).card),
               onTap: () => unawaited(openPerson(context, person)),
               child: SizedBox(
                 width: _tileWidth,

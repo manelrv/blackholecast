@@ -77,10 +77,8 @@ class FilledSearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BhcColors.of(context);
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-      borderSide: BorderSide.none,
-    );
+    final shapes = BhcShapes.of(context);
+    final border = shapes.inputBorder(shapes.card);
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) => TextField(

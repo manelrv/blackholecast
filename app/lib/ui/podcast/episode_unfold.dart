@@ -63,10 +63,8 @@ class EpisodeUnfold extends StatelessWidget {
           BhcSpacing.sm,
         ),
         padding: const EdgeInsets.all(BhcSpacing.md),
-        decoration: BoxDecoration(
-          color: colors.raised,
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-        ),
+        decoration: BhcShapes.of(context)
+            .decoration(BhcShapes.of(context).card, color: colors.raised),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

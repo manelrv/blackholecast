@@ -118,10 +118,10 @@ class _DiscoverShelvesState extends ConsumerState<DiscoverShelves> {
       child: Container(
         key: ValueKey(key),
         padding: const EdgeInsets.all(BhcSpacing.lg),
-        decoration: BoxDecoration(
+        decoration: BhcShapes.of(context).decoration(
+          BhcShapes.of(context).card,
           color: theme.colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-          border: Border.all(color: colors.hairline, width: BhcStroke.hairline),
+          side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

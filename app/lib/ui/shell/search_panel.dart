@@ -342,8 +342,8 @@ class SearchPanel extends ConsumerWidget {
       elevation: 8,
       color: theme.colorScheme.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+      shape: BhcShapes.of(context).border(
+        BhcShapes.of(context).card,
         side: BorderSide(
           color: BhcColors.of(context).hairline,
           width: BhcStroke.hairline,

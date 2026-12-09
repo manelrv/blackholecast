@@ -152,10 +152,7 @@ abstract final class BhcTheme {
         actionTextColor: p.text,
         behavior: SnackBarBehavior.floating,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          side: line,
-          borderRadius: BorderRadius.circular(shapes.card),
-        ),
+        shape: shapes.border(shapes.card, side: line),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: p.surface,
@@ -164,22 +161,14 @@ abstract final class BhcTheme {
         elevation: 0,
         showDragHandle: true,
         dragHandleColor: p.hairline,
-        shape: RoundedRectangleBorder(
-          side: line,
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(shapes.mini),
-          ),
-        ),
+        shape: shapes.border(shapes.mini, side: line, topOnly: true),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.surface,
         surfaceTintColor: const Color(0x00000000),
         elevation: 0,
         titleTextStyle: text.titleLarge,
-        shape: RoundedRectangleBorder(
-          side: line,
-          borderRadius: BorderRadius.circular(shapes.mini),
-        ),
+        shape: shapes.border(shapes.mini, side: line),
       ),
       sliderTheme: SliderThemeData(
         trackHeight: 3,
@@ -196,9 +185,7 @@ abstract final class BhcTheme {
         side: line,
         labelStyle: text.labelLarge,
         checkmarkColor: p.text,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(shapes.card),
-        ),
+        shape: shapes.border(shapes.card),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
@@ -254,13 +241,21 @@ abstract final class BhcTheme {
           foregroundColor: p.onCorona,
           minimumSize: const Size(BhcSpacing.touch, BhcSpacing.touch),
           textStyle: text.labelLarge,
+          shape: shapes.border(shapes.pill),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: p.text),
+        style: TextButton.styleFrom(
+          foregroundColor: p.text,
+          shape: shapes.border(shapes.pill),
+        ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(foregroundColor: p.text, side: line),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: p.text,
+          side: line,
+          shape: shapes.border(shapes.pill),
+        ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: p.corona,

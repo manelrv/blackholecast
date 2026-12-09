@@ -50,6 +50,8 @@ void _expectSameTheme(BhcThemeFile actual, BhcThemeFile expected) {
     [s.tile, s.row, s.card, s.mini, s.small, s.cell, s.bar, s.pill],
     [e.tile, e.row, e.card, e.mini, e.small, e.cell, e.bar, e.pill],
   );
+  expect(s.corner, e.corner);
+  expect(s.hero, e.hero);
   expect(actual.typography.display, expected.typography.display);
   expect(actual.typography.body, expected.typography.body);
   final m = actual.motion, n = expected.motion;
@@ -123,6 +125,26 @@ void main() {
       }
     });
 
+    test('the shape styles of the file are round and circle', () {
+      final shapes = BhcThemeFile.parse(_standardSource()).shapes;
+      expect(shapes.corner, BhcCorner.round);
+      expect(shapes.hero, BhcHero.circle);
+    });
+
+    test('a theme file can switch the corner style and the hero shape', () {
+      final file = BhcThemeFile.parse(
+        _edited((j) {
+          j['shapes']['corner'] = 'chamfer';
+          j['shapes']['hero'] = 'square';
+        }),
+      );
+      expect(file.shapes.corner, BhcCorner.chamfer);
+      expect(file.shapes.hero, BhcHero.square);
+      final theme = BhcTheme.fromFile(file, Brightness.dark);
+      expect(theme.extension<BhcShapes>()!.corner, BhcCorner.chamfer);
+      expect(theme.extension<BhcShapes>()!.hero, BhcHero.square);
+    });
+
     test('a theme file can change palette, shapes and type', () {
       final file = BhcThemeFile.parse(
         _edited((j) {
@@ -182,6 +204,36 @@ void main() {
         ),
         unorderedEquals(['motion: missing', 'light.colors.muted: missing']),
       );
+    });
+
+    test('a missing corner or hero', () {
+      expect(
+        _problems(
+          _edited((j) {
+            (j['shapes'] as Map).remove('corner');
+            (j['shapes'] as Map).remove('hero');
+          }),
+        ),
+        unorderedEquals(['shapes.corner: missing', 'shapes.hero: missing']),
+      );
+    });
+
+    test('a corner or hero that is not one of the allowed names', () {
+      expect(
+        _problems(
+          _edited((j) {
+            j['shapes']['corner'] = 'bevel';
+            j['shapes']['hero'] = 3;
+          }),
+        ),
+        unorderedEquals([
+          'shapes.corner: expected "round" or "chamfer"',
+          'shapes.hero: expected "circle" or "square"',
+        ]),
+      );
+      expect(_problems(_edited((j) => j['shapes']['hero'] = 'Circle')), [
+        'shapes.hero: expected "circle" or "square"',
+      ]);
     });
 
     test('a colour that is not opaque #RRGGBB', () {

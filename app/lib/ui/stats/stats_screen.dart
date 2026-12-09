@@ -415,9 +415,9 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: BhcShapes.of(context).decoration(
+        BhcShapes.of(context).card,
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
       ),
       child: Padding(
         padding: const EdgeInsets.all(BhcSpacing.lg),

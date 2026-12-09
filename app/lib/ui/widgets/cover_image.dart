@@ -10,7 +10,7 @@ import '../theme/bhc_shapes.dart';
 /// Podcast cover; a placeholder icon when there is no URL or the image cannot
 /// be loaded. Rounded square by default ([radius]; without it, 0.8 of the
 /// theme's [BhcShapes.row]; the artboard uses [BhcShapes.row] for list rows
-/// and [BhcShapes.tile] for tiles); a [circle] for the player.
+/// and [BhcShapes.tile] for tiles); the hero shape ([circle]) for the player.
 ///
 /// The image goes through the app's disk cache of 600 px thumbnails
 /// ([coverCacheManagerProvider]) and is decoded at the size it is drawn
@@ -29,7 +29,8 @@ class CoverImage extends ConsumerWidget {
   final Uri? url;
   final double size;
 
-  /// Clips to a circle (ignores [radius]).
+  /// Clips to the theme's hero shape (ignores [radius]): a circle, or a
+  /// square with [BhcShapes.heroRadius] when the theme says so.
   final bool circle;
 
   /// Corner radius when not a [circle]; null uses 0.8 of [BhcShapes.row].
@@ -38,6 +39,7 @@ class CoverImage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
+    final shapes = BhcShapes.of(context);
     final placeholder = Container(
       width: size,
       height: size,
@@ -78,13 +80,10 @@ class CoverImage extends ConsumerWidget {
         errorWidget: (_, _, _) => placeholder,
       );
     }
-    return circle
-        ? ClipOval(child: image)
-        : ClipRRect(
-            borderRadius: BorderRadius.circular(
-              radius ?? BhcShapes.of(context).row * 0.8,
-            ),
-            child: image,
-          );
+    if (circle && shapes.hero == BhcHero.circle) return ClipOval(child: image);
+    return shapes.clip(
+      circle ? shapes.heroRadius : radius ?? shapes.row * 0.8,
+      child: image,
+    );
   }
 }

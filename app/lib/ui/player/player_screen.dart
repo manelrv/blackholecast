@@ -217,9 +217,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               excludeSemantics: true,
                               child: InkWell(
                                 key: const ValueKey('player-podcast'),
-                                borderRadius: BorderRadius.circular(
-                                  BhcShapes.of(context).row,
-                                ),
+                                customBorder: BhcShapes.of(context)
+                                    .border(BhcShapes.of(context).row),
                                 onTap: () => unawaited(
                                   Navigator.of(context).push<void>(
                                     MaterialPageRoute(
@@ -325,14 +324,13 @@ class _SheetCard extends StatelessWidget {
         message: label,
         child: Material(
           color: colors.text.withValues(alpha: 0.03),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+          shape: BhcShapes.of(context).border(
+            BhcShapes.of(context).card,
             side: BorderSide(color: colors.hairline),
           ),
           child: InkWell(
-            customBorder: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-            ),
+            customBorder: BhcShapes.of(context)
+                .border(BhcShapes.of(context).card),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(

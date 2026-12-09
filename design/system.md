@@ -84,7 +84,7 @@ The full player is the exception to 720: its content column (cover, titles, chap
 
 ## Radius
 
-Circle only for the player cover, the play button and person avatars (circle = person, rounded square = podcast: see `PersonAvatar`). Flutter: `BhcRadius`.
+Circle only for the player cover, the play button and person avatars (circle = person, rounded square = podcast: see `PersonAvatar`). Flutter: `BhcRadius`. A theme can switch the corner style (`round`, or `chamfer`: the radius is the cut size on exactly two corners, top-left and bottom-right, bounded to the shorter side of the box and to a quarter of width plus height, so an oversized cut still leaves an interior; bottom sheets cut only the top-left corner; hairline outlines stay) and the hero shape (`circle`, or `square`) for the player cover, play button and orbit ring (with chamfer and square together the ring is a rounded square, not chamfered); standard: round, circle.
 
 | Token | Value | Usage |
 | --- | --- | --- |

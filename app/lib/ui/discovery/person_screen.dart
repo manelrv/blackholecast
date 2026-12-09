@@ -280,10 +280,10 @@ class _Note extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: BhcSpacing.edge),
       padding: const EdgeInsets.all(BhcSpacing.md),
-      decoration: BoxDecoration(
+      decoration: BhcShapes.of(context).decoration(
+        BhcShapes.of(context).card,
         color: colors.raised,
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-        border: Border.all(color: colors.hairline),
+        side: BorderSide(color: colors.hairline),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
