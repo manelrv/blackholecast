@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import '../domain/episode_state_repository.dart';
 import '../domain/opml_feed.dart';
 import '../domain/podcast.dart' show Podcast;
 import '../domain/podcast_repository.dart';
+import 'cover_preloader.dart';
 
 enum OpmlImportPhase { preview, importing, done }
 
@@ -58,6 +60,7 @@ class OpmlImportController extends ChangeNotifier {
     required Set<Uri> subscribed,
     this.concurrency = 4,
     this._states,
+    this._coverPreloader,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now,
        entries = List.unmodifiable([
@@ -75,6 +78,13 @@ class OpmlImportController extends ChangeNotifier {
   /// Where [OpmlStartPoint.onlyNew] writes the played marks.
   final EpisodeStateRepository? _states;
   final DateTime Function() _clock;
+
+  /// Fills the cover cache with the podcasts a run adds (S6), so Library does
+  /// not load 100+ covers while the user scrolls it.
+  final CoverPreloader? _coverPreloader;
+
+  /// Covers of the podcasts the current run added.
+  final List<Uri?> _addedCovers = [];
 
   OpmlStartPoint _startPoint = OpmlStartPoint.allUnplayed;
 
@@ -191,6 +201,7 @@ class OpmlImportController extends ChangeNotifier {
       entry.errorKind = null;
     }
     _batch = batch;
+    _addedCovers.clear();
     _cancelled = false;
     _phase = OpmlImportPhase.importing;
     notifyListeners();
@@ -207,6 +218,12 @@ class OpmlImportController extends ChangeNotifier {
     ]);
     _phase = OpmlImportPhase.done;
     notifyListeners();
+    // Not awaited: the summary does not wait for the covers. Nothing added
+    // (a cancel before the first subscribe finished, or all failed) means
+    // nothing to preload. The preloader never throws.
+    if (_addedCovers.isNotEmpty) {
+      unawaited(_coverPreloader?.preload(List.of(_addedCovers)));
+    }
   }
 
   Future<void> _import(OpmlImportEntry entry) async {
@@ -215,6 +232,7 @@ class OpmlImportController extends ChangeNotifier {
     try {
       final podcast = await _repository.subscribe(entry.feed.feedUrl);
       entry.status = OpmlEntryStatus.added;
+      _addedCovers.add(podcast.imageUrl);
       await _markEarlierPlayed(podcast);
     } on FeedFetchException catch (e) {
       entry.status = OpmlEntryStatus.failed;
