@@ -147,7 +147,7 @@ void main() {
       expect(() => parseOpml(const []), throwsA(isA<OpmlParseException>()));
     });
 
-    test('rejects files over 5 MB, accepts exactly 5 MB', () {
+    test('rejects files over 20 MB, accepts exactly 20 MB', () {
       final head = utf8.encode('<opml><body>');
       final tail = utf8.encode('</body></opml>');
       List<int> padded(int total) => [
@@ -155,7 +155,7 @@ void main() {
         ...List.filled(total - head.length - tail.length, 0x20),
         ...tail,
       ];
-      expect(opmlMaxBytes, 5 * 1024 * 1024);
+      expect(opmlMaxBytes, 20 * 1024 * 1024);
       expect(parseOpml(padded(opmlMaxBytes)), isEmpty);
       expect(
         () => parseOpml(padded(opmlMaxBytes + 1)),

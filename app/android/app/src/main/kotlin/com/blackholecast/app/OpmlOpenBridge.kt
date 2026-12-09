@@ -29,7 +29,7 @@ import java.lang.ref.WeakReference
  */
 object OpmlOpenBridge {
     /** The same limit as `opmlMaxBytes` in lib/data/opml/opml_parser.dart. */
-    private const val MAX_BYTES = 5 * 1024 * 1024
+    private const val MAX_BYTES = 20 * 1024 * 1024
 
     private var engine: WeakReference<FlutterEngine>? = null
     private var channel: MethodChannel? = null

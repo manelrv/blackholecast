@@ -153,7 +153,7 @@ final class OpmlOpenBridge {
   static let shared = OpmlOpenBridge()
 
   /// The same limit as `opmlMaxBytes` in lib/data/opml/opml_parser.dart.
-  private static let maxBytes = 5 * 1024 * 1024
+  private static let maxBytes = 20 * 1024 * 1024
 
   private var channel: FlutterMethodChannel?
   private var dartReady = false

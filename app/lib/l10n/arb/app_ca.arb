@@ -213,7 +213,7 @@
   "opmlRetryFailed": "Reintentar els fallits",
   "opmlDone": "Fet",
   "opmlErrorNotOpml": "Aquest fitxer no és una llista de subscripcions OPML.",
-  "opmlErrorTooLarge": "Aquest fitxer és massa gran (màxim 5 MB).",
+  "opmlErrorTooLarge": "Aquest fitxer és massa gran (màxim 20 MB).",
   "opmlErrorRead": "No s'ha pogut llegir aquest fitxer.",
   "opmlNoPodcastsFound": "No s'ha trobat cap podcast en aquest fitxer.",
   "opmlExportEmpty": "Encara no tens subscripcions per exportar.",
