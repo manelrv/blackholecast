@@ -2,7 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The destinations a screen can be opened on from outside the shell.
-enum ShellOpenTab { home, library, search, you }
+enum ShellOpenTab {
+  home,
+  library,
+  search,
+  you,
+
+  /// The destination on screen, left as it is (the screen goes on top of
+  /// what it already shows): keeps the user's place.
+  current,
+}
 
 /// A request to show a destination of the shell at its root and, with a
 /// [builder], put one screen on it (what the search actions do for History,

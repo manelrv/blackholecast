@@ -22,6 +22,7 @@ import '../widgets/readable_width.dart';
 import 'episode_actions.dart';
 import 'episode_notes_parts.dart';
 import 'episode_transcript_card.dart';
+import 'ivoox_preview_notice.dart';
 import '../widgets/bhc_app_bar.dart';
 
 /// Opens the detail screen of [episode] of [podcast].
@@ -68,9 +69,16 @@ class EpisodeDetailScreen extends ConsumerWidget {
         ref.watch(episodeStatesProvider(feed)).value?[episode.guid] ??
         const EpisodeState();
     final length = episode.duration;
+    final preview = watchIvooxPreview(ref, episode);
     final meta = [
       if (episode.publishedAt != null) l10n.episodeDate(episode.publishedAt!),
-      if (length != null && length > Duration.zero) episodeLength(l10n, length),
+      if (preview != null)
+        l10n.ivooxPreviewLength(
+          episodeLength(l10n, preview),
+          episodeLength(l10n, length!),
+        )
+      else if (length != null && length > Duration.zero)
+        episodeLength(l10n, length),
     ].join(' · ');
     return Scaffold(
       appBar: BhcAppBar(title: Text(l10n.episodeDetailTitle)),
@@ -140,6 +148,7 @@ class EpisodeDetailScreen extends ConsumerWidget {
                     color: colors.muted,
                   ),
                 ),
+              IvooxPreviewNotice(podcast: podcast, episode: episode),
               _Progress(podcast: podcast, episode: episode, saved: saved),
               EpisodeActions(
                 podcast: podcast,

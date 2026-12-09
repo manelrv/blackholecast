@@ -59,6 +59,20 @@ Future<FakeEpisodePlayer> openPlayerScreen(
   return player;
 }
 
+/// The podcast is open on the current tab, under the shell's bar and mini
+/// player, and the full player is gone.
+void expectPodcastInShell(WidgetTester tester) {
+  expect(find.byType(PlayerScreen, skipOffstage: false), findsNothing);
+  expect(find.byType(PodcastScreen), findsWidgets);
+  expect(find.byType(MiniPlayer), findsOneWidget);
+  expect(find.byType(NavigationBar), findsOneWidget);
+  final bar = tester.getRect(find.byType(NavigationBar));
+  expect(
+    tester.getRect(find.byType(PodcastScreen).last).bottom,
+    lessThanOrEqualTo(bar.top),
+  );
+}
+
 Finder inMini(Finder f) =>
     find.descendant(of: find.byType(MiniPlayer), matching: f);
 
@@ -248,21 +262,27 @@ void main() {
 
     await tester.tap(name);
     await tester.pumpAndSettle();
-    expect(find.byType(PodcastScreen), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(PodcastScreen),
-        matching: find.text('Pilot'),
-      ),
-      findsOneWidget,
-    );
-
-    // Back returns to the player.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.byType(PodcastScreen), findsNothing);
-    expect(find.byType(PlayerScreen), findsOneWidget);
+    expectPodcastInShell(tester);
+    // The user's place is kept: the podcast page that was open on Library
+    // stays under the new one (the close is not taken as a Back).
+    expect(find.byType(PodcastScreen, skipOffstage: false), findsNWidgets(2));
     handle.dispose();
+  });
+
+  testWidgets('the podcast name from the player opened on a tab (episode '
+      'detail Play) also lands in the shell', (tester) async {
+    await openPodcast(tester);
+    await tester.longPress(find.widgetWithText(ListTile, 'Pilot'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.episodeMenuDetails));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('episode-detail-play')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('player-podcast')));
+    await tester.pumpAndSettle();
+    expectPodcastInShell(tester);
   });
 
   testWidgets('player screen play/pause toggles', (tester) async {
