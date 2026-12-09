@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 
 import '../../domain/credential_store.dart';
 import '../../domain/download_manager.dart';
@@ -58,20 +59,13 @@ class DriftPodcastRepository implements PodcastRepository {
   Stream<List<Podcast>> watchSubscriptions() {
     // Re-read on a change of `podcasts` or of `episodes`: an episode row that
     // appears alone (S11: a download restores the row a refresh dropped) must
-    // reach open listeners too. Each emission carries the podcast rows as they
-    // were at that change. Sorted in Dart: SQLite's lower() does not fold
-    // non-ASCII letters.
-    return _db
-        .customSelect(
-          'SELECT * FROM podcasts WHERE removed = 0',
-          readsFrom: {_db.podcasts, _db.episodes},
-        )
-        .watch()
-        .asyncMap(
-          (rows) => _withEpisodes(
-            _byTitle([for (final r in rows) _db.podcasts.map(r.data)]),
-          ),
-        );
+    // reach open listeners too. Each listener has its own state (see
+    // [_SubscriptionsWatch]).
+    return Stream.multi(isBroadcast: true, (controller) {
+      final watch = _SubscriptionsWatch(this, controller);
+      controller.onCancel = watch.close;
+      watch.start();
+    });
   }
 
   List<PodcastRow> _byTitle(List<PodcastRow> rows) => [...rows]
@@ -80,20 +74,66 @@ class DriftPodcastRepository implements PodcastRepository {
       return byTitle != 0 ? byTitle : a.feedUrl.compareTo(b.feedUrl);
     });
 
-  Future<List<Podcast>> _withEpisodes(List<PodcastRow> rows) async {
-    if (rows.isEmpty) return const [];
-    final keys = [for (final r in rows) r.feedUrl];
-    final episodes =
-        await (_db.select(_db.episodes)
-              ..where((e) => e.feedUrl.isIn(keys))
-              ..orderBy([(e) => OrderingTerm.asc(e.feedIndex)]))
-            .get();
-    final byFeed = <String, List<Episode>>{};
-    for (final e in episodes) {
-      (byFeed[e.feedUrl] ??= []).add(episodeFromRow(e));
+  /// The signature of the episodes of each of [rows], by feed URL.
+  ///
+  /// `revision:count:max(rowid)`: the podcast row's `revision` plus an
+  /// aggregate over the feed's episode rows. Every write path changes it: the
+  /// store transaction (subscribe, refresh) deletes the feed's rows, inserts
+  /// new ones and bumps `revision` in the same transaction; the download
+  /// manager inserts one row, which changes the count and takes a rowid above
+  /// every existing one. Nothing updates an episode row in place. `revision`
+  /// is there because a rewrite of a feed can reuse the same row ids once its
+  /// rows were the highest.
+  Future<Map<String, String>> _signatures(List<PodcastRow> rows) async {
+    if (rows.isEmpty) return const {};
+    final marks = List.filled(rows.length, '?').join(',');
+    final result = await _db
+        .customSelect(
+          'SELECT feed_url, COUNT(*) AS n, MAX(rowid) AS top FROM episodes '
+          'WHERE feed_url IN ($marks) GROUP BY feed_url',
+          variables: [for (final r in rows) Variable<String>(r.feedUrl)],
+        )
+        .get();
+    final stats = {
+      for (final r in result)
+        r.read<String>('feed_url'): '${r.read<int>('n')}:${r.read<int>('top')}',
+    };
+    return {
+      for (final r in rows)
+        r.feedUrl: '${r.revision}:${stats[r.feedUrl] ?? '0:0'}',
+    };
+  }
+
+  /// The podcasts with their episodes. [cache] holds, per feed, the episodes
+  /// of the last call and the signature they were read at; a feed with the
+  /// same signature reuses that list, and feeds no longer in [rows] are
+  /// dropped.
+  Future<List<Podcast>> _withEpisodes(
+    List<PodcastRow> rows,
+    Map<String, String> signatures,
+    Map<String, _FeedEpisodes> cache,
+  ) async {
+    final stale = [
+      for (final r in rows)
+        if (cache[r.feedUrl]?.signature != signatures[r.feedUrl]) r.feedUrl,
+    ];
+    final fresh = <String, List<Episode>>{};
+    if (stale.isNotEmpty) {
+      final episodes =
+          await (_db.select(_db.episodes)
+                ..where((e) => e.feedUrl.isIn(stale))
+                ..orderBy([(e) => OrderingTerm.asc(e.feedIndex)]))
+              .get();
+      for (final e in episodes) {
+        (fresh[e.feedUrl] ??= []).add(episodeFromRow(e));
+      }
+    }
+    cache.removeWhere((feed, _) => !signatures.containsKey(feed));
+    for (final feed in stale) {
+      cache[feed] = _FeedEpisodes(signatures[feed]!, fresh[feed] ?? const []);
     }
     return List.unmodifiable([
-      for (final r in rows) podcastFromRow(r, byFeed[r.feedUrl] ?? const []),
+      for (final r in rows) podcastFromRow(r, cache[r.feedUrl]!.episodes),
     ]);
   }
 
@@ -907,4 +947,117 @@ class _Start {
   final PodcastRow row;
   final FeedCredentials? login;
   final bool explicit;
+}
+
+/// Episodes of one feed in the [DriftPodcastRepository.watchSubscriptions]
+/// cache, with the signature they were read at.
+class _FeedEpisodes {
+  _FeedEpisodes(this.signature, this.episodes);
+
+  final String signature;
+  final List<Episode> episodes;
+}
+
+/// State of one [DriftPodcastRepository.watchSubscriptions] listener.
+///
+/// The table updates are only a trigger: each run reads the current podcast
+/// rows, so a late trigger never shows an older state. Per feed the listener
+/// caches the episodes with the signature they were read at; a feed with the
+/// same signature reuses its list, a feed that left is dropped. A run that
+/// finds the same rows and signatures as the last emission emits nothing.
+/// After [close] nothing is queried; when the database is closed the update
+/// stream ends and the listener's stream completes.
+class _SubscriptionsWatch {
+  _SubscriptionsWatch(this._repository, this._controller);
+
+  final DriftPodcastRepository _repository;
+  final MultiStreamController<List<Podcast>> _controller;
+  final _cache = <String, _FeedEpisodes>{};
+
+  StreamSubscription<Set<TableUpdate>>? _updates;
+  List<PodcastRow>? _lastRows;
+  Map<String, String>? _lastSignatures;
+  bool _closed = false;
+  bool _running = false;
+  bool _again = false;
+
+  AppDatabase get _db => _repository._db;
+
+  void start() {
+    _updates = _db
+        .tableUpdates(
+          TableUpdateQuery.onAllTables([_db.podcasts, _db.episodes]),
+        )
+        // The update stream ends when the database is closed: complete the
+        // listener's stream and read nothing more.
+        .listen((_) => _changed(), onDone: _upstreamEnded);
+    _run();
+  }
+
+  void _upstreamEnded() {
+    if (_closed) return;
+    _closed = true;
+    _controller.closeSync();
+  }
+
+  void _changed() {
+    if (_closed) return;
+    _run();
+  }
+
+  Future<void> close() {
+    _closed = true;
+    return _updates?.cancel() ?? Future.value();
+  }
+
+  Future<void> _run() async {
+    if (_running) {
+      _again = true;
+      return;
+    }
+    _running = true;
+    try {
+      do {
+        _again = false;
+        await _emitCurrent();
+      } while (_again && !_closed);
+    } finally {
+      _running = false;
+    }
+  }
+
+  Future<void> _emitCurrent() async {
+    if (_closed) return;
+    try {
+      final rows = _repository._byTitle([
+        for (final r
+            in await _db
+                .customSelect('SELECT * FROM podcasts WHERE removed = 0')
+                .get())
+          _db.podcasts.map(r.data),
+      ]);
+      if (_closed) return;
+      final signatures = await _repository._signatures(rows);
+      if (_closed) return;
+      final lastRows = _lastRows;
+      final lastSignatures = _lastSignatures;
+      if (lastRows != null &&
+          lastSignatures != null &&
+          listEquals(lastRows, rows) &&
+          mapEquals(lastSignatures, signatures)) {
+        return;
+      }
+      final podcasts = await _repository._withEpisodes(
+        rows,
+        signatures,
+        _cache,
+      );
+      if (_closed) return;
+      _lastRows = rows;
+      _lastSignatures = signatures;
+      _controller.addSync(podcasts);
+    } catch (error, stack) {
+      if (!_closed) _controller.addErrorSync(error, stack);
+    }
+  }
 }

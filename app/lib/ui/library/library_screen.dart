@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'all_podcasts.dart';
+import '../../domain/episode_state_repository.dart' show EpisodeState;
 import '../../domain/feed_refresh.dart';
 import '../../domain/folder.dart';
 import '../../domain/library_view.dart';
@@ -395,10 +396,20 @@ class _SubscriptionCell extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
-    final states = ref.watch(episodeStatesProvider(podcast.feedUrl)).value;
+    // Only the state of the newest episode matters for the dot: watching the
+    // whole per-feed map rebuilt every cell on each position save.
+    final newest = newestEpisode(podcast.episodes);
+    final newestState = ref.watch(
+      episodeStatesProvider(podcast.feedUrl).select(
+        (async) => async.hasValue
+            ? (async.requireValue[newest?.guid] ?? const EpisodeState())
+            : null,
+      ),
+    );
     final isNew =
-        states != null &&
-        hasNewEpisode(podcast, states, now?.call() ?? DateTime.now());
+        newest != null &&
+        newestState != null &&
+        newestEpisodeIsNew(newest, newestState, now?.call() ?? DateTime.now());
     return InkWell(
       key: ValueKey(podcast.feedUrl),
       customBorder: BhcShapes.of(context).border(BhcShapes.of(context).row),
