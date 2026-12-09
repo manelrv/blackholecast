@@ -117,10 +117,14 @@ class _IvooxPreviewOnPlayState extends ConsumerState<IvooxPreviewOnPlay> {
 
   @override
   Widget build(BuildContext context) {
+    // Only the playing episode matters, not the position ticks.
     final playing = ref.watch(
-      playbackStateProvider.select(
-        (s) => s.value?.playing == true ? s.value : null,
-      ),
+      playbackStateProvider.select((s) {
+        final state = s.value;
+        return state != null && state.playing
+            ? (podcast: state.podcast, episode: state.episode)
+            : null;
+      }),
     );
     final episode = playing?.episode;
     final podcast = playing?.podcast;
