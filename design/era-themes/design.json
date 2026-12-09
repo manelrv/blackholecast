@@ -1,0 +1,35 @@
+{
+  "title": "Temas de época (comunidad F1)",
+  "brief": "T8 de odd/tasks/community-themes.md (S3, S8): cuatro direcciones de época para los temas incluidos, dos de terminal (01 fósforo, 02 sesión moderna) y dos de escritorio de los 90 (03 bisel en relieve, 04 esquinas cortadas). Cada tablero muestra el diseño actual de Inicio y Reproductor (oscuro y claro) con solo los tokens cambiados, la hoja de tokens con el contraste WCAG de los pares del cargador y el archivo de tema v1 listo para copiar. Elige una de 01/02 y una de 03/04; 03 frente a 04 decide qué significa «biselado».",
+  "feature": "odd/tasks/community-themes.md",
+  "artboards": [
+    {
+      "file": "01-terminal-fosforo.html",
+      "title": "01 · Terminal fósforo",
+      "tradeoff": "Es la dirección con más carácter y reutiliza el glow actual como brillo de fósforo. Pero la tipografía monoespaciada es más ancha (más líneas cortadas) y el verde en todo cansa en listas largas.",
+      "width": 1440,
+      "height": 3752
+    },
+    {
+      "file": "02-terminal-sesion.html",
+      "title": "02 · Terminal sesión moderna",
+      "tradeoff": "Legible para el uso diario y cabe en el formato v1 tal cual. Es la menos nostálgica y se parece a un editor de código.",
+      "width": 1440,
+      "height": 3750
+    },
+    {
+      "file": "03-escritorio-bisel.html",
+      "title": "03 · Escritorio 90, bisel en relieve",
+      "tradeoff": "La sensación de época más reconocible y afordancias claras. Es la más cara de construir (cada caja dibuja dos bordes) y el gris del marco resta fuerza a las portadas.",
+      "width": 1440,
+      "height": 3759
+    },
+    {
+      "file": "04-escritorio-chaflan.html",
+      "title": "04 · Escritorio 90, esquinas cortadas",
+      "tradeoff": "Barata: un recorte por caja. Conserva el glow y el protagonismo de las portadas. Se lee menos «escritorio» y más ciencia ficción.",
+      "width": 1440,
+      "height": 3750
+    }
+  ]
+}
