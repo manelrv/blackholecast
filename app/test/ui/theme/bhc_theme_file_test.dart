@@ -155,10 +155,9 @@ void main() {
     });
 
     test('an unsupported version', () {
-      expect(
-        _problems(_edited((j) => j['version'] = 2)),
-        ['version: expected 1'],
-      );
+      expect(_problems(_edited((j) => j['version'] = 2)), [
+        'version: expected 1',
+      ]);
     });
 
     test('an unknown key, at any level', () {

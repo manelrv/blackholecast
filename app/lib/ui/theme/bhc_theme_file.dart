@@ -171,8 +171,7 @@ double _contrast(Color a, Color b) {
 }
 
 /// Truncated to two decimals, so a failing ratio never reads as the minimum.
-String _ratio(double ratio) =>
-    ((ratio * 100).floor() / 100).toStringAsFixed(2);
+String _ratio(double ratio) => ((ratio * 100).floor() / 100).toStringAsFixed(2);
 
 const List<String> _colourKeys = [
   'background',
