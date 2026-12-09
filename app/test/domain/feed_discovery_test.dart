@@ -32,6 +32,41 @@ void main() {
       });
     }
 
+    test('a go.ivoox.com short link to a podcast is known', () {
+      for (final url in [
+        'https://go.ivoox.com/sq/2823128',
+        'https://go.ivoox.com/sq/2823128/',
+        'http://go.ivoox.com/sq/2823128?utm_source=x',
+      ]) {
+        expect(
+          FeedDiscovery.knownFeed(Uri.parse(url)),
+          Uri.parse('https://feeds.ivoox.com/feed_fg_f12823128_filtro_1.xml'),
+          reason: url,
+        );
+        expect(FeedDiscovery.ivooxPodcastId(Uri.parse(url)), '2823128');
+      }
+      expect(
+        FeedDiscovery.knownFeed(Uri.parse('https://go.ivoox.com/rf/2823128')),
+        isNull,
+      );
+      expect(
+        FeedDiscovery.knownFeed(Uri.parse('https://example.com/sq/2823128')),
+        isNull,
+      );
+    });
+
+    test('an iVoox podcast page reached by a redirect names its feed', () {
+      expect(
+        FeedDiscovery.fromHtml(
+          Uri.parse(
+            'https://www.ivoox.com/podcast-rural-sonic-inferno_sq_f12823128_1.html?utm_source=shortlink_go',
+          ),
+          '<html><head><title>Rural Sonic Inferno</title></head></html>',
+        ),
+        [Uri.parse('https://feeds.ivoox.com/feed_fg_f12823128_filtro_1.xml')],
+      );
+    });
+
     test('other hosts and other iVoox pages are not known', () {
       expect(
         FeedDiscovery.knownFeed(
