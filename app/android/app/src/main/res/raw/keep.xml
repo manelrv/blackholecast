@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Drawables found by name at run time, which resource shrinking cannot see:
-     the quick_actions shortcut icons and the custom notification action icons
-     of audio_service (a missing one makes every playback state update fail). -->
+     the quick_actions shortcut icons, and every audio_service control icon
+     (its standard ones and our custom actions). A missing control icon makes
+     every playback state update fail, so Android never sees the session play. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_shortcut_*,@drawable/ic_bookmark_notification" />
+    tools:keep="@drawable/ic_shortcut_*,@drawable/audio_service_*,@drawable/ic_bookmark_notification" />
