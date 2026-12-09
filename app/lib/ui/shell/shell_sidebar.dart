@@ -250,9 +250,10 @@ class _Item extends StatelessWidget {
       selected: selected,
       child: Material(
         color: selected ? colors.raised : Colors.transparent,
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+        shape: BhcShapes.of(context).border(BhcShapes.of(context).card),
         child: InkWell(
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+          customBorder: BhcShapes.of(context)
+              .border(BhcShapes.of(context).card),
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: BhcSpacing.touch),

@@ -640,7 +640,7 @@ class _ModelOption extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
-    final radius = BorderRadius.circular(BhcShapes.of(context).card);
+    final shapes = BhcShapes.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: BhcSpacing.sm),
       child: Semantics(
@@ -648,8 +648,8 @@ class _ModelOption extends StatelessWidget {
         selected: selected,
         child: Material(
           color: colors.text.withValues(alpha: selected ? 0.06 : 0.02),
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
+          shape: shapes.border(
+            shapes.card,
             side: BorderSide(
               color: selected ? colors.text : colors.hairline,
               width: selected ? 1.5 : 1,
@@ -657,7 +657,7 @@ class _ModelOption extends StatelessWidget {
           ),
           child: InkWell(
             key: ValueKey('transcribe-model-${model.id.name}'),
-            customBorder: RoundedRectangleBorder(borderRadius: radius),
+            customBorder: shapes.border(shapes.card),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.all(BhcSpacing.md),

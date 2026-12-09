@@ -326,9 +326,7 @@ class _Footer extends StatelessWidget {
       onPressed: last ? () => onExit(WelcomeExit.start) : onNext,
       style: FilledButton.styleFrom(
         minimumSize: Size(dialog ? 0 : double.infinity, dialog ? 44 : 52),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).pill),
-        ),
+        shape: BhcShapes.of(context).border(BhcShapes.of(context).pill),
         padding: const EdgeInsets.symmetric(horizontal: 24),
       ),
       child: Text(last ? l10n.welcomeStart : l10n.welcomeNext),
@@ -338,9 +336,7 @@ class _Footer extends StatelessWidget {
       onPressed: onBack,
       style: OutlinedButton.styleFrom(
         minimumSize: Size(dialog ? 0 : BhcSpacing.touch + 8, dialog ? 44 : 52),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-        ),
+        shape: BhcShapes.of(context).border(BhcShapes.of(context).card),
       ),
       child: Semantics(
         label: l10n.welcomeBack,
@@ -622,9 +618,9 @@ class _Chip extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 32),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        border: Border.all(color: colors.muted),
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+      decoration: BhcShapes.of(context).decoration(
+        BhcShapes.of(context).card,
+        side: BorderSide(color: colors.muted),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -734,12 +730,10 @@ class _Way extends StatelessWidget {
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(
+                decoration: BhcShapes.of(context).decoration(
+                  BhcShapes.of(context).small * 2,
                   color: colors.raised,
-                  borderRadius: BorderRadius.circular(
-                    BhcShapes.of(context).small * 2,
-                  ),
-                  border: Border.all(color: colors.hairline),
+                  side: BorderSide(color: colors.hairline),
                 ),
                 child: Icon(icon, color: colors.text),
               ),

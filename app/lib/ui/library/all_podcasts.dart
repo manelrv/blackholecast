@@ -264,11 +264,9 @@ class _PodcastRow extends ConsumerWidget {
                     horizontal: 8,
                     vertical: 2,
                   ),
-                  decoration: BoxDecoration(
+                  decoration: BhcShapes.of(context).decoration(
+                    BhcShapes.of(context).card,
                     color: theme.colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(
-                      BhcShapes.of(context).card,
-                    ),
                   ),
                   child: Text(
                     '$unplayed',

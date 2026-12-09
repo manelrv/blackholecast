@@ -401,7 +401,7 @@ class _SubscriptionCell extends ConsumerWidget {
         hasNewEpisode(podcast, states, now?.call() ?? DateTime.now());
     return InkWell(
       key: ValueKey(podcast.feedUrl),
-      borderRadius: BorderRadius.circular(BhcShapes.of(context).row),
+      customBorder: BhcShapes.of(context).border(BhcShapes.of(context).row),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => PodcastScreen(podcast: podcast)),
       ),

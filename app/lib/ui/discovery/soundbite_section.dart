@@ -126,10 +126,10 @@ class SoundbiteCard extends ConsumerWidget {
     final title = clip.title ?? episode.title;
     final card = Container(
       padding: const EdgeInsets.all(BhcSpacing.md),
-      decoration: BoxDecoration(
+      decoration: BhcShapes.of(context).decoration(
+        BhcShapes.of(context).card,
         color: colors.raised,
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-        border: Border.all(color: colors.hairline),
+        side: BorderSide(color: colors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,7 +193,7 @@ class SoundbiteCard extends ConsumerWidget {
       podcast: podcast,
       episode: episode,
       child: InkWell(
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+        customBorder: BhcShapes.of(context).border(BhcShapes.of(context).card),
         onTap: onOpen,
         child: card,
       ),

@@ -52,7 +52,9 @@
     "small": 6,
     "cell": 4,
     "bar": 2,
-    "pill": 999
+    "pill": 999,
+    "corner": "round",
+    "hero": "circle"
   },
   "typography": {
     "display": "SpaceGrotesk",

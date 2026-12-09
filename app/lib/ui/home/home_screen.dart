@@ -239,7 +239,7 @@ class _ActivityTile extends StatelessWidget {
     final colors = BhcColors.of(context);
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+      shape: BhcShapes.of(context).border(BhcShapes.of(context).card),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

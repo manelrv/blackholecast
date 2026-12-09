@@ -173,10 +173,10 @@ class _Trending extends ConsumerWidget {
           child: Container(
             key: const ValueKey('home-start-error'),
             padding: const EdgeInsets.all(BhcSpacing.lg),
-            decoration: BoxDecoration(
+            decoration: BhcShapes.of(context).decoration(
+              BhcShapes.of(context).card,
               color: theme.colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-              border: Border.all(
+              side: BorderSide(
                 color: colors.hairline,
                 width: BhcStroke.hairline,
               ),
@@ -267,16 +267,17 @@ class _Tile extends StatelessWidget {
         button: true,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+          customBorder: BhcShapes.of(context)
+              .border(BhcShapes.of(context).card),
           child: Container(
             constraints: const BoxConstraints(minHeight: 84),
             padding: const EdgeInsets.all(BhcSpacing.md),
-            decoration: BoxDecoration(
-              border: Border.all(
+            decoration: BhcShapes.of(context).decoration(
+              BhcShapes.of(context).card,
+              side: BorderSide(
                 color: colors.hairline,
                 width: BhcStroke.hairline,
               ),
-              borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -342,12 +343,10 @@ class HomeStartRow extends ConsumerWidget {
                   Container(
                     width: 36,
                     height: 36,
-                    decoration: BoxDecoration(
+                    decoration: BhcShapes.of(context).decoration(
+                      BhcShapes.of(context).row,
                       color: colors.raised,
-                      borderRadius: BorderRadius.circular(
-                        BhcShapes.of(context).row,
-                      ),
-                      border: Border.all(color: colors.hairline),
+                      side: BorderSide(color: colors.hairline),
                     ),
                     child: Icon(Icons.search, size: 20, color: colors.text),
                   )

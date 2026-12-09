@@ -63,13 +63,14 @@ class SmartListsRow extends ConsumerWidget {
 
 const _cardWidth = 164.0;
 
-BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(
-  borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-  border: Border.all(
-    color: BhcColors.of(context).hairline,
-    width: BhcStroke.hairline,
-  ),
-);
+Decoration _cardDecoration(BuildContext context) =>
+    BhcShapes.of(context).decoration(
+      BhcShapes.of(context).card,
+      side: BorderSide(
+        color: BhcColors.of(context).hairline,
+        width: BhcStroke.hairline,
+      ),
+    );
 
 class _ListCard extends StatelessWidget {
   const _ListCard({required this.list, required this.totals});
@@ -85,7 +86,7 @@ class _ListCard extends StatelessWidget {
     final t = totals;
     return InkWell(
       key: ValueKey('smart-list-${list.id}'),
-      borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+      customBorder: BhcShapes.of(context).border(BhcShapes.of(context).card),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => SmartListScreen(listId: list.id)),
       ),
@@ -154,7 +155,7 @@ class _NewListCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return InkWell(
       key: const ValueKey('smart-list-new'),
-      borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+      customBorder: BhcShapes.of(context).border(BhcShapes.of(context).card),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => const SmartListEditorScreen()),
       ),

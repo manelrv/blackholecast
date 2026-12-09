@@ -52,8 +52,14 @@ class MiniPlayer extends ConsumerWidget {
         : state.podcast?.title ?? '';
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
+    final shapes = BhcShapes.of(context);
+    // The bar is a full-width strip (square in standard); a chamfered theme
+    // cuts its corners like any other box.
+    final cut = shapes.corner == BhcCorner.chamfer;
     return Material(
       color: colors.raised,
+      shape: cut ? shapes.border(shapes.mini) : null,
+      clipBehavior: cut ? Clip.antiAlias : Clip.none,
       child: SafeArea(
         top: false,
         child: Column(
@@ -160,8 +166,8 @@ class PlayPauseButton extends StatefulWidget {
   final EpisodePlayer player;
   final double size;
 
-  /// The player's one primary action: an amber filled circle (70 px) with a
-  /// glow, instead of the quiet icon button of the mini player.
+  /// The player's one primary action: an amber filled circle (70 px; a square
+  /// when the theme's hero is one) with a glow, instead of the quiet icon button of the mini player.
   final bool primary;
 
   @override
@@ -238,16 +244,20 @@ class _PlayPauseButtonState extends State<PlayPauseButton> {
   Widget _primaryButton(BuildContext context, AppLocalizations l10n) {
     final playing = widget.state.playing;
     final amber = BhcColors.of(context).ring;
+    final shapes = BhcShapes.of(context);
+    final circle = shapes.hero == BhcHero.circle;
+    final shadows = BhcEffects.of(context).playButtonShadow.boxShadows(amber);
     return Tooltip(
       message: playing ? l10n.playerPause : l10n.playerPlay,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: BhcEffects.of(context).playButtonShadow.boxShadows(amber),
-        ),
+        decoration: circle
+            ? BoxDecoration(shape: BoxShape.circle, boxShadow: shadows)
+            : shapes.decoration(shapes.heroRadius, shadows: shadows),
         child: FilledButton(
           style: FilledButton.styleFrom(
-            shape: const CircleBorder(),
+            shape: circle
+                ? const CircleBorder()
+                : shapes.border(shapes.heroRadius),
             padding: EdgeInsets.zero,
             fixedSize: const Size.square(primaryDimension),
           ),

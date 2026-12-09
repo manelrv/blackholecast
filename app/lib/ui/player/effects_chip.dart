@@ -60,14 +60,13 @@ class EffectsChip extends ConsumerWidget {
           child: Material(
             key: const ValueKey('player-effects-chip'),
             color: colors.text.withValues(alpha: 0.03),
-            shape: RoundedRectangleBorder(
+            shape: BhcShapes.of(context).border(
+              BhcShapes.of(context).pill,
               side: BorderSide(color: colors.hairline),
-              borderRadius: BorderRadius.circular(BhcShapes.of(context).pill),
             ),
             child: InkWell(
-              customBorder: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(BhcShapes.of(context).pill),
-              ),
+              customBorder: BhcShapes.of(context)
+                  .border(BhcShapes.of(context).pill),
               onTap: () => showEffectsSheet(context),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

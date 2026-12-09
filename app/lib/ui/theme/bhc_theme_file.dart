@@ -171,8 +171,7 @@ double _contrast(Color a, Color b) {
 }
 
 /// Truncated to two decimals, so a failing ratio never reads as the minimum.
-String _ratio(double ratio) =>
-    ((ratio * 100).floor() / 100).toStringAsFixed(2);
+String _ratio(double ratio) => ((ratio * 100).floor() / 100).toStringAsFixed(2);
 
 const List<String> _colourKeys = [
   'background',
@@ -197,6 +196,8 @@ Map<String, Color> _contrastColours(BhcPalette p) => {
   'corona': p.corona,
   'onCorona': p.onCorona,
 };
+
+const List<String> _shapeStyleKeys = ['corner', 'hero'];
 
 const List<String> _shapeKeys = [
   'tile',
@@ -397,13 +398,22 @@ final class _Reader {
 
   BhcShapes? _shapes(Map<String, Object?> parent) {
     if (!parent.containsKey('shapes')) return null;
-    final m = _object(parent['shapes'], 'shapes', _shapeKeys);
+    final m = _object(parent['shapes'], 'shapes', [
+      ..._shapeKeys,
+      ..._shapeStyleKeys,
+    ]);
     if (m == null) return null;
     final r = {
       for (final key in _shapeKeys) key: _number(m, key, 'shapes', _maxRadius),
     };
-    if (r.values.any((v) => v == null)) return null;
+    final corner = _choice(m, 'corner', 'shapes', BhcCorner.values);
+    final hero = _choice(m, 'hero', 'shapes', BhcHero.values);
+    if (r.values.any((v) => v == null) || corner == null || hero == null) {
+      return null;
+    }
     return BhcShapes(
+      corner: corner,
+      hero: hero,
       tile: r['tile']!,
       row: r['row']!,
       card: r['card']!,
@@ -504,6 +514,27 @@ final class _Reader {
       if (!value.containsKey(key)) problems.add('${at(key)}: missing');
     }
     return value;
+  }
+
+  /// The value of [values] named by the string at [key]; null (and a problem)
+  /// otherwise, or null alone when the key is missing.
+  T? _choice<T extends Enum>(
+    Map<String, Object?> m,
+    String key,
+    String path,
+    List<T> values,
+  ) {
+    if (!m.containsKey(key)) return null;
+    final v = m[key];
+    for (final value in values) {
+      if (v == value.name) return value;
+    }
+    final names = values.map((e) => '"${e.name}"');
+    problems.add(
+      '$path.$key: expected ${names.take(names.length - 1).join(', ')} '
+      'or ${names.last}',
+    );
+    return null;
   }
 
   /// A number from 0 to [max]; null (and a problem) otherwise, or null alone

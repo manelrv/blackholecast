@@ -467,10 +467,10 @@ class _QuotaBanner extends StatelessWidget {
         BhcSpacing.sm,
       ),
       padding: const EdgeInsets.all(BhcSpacing.md),
-      decoration: BoxDecoration(
+      decoration: BhcShapes.of(context).decoration(
+        BhcShapes.of(context).card,
         color: colors.raised,
-        borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
-        border: Border.all(color: colors.hairline),
+        side: BorderSide(color: colors.hairline),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

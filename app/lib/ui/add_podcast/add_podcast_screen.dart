@@ -442,8 +442,8 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       child: Material(
         key: const ValueKey('search-link-hint'),
         color: Theme.of(context).colorScheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+        shape: BhcShapes.of(context).border(
+          BhcShapes.of(context).card,
           side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
         ),
         child: Padding(
@@ -649,8 +649,8 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       child: Material(
         key: const ValueKey('search-url-card'),
         color: theme.colorScheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BhcShapes.of(context).card),
+        shape: BhcShapes.of(context).border(
+          BhcShapes.of(context).card,
           side: BorderSide(color: colors.hairline, width: BhcStroke.hairline),
         ),
         child: Padding(

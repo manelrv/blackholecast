@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_effects.dart';
+import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/orbit_ring.dart';
 
@@ -50,7 +51,7 @@ class PlayerGlow extends StatelessWidget {
   }
 }
 
-/// Circular cover framed by the orbit ring; the ring shows episode progress.
+/// Cover in the theme's hero shape (a circle by default) framed by the orbit ring; the ring shows episode progress.
 class PlayerCover extends StatelessWidget {
   const PlayerCover({
     super.key,
@@ -76,6 +77,9 @@ class PlayerCover extends StatelessWidget {
     // Driven by the position instead of a free-running controller: it only
     // moves while audio plays and never keeps the tree animating at rest.
     final turn = reduce ? 0.0 : position.inMicroseconds / period;
+    final shapes = BhcShapes.of(context);
+    final coverShadows = BhcEffects.of(context).coverShadow
+        .boxShadows(colors.glow);
     return Stack(
       children: [
         OrbitRing(
@@ -84,11 +88,9 @@ class PlayerCover extends StatelessWidget {
           size: playerRingSize,
           inset: _coverInset,
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: BhcEffects.of(context).coverShadow
-                  .boxShadows(colors.glow),
-            ),
+            decoration: shapes.hero == BhcHero.circle
+                ? BoxDecoration(shape: BoxShape.circle, boxShadow: coverShadows)
+                : shapes.decoration(shapes.heroRadius, shadows: coverShadows),
             child: CoverImage(
               url: url,
               size: playerRingSize - 2 * _coverInset,
@@ -96,16 +98,18 @@ class PlayerCover extends StatelessWidget {
             ),
           ),
         ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: PlayerSatellite(
-              key: const ValueKey('player-satellite'),
-              turn: turn,
-              color: colors.text.withValues(alpha: 0.75),
-              animate: !reduce,
+        // The satellite circles; a square ring has none.
+        if (shapes.hero == BhcHero.circle)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: PlayerSatellite(
+                key: const ValueKey('player-satellite'),
+                turn: turn,
+                color: colors.text.withValues(alpha: 0.75),
+                animate: !reduce,
+              ),
             ),
           ),
-        ),
       ],
     );
   }

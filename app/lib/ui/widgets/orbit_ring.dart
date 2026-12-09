@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/bhc_colors.dart';
+import '../theme/bhc_shapes.dart';
 import '../theme/bhc_tokens.dart';
 
 /// Smallest drawn progress arc (2°) so any progress above zero is visible.
@@ -16,8 +17,9 @@ double orbitRingSweep(double value) =>
 /// The signature ring: a hairline track with an amber progress arc of
 /// [value] (0..1, clamped) starting at 12 o'clock, clockwise.
 ///
-/// A circle by default; with [borderRadius] it follows a rounded square (the
-/// library tiles). [child] is laid out inside the ring with [inset] padding.
+/// A circle by default, or a rounded square with the theme's hero radius when
+/// [BhcShapes.hero] is a square; with [borderRadius] it follows a rounded
+/// square of that radius. [child] is laid out inside the ring with [inset] padding.
 /// With [drift] a small satellite dot slowly orbits (circle only); it never
 /// animates when `MediaQuery.disableAnimations` is set.
 class OrbitRing extends StatefulWidget {
@@ -44,7 +46,8 @@ class OrbitRing extends StatefulWidget {
   /// Padding between the ring and [child].
   final double inset;
 
-  /// Rounded-square ring radius; null draws a circle.
+  /// Rounded-square ring radius; null draws a circle (or the theme's square
+  /// hero).
   final double? borderRadius;
 
   /// Slow satellite drift (60 s per turn), off under reduced motion.
@@ -55,11 +58,8 @@ class OrbitRing extends StatefulWidget {
   State<OrbitRing> createState() => _OrbitRingState();
 }
 
-class _OrbitRingState extends State<OrbitRing>
-    with SingleTickerProviderStateMixin {
+class _OrbitRingState extends State<OrbitRing> with TickerProviderStateMixin {
   AnimationController? _controller;
-
-  bool get _wantsDrift => widget.drift && widget.borderRadius == null;
 
   void _sync(bool animate, Duration period) {
     if (animate) {
@@ -82,7 +82,12 @@ class _OrbitRingState extends State<OrbitRing>
   Widget build(BuildContext context) {
     final colors = BhcColors.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    _sync(_wantsDrift && !reduce, BhcMotion.of(context).drift);
+    final shapes = BhcShapes.of(context);
+    final radius =
+        widget.borderRadius ??
+        (shapes.hero == BhcHero.square ? shapes.heroRadius : null);
+    final wantsDrift = widget.drift && radius == null;
+    _sync(wantsDrift && !reduce, BhcMotion.of(context).drift);
     final controller = _controller;
 
     CustomPainter painter(double turn) => _OrbitRingPainter(
@@ -92,8 +97,8 @@ class _OrbitRingState extends State<OrbitRing>
       satellite: colors.text.withValues(alpha: 0.75),
       strokeWidth: widget.strokeWidth,
       trackWidth: widget.trackWidth,
-      borderRadius: widget.borderRadius,
-      satelliteTurn: _wantsDrift ? turn : null,
+      borderRadius: radius,
+      satelliteTurn: wantsDrift ? turn : null,
     );
 
     final content = widget.child == null
