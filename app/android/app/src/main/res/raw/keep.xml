@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- quick_actions finds the shortcut icons by name at run time: keep them when resources are shrunk. -->
+<!-- Drawables found by name at run time, which resource shrinking cannot see:
+     the quick_actions shortcut icons and the custom notification action icons
+     of audio_service (a missing one makes every playback state update fail). -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_shortcut_*" />
+    tools:keep="@drawable/ic_shortcut_*,@drawable/ic_bookmark_notification" />
