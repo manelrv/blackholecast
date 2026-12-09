@@ -9,12 +9,14 @@ import '../../domain/bookmark.dart';
 import '../../domain/chapter.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
+import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../bookmarks/bookmark_now.dart';
 import '../podcast/podcast_screen.dart';
 import '../queue/queue_screen.dart';
 import '../shell/player_only_view.dart' show PlayerOnlyView;
+import '../shell/shell_open.dart';
 import '../shell/window_size.dart' show WindowSizeClass;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
@@ -51,6 +53,17 @@ class PlayerScreen extends ConsumerStatefulWidget {
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// Slider value in milliseconds while the user drags; null otherwise.
   double? _dragging;
+
+  /// Closes the player and opens [podcast] on the shell's current tab, so
+  /// the tab bar, the mini player and the play-start notice stay visible
+  /// (the player may sit on the root navigator or on a tab's). The current
+  /// tab keeps the user's place; the podcast stacks on it and Back returns.
+  void _openPodcast(Podcast podcast) {
+    ref
+        .read(shellOpenProvider.notifier)
+        .open(ShellOpenTab.current, (_) => PodcastScreen(podcast: podcast));
+    unawaited(Navigator.of(context).maybePop());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -220,15 +233,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 key: const ValueKey('player-podcast'),
                                 customBorder: BhcShapes.of(context)
                                     .border(BhcShapes.of(context).row),
-                                onTap: () => unawaited(
-                                  Navigator.of(context).push<void>(
-                                    MaterialPageRoute(
-                                      builder: (_) => PodcastScreen(
-                                        podcast: state.podcast!,
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                                onTap: () => _openPodcast(state.podcast!),
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     minHeight: 48,

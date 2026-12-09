@@ -241,12 +241,18 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// its navigator is built, the screen goes on it.
   void _runOpen(ShellOpenRequest request) {
     final tab = switch (request.tab) {
+      ShellOpenTab.current => _current,
       ShellOpenTab.home => ShellTab.home,
       ShellOpenTab.library => ShellTab.library,
       ShellOpenTab.search => ShellTab.search,
       ShellOpenTab.you => ShellTab.you,
     };
-    _goTo(tab);
+    if (request.tab == ShellOpenTab.current) {
+      // Close what is over the shell (the full player) and keep the tab.
+      Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+    } else {
+      _goTo(tab);
+    }
     final builder = request.builder;
     if (builder == null) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
