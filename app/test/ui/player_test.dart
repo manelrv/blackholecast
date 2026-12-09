@@ -265,10 +265,7 @@ void main() {
     expectPodcastInShell(tester);
     // The user's place is kept: the podcast page that was open on Library
     // stays under the new one (the close is not taken as a Back).
-    expect(
-      find.byType(PodcastScreen, skipOffstage: false),
-      findsNWidgets(2),
-    );
+    expect(find.byType(PodcastScreen, skipOffstage: false), findsNWidgets(2));
     handle.dispose();
   });
 
