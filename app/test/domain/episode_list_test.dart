@@ -278,6 +278,18 @@ void main() {
       _ep('c', title: 'holes in cheese'),
     ];
 
+    test('ignores accents, also decomposed ones', () {
+      final accented = [
+        _ep('a', title: 'La escóbula de la brújula'),
+        _ep('b', title: 'La escobula de la brujula'),
+        _ep('c', title: 'Esco\u0301bula'),
+        _ep('d', title: 'Other'),
+      ];
+      expect(_guids(searchEpisodes(accented, 'escobula')), ['a', 'b', 'c']);
+      expect(_guids(searchEpisodes(accented, 'brújula')), ['a', 'b']);
+      expect(_guids(searchEpisodes(accented, 'ESCÓBULA')), ['a', 'b', 'c']);
+    });
+
     test('matches the title, ignoring case', () {
       expect(_guids(searchEpisodes(eps, 'HOLES')), ['a', 'c']);
     });

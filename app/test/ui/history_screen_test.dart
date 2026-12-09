@@ -144,6 +144,10 @@ void main() {
     expect(find.text('Go news'), findsOneWidget);
     expect(find.text('Rust tips'), findsNothing);
 
+    await tester.enterText(find.byType(TextField), 'RÚST');
+    await settle(tester);
+    expect(find.text('Rust tips'), findsOneWidget);
+
     await tester.enterText(find.byType(TextField), 'nothing here');
     await settle(tester);
     expect(find.text(l10n.historyNoMatches), findsOneWidget);

@@ -282,6 +282,16 @@ void main() {
     expect(await all(''), hasLength(4));
   });
 
+  test('watchAll with a query ignores accents on both sides', () async {
+    final a = await add(guid: 'a', note: 'La escóbula de la brújula');
+    now = now.add(const Duration(minutes: 1));
+    final b = await add(guid: 'b', note: 'cafe con leche');
+    await add(guid: 'c', note: 'other');
+    expect(await all('escobula'), [a]);
+    expect(await all('BRÚJULA'), [a]);
+    expect(await all('café'), [b]);
+  });
+
   test('watchAll emits again after a change', () async {
     final stream = bookmarks.watchAll();
     final emitted = <int>[];

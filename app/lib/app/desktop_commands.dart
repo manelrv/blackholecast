@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/episode_player.dart';
+import '../domain/library_view.dart' show foldForSearch;
 import '../domain/playback_settings.dart';
 import '../domain/shortcuts.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -244,20 +245,6 @@ String desktopCommandLabel(
   DesktopCommand.about => l10n.menuAbout,
   DesktopCommand.quit => l10n.menuQuit,
 };
-
-/// [text] in lower case and without accents, to compare what was typed with
-/// a name.
-String foldForSearch(String text) {
-  const from = 'áàäâéèëêíìïîóòöôúùüûñç';
-  const to = 'aaaaeeeeiiiioooouuuunc';
-  final buffer = StringBuffer();
-  for (final rune in text.toLowerCase().runes) {
-    final char = String.fromCharCode(rune);
-    final at = from.indexOf(char);
-    buffer.write(at < 0 ? char : to[at]);
-  }
-  return buffer.toString();
-}
 
 /// The [commands] whose [label] contains [query] (ignoring case and accents),
 /// in the same order; all of them for an empty query.

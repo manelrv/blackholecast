@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/episode_list.dart';
+import '../../domain/library_view.dart' show foldForSearch;
 import '../../domain/listening_history.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../episode/episode_detail_screen.dart';
@@ -160,10 +161,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     if (feed != null && normalizeFeedUrl(e.feedUrl).toString() != feed) {
       return false;
     }
-    final q = _query.trim().toLowerCase();
+    final q = foldForSearch(_query.trim());
     if (q.isEmpty) return true;
-    return e.episodeTitle.toLowerCase().contains(q) ||
-        e.podcastTitle.toLowerCase().contains(q);
+    return foldForSearch(e.episodeTitle).contains(q) ||
+        foldForSearch(e.podcastTitle).contains(q);
   }
 
   String _dayLabel(AppLocalizations l10n, String locale, DateTime day) {
