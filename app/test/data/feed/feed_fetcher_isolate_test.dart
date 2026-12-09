@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/data/feed/feed_parser.dart';
+import 'package:blackholecast/domain/plain_text.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -91,6 +92,7 @@ String _dump(FeedFetchResult result) {
     r.validators.lastModified,
     r.movedTo,
     r.bodyHash,
+    r.searchNotes?.entries.map((e) => '${e.key}=>${e.value}').toList(),
     [for (final e in p.episodes) _episode(e)],
   ].join('\n');
 }
@@ -124,6 +126,48 @@ void main() {
         _dump(off),
         _dump(await _fetch(body, inline, contentType: 'application/xml')),
       );
+    });
+  });
+
+  group('search notes (S11): the plain text of each description', () {
+    const descriptions = [
+      '<p>Hola <b>mundo</b></p><p>Segunda &amp; última</p>',
+      'caf&eacute; &#233; &#xE9; &amp;aacute; — ñandú 日本語 🎧',
+      '<ul><li>uno</li><li>dos</li></ul><br/>fin',
+      '',
+      'sin etiquetas',
+    ];
+
+    String feed(int copies) =>
+        '<?xml version="1.0"?><rss version="2.0">'
+        '<channel><title>T</title>${[for (var c = 0; c < copies; c++)
+          for (final (i, d) in descriptions.indexed) '<item><title>E$c-$i</title><guid>g$c-$i</guid>'
+                '<description><![CDATA[$d]]></description>'
+                '<enclosure url="https://cdn.example.com/$c-$i.mp3" '
+                'length="1" type="audio/mpeg"/></item>'].join()}</channel></rss>';
+
+    for (final (name, copies) in [('small', 1), ('large', 400)]) {
+      test('a $name feed: same in an isolate and in place, and equal to '
+          'plainTextFromHtml', () async {
+        final body = utf8.encode(feed(copies));
+        final off = await _fetch(body, 0) as FeedUpdated;
+        final inl = await _fetch(body, inline) as FeedUpdated;
+        expect(off.searchNotes, inl.searchNotes);
+        final notes = off.searchNotes!;
+        for (final e in off.podcast.episodes) {
+          final d = e.description ?? '';
+          expect(notes[d] ?? '', plainTextFromHtml(d), reason: d);
+        }
+        expect(notes[descriptions[0]], 'Hola mundo\n\nSegunda & última');
+      });
+    }
+
+    test('a feed without descriptions has none to prepare', () async {
+      final body = utf8.encode(
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>'
+        '</channel></rss>',
+      );
+      expect(((await _fetch(body, 0)) as FeedUpdated).searchNotes, isEmpty);
     });
   });
 

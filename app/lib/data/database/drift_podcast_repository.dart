@@ -725,7 +725,7 @@ class DriftPodcastRepository implements PodcastRepository {
       });
       // The full-text index follows the episodes, in the same transaction
       // (the podcast row is already active here).
-      await _db.reindexEpisodes(key);
+      await _db.reindexEpisodes(key, notes: updated.searchNotes);
       // What the feed says about recommendations, people and highlights
       // follows the feed too (the episodes kept without being in it lose
       // their people and soundbites).

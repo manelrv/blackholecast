@@ -31,7 +31,13 @@ extension EpisodeSearchIndex on DatabaseConnectionUser {
   /// Rewrites the rows of [feedUrl] from the stored episodes: none when the
   /// podcast is unsubscribed or unknown. The transcript lines of an episode
   /// that is no longer stored are dropped ([pruneTranscripts]).
-  Future<void> reindexEpisodes(String feedUrl) async {
+  ///
+  /// [notes] maps a description to its [plainTextFromHtml], prepared earlier
+  /// (off the UI isolate); a description it lacks is converted here.
+  Future<void> reindexEpisodes(
+    String feedUrl, {
+    Map<String, String>? notes,
+  }) async {
     await customStatement('DELETE FROM episode_search WHERE feed_url = ?', [
       feedUrl,
     ]);
@@ -41,6 +47,7 @@ extension EpisodeSearchIndex on DatabaseConnectionUser {
         '$_select AND e.feed_url = ?',
         variables: [Variable.withString(feedUrl)],
       ).get(),
+      notes,
     );
   }
 
@@ -65,7 +72,10 @@ extension EpisodeSearchIndex on DatabaseConnectionUser {
     await _insert(await customSelect(_select).get());
   }
 
-  Future<void> _insert(List<QueryRow> episodes) async {
+  Future<void> _insert(
+    List<QueryRow> episodes, [
+    Map<String, String>? notes,
+  ]) async {
     if (episodes.isEmpty) return;
     await batch((b) {
       for (final e in episodes) {
@@ -76,10 +86,13 @@ extension EpisodeSearchIndex on DatabaseConnectionUser {
             e.read<String>('feed_url'),
             e.read<String>('guid'),
             e.read<String>('title'),
-            plainTextFromHtml(e.readNullable<String>('description') ?? ''),
+            _notes(e.readNullable<String>('description') ?? '', notes),
           ],
         );
       }
     });
   }
 }
+
+String _notes(String description, Map<String, String>? prepared) =>
+    prepared?[description] ?? plainTextFromHtml(description);
