@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "id": "terminal-fosforo",
+  "name": "Terminal fósforo",
+  "dark": {
+    "colors": {
+      "background": "#030A05",
+      "surface": "#07120A",
+      "raised": "#0C1D11",
+      "hairline": "#1C3A24",
+      "text": "#A6F7B9",
+      "muted": "#5FB574",
+      "corona": "#FFC24D",
+      "onCorona": "#140C00",
+      "glow": "#3CFF78"
+    },
+    "glowOpacity": 0.22,
+    "effects": {
+      "playButtonShadow": {
+        "opacity": 0.45,
+        "blur": 18,
+        "spread": 1
+      },
+      "coverShadow": {
+        "opacity": 0.25,
+        "blur": 28,
+        "spread": 2
+      },
+      "glowFalloff": 0.3,
+      "topGlowOpacity": 0.1,
+      "welcomeGlowOpacity": 0.1
+    }
+  },
+  "light": {
+    "colors": {
+      "background": "#EEF3EA",
+      "surface": "#F8FBF5",
+      "raised": "#E1EADB",
+      "hairline": "#BFD0B6",
+      "text": "#0B2412",
+      "muted": "#3B5A43",
+      "corona": "#8A5300",
+      "onCorona": "#FFF9EE",
+      "glow": "#7BD893"
+    },
+    "glowOpacity": 0.15,
+    "effects": {
+      "playButtonShadow": {
+        "opacity": 0.2,
+        "blur": 10,
+        "spread": 0
+      },
+      "coverShadow": {
+        "opacity": 0,
+        "blur": 0,
+        "spread": 0
+      },
+      "glowFalloff": 0.23,
+      "topGlowOpacity": 0,
+      "welcomeGlowOpacity": 0.06
+    }
+  },
+  "shapes": {
+    "tile": 0,
+    "row": 0,
+    "card": 0,
+    "mini": 0,
+    "small": 0,
+    "cell": 0,
+    "bar": 0,
+    "pill": 0,
+    "corner": "round",
+    "hero": "square"
+  },
+  "typography": {
+    "display": "JetBrainsMono",
+    "body": "JetBrainsMono"
+  },
+  "motion": {
+    "driftMs": 60000,
+    "pressMs": 60,
+    "chapterMs": 0,
+    "glowMs": 200,
+    "enterMs": 0,
+    "fadeMs": 0,
+    "scrollMs": 0,
+    "satelliteMs": 300
+  }
+}

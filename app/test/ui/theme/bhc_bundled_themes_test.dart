@@ -19,7 +19,11 @@ void main() {
     final themes = await loadBundledThemes();
     expect(themes, hasLength(bhcBundledThemeAssets.length));
     expect(themes.map((t) => t.id).toSet(), hasLength(themes.length));
-    expect(themes.first.id, 'standard');
+    expect(themes.map((t) => t.id), [
+      'standard',
+      'terminal-fosforo',
+      'escritorio-chaflan',
+    ]);
   });
 
   test('every file in assets/themes is listed and registered', () {

@@ -6,7 +6,11 @@ import 'bhc_theme_file.dart';
 /// The theme files bundled with the app, in the order the theme picker lists
 /// them. The one list of them: a file is registered in `pubspec.yaml` and
 /// named here, never found by scanning a directory.
-const List<String> bhcBundledThemeAssets = ['assets/themes/standard.json'];
+const List<String> bhcBundledThemeAssets = [
+  'assets/themes/standard.json',
+  'assets/themes/terminal-fosforo.json',
+  'assets/themes/escritorio-chaflan.json',
+];
 
 /// Loads the bundled themes with [BhcThemeFile.loadOrStandard]. A file that
 /// fails the strict loader logs its problems and is left out of the list.

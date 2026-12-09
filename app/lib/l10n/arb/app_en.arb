@@ -422,6 +422,14 @@
   "@themeNameStandard": {
     "description": "Name of the bundled standard theme (the app's own look)."
   },
+  "themeNameTerminalFosforo": "Phosphor terminal",
+  "@themeNameTerminalFosforo": {
+    "description": "Name of the bundled theme with a green-on-black terminal look."
+  },
+  "themeNameEscritorioChaflan": "Cut corners",
+  "@themeNameEscritorioChaflan": {
+    "description": "Name of the bundled theme with chamfered (cut) corners, in the style of 1990s desktop multimedia."
+  },
   "settingsPlayback": "Playback",
   "@settingsPlayback": {
     "description": "Heading of the playback section of the settings screen."

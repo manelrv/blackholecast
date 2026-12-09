@@ -10,6 +10,8 @@ import '../theme/bhc_theme_file.dart';
 String themeName(AppLocalizations l10n, BhcThemeFile theme) =>
     switch (theme.id) {
       'standard' => l10n.themeNameStandard,
+      'terminal-fosforo' => l10n.themeNameTerminalFosforo,
+      'escritorio-chaflan' => l10n.themeNameEscritorioChaflan,
       _ => theme.name,
     };
 

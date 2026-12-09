@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "id": "escritorio-chaflan",
+  "name": "Escritorio chaflán",
+  "dark": {
+    "colors": {
+      "background": "#0E0B1F",
+      "surface": "#161233",
+      "raised": "#211B47",
+      "hairline": "#3B3375",
+      "text": "#F4F1FF",
+      "muted": "#B4ABE0",
+      "corona": "#FFD23F",
+      "onCorona": "#1A1300",
+      "glow": "#7B5CFF"
+    },
+    "glowOpacity": 0.25,
+    "effects": {
+      "playButtonShadow": {
+        "opacity": 0.5,
+        "blur": 24,
+        "spread": 2
+      },
+      "coverShadow": {
+        "opacity": 0.4,
+        "blur": 48,
+        "spread": 4
+      },
+      "glowFalloff": 0.3,
+      "topGlowOpacity": 0.18,
+      "welcomeGlowOpacity": 0.18
+    }
+  },
+  "light": {
+    "colors": {
+      "background": "#F3EFFA",
+      "surface": "#FFFFFF",
+      "raised": "#E7E0F7",
+      "hairline": "#C3B8E6",
+      "text": "#1A1433",
+      "muted": "#4F4775",
+      "corona": "#6A3DD8",
+      "onCorona": "#FFFFFF",
+      "glow": "#B9A6FF"
+    },
+    "glowOpacity": 0.15,
+    "effects": {
+      "playButtonShadow": {
+        "opacity": 0.3,
+        "blur": 16,
+        "spread": 1
+      },
+      "coverShadow": {
+        "opacity": 0,
+        "blur": 0,
+        "spread": 0
+      },
+      "glowFalloff": 0.23,
+      "topGlowOpacity": 0,
+      "welcomeGlowOpacity": 0.1
+    }
+  },
+  "shapes": {
+    "tile": 14,
+    "row": 8,
+    "card": 10,
+    "mini": 12,
+    "small": 5,
+    "cell": 3,
+    "bar": 0,
+    "pill": 8,
+    "corner": "chamfer",
+    "hero": "circle"
+  },
+  "typography": {
+    "display": "ChakraPetch",
+    "body": null
+  },
+  "motion": {
+    "driftMs": 60000,
+    "pressMs": 100,
+    "chapterMs": 160,
+    "glowMs": 500,
+    "enterMs": 200,
+    "fadeMs": 120,
+    "scrollMs": 220,
+    "satelliteMs": 800
+  }
+}

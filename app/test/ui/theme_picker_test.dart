@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/ui/theme/bhc_bundled_themes.dart';
 import 'package:blackholecast/ui/theme/bhc_shapes.dart';
+import 'package:blackholecast/ui/theme/bhc_typography.dart';
 import 'package:blackholecast/ui/theme/bhc_theme_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,13 @@ import 'package:material_ui/material_ui.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_theme_choice_repository.dart';
 import '../support/pump_app.dart';
+
+/// The bundled theme files, read from disk (rootBundle never completes under
+/// the widget tester's fake clock).
+List<BhcThemeFile> _shipped() => [
+  for (final asset in bhcBundledThemeAssets)
+    BhcThemeFile.parse(File(asset).readAsStringSync()),
+];
 
 /// The standard theme with another id and chamfered corners.
 BhcThemeFile _chamfered() {
@@ -117,6 +126,51 @@ void main() {
   ) async {
     await open(tester, initial: 'gone', themes: [_chamfered()]);
     expect(appShapes(tester).corner, BhcCorner.round);
+  });
+
+  for (final (locale, names) in [
+    ('en', ['Standard', 'Phosphor terminal', 'Cut corners']),
+    ('es', ['Estándar', 'Terminal fósforo', 'Esquinas cortadas']),
+    ('ca', ['Estàndard', 'Terminal de fòsfor', 'Cantonades tallades']),
+  ]) {
+    testWidgets('the three shipped themes in order, in $locale', (
+      tester,
+    ) async {
+      await open(tester, locale: locale, themes: _shipped());
+      const ids = ['standard', 'terminal-fosforo', 'escritorio-chaflan'];
+      final rows = find.byType(RadioListTile<String>).evaluate().toList();
+      expect(rows.map((e) => (e.widget as RadioListTile<String>).value), ids);
+      for (var i = 0; i < ids.length; i++) {
+        final row = find.byKey(ValueKey('theme-${ids[i]}'));
+        await tester.ensureVisible(row);
+        expect(
+          find.descendant(of: row, matching: find.text(names[i])),
+          findsOneWidget,
+        );
+      }
+    });
+  }
+
+  testWidgets('selecting each shipped theme applies its ThemeData', (
+    tester,
+  ) async {
+    final repo = await open(tester, themes: _shipped());
+    ThemeData app() =>
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!;
+    for (final (id, corner, hero, display) in [
+      ('terminal-fosforo', BhcCorner.round, BhcHero.square, 'JetBrainsMono'),
+      ('escritorio-chaflan', BhcCorner.chamfer, BhcHero.circle, 'ChakraPetch'),
+      ('standard', BhcCorner.round, BhcHero.circle, 'SpaceGrotesk'),
+    ]) {
+      final row = find.byKey(ValueKey('theme-$id'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(repo.id, id);
+      expect(app().extension<BhcShapes>()!.corner, corner, reason: id);
+      expect(app().extension<BhcShapes>()!.hero, hero, reason: id);
+      expect(app().extension<BhcTypography>()!.display, display, reason: id);
+    }
   });
 
   for (final (locale, label, name) in [

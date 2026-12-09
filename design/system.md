@@ -188,6 +188,18 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 - Theme fonts (community themes T9): `app/assets/fonts/jetbrains_mono/` has `JetBrainsMono-Variable.ttf` (one variable font, wght 100-800; `FontWeight` picks the weight) and `OFL.txt`; `app/assets/fonts/chakra_petch/` has `ChakraPetch-Medium.ttf` (500), `-Bold.ttf` (700) and `OFL.txt`. Sources (github.com/google/fonts, `main`): `ofl/jetbrainsmono/JetBrainsMono[wght].ttf`, `ofl/chakrapetch/ChakraPetch-Medium.ttf`, `ofl/chakrapetch/ChakraPetch-Bold.ttf` and each folder's `OFL.txt`, downloaded from raw.githubusercontent.com. Families `JetBrainsMono` and `ChakraPetch`; a theme file may name them. Both licences are registered under "JetBrains Mono" and "Chakra Petch".
 - Nothing is fetched from the network at runtime.
 
+## Themes
+
+Three themes ship in the app as JSON files in `app/assets/themes/` (format: `docs/architecture.md`, Visual design), chosen in Settings > Appearance > Theme and stored on the device only. Dark and light still follow System · Dark · Light inside each theme.
+
+| Theme | File | Source artboard | Fonts | Look |
+|---|---|---|---|---|
+| Standard | `standard.json` | the tokens in this document | Space Grotesk display, platform sans body | The current look. |
+| Phosphor terminal (`terminal-fosforo`) | `terminal-fosforo.json` | `design/era-themes/01-terminal-fosforo.html` | JetBrains Mono for display and body | Green on black (light: continuous-paper), radii 0, square ring, cover and play button, phosphor glow. |
+| Cut corners (`escritorio-chaflan`) | `escritorio-chaflan.json` | `design/era-themes/04-escritorio-chaflan.html` | Chakra Petch display, platform sans body | Violet with amber, top-left and bottom-right corners cut by the radius value, glow kept. |
+
+The two era themes are styles of an era, never another product's look (clean-room rule). Alternatives not shipped: artboards 02 and 03 of the same folder.
+
 ## Home
 
 The Home tab (`ui/home/`), the tab the app opens on. No app-name masthead, no masthead rule and no rings.

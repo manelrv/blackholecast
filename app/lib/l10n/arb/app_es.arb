@@ -83,6 +83,8 @@
   "appearanceLight": "Claro",
   "settingsTheme": "Tema",
   "themeNameStandard": "Estándar",
+  "themeNameTerminalFosforo": "Terminal fósforo",
+  "themeNameEscritorioChaflan": "Esquinas cortadas",
   "settingsPlayback": "Reproducción",
   "settingsDefaultSpeed": "Velocidad predeterminada",
   "settingsSkipBack": "Salto hacia atrás",
