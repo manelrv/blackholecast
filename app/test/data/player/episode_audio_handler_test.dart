@@ -7,6 +7,7 @@ import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_episode_player.dart';
@@ -867,6 +868,221 @@ void main() {
       await build();
       await handler.customAction(nextEpisodeActionName);
       expect(bookmarked, 0);
+    });
+  });
+
+  group('playbackState publishing (S10)', () {
+    final podcast = podcastWith();
+    final episode = episodeWith(duration: const Duration(minutes: 10));
+
+    /// Runs [body] with a handler whose playing episode is at 100 s, and
+    /// counts what it published after that point.
+    void scenario(
+      void Function(
+        FakeAsync async,
+        FakeEpisodePlayer player,
+        EpisodeAudioHandler handler,
+        List<audio.PlaybackState> published,
+      )
+      body,
+    ) {
+      fakeAsync((async) {
+        final player = FakeEpisodePlayer();
+        final handler = EpisodeAudioHandler(player, flush: () async {});
+        player.play(podcast, episode);
+        player.emit(player.state.copyWith(position: s(100)));
+        async.flushMicrotasks();
+        final published = <audio.PlaybackState>[];
+        final sub = handler.playbackState.skip(1).listen(published.add);
+        body(async, player, handler, published);
+        sub.cancel();
+        handler.dispose();
+        async.flushMicrotasks();
+      });
+    }
+
+    /// Plays [seconds] at [speed] in 200 ms ticks, like the real player.
+    void tick(
+      FakeAsync async,
+      FakeEpisodePlayer player,
+      int seconds, {
+      double speed = 1.0,
+    }) {
+      for (var i = 0; i < seconds * 5; i++) {
+        async.elapse(const Duration(milliseconds: 200));
+        player.emit(
+          player.state.copyWith(
+            position:
+                player.state.position +
+                Duration(milliseconds: (200 * speed).round()),
+          ),
+        );
+      }
+      async.flushMicrotasks();
+    }
+
+    test('steady ticks at 1x publish nothing', () {
+      scenario((async, player, handler, published) {
+        tick(async, player, 5);
+        expect(published, isEmpty);
+        expect(handler.playbackState.value.updatePosition, s(100));
+      });
+    });
+
+    test('steady ticks at 1.5x publish nothing', () {
+      scenario((async, player, handler, published) {
+        player.emit(player.state.copyWith(speed: 1.5));
+        async.flushMicrotasks();
+        published.clear();
+        tick(async, player, 5, speed: 1.5);
+        expect(published, isEmpty);
+      });
+    });
+
+    test('the published state keeps the notification moving by itself', () {
+      scenario((async, player, handler, published) {
+        tick(async, player, 5);
+        expect(handler.playbackState.value.position, s(105));
+      });
+    });
+
+    test('pause then play publish once each, with the right position', () {
+      scenario((async, player, handler, published) {
+        tick(async, player, 2);
+        player.emit(player.state.copyWith(playing: false));
+        async.flushMicrotasks();
+        expect(published, hasLength(1));
+        expect(published.last.playing, isFalse);
+        expect(published.last.updatePosition, s(102));
+        player.emit(player.state.copyWith(playing: true));
+        async.flushMicrotasks();
+        expect(published, hasLength(2));
+        expect(published.last.playing, isTrue);
+      });
+    });
+
+    test('a seek publishes once, forward or back, playing or paused', () {
+      scenario((async, player, handler, published) {
+        player.emit(player.state.copyWith(position: s(160)));
+        async.flushMicrotasks();
+        expect(published, hasLength(1));
+        expect(published.last.updatePosition, s(160));
+        player.emit(player.state.copyWith(position: s(40)));
+        async.flushMicrotasks();
+        expect(published, hasLength(2));
+        player.emit(player.state.copyWith(playing: false));
+        player.emit(player.state.copyWith(position: s(41)));
+        async.flushMicrotasks();
+        expect(published, hasLength(4));
+        expect(published.last.updatePosition, s(41));
+      });
+    });
+
+    test('a speed change publishes once', () {
+      scenario((async, player, handler, published) {
+        player.emit(player.state.copyWith(speed: 2.0));
+        async.flushMicrotasks();
+        expect(published, hasLength(1));
+        expect(published.last.speed, 2.0);
+      });
+    });
+
+    test('a processing state change publishes once each', () {
+      scenario((async, player, handler, published) {
+        player.emit(player.state.copyWith(loading: true));
+        async.flushMicrotasks();
+        expect(published, hasLength(1));
+        expect(
+          published.last.processingState,
+          audio.AudioProcessingState.loading,
+        );
+        player.emit(player.state.copyWith(loading: false));
+        async.flushMicrotasks();
+        expect(published, hasLength(2));
+        expect(
+          published.last.processingState,
+          audio.AudioProcessingState.ready,
+        );
+      });
+    });
+
+    test('an error publishes once', () {
+      scenario((async, player, handler, published) {
+        player.emit(player.state.copyWith(error: 'boom'));
+        async.flushMicrotasks();
+        expect(published, hasLength(1));
+        expect(published.last.errorMessage, contains('boom'));
+      });
+    });
+
+    test('the next-control appearing publishes once', () {
+      fakeAsync((async) {
+        final player = FakeEpisodePlayer();
+        final queue = FakeQueueRepository();
+        final advancer = QueueAdvancer(
+          player: player,
+          queue: queue,
+          settings: FakePlaybackSettingsRepository(),
+          sleepTimer: SleepTimer(player, flush: () async {}),
+          podcasts: FakePodcastRepository.new,
+          states: FakeEpisodeStateRepository.new,
+        );
+        final handler = EpisodeAudioHandler(
+          player,
+          flush: () async {},
+          queue: advancer,
+          nextTrackControl: true,
+        );
+        player.play(podcast, episode);
+        async.flushMicrotasks();
+        final published = <audio.PlaybackState>[];
+        final sub = handler.playbackState.skip(1).listen(published.add);
+        expect(
+          handler.playbackState.value.controls.any(isNextEpisodeControl),
+          isFalse,
+        );
+        queue.addLast(podcast, episodeWith());
+        async.flushMicrotasks();
+        expect(published, hasLength(1));
+        expect(published.last.controls.any(isNextEpisodeControl), isTrue);
+        tick(async, player, 3);
+        expect(published, hasLength(1));
+        sub.cancel();
+        handler.dispose();
+        advancer.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a new episode publishes once even at the same position', () {
+      scenario((async, player, handler, published) {
+        final other = Episode(
+          guid: 'guid-2',
+          title: 'Other',
+          enclosure: Enclosure(url: Uri.parse('https://cdn.test/o.mp3')),
+        );
+        player.emit(player.state.copyWith(episode: other, position: s(100)));
+        async.flushMicrotasks();
+        expect(published, hasLength(1));
+      });
+    });
+
+    test('a drift beyond one second publishes, within it does not', () {
+      scenario((async, player, handler, published) {
+        async.elapse(s(10));
+        player.emit(player.state.copyWith(position: s(110)));
+        async.flushMicrotasks();
+        expect(published, isEmpty);
+        async.elapse(s(10));
+        player.emit(player.state.copyWith(position: s(121)));
+        async.flushMicrotasks();
+        expect(published, isEmpty);
+        async.elapse(s(10));
+        player.emit(player.state.copyWith(position: s(132)));
+        async.flushMicrotasks();
+        expect(published, hasLength(1));
+        expect(published.last.updatePosition, s(132));
+      });
     });
   });
 }

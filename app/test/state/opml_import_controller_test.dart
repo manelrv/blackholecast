@@ -6,9 +6,11 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/opml_feed.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
+import 'package:blackholecast/state/cover_preloader.dart';
 import 'package:blackholecast/state/opml_import_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fake_cover_cache_manager.dart';
 import '../support/fake_episode_state_repository.dart';
 import '../support/pump_app.dart' show episodeOf;
 
@@ -24,6 +26,7 @@ class ScriptedRepository implements PodcastRepository {
   final stored = <Uri>{};
   final failures = <Uri, Object>{};
   final episodes = <Uri, List<Episode>>{};
+  final covers = <Uri, Uri>{};
   final _gates = <Uri, Completer<void>>{};
   int active = 0;
   int maxActive = 0;
@@ -45,6 +48,7 @@ class ScriptedRepository implements PodcastRepository {
       return Podcast(
         feedUrl: feedUrl,
         title: 'stored',
+        imageUrl: covers[feedUrl],
         episodes: episodes[feedUrl] ?? const [],
       );
     } finally {
@@ -86,6 +90,92 @@ FeedFetchException fetchError(FeedFetchErrorKind kind) =>
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  group('cover preload', () {
+    late FakeCoverCacheManager cache;
+    late ScriptedRepository repository;
+
+    setUp(() {
+      cache = FakeCoverCacheManager();
+      repository = ScriptedRepository();
+      for (var i = 1; i <= 3; i++) {
+        repository.covers[url(i)] = Uri.parse('https://img.example.com/$i.jpg');
+      }
+    });
+
+    OpmlImportController controllerOf(
+      List<OpmlFeed> feeds, {
+      ScriptedRepository? repo,
+    }) => OpmlImportController(
+      repository: repo ?? repository,
+      feeds: feeds,
+      subscribed: const {},
+      coverPreloader: CoverPreloader(cache),
+    );
+
+    test('after an import the covers of the added podcasts load', () async {
+      repository.failures[url(2)] = fetchError(FeedFetchErrorKind.network);
+      final controller = controllerOf([feed(1), feed(2), feed(3)]);
+      await controller.start();
+      await settle();
+      expect(cache.fetched.toSet(), {
+        'https://img.example.com/1.jpg',
+        'https://img.example.com/3.jpg',
+      });
+      expect(controller.phase, OpmlImportPhase.done);
+    });
+
+    test('the import finishes without waiting for the covers', () async {
+      cache.fetchGate = Completer<void>().future;
+      final controller = controllerOf([feed(1)]);
+      await controller.start().timeout(const Duration(seconds: 1));
+      expect(controller.phase, OpmlImportPhase.done);
+    });
+
+    test('a cancel before any podcast is added preloads nothing', () async {
+      final gated = ScriptedRepository(gated: true)
+        ..covers.addAll(repository.covers);
+      final controller = controllerOf([feed(1), feed(2)], repo: gated);
+      final done = controller.start();
+      await settle();
+      controller.cancel();
+      // Nothing was stored: the ones in flight fail.
+      gated.failures[url(1)] = fetchError(FeedFetchErrorKind.network);
+      gated.failures[url(2)] = fetchError(FeedFetchErrorKind.network);
+      gated.release('https://show1.example.com/feed');
+      gated.release('https://show2.example.com/feed');
+      await done;
+      await settle();
+      expect(controller.added, isEmpty);
+      expect(cache.fetched, isEmpty);
+    });
+
+    test('a cancel after some were added preloads those', () async {
+      final gated = ScriptedRepository(gated: true)
+        ..covers.addAll(repository.covers);
+      final controller = OpmlImportController(
+        repository: gated,
+        feeds: [feed(1), feed(2), feed(3)],
+        subscribed: const {},
+        concurrency: 1,
+        coverPreloader: CoverPreloader(cache),
+      );
+      final done = controller.start();
+      await settle();
+      gated.release('https://show1.example.com/feed');
+      await settle();
+      // Podcast 2 is in flight: it still finishes; 3 is never started.
+      controller.cancel();
+      gated.release('https://show2.example.com/feed');
+      await done;
+      await settle();
+      expect(gated.calls, [url(1), url(2)]);
+      expect(cache.fetched, [
+        'https://img.example.com/1.jpg',
+        'https://img.example.com/2.jpg',
+      ]);
+    });
+  });
+
   group('preview', () {
     test('marks subscribed podcasts and leaves them unselected', () {
       final controller = OpmlImportController(

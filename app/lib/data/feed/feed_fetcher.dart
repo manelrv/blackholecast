@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
 
 import '../../domain/feed_credentials.dart';
+import '../../domain/plain_text.dart';
 import '../../domain/podcast.dart';
 import 'feed_parser.dart';
 
@@ -36,6 +37,7 @@ class FeedUpdated extends FeedFetchResult {
     required this.validators,
     this.movedTo,
     this.bodyHash,
+    this.searchNotes,
   });
 
   /// Parsed feed. [Podcast.feedUrl] is the URL requested, without userinfo.
@@ -52,6 +54,13 @@ class FeedUpdated extends FeedFetchResult {
   /// conditional requests, so an unchanged hash tells the feed did not change.
   /// Null only for fetchers that do not read a body.
   final String? bodyHash;
+
+  /// [plainTextFromHtml] of each distinct non-empty episode description, keyed
+  /// by the description as parsed: the show notes the search index stores,
+  /// prepared where the parsing ran (off the UI isolate for a large feed, S11).
+  /// Null when the fetcher did not prepare them; the store then converts in
+  /// place, with the same result.
+  final Map<String, String>? searchNotes;
 }
 
 /// The server answered 304: the stored copy is still current.
@@ -264,6 +273,7 @@ class FeedFetcher {
         ),
         movedTo: redirects > 0 && allPermanent ? url : null,
         bodyHash: parsed.bodyHash,
+        searchNotes: parsed.searchNotes,
       );
     }
   }
@@ -433,12 +443,14 @@ String _decodeBody(List<int> bytes, String? contentType) {
   };
 }
 
-/// A parsed feed body and the SHA-256 of its bytes.
+/// A parsed feed body, the SHA-256 of its bytes and the plain text of its
+/// episode descriptions (see [FeedUpdated.searchNotes]).
 class _ParsedFeed {
-  const _ParsedFeed(this.podcast, this.bodyHash);
+  const _ParsedFeed(this.podcast, this.bodyHash, this.searchNotes);
 
   final Podcast podcast;
   final String bodyHash;
+  final Map<String, String> searchNotes;
 }
 
 /// The CPU-bound part of a fetch, run in place or in an isolate; null when
@@ -454,7 +466,11 @@ _ParsedFeed? _parseFeed(
       _decodeBody(bytes, contentType),
       feedUrl: feedUrl,
     );
-    return _ParsedFeed(podcast, sha256.convert(bytes).toString());
+    return _ParsedFeed(podcast, sha256.convert(bytes).toString(), {
+      for (final e in podcast.episodes)
+        if (e.description case final d? when d.isNotEmpty)
+          d: plainTextFromHtml(d),
+    });
   } on FeedFormatException {
     return null;
   }

@@ -213,7 +213,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     final key = episode == null
         ? null
         : '${state.podcast?.feedUrl}\n${episode.guid}';
-    if (key != _nowKey) {
+    final episodeChanged = key != _nowKey;
+    if (episodeChanged) {
       _nowKey = key;
       _scheduleBrowseRefresh();
     }
@@ -222,13 +223,66 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     // change of what the system shows (a new chapter title, a duration that
     // became known) is published. `MediaItem ==` compares the id alone.
     if (!_sameItem(item, mediaItem.value)) mediaItem.add(item);
-    playbackState.add(
-      playbackStateFor(
-        state,
-        nextControl: _nextTrackControl && _queued,
-        bookmarkControl: _bookmarkControl,
-      ),
+    final next = playbackStateFor(
+      state,
+      nextControl: _nextTrackControl && _queued,
+      bookmarkControl: _bookmarkControl,
     );
+    if (episodeChanged || _worthPublishing(playbackState.value, next)) {
+      playbackState.add(next);
+    }
+  }
+
+  /// How far the player's position may stray from what Android extrapolates
+  /// from the last published state before a new one is sent. Android moves the
+  /// notification and lock-screen progress on its own from `updatePosition`,
+  /// `updateTime` and `speed`, and shows whole seconds, so one second is
+  /// invisible; a seek, skip or chapter jump is larger, and a slow drift
+  /// (stall, speed rounding) is corrected once it exceeds it.
+  static const positionTolerance = Duration(seconds: 1);
+
+  /// Whether [next] differs from [last] in anything Android shows, other than
+  /// a position it would reach by itself. The player ticks every ~200 ms and
+  /// each published state crosses the platform channel on the UI thread, which
+  /// the system's media session then re-processes. `bufferedPosition` is not
+  /// set by [playbackStateFor], so it cannot trigger a publish.
+  static bool _worthPublishing(
+    audio.PlaybackState last,
+    audio.PlaybackState next,
+  ) {
+    if (last.playing != next.playing ||
+        last.processingState != next.processingState ||
+        last.speed != next.speed ||
+        last.errorMessage != next.errorMessage ||
+        last.systemActions.length != next.systemActions.length ||
+        !last.systemActions.containsAll(next.systemActions) ||
+        !_sameList(
+          last.androidCompactActionIndices,
+          next.androidCompactActionIndices,
+        ) ||
+        !_sameList(_controlKeys(last), _controlKeys(next))) {
+      return true;
+    }
+    // `position` extrapolates from updateTime only while playing and ready;
+    // otherwise it is the last published position, which only a seek moves.
+    final drift = (next.updatePosition - last.position).abs();
+    return last.playing &&
+            last.processingState == audio.AudioProcessingState.ready
+        ? drift > positionTolerance
+        : drift > Duration.zero;
+  }
+
+  static List<String> _controlKeys(audio.PlaybackState s) => [
+    for (final c in s.controls) '${c.action.name}/${c.customAction?.name}',
+  ];
+
+  static bool _sameList<T>(List<T>? a, List<T>? b) {
+    if (a == null || b == null) return a == b;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   static bool _sameItem(audio.MediaItem? a, audio.MediaItem? b) =>
