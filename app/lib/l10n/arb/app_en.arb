@@ -1067,7 +1067,7 @@
   "@opmlErrorNotOpml": {
     "description": "Shown when the chosen file is not an OPML subscription list."
   },
-  "opmlErrorTooLarge": "That file is too large (5 MB maximum).",
+  "opmlErrorTooLarge": "That file is too large (20 MB maximum).",
   "@opmlErrorTooLarge": {
     "description": "Shown when the chosen file is over the size limit."
   },

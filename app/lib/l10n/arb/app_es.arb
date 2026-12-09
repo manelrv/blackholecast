@@ -213,7 +213,7 @@
   "opmlRetryFailed": "Reintentar los fallidos",
   "opmlDone": "Hecho",
   "opmlErrorNotOpml": "Ese archivo no es una lista de suscripciones OPML.",
-  "opmlErrorTooLarge": "Ese archivo es demasiado grande (máximo 5 MB).",
+  "opmlErrorTooLarge": "Ese archivo es demasiado grande (máximo 20 MB).",
   "opmlErrorRead": "No se pudo leer ese archivo.",
   "opmlNoPodcastsFound": "No se encontró ningún podcast en ese archivo.",
   "opmlExportEmpty": "Aún no tienes suscripciones que exportar.",

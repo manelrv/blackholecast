@@ -14,7 +14,7 @@ import '../../domain/opml_feed.dart';
 import '../../domain/podcast_repository.dart';
 
 /// Largest file accepted.
-const opmlMaxBytes = 5 * 1024 * 1024;
+const opmlMaxBytes = 20 * 1024 * 1024;
 
 enum OpmlParseErrorKind {
   /// The file is over [opmlMaxBytes].
