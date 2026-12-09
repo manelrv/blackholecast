@@ -84,7 +84,8 @@ class IvooxPreviewNotice extends ConsumerWidget {
   }
 }
 
-/// Opens [url] (the "Listen on iVoox" button); says so when it cannot.
+/// Opens [url] (the "Listen on iVoox" button); says so when it cannot. Our
+/// player pauses first: the user goes to listen to the full episode there.
 Future<void> openIvooxListenLink(
   BuildContext context,
   WidgetRef ref,
@@ -92,6 +93,11 @@ Future<void> openIvooxListenLink(
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final message = AppLocalizations.of(context).podcastSupportOpenFailed;
+  try {
+    await ref.read(episodePlayerProvider).pause();
+  } catch (_) {
+    // Opening the link matters more than the pause.
+  }
   var opened = false;
   try {
     opened = await ref.read(externalLinkOpenerProvider).open(url.toString());

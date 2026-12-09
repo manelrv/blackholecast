@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_episode_player.dart';
 import '../support/fake_external_link_opener.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/pump_app.dart';
@@ -61,6 +62,8 @@ IvooxPreviewProbe _probe(int? total) => IvooxPreviewProbe(
   userAgent: 'UA/1',
 );
 
+late FakeEpisodePlayer _player;
+
 Finder get _notice => find.byKey(const ValueKey('ivoox-preview-notice'));
 Finder get _listen => find.byKey(const ValueKey('ivoox-preview-listen'));
 
@@ -70,9 +73,11 @@ Future<FakeExternalLinkOpener> _openDetail(
   required int? served,
 }) async {
   final opener = FakeExternalLinkOpener();
+  _player = FakeEpisodePlayer();
   await pumpApp(
     tester,
     FakePodcastRepository([podcast]),
+    player: _player,
     overrides: [
       ivooxPreviewProbeProvider.overrideWithValue(_probe(served)),
       externalLinkOpenerProvider.overrideWithValue(opener),
@@ -123,6 +128,20 @@ void main() {
     await tester.ensureVisible(_listen);
     await tester.tap(_listen);
     await tester.pumpAndSettle();
+    expect(opener.opened, [_episodePage.toString()]);
+  });
+
+  testWidgets('Listen on iVoox pauses our player', (tester) async {
+    final opener = await _openDetail(
+      tester,
+      _podcast(episodeLink: _episodePage),
+      served: 10455069,
+    );
+    expect(_player.pauseCalls, 0);
+    await tester.ensureVisible(_listen);
+    await tester.tap(_listen);
+    await tester.pumpAndSettle();
+    expect(_player.pauseCalls, 1);
     expect(opener.opened, [_episodePage.toString()]);
   });
 
