@@ -58,11 +58,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// the tab bar, the mini player and the play-start notice stay visible
   /// (the player may sit on the root navigator or on a tab's). The current
   /// tab keeps the user's place; the podcast stacks on it and Back returns.
+  ///
+  /// The pop starts first: when the shell then closes the player itself
+  /// (root navigator), the pending pop sees another last route and does
+  /// nothing, so it never reaches the shell as a Back.
   void _openPodcast(Podcast podcast) {
+    unawaited(Navigator.of(context).maybePop());
     ref
         .read(shellOpenProvider.notifier)
         .open(ShellOpenTab.current, (_) => PodcastScreen(podcast: podcast));
-    unawaited(Navigator.of(context).maybePop());
   }
 
   @override
