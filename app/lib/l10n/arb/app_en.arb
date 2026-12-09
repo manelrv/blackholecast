@@ -3077,6 +3077,31 @@
   "@podcastSupportOpenFailed": {
     "description": "SnackBar shown when the support link could not be opened."
   },
+  "ivooxPreviewNotice": "{minutes, plural, =1{This episode is a 1-min preview.} other{This episode is a preview of about {minutes} min.}} The full episode is only on iVoox.",
+  "@ivooxPreviewNotice": {
+    "description": "Episode screen notice when iVoox serves only a preview of an episode (iVoox Originals, fan-exclusive episodes). minutes is the preview's length.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "ivooxPreviewListen": "Listen on iVoox",
+  "@ivooxPreviewListen": {
+    "description": "Button of the iVoox preview notice; opens the episode (or podcast) page on iVoox."
+  },
+  "ivooxPreviewLength": "{preview} (the feed says {declared})",
+  "@ivooxPreviewLength": {
+    "description": "Episode length on the episode screen when iVoox serves only a preview: the preview's real length, then the length the feed declares. Both are formatted lengths such as '11 min' or '2 h 56 min'.",
+    "placeholders": {
+      "preview": {
+        "type": "String"
+      },
+      "declared": {
+        "type": "String"
+      }
+    }
+  },
   "searchLinkHint": "Can't find the podcast? If it's on iVoox or another website, paste the link of its page here.",
   "@searchLinkHint": {
     "description": "Hint under empty or non-empty search results about pasting a podcast page link."

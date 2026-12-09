@@ -21,6 +21,7 @@ import '../app/app_info.dart';
 import '../data/account/account_api.dart';
 import '../data/app_storage.dart';
 import '../data/network/platform_http_client.dart';
+import '../data/network/ivoox_preview_probe.dart';
 import '../data/url_launcher_mail_opener.dart';
 import '../data/url_launcher_opener.dart';
 import '../data/network/block_status_source.dart';
@@ -167,6 +168,22 @@ final feedPageFinderProvider = Provider<FeedPageFinder>(
     client: ref.watch(httpClientProvider),
     userAgent: userAgent,
   ),
+);
+
+/// Asks iVoox how big the audio file it serves is, to tell a preview from the
+/// whole episode before playing (I2).
+final ivooxPreviewProbeProvider = Provider<IvooxPreviewProbe>(
+  (ref) => IvooxPreviewProbe(
+    client: ref.watch(httpClientProvider),
+    userAgent: userAgent,
+  ),
+);
+
+/// The size in bytes of the audio file served at an iVoox enclosure URL, or
+/// null when it cannot be told (offline, error). Asked once while a screen
+/// shows the episode.
+final ivooxServedBytesProvider = FutureProvider.autoDispose.family<int?, Uri>(
+  (ref, url) => ref.watch(ivooxPreviewProbeProvider).servedBytes(url),
 );
 
 /// Podcast search: our server (when `BLACKHOLECAST_API_URL` is set) and iTunes
