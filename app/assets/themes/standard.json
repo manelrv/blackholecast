@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "id": "standard",
+  "name": "Event edition",
+  "dark": {
+    "colors": {
+      "background": "#05060A",
+      "surface": "#0C0E15",
+      "raised": "#131724",
+      "hairline": "#2A3043",
+      "text": "#EEF0F6",
+      "muted": "#A3ABC0",
+      "corona": "#FFB454",
+      "onCorona": "#1A1004",
+      "glow": "#FF963C"
+    },
+    "glowOpacity": 0.3,
+    "effects": {
+      "playButtonShadow": { "opacity": 0.38, "blur": 34, "spread": 3 },
+      "coverShadow": { "opacity": 0.42, "blur": 64, "spread": 6 },
+      "glowFalloff": 0.23,
+      "topGlowOpacity": 0.13,
+      "welcomeGlowOpacity": 0.13
+    }
+  },
+  "light": {
+    "colors": {
+      "background": "#F6F1E7",
+      "surface": "#FFFDF8",
+      "raised": "#ECE5D6",
+      "hairline": "#D6CCB7",
+      "text": "#14120F",
+      "muted": "#5A5345",
+      "corona": "#985000",
+      "onCorona": "#FFFDF8",
+      "glow": "#FFBE78"
+    },
+    "glowOpacity": 0.22,
+    "effects": {
+      "playButtonShadow": { "opacity": 0.38, "blur": 34, "spread": 3 },
+      "coverShadow": { "opacity": 0, "blur": 0, "spread": 0 },
+      "glowFalloff": 0.23,
+      "topGlowOpacity": 0,
+      "welcomeGlowOpacity": 0.13
+    }
+  },
+  "shapes": {
+    "tile": 15,
+    "row": 10,
+    "card": 14,
+    "mini": 16,
+    "small": 6,
+    "cell": 4,
+    "bar": 2,
+    "pill": 999
+  },
+  "typography": {
+    "display": "SpaceGrotesk",
+    "body": null
+  },
+  "motion": {
+    "driftMs": 60000,
+    "pressMs": 120,
+    "chapterMs": 200,
+    "glowMs": 600,
+    "enterMs": 280,
+    "fadeMs": 150,
+    "scrollMs": 250,
+    "satelliteMs": 1000
+  }
+}
