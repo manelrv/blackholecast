@@ -39,7 +39,7 @@ import '../data/export/archive_data_importer.dart';
 import '../data/export/platform_data_archive_picker.dart';
 import '../data/opml/platform_opml_files.dart';
 import '../data/database/drift_search_service.dart';
-import '../data/search/fallback_search_repository.dart';
+import '../data/search/merged_search_repository.dart';
 import '../data/search/itunes_search_repository.dart';
 import '../data/search/server_search_repository.dart';
 import '../data/sync/sync_engine.dart';
@@ -169,12 +169,12 @@ final feedPageFinderProvider = Provider<FeedPageFinder>(
   ),
 );
 
-/// Podcast search: our server when `BLACKHOLECAST_API_URL` is set, with
-/// iTunes as fallback (S8).
+/// Podcast search: our server (when `BLACKHOLECAST_API_URL` is set) and iTunes
+/// at the same time, joined (S1, S8).
 final searchRepositoryProvider = Provider<SearchRepository>((ref) {
   final client = ref.watch(httpClientProvider);
   final server = Uri.tryParse(searchApiUrl.trim());
-  return FallbackSearchRepository(
+  return MergedSearchRepository(
     primary: server == null || server.host.isEmpty
         ? null
         : ServerSearchRepository(
@@ -183,7 +183,7 @@ final searchRepositoryProvider = Provider<SearchRepository>((ref) {
             userAgent: userAgent,
             appToken: searchAppToken,
           ),
-    fallback: ItunesSearchRepository(client: client, userAgent: userAgent),
+    secondary: ItunesSearchRepository(client: client, userAgent: userAgent),
   );
 });
 
