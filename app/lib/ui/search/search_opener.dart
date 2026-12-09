@@ -130,9 +130,11 @@ class SearchOpener {
   Future<void> open(SearchResult result) async {
     final navigator = _navigator();
     if (navigator == null) return;
-    final feed = normalizeFeedUrl(result.feedUrl);
+    final feeds = {
+      for (final url in result.candidateFeedUrls) normalizeFeedUrl(url),
+    };
     for (final p in _subscribed) {
-      if (normalizeFeedUrl(p.feedUrl) == feed) {
+      if (feeds.contains(normalizeFeedUrl(p.feedUrl))) {
         await navigator.push<void>(
           MaterialPageRoute(builder: (_) => PodcastScreen(podcast: p)),
         );

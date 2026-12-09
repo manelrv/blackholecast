@@ -90,6 +90,55 @@ FeedFetchException fetchError(FeedFetchErrorKind kind) =>
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  group('feed resolver (iVoox mirrors, S6)', () {
+    final ivoox = Uri.parse('https://feeds.ivoox.com/feed_fg_f19_filtro_1.xml');
+    final external = Uri.parse('https://example.com/19.rss');
+
+    test('a resolved outline is subscribed at the resolved URL', () async {
+      final repository = ScriptedRepository();
+      final controller = OpmlImportController(
+        repository: repository,
+        feeds: [
+          OpmlFeed(feedUrl: ivoox, title: 'iVoox show'),
+          feed(1),
+        ],
+        subscribed: const {},
+        resolveFeed: (u) async => u == ivoox ? external : u,
+      );
+      await controller.start();
+      expect(repository.calls, [external, url(1)]);
+      expect(controller.added, hasLength(2));
+    });
+
+    test('without a resolver the outline URL is used as is', () async {
+      final repository = ScriptedRepository();
+      final controller = OpmlImportController(
+        repository: repository,
+        feeds: [OpmlFeed(feedUrl: ivoox, title: 'iVoox show')],
+        subscribed: const {},
+      );
+      await controller.start();
+      expect(repository.calls, [ivoox]);
+    });
+
+    test('an already followed outline is not resolved or imported', () async {
+      final repository = ScriptedRepository();
+      var resolved = 0;
+      final controller = OpmlImportController(
+        repository: repository,
+        feeds: [OpmlFeed(feedUrl: ivoox, title: 'iVoox show')],
+        subscribed: {normalizeFeedUrl(ivoox)},
+        resolveFeed: (u) async {
+          resolved++;
+          return external;
+        },
+      );
+      await controller.start();
+      expect(resolved, 0);
+      expect(repository.calls, isEmpty);
+    });
+  });
+
   group('cover preload', () {
     late FakeCoverCacheManager cache;
     late ScriptedRepository repository;

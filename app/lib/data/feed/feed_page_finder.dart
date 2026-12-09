@@ -10,7 +10,7 @@ import 'feed_fetcher.dart';
 
 /// Finds the feed(s) of a web page URL (S2).
 ///
-/// Known iVoox podcast pages are answered without a request. Any other page is
+/// An iVoox podcast is resolved with [resolveIvoox]. Any other page is
 /// downloaded (GET, `User-Agent` only: no cookies, no credentials, URL userinfo
 /// dropped), at most [maxBytes] of it is read, redirects are followed manually
 /// up to [maxRedirects] and only to http(s), then [FeedDiscovery] reads it.
@@ -22,6 +22,7 @@ class FeedPageFinder {
     this._timeout = const Duration(seconds: 20),
     this._maxBytes = 2 * 1024 * 1024,
     this._maxRedirects = 5,
+    this._resolveTimeout = const Duration(seconds: 8),
   });
 
   final http.Client _client;
@@ -29,15 +30,41 @@ class FeedPageFinder {
   final Duration _timeout;
   final int _maxBytes;
   final int _maxRedirects;
+  final Duration _resolveTimeout;
 
-  /// Feed URLs of [page], best first; empty when none was found.
+  /// Feed URLs of [page], best first; empty when none was found. An iVoox
+  /// podcast (page or episode page) ends on [resolveIvoox].
   Future<List<Uri>> find(Uri page) async {
     _requireHttp(page, redirect: false);
     final known = FeedDiscovery.knownFeed(page);
-    if (known != null) return [known];
+    if (known != null) return [await resolveIvoox(known)];
+    final fetched = await _get(page, _timeout);
+    final feeds = FeedDiscovery.fromHtml(fetched.url, fetched.html);
+    return [for (final feed in feeds) await resolveIvoox(feed)];
+  }
+
+  /// The feed to follow for an iVoox podcast named by a page URL or a
+  /// `feed_fg` mirror feed URL: the `webFeed` of the podcast's page when it is
+  /// outside iVoox (iVoox's own feed can lag years behind). When the page
+  /// cannot be read, names no such feed or the wait exceeds the short resolve
+  /// timeout, the iVoox feed is kept. Any other URL is returned as is, with no
+  /// request. Never throws.
+  Future<Uri> resolveIvoox(Uri url) async {
+    final id = FeedDiscovery.ivooxPodcastId(url);
+    if (id == null) return url;
+    final fallback = FeedDiscovery.knownFeed(url) ?? url;
+    try {
+      final page = await _get(FeedDiscovery.ivooxPage(id), _resolveTimeout);
+      return FeedDiscovery.webFeed(page.html) ?? fallback;
+    } on Exception {
+      return fallback;
+    }
+  }
+
+  Future<({Uri url, String html})> _get(Uri page, Duration timeout) {
     final cancelled = _Stop();
-    final fetched = await _download(page, cancelled).timeout(
-      _timeout,
+    return _download(page, cancelled).timeout(
+      timeout,
       onTimeout: () {
         cancelled.stop();
         throw const FeedFetchException(
@@ -46,7 +73,6 @@ class FeedPageFinder {
         );
       },
     );
-    return FeedDiscovery.fromHtml(fetched.url, fetched.html);
   }
 
   Future<({Uri url, String html})> _download(Uri page, _Stop stop) async {

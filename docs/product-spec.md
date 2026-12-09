@@ -59,7 +59,7 @@ Every feature here is described in our own words and built from public specifica
 Each `S#` is a requirement the MVP must meet.
 
 ### Library
-- **S1** Find podcasts by name (Podcast Index API, Apple iTunes Search API as fallback).
+- **S1** Find podcasts by name, asking Podcast Index (through our server) and Apple iTunes Search at the same time and joining the results. Decided 2026-12-09 (user choice "Buscar en los dos y combinar (Recomendado)": "Consultar Podcast Index e iTunes a la vez, unir resultados (los de iTunes que falten, como La Escóbula) y, si el mismo podcast aparece en ambos con feeds distintos, quedarse con el que tenga el episodio más reciente. Cambia S1."). Either directory failing or being slow never blocks the other (D10 still holds); iTunes alone when the server is not configured.
 - **S2** Add a podcast by pasting an RSS feed URL, including private feeds (HTTP basic auth or tokenized URLs).
 - **S3** Import and export subscriptions as OPML (Settings > Subscriptions; Import also on the empty Library).
 - **S4** Library view: subscribed podcasts, per-podcast episode list, new/played/in-progress state, mark played/unplayed.

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
+import '../../data/search/feed_choice.dart';
 import '../../domain/episode_order.dart';
 import '../../domain/podcast.dart';
 import '../../domain/search_repository.dart';
@@ -29,6 +30,9 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
   FeedFetchErrorKind? _error;
   bool _subscribing = false;
 
+  /// The feed S3 chose among the result's candidates; null until loaded.
+  Uri? _feedUrl;
+
   @override
   void initState() {
     super.initState();
@@ -37,15 +41,16 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
 
   Future<void> _load() async {
     try {
-      final fetched = await ref
-          .read(feedFetcherProvider)
-          .fetch(widget.result.feedUrl);
+      final chosen = await chooseFeed(
+        ref.read(feedFetcherProvider),
+        widget.result,
+        resolve: ref.read(feedPageFinderProvider).resolveIvoox,
+      );
       if (!mounted) return;
-      if (fetched is FeedUpdated) {
-        setState(() => _podcast = fetched.podcast);
-      } else {
-        setState(() => _error = FeedFetchErrorKind.network);
-      }
+      setState(() {
+        _feedUrl = chosen.feedUrl;
+        _podcast = chosen.podcast;
+      });
     } on FeedFetchException catch (e) {
       if (mounted) setState(() => _error = e.kind);
     }
@@ -60,7 +65,7 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
     try {
       final podcast = await ref
           .read(podcastRepositoryProvider)
-          .subscribe(widget.result.feedUrl);
+          .subscribe(_feedUrl ?? widget.result.feedUrl);
       if (mounted) navigator.pop(podcast);
     } on FeedFetchException catch (e) {
       if (mounted) {

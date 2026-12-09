@@ -1,4 +1,5 @@
 import 'package:blackholecast/app/desktop_commands.dart';
+import 'package:blackholecast/domain/library_view.dart' show foldForSearch;
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';

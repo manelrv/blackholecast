@@ -5,6 +5,7 @@ library;
 import 'download.dart';
 import 'episode_order.dart';
 import 'episode_state_repository.dart';
+import 'library_view.dart' show foldForSearch;
 import 'plain_text.dart';
 import 'podcast.dart';
 
@@ -145,14 +146,14 @@ List<Episode> sortEpisodesBy(
   return [for (final (_, e) in indexed) e];
 }
 
-/// The episodes whose title contains [query] (case-insensitive, ignoring
+/// The episodes whose title contains [query] (ignoring case, accents and
 /// leading and trailing white space); an empty query keeps every episode.
 List<Episode> searchEpisodes(Iterable<Episode> episodes, String query) {
-  final needle = query.trim().toLowerCase();
+  final needle = foldForSearch(query.trim());
   if (needle.isEmpty) return episodes.toList();
   return [
     for (final e in episodes)
-      if (e.title.toLowerCase().contains(needle)) e,
+      if (foldForSearch(e.title).contains(needle)) e,
   ];
 }
 

@@ -27,6 +27,38 @@ class FeedDiscovery {
     return match == null ? null : _ivooxFeed(match.group(1)!);
   }
 
+  static final _feedId = RegExp(r'^/feed_fg_f1(\d+)_');
+
+  /// The id of an iVoox podcast named by a page URL (`…_sq_f1<ID>_1.html`) or
+  /// by an iVoox mirror feed URL (`feed_fg_f1<ID>_…`); null for anything else.
+  static String? ivooxPodcastId(Uri url) {
+    if (!_isIvoox(url)) return null;
+    return (_podcastPage.firstMatch(url.path) ?? _feedId.firstMatch(url.path))
+        ?.group(1);
+  }
+
+  /// The page of iVoox podcast [id]; it redirects to the page with the slug.
+  static Uri ivooxPage(String id) =>
+      Uri.parse('https://www.ivoox.com/podcast_sq_f1${id}_1.html');
+
+  /// The `webFeed` of the schema.org data of an iVoox podcast page when it is
+  /// an http(s) URL outside iVoox (the show's real feed, which iVoox only
+  /// mirrors); null when there is none.
+  static Uri? webFeed(String html) {
+    for (final block in _jsonLd(html)) {
+      final node = _find(block, (m) => m.containsKey('webFeed'));
+      final value = node?['webFeed'];
+      final url = value is String ? Uri.tryParse(value.trim()) : null;
+      if (url != null &&
+          (url.scheme == 'http' || url.scheme == 'https') &&
+          url.host.isNotEmpty &&
+          !_isIvoox(url)) {
+        return url;
+      }
+    }
+    return null;
+  }
+
   /// True for an iVoox episode page (`…_rf_<ID>_1.html`).
   static bool isIvooxEpisode(Uri page) =>
       _isIvoox(page) && _episodePage.hasMatch(page.path);

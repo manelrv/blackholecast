@@ -45,15 +45,18 @@ FeedPageFinder _finder(http.Client client, {int maxBytes = 2 * 1024 * 1024}) =>
     FeedPageFinder(client: client, userAgent: _agent, maxBytes: maxBytes);
 
 void main() {
-  test('a known iVoox podcast page is answered without any request', () async {
-    final server = _Server((r, _) => _ok(r, ''));
-    final feeds = await _finder(server.client)
-        .find(Uri.parse('https://www.ivoox.com/en/p_sq_f11277629_1.html'));
-    expect(feeds, [
-      Uri.parse('https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml'),
-    ]);
-    expect(server.requests, isEmpty);
-  });
+  test(
+    'a known iVoox podcast page without a webFeed gives the iVoox feed',
+    () async {
+      final server = _Server((r, _) => _ok(r, ''));
+      final feeds = await _finder(server.client)
+          .find(Uri.parse('https://www.ivoox.com/en/p_sq_f11277629_1.html'));
+      expect(feeds, [
+        Uri.parse('https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml'),
+      ]);
+      expect(server.requests, hasLength(1));
+    },
+  );
 
   test('an iVoox episode page is fetched and gives its own podcast', () async {
     final server = _Server((r, _) => _ok(r, _fixture('ivoox_episode.html')));
@@ -63,7 +66,7 @@ void main() {
     expect(feeds, [
       Uri.parse('https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml'),
     ]);
-    expect(server.requests, hasLength(1));
+    expect(server.requests, hasLength(2));
   });
 
   test(
@@ -211,5 +214,83 @@ void main() {
             .having((e) => e.message, 'message', isNot(contains('secret'))),
       ),
     );
+  });
+
+  group('iVoox mirrors resolve to the page webFeed (S6)', () {
+    final ivooxFeed = Uri.parse(
+      'https://feeds.ivoox.com/feed_fg_f1169241_filtro_1.xml',
+    );
+    final external = Uri.parse(
+      'https://example.com/d/playlist/abc/podcast.rss',
+    );
+    final page = Uri.parse(
+      'https://www.ivoox.com/podcast-example-show_sq_f1169241_1.html',
+    );
+    final byId = Uri.parse('https://www.ivoox.com/podcast_sq_f1169241_1.html');
+
+    _Server pageServer(String fixture) =>
+        _Server((r, _) => _ok(r, _fixture(fixture)));
+
+    test('a pasted page link finds the external webFeed', () async {
+      final server = pageServer('ivoox_podcast_webfeed.html');
+      expect(await _finder(server.client).find(page), [external]);
+      expect(server.requests.single.url, byId);
+    });
+
+    test('a feed_fg URL resolves to the external webFeed', () async {
+      final server = pageServer('ivoox_podcast_webfeed.html');
+      expect(await _finder(server.client).resolveIvoox(ivooxFeed), external);
+      expect(server.requests.single.url, byId);
+    });
+
+    test('an iVoox episode page ends on the external webFeed', () async {
+      final server = _Server(
+        (r, _) => r.url.path.contains('_rf_')
+            ? _ok(r, _fixture('ivoox_episode.html'))
+            : _ok(r, _fixture('ivoox_podcast_webfeed.html')),
+      );
+      final feeds = await _finder(server.client).find(
+        Uri.parse('https://www.ivoox.com/e-362-audios-mp3_rf_183353233_1.html'),
+      );
+      expect(feeds, [external]);
+    });
+
+    test('no webFeed keeps the iVoox feed', () async {
+      final server = pageServer('ivoox_podcast_no_webfeed.html');
+      expect(await _finder(server.client).find(page), [ivooxFeed]);
+      expect(await _finder(server.client).resolveIvoox(ivooxFeed), ivooxFeed);
+    });
+
+    test('an iVoox webFeed keeps the iVoox feed', () async {
+      final server = pageServer('ivoox_podcast_ivoox_webfeed.html');
+      expect(await _finder(server.client).resolveIvoox(ivooxFeed), ivooxFeed);
+    });
+
+    test('a failed fetch keeps the iVoox feed', () async {
+      final server = _Server((r, _) => _ok(r, 'x', status: 500));
+      expect(await _finder(server.client).find(page), [ivooxFeed]);
+      expect(await _finder(server.client).resolveIvoox(ivooxFeed), ivooxFeed);
+      final down = MockClient((_) async => throw http.ClientException('down'));
+      expect(await _finder(down).resolveIvoox(ivooxFeed), ivooxFeed);
+    });
+
+    test('a slow page keeps the iVoox feed after the short timeout', () async {
+      final slow = MockClient.streaming(
+        (r, _) => Completer<http.StreamedResponse>().future,
+      );
+      final finder = FeedPageFinder(
+        client: slow,
+        userAgent: _agent,
+        resolveTimeout: const Duration(milliseconds: 20),
+      );
+      expect(await finder.resolveIvoox(ivooxFeed), ivooxFeed);
+    });
+
+    test('other URLs are returned without any request', () async {
+      final server = pageServer('ivoox_podcast_webfeed.html');
+      final other = Uri.parse('https://example.org/feed.xml');
+      expect(await _finder(server.client).resolveIvoox(other), other);
+      expect(server.requests, isEmpty);
+    });
   });
 }

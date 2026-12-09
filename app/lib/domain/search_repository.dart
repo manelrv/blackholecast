@@ -17,6 +17,7 @@ class SearchResult {
     this.description,
     this.episodeCount,
     this.language,
+    this.alternateFeedUrls = const [],
   });
 
   /// Always http or https.
@@ -28,6 +29,15 @@ class SearchResult {
   final int? episodeCount;
   final String? language;
   final SearchSource source;
+
+  /// Other feeds of the same podcast found by another directory (S3), after
+  /// [feedUrl]; empty when the directories agree. Which one is used is decided
+  /// when the result is opened (`chooseFeed`), not at search time.
+  final List<Uri> alternateFeedUrls;
+
+  /// [feedUrl] first, then [alternateFeedUrls]: the candidates, in the order
+  /// that breaks ties.
+  List<Uri> get candidateFeedUrls => [feedUrl, ...alternateFeedUrls];
 }
 
 enum SearchErrorKind {

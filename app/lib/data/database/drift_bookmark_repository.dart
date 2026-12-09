@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/bookmark.dart';
+import '../../domain/library_view.dart' show foldForSearch;
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import 'app_database.dart';
 import 'sync_keys.dart';
@@ -154,11 +155,11 @@ class DriftBookmarkRepository implements BookmarkRepository {
         (b) => OrderingTerm.desc(b.updatedAt),
         (b) => OrderingTerm.asc(b.id),
       ]);
-    final needle = query.toLowerCase();
+    final needle = foldForSearch(query);
     return select.watch().map(
       (rows) => List<Bookmark>.unmodifiable([
         for (final r in rows)
-          if (needle.isEmpty || r.note.toLowerCase().contains(needle))
+          if (needle.isEmpty || foldForSearch(r.note).contains(needle))
             fromRow(r),
       ]),
     );

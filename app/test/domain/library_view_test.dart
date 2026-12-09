@@ -147,6 +147,14 @@ void main() {
     expect(_titles(input), ['b', 'a']);
   });
 
+  group('foldForSearch', () {
+    test('folds decomposed accents like precomposed ones', () {
+      expect(foldForSearch('E\u0301co\u0301la'), 'ecola');
+      expect(foldForSearch('N\u0303andu\u0301'), foldForSearch('Ñandú'));
+      expect(foldForSearch('Ñandú'), 'nandu');
+    });
+  });
+
   group('searchPodcasts', () {
     final podcasts = [
       _pod('Nadie Sabe Nada'),

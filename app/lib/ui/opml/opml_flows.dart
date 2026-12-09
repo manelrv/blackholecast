@@ -79,6 +79,7 @@ Future<void> openOpmlImport(
             subscribed: subscribed,
             states: ref.read(episodeStateRepositoryProvider),
             coverPreloader: ref.read(coverPreloaderProvider),
+            resolveFeed: ref.read(feedPageFinderProvider).resolveIvoox,
           ),
         ),
       ),

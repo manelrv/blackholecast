@@ -187,10 +187,12 @@ final _foldMap = {
 };
 
 /// [text] lower-cased with the Latin accents removed (`Ñandú` → `nandu`), the
-/// form titles are compared and searched in.
+/// form titles are compared and searched in. Decomposed accents (a letter
+/// plus a combining mark, U+0300-U+036F) fold like precomposed ones.
 String foldForSearch(String text) {
   final out = StringBuffer();
   for (final rune in text.toLowerCase().runes) {
+    if (rune >= 0x0300 && rune <= 0x036f) continue;
     final mapped = _foldMap[rune];
     out.write(mapped ?? String.fromCharCode(rune));
   }
