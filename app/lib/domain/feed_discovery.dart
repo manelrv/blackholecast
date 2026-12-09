@@ -14,17 +14,29 @@ class FeedDiscovery {
   static final _episodePage = RegExp(r'_rf_\d+_1\.html$');
   static final _podcastId = RegExp(r'_sq_f1(\d+)_1\.html');
 
+  /// iVoox's short link to a podcast: `go.ivoox.com/sq/<ID>`.
+  static final _shortPodcast = RegExp(r'^/sq/(\d+)/?$');
+
+  /// The podcast id of an iVoox page URL or short link, or null.
+  static String? _pageId(Uri url) {
+    if (!_isIvoox(url)) return null;
+    if (url.host.toLowerCase() == 'go.ivoox.com') {
+      return _shortPodcast.firstMatch(url.path)?.group(1);
+    }
+    return _podcastPage.firstMatch(url.path)?.group(1);
+  }
+
   static bool _isIvoox(Uri url) {
     final host = url.host.toLowerCase();
     return host == 'ivoox.com' || host.endsWith('.ivoox.com');
   }
 
   /// The feed of an iVoox podcast page (`…_sq_f1<ID>_1.html`, with or without
-  /// a language prefix, query or fragment), or null for any other URL.
+  /// a language prefix, query or fragment) or short link
+  /// (`go.ivoox.com/sq/<ID>`), or null for any other URL.
   static Uri? knownFeed(Uri page) {
-    if (!_isIvoox(page)) return null;
-    final match = _podcastPage.firstMatch(page.path);
-    return match == null ? null : _ivooxFeed(match.group(1)!);
+    final id = _pageId(page);
+    return id == null ? null : _ivooxFeed(id);
   }
 
   static final _feedId = RegExp(r'^/feed_fg_f1(\d+)_');
@@ -33,8 +45,7 @@ class FeedDiscovery {
   /// by an iVoox mirror feed URL (`feed_fg_f1<ID>_…`); null for anything else.
   static String? ivooxPodcastId(Uri url) {
     if (!_isIvoox(url)) return null;
-    return (_podcastPage.firstMatch(url.path) ?? _feedId.firstMatch(url.path))
-        ?.group(1);
+    return _pageId(url) ?? _feedId.firstMatch(url.path)?.group(1);
   }
 
   /// The page of iVoox podcast [id]; it redirects to the page with the slug.
@@ -69,6 +80,10 @@ class FeedDiscovery {
   /// The feeds [html] (the page at [page], after redirects) points to, best
   /// first; empty when there is none.
   static List<Uri> fromHtml(Uri page, String html) {
+    // A link that redirected to an iVoox podcast page (its pages carry no
+    // RSS autodiscovery link).
+    final known = knownFeed(page);
+    if (known != null) return [known];
     if (isIvooxEpisode(page)) {
       final id = _episodePodcastId(html);
       return id == null ? const [] : [_ivooxFeed(id)];
