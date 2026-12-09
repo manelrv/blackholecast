@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'bhc_colors.dart';
 import 'bhc_effects.dart';
 import 'bhc_shapes.dart';
+import 'bhc_theme_file.dart';
 import 'bhc_tokens.dart';
 import 'bhc_typography.dart';
 
@@ -21,6 +22,7 @@ abstract final class BhcTheme {
   }) => _build(
     BhcTokens.dark,
     Brightness.dark,
+    BhcColors.dark,
     shapes,
     typography,
     effects,
@@ -34,22 +36,37 @@ abstract final class BhcTheme {
   }) => _build(
     BhcTokens.light,
     Brightness.light,
+    BhcColors.light,
     shapes,
     typography,
     effects,
     motion,
   );
 
+  /// The [brightness] variant of a theme file (see [BhcThemeFile]).
+  static ThemeData fromFile(BhcThemeFile file, Brightness brightness) {
+    final v = brightness == Brightness.dark ? file.dark : file.light;
+    return _build(
+      v.palette,
+      brightness,
+      BhcColors.fromPalette(v.palette, glowOpacity: v.glowOpacity),
+      file.shapes,
+      file.typography,
+      v.effects,
+      file.motion,
+    );
+  }
+
   static ThemeData _build(
     BhcPalette p,
     Brightness brightness,
+    BhcColors colors,
     BhcShapes shapes,
     BhcTypography typography,
     BhcEffects effects,
     BhcMotion motion,
   ) {
     final isDark = brightness == Brightness.dark;
-    final colors = isDark ? BhcColors.dark : BhcColors.light;
 
     // Amber (primary) is used sparingly: ring, progress and the primary
     // action. Selection and focus use the text color (see component themes).
