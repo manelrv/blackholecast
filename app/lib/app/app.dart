@@ -33,6 +33,7 @@ class BlackholeCastApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appearance =
         ref.watch(appearanceProvider).value ?? AppearanceMode.system;
+    final selected = ref.watch(selectedThemeProvider);
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       locale: locale,
@@ -46,8 +47,8 @@ class BlackholeCastApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      theme: BhcTheme.light(),
-      darkTheme: BhcTheme.dark(),
+      theme: BhcTheme.fromFile(selected, Brightness.light),
+      darkTheme: BhcTheme.fromFile(selected, Brightness.dark),
       themeMode: switch (appearance) {
         AppearanceMode.system => bhcThemeMode,
         AppearanceMode.dark => ThemeMode.dark,

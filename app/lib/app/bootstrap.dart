@@ -241,6 +241,7 @@ Future<List<Override>> bootstrapAudio({
   final client = (createClient ?? createPlatformHttpClient)();
   // Read before the first frame, so the theme starts as stored.
   final appearance = await SettingsAppearanceRepository.load(db);
+  final themeChoice = await SettingsThemeChoiceRepository.load(db);
   final libraryPreferences = await SettingsLibraryPreferences.load(db);
   final screenPreferences = await SettingsScreenPreferences.load(db);
   final effects = await SettingsPlaybackEffects.load(db);
@@ -409,6 +410,7 @@ Future<List<Override>> bootstrapAudio({
   return [
     databaseProvider.overrideWithValue(db),
     appearanceRepositoryProvider.overrideWithValue(appearance),
+    themeChoiceRepositoryProvider.overrideWithValue(themeChoice),
     libraryPreferencesRepositoryProvider.overrideWithValue(libraryPreferences),
     screenPreferencesRepositoryProvider.overrideWithValue(screenPreferences),
     welcomeRepositoryProvider.overrideWithValue(SettingsWelcomeRepository(db)),

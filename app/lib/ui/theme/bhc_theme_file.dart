@@ -92,7 +92,11 @@ class BhcThemeFile {
   static const int version = 1;
 
   /// Font families a theme may name: the ones bundled with the app (D41).
-  static const List<String> fontFamilies = [BhcType.display];
+  static const List<String> fontFamilies = [
+    BhcType.display,
+    'JetBrainsMono',
+    'ChakraPetch',
+  ];
 
   final String id;
   final String name;

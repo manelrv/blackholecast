@@ -24,6 +24,7 @@ import 'account_screen.dart';
 import 'effects_choices.dart';
 import 'generated_transcripts_section.dart';
 import 'report_problem_tile.dart';
+import 'theme_picker.dart';
 import 'transcription_models_section.dart';
 import 'transcription_settings_section.dart';
 
@@ -295,6 +296,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               .set(s.first),
                         ),
                       ),
+                      const ThemePicker(),
                       rule,
                       GroupLabel(l10n.settingsPlayback),
                       ListTile(

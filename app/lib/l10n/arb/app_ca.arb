@@ -81,6 +81,8 @@
   "appearanceSystem": "Sistema",
   "appearanceDark": "Fosc",
   "appearanceLight": "Clar",
+  "settingsTheme": "Tema",
+  "themeNameStandard": "Estàndard",
   "settingsPlayback": "Reproducció",
   "settingsDefaultSpeed": "Velocitat per defecte",
   "settingsSkipBack": "Salt enrere",

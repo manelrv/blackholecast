@@ -122,6 +122,8 @@ import '../domain/desktop_window.dart';
 import '../domain/window_controls.dart';
 import '../domain/queue_advancer.dart';
 import '../domain/appearance_mode.dart';
+import '../ui/theme/bhc_bundled_themes.dart';
+import '../ui/theme/bhc_theme_file.dart';
 import '../domain/recent_searches.dart';
 import '../domain/queue_repository.dart';
 import '../domain/search_repository.dart';
@@ -971,6 +973,36 @@ final appearanceProvider = StreamProvider<AppearanceMode>(
   (ref) => ref.watch(appearanceRepositoryProvider).watch(),
 );
 
+/// The chosen theme id (device only, never synced; S6).
+///
+/// Like [appearanceRepositoryProvider]: always the standard theme until
+/// bootstrap overrides it with the stored setting.
+final themeChoiceRepositoryProvider = Provider<ThemeChoiceRepository>(
+  (ref) => const _StandardThemeChoice(),
+);
+
+/// The chosen theme id (the standard until the first value arrives).
+final themeChoiceProvider = StreamProvider<String>(
+  (ref) => ref.watch(themeChoiceRepositoryProvider).watch(),
+);
+
+/// The bundled themes, loaded with the strict loader (see
+/// [loadBundledThemes]); empty until loaded.
+final bundledThemesProvider = FutureProvider<List<BhcThemeFile>>(
+  (ref) => loadBundledThemes(),
+);
+
+/// The theme to apply: the bundled one with the chosen id, else the standard
+/// theme (unknown id, or themes not loaded yet).
+final selectedThemeProvider = Provider<BhcThemeFile>((ref) {
+  final id = ref.watch(themeChoiceProvider).value ?? defaultThemeId;
+  final themes = ref.watch(bundledThemesProvider).value ?? const [];
+  for (final theme in themes) {
+    if (theme.id == id) return theme;
+  }
+  return BhcThemeFile.standard;
+});
+
 /// The Library's remembered view and sort (device only, never synced).
 ///
 /// In memory by default (tests, no database); bootstrap overrides it with
@@ -1599,6 +1631,60 @@ class SettingsAppearanceRepository implements AppearanceRepository {
             key: LocalSettings.themeMode,
             value: mode.name,
           ),
+        );
+  }
+}
+
+class _StandardThemeChoice implements ThemeChoiceRepository {
+  const _StandardThemeChoice();
+
+  @override
+  Stream<String> watch() => Stream.value(defaultThemeId);
+
+  @override
+  Future<void> set(String id) async {}
+}
+
+/// The theme id stored in the device's settings table (`theme_id`), kept in
+/// memory like [SettingsAppearanceRepository]. A missing value is the
+/// standard theme.
+class SettingsThemeChoiceRepository implements ThemeChoiceRepository {
+  SettingsThemeChoiceRepository(this._db, this._current);
+
+  /// Reads the stored id once (bootstrap, before the first frame).
+  static Future<SettingsThemeChoiceRepository> load(AppDatabase db) async {
+    final row = await (db.select(
+      db.settings,
+    )..where((s) => s.key.equals(LocalSettings.themeId))).getSingleOrNull();
+    return SettingsThemeChoiceRepository(db, row?.value ?? defaultThemeId);
+  }
+
+  final AppDatabase _db;
+  String _current;
+  final _changes = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> watch() {
+    late final StreamController<String> out;
+    StreamSubscription<String>? sub;
+    out = StreamController<String>(
+      onListen: () {
+        out.add(_current);
+        sub = _changes.stream.listen(out.add);
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return out.stream;
+  }
+
+  @override
+  Future<void> set(String id) async {
+    _current = id;
+    _changes.add(id);
+    await _db
+        .into(_db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(key: LocalSettings.themeId, value: id),
         );
   }
 }

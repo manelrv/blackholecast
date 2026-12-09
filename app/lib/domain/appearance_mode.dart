@@ -24,3 +24,16 @@ abstract interface class AppearanceRepository {
   /// Stores [mode].
   Future<void> set(AppearanceMode mode);
 }
+
+/// The id of the theme used until another is chosen (the bundled standard).
+const String defaultThemeId = 'standard';
+
+/// Where the chosen theme id is kept (S6): on this device only, like the
+/// appearance mode. An id no bundled theme has reads as the standard theme.
+abstract interface class ThemeChoiceRepository {
+  /// The chosen id; emits on listen and after every change.
+  Stream<String> watch();
+
+  /// Stores the theme [id].
+  Future<void> set(String id);
+}

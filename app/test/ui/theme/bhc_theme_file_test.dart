@@ -284,10 +284,23 @@ void main() {
         ),
         unorderedEquals([
           'typography.display: unknown font family "Comic Sans MS"; '
-              'bundled: SpaceGrotesk',
+              'bundled: SpaceGrotesk, JetBrainsMono, ChakraPetch',
           'typography.body: expected null or a bundled font family',
         ]),
       );
+    });
+
+    test('the bundled theme fonts are accepted', () {
+      for (final family in ['JetBrainsMono', 'ChakraPetch']) {
+        final file = BhcThemeFile.parse(
+          _edited((j) {
+            j['typography']['display'] = family;
+            j['typography']['body'] = family;
+          }),
+        );
+        expect(file.typography.display, family);
+        expect(file.typography.body, family);
+      }
     });
 
     test('a bad id or name', () {

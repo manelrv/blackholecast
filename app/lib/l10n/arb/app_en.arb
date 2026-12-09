@@ -414,6 +414,14 @@
   "@appearanceLight": {
     "description": "Appearance choice: always light."
   },
+  "settingsTheme": "Theme",
+  "@settingsTheme": {
+    "description": "Label of the theme choice (the look: colours, fonts, shapes) in the appearance section of the settings screen."
+  },
+  "themeNameStandard": "Standard",
+  "@themeNameStandard": {
+    "description": "Name of the bundled standard theme (the app's own look)."
+  },
   "settingsPlayback": "Playback",
   "@settingsPlayback": {
     "description": "Heading of the playback section of the settings screen."
