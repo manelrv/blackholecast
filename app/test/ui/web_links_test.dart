@@ -53,19 +53,43 @@ Future<FakePodcastRepository> _open(
 }
 
 void main() {
-  testWidgets('an iVoox podcast page subscribes to its feed, no page request', (
+  testWidgets(
+    'an iVoox podcast page without a webFeed subscribes to the iVoox feed',
+    (tester) async {
+      final web = _Web({
+        'https://www.ivoox.com/podcast_sq_f11277629_1.html': '<html></html>',
+      });
+      final repo = await _open(
+        tester,
+        web,
+        'https://www.ivoox.com/en/p_sq_f11277629_1.html',
+      );
+      expect(repo.subscribeCalls.map((c) => c.feedUrl.toString()), [
+        'https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml',
+      ]);
+      expect(web.requested, [
+        'https://www.ivoox.com/podcast_sq_f11277629_1.html',
+      ]);
+    },
+  );
+
+  testWidgets('an iVoox podcast page with a webFeed subscribes to it', (
     tester,
   ) async {
-    final web = _Web({});
+    final web = _Web({
+      'https://www.ivoox.com/podcast_sq_f11277629_1.html':
+          '<script type="application/ld+json">'
+          '{"@type":"PodcastSeries","webFeed":"https://omny.test/f.rss"}'
+          '</script>',
+    });
     final repo = await _open(
       tester,
       web,
       'https://www.ivoox.com/en/p_sq_f11277629_1.html',
     );
     expect(repo.subscribeCalls.map((c) => c.feedUrl.toString()), [
-      'https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml',
+      'https://omny.test/f.rss',
     ]);
-    expect(web.requested, isEmpty);
   });
 
   testWidgets('a page with one feed link subscribes to that feed', (

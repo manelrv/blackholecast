@@ -61,6 +61,7 @@ class OpmlImportController extends ChangeNotifier {
     this.concurrency = 4,
     this._states,
     this._coverPreloader,
+    this._resolveFeed,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now,
        entries = List.unmodifiable([
@@ -82,6 +83,11 @@ class OpmlImportController extends ChangeNotifier {
   /// Fills the cover cache with the podcasts a run adds (S6), so Library does
   /// not load 100+ covers while the user scrolls it.
   final CoverPreloader? _coverPreloader;
+
+  /// Maps an outline's feed URL to the one to subscribe (iVoox mirrors to the
+  /// show's real feed, S6); null keeps the URL. Must not throw. Runs inside
+  /// the bounded workers, so its requests are as concurrent as the subscribes.
+  final Future<Uri> Function(Uri feedUrl)? _resolveFeed;
 
   /// Covers of the podcasts the current run added.
   final List<Uri?> _addedCovers = [];
@@ -230,7 +236,12 @@ class OpmlImportController extends ChangeNotifier {
     entry.status = OpmlEntryStatus.running;
     notifyListeners();
     try {
-      final podcast = await _repository.subscribe(entry.feed.feedUrl);
+      final resolve = _resolveFeed;
+      final podcast = await _repository.subscribe(
+        resolve == null
+            ? entry.feed.feedUrl
+            : await resolve(entry.feed.feedUrl),
+      );
       entry.status = OpmlEntryStatus.added;
       _addedCovers.add(podcast.imageUrl);
       await _markEarlierPlayed(podcast);

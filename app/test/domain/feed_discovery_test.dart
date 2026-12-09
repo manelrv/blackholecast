@@ -180,4 +180,42 @@ void main() {
       );
     });
   });
+
+  group('iVoox ids and webFeed', () {
+    test('ivooxPodcastId reads page and feed_fg URLs only', () {
+      expect(
+        FeedDiscovery.ivooxPodcastId(
+          Uri.parse('https://www.ivoox.com/en/x_sq_f1169241_1.html?a=1'),
+        ),
+        '169241',
+      );
+      expect(
+        FeedDiscovery.ivooxPodcastId(
+          Uri.parse('https://feeds.ivoox.com/feed_fg_f1169241_filtro_1.xml'),
+        ),
+        '169241',
+      );
+      expect(
+        FeedDiscovery.ivooxPodcastId(
+          Uri.parse('https://example.com/feed_fg_f1169241_filtro_1.xml'),
+        ),
+        isNull,
+      );
+    });
+
+    test('webFeed is the external JSON-LD webFeed, else null', () {
+      expect(
+        FeedDiscovery.webFeed(_fixture('ivoox_podcast_webfeed.html')),
+        Uri.parse('https://example.com/d/playlist/abc/podcast.rss'),
+      );
+      expect(
+        FeedDiscovery.webFeed(_fixture('ivoox_podcast_no_webfeed.html')),
+        isNull,
+      );
+      expect(
+        FeedDiscovery.webFeed(_fixture('ivoox_podcast_ivoox_webfeed.html')),
+        isNull,
+      );
+    });
+  });
 }

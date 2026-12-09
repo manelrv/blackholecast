@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/feed/feed_fetcher.dart';
 import '../../domain/discover.dart' show DiscoverPodcast;
 import '../../domain/discover_ranking.dart' show ForYouReason;
-import '../../domain/feed_discovery.dart';
 import '../../domain/feed_submission.dart';
 import '../../domain/network_status.dart';
 import '../../domain/search_service.dart' show DirectoryStatus;
@@ -209,9 +208,10 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       _error = null;
     });
     try {
-      final podcast = await ref
-          .read(podcastRepositoryProvider)
-          .subscribe(result.feedUrl);
+      final feed = await ref
+          .read(feedPageFinderProvider)
+          .resolveIvoox(result.feedUrl);
+      final podcast = await ref.read(podcastRepositoryProvider).subscribe(feed);
       if (mounted) _done(podcast);
     } on FeedFetchException catch (e) {
       if (mounted) {
@@ -279,9 +279,11 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         ? FeedCredentials(username: _username.text, password: _password.text)
         : null;
     try {
-      // A known page shape names its feed: no request for the page itself.
-      final known = FeedDiscovery.knownFeed(url);
-      final podcast = await _subscribeTo(known ?? url, credentials);
+      // An iVoox podcast (page or mirror feed URL) moves to the show's real
+      // feed when its page names one (S6); other URLs pass through.
+      final target = await ref.read(feedPageFinderProvider).resolveIvoox(url);
+      if (!mounted) return;
+      final podcast = await _subscribeTo(target, credentials);
       _submitToIndex(podcast, withCredentials: credentials != null);
       if (mounted) _done(podcast);
     } on _PageHasNoFeed {

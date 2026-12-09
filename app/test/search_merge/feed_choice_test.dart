@@ -103,4 +103,65 @@ void main() {
       ),
     );
   });
+
+  group('resolve (iVoox mirrors, S6)', () {
+    final ivoox = 'https://feeds.ivoox.com/feed_fg_f19_filtro_1.xml';
+    Future<Uri> resolve(Uri u) async =>
+        u.toString() == ivoox ? Uri.parse('https://omny.test/f.rss') : u;
+
+    test('an iVoox candidate is fetched at its resolved feed', () async {
+      final seen = <Uri>[];
+      final chosen = await chooseFeed(
+        fetcher({
+          'https://omny.test/f.rss': () =>
+              http.Response(feed('Omny', newDate), 200),
+        }, seen),
+        SearchResult(
+          feedUrl: Uri.parse(ivoox),
+          title: 'Show',
+          source: SearchSource.server,
+        ),
+        resolve: resolve,
+      );
+      expect(chosen.feedUrl.toString(), 'https://omny.test/f.rss');
+      expect(seen.map((u) => u.toString()), ['https://omny.test/f.rss']);
+    });
+
+    test('the resolved feed competes by newest episode', () async {
+      final chosen = await chooseFeed(
+        fetcher({
+          'https://omny.test/f.rss': () =>
+              http.Response(feed('Omny', oldDate), 200),
+          'https://it.test/f.xml': () =>
+              http.Response(feed('New', newDate), 200),
+        }),
+        SearchResult(
+          feedUrl: Uri.parse(ivoox),
+          title: 'Show',
+          source: SearchSource.server,
+          alternateFeedUrls: [Uri.parse('https://it.test/f.xml')],
+        ),
+        resolve: resolve,
+      );
+      expect(chosen.feedUrl.toString(), 'https://it.test/f.xml');
+    });
+
+    test('candidates resolving to the same feed are fetched once', () async {
+      final seen = <Uri>[];
+      await chooseFeed(
+        fetcher({
+          'https://omny.test/f.rss': () =>
+              http.Response(feed('Omny', newDate), 200),
+        }, seen),
+        SearchResult(
+          feedUrl: Uri.parse(ivoox),
+          title: 'Show',
+          source: SearchSource.server,
+          alternateFeedUrls: [Uri.parse('https://omny.test/f.rss')],
+        ),
+        resolve: resolve,
+      );
+      expect(seen, hasLength(1));
+    });
+  });
 }

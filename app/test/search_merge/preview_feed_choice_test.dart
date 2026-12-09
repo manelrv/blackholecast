@@ -66,4 +66,58 @@ void main() {
       );
     },
   );
+
+  testWidgets('an iVoox result is previewed and subscribed at its webFeed', (
+    tester,
+  ) async {
+    final repo = FakePodcastRepository();
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      if (url == 'https://www.ivoox.com/podcast_sq_f19_1.html') {
+        return http.Response(
+          '<script type="application/ld+json">'
+          '{"webFeed":"https://omny.test/f.rss"}</script>',
+          200,
+        );
+      }
+      return http.Response(
+        url == 'https://omny.test/f.rss'
+            ? feed('Episode 200', 'Wed, 07 Oct 2026 10:00:00 GMT')
+            : feed('Episode 29', 'Mon, 06 Jun 2022 10:00:00 GMT'),
+        200,
+      );
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          httpClientProvider.overrideWithValue(client),
+          feedFetcherProvider.overrideWithValue(
+            FeedFetcher(userAgent: 'test', client: client),
+          ),
+          podcastRepositoryProvider.overrideWithValue(repo),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PodcastPreviewScreen(
+            result: SearchResult(
+              feedUrl: Uri.parse(
+                'https://feeds.ivoox.com/feed_fg_f19_filtro_1.xml',
+              ),
+              title: 'Show',
+              source: SearchSource.server,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Episode 200'), findsOneWidget);
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(
+      repo.subscribeCalls.single.feedUrl.toString(),
+      'https://omny.test/f.rss',
+    );
+  });
 }

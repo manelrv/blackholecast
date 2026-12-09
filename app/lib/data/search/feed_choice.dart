@@ -17,9 +17,22 @@ class ChosenFeed {
 /// the latest (product spec S1, S3). A tie, or feeds without dates, goes to
 /// the first candidate (Podcast Index's). A candidate that fails is skipped.
 ///
+/// With [resolve] (`FeedPageFinder.resolveIvoox`), each candidate is first
+/// mapped to the feed to fetch, so an iVoox mirror whose page names the
+/// show's real feed competes as that feed (S6); candidates that map to the
+/// same URL are fetched once.
+///
 /// Throws the [FeedFetchException] of the first candidate when none works.
-Future<ChosenFeed> chooseFeed(FeedFetcher fetcher, SearchResult result) async {
-  final urls = result.candidateFeedUrls;
+Future<ChosenFeed> chooseFeed(
+  FeedFetcher fetcher,
+  SearchResult result, {
+  Future<Uri> Function(Uri)? resolve,
+}) async {
+  final candidates = result.candidateFeedUrls;
+  final mapped = resolve == null
+      ? candidates
+      : await Future.wait(candidates.map(resolve));
+  final urls = mapped.toSet().toList();
   final fetched = await Future.wait([
     for (final url in urls) _fetch(fetcher, url),
   ]);

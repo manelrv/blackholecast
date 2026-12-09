@@ -44,6 +44,7 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
       final chosen = await chooseFeed(
         ref.read(feedFetcherProvider),
         widget.result,
+        resolve: ref.read(feedPageFinderProvider).resolveIvoox,
       );
       if (!mounted) return;
       setState(() {
