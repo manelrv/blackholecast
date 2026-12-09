@@ -147,6 +147,11 @@ abstract final class LocalSettings {
   /// `system`. A device preference, never in [SyncedSettings.keys].
   static const themeMode = 'theme_mode';
 
+  /// The chosen theme (community themes, S6): the id of a bundled theme;
+  /// anything else reads as `standard`. A device preference, never in
+  /// [SyncedSettings.keys].
+  static const themeId = 'theme_id';
+
   /// Silence trimming level (listen-better, S2): `off`, `light`, `medium` or
   /// `strong`; anything else reads as `off`. Device only until T3d syncs it.
   static const trimLevel = 'trim_level';

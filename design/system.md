@@ -185,7 +185,20 @@ Links, selection, focus, switches and sliders stay in `--text`. Never use amber 
 
 - Files: `app/assets/fonts/space_grotesk/` has `SpaceGrotesk-Regular.ttf` (400), `-Medium.ttf` (500), `-Bold.ttf` (700) and `OFL.txt`. Source: github.com/floriankarsten/space-grotesk (static TTFs). Upstream has no SemiBold, so `w600` renders as Bold; the display styles use 500 and 700 only.
 - License: SIL Open Font License 1.1. `registerFontLicenses()` (`app/lib/ui/theme/bhc_licenses.dart`, called from `main`) registers the bundled `OFL.txt` with `LicenseRegistry` under the package name "Space Grotesk", so it appears on the app's licenses page.
+- Theme fonts (community themes T9): `app/assets/fonts/jetbrains_mono/` has `JetBrainsMono-Variable.ttf` (one variable font, wght 100-800; `FontWeight` picks the weight) and `OFL.txt`; `app/assets/fonts/chakra_petch/` has `ChakraPetch-Medium.ttf` (500), `-Bold.ttf` (700) and `OFL.txt`. Sources (github.com/google/fonts, `main`): `ofl/jetbrainsmono/JetBrainsMono[wght].ttf`, `ofl/chakrapetch/ChakraPetch-Medium.ttf`, `ofl/chakrapetch/ChakraPetch-Bold.ttf` and each folder's `OFL.txt`, downloaded from raw.githubusercontent.com. Families `JetBrainsMono` and `ChakraPetch`; a theme file may name them. Both licences are registered under "JetBrains Mono" and "Chakra Petch".
 - Nothing is fetched from the network at runtime.
+
+## Themes
+
+Three themes ship in the app as JSON files in `app/assets/themes/` (format: `docs/architecture.md`, Visual design), chosen in Settings > Appearance > Theme and stored on the device only. Dark and light still follow System · Dark · Light inside each theme.
+
+| Theme | File | Source artboard | Fonts | Look |
+|---|---|---|---|---|
+| Standard | `standard.json` | the tokens in this document | Space Grotesk display, platform sans body | The current look. |
+| Phosphor terminal (`terminal-fosforo`) | `terminal-fosforo.json` | `design/era-themes/01-terminal-fosforo.html` | JetBrains Mono for display and body | Green on black (light: continuous-paper), radii 0, square ring, cover and play button, phosphor glow. |
+| Cut corners (`escritorio-chaflan`) | `escritorio-chaflan.json` | `design/era-themes/04-escritorio-chaflan.html` | Chakra Petch display, platform sans body | Violet with amber, top-left and bottom-right corners cut by the radius value, glow kept. |
+
+The two era themes are styles of an era, never another product's look (clean-room rule). Alternatives not shipped: artboards 02 and 03 of the same folder.
 
 ## Home
 
@@ -360,7 +373,7 @@ Screens S10 of `odd/tasks/ui-redesign.md`: `app/lib/ui/you/`, `app/lib/ui/settin
 
 ### Settings
 
-- Groups in order: Appearance (System · Dark · Light), Playback (speed, skip back, skip forward, autoplay queue, continue with the podcast, headset buttons), Downloads (mobile data, delete after listening), Transcription (auto-transcription: on the Mac the switch, four explanation lines, the queue status line and the link row to Transcripts; on other devices a read-only “your Mac does it” status, the sync state and the same link row), Storage, Notifications, Account (one link row to the account details: sign in or email, sync status and Sync now, Sign out, Delete account), About.
+- Groups in order: Appearance (System · Dark · Light, then a "Theme" label and one radio row per bundled theme with a small preview: background, text and corona swatches in the theme's corner shape; applies at once, stored on this device only), Playback (speed, skip back, skip forward, autoplay queue, continue with the podcast, headset buttons), Downloads (mobile data, delete after listening), Transcription (auto-transcription: on the Mac the switch, four explanation lines, the queue status line and the link row to Transcripts; on other devices a read-only “your Mac does it” status, the sync state and the same link row), Storage, Notifications, Account (one link row to the account details: sign in or email, sync status and Sync now, Sign out, Delete account), About.
 - **About:** the version, an "Open-source licenses" row that opens Flutter's licenses page (it lists the bundled Space Grotesk OFL text) and a muted privacy line ("No ads, no trackers, no analytics…"). The same rows are the body of the About screen opened from You.
 - **Subscriptions** (group label): *Import OPML* and *Export OPML* (the export has the privacy note). The same *Import OPML* label is the call to action of the empty Library; OPML is nowhere else.
 
