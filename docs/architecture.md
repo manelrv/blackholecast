@@ -1068,6 +1068,16 @@ Empty and loading states of collections (ux-review T4f) share three widgets in `
 - **Data isolation**: the test boots the real app over its own database file (`perf_library`, deleted and recreated empty at the start), its own cover cache folder and a no-op background refresh scheduler and widget sink, so it never reads or writes the installed app's podcasts, settings or covers. It does use the app's package id: the profile build is installed over the app, and when the installed app was signed with another key (a Play or release build) Flutter uninstalls it first, which **erases the app's data on that phone**. The script asks for confirmation (`-y` skips it). Leftovers of a run (`perf_library*` files, the cover folder) stay in the app's storage until the next run empties them or the app is uninstalled.
 - **Not in CI**: it needs a device. It belongs to the release checklist, before a store upload.
 
+## Release checklist
+
+Run before every upload to Google Play or App Store Connect (S6 of `odd/tasks/release-validation.md`); a build that fails a step is not uploaded.
+
+1. **Code**: CI green on `main` for the commit being released; the build number raised (`version:` in `app/pubspec.yaml`).
+2. **Performance**: `tool/device_perf.sh <adb-device-id>` on the Redmi 13C. Compare `app/build/perf_library.json` with the previous release's run; a phase whose share of frames over 16 ms rises by more than 2 points, or whose worst build or raster frame doubles, is investigated before uploading.
+3. **Store artifacts**: the AAB (`BLACKHOLECAST_UPLOAD_SIGNING=1`, see Android release signing) and the IPA built from that commit with `app/dart_defines.prod.json`; `audit_release_exposure` (REA) on both finds no source maps, credentials or debug files.
+4. **Manual smoke on real phones** (Redmi with a release build of the same commit and prod defines installed with `adb install -r`; iPhone with the TestFlight build): sign in and sync; import a large OPML and scroll Library; play an episode for 15 minutes with the screen off and use the notification and lock-screen controls; switch themes; open a transcript; download an episode and play it offline.
+5. **Notes**: release notes in en, es and ca; known issues written in the inbox (`odd/inbox.md`).
+
 ## CI
 
 - `.github/workflows/ci.yml` runs every job on GitHub-hosted runners, free for a public repository. Linux jobs (Generated code, App format and analyze, App tests, Linux build, Server) run on `ubuntu-24.04-arm` (ARM64, the architecture the CI has always built); the bookkeeping jobs (Changes, DCO, CI result) on `ubuntu-latest`; the Windows build on `windows-latest` (x64) and `windows-11-arm` (ARM64). There is no self-hosted runner and none may be registered for this repository: a pull request from a fork must never run on a machine of ours.
