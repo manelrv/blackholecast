@@ -19,6 +19,7 @@ Podcast _pod(List<Episode> episodes) => Podcast(
 );
 
 void main() {
+  _newestEpisodeTests();
   test('a recent untouched newest episode is new', () {
     final p = _pod([_ep('a', _now.subtract(const Duration(days: 1)))]);
     expect(hasNewEpisode(p, const {}, _now), isTrue);
@@ -112,6 +113,55 @@ void main() {
         _ep('past', _now.subtract(const Duration(days: 7, seconds: 1))),
       ]);
       expect(newEpisodeCount(p, const {}, _now), 1);
+    });
+  });
+}
+
+void _newestEpisodeTests() {
+  group('newestEpisode', () {
+    final t = DateTime.utc(2026, 11, 20);
+
+    test('picks the max date; ties keep the first in feed order; null dates '
+        'are ignored', () {
+      final a = _ep('a', t);
+      final b = _ep('b', t.add(const Duration(days: 1)));
+      final c = _ep('c', t.add(const Duration(days: 1)));
+      final n = _ep('n', null);
+      expect(newestEpisode([n, a, b, c]), same(b));
+      expect(newestEpisode([c, b, a]), same(c));
+      expect(newestEpisode([n]), isNull);
+      expect(newestEpisode(const []), isNull);
+    });
+
+    test('is the same answer on repeated calls for one list instance', () {
+      final list = [_ep('a', t), _ep('b', t.add(const Duration(days: 2)))];
+      expect(newestEpisode(list), same(list[1]));
+      expect(newestEpisode(list), same(list[1]));
+      expect(newestEpisode([_ep('n', null)]), isNull);
+    });
+
+    test('is recomputed for a new list instance', () {
+      final old = _ep('old', t);
+      final fresh = _ep('fresh', t.add(const Duration(days: 3)));
+      expect(newestEpisode([old]), same(old));
+      expect(newestEpisode([old, fresh]), same(fresh));
+    });
+
+    test('hasNewEpisode keeps the scan rule through the memo', () {
+      final p = _pod([
+        _ep('x', _now.subtract(const Duration(days: 2))),
+        _ep('y', _now.subtract(const Duration(days: 2))),
+      ]);
+      // Tie: the first (x) is the newest, so y's state is irrelevant.
+      expect(
+        hasNewEpisode(p, {'x': const EpisodeState(played: true)}, _now),
+        isFalse,
+      );
+      expect(
+        hasNewEpisode(p, {'y': const EpisodeState(played: true)}, _now),
+        isTrue,
+      );
+      expect(hasNewEpisode(p, const {}, _now), isTrue);
     });
   });
 }

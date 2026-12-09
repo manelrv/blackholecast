@@ -21,17 +21,53 @@ bool hasNewEpisode(
   Map<String, EpisodeState> states,
   DateTime now,
 ) {
+  final newest = newestEpisode(podcast.episodes);
+  if (newest == null) return false;
+  return newestEpisodeIsNew(
+    newest,
+    states[newest.guid] ?? const EpisodeState(),
+    now,
+  );
+}
+
+/// The newest episode of [episodes] by publication time (episodes without
+/// one are ignored; equal times keep the first in feed order), or null when
+/// none has a date.
+///
+/// Memoized per list instance: the library grid asks on every cell build and
+/// a podcast can have thousands of episodes. The subscriptions stream keeps
+/// the list of an unchanged feed identical, so the scan runs once per change.
+Episode? newestEpisode(List<Episode> episodes) {
+  if (episodes.isEmpty) return null;
+  final cached = _newestByList[episodes];
+  if (cached != null) return cached.episode;
   Episode? newest;
-  for (final e in podcast.episodes) {
+  for (final e in episodes) {
     final at = e.publishedAt;
     if (at == null) continue;
     final best = newest?.publishedAt;
     if (best == null || at.isAfter(best)) newest = e;
   }
-  final published = newest?.publishedAt;
-  if (newest == null || published == null) return false;
+  _newestByList[episodes] = _Newest(newest);
+  return newest;
+}
+
+// Wrapped because an Expando cannot hold null (no dated episode).
+final _newestByList = Expando<_Newest>('newestEpisode');
+
+class _Newest {
+  const _Newest(this.episode);
+
+  final Episode? episode;
+}
+
+/// Whether [newest] (the newest episode of a podcast, see [newestEpisode])
+/// is new at [now] given its [state]: published at most [newEpisodeWindow]
+/// ago and not played, not started and not archived.
+bool newestEpisodeIsNew(Episode newest, EpisodeState state, DateTime now) {
+  final published = newest.publishedAt;
+  if (published == null) return false;
   if (now.difference(published) > newEpisodeWindow) return false;
-  final state = states[newest.guid] ?? const EpisodeState();
   return !state.played && state.position == Duration.zero && !state.archived;
 }
 
