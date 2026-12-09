@@ -689,6 +689,7 @@
   "podcastSupport": "Dona suport a aquest podcast",
   "podcastSupportOpenFailed": "No s'ha pogut obrir l'enllaç",
   "ivooxPreviewNotice": "{minutes, plural, =1{Aquest episodi és un avanç d'1 min.} other{Aquest episodi és un avanç d'uns {minutes} min.}} L'episodi complet només és a iVoox.",
+  "episodePreviewLabel": "Avançament",
   "ivooxPreviewListen": "Escoltar a iVoox",
   "ivooxPreviewLength": "{preview} (el feed diu {declared})",
   "searchLinkHint": "No trobes el pòdcast? Si és a iVoox o a un altre web, enganxa aquí l'enllaç de la seva pàgina.",

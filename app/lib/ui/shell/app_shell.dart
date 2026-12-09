@@ -19,6 +19,7 @@ import '../../state/providers.dart';
 import '../../state/transcribe_requests.dart';
 import '../add_podcast/add_podcast_screen.dart';
 import '../home/home_screen.dart';
+import '../episode/ivoox_preview_notice.dart';
 import '../home/new_episodes.dart';
 import '../library/folder_screen.dart';
 import '../library/library_screen.dart';
@@ -512,6 +513,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ),
             if (playerOnly) const PlayerOnlyView(),
+            const IvooxPreviewOnPlay(),
           ],
         ),
       ),

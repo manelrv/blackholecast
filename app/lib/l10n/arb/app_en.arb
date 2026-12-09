@@ -3086,6 +3086,10 @@
       }
     }
   },
+  "episodePreviewLabel": "Preview",
+  "@episodePreviewLabel": {
+    "description": "Label on an episode row when iVoox serves only a preview of the episode."
+  },
   "ivooxPreviewListen": "Listen on iVoox",
   "@ivooxPreviewListen": {
     "description": "Button of the iVoox preview notice; opens the episode (or podcast) page on iVoox."

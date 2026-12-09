@@ -12,6 +12,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../episode/episode_actions_menu.dart';
 import '../episode/episode_detail_screen.dart';
+import '../episode/ivoox_preview_notice.dart';
 import '../settings/settings_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_typography.dart';
@@ -182,6 +183,7 @@ class EpisodeRow extends ConsumerWidget {
     final inFlight =
         download != null && download!.status != DownloadStatus.downloaded;
     final label = _label(l10n, episode);
+    final preview = watchIvooxPreview(ref, episode) != null;
     final meta = episodeMetaLine(l10n, episode, state);
     final fraction = episodeProgressFraction(episode, state);
     final manager = ref.read(downloadManagerProvider);
@@ -255,6 +257,7 @@ class EpisodeRow extends ConsumerWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (!table && meta.isNotEmpty) Text(meta, style: muted),
+              if (preview) Text(l10n.episodePreviewLabel, style: muted),
               if (played)
                 Icon(
                   Icons.check_circle,

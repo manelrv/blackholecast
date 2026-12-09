@@ -180,11 +180,17 @@ final ivooxPreviewProbeProvider = Provider<IvooxPreviewProbe>(
 );
 
 /// The size in bytes of the audio file served at an iVoox enclosure URL, or
-/// null when it cannot be told (offline, error). Asked once while a screen
-/// shows the episode.
-final ivooxServedBytesProvider = FutureProvider.autoDispose.family<int?, Uri>(
-  (ref, url) => ref.watch(ivooxPreviewProbeProvider).servedBytes(url),
-);
+/// null when it cannot be told (offline, error). An answer is kept for the
+/// session (the rows of a list, the notice on play and the full player share
+/// one probe per URL); a failure is not, so it is asked again later.
+final ivooxServedBytesProvider = FutureProvider.autoDispose.family<int?, Uri>((
+  ref,
+  url,
+) async {
+  final served = await ref.watch(ivooxPreviewProbeProvider).servedBytes(url);
+  if (served != null) ref.keepAlive();
+  return served;
+});
 
 /// Podcast search: our server (when `BLACKHOLECAST_API_URL` is set) and iTunes
 /// at the same time, joined (S1, S8).

@@ -72,7 +72,8 @@ class IvooxPreviewNotice extends ConsumerWidget {
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 key: const ValueKey('ivoox-preview-listen'),
-                onPressed: () => unawaited(_open(context, ref, link)),
+                onPressed: () =>
+                    unawaited(openIvooxListenLink(context, ref, link)),
                 icon: const Icon(Icons.open_in_new, size: 18),
                 label: Text(l10n.ivooxPreviewListen),
               ),
@@ -81,16 +82,84 @@ class IvooxPreviewNotice extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Future<void> _open(BuildContext context, WidgetRef ref, Uri url) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final message = AppLocalizations.of(context).podcastSupportOpenFailed;
-    var opened = false;
-    try {
-      opened = await ref.read(externalLinkOpenerProvider).open(url.toString());
-    } catch (_) {
-      // Treated as not opened.
+/// Opens [url] (the "Listen on iVoox" button); says so when it cannot.
+Future<void> openIvooxListenLink(
+  BuildContext context,
+  WidgetRef ref,
+  Uri url,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final message = AppLocalizations.of(context).podcastSupportOpenFailed;
+  var opened = false;
+  try {
+    opened = await ref.read(externalLinkOpenerProvider).open(url.toString());
+  } catch (_) {
+    // Treated as not opened.
+  }
+  if (!opened) messenger?.showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Says, with a bottom notice, that the episode that starts playing is an
+/// iVoox preview (S5): from the row, the queue, the next episode or the
+/// detail. Once per episode for the session; one probe per episode (shared
+/// with the rows and the screens). Draws nothing.
+class IvooxPreviewOnPlay extends ConsumerStatefulWidget {
+  const IvooxPreviewOnPlay({super.key});
+
+  @override
+  ConsumerState<IvooxPreviewOnPlay> createState() => _IvooxPreviewOnPlayState();
+}
+
+class _IvooxPreviewOnPlayState extends ConsumerState<IvooxPreviewOnPlay> {
+  final _said = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final playing = ref.watch(
+      playbackStateProvider.select(
+        (s) => s.value?.playing == true ? s.value : null,
+      ),
+    );
+    final episode = playing?.episode;
+    final podcast = playing?.podcast;
+    if (episode != null && podcast != null) {
+      final url = episode.enclosure.url;
+      final key = '${podcast.feedUrl}|${episode.guid}';
+      if (isIvooxAudio(url) &&
+          episode.enclosure.lengthBytes != null &&
+          episode.duration != null &&
+          !_said.contains(key)) {
+        final served = ref.watch(ivooxServedBytesProvider(url)).value;
+        final preview = served == null
+            ? null
+            : ivooxPreviewLength(episode, servedBytes: served);
+        if (preview != null) {
+          _said.add(key);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _show(podcast, episode, preview);
+          });
+        }
+      }
     }
-    if (!opened) messenger?.showSnackBar(SnackBar(content: Text(message)));
+    return const SizedBox.shrink();
+  }
+
+  void _show(Podcast podcast, Episode episode, Duration preview) {
+    final l10n = AppLocalizations.of(context);
+    final link = episode.link ?? podcast.link;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(l10n.ivooxPreviewNotice(previewMinutes(preview))),
+        action: link == null
+            ? null
+            : SnackBarAction(
+                label: l10n.ivooxPreviewListen,
+                onPressed: () =>
+                    unawaited(openIvooxListenLink(context, ref, link)),
+              ),
+      ),
+    );
   }
 }

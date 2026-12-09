@@ -25,6 +25,7 @@ import 'effects_chip.dart';
 import 'player_cover.dart';
 import 'player_controls.dart';
 import '../episode/episode_detail_screen.dart';
+import '../episode/ivoox_preview_notice.dart';
 import '../episode/episode_notes_parts.dart' show hasEpisodeNotes;
 import 'transcript_card.dart';
 import 'transcript_entry.dart';
@@ -242,6 +243,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                   ),
                                 ),
                               ),
+                            ),
+                          if (state.podcast != null)
+                            IvooxPreviewNotice(
+                              podcast: state.podcast!,
+                              episode: episode,
                             ),
                           if (state.chapters.isNotEmpty)
                             _ChapterBar(state: state, player: player),
