@@ -532,9 +532,8 @@ void main() {
   });
 
   test('an oversized chamfer leaves a usable square interior', () {
-    final path = const BhcChamferBorder(
-      cut: 999,
-    ).getOuterPath(const Rect.fromLTWH(0, 0, 40, 40));
+    final path = const BhcChamferBorder(cut: 999)
+        .getOuterPath(const Rect.fromLTWH(0, 0, 40, 40));
     expect(path.contains(const Offset(20, 21)), isTrue);
     expect(path.contains(const Offset(1, 1)), isFalse);
     expect(path.contains(const Offset(39, 39)), isFalse);
