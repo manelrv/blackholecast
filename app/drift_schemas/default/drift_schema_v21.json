@@ -1473,16 +1473,6 @@
             "dsl_features": []
           },
           {
-            "name": "episode_sort",
-            "getter_name": "episodeSort",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
             "name": "updated_at",
             "getter_name": "updatedAt",
             "moor_type": "dateTime",
@@ -2189,6 +2179,63 @@
       "references": [],
       "type": "table",
       "data": {
+        "name": "podcast_episode_sorts",
+        "was_declared_in_moor": false,
+        "columns": [
+          {
+            "name": "feed_url",
+            "getter_name": "feedUrl",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sort",
+            "getter_name": "sort",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "dateTime",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "device_id",
+            "getter_name": "deviceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [],
+        "explicit_pk": [
+          "feed_url"
+        ]
+      }
+    },
+    {
+      "id": 28,
+      "references": [],
+      "type": "table",
+      "data": {
         "name": "generated_transcripts",
         "was_declared_in_moor": false,
         "columns": [
@@ -2350,7 +2397,7 @@
       }
     },
     {
-      "id": 28,
+      "id": 29,
       "references": [],
       "type": "table",
       "data": {
@@ -2428,7 +2475,7 @@
       }
     },
     {
-      "id": 29,
+      "id": 30,
       "references": [],
       "type": "table",
       "data": {
@@ -2537,7 +2584,7 @@
       }
     },
     {
-      "id": 30,
+      "id": 31,
       "references": [],
       "type": "table",
       "data": {
@@ -2616,7 +2663,7 @@
       }
     },
     {
-      "id": 31,
+      "id": 32,
       "references": [],
       "type": "table",
       "data": {
@@ -2664,13 +2711,13 @@
       }
     },
     {
-      "id": 32,
+      "id": 33,
       "references": [
-        29
+        30
       ],
       "type": "index",
       "data": {
-        "on": 29,
+        "on": 30,
         "name": "person_name_key",
         "sql": null,
         "unique": false,
@@ -2683,13 +2730,13 @@
       }
     },
     {
-      "id": 33,
+      "id": 34,
       "references": [
-        29
+        30
       ],
       "type": "index",
       "data": {
-        "on": 29,
+        "on": 30,
         "name": "person_href",
         "sql": null,
         "unique": false,
@@ -2879,7 +2926,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"podcast_playback_settings\" (\"feed_url\" TEXT NOT NULL, \"speed\" REAL NULL, \"skip_intro_seconds\" INTEGER NOT NULL DEFAULT 0, \"skip_outro_seconds\" INTEGER NOT NULL DEFAULT 0, \"trim_level\" TEXT NULL, \"voice_boost\" INTEGER NULL CHECK (\"voice_boost\" IN (0, 1)), \"skip_sponsor_chapters\" INTEGER NULL CHECK (\"skip_sponsor_chapters\" IN (0, 1)), \"auto_transcribe\" TEXT NULL, \"episode_sort\" TEXT NULL, \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, PRIMARY KEY (\"feed_url\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"podcast_playback_settings\" (\"feed_url\" TEXT NOT NULL, \"speed\" REAL NULL, \"skip_intro_seconds\" INTEGER NOT NULL DEFAULT 0, \"skip_outro_seconds\" INTEGER NOT NULL DEFAULT 0, \"trim_level\" TEXT NULL, \"voice_boost\" INTEGER NULL CHECK (\"voice_boost\" IN (0, 1)), \"skip_sponsor_chapters\" INTEGER NULL CHECK (\"skip_sponsor_chapters\" IN (0, 1)), \"auto_transcribe\" TEXT NULL, \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, PRIMARY KEY (\"feed_url\"));"
         }
       ]
     },
@@ -2943,6 +2990,15 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE TABLE IF NOT EXISTS \"podcast_folders\" (\"feed_url\" TEXT NOT NULL, \"folder_id\" TEXT NULL, \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, PRIMARY KEY (\"feed_url\"));"
+        }
+      ]
+    },
+    {
+      "name": "podcast_episode_sorts",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"podcast_episode_sorts\" (\"feed_url\" TEXT NOT NULL, \"sort\" TEXT NULL, \"updated_at\" TEXT NOT NULL, \"device_id\" TEXT NOT NULL, PRIMARY KEY (\"feed_url\"));"
         }
       ]
     },

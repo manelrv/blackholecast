@@ -133,6 +133,7 @@ const _typeOfKind = {
   SyncKind.podcastFolder: DataImportType.folders,
   SyncKind.setting: DataImportType.settings,
   SyncKind.podcastSettings: DataImportType.settings,
+  SyncKind.episodeSort: DataImportType.settings,
   SyncKind.generatedTranscript: DataImportType.transcripts,
 };
 

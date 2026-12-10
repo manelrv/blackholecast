@@ -4,14 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'generated/schema.dart';
 
-/// v20 to v21 (episode order per podcast, D45): `podcast_playback_settings`
-/// gets one nullable `episode_sort` column, null in every existing row; no
-/// existing value changes (S8).
+/// v20 to v21 (episode order per podcast, D45): `podcast_episode_sorts` is
+/// created, empty; no existing table or row changes (S8).
 void main() {
   final verifier = SchemaVerifier(GeneratedHelper());
 
-  test('populated v20 to v21 keeps every row and value and adds episode_sort '
-      'as null', () async {
+  test('populated v20 to v21 keeps every row and value and adds an empty '
+      'podcast_episode_sorts', () async {
     final schema = await verifier.schemaAt(20);
     final raw = schema.rawDatabase;
     raw.execute('''
@@ -38,24 +37,27 @@ void main() {
     addTearDown(db.close);
     await verifier.migrateAndValidate(db, 21);
 
-    final after =
-        (await db
-                .customSelect(
-                  'SELECT * FROM podcast_playback_settings ORDER BY feed_url',
-                )
-                .get())
-            .map((r) => r.data)
-            .toList();
-    expect(after, [
-      for (final before in settingsBefore) {...before, 'episode_sort': null},
-    ]);
-    // The device-only order the listener chose is untouched too: it becomes
-    // the default when read, nothing is rewritten.
+    expect(
+      (await db
+              .customSelect(
+                'SELECT * FROM podcast_playback_settings ORDER BY feed_url',
+              )
+              .get())
+          .map((r) => r.data)
+          .toList(),
+      settingsBefore,
+      reason: 'the podcast settings table is not altered',
+    );
     expect(
       (await db.customSelect('SELECT * FROM settings ORDER BY key').get())
           .map((r) => r.data)
           .toList(),
       keysBefore,
+      reason: 'the device-only podcast_sort stays as it is',
+    );
+    expect(
+      await db.customSelect('SELECT * FROM podcast_episode_sorts').get(),
+      isEmpty,
     );
   });
 

@@ -256,7 +256,6 @@ void main() {
       'speed': null,
       'skip_intro_seconds': 5,
       'skip_outro_seconds': 0,
-      'episode_sort': null,
       'updated_at': 1,
       'device_id': 'd',
     });
@@ -269,43 +268,12 @@ void main() {
     );
   });
 
-  test('the episode order is optional on the wire and an unknown name is '
-      'rejected by the model (the transport keeps such an item, see '
-      'sync_transport_test)', () {
-    final json = <String, Object?>{
-      'feed_url': 'https://f.example/rss',
-      'speed': null,
-      'skip_intro_seconds': 0,
-      'skip_outro_seconds': 0,
-      'episode_sort': null,
-      'updated_at': 1,
-      'device_id': 'd',
-    };
-    final cleared = SyncPodcastSettings.fromJson(json);
-    expect(cleared.episodeSort, isNull);
-    expect(
-      SyncPodcastSettings.fromJson({...json}..remove('episode_sort'))
-          .episodeSort,
-      isNull,
-    );
-    expect(
-      SyncPodcastSettings.fromJson({...json, 'episode_sort': 'shortest'})
-          .episodeSort,
-      SyncPodcastSettingsEpisodeSort.shortest,
-    );
-    expect(
-      () => SyncPodcastSettings.fromJson({...json, 'episode_sort': 'random'}),
-      throwsA(anything),
-    );
-  });
-
   test('rejects podcast settings without a speed key or a skip', () {
     final json = <String, Object?>{
       'feed_url': 'https://f.example/rss',
       'speed': 1.5,
       'skip_intro_seconds': 5,
       'skip_outro_seconds': 5,
-      'episode_sort': 'newest',
       'updated_at': 1,
       'device_id': 'd',
     };
@@ -549,6 +517,40 @@ void main() {
     expect(members[0].folderId, '8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64');
     expect(members[1].folderId, isNull);
     expect(members[1].toJson(), containsPair('folder_id', null));
+
+    final sorts = changes.episodeSort!;
+    expect(sorts, hasLength(2));
+    expect(sorts[0].sort, SyncEpisodeSortSort.longest);
+    expect(sorts[1].sort, isNull);
+    expect(sorts[1].toJson(), containsPair('sort', null));
+  });
+
+  test('the episode sort item needs its sort key, an unknown name is '
+      'rejected, and a response may carry the capability list', () {
+    final json = <String, Object?>{
+      'feed_url': 'https://f.example/rss',
+      'sort': null,
+      'updated_at': 1,
+      'device_id': 'd',
+    };
+    expect(SyncEpisodeSort.fromJson(json).sort, isNull);
+    expect(
+      () => SyncEpisodeSort.fromJson({...json}..remove('sort')),
+      throwsA(anything),
+    );
+    expect(
+      () => SyncEpisodeSort.fromJson({...json, 'sort': 'random'}),
+      throwsA(anything),
+    );
+    final response = SyncResponse.fromJson({
+      ...fixture('sync_response.json'),
+      'capabilities': ['episode_sort'],
+    });
+    expect(response.capabilities, ['episode_sort']);
+    expect(
+      SyncResponse.fromJson(fixture('sync_response.json')).capabilities,
+      isNull,
+    );
   });
 
   test('a response from a server without the folder kinds has no keys', () {

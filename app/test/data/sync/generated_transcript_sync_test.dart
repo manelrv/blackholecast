@@ -721,7 +721,7 @@ void main() {
       expect(server.requests[before]['cursor'], isNull, reason: 'full pull');
       expect(a.files.text(feed, 'ep-1'), vtt('perdido'));
       expect(await a.setting(SyncKeys.historyPulled), SyncKeys.fullPullLevel);
-      expect(SyncKeys.fullPullLevel, '9');
+      expect(SyncKeys.fullPullLevel, '10');
     });
 
     test(

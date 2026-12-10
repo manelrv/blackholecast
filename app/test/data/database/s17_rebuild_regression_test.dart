@@ -147,9 +147,7 @@ void main() {
               'ALTER TABLE podcasts DROP COLUMN $column',
             );
           }
-          await winner.customStatement(
-            'ALTER TABLE podcast_playback_settings DROP COLUMN episode_sort',
-          );
+          await winner.customStatement('DROP TABLE podcast_episode_sorts');
           await winner.customStatement('PRAGMA user_version = 19');
         });
       } finally {

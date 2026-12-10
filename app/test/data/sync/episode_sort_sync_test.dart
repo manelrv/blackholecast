@@ -5,11 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/fake_sync_server.dart';
 import '../../support/sync_device.dart';
 
-/// The episode order per podcast (the `episode_sort` field of
-/// `podcast_settings`) and the global default (the `default_episode_sort`
-/// setting), both ways (D45, S6), and the rules of S8(b): the app always
-/// writes the key (an explicit null clears), and an item that does not carry it
-/// never erases a local order.
+/// The episode order per podcast (the `episode_sort` kind, its own item and
+/// stamp) and the global default (the `default_episode_sort` setting), both
+/// ways (D45, S6).
 void main() {
   late FakeSyncServer server;
   late SyncDevice a;
@@ -33,99 +31,86 @@ void main() {
         item as Map<String, Object?>,
   ];
 
-  Future<PodcastPlaybackSettingsRow?> row(SyncDevice d) => (d.db.select(
-    d.db.podcastPlaybackSettings,
+  Future<PodcastEpisodeSortRow?> row(SyncDevice d) => (d.db.select(
+    d.db.podcastEpisodeSorts,
   )..where((r) => r.feedUrl.equals(feedKey))).getSingleOrNull();
 
   group('per podcast', () {
-    test('the order goes as a name, and a cleared one as an explicit null '
-        '(never omitted, so it clears the stored one)', () async {
+    test('the order goes as its own item, with an explicit null when '
+        'cleared, and the podcast settings item carries no order', () async {
+      await a.podcastSettings.setSkipIntro(feed, 30);
       await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.longest);
       await a.sync();
-      expect(sent('podcast_settings').single['episode_sort'], 'longest');
-      expect(server.podcastSettings('u1', feedKey)?['episode_sort'], 'longest');
+      final item = sent('episode_sort').single;
+      expect([item['feed_url'], item['sort']], [feedKey, 'longest']);
+      expect(
+        sent('podcast_settings').single.containsKey('episode_sort'),
+        isFalse,
+      );
+      expect(server.episodeSort('u1', feedKey)?['sort'], 'longest');
+      expect(await a.outbox(), isEmpty);
       a.now = a.now.add(const Duration(minutes: 1));
       await a.podcastSettings.setEpisodeSort(feed, null);
       await a.sync();
-      final last = sent('podcast_settings').last;
-      expect(last.containsKey('episode_sort'), isTrue);
-      expect(last['episode_sort'], isNull);
+      final last = sent('episode_sort').last;
+      expect(last.containsKey('sort'), isTrue);
+      expect(last['sort'], isNull);
+      expect(server.episodeSort('u1', feedKey)?['sort'], isNull);
     });
 
-    test('an item with no order set still carries the key as null', () async {
-      await a.podcastSettings.setSkipIntro(feed, 30);
+    test('a remote order is applied, adopts the stamp, and queues nothing; '
+        'null clears it', () async {
       await a.sync();
-      final item = sent('podcast_settings').single;
-      expect(item.containsKey('episode_sort'), isTrue);
-      expect(item['episode_sort'], isNull);
+      server.seedEpisodeSort(
+        'u1',
+        feedUrl: feedKey,
+        sort: 'shortest',
+        updatedAt: t0 + 1000,
+        deviceId: 'dev-x',
+      );
+      await a.sync();
+      var r = (await row(a))!;
+      expect([r.sort, r.deviceId], ['shortest', 'dev-x']);
+      expect(r.updatedAt.toUtc().millisecondsSinceEpoch, t0 + 1000);
+      expect(await a.outbox(), isEmpty);
+      server.seedEpisodeSort('u1', feedUrl: feedKey, updatedAt: t0 + 2000);
+      await a.sync();
+      r = (await row(a))!;
+      expect(r.sort, isNull);
     });
 
-    test('a remote order is applied; null clears it', () async {
+    test('an older remote order changes nothing', () async {
+      await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.oldest);
       await a.sync();
+      server.seedEpisodeSort(
+        'u1',
+        feedUrl: feedKey,
+        sort: 'newest',
+        updatedAt: t0 - 5000,
+      );
+      await a.sync();
+      expect((await row(a))!.sort, 'oldest');
+    });
+
+    test('an order this build does not know is dropped alone: the other '
+        'kinds of the page apply and the local order stays', () async {
+      await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.oldest);
+      await a.sync();
+      server.seedRawEpisodeSort('u1', {
+        'feed_url': feedKey,
+        'sort': 'random',
+        'updated_at': t0 + 5000,
+        'device_id': 'other',
+      });
       server.seedPodcastSettings(
         'u1',
         feedUrl: feedKey,
-        episodeSort: 'shortest',
-        updatedAt: t0 + 1000,
+        skipIntroSeconds: 15,
+        updatedAt: t0 + 6000,
       );
       await a.sync();
-      expect((await row(a))!.episodeSort, 'shortest');
-      expect(await a.outbox(), isEmpty);
-      server.seedPodcastSettings('u1', feedUrl: feedKey, updatedAt: t0 + 2000);
-      await a.sync();
-      expect((await row(a))!.episodeSort, isNull);
-    });
-
-    test('an item whose order this build does not know is applied with its '
-        'other fields and keeps the local order (never dropped behind the '
-        'cursor)', () async {
-      await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.oldest);
-      await a.sync();
-      for (final (i, value) in <Object?>['random', 5, true].indexed) {
-        server.seedRawPodcastSettings('u1', {
-          'feed_url': feedKey,
-          'speed': null,
-          'skip_intro_seconds': 5 + i * 5,
-          'skip_outro_seconds': 0,
-          'episode_sort': value,
-          'updated_at': t0 + 1000 * (i + 1),
-          'device_id': 'other-device',
-        });
-        await a.sync();
-        final r = (await row(a))!;
-        expect([r.episodeSort, r.skipIntroSeconds], ['oldest', 5 + i * 5]);
-      }
-    });
-
-    test('S8(b): an item that lacks the key (an old server) is applied with '
-        'its other fields and keeps the local order; an explicit null '
-        'clears it', () async {
-      await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.oldest);
-      await a.sync();
-      server.seedRawPodcastSettings('u1', {
-        'feed_url': feedKey,
-        'speed': null,
-        'skip_intro_seconds': 5,
-        'skip_outro_seconds': 0,
-        'updated_at': t0 + 1000,
-        'device_id': 'other-device',
-      });
-      await a.sync();
-      var r = (await row(a))!;
-      expect([r.episodeSort, r.skipIntroSeconds], ['oldest', 5]);
-      expect(await a.outbox(), isEmpty);
-      server.seedRawPodcastSettings('u1', {
-        'feed_url': feedKey,
-        'speed': null,
-        'skip_intro_seconds': 5,
-        'skip_outro_seconds': 0,
-        'episode_sort': null,
-        'updated_at': t0 + 2000,
-        'device_id': 'other-device',
-      });
-      await a.sync();
-      r = (await row(a))!;
-      expect(r.episodeSort, isNull);
+      expect((await row(a))!.sort, 'oldest');
+      expect((await a.podcastSettings.watch(feed).first).skipIntroSeconds, 15);
     });
 
     test('A sets an order, B receives it, and nothing echoes back', () async {
@@ -139,7 +124,7 @@ void main() {
       expect(await b.outbox(), isEmpty);
     });
 
-    test('a later "Por defecto" on B clears the order on A', () async {
+    test('a later "Default" on B clears the order on A', () async {
       await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.oldest);
       await a.sync();
       await b.sync();
@@ -149,6 +134,37 @@ void main() {
       await b.sync();
       await a.sync();
       expect((await a.podcastSettings.watch(feed).first).episodeSort, isNull);
+    });
+
+    test(
+      'a change of the other settings of the podcast on another device '
+      'does not touch the order, and the order does not touch them',
+      () async {
+        await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.oldest);
+        await a.sync();
+        await b.sync();
+        a.now = a.now.add(const Duration(minutes: 1));
+        b.now = b.now.add(const Duration(minutes: 2));
+        await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.longest);
+        await b.podcastSettings.setSkipIntro(feed, 40);
+        await b.sync();
+        await a.sync();
+        await b.sync();
+        for (final d in [a, b]) {
+          final s = await d.podcastSettings.watch(feed).first;
+          expect(
+            [s.episodeSort, s.skipIntroSeconds],
+            [EpisodeSort.longest, 40],
+          );
+        }
+      },
+    );
+
+    test('the first sync of an account sends every stored order', () async {
+      await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.shortest);
+      await a.db.delete(a.db.syncOutbox).go();
+      await a.sync();
+      expect(sent('episode_sort').single['sort'], 'shortest');
     });
   });
 

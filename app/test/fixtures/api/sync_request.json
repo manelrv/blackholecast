@@ -46,7 +46,6 @@
         "speed": 1.2,
         "skip_intro_seconds": 30,
         "skip_outro_seconds": 15,
-        "episode_sort": "longest",
         "updated_at": 1763640100000,
         "device_id": "0a1b2c3d",
         "trim_level": "light",
@@ -158,6 +157,20 @@
       {
         "feed_url": "https://feeds.example.com/bare",
         "folder_id": null,
+        "updated_at": 1763640100000,
+        "device_id": "9f8e7d6c"
+      }
+    ],
+    "episode_sort": [
+      {
+        "feed_url": "https://feeds.example.com/batman-university",
+        "sort": "longest",
+        "updated_at": 1763640100000,
+        "device_id": "0a1b2c3d"
+      },
+      {
+        "feed_url": "https://feeds.example.com/bare",
+        "sort": null,
         "updated_at": 1763640100000,
         "device_id": "9f8e7d6c"
       }

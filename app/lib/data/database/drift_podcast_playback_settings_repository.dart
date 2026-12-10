@@ -23,16 +23,27 @@ class DriftPodcastPlaybackSettingsRepository
 
   String _key(Uri feedUrl) => normalizeFeedUrl(feedUrl).toString();
 
+  /// The settings of the podcast, with its episode order (its own table and
+  /// stamp, D45); emits when either changes.
   @override
   Stream<PodcastPlaybackSettings> watch(Uri feedUrl) {
     final key = _key(feedUrl);
-    final query = _db.select(_db.podcastPlaybackSettings)
-      ..where((s) => s.feedUrl.equals(key));
-    return query
-        .watchSingleOrNull()
-        .map(
-          (row) => row == null
-              ? const PodcastPlaybackSettings()
+    return _db
+        .customSelect(
+          'SELECT 1',
+          readsFrom: {_db.podcastPlaybackSettings, _db.podcastEpisodeSorts},
+        )
+        .watch()
+        .asyncMap((_) async {
+          final row = await (_db.select(
+            _db.podcastPlaybackSettings,
+          )..where((s) => s.feedUrl.equals(key))).getSingleOrNull();
+          final sort = await (_db.select(
+            _db.podcastEpisodeSorts,
+          )..where((s) => s.feedUrl.equals(key))).getSingleOrNull();
+          final episodeSort = parseEpisodeSort(sort?.sort);
+          return row == null
+              ? PodcastPlaybackSettings(episodeSort: episodeSort)
               : PodcastPlaybackSettings(
                   speed: _speed(row.speed),
                   skipIntroSeconds: _skip(row.skipIntroSeconds),
@@ -41,9 +52,9 @@ class DriftPodcastPlaybackSettingsRepository
                   voiceBoost: row.voiceBoost,
                   skipSponsorChapters: row.skipSponsorChapters,
                   autoTranscribe: autoTranscribeOf(row.autoTranscribe),
-                  episodeSort: parseEpisodeSort(row.episodeSort),
-                ),
-        )
+                  episodeSort: episodeSort,
+                );
+        })
         .distinct();
   }
 
@@ -182,15 +193,28 @@ class DriftPodcastPlaybackSettingsRepository
     ),
   );
 
+  /// Writes the order in its own table with its own stamp and queues the
+  /// `episode_sort` item; the podcast's other settings and their stamp are not
+  /// touched, so a device that does not know the order cannot erase it.
   @override
-  Future<void> setEpisodeSort(Uri feedUrl, EpisodeSort? sort) => _write(
-    feedUrl,
-    (at, deviceId) => PodcastPlaybackSettingsCompanion(
-      episodeSort: Value(sort?.name),
-      updatedAt: Value(at),
-      deviceId: Value(deviceId),
-    ),
-  );
+  Future<void> setEpisodeSort(Uri feedUrl, EpisodeSort? sort) async {
+    final key = _key(feedUrl);
+    final deviceId = await _db.deviceId();
+    await _db.transaction(() async {
+      final at = await _db.allocateStamp(_clock());
+      await _db
+          .into(_db.podcastEpisodeSorts)
+          .insertOnConflictUpdate(
+            PodcastEpisodeSortsCompanion.insert(
+              feedUrl: key,
+              sort: Value(sort?.name),
+              updatedAt: at,
+              deviceId: deviceId,
+            ),
+          );
+      await _db.enqueueSync(SyncKind.episodeSort, key);
+    });
+  }
 
   static void _checkSkip(int seconds) {
     if (!isSkipSeconds(seconds)) {

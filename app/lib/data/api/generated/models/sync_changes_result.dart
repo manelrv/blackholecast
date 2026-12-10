@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'sync_bookmark.dart';
 import 'sync_episode_archive.dart';
+import 'sync_episode_sort.dart';
 import 'sync_episode_state.dart';
 import 'sync_folder.dart';
 import 'sync_generated_transcript.dart';
@@ -18,7 +19,7 @@ import 'sync_subscription.dart';
 
 part 'sync_changes_result.g.dart';
 
-/// The items of a response. All thirteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+/// The items of a response. All fourteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -54,6 +55,9 @@ class SyncChangesResult {
 
     /// Omitted means none (the server always sends it).
     this.podcastFolder,
+
+    /// Omitted means none (the server always sends it, after the other kinds).
+    this.episodeSort,
 
     /// Omitted means none (the server always sends it).
     this.generatedTranscript,
@@ -123,6 +127,10 @@ class SyncChangesResult {
   )
   final List<SyncPodcastFolder>? podcastFolder;
 
+  /// Omitted means none (the server always sends it, after the other kinds).
+  @JsonKey(name: "episode_sort", disallowNullValue: true, includeIfNull: false)
+  final List<SyncEpisodeSort>? episodeSort;
+
   /// Omitted means none (the server always sends it).
   @JsonKey(
     name: "generated_transcript",
@@ -144,6 +152,7 @@ class SyncChangesResult {
     "bookmark",
     "folder",
     "podcast_folder",
+    "episode_sort",
     "generated_transcript",
   };
 

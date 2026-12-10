@@ -252,6 +252,25 @@ class PodcastFolders extends Table {
   Set<Column> get primaryKey => {feedUrl};
 }
 
+/// The episode order of a podcast (D45, v21), synced as the `episode_sort` kind
+/// (whole item last-writer-wins) with a stamp of its own, apart from
+/// [PodcastPlaybackSettings]: apps and servers from before it write that item
+/// whole with their own stamp and cannot erase the order. One row per
+/// normalized feed URL; no foreign key (a row survives unsubscribing).
+/// [sort] is `newest`, `oldest`, `longest` or `shortest`; null follows the
+/// default order (a row with null is the stamped "back to the default", rows
+/// are never deleted). [updatedAt] and [deviceId] are the item's stamp.
+@DataClassName('PodcastEpisodeSortRow')
+class PodcastEpisodeSorts extends Table {
+  TextColumn get feedUrl => text()();
+  TextColumn get sort => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {feedUrl};
+}
+
 /// Key/value store; holds `device_id`.
 @DataClassName('SettingRow')
 class Settings extends Table {
@@ -433,10 +452,6 @@ class PodcastPlaybackSettings extends Table {
   /// Automatic transcription of new episodes (D35, v18): `always` or `never`;
   /// null follows the general setting.
   TextColumn get autoTranscribe => text().nullable()();
-
-  /// The podcast's own episode order (D45, v21): `newest`, `oldest`,
-  /// `longest` or `shortest`; null follows the default order.
-  TextColumn get episodeSort => text().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
   TextColumn get deviceId => text()();
 

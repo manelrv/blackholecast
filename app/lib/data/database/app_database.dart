@@ -32,6 +32,7 @@ part 'app_database.g.dart';
     Bookmarks,
     Folders,
     PodcastFolders,
+    PodcastEpisodeSorts,
     GeneratedTranscripts,
     PodcastPodroll,
     PodcastPeople,
@@ -242,16 +243,12 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(schema.podcasts, schema.podcasts.episodeCap);
         await m.addColumn(schema.podcasts, schema.podcasts.feedEpisodeCount);
       },
-      // v21: the episode order of each podcast (D45): adds `episode_sort` to
-      // `podcast_playback_settings`. Every existing row keeps its values and
-      // gets NULL (follow the default order). Nothing else is touched: the old
-      // device-only `podcast_sort` setting stays as it is and is read as the
-      // default order.
+      // v21: the episode order of each podcast (D45): creates
+      // `podcast_episode_sorts`, empty. No existing table or row is touched
+      // (`podcast_playback_settings` included); the old device-only
+      // `podcast_sort` setting stays as it is and is read as the default order.
       from20To21: (m, schema) async {
-        await m.addColumn(
-          schema.podcastPlaybackSettings,
-          schema.podcastPlaybackSettings.episodeSort,
-        );
+        await m.createTable(schema.podcastEpisodeSorts);
       },
     ),
     beforeOpen: (details) async {

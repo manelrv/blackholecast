@@ -309,7 +309,6 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
     bool? voiceBoost,
     bool? skipSponsorChapters,
     String? autoTranscribe,
-    String? episodeSort,
     required int updatedAt,
     String deviceId = 'other-device',
   }) => _store(userId, {
@@ -323,7 +322,6 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         'voice_boost': voiceBoost,
         'skip_sponsor_chapters': skipSponsorChapters,
         'auto_transcribe': autoTranscribe,
-        'episode_sort': episodeSort,
         'updated_at': updatedAt,
         'device_id': deviceId,
       },
@@ -483,11 +481,17 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
     ],
   });
 
-  /// Whether this server stores `episode_sort` and says so (`capabilities`).
-  /// False plays a server from before D45: it ignores the field, omits it in
-  /// answers, refuses the `default_episode_sort` setting and advertises
-  /// nothing.
+  /// Whether this server stores the `episode_sort` kind and the
+  /// `default_episode_sort` setting, and says so (`capabilities`). False plays
+  /// a server from before D45: it ignores the kind (and keeps none), refuses
+  /// the setting with a `400`, and advertises nothing. The kind and the setting
+  /// it was sent anyway are counted in [unsupportedSortsReceived].
   bool supportsEpisodeSort = true;
+
+  /// How many `episode_sort` items and `default_episode_sort` settings an old
+  /// server (see [supportsEpisodeSort]) was sent: an app that waits for the
+  /// capability sends none.
+  int unsupportedSortsReceived = 0;
 
   /// Stores [item] as it is, even a malformed one (a server from outside our
   /// contract): the answer carries it as such.
@@ -502,9 +506,8 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       throw const SyncException(SyncFailureKind.unauthorized);
     }
     final userId = accessToken.substring('token-'.length);
-    final body = jsonDecode(
-      jsonEncode(encodeSyncRequest(request)),
-    ) as Map<String, Object?>;
+    final body =
+        jsonDecode(jsonEncode(request.toJson())) as Map<String, Object?>;
     requests.add(body);
     events.add('sync');
     await onRequest?.call(body);
@@ -514,10 +517,12 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
     final user = _user(userId);
     final changes = (body['changes'] as Map<String, Object?>?) ?? const {};
     if (!supportsEpisodeSort) {
-      // A server from before D45 refuses the setting it does not know and
-      // ignores the field it does not know.
+      unsupportedSortsReceived +=
+          ((changes['episode_sort'] as List?) ?? const []).length;
+      // A server from before D45 refuses the setting it does not know.
       for (final s in (changes['settings'] as List?) ?? const []) {
         if ((s as Map)['key'] == 'default_episode_sort') {
+          unsupportedSortsReceived++;
           throw const SyncException(SyncFailureKind.invalidRequest);
         }
       }
@@ -535,6 +540,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       'bookmark',
       'folder',
       'podcast_folder',
+      'episode_sort',
       'generated_transcript',
     ]) {
       count += ((changes[k] as List?) ?? const []).length;
@@ -572,6 +578,11 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         throw const SyncException(SyncFailureKind.invalidRequest);
       }
     }
+    for (final raw in (changes['episode_sort'] as List?) ?? const []) {
+      if (supportsEpisodeSort && !_validEpisodeSort(raw)) {
+        throw const SyncException(SyncFailureKind.invalidRequest);
+      }
+    }
     _store(userId, changes);
 
     final items = <(int seq, String kind, Map<String, Object?> json)>[
@@ -598,6 +609,8 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         if (e.seq > from) (e.seq, 'folder', e.json),
       for (final e in user.podcastFolders.values)
         if (e.seq > from) (e.seq, 'podcast_folder', e.json),
+      for (final e in user.episodeSorts.values)
+        if (e.seq > from) (e.seq, 'episode_sort', e.json),
       for (final e in user.transcripts.values)
         if (e.seq > from) (e.seq, 'generated_transcript', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -615,6 +628,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       'bookmark': <Object?>[],
       'folder': <Object?>[],
       'podcast_folder': <Object?>[],
+      'episode_sort': <Object?>[],
       'generated_transcript': <Object?>[],
     };
     for (final (_, kind, json) in page) {
@@ -738,6 +752,18 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       final stored = put(item, user.podcastFolders[key]);
       if (stored != null) user.podcastFolders[key] = stored;
     }
+    // A server from before D45 ignores the kind.
+    for (final raw
+        in supportsEpisodeSort
+            ? (changes['episode_sort'] as List?) ?? const []
+            : const []) {
+      final item = Map<String, Object?>.of(raw as Map<String, Object?>);
+      // The server always sends the key: an omitted one is null.
+      item.putIfAbsent('sort', () => null);
+      final key = item['feed_url']! as String;
+      final stored = put(item, user.episodeSorts[key]);
+      if (stored != null) user.episodeSorts[key] = stored;
+    }
     for (final raw in (changes['generated_transcript'] as List?) ?? const []) {
       final item = raw as Map<String, Object?>;
       final id = item['id']! as String;
@@ -815,6 +841,51 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         raw['device_id'] is String &&
         (raw['device_id']! as String).isNotEmpty;
   }
+
+  static const _sorts = {'newest', 'oldest', 'longest', 'shortest'};
+
+  /// The strict part of the real server's check of an episode sort: an
+  /// http(s) feed URL without credentials and a known name or null.
+  static bool _validEpisodeSort(Object? raw) {
+    if (raw is! Map) return false;
+    final feed = raw['feed_url'];
+    final sort = raw['sort'];
+    return feed is String &&
+        RegExp(r'^https?://[^\s@]+$').hasMatch(feed) &&
+        (sort == null || (sort is String && _sorts.contains(sort))) &&
+        raw['updated_at'] is int &&
+        raw['device_id'] is String &&
+        (raw['device_id']! as String).isNotEmpty;
+  }
+
+  /// Seeds an episode sort item as another device stored it.
+  void seedEpisodeSort(
+    String userId, {
+    required String feedUrl,
+    String? sort,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'episode_sort': [
+      {
+        'feed_url': feedUrl,
+        'sort': sort,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// Stores [item] as it is, even a malformed one (a server from outside our
+  /// contract): the answer carries it as such.
+  void seedRawEpisodeSort(String userId, Map<String, Object?> item) =>
+      _store(userId, {
+        'episode_sort': [item],
+      });
+
+  /// An episode sort item as stored, null when the server has none.
+  Map<String, Object?>? episodeSort(String userId, String feedUrl) =>
+      _user(userId).episodeSorts[feedUrl]?.json;
 
   /// Seeds a folder item as another device stored it.
   void seedFolder(
@@ -978,6 +1049,7 @@ class _User {
   final bookmarks = <String, _Item>{};
   final folders = <String, _Item>{};
   final podcastFolders = <String, _Item>{};
+  final episodeSorts = <String, _Item>{};
   final transcripts = <String, _Item>{};
   final blobs = <String, _Blob>{};
   _Item? queue;

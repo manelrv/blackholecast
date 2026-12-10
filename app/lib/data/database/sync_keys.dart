@@ -36,6 +36,9 @@ abstract final class SyncKind {
   /// Key: the normalized feed URL of the podcast.
   static const podcastFolder = 'podcast_folder';
 
+  /// Key: the normalized feed URL of the podcast (D45).
+  static const episodeSort = 'episode_sort';
+
   /// Key: the transcript id ([generatedTranscriptId]).
   static const generatedTranscript = 'generated_transcript';
 }
@@ -111,7 +114,7 @@ abstract final class SyncKeys {
   /// smart lists, `5` also bookmarks, `6` also the trim fields of
   /// `listening_stats` and `podcast_settings`, `7` also folders and podcast
   /// folders, `8` also `skip_sponsor_chapters` of `podcast_settings`, `9` also generated
-  /// transcripts. A lower (or no) value pulls
+  /// transcripts, `10` also the episode orders (`episode_sort`). A lower (or no) value pulls
   /// again once: an older build may also have moved the cursor past other
   /// devices' `listening_stats`, `episode_archive`, `smart_list`, `bookmark`,
   /// `folder` or `podcast_folder` rows (another device may have archived, made a
@@ -121,20 +124,12 @@ abstract final class SyncKeys {
   static const historyPulled = 'sync_history_full_pull_done';
 
   /// The level this build needs (see [historyPulled]).
-  static const fullPullLevel = '9';
+  static const fullPullLevel = '10';
 
   /// Set while the full pull that a level bump started has not reached its
   /// last page: every pass until then applies in replay mode, even when it
   /// resumes from the stored cursor after a failure between pages.
   static const fullPullInProgress = 'sync_full_pull_in_progress';
-
-  /// Prefix of the keys that mark a podcast whose episode order was sent to a
-  /// server that did not say it stores it (the key is the prefix plus the feed
-  /// URL). Such a server answers 200 and drops the order, so the order is not
-  /// confirmed: once a server that stores it answers, the item is sent again
-  /// with a newer stamp (a resend with the same stamp would lose to the one the
-  /// old server stored).
-  static const episodeSortUnconfirmedPrefix = 'sync_episode_sort_unconfirmed:';
 }
 
 /// `settings` keys that never sync and belong to no other feature: they

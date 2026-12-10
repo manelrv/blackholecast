@@ -10,15 +10,17 @@ import 'package:http/testing.dart';
 import '../../support/fake_sync_server.dart';
 import '../../support/sync_device.dart';
 
-/// The episode order across server versions (D45, S8): a podcast_settings item
-/// without the field never erases a local order or gets lost behind the
-/// cursor, an order made while the server is old is published when it is
-/// upgraded, and `default_episode_sort` never goes to a server that would
-/// refuse it.
+/// The episode order across server versions (D45, S8). The order is its own
+/// item with its own stamp, so no device or server that does not know it can
+/// erase it, and the app only sends it (and the default order) in a request
+/// that follows an answer of the same server that lists the `episode_sort`
+/// capability: an old server never receives it, so it can neither drop it
+/// while answering 200 nor refuse a request for it, and a clear waits like a
+/// set.
 ///
-/// The first two tests are the independent verifier's probes. Adapted: the mock
-/// "new" server also sends the `capabilities` list (without it the push case
-/// cannot pass by design).
+/// The two probes of the independent verifier are adapted to the new design:
+/// the mock server stores the `episode_sort` kind instead of a field of
+/// `podcast_settings`, and sends `capabilities` once it is "upgraded".
 void main() {
   final feed = Uri.parse('https://a.example.com/feed');
   final feedKey = feed.toString();
@@ -32,6 +34,7 @@ void main() {
       () async {
         var legacy = true;
         var seq = push ? 0 : 7;
+        var sortsSentToLegacy = 0;
         Map<String, Object?>? stored = push
             ? null
             : {
@@ -42,6 +45,7 @@ void main() {
                 'updated_at': now - 1000,
                 'device_id': 'other',
               };
+        Map<String, Object?>? storedSort;
         final api = AccountApi(
           baseUrl: Uri.parse('https://sync.example.com'),
           appToken: 'test',
@@ -55,15 +59,16 @@ void main() {
               final item = Map<String, Object?>.from(raw as Map);
               final at = item['updated_at'] as int;
               final prior = stored?['updated_at'] as int?;
-              if (prior == null ||
-                  at > prior ||
-                  (at == prior &&
-                      (item['device_id'] as String).compareTo(
-                            stored!['device_id'] as String,
-                          ) >
-                          0)) {
-                if (legacy) item.remove('episode_sort');
+              if (prior == null || at > prior) {
                 stored = item;
+                seq++;
+              }
+            }
+            for (final raw in (changes?['episode_sort'] as List?) ?? const []) {
+              if (legacy) {
+                sortsSentToLegacy++;
+              } else {
+                storedSort = Map<String, Object?>.from(raw as Map);
                 seq++;
               }
             }
@@ -79,11 +84,7 @@ void main() {
                   'queue': null,
                   'settings': [],
                   'podcast_settings': [
-                    if (seq > cursor && stored != null)
-                      {
-                        ...stored!,
-                        if (!legacy) 'episode_sort': stored!['episode_sort'],
-                      },
+                    if (seq > cursor && stored != null) stored,
                   ],
                 },
               }),
@@ -103,10 +104,11 @@ void main() {
         } on SyncException {
           // Refusing an incompatible exchange is safe if sync recovers.
         }
+        expect(sortsSentToLegacy, 0, reason: 'an old server is sent no order');
         legacy = false;
         await d.sync();
         if (push) {
-          expect(stored?['episode_sort'], 'longest');
+          expect(storedSort?['sort'], 'longest');
           expect(await d.outbox(), isEmpty);
         } else {
           expect(
@@ -129,22 +131,17 @@ void main() {
       b = SyncDevice(server);
     });
 
-    test('a newer edit of another field made on a legacy device while the '
-        'server is old is not overwritten when the sort is republished '
-        'after the upgrade', () async {
+    test('(a) the first capable pull keeps an unconfirmed sort on a row '
+        'another device changed: both survive', () async {
       server.supportsEpisodeSort = false;
       await a.podcastSettings.setSkipIntro(feed, 10);
       await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.longest);
       await a.sync();
       expect(server.podcastSettings('u1', feedKey)?['skip_intro_seconds'], 10);
-      expect(
-        server.podcastSettings('u1', feedKey)?.containsKey('episode_sort'),
-        isFalse,
-        reason: 'the old server stored no order',
-      );
+      expect(server.unsupportedSortsReceived, 0);
+      expect(await a.outbox(), contains(('episode_sort', feedKey)));
 
-      // A legacy app on another device changes the intro later (its item has
-      // no episode_sort).
+      // A legacy device changes the intro later, while the server is old.
       server.seedPodcastSettings(
         'u1',
         feedUrl: feedKey,
@@ -152,40 +149,95 @@ void main() {
         updatedAt: ms(a.now) + 60 * 1000,
         deviceId: 'legacy-device',
       );
-      await a.sync();
-      var settings = await a.podcastSettings.watch(feed).first;
-      expect(settings.skipIntroSeconds, 45, reason: 'applied');
-      expect(settings.episodeSort, EpisodeSort.longest, reason: 'kept');
 
+      // The server is upgraded before A pulls the legacy device's change.
       server.supportsEpisodeSort = true;
       await a.sync();
-      final onServer = server.podcastSettings('u1', feedKey)!;
-      expect(onServer['episode_sort'], 'longest');
-      expect(onServer['skip_intro_seconds'], 45);
-      expect(onServer['device_id'], isNot('legacy-device'));
+      final settings = server.podcastSettings('u1', feedKey)!;
+      expect(settings['skip_intro_seconds'], 45);
+      expect(settings['device_id'], 'legacy-device', reason: 'not rewritten');
+      expect(server.episodeSort('u1', feedKey)?['sort'], 'longest');
+      final local = await a.podcastSettings.watch(feed).first;
+      expect(
+        [local.skipIntroSeconds, local.episodeSort],
+        [45, EpisodeSort.longest],
+      );
       expect(await a.outbox(), isEmpty);
       await b.sync();
-      settings = await b.podcastSettings.watch(feed).first;
+      final onB = await b.podcastSettings.watch(feed).first;
       expect(
-        [settings.skipIntroSeconds, settings.episodeSort],
+        [onB.skipIntroSeconds, onB.episodeSort],
         [45, EpisodeSort.longest],
       );
     });
 
-    test('the default order is not sent to an old server (it would refuse '
-        'the whole request); other changes still go, and it goes once the '
-        'server says it supports it', () async {
+    test('(b) a legacy edit that lands while the order is published '
+        'survives, and the order is published', () async {
+      server.supportsEpisodeSort = false;
+      await a.sync();
+      await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.longest);
+      server.supportsEpisodeSort = true;
+      var seeded = false;
+      server.onRequest = (body) async {
+        final sorts =
+            ((body['changes'] as Map?)?['episode_sort'] as List?) ?? const [];
+        if (sorts.isNotEmpty && !seeded) {
+          seeded = true;
+          server.seedPodcastSettings(
+            'u1',
+            feedUrl: feedKey,
+            skipIntroSeconds: 45,
+            updatedAt: ms(a.now) + 1000,
+            deviceId: 'legacy-device',
+          );
+        }
+      };
+      await a.sync();
+      expect(seeded, isTrue);
+      expect(server.episodeSort('u1', feedKey)?['sort'], 'longest');
+      expect(server.podcastSettings('u1', feedKey)?['skip_intro_seconds'], 45);
+      server.onRequest = null;
+      await a.sync();
+      final local = await a.podcastSettings.watch(feed).first;
+      expect(
+        [local.skipIntroSeconds, local.episodeSort],
+        [45, EpisodeSort.longest],
+      );
+    });
+
+    test('(c) a clear made during a rollback stays queued, and is published '
+        'when the server is restored', () async {
+      await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.longest);
+      await a.sync();
+      expect(server.episodeSort('u1', feedKey)?['sort'], 'longest');
+
+      // The server is rolled back: no capability, it ignores the kind.
+      server.supportsEpisodeSort = false;
+      a.now = a.now.add(const Duration(minutes: 1));
+      await a.podcastSettings.setEpisodeSort(feed, null);
+      await a.sync();
+      expect(server.unsupportedSortsReceived, 0);
+      expect(await a.outbox(), contains(('episode_sort', feedKey)));
+      expect(server.episodeSort('u1', feedKey)?['sort'], 'longest');
+
+      // Restored: it still holds the old order.
+      server.supportsEpisodeSort = true;
+      await a.sync();
+      expect(server.episodeSort('u1', feedKey)?['sort'], isNull);
+      expect(await a.outbox(), isEmpty);
+      await b.sync();
+      expect((await b.podcastSettings.watch(feed).first).episodeSort, isNull);
+    });
+
+    test('the default order is not sent to an old server (it would refuse the '
+        'whole request); other changes still go, and it goes once the server '
+        'says it supports it', () async {
       server.supportsEpisodeSort = false;
       await a.settings.setDefaultEpisodeSort(EpisodeSort.oldest);
       await a.podcastSettings.setSkipIntro(feed, 20);
       await a.sync();
       expect(server.podcastSettings('u1', feedKey)?['skip_intro_seconds'], 20);
-      expect([
-        for (final r in server.requests)
-          for (final s
-              in ((r['changes'] as Map?)?['settings'] as List?) ?? const [])
-            (s as Map)['key'],
-      ], isNot(contains('default_episode_sort')));
+      expect(server.unsupportedSortsReceived, 0);
       expect(
         await a.outbox(),
         contains(('setting', 'default_episode_sort')),
@@ -202,18 +254,21 @@ void main() {
       expect(await a.outbox(), isEmpty);
     });
 
-    test('an order that reached a server that does support it is not '
-        'republished', () async {
+    test('with a server that stores it, a changed order goes in the same '
+        'run, once, and an unchanged one is not sent again', () async {
+      await a.sync();
       await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.shortest);
       await a.sync();
-      final stamp = server.podcastSettings('u1', feedKey)?['updated_at'];
+      expect(server.episodeSort('u1', feedKey)?['sort'], 'shortest');
+      final stamp = server.episodeSort('u1', feedKey)?['updated_at'];
+      server.requests.clear();
       a.now = a.now.add(const Duration(minutes: 5));
       await a.sync();
-      expect(server.podcastSettings('u1', feedKey)?['updated_at'], stamp);
-      expect(
-        server.podcastSettings('u1', feedKey)?['episode_sort'],
-        'shortest',
-      );
+      expect([
+        for (final r in server.requests)
+          ...((r['changes'] as Map?)?['episode_sort'] as List?) ?? const [],
+      ], isEmpty);
+      expect(server.episodeSort('u1', feedKey)?['updated_at'], stamp);
     });
   });
 }

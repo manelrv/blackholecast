@@ -5944,14 +5944,6 @@ class PodcastPlaybackSettings extends Table
     requiredDuringInsert: false,
     $customConstraints: 'NULL',
   );
-  late final GeneratedColumn<String> episodeSort = GeneratedColumn<String>(
-    'episode_sort',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    $customConstraints: 'NULL',
-  );
   late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
     'updated_at',
     aliasedName,
@@ -5978,7 +5970,6 @@ class PodcastPlaybackSettings extends Table
     voiceBoost,
     skipSponsorChapters,
     autoTranscribe,
-    episodeSort,
     updatedAt,
     deviceId,
   ];
@@ -6028,10 +6019,6 @@ class PodcastPlaybackSettings extends Table
         DriftSqlType.string,
         data['${effectivePrefix}auto_transcribe'],
       ),
-      episodeSort: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}episode_sort'],
-      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}updated_at'],
@@ -6064,7 +6051,6 @@ class PodcastPlaybackSettingsData extends DataClass
   final int? voiceBoost;
   final int? skipSponsorChapters;
   final String? autoTranscribe;
-  final String? episodeSort;
   final String updatedAt;
   final String deviceId;
   const PodcastPlaybackSettingsData({
@@ -6076,7 +6062,6 @@ class PodcastPlaybackSettingsData extends DataClass
     this.voiceBoost,
     this.skipSponsorChapters,
     this.autoTranscribe,
-    this.episodeSort,
     required this.updatedAt,
     required this.deviceId,
   });
@@ -6100,9 +6085,6 @@ class PodcastPlaybackSettingsData extends DataClass
     }
     if (!nullToAbsent || autoTranscribe != null) {
       map['auto_transcribe'] = Variable<String>(autoTranscribe);
-    }
-    if (!nullToAbsent || episodeSort != null) {
-      map['episode_sort'] = Variable<String>(episodeSort);
     }
     map['updated_at'] = Variable<String>(updatedAt);
     map['device_id'] = Variable<String>(deviceId);
@@ -6129,9 +6111,6 @@ class PodcastPlaybackSettingsData extends DataClass
       autoTranscribe: autoTranscribe == null && nullToAbsent
           ? const Value.absent()
           : Value(autoTranscribe),
-      episodeSort: episodeSort == null && nullToAbsent
-          ? const Value.absent()
-          : Value(episodeSort),
       updatedAt: Value(updatedAt),
       deviceId: Value(deviceId),
     );
@@ -6153,7 +6132,6 @@ class PodcastPlaybackSettingsData extends DataClass
         json['skipSponsorChapters'],
       ),
       autoTranscribe: serializer.fromJson<String?>(json['autoTranscribe']),
-      episodeSort: serializer.fromJson<String?>(json['episodeSort']),
       updatedAt: serializer.fromJson<String>(json['updatedAt']),
       deviceId: serializer.fromJson<String>(json['deviceId']),
     );
@@ -6170,7 +6148,6 @@ class PodcastPlaybackSettingsData extends DataClass
       'voiceBoost': serializer.toJson<int?>(voiceBoost),
       'skipSponsorChapters': serializer.toJson<int?>(skipSponsorChapters),
       'autoTranscribe': serializer.toJson<String?>(autoTranscribe),
-      'episodeSort': serializer.toJson<String?>(episodeSort),
       'updatedAt': serializer.toJson<String>(updatedAt),
       'deviceId': serializer.toJson<String>(deviceId),
     };
@@ -6185,7 +6162,6 @@ class PodcastPlaybackSettingsData extends DataClass
     Value<int?> voiceBoost = const Value.absent(),
     Value<int?> skipSponsorChapters = const Value.absent(),
     Value<String?> autoTranscribe = const Value.absent(),
-    Value<String?> episodeSort = const Value.absent(),
     String? updatedAt,
     String? deviceId,
   }) => PodcastPlaybackSettingsData(
@@ -6201,7 +6177,6 @@ class PodcastPlaybackSettingsData extends DataClass
     autoTranscribe: autoTranscribe.present
         ? autoTranscribe.value
         : this.autoTranscribe,
-    episodeSort: episodeSort.present ? episodeSort.value : this.episodeSort,
     updatedAt: updatedAt ?? this.updatedAt,
     deviceId: deviceId ?? this.deviceId,
   );
@@ -6227,9 +6202,6 @@ class PodcastPlaybackSettingsData extends DataClass
       autoTranscribe: data.autoTranscribe.present
           ? data.autoTranscribe.value
           : this.autoTranscribe,
-      episodeSort: data.episodeSort.present
-          ? data.episodeSort.value
-          : this.episodeSort,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
@@ -6246,7 +6218,6 @@ class PodcastPlaybackSettingsData extends DataClass
           ..write('voiceBoost: $voiceBoost, ')
           ..write('skipSponsorChapters: $skipSponsorChapters, ')
           ..write('autoTranscribe: $autoTranscribe, ')
-          ..write('episodeSort: $episodeSort, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId')
           ..write(')'))
@@ -6263,7 +6234,6 @@ class PodcastPlaybackSettingsData extends DataClass
     voiceBoost,
     skipSponsorChapters,
     autoTranscribe,
-    episodeSort,
     updatedAt,
     deviceId,
   );
@@ -6279,7 +6249,6 @@ class PodcastPlaybackSettingsData extends DataClass
           other.voiceBoost == this.voiceBoost &&
           other.skipSponsorChapters == this.skipSponsorChapters &&
           other.autoTranscribe == this.autoTranscribe &&
-          other.episodeSort == this.episodeSort &&
           other.updatedAt == this.updatedAt &&
           other.deviceId == this.deviceId);
 }
@@ -6294,7 +6263,6 @@ class PodcastPlaybackSettingsCompanion
   final Value<int?> voiceBoost;
   final Value<int?> skipSponsorChapters;
   final Value<String?> autoTranscribe;
-  final Value<String?> episodeSort;
   final Value<String> updatedAt;
   final Value<String> deviceId;
   final Value<int> rowid;
@@ -6307,7 +6275,6 @@ class PodcastPlaybackSettingsCompanion
     this.voiceBoost = const Value.absent(),
     this.skipSponsorChapters = const Value.absent(),
     this.autoTranscribe = const Value.absent(),
-    this.episodeSort = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -6321,7 +6288,6 @@ class PodcastPlaybackSettingsCompanion
     this.voiceBoost = const Value.absent(),
     this.skipSponsorChapters = const Value.absent(),
     this.autoTranscribe = const Value.absent(),
-    this.episodeSort = const Value.absent(),
     required String updatedAt,
     required String deviceId,
     this.rowid = const Value.absent(),
@@ -6337,7 +6303,6 @@ class PodcastPlaybackSettingsCompanion
     Expression<int>? voiceBoost,
     Expression<int>? skipSponsorChapters,
     Expression<String>? autoTranscribe,
-    Expression<String>? episodeSort,
     Expression<String>? updatedAt,
     Expression<String>? deviceId,
     Expression<int>? rowid,
@@ -6352,7 +6317,6 @@ class PodcastPlaybackSettingsCompanion
       if (skipSponsorChapters != null)
         'skip_sponsor_chapters': skipSponsorChapters,
       if (autoTranscribe != null) 'auto_transcribe': autoTranscribe,
-      if (episodeSort != null) 'episode_sort': episodeSort,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
@@ -6368,7 +6332,6 @@ class PodcastPlaybackSettingsCompanion
     Value<int?>? voiceBoost,
     Value<int?>? skipSponsorChapters,
     Value<String?>? autoTranscribe,
-    Value<String?>? episodeSort,
     Value<String>? updatedAt,
     Value<String>? deviceId,
     Value<int>? rowid,
@@ -6382,7 +6345,6 @@ class PodcastPlaybackSettingsCompanion
       voiceBoost: voiceBoost ?? this.voiceBoost,
       skipSponsorChapters: skipSponsorChapters ?? this.skipSponsorChapters,
       autoTranscribe: autoTranscribe ?? this.autoTranscribe,
-      episodeSort: episodeSort ?? this.episodeSort,
       updatedAt: updatedAt ?? this.updatedAt,
       deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
@@ -6416,9 +6378,6 @@ class PodcastPlaybackSettingsCompanion
     if (autoTranscribe.present) {
       map['auto_transcribe'] = Variable<String>(autoTranscribe.value);
     }
-    if (episodeSort.present) {
-      map['episode_sort'] = Variable<String>(episodeSort.value);
-    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<String>(updatedAt.value);
     }
@@ -6442,7 +6401,6 @@ class PodcastPlaybackSettingsCompanion
           ..write('voiceBoost: $voiceBoost, ')
           ..write('skipSponsorChapters: $skipSponsorChapters, ')
           ..write('autoTranscribe: $autoTranscribe, ')
-          ..write('episodeSort: $episodeSort, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
@@ -9330,6 +9288,278 @@ class PodcastFoldersCompanion extends UpdateCompanion<PodcastFoldersData> {
   }
 }
 
+class PodcastEpisodeSorts extends Table
+    with TableInfo<PodcastEpisodeSorts, PodcastEpisodeSortsData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  PodcastEpisodeSorts(this.attachedDatabase, [this._alias]);
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<String> sort = GeneratedColumn<String>(
+    'sort',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'NULL',
+  );
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [feedUrl, sort, updatedAt, deviceId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_episode_sorts';
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl};
+  @override
+  PodcastEpisodeSortsData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastEpisodeSortsData(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      sort: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sort'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+    );
+  }
+
+  @override
+  PodcastEpisodeSorts createAlias(String alias) {
+    return PodcastEpisodeSorts(attachedDatabase, alias);
+  }
+
+  @override
+  List<String> get customConstraints => const ['PRIMARY KEY(feed_url)'];
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class PodcastEpisodeSortsData extends DataClass
+    implements Insertable<PodcastEpisodeSortsData> {
+  final String feedUrl;
+  final String? sort;
+  final String updatedAt;
+  final String deviceId;
+  const PodcastEpisodeSortsData({
+    required this.feedUrl,
+    this.sort,
+    required this.updatedAt,
+    required this.deviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    if (!nullToAbsent || sort != null) {
+      map['sort'] = Variable<String>(sort);
+    }
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['device_id'] = Variable<String>(deviceId);
+    return map;
+  }
+
+  PodcastEpisodeSortsCompanion toCompanion(bool nullToAbsent) {
+    return PodcastEpisodeSortsCompanion(
+      feedUrl: Value(feedUrl),
+      sort: sort == null && nullToAbsent ? const Value.absent() : Value(sort),
+      updatedAt: Value(updatedAt),
+      deviceId: Value(deviceId),
+    );
+  }
+
+  factory PodcastEpisodeSortsData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastEpisodeSortsData(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      sort: serializer.fromJson<String?>(json['sort']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'sort': serializer.toJson<String?>(sort),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'deviceId': serializer.toJson<String>(deviceId),
+    };
+  }
+
+  PodcastEpisodeSortsData copyWith({
+    String? feedUrl,
+    Value<String?> sort = const Value.absent(),
+    String? updatedAt,
+    String? deviceId,
+  }) => PodcastEpisodeSortsData(
+    feedUrl: feedUrl ?? this.feedUrl,
+    sort: sort.present ? sort.value : this.sort,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId ?? this.deviceId,
+  );
+  PodcastEpisodeSortsData copyWithCompanion(PodcastEpisodeSortsCompanion data) {
+    return PodcastEpisodeSortsData(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      sort: data.sort.present ? data.sort.value : this.sort,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastEpisodeSortsData(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('sort: $sort, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, sort, updatedAt, deviceId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastEpisodeSortsData &&
+          other.feedUrl == this.feedUrl &&
+          other.sort == this.sort &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
+}
+
+class PodcastEpisodeSortsCompanion
+    extends UpdateCompanion<PodcastEpisodeSortsData> {
+  final Value<String> feedUrl;
+  final Value<String?> sort;
+  final Value<String> updatedAt;
+  final Value<String> deviceId;
+  final Value<int> rowid;
+  const PodcastEpisodeSortsCompanion({
+    this.feedUrl = const Value.absent(),
+    this.sort = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastEpisodeSortsCompanion.insert({
+    required String feedUrl,
+    this.sort = const Value.absent(),
+    required String updatedAt,
+    required String deviceId,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       updatedAt = Value(updatedAt),
+       deviceId = Value(deviceId);
+  static Insertable<PodcastEpisodeSortsData> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? sort,
+    Expression<String>? updatedAt,
+    Expression<String>? deviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (sort != null) 'sort': sort,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastEpisodeSortsCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String?>? sort,
+    Value<String>? updatedAt,
+    Value<String>? deviceId,
+    Value<int>? rowid,
+  }) {
+    return PodcastEpisodeSortsCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      sort: sort ?? this.sort,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (sort.present) {
+      map['sort'] = Variable<String>(sort.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastEpisodeSortsCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('sort: $sort, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class GeneratedTranscripts extends Table
     with TableInfo<GeneratedTranscripts, GeneratedTranscriptsData> {
   @override
@@ -11456,6 +11686,9 @@ class DatabaseAtV21 extends GeneratedDatabase {
   late final Bookmarks bookmarks = Bookmarks(this);
   late final Folders folders = Folders(this);
   late final PodcastFolders podcastFolders = PodcastFolders(this);
+  late final PodcastEpisodeSorts podcastEpisodeSorts = PodcastEpisodeSorts(
+    this,
+  );
   late final GeneratedTranscripts generatedTranscripts = GeneratedTranscripts(
     this,
   );
@@ -11503,6 +11736,7 @@ class DatabaseAtV21 extends GeneratedDatabase {
     bookmarks,
     folders,
     podcastFolders,
+    podcastEpisodeSorts,
     generatedTranscripts,
     podcastPodroll,
     podcastPeople,

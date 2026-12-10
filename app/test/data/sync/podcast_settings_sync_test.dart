@@ -67,7 +67,6 @@ void main() {
           'speed': null,
           'skip_intro_seconds': 30,
           'skip_outro_seconds': 45,
-          'episode_sort': null,
           'updated_at': inInclusiveRange(
             ms(syncEpoch.add(const Duration(minutes: 1))),
             ms(syncEpoch.add(const Duration(minutes: 1))) + 50,
@@ -167,7 +166,6 @@ void main() {
         'speed': null,
         'skip_intro_seconds': 5,
         'skip_outro_seconds': 0,
-        'episode_sort': null,
         'updated_at': t0 + 4000,
         'device_id': 'other-device',
       });
@@ -185,7 +183,6 @@ void main() {
         'skip_intro_seconds': 5,
         'skip_outro_seconds': 0,
         'auto_transcribe': 'sometimes',
-        'episode_sort': null,
         'updated_at': t0 + 1000,
         'device_id': 'other-device',
       });
@@ -197,7 +194,6 @@ void main() {
         'skip_intro_seconds': 5,
         'skip_outro_seconds': 0,
         'auto_transcribe': 'always',
-        'episode_sort': null,
         'future_field': {'x': 1},
         'updated_at': t0 + 2000,
         'device_id': 'other-device',
@@ -454,7 +450,6 @@ void main() {
         'speed': null,
         'skip_intro_seconds': 12.5,
         'skip_outro_seconds': 0,
-        'episode_sort': null,
         'updated_at': ms(a.now),
         'device_id': 'other-device',
       });

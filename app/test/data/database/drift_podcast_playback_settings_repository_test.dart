@@ -352,30 +352,54 @@ void main() {
     expect(await db.select(db.podcastDownloadSettings).get(), isEmpty);
   });
 
-  test('the episode order is stored, stamped, queued; null follows the default '
-      'and the other fields stay', () async {
+  test('the episode order has its own table, stamp and sync kind: the podcast '
+      'settings row and its stamp are not touched', () async {
     expect((await repository.watch(feed).first).episodeSort, isNull);
     await repository.setSpeed(feed, 1.3);
+    final before = await db.select(db.podcastPlaybackSettings).getSingle();
+    await db.delete(db.syncOutbox).go();
+    now = now.add(const Duration(minutes: 1));
     await repository.setEpisodeSort(feed, EpisodeSort.longest);
     var settings = await repository.watch(feed).first;
     expect(settings.episodeSort, EpisodeSort.longest);
     expect(settings.speed, 1.3);
-    var row = await db.select(db.podcastPlaybackSettings).getSingle();
-    expect(row.episodeSort, 'longest');
-    expect(row.updatedAt.isAfter(now), isTrue, reason: 'stamped again');
+    expect(await db.select(db.podcastPlaybackSettings).getSingle(), before);
+    final row = await db.select(db.podcastEpisodeSorts).getSingle();
+    expect([row.feedUrl, row.sort], [feedKey, 'longest']);
+    expect(row.updatedAt.isAfter(before.updatedAt), isTrue);
     expect(row.deviceId, await db.deviceId());
-    expect(await outbox(), {(SyncKind.podcastSettings, feedKey)});
+    expect(await outbox(), {(SyncKind.episodeSort, feedKey)});
     await repository.setEpisodeSort(feed, EpisodeSort.oldest);
     expect(
       (await repository.watch(feed).first).episodeSort,
       EpisodeSort.oldest,
     );
+    // Back to the default is a stamped null, not a deleted row.
     await repository.setEpisodeSort(feed, null);
     settings = await repository.watch(feed).first;
     expect(settings.episodeSort, isNull);
     expect(settings.speed, 1.3);
-    row = await db.select(db.podcastPlaybackSettings).getSingle();
-    expect(row.episodeSort, isNull);
+    expect((await db.select(db.podcastEpisodeSorts).getSingle()).sort, isNull);
+    expect(await db.select(db.podcastPlaybackSettings).getSingle(), before);
+  });
+
+  test('an order alone leaves no podcast settings row', () async {
+    await repository.setEpisodeSort(feed, EpisodeSort.newest);
+    expect(await db.select(db.podcastPlaybackSettings).get(), isEmpty);
+    expect(
+      await repository.watch(feed).first,
+      const PodcastPlaybackSettings(episodeSort: EpisodeSort.newest),
+    );
+  });
+
+  test('watch emits when the order changes', () async {
+    final seen = <EpisodeSort?>[];
+    final sub = repository.watch(feed).listen((s) => seen.add(s.episodeSort));
+    addTearDown(sub.cancel);
+    await pumpEventQueue();
+    await repository.setEpisodeSort(feed, EpisodeSort.oldest);
+    await pumpEventQueue();
+    expect(seen, [null, EpisodeSort.oldest]);
   });
 
   test('the order of one podcast does not touch another (S2, S5)', () async {
@@ -385,10 +409,16 @@ void main() {
   });
 
   test('an unknown stored episode order reads as the default', () async {
-    await repository.setSpeed(feed, 1.3);
-    await (db.update(db.podcastPlaybackSettings)).write(
-      const PodcastPlaybackSettingsCompanion(episodeSort: Value('random')),
-    );
+    await db
+        .into(db.podcastEpisodeSorts)
+        .insert(
+          PodcastEpisodeSortsCompanion.insert(
+            feedUrl: feedKey,
+            sort: const Value('random'),
+            updatedAt: now,
+            deviceId: 'd',
+          ),
+        );
     expect((await repository.watch(feed).first).episodeSort, isNull);
   });
 }

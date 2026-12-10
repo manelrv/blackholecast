@@ -7736,6 +7736,7 @@ final class Schema21 extends i0.VersionedSchema {
     bookmarks,
     folders,
     podcastFolders,
+    podcastEpisodeSorts,
     generatedTranscripts,
     podcastPodroll,
     podcastPeople,
@@ -7994,7 +7995,7 @@ final class Schema21 extends i0.VersionedSchema {
     ),
     alias: null,
   );
-  late final Shape38 podcastPlaybackSettings = Shape38(
+  late final Shape31 podcastPlaybackSettings = Shape31(
     source: i0.VersionedTable(
       entityName: 'podcast_playback_settings',
       withoutRowId: false,
@@ -8009,7 +8010,6 @@ final class Schema21 extends i0.VersionedSchema {
         _column_78,
         _column_84,
         _column_96,
-        _column_117,
         _column_10,
         _column_11,
       ],
@@ -8143,6 +8143,17 @@ final class Schema21 extends i0.VersionedSchema {
     ),
     alias: null,
   );
+  late final Shape38 podcastEpisodeSorts = Shape38(
+    source: i0.VersionedTable(
+      entityName: 'podcast_episode_sorts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(feed_url)'],
+      columns: [_column_0, _column_117, _column_10, _column_11],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
   late final Shape32 generatedTranscripts = Shape32(
     source: i0.VersionedTable(
       entityName: 'generated_transcripts',
@@ -8251,22 +8262,8 @@ class Shape38 extends i0.VersionedTable {
   Shape38({required super.source, required super.alias}) : super.aliased();
   i1.GeneratedColumn<String> get feedUrl =>
       columnsByName['feed_url']! as i1.GeneratedColumn<String>;
-  i1.GeneratedColumn<double> get speed =>
-      columnsByName['speed']! as i1.GeneratedColumn<double>;
-  i1.GeneratedColumn<int> get skipIntroSeconds =>
-      columnsByName['skip_intro_seconds']! as i1.GeneratedColumn<int>;
-  i1.GeneratedColumn<int> get skipOutroSeconds =>
-      columnsByName['skip_outro_seconds']! as i1.GeneratedColumn<int>;
-  i1.GeneratedColumn<String> get trimLevel =>
-      columnsByName['trim_level']! as i1.GeneratedColumn<String>;
-  i1.GeneratedColumn<int> get voiceBoost =>
-      columnsByName['voice_boost']! as i1.GeneratedColumn<int>;
-  i1.GeneratedColumn<int> get skipSponsorChapters =>
-      columnsByName['skip_sponsor_chapters']! as i1.GeneratedColumn<int>;
-  i1.GeneratedColumn<String> get autoTranscribe =>
-      columnsByName['auto_transcribe']! as i1.GeneratedColumn<String>;
-  i1.GeneratedColumn<String> get episodeSort =>
-      columnsByName['episode_sort']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get sort =>
+      columnsByName['sort']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get updatedAt =>
       columnsByName['updated_at']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get deviceId =>
@@ -8275,7 +8272,7 @@ class Shape38 extends i0.VersionedTable {
 
 i1.GeneratedColumn<String> _column_117(String aliasedName) =>
     i1.GeneratedColumn<String>(
-      'episode_sort',
+      'sort',
       aliasedName,
       true,
       type: i1.DriftSqlType.string,

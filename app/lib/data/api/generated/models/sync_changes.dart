@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'sync_bookmark.dart';
 import 'sync_episode_archive.dart';
+import 'sync_episode_sort.dart';
 import 'sync_episode_state.dart';
 import 'sync_folder.dart';
 import 'sync_generated_transcript.dart';
@@ -38,6 +39,7 @@ class SyncChanges {
     this.bookmark,
     this.folder,
     this.podcastFolder,
+    this.episodeSort,
     this.generatedTranscript,
     this.additionalProperties = const {},
   });
@@ -101,6 +103,9 @@ class SyncChanges {
   )
   final List<SyncPodcastFolder>? podcastFolder;
 
+  @JsonKey(name: "episode_sort", disallowNullValue: true, includeIfNull: false)
+  final List<SyncEpisodeSort>? episodeSort;
+
   @JsonKey(
     name: "generated_transcript",
     disallowNullValue: true,
@@ -121,6 +126,7 @@ class SyncChanges {
     "bookmark",
     "folder",
     "podcast_folder",
+    "episode_sort",
     "generated_transcript",
   };
 
