@@ -564,14 +564,28 @@ class SyncEngine implements SyncRunner {
     // stored with each page but the last keeps the resumed passes in replay.
     final fullPull =
         await _get(SyncKeys.historyPulled) != SyncKeys.fullPullLevel;
-    final replay = fullPull || await _get(SyncKeys.fullPullInProgress) != null;
+    var replay = fullPull || await _get(SyncKeys.fullPullInProgress) != null;
     String? cursor = fullPull ? null : await _get(SyncKeys.cursor);
+    _replayAbandoned = false;
+    // One exchange, in replay or not as the stored state says now: a replay
+    // that ended as not complete (see [_replayAbandoned]) is over for the rest
+    // of this pass, whose later exchanges continue from the cursor as ordinary
+    // pulls; the next run starts the replay again.
+    Future<String?> exchange(_Chunk chunk) async {
+      final next = await _exchange(accessToken, chunk, cursor, replay: replay);
+      if (_replayAbandoned) {
+        replay = false;
+        _replayAbandoned = false;
+      }
+      return next;
+    }
+
     if (await _hasBlobsToUpload()) {
       // Learn what the server holds first: there is one blob per transcript,
       // so a transcript that lost to a newer one (another device generated it
       // again) must not overwrite the winner's bytes. A loser's row is
       // replaced by the winner here, and so is not uploaded.
-      cursor = await _exchange(accessToken, _Chunk(), cursor, replay: replay);
+      cursor = await exchange(_Chunk());
     }
     final uploaded = await _uploadBlobs(accessToken);
     // Asked again in every run: a server that lost the capability (a
@@ -579,7 +593,7 @@ class SyncEngine implements SyncRunner {
     _sortsAllowed = false;
     _sortsGated = 0;
     for (final chunk in await _plan(uploaded)) {
-      cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
+      cursor = await exchange(chunk);
       await _clearSentRows(chunk);
       if (chunk.generatedTranscripts.any((g) => g.removed)) {
         _sentTranscriptTombstone = true;
@@ -589,11 +603,17 @@ class SyncEngine implements SyncRunner {
     // waited for it (episode orders, the default order) goes now.
     if (_sortsAllowed && _sortsGated > 0) {
       for (final chunk in await _plan(uploaded)) {
-        cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
+        cursor = await exchange(chunk);
         await _clearSentRows(chunk);
       }
     }
   }
+
+  /// Set by [_applyPage] when it lowered the stored level because the replay
+  /// it belonged to is not complete (a page came from a server without the
+  /// capability, or a rollback ended): the replay must start again from the
+  /// beginning in the next run, and nothing later in this pass may complete it.
+  bool _replayAbandoned = false;
 
   /// Whether the answer to the last request that carried items listed the
   /// `episode_sort` capability.
@@ -1531,6 +1551,7 @@ class SyncEngine implements SyncRunner {
           // The rollback is over: pull everything once more, next run.
           await _put(SyncKeys.historyPulled, '9');
           await _delete(SyncKeys.episodeSortReplayDirty);
+          _replayAbandoned = true;
         } else if (replay &&
             !response.more &&
             await _get(SyncKeys.episodeSortReplayDirty) != null) {
@@ -1538,8 +1559,14 @@ class SyncEngine implements SyncRunner {
           // capability: one did not, so this one is not complete.
           await _put(SyncKeys.historyPulled, '9');
           await _delete(SyncKeys.episodeSortReplayDirty);
+          _replayAbandoned = true;
         } else {
-          await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
+          // Only a replay (or a build already at the level) reaches it: the
+          // later exchanges of a pass whose replay was abandoned are ordinary
+          // pulls and leave the lowered level alone.
+          if (replay || level == SyncKeys.fullPullLevel) {
+            await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
+          }
           if (replay && !response.more) {
             await _delete(SyncKeys.episodeSortGap);
           }

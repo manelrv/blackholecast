@@ -406,4 +406,181 @@ void main() {
       expect(server.requests.map((r) => r['cursor']), everyElement(isNotNull));
     });
   });
+
+  // The matrix of every way the capability, the replay and the outbox can
+  // meet (S8): the server starts capable or old, its capability flips at some
+  // request (or between runs, or flaps), the device starts with nothing synced
+  // or with level 10 reached, with nothing, a default order, an order or a
+  // clear queued, and with one or many pages. When the server is stable and
+  // capable again, a bounded number of syncs must leave nothing lost.
+  group('the rollback matrix', () {
+    const flips = {
+      'none': <int>{},
+      'between-runs': <int>{},
+      'req1': {1},
+      'req2': {2},
+      'req3': {3},
+      'flap12': {1, 2},
+    };
+    final feedX = 'https://x.example.com/feed';
+    final feedY = 'https://y.example.com/feed';
+    final feedW = 'https://w.example.com/feed';
+    final feedZ = 'https://z.example.com/feed';
+
+    for (final startCapable in [true, false]) {
+      for (final MapEntry(key: flipName, value: flipAt) in flips.entries) {
+        for (final level10 in [false, true]) {
+          for (final outbox in ['none', 'default', 'sort', 'clear']) {
+            for (final pageSize in [1, 500]) {
+              final name =
+                  'start=${startCapable ? 'capable' : 'old'} flip=$flipName '
+                  'level=${level10 ? '10' : 'first'} outbox=$outbox '
+                  'page=$pageSize';
+              test(name, () async {
+                late SyncDevice d;
+                final server = FakeSyncServer(clock: () => d.now);
+                d = SyncDevice(server);
+                server.pageSize = pageSize;
+                if (level10) await d.sync();
+
+                // What the other devices wrote while the server was capable
+                // (the kind is not stored by an old one), and legacy ones.
+                server.seedEpisodeSort(
+                  'u1',
+                  feedUrl: feedX,
+                  sort: 'longest',
+                  updatedAt: now + 10,
+                  deviceId: 'dev-a',
+                );
+                server.seedEpisodeSort(
+                  'u1',
+                  feedUrl: feedW,
+                  sort: 'newest',
+                  updatedAt: now - 5000,
+                  deviceId: 'dev-a',
+                );
+                server.seedPodcastSettings(
+                  'u1',
+                  feedUrl: feedX,
+                  skipIntroSeconds: 30,
+                  updatedAt: now + 20,
+                  deviceId: 'legacy',
+                );
+                server.seedPodcastSettings(
+                  'u1',
+                  feedUrl: feedY,
+                  skipOutroSeconds: 15,
+                  updatedAt: now + 30,
+                  deviceId: 'legacy',
+                );
+                switch (outbox) {
+                  case 'default':
+                    await d.settings.setDefaultEpisodeSort(EpisodeSort.oldest);
+                  case 'sort':
+                    await d.podcastSettings.setEpisodeSort(
+                      Uri.parse(feedZ),
+                      EpisodeSort.shortest,
+                    );
+                  case 'clear':
+                    await d.podcastSettings.setEpisodeSort(
+                      Uri.parse(feedW),
+                      EpisodeSort.newest,
+                    );
+                    await d.podcastSettings.setEpisodeSort(
+                      Uri.parse(feedW),
+                      null,
+                    );
+                }
+
+                server.supportsEpisodeSort = startCapable;
+                var n = 0;
+                server.onRequest = (_) async {
+                  n++;
+                  if (flipAt.contains(n)) {
+                    server.supportsEpisodeSort = !server.supportsEpisodeSort;
+                  }
+                };
+                Future<void> syncSafely() async {
+                  try {
+                    await d.sync();
+                  } on SyncException {
+                    // An old server may refuse a request; sync must recover.
+                  }
+                }
+
+                await syncSafely();
+                if (flipName == 'between-runs') {
+                  server.supportsEpisodeSort = !server.supportsEpisodeSort;
+                  await syncSafely();
+                }
+
+                // Stable and capable again.
+                server.supportsEpisodeSort = true;
+                server.onRequest = null;
+                for (var i = 0; i < 3; i++) {
+                  await d.sync();
+                }
+
+                // (a) every sort on the server is here, and the other way.
+                for (final f in [feedX, feedW, feedZ]) {
+                  final local =
+                      (await d.podcastSettings.watch(Uri.parse(f)).first)
+                          .episodeSort
+                          ?.name;
+                  expect(
+                    local,
+                    server.episodeSort('u1', f)?['sort'],
+                    reason: f,
+                  );
+                }
+                if (outbox != 'clear') {
+                  expect(
+                    (await d.podcastSettings.watch(Uri.parse(feedX)).first)
+                        .episodeSort,
+                    EpisodeSort.longest,
+                  );
+                }
+                // (b) every queued order, default or clear is on the server.
+                expect(await d.outbox(), isEmpty);
+                if (outbox == 'default') {
+                  expect(
+                    server.setting('u1', 'default_episode_sort')?['value'],
+                    'oldest',
+                  );
+                }
+                if (outbox == 'sort') {
+                  expect(server.episodeSort('u1', feedZ)?['sort'], 'shortest');
+                }
+                if (outbox == 'clear') {
+                  expect(server.episodeSort('u1', feedW)?['sort'], isNull);
+                }
+                // (c) the legacy values of other devices are intact.
+                expect(
+                  (await d.podcastSettings.watch(Uri.parse(feedX)).first)
+                      .skipIntroSeconds,
+                  30,
+                );
+                expect(
+                  (await d.podcastSettings.watch(Uri.parse(feedY)).first)
+                      .skipOutroSeconds,
+                  15,
+                );
+                expect(
+                  server.podcastSettings('u1', feedX)?['device_id'],
+                  'legacy',
+                );
+                // (d) once stable there is no further full replay.
+                server.requests.clear();
+                await d.sync();
+                expect(
+                  server.requests.map((r) => r['cursor']),
+                  everyElement(isNotNull),
+                );
+              });
+            }
+          }
+        }
+      }
+    }
+  });
 }
