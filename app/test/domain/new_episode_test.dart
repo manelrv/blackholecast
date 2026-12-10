@@ -20,6 +20,31 @@ Podcast _pod(List<Episode> episodes) => Podcast(
 
 void main() {
   _newestEpisodeTests();
+  test('an episode brought back by Load more is never new; an ordinary one '
+      'seen just now still is (D43)', () {
+    final at = _now.subtract(const Duration(days: 1));
+    Episode seen(String guid, DateTime? firstSeen) => Episode(
+      guid: guid,
+      title: guid,
+      enclosure: Enclosure(url: Uri.parse('https://cdn.example.com/$guid.mp3')),
+      publishedAt: at,
+      firstSeenAt: firstSeen,
+    );
+    final p = _pod([seen('back', loadedBackSeenAt), seen('fresh', _now)]);
+    expect(newEpisodes([p], const {}, _now).map((i) => i.episode.guid), [
+      'fresh',
+    ]);
+    expect(newEpisodeCount(p, const {}, _now), 1);
+    expect(
+      newestEpisodeIsNew(p.episodes[0], const EpisodeState(), _now),
+      isFalse,
+    );
+    expect(
+      newestEpisodeIsNew(p.episodes[1], const EpisodeState(), _now),
+      isTrue,
+    );
+  });
+
   test('a recent untouched newest episode is new', () {
     final p = _pod([_ep('a', _now.subtract(const Duration(days: 1)))]);
     expect(hasNewEpisode(p, const {}, _now), isTrue);

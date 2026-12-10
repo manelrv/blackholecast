@@ -381,11 +381,17 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final selecting = _selection.active;
     final totals = downloadedTotals(downloads.values);
     final description = podcast.description;
+    final capped = podcast.totalEpisodes != null;
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (problem != null)
           _RefreshProblemNotice(problem: problem, feedUrl: podcast.feedUrl),
+        if (podcast.totalEpisodes case final total?)
+          _EpisodeCapNotice(
+            total: total,
+            shown: podcast.episodeCap ?? podcast.episodes.length,
+          ),
         PodcastHeader(
           podcast: podcast,
           episodes: podcast.episodes.length,
@@ -484,8 +490,11 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
               child: ListView.builder(
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: listed.length + 1,
+                itemCount: listed.length + (capped ? 2 : 1),
                 itemBuilder: (context, index) {
+                  if (capped && index == listed.length + 1) {
+                    return _LoadMoreEpisodes(feedUrl: podcast.feedUrl);
+                  }
                   if (index == 0) {
                     return table && listed.isNotEmpty
                         ? Column(children: [header, const EpisodeTableHeader()])
@@ -556,6 +565,87 @@ class _SearchField extends StatelessWidget {
         hint: l10n.podcastSearchHint,
         clearTooltip: l10n.podcastSearchClear,
         onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+/// The end of the list of a capped podcast: keeps [episodeCapStep] more of the
+/// newest episodes and reads the feed again (D43). Shown only while the feed
+/// has episodes that are not kept.
+class _LoadMoreEpisodes extends ConsumerStatefulWidget {
+  const _LoadMoreEpisodes({required this.feedUrl});
+
+  final Uri feedUrl;
+
+  @override
+  ConsumerState<_LoadMoreEpisodes> createState() => _LoadMoreEpisodesState();
+}
+
+class _LoadMoreEpisodesState extends ConsumerState<_LoadMoreEpisodes> {
+  bool _loading = false;
+
+  Future<void> _load() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    setState(() => _loading = true);
+    try {
+      await ref
+          .read(podcastRepositoryProvider)
+          .loadMoreEpisodes(widget.feedUrl);
+    } on FeedFetchException catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(feedErrorMessage(l10n, e.kind))));
+    } catch (_) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.feedErrorNetwork)));
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Center(
+        child: _loading
+            ? const CircularProgressIndicator()
+            : OutlinedButton(
+                onPressed: _load,
+                child: Text(l10n.episodeCapLoadMore(episodeCapStep)),
+              ),
+      ),
+    );
+  }
+}
+
+/// Says that only the newest episodes of a very large feed are kept (D43).
+class _EpisodeCapNotice extends StatelessWidget {
+  const _EpisodeCapNotice({required this.total, required this.shown});
+
+  final int total;
+  final int shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              AppLocalizations.of(context).episodeCapNotice(total, shown),
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
       ),
     );
   }

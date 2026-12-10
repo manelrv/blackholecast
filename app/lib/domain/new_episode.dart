@@ -66,7 +66,7 @@ class _Newest {
 /// ago and not played, not started and not archived.
 bool newestEpisodeIsNew(Episode newest, EpisodeState state, DateTime now) {
   final published = newest.publishedAt;
-  if (published == null) return false;
+  if (published == null || newest.loadedBack) return false;
   if (now.difference(published) > newEpisodeWindow) return false;
   return !state.played && state.position == Duration.zero && !state.archived;
 }
@@ -83,7 +83,9 @@ int newEpisodeCount(
   var count = 0;
   for (final e in podcast.episodes) {
     final at = e.publishedAt;
-    if (at == null || now.difference(at) > newEpisodeWindow) continue;
+    if (at == null || e.loadedBack || now.difference(at) > newEpisodeWindow) {
+      continue;
+    }
     final state = states[e.guid] ?? const EpisodeState();
     if (!state.played && state.position == Duration.zero && !state.archived) {
       count++;
@@ -113,7 +115,9 @@ List<NewEpisodeItem> newEpisodes(
   for (final podcast in podcasts) {
     for (final e in podcast.episodes) {
       final at = e.publishedAt;
-      if (at == null || now.difference(at) > newEpisodeWindow) continue;
+      if (at == null || e.loadedBack || now.difference(at) > newEpisodeWindow) {
+        continue;
+      }
       final state =
           states[EpisodeRef(podcast.feedUrl, e.guid)] ?? const EpisodeState();
       if (!state.played && state.position == Duration.zero && !state.archived) {

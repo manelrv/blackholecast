@@ -119,7 +119,7 @@ void main() {
     );
   });
 
-  test('a stale onCreate cannot stamp v19 over a v18 schema', () async {
+  test('a stale onCreate cannot stamp v20 over a v19 schema', () async {
     final dbFile = await file();
     final selected = Completer<void>();
     final resume = Completer<void>();
@@ -142,15 +142,12 @@ void main() {
       try {
         winnerId = await winner.deviceId();
         await winner.transaction(() async {
-          for (final table in [
-            'podcast_podroll',
-            'podcast_people',
-            'episode_soundbites',
-            'podcast_categories',
-          ]) {
-            await winner.customStatement('DROP TABLE $table');
+          for (final column in ['episode_cap', 'feed_episode_count']) {
+            await winner.customStatement(
+              'ALTER TABLE podcasts DROP COLUMN $column',
+            );
           }
-          await winner.customStatement('PRAGMA user_version = 18');
+          await winner.customStatement('PRAGMA user_version = 19');
         });
       } finally {
         await winner.close();
@@ -159,16 +156,19 @@ void main() {
     } finally {
       resume.complete();
     }
-    // The stale opener fails visibly instead of stamping v19 over v18.
+    // The stale opener fails visibly instead of stamping v20 over v19.
     expect(await pending, isA<StateError>());
     expect(dbFile.readAsBytesSync(), bytesBefore);
 
-    // The next start migrates normally from 18 to 19.
+    // The next start migrates normally from 19 to 20.
     final reopened = AppDatabase(NativeDatabase(dbFile));
     addTearDown(reopened.close);
     expect(await reopened.deviceId(), winnerId);
     final row = await reopened
-        .customSelect('SELECT COUNT(*) AS n FROM podcast_people')
+        .customSelect(
+          'SELECT COUNT(episode_cap) + COUNT(feed_episode_count) AS n '
+          'FROM podcasts',
+        )
         .getSingle();
     expect(row.read<int>('n'), 0);
   });

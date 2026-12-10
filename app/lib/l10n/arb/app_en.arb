@@ -225,7 +225,7 @@
   "@feedErrorUnauthorized": {
     "description": "Error: the server refused access (HTTP 401 or 403)."
   },
-  "feedErrorNotFound": "No feed was found at that URL.",
+  "feedErrorNotFound": "This podcast no longer exists on its server.",
   "@feedErrorNotFound": {
     "description": "Error: the feed does not exist (HTTP 404 or 410)."
   },
@@ -1398,6 +1398,21 @@
         "type": "int",
         "format": "decimalPattern"
       }
+    }
+  },
+  "episodeCapNotice": "This podcast has {total} episodes. Showing the {shown} most recent.",
+  "@episodeCapNotice": {
+    "description": "Notice on the podcast screen: the feed has more episodes than the app keeps, so only the newest are shown. Placeholders: total episodes in the feed, number shown.",
+    "placeholders": {
+      "total": {"type": "int", "format": "decimalPattern"},
+      "shown": {"type": "int", "format": "decimalPattern"}
+    }
+  },
+  "episodeCapLoadMore": "Load {count} more episodes",
+  "@episodeCapLoadMore": {
+    "description": "Button at the end of the episode list of a podcast whose feed has more episodes than are kept: keeps that many more of the newest and reads the feed again.",
+    "placeholders": {
+      "count": {"type": "int", "format": "decimalPattern"}
     }
   },
   "refreshFailedNotice": "The last update of this podcast failed. Pull down to try again.",

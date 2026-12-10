@@ -112,7 +112,7 @@ void main() {
     expect(await _userVersion(file), 0);
 
     await _useAndClose(AppDatabase(NativeDatabase(file)));
-    expect(await _userVersion(file), 19);
+    expect(await _userVersion(file), 20);
     expect(await _objects(file), contains('transcript_search'));
   });
 
@@ -134,12 +134,12 @@ void main() {
   test('a database at a version above 0 is never rebuilt: a missing '
       'object still fails the open as it always did', () async {
     final file = await _file();
-    await _halfCreate(file, version: 19);
+    await _halfCreate(file, version: 20);
 
     final db = AppDatabase(NativeDatabase(file));
     addTearDown(db.close);
     await expectLater(db.deviceId(), throwsA(anything));
-    expect(await _userVersion(file), 19);
+    expect(await _userVersion(file), 20);
     expect(await _objects(file), [
       'transcript_lines',
       'transcript_lines_episode',
@@ -159,7 +159,7 @@ void main() {
       b.deviceId().then<Object>((v) => v).catchError((Object e) => e),
     ]);
     expect(results.whereType<String>(), isNotEmpty);
-    expect(await _userVersion(file), 19);
+    expect(await _userVersion(file), 20);
     expect(await _objects(file), contains('transcript_search'));
   });
 

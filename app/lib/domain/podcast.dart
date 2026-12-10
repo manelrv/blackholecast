@@ -12,6 +12,18 @@ enum PodcastType {
   serial,
 }
 
+/// Episodes kept per podcast when its feed is too large to read whole (D43).
+const defaultEpisodeCap = 1000;
+
+/// How many more episodes "Load more" keeps for a capped podcast (D43).
+const episodeCapStep = 1000;
+
+/// `first_seen_at` of an episode that "Load more" brought back (D43): an older
+/// episode the feed always had, never new. Both the auto-download (which
+/// looks at `first_seen_at`) and the New episodes list (see
+/// [Episode.loadedBack]) leave it out.
+final loadedBackSeenAt = DateTime.utc(1970);
+
 /// Kind of episode, as declared by the feed.
 enum EpisodeType { full, trailer, bonus }
 
@@ -32,6 +44,8 @@ class Podcast {
     this.categories = const [],
     this.addedAt,
     this.episodes = const [],
+    this.totalEpisodes,
+    this.episodeCap,
   });
 
   /// Feed URL the podcast was read from. Sync key for subscriptions.
@@ -71,6 +85,15 @@ class Podcast {
 
   /// Episodes in feed order.
   final List<Episode> episodes;
+
+  /// How many episodes the feed has, set only when [episodes] holds just the
+  /// [episodeCap] newest of them (a feed too large to read whole, D43); null
+  /// when every episode is kept.
+  final int? totalEpisodes;
+
+  /// How many of the newest episodes are kept; set exactly when
+  /// [totalEpisodes] is.
+  final int? episodeCap;
 }
 
 class Episode {
@@ -93,6 +116,7 @@ class Episode {
     this.chapters,
     this.people = const [],
     this.soundbites = const [],
+    this.firstSeenAt,
   });
 
   /// Identifier unique within its feed. With the feed URL, the sync key
@@ -129,6 +153,13 @@ class Episode {
 
   /// The highlight clips of the episode (`podcast:soundbite`), in feed order.
   final List<Soundbite> soundbites;
+
+  /// When the app first stored the episode; null for one just read from a
+  /// feed.
+  final DateTime? firstSeenAt;
+
+  /// Brought back by "Load more": old, so never new (see [loadedBackSeenAt]).
+  bool get loadedBack => firstSeenAt == loadedBackSeenAt;
 }
 
 /// A show the creator recommends: a `podcast:remoteItem` of the channel's

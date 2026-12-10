@@ -156,6 +156,7 @@ class _Prepared extends FeedFetcher {
     Uri url, {
     FeedCredentials? credentials,
     FeedValidators? validators,
+    int maxEpisodes = defaultEpisodeCap,
   }) async {
     final real = await FeedFetcher(
       client: MockClient(

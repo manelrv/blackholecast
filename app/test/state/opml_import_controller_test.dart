@@ -69,6 +69,9 @@ class ScriptedRepository implements PodcastRepository {
   }) async => const [];
 
   @override
+  Future<void> loadMoreEpisodes(Uri feedUrl) async {}
+
+  @override
   Future<RefreshSummary> refreshAll() async =>
       const RefreshSummary(newEpisodes: [], failed: 0);
 
@@ -432,6 +435,48 @@ void main() {
       expect(controller.added.map((e) => e.feed.title), ['Show 1', 'Show 2']);
       expect(controller.failed.map((e) => e.feed.title), ['Show 3']);
       expect(controller.phase, OpmlImportPhase.done);
+    });
+
+    test('retry runs only the failures a retry can fix (S2)', () async {
+      final repository = ScriptedRepository()
+        ..failures[url(1)] = fetchError(FeedFetchErrorKind.notFound)
+        ..failures[url(2)] = fetchError(FeedFetchErrorKind.network)
+        ..failures[url(3)] = fetchError(FeedFetchErrorKind.tooLarge)
+        ..failures[url(4)] = const FeedFetchException(
+          FeedFetchErrorKind.httpStatus,
+          'x',
+          statusCode: 503,
+        );
+      final controller = OpmlImportController(
+        repository: repository,
+        feeds: [feed(1), feed(2), feed(3), feed(4)],
+        subscribed: const {},
+      );
+      await controller.start();
+      expect(controller.retryable.map((e) => e.feed.title), [
+        'Show 2',
+        'Show 4',
+      ]);
+      repository.calls.clear();
+
+      await controller.retryFailed();
+
+      expect(repository.calls, [url(2), url(4)]);
+    });
+
+    test('which failures are retryable (S2)', () {
+      const ok = {FeedFetchErrorKind.network, FeedFetchErrorKind.timeout};
+      for (final kind in FeedFetchErrorKind.values) {
+        if (kind == FeedFetchErrorKind.httpStatus) continue;
+        expect(fetchError(kind).retryable, ok.contains(kind), reason: '$kind');
+      }
+      bool http(int status) => FeedFetchException(
+        FeedFetchErrorKind.httpStatus,
+        'x',
+        statusCode: status,
+      ).retryable;
+      expect([http(500), http(503), http(429), http(408)], everyElement(true));
+      expect([http(418), http(302)], everyElement(false));
     });
 
     test('start does nothing when nothing is selected', () async {

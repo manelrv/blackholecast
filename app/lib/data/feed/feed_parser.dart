@@ -1,4 +1,5 @@
 import 'package:xml/xml.dart';
+import 'package:xml/xml_events.dart';
 
 import '../../domain/podcast.dart';
 import 'feed_values.dart';
@@ -42,7 +43,128 @@ class FeedParser {
       throw FeedFormatException('not well-formed XML: ${e.message}');
     }
 
-    final root = document.rootElement;
+    return _readRoot(document.rootElement, feedUrl);
+  }
+
+  /// Parses a feed that arrives as a stream of text, without holding the
+  /// document, its text or a tree of it in memory: each `<item>` is read the
+  /// moment it ends and only the [maxEpisodes] newest by publication date
+  /// (those without a date count as the oldest) are kept, in feed order. The
+  /// rest of the channel is read as the same small tree [parse] reads, so a
+  /// feed gives the same podcast, whichever way it was read, as long as it has
+  /// no more than [maxEpisodes] episodes.
+  ///
+  /// [Podcast.totalEpisodes] and [Podcast.episodeCap] are set when episodes
+  /// were left out. An episode whose guid repeats one already kept is
+  /// skipped, as in [parse]; a repeat of one that was already left out is
+  /// counted again (it is as old as the first, so it is left out again).
+  ///
+  /// Throws [FeedFormatException] when the document is not an RSS feed.
+  Future<Podcast> parseStream(
+    Stream<String> text, {
+    required Uri feedUrl,
+    required int maxEpisodes,
+  }) async {
+    final reader = _ChannelReader(feedUrl);
+    final newest = _NewestEpisodes(maxEpisodes);
+    XmlStartElementEvent? rootStart;
+    XmlStartElementEvent? channelStart;
+    var inChannel = false;
+    var depth = 0; // open elements
+    // Events of the children of the channel other than items, and of the
+    // item being read.
+    final shell = <XmlEvent>[];
+    List<XmlEvent>? item;
+
+    try {
+      await for (final chunk in text.toXmlEvents(
+        validateNesting: true,
+        validateDocument: true,
+        withNamespace: true,
+      )) {
+        for (final event in chunk) {
+          switch (event) {
+            case XmlStartElementEvent():
+              if (depth == 0) {
+                rootStart = event;
+                if (_localName(event.name) != 'rss') {
+                  throw FeedFormatException(
+                    'expected <rss>, found <${event.name}>',
+                  );
+                }
+              } else if (depth == 1 &&
+                  channelStart == null &&
+                  event.name == 'channel') {
+                channelStart = event;
+                inChannel = !event.isSelfClosing;
+              } else if (inChannel) {
+                if (item != null) {
+                  item.add(event);
+                } else if (depth == 2 && event.name == 'item') {
+                  item = [event];
+                } else {
+                  shell.add(event);
+                }
+              }
+              if (!event.isSelfClosing) depth++;
+              if (item != null && depth == 2) item = null; // <item/>
+            case XmlEndElementEvent():
+              depth--;
+              if (inChannel && depth == 1) {
+                inChannel = false;
+              } else if (inChannel) {
+                final current = item;
+                if (current == null) {
+                  shell.add(event);
+                } else {
+                  current.add(event);
+                  if (depth == 2) {
+                    item = null;
+                    final element = const XmlNodeCodec().decoder
+                        .convert(current)
+                        .whereType<XmlElement>()
+                        .single;
+                    final episode = reader._readItem(element);
+                    if (episode != null) newest.add(episode);
+                  }
+                }
+              }
+            default:
+              // Text, comments and the like: only inside an element of the
+              // channel; the channel's own text is never read.
+              if (inChannel) {
+                if (item != null) {
+                  item.add(event);
+                } else if (depth > 2) {
+                  shell.add(event);
+                }
+              }
+          }
+        }
+      }
+    } on XmlException catch (e) {
+      throw FeedFormatException('not well-formed XML: ${e.message}');
+    }
+    if (rootStart == null) {
+      throw const FeedFormatException('not well-formed XML: no root element');
+    }
+    if (channelStart == null) {
+      throw const FeedFormatException('<rss> has no <channel>');
+    }
+    return reader.read(
+      XmlElement(
+        XmlName.parts('channel'),
+        const [],
+        const XmlNodeCodec().decoder.convert(shell),
+        false,
+      ),
+      episodes: newest.result(),
+      totalEpisodes: newest.capped ? newest.total : null,
+      episodeCap: newest.capped ? maxEpisodes : null,
+    );
+  }
+
+  Podcast _readRoot(XmlElement root, Uri feedUrl) {
     if (root.name.local != 'rss') {
       throw FeedFormatException(
         'expected <rss>, found <${root.name.qualified}>',
@@ -54,6 +176,58 @@ class FeedParser {
     }
 
     return _ChannelReader(feedUrl).read(channel);
+  }
+}
+
+String _localName(String qualified) => qualified.split(':').last;
+
+/// The newest [limit] episodes of a feed read one by one (see
+/// [FeedParser.parseStream]): memory stays within twice the episodes kept.
+class _NewestEpisodes {
+  _NewestEpisodes(this.limit);
+
+  final int limit;
+  final _kept = <(int, Episode)>[];
+  final _guids = <String>{};
+  var _position = 0;
+
+  /// Episodes seen (repeated guids of kept ones excluded).
+  var total = 0;
+
+  bool get capped => total > limit;
+
+  void add(Episode episode) {
+    if (!_guids.add(episode.guid)) return;
+    total++;
+    _kept.add((_position++, episode));
+    if (_kept.length >= limit * 2) _prune();
+  }
+
+  /// Newest first, the earlier one in the feed first among equal dates; an
+  /// episode without a date is older than any with one.
+  void _prune() {
+    _kept.sort((a, b) {
+      final x = a.$2.publishedAt;
+      final y = b.$2.publishedAt;
+      if (x != y) {
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return y.compareTo(x);
+      }
+      return a.$1.compareTo(b.$1);
+    });
+    if (_kept.length <= limit) return;
+    for (final (_, dropped) in _kept.sublist(limit)) {
+      _guids.remove(dropped.guid);
+    }
+    _kept.removeRange(limit, _kept.length);
+  }
+
+  /// The kept episodes in feed order.
+  List<Episode> result() {
+    _prune();
+    _kept.sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final (_, e) in _kept) e];
   }
 }
 
@@ -74,12 +248,23 @@ class _ChannelReader {
 
   final Uri feedUrl;
 
-  Podcast read(XmlElement channel) {
-    final episodes = <Episode>[];
-    final seenGuids = <String>{};
-    for (final item in _children(channel, _Ns.none, 'item')) {
-      final episode = _readItem(item);
-      if (episode != null && seenGuids.add(episode.guid)) episodes.add(episode);
+  /// The podcast of [channel]. [episodes] replace the channel's own items
+  /// when given (see [FeedParser.parseStream]).
+  Podcast read(
+    XmlElement channel, {
+    List<Episode>? episodes,
+    int? totalEpisodes,
+    int? episodeCap,
+  }) {
+    if (episodes == null) {
+      episodes = <Episode>[];
+      final seenGuids = <String>{};
+      for (final item in _children(channel, _Ns.none, 'item')) {
+        final episode = _readItem(item);
+        if (episode != null && seenGuids.add(episode.guid)) {
+          episodes.add(episode);
+        }
+      }
     }
 
     final funding = _readFunding(channel);
@@ -106,6 +291,8 @@ class _ChannelReader {
       people: _readPeople(channel),
       categories: _readCategories(channel),
       episodes: episodes,
+      totalEpisodes: totalEpisodes,
+      episodeCap: episodeCap,
     );
   }
 

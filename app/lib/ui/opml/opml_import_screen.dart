@@ -213,6 +213,7 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final failed = controller.failed;
+    final canRetry = controller.retryable.isNotEmpty;
     final subscribed = controller.alreadySubscribed.length;
     final notImported = controller.cancelled
         ? controller.notImported.length
@@ -259,7 +260,7 @@ class _Summary extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                if (failed.isNotEmpty) ...[
+                if (canRetry) ...[
                   Expanded(
                     child: OutlinedButton(
                       onPressed: controller.retryFailed,

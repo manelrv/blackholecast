@@ -20,6 +20,10 @@ Podcast podcastFromRow(PodcastRow r, List<Episode> episodes) => Podcast(
   fundingText: r.fundingText,
   addedAt: r.addedAt,
   episodes: episodes,
+  totalEpisodes: r.feedEpisodeCount,
+  episodeCap: r.feedEpisodeCount == null
+      ? null
+      : r.episodeCap ?? defaultEpisodeCap,
 );
 
 /// The URI in [value], null when absent.
@@ -49,6 +53,7 @@ Episode episodeFromRow(EpisodeRow r) {
     numberDisplay: r.numberDisplay,
     type: EpisodeType.values.asNameMap()[r.type] ?? EpisodeType.full,
     explicit: r.explicit,
+    firstSeenAt: r.firstSeenAt?.toUtc(),
     transcripts: [
       for (final t in transcripts)
         TranscriptRef(

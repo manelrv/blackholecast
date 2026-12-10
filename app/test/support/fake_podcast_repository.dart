@@ -148,6 +148,28 @@ class FakePodcastRepository implements PodcastRepository {
     ];
   }
 
+  final loadMoreCalls = <Uri>[];
+
+  /// Thrown by [loadMoreEpisodes] when set.
+  Object? loadMoreFailure;
+
+  /// Waited for by [loadMoreEpisodes] after recording the call.
+  Future<void>? loadMoreGate;
+
+  /// What a successful [loadMoreEpisodes] stores (replacing the podcast).
+  Podcast? loadedMorePodcast;
+
+  @override
+  Future<void> loadMoreEpisodes(Uri feedUrl) async {
+    loadMoreCalls.add(feedUrl);
+    await loadMoreGate;
+    if (loadMoreFailure case final failure?) throw failure;
+    final loaded = loadedMorePodcast;
+    if (loaded == null) return;
+    _byKey[normalizeFeedUrl(feedUrl)] = loaded;
+    _changes.add(_snapshot());
+  }
+
   /// `(feed, revision)` of every remote-unsubscribe cleanup asked for.
   final remoteCleanups = <(Uri, int)>[];
 
