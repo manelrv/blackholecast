@@ -12,10 +12,13 @@
 // recreated empty at the start) and its own cover cache folder, so the data of
 // the installed app is not read or written. The run still installs this
 // profile build over the app with the same package id.
+//
+// Orientation: the run locks the app to portrait, so a phone lying sideways
+// still builds the compact layout (bottom navigation bar) the phases and the
+// baselines of previous runs assume.
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/app/bootstrap.dart';
@@ -32,6 +35,7 @@ import 'package:blackholecast/ui/library/library_screen.dart';
 import 'package:blackholecast/ui/opml/opml_import_screen.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +197,11 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
+      // Portrait only, whatever way the phone is held (see the header).
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+      addTearDown(() => SystemChrome.setPreferredOrientations(const []));
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -200,6 +209,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // A rotation reaches the engine asynchronously: wait for the portrait
+      // layout before looking for its navigation bar.
+      await _pumpUntil(
+        tester,
+        () => find.byType(NavigationBar).evaluate().isNotEmpty,
+        timeout: const Duration(seconds: 10),
+        what: 'the portrait layout',
+      );
 
       final report = <String, Object>{};
       final summary = <String>[];
