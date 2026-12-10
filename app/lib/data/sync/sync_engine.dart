@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import '../../domain/account_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/bookmark.dart';
+import '../../domain/episode_list.dart' show parseEpisodeSort;
 import '../../domain/folder.dart';
 import '../../domain/generated_transcript_sync.dart';
 import '../../domain/listening_stats.dart' show parseStatsDay;
@@ -877,6 +878,9 @@ class SyncEngine implements SyncRunner {
       voiceBoost: row.voiceBoost,
       skipSponsorChapters: row.skipSponsorChapters,
       autoTranscribe: _autoTranscribeOf(row.autoTranscribe),
+      // Always written, null included: an item without the key would keep
+      // the order stored on the server (S8(b)), so it could never clear it.
+      episodeSort: _episodeSortOf(row.episodeSort),
       updatedAt: row.updatedAt.toUtc().millisecondsSinceEpoch,
       deviceId: row.deviceId,
     );
@@ -1253,7 +1257,15 @@ class SyncEngine implements SyncRunner {
       isSkipSeconds(row.skipOutroSeconds) &&
       (row.trimLevel == null || _trimLevelOf(row.trimLevel) != null) &&
       (row.autoTranscribe == null ||
-          _autoTranscribeOf(row.autoTranscribe) != null);
+          _autoTranscribeOf(row.autoTranscribe) != null) &&
+      (row.episodeSort == null || _episodeSortOf(row.episodeSort) != null);
+
+  static SyncPodcastSettingsEpisodeSort? _episodeSortOf(String? name) {
+    for (final sort in SyncPodcastSettingsEpisodeSort.values) {
+      if (sort.value == name) return sort;
+    }
+    return null;
+  }
 
   static SyncPodcastSettingsAutoTranscribe? _autoTranscribeOf(String? name) {
     for (final choice in SyncPodcastSettingsAutoTranscribe.values) {
@@ -1300,6 +1312,8 @@ class SyncEngine implements SyncRunner {
         return HeadsetButtonsMode.values.asNameMap().containsKey(raw)
             ? raw
             : null;
+      case SyncedSettings.defaultEpisodeSort:
+        return parseEpisodeSort(raw)?.name;
     }
     return null;
   }
@@ -1325,6 +1339,8 @@ class SyncEngine implements SyncRunner {
                 HeadsetButtonsMode.values.asNameMap().containsKey(value)
             ? value
             : null;
+      case SyncedSettings.defaultEpisodeSort:
+        return value is String ? parseEpisodeSort(value)?.name : null;
     }
     return null;
   }
@@ -1904,6 +1920,7 @@ class SyncEngine implements SyncRunner {
             voiceBoost: Value(s.voiceBoost),
             skipSponsorChapters: Value(s.skipSponsorChapters),
             autoTranscribe: Value(s.autoTranscribe?.value),
+            episodeSort: Value(s.episodeSort?.value),
             updatedAt: _time(s.updatedAt),
             deviceId: s.deviceId,
           ),

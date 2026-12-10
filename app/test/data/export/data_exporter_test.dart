@@ -500,6 +500,7 @@ void main() {
       'voiceBoost': null,
       'skipSponsorChapters': null,
       'autoTranscribe': 'always',
+      'episodeSort': null,
       'updatedAt': '2026-11-02T11:00:00.000Z',
       'deviceId': 'dev-a',
     });

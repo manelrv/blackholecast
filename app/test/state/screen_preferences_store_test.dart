@@ -30,19 +30,16 @@ void main() {
     final repo = await SettingsScreenPreferences.load(db);
     expect(await repo.watch().first, const ScreenPreferences());
     expect(repo.current.podcastFilter, EpisodeFilter.unplayed);
-    expect(repo.current.podcastSort, isNull);
     expect(await db.select(db.settings).get(), isEmpty);
   });
 
   test('choices round trip across loads, no outbox entry', () async {
     final repo = await SettingsScreenPreferences.load(db);
     await repo.setPodcastFilter(EpisodeFilter.downloaded);
-    await repo.setPodcastSort(EpisodeSort.oldest);
     await repo.setPodcastShowArchived(true);
     await repo.setHistoryFeed('https://a.example.com/feed');
     const expected = ScreenPreferences(
       podcastFilter: EpisodeFilter.downloaded,
-      podcastSort: EpisodeSort.oldest,
       podcastShowArchived: true,
       historyFeed: 'https://a.example.com/feed',
     );
@@ -58,20 +55,29 @@ void main() {
     final reloaded = await SettingsScreenPreferences.load(db);
     expect(reloaded.current.historyFeed, isNull);
     expect(reloaded.current.podcastShowArchived, isFalse);
-    expect(reloaded.current.podcastSort, EpisodeSort.oldest);
   });
 
-  test('the duration sorts round trip across loads', () async {
-    final repo = await SettingsScreenPreferences.load(db);
-    for (final sort in [EpisodeSort.longest, EpisodeSort.shortest]) {
-      await repo.setPodcastSort(sort);
-      expect(
-        (await SettingsScreenPreferences.load(db)).current.podcastSort,
-        sort,
-      );
-    }
-    expect(await db.select(db.syncOutbox).get(), isEmpty);
-  });
+  test(
+    'the episode order is no longer a screen preference (D45): the old '
+    'podcast_sort value is left alone and read as the default order',
+    () async {
+      await db
+          .into(db.settings)
+          .insertOnConflictUpdate(
+            SettingsCompanion.insert(
+              key: LocalSettings.podcastSort,
+              value: 'longest',
+            ),
+          );
+      final repo = await SettingsScreenPreferences.load(db);
+      expect(repo.current, const ScreenPreferences());
+      await repo.setPodcastFilter(EpisodeFilter.all);
+      final stored = {
+        for (final r in await db.select(db.settings).get()) r.key: r.value,
+      };
+      expect(stored[LocalSettings.podcastSort], 'longest');
+    },
+  );
 
   test('the sidebar choice round trips across loads, local only', () async {
     final repo = await SettingsScreenPreferences.load(db);
@@ -92,7 +98,6 @@ void main() {
   test('unknown stored values read as the defaults', () async {
     for (final (key, value) in [
       (LocalSettings.podcastFilter, 'bogus'),
-      (LocalSettings.podcastSort, 'bogus'),
       (LocalSettings.podcastShowArchived, 'maybe'),
       (LocalSettings.sidebarCollapsed, 'maybe'),
     ]) {

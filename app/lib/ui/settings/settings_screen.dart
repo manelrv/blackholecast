@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/platform_services.dart';
 import '../../domain/appearance_mode.dart';
+import '../../domain/episode_list.dart' show EpisodeSort;
 import '../../domain/playback_effects.dart';
 import '../../domain/playback_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -12,6 +13,7 @@ import '../opml/opml_flows.dart';
 import '../player/speed_sheet.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/episode_sort_label.dart';
 import '../widgets/format_bytes.dart';
 import '../widgets/group_label.dart';
 import '../widgets/hairline_rule.dart';
@@ -115,6 +117,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   Expanded(child: Text(_headsetLabel(l10n, mode))),
                   if (mode == selected) const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) await store(picked);
+  }
+
+  Future<void> _pickDefaultEpisodeSort(
+    BuildContext context, {
+    required EpisodeSort selected,
+    required Future<void> Function(EpisodeSort) store,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final picked = await showDialog<EpisodeSort>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.settingsDefaultEpisodeSort),
+        children: [
+          for (final sort in EpisodeSort.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(sort),
+              child: Row(
+                children: [
+                  Expanded(child: Text(episodeSortLabel(l10n, sort))),
+                  if (sort == selected) const Icon(Icons.check),
                 ],
               ),
             ),
@@ -381,6 +410,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           context,
                           selected: settings.headsetButtons,
                           store: repository.setHeadsetButtons,
+                        ),
+                      ),
+                      ListTile(
+                        title: Text(l10n.settingsDefaultEpisodeSort),
+                        subtitle: Text(
+                          episodeSortLabel(l10n, settings.defaultEpisodeSort),
+                        ),
+                        onTap: () => _pickDefaultEpisodeSort(
+                          context,
+                          selected: settings.defaultEpisodeSort,
+                          store: repository.setDefaultEpisodeSort,
                         ),
                       ),
                       rule,

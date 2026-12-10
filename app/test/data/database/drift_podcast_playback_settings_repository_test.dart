@@ -1,6 +1,7 @@
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_podcast_playback_settings_repository.dart';
 import 'package:blackholecast/data/database/sync_keys.dart';
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:drift/drift.dart' show Value;
@@ -349,5 +350,45 @@ void main() {
   test('device-local download settings stay in their own table', () async {
     await repository.setSpeed(feed, 1.5);
     expect(await db.select(db.podcastDownloadSettings).get(), isEmpty);
+  });
+
+  test('the episode order is stored, stamped, queued; null follows the default '
+      'and the other fields stay', () async {
+    expect((await repository.watch(feed).first).episodeSort, isNull);
+    await repository.setSpeed(feed, 1.3);
+    await repository.setEpisodeSort(feed, EpisodeSort.longest);
+    var settings = await repository.watch(feed).first;
+    expect(settings.episodeSort, EpisodeSort.longest);
+    expect(settings.speed, 1.3);
+    var row = await db.select(db.podcastPlaybackSettings).getSingle();
+    expect(row.episodeSort, 'longest');
+    expect(row.updatedAt.isAfter(now), isTrue, reason: 'stamped again');
+    expect(row.deviceId, await db.deviceId());
+    expect(await outbox(), {(SyncKind.podcastSettings, feedKey)});
+    await repository.setEpisodeSort(feed, EpisodeSort.oldest);
+    expect(
+      (await repository.watch(feed).first).episodeSort,
+      EpisodeSort.oldest,
+    );
+    await repository.setEpisodeSort(feed, null);
+    settings = await repository.watch(feed).first;
+    expect(settings.episodeSort, isNull);
+    expect(settings.speed, 1.3);
+    row = await db.select(db.podcastPlaybackSettings).getSingle();
+    expect(row.episodeSort, isNull);
+  });
+
+  test('the order of one podcast does not touch another (S2, S5)', () async {
+    final other = Uri.parse('https://b.example.com/feed');
+    await repository.setEpisodeSort(feed, EpisodeSort.oldest);
+    expect((await repository.watch(other).first).episodeSort, isNull);
+  });
+
+  test('an unknown stored episode order reads as the default', () async {
+    await repository.setSpeed(feed, 1.3);
+    await (db.update(db.podcastPlaybackSettings)).write(
+      const PodcastPlaybackSettingsCompanion(episodeSort: Value('random')),
+    );
+    expect((await repository.watch(feed).first).episodeSort, isNull);
   });
 }

@@ -104,11 +104,11 @@ void main() {
   });
 
   test(
-    'a fresh install creates exactly the v20 schema with an empty index',
+    'a fresh install creates exactly the v21 schema with an empty index',
     () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 20);
+      await verifier.migrateAndValidate(db, 21);
       expect(await db.customSelect(indexRows).get(), isEmpty);
     },
   );

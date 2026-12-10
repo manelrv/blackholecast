@@ -95,12 +95,40 @@ List<Episode> filterEpisodes(
 /// duration.
 enum EpisodeSort { newest, oldest, longest, shortest }
 
-/// The direction a podcast of [type] has until the listener chooses one:
-/// episodic podcasts newest first, serial ones in listening order.
-EpisodeSort defaultEpisodeSort(PodcastType type) => switch (type) {
-  PodcastType.episodic => EpisodeSort.newest,
+/// The order stored under [name]; null for null or a name this build does not
+/// know (which reads as "follow the default order").
+EpisodeSort? parseEpisodeSort(String? name) {
+  for (final sort in EpisodeSort.values) {
+    if (sort.name == name) return sort;
+  }
+  return null;
+}
+
+/// The direction a podcast of [type] follows when it has no order of its own
+/// (D45): an episodic podcast follows the [global] default (newest first until
+/// the listener changes it), a serial one is in listening order (oldest
+/// first), whatever the global default is.
+EpisodeSort defaultEpisodeSort(
+  PodcastType type, {
+  EpisodeSort global = EpisodeSort.newest,
+}) => switch (type) {
+  PodcastType.episodic => global,
   PodcastType.serial => EpisodeSort.oldest,
 };
+
+/// The order to sort a podcast of [type] by, for [sortEpisodesBy]: its [own]
+/// order if it has one; else the [globalDefault] for an episodic podcast; else
+/// null for a serial one, which keeps its listening order (S2, S3).
+EpisodeSort? episodeSortFor(
+  PodcastType type, {
+  EpisodeSort? own,
+  required EpisodeSort globalDefault,
+}) =>
+    own ??
+    switch (type) {
+      PodcastType.episodic => globalDefault,
+      PodcastType.serial => null,
+    };
 
 /// Returns [episodes] sorted by [sort] (`null`: the podcast's own listening
 /// order, see [sortEpisodes]). With a chosen order it is by publication time

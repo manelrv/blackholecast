@@ -3205,6 +3205,19 @@
       }
     }
   },
+  "settingsDefaultEpisodeSort": "Default episode order",
+  "@settingsDefaultEpisodeSort": {
+    "description": "Settings > Playback item: the episode order of every podcast that has no order of its own (a serial podcast keeps oldest first)."
+  },
+  "sortDefaultOption": "Default ({sort})",
+  "@sortDefaultOption": {
+    "description": "Item of a podcast's sort menu that clears the podcast's own order so it follows the default again; {sort} names the order the default gives, for example Newest first.",
+    "placeholders": {
+      "sort": {
+        "type": "String"
+      }
+    }
+  },
   "sortButton": "Sort: {sort}",
   "@sortButton": {
     "description": "Button that opens a sort menu, with the current sort: the all-podcasts list and the podcast screen.",

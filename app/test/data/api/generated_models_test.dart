@@ -256,6 +256,7 @@ void main() {
       'speed': null,
       'skip_intro_seconds': 5,
       'skip_outro_seconds': 0,
+      'episode_sort': null,
       'updated_at': 1,
       'device_id': 'd',
     });
@@ -268,16 +269,47 @@ void main() {
     );
   });
 
+  test('the episode order is always written, null included, so a cleared one '
+      'is never sent by omission (S8(b)); an unknown name is rejected', () {
+    final json = <String, Object?>{
+      'feed_url': 'https://f.example/rss',
+      'speed': null,
+      'skip_intro_seconds': 0,
+      'skip_outro_seconds': 0,
+      'episode_sort': null,
+      'updated_at': 1,
+      'device_id': 'd',
+    };
+    final cleared = SyncPodcastSettings.fromJson(json);
+    expect(cleared.episodeSort, isNull);
+    expect(cleared.toJson(), containsPair('episode_sort', null));
+    expect(
+      SyncPodcastSettings.fromJson({...json, 'episode_sort': 'shortest'})
+          .episodeSort,
+      SyncPodcastSettingsEpisodeSort.shortest,
+    );
+    expect(
+      () => SyncPodcastSettings.fromJson({...json, 'episode_sort': 'random'}),
+      throwsA(anything),
+    );
+  });
+
   test('rejects podcast settings without a speed key or a skip', () {
     final json = <String, Object?>{
       'feed_url': 'https://f.example/rss',
       'speed': 1.5,
       'skip_intro_seconds': 5,
       'skip_outro_seconds': 5,
+      'episode_sort': 'newest',
       'updated_at': 1,
       'device_id': 'd',
     };
-    for (final key in ['speed', 'skip_intro_seconds', 'skip_outro_seconds']) {
+    for (final key in [
+      'speed',
+      'skip_intro_seconds',
+      'skip_outro_seconds',
+      'episode_sort',
+    ]) {
       expect(
         () => SyncPodcastSettings.fromJson({...json}..remove(key)),
         throwsA(anything),

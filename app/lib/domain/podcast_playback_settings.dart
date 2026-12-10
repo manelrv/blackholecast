@@ -5,6 +5,7 @@
 /// Pure Dart: the drift implementation lives in `data/database/`.
 library;
 
+import 'episode_list.dart';
 import 'playback_effects.dart';
 import 'playback_settings.dart';
 
@@ -45,6 +46,7 @@ class PodcastPlaybackSettings {
     this.voiceBoost,
     this.skipSponsorChapters,
     this.autoTranscribe,
+    this.episodeSort,
   });
 
   /// The podcast's own speed, `0.5..3.0` in 0.1 steps; null uses the global
@@ -72,6 +74,10 @@ class PodcastPlaybackSettings {
   /// episodes (D35); null follows the general setting.
   final AutoTranscribe? autoTranscribe;
 
+  /// The podcast's own episode order (D45); null follows the default order
+  /// (the synced global default, or the listening order of a serial podcast).
+  final EpisodeSort? episodeSort;
+
   /// [skipSponsorChapters] as a plain flag.
   bool get skipsSponsors => skipSponsorChapters ?? false;
 
@@ -96,7 +102,8 @@ class PodcastPlaybackSettings {
       other.trimLevel == trimLevel &&
       other.voiceBoost == voiceBoost &&
       other.skipSponsorChapters == skipSponsorChapters &&
-      other.autoTranscribe == autoTranscribe;
+      other.autoTranscribe == autoTranscribe &&
+      other.episodeSort == episodeSort;
 
   @override
   int get hashCode => Object.hash(
@@ -107,6 +114,7 @@ class PodcastPlaybackSettings {
     voiceBoost,
     skipSponsorChapters,
     autoTranscribe,
+    episodeSort,
   );
 
   @override
@@ -116,7 +124,7 @@ class PodcastPlaybackSettings {
       'skipOutroSeconds: $skipOutroSeconds, '
       'trimLevel: $trimLevel, voiceBoost: $voiceBoost, '
       'skipSponsorChapters: $skipSponsorChapters, '
-      'autoTranscribe: $autoTranscribe)';
+      'autoTranscribe: $autoTranscribe, episodeSort: $episodeSort)';
 }
 
 abstract interface class PodcastPlaybackSettingsRepository {
@@ -148,4 +156,7 @@ abstract interface class PodcastPlaybackSettingsRepository {
   /// Sets whether the podcast's new episodes are transcribed automatically;
   /// null follows the general setting.
   Future<void> setAutoTranscribe(Uri feedUrl, AutoTranscribe? choice);
+
+  /// Sets the podcast's own episode order; null follows the default order.
+  Future<void> setEpisodeSort(Uri feedUrl, EpisodeSort? sort);
 }

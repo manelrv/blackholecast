@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 
 /// In-memory [PlaybackSettingsRepository] for widget and player tests.
@@ -20,6 +21,7 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
   final allowMobileDataCalls = <bool>[];
   final notifyCalls = <bool>[];
   final deleteAfterListeningCalls = <bool>[];
+  final defaultEpisodeSortCalls = <EpisodeSort>[];
 
   PlaybackSettings get current => _settings;
 
@@ -113,5 +115,11 @@ class FakePlaybackSettingsRepository implements PlaybackSettingsRepository {
   Future<void> setDeleteAfterListening(bool delete) async {
     deleteAfterListeningCalls.add(delete);
     _set(_settings.copyWith(deleteAfterListening: delete));
+  }
+
+  @override
+  Future<void> setDefaultEpisodeSort(EpisodeSort sort) async {
+    defaultEpisodeSortCalls.add(sort);
+    _set(_settings.copyWith(defaultEpisodeSort: sort));
   }
 }

@@ -1,4 +1,5 @@
 import 'package:blackholecast/app/app_info.dart';
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/ui/settings/account_screen.dart';
@@ -248,6 +249,64 @@ void main() {
       expect(settings.headsetButtonsCalls, [HeadsetButtonsMode.episode]);
       expect(find.text(l10n.headsetButtonsEpisode), findsOneWidget);
       expect(find.text(l10n.headsetButtonsSkip), findsNothing);
+    });
+
+    testWidgets('the default episode order row shows Newest first by default '
+        'and offers the four orders (S4)', (tester) async {
+      final settings = await openSettings(tester);
+      await tester.ensureVisible(find.text(l10n.settingsDefaultEpisodeSort));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, l10n.settingsDefaultEpisodeSort),
+          matching: find.text(l10n.sortNewestFirst),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(l10n.settingsDefaultEpisodeSort));
+      await tester.pumpAndSettle();
+      for (final label in [
+        l10n.sortOldestFirst,
+        l10n.smartListSortLongest,
+        l10n.smartListSortShortest,
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text(l10n.sortNewestFirst), findsNWidgets(2));
+      expect(find.byIcon(Icons.check), findsOneWidget);
+      await tester.tap(find.text(l10n.smartListSortLongest));
+      await tester.pumpAndSettle();
+      expect(settings.defaultEpisodeSortCalls, [EpisodeSort.longest]);
+      expect(settings.current.defaultEpisodeSort, EpisodeSort.longest);
+      expect(find.text(l10n.smartListSortLongest), findsOneWidget);
+    });
+
+    testWidgets('dismissing the default episode order dialog stores nothing', (
+      tester,
+    ) async {
+      final settings = await openSettings(tester);
+      await tester.ensureVisible(find.text(l10n.settingsDefaultEpisodeSort));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.settingsDefaultEpisodeSort));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(settings.defaultEpisodeSortCalls, isEmpty);
+    });
+
+    test('the default episode order row is translated (es, ca)', () {
+      for (final code in ['es', 'ca']) {
+        final loc = lookupAppLocalizations(Locale(code));
+        expect(
+          loc.settingsDefaultEpisodeSort,
+          isNot(l10n.settingsDefaultEpisodeSort),
+          reason: code,
+        );
+      }
+      expect(
+        lookupAppLocalizations(const Locale('es')).settingsDefaultEpisodeSort,
+        'Orden de episodios por defecto',
+      );
     });
 
     testWidgets('dismissing the headset dialog stores nothing', (tester) async {

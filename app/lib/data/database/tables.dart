@@ -433,6 +433,10 @@ class PodcastPlaybackSettings extends Table {
   /// Automatic transcription of new episodes (D35, v18): `always` or `never`;
   /// null follows the general setting.
   TextColumn get autoTranscribe => text().nullable()();
+
+  /// The podcast's own episode order (D45, v21): `newest`, `oldest`,
+  /// `longest` or `shortest`; null follows the default order.
+  TextColumn get episodeSort => text().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
   TextColumn get deviceId => text()();
 

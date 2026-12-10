@@ -13,6 +13,7 @@ class SortMenuButton<T> extends StatelessWidget {
     required this.selected,
     required this.label,
     required this.onSelected,
+    this.currentLabel,
   });
 
   final List<T> options;
@@ -21,6 +22,11 @@ class SortMenuButton<T> extends StatelessWidget {
   /// The name of an option (current one in the button, all in the menu).
   final String Function(T option) label;
   final ValueChanged<T> onSelected;
+
+  /// What the button shows after "Sort:" when it is not [label] of
+  /// [selected] (the podcast screen's "Default" option shows the order it
+  /// stands for).
+  final String? currentLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +52,7 @@ class SortMenuButton<T> extends StatelessWidget {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                l10n.sortButton(label(selected)),
+                l10n.sortButton(currentLabel ?? label(selected)),
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelMedium
                     ?.copyWith(color: muted),

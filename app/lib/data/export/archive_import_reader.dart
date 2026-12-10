@@ -351,6 +351,8 @@ ReadArchive readDataArchive(
         'voice_boost': i.booleanOrNull('voiceBoost'),
         'skip_sponsor_chapters': i.booleanOrNull('skipSponsorChapters'),
         'auto_transcribe': i.strOrNull('autoTranscribe'),
+        // An archive from before D45 has no key: no order.
+        'episode_sort': i.strOrNull('episodeSort'),
         'updated_at': i.time('updatedAt'),
         'device_id': i.str('deviceId'),
       },

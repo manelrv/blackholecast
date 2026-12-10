@@ -3,6 +3,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'sync_podcast_settings_auto_transcribe.dart';
+import 'sync_podcast_settings_episode_sort.dart';
 import 'sync_podcast_settings_trim_level.dart';
 
 part 'sync_podcast_settings.g.dart';
@@ -37,6 +38,9 @@ class SyncPodcastSettings {
 
     /// Automatic transcription of new episodes of this podcast; `null` means it follows the general setting. Optional on input (omitted = `null`), always present in responses.
     this.autoTranscribe,
+
+    /// Episode order of this podcast; `null` means it follows the `default_episode_sort` setting (a serial podcast then keeps oldest first). Always present in responses. The schema lists it as required so a generated client always writes the key, an explicit `null` being how an item says "follow the default" and clears the stored order. The server still accepts an item that **omits** it (an app from before the field) and then keeps the order stored for the podcast instead of erasing it.
+    required this.episodeSort,
     required this.updatedAt,
     required this.deviceId,
     this.additionalProperties = const {},
@@ -99,6 +103,15 @@ class SyncPodcastSettings {
   )
   final SyncPodcastSettingsAutoTranscribe? autoTranscribe;
 
+  /// Episode order of this podcast; `null` means it follows the `default_episode_sort` setting (a serial podcast then keeps oldest first). Always present in responses. The schema lists it as required so a generated client always writes the key, an explicit `null` being how an item says "follow the default" and clears the stored order. The server still accepts an item that **omits** it (an app from before the field) and then keeps the order stored for the podcast instead of erasing it.
+  @JsonKey(
+    name: "episode_sort",
+    required: true,
+    fromJson: SyncPodcastSettings._read_episodeSort,
+    toJson: SyncPodcastSettings._write_episodeSort,
+  )
+  final SyncPodcastSettingsEpisodeSort? episodeSort;
+
   @JsonKey(
     name: "updated_at",
     required: true,
@@ -120,6 +133,7 @@ class SyncPodcastSettings {
     "voice_boost",
     "skip_sponsor_chapters",
     "auto_transcribe",
+    "episode_sort",
     "updated_at",
     "device_id",
   };
@@ -152,6 +166,12 @@ class SyncPodcastSettings {
   static Object? _write_autoTranscribe(
     SyncPodcastSettingsAutoTranscribe? value,
   ) => value?.toJson();
+
+  static SyncPodcastSettingsEpisodeSort? _read_episodeSort(Object? value) =>
+      value == null ? null : SyncPodcastSettingsEpisodeSort.fromJson(value);
+
+  static Object? _write_episodeSort(SyncPodcastSettingsEpisodeSort? value) =>
+      value?.toJson();
 
   static int _read_updatedAt(Object? value) => value as int;
 

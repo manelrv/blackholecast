@@ -42,6 +42,7 @@ void main() {
           'speed': null,
           'skip_intro_seconds': 0,
           'skip_outro_seconds': 0,
+          'episode_sort': null,
           'updated_at': at,
           'device_id': id,
           if (!absent) 'skip_sponsor_chapters': value,

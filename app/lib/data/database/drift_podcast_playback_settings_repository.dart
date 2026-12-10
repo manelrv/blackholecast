@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../domain/episode_list.dart';
 import '../../domain/playback_effects.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast_playback_settings.dart';
@@ -40,6 +41,7 @@ class DriftPodcastPlaybackSettingsRepository
                   voiceBoost: row.voiceBoost,
                   skipSponsorChapters: row.skipSponsorChapters,
                   autoTranscribe: autoTranscribeOf(row.autoTranscribe),
+                  episodeSort: parseEpisodeSort(row.episodeSort),
                 ),
         )
         .distinct();
@@ -175,6 +177,16 @@ class DriftPodcastPlaybackSettingsRepository
     feedUrl,
     (at, deviceId) => PodcastPlaybackSettingsCompanion(
       autoTranscribe: Value(choice?.name),
+      updatedAt: Value(at),
+      deviceId: Value(deviceId),
+    ),
+  );
+
+  @override
+  Future<void> setEpisodeSort(Uri feedUrl, EpisodeSort? sort) => _write(
+    feedUrl,
+    (at, deviceId) => PodcastPlaybackSettingsCompanion(
+      episodeSort: Value(sort?.name),
       updatedAt: Value(at),
       deviceId: Value(deviceId),
     ),

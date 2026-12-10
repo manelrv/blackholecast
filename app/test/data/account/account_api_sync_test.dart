@@ -53,6 +53,7 @@ void main() {
       'speed': null,
       'skip_intro_seconds': intro,
       'skip_outro_seconds': 0,
+      'episode_sort': null,
       'updated_at': 5,
       'device_id': 'd',
     };

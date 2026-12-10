@@ -381,18 +381,27 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
             effective[e.guid]!.position > Duration.zero)
           e.guid: effective[e.guid]!,
     };
-    // Tab, order and Show archived are one global choice for every podcast
-    // (device only). Until an order is picked each podcast keeps its own
-    // default: newest first, or listening order for a serial one.
+    // Tab and Show archived are one global choice for every podcast (device
+    // only). The order is the podcast's own (synced with its settings); until
+    // one is picked it follows the synced default order, or the listening order
+    // of a serial podcast (D45).
     final prefs =
         ref.watch(screenPreferencesProvider).value ??
         ref.read(screenPreferencesRepositoryProvider).current;
     final prefsRepo = ref.read(screenPreferencesRepositoryProvider);
+    final ownSort = ref
+        .watch(podcastPlaybackSettingsProvider(podcast.feedUrl))
+        .value
+        ?.episodeSort;
+    final globalSort =
+        ref.watch(playbackSettingsProvider).value?.defaultEpisodeSort ??
+        EpisodeSort.newest;
     final ordered = sortEpisodesBy(
       podcast.episodes,
       podcast.type,
-      prefs.podcastSort,
+      episodeSortFor(podcast.type, own: ownSort, globalDefault: globalSort),
     );
+    final defaultSort = defaultEpisodeSort(podcast.type, global: globalSort);
     // Show archived lists only the archived episodes; otherwise the tab
     // decides (archived episodes belong to no tab).
     final listed = searchEpisodes(
@@ -458,11 +467,17 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
           filter: prefs.podcastFilter,
           unplayed: unplayedCount(podcast.episodes, effective),
           showArchived: prefs.podcastShowArchived,
-          sort: prefs.podcastSort ?? defaultEpisodeSort(podcast.type),
+          sort: ownSort ?? defaultSort,
+          ownSort: ownSort,
+          defaultSort: defaultSort,
           onFilter: (f) => unawaited(prefsRepo.setPodcastFilter(f)),
           onShowArchived: (on) =>
               unawaited(prefsRepo.setPodcastShowArchived(on)),
-          onSort: (s) => unawaited(prefsRepo.setPodcastSort(s)),
+          onSort: (s) => unawaited(
+            ref
+                .read(podcastPlaybackSettingsRepositoryProvider)
+                .setEpisodeSort(podcast.feedUrl, s),
+          ),
         ),
         _SearchField(
           controller: _search,

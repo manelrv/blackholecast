@@ -11,7 +11,6 @@ import 'episode_list.dart';
 class ScreenPreferences {
   const ScreenPreferences({
     this.podcastFilter = EpisodeFilter.unplayed,
-    this.podcastSort,
     this.podcastShowArchived = false,
     this.historyFeed,
     this.sidebarCollapsed = false,
@@ -19,11 +18,6 @@ class ScreenPreferences {
 
   /// The podcast screen's tab, for every podcast.
   final EpisodeFilter podcastFilter;
-
-  /// The episode order the listener picked; null until one is picked, when
-  /// each podcast keeps its own default (`defaultEpisodeSort`: newest first,
-  /// or listening order for a serial one).
-  final EpisodeSort? podcastSort;
 
   /// The podcast screen's "Show archived".
   final bool podcastShowArchived;
@@ -37,14 +31,12 @@ class ScreenPreferences {
 
   ScreenPreferences copyWith({
     EpisodeFilter? podcastFilter,
-    EpisodeSort? podcastSort,
     bool? podcastShowArchived,
     String? historyFeed,
     bool clearHistoryFeed = false,
     bool? sidebarCollapsed,
   }) => ScreenPreferences(
     podcastFilter: podcastFilter ?? this.podcastFilter,
-    podcastSort: podcastSort ?? this.podcastSort,
     podcastShowArchived: podcastShowArchived ?? this.podcastShowArchived,
     historyFeed: clearHistoryFeed ? null : historyFeed ?? this.historyFeed,
     sidebarCollapsed: sidebarCollapsed ?? this.sidebarCollapsed,
@@ -54,7 +46,6 @@ class ScreenPreferences {
   bool operator ==(Object other) =>
       other is ScreenPreferences &&
       other.podcastFilter == podcastFilter &&
-      other.podcastSort == podcastSort &&
       other.podcastShowArchived == podcastShowArchived &&
       other.historyFeed == historyFeed &&
       other.sidebarCollapsed == sidebarCollapsed;
@@ -62,7 +53,6 @@ class ScreenPreferences {
   @override
   int get hashCode => Object.hash(
     podcastFilter,
-    podcastSort,
     podcastShowArchived,
     historyFeed,
     sidebarCollapsed,
@@ -75,14 +65,6 @@ class ScreenPreferences {
     }
     return EpisodeFilter.unplayed;
   }
-
-  /// The stored name of a sort; null or unknown reads as none chosen.
-  static EpisodeSort? parseSort(String? value) {
-    for (final s in EpisodeSort.values) {
-      if (s.name == value) return s;
-    }
-    return null;
-  }
 }
 
 /// Where the choices are kept.
@@ -94,8 +76,6 @@ abstract interface class ScreenPreferencesRepository {
   Stream<ScreenPreferences> watch();
 
   Future<void> setPodcastFilter(EpisodeFilter filter);
-
-  Future<void> setPodcastSort(EpisodeSort sort);
 
   Future<void> setPodcastShowArchived(bool on);
 

@@ -309,6 +309,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
     bool? voiceBoost,
     bool? skipSponsorChapters,
     String? autoTranscribe,
+    String? episodeSort,
     required int updatedAt,
     String deviceId = 'other-device',
   }) => _store(userId, {
@@ -322,6 +323,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         'voice_boost': voiceBoost,
         'skip_sponsor_chapters': skipSponsorChapters,
         'auto_transcribe': autoTranscribe,
+        'episode_sort': episodeSort,
         'updated_at': updatedAt,
         'device_id': deviceId,
       },

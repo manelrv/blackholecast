@@ -713,6 +713,8 @@
   "libraryViewAll": "Tots",
   "librarySearchHint": "Cerca als teus podcasts",
   "librarySearchEmpty": "Cap podcast coincideix amb «{query}».",
+  "settingsDefaultEpisodeSort": "Ordre d'episodis per defecte",
+  "sortDefaultOption": "Per defecte ({sort})",
   "sortButton": "Ordena: {sort}",
   "librarySortLatestEpisode": "Últim episodi",
   "librarySortAToZ": "A–Z",

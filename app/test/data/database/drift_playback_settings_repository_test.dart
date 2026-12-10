@@ -1,5 +1,7 @@
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/data/database/drift_playback_settings_repository.dart';
+import 'package:blackholecast/data/database/sync_keys.dart';
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -320,6 +322,75 @@ void main() {
     test('an unparsable stored value reads as the default (on)', () async {
       await seed('delete_after_listening', 'maybe');
       expect((await repository.watch().first).deleteAfterListening, isTrue);
+    });
+  });
+
+  group('default episode order (D45)', () {
+    test('newest until changed; stored under its own synced key, stamped and '
+        'queued', () async {
+      expect(
+        (await repository.watch().first).defaultEpisodeSort,
+        EpisodeSort.newest,
+      );
+      expect(await db.select(db.settings).get(), isEmpty);
+      await repository.setDefaultEpisodeSort(EpisodeSort.shortest);
+      expect(
+        (await repository.watch().first).defaultEpisodeSort,
+        EpisodeSort.shortest,
+      );
+      final stored = {
+        for (final r in await db.select(db.settings).get())
+          if (r.key != AppDatabase.deviceIdKey && !r.key.startsWith('sync_'))
+            r.key: r.value,
+      };
+      expect(stored, {'default_episode_sort': 'shortest'});
+      expect(SyncedSettings.keys, contains('default_episode_sort'));
+      expect(
+        {
+          for (final r in await db.select(db.syncOutbox).get())
+            (r.kind, r.itemKey),
+        },
+        {(SyncKind.setting, 'default_episode_sort')},
+      );
+      expect(
+        (await DriftPlaybackSettingsRepository(
+          db,
+        ).watch().first).defaultEpisodeSort,
+        EpisodeSort.shortest,
+      );
+    });
+
+    test('an upgrade keeps the order the listener had chosen (the old '
+        'device-only podcast_sort) as the default, and nothing is '
+        'rewritten', () async {
+      await seed('podcast_sort', 'oldest');
+      expect(
+        (await repository.watch().first).defaultEpisodeSort,
+        EpisodeSort.oldest,
+      );
+      expect(
+        {for (final r in await db.select(db.settings).get()) r.key: r.value},
+        {'podcast_sort': 'oldest'},
+      );
+      // A choice made after the upgrade wins over the old value.
+      await repository.setDefaultEpisodeSort(EpisodeSort.longest);
+      expect(
+        (await repository.watch().first).defaultEpisodeSort,
+        EpisodeSort.longest,
+      );
+    });
+
+    test('invalid stored values read as newest', () async {
+      await seed('default_episode_sort', 'random');
+      expect(
+        (await repository.watch().first).defaultEpisodeSort,
+        EpisodeSort.newest,
+      );
+      await seed('podcast_sort', 'bogus');
+      expect(
+        (await repository.watch().first).defaultEpisodeSort,
+        EpisodeSort.newest,
+      );
     });
   });
 }

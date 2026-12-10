@@ -33,6 +33,7 @@ export 'models/sync_listening_stat.dart';
 export 'models/sync_podcast_folder.dart';
 export 'models/sync_podcast_settings.dart';
 export 'models/sync_podcast_settings_auto_transcribe.dart';
+export 'models/sync_podcast_settings_episode_sort.dart';
 export 'models/sync_podcast_settings_trim_level.dart';
 export 'models/sync_queue.dart';
 export 'models/sync_queue_entry.dart';

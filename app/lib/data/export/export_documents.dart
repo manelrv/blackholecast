@@ -338,6 +338,7 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
             'voiceBoost': p.voiceBoost,
             'skipSponsorChapters': p.skipSponsorChapters,
             'autoTranscribe': p.autoTranscribe,
+            'episodeSort': p.episodeSort,
             'updatedAt': _iso(p.updatedAt),
             'deviceId': p.deviceId,
           },

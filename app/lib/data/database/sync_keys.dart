@@ -189,9 +189,13 @@ abstract final class LocalSettings {
   /// [SyncedSettings.keys].
   static const podcastFilter = 'podcast_filter';
 
-  /// The podcast screen's episode order the listener picked (`newest` or
-  /// `oldest`); absent or anything else keeps each podcast's own default.
-  /// Never in [SyncedSettings.keys].
+  /// The device-only episode order the listener picked before D45 (an
+  /// `EpisodeSort` name), one for every podcast. No longer written: the order
+  /// is now per podcast (`podcast_playback_settings.episode_sort`) with the
+  /// synced default [SyncedSettings.defaultEpisodeSort]. It is still read, when
+  /// no default was chosen since, as that default, so an upgrade keeps the
+  /// listener's choice; it is never rewritten or deleted. Never in
+  /// [SyncedSettings.keys].
   static const podcastSort = 'podcast_sort';
 
   /// The podcast screen's "Show archived": `true`; anything else is off.
@@ -234,6 +238,9 @@ abstract final class SyncedSettings {
   static const continueWithPodcast = 'continue_with_podcast';
   static const headsetButtons = 'headset_buttons';
 
+  /// The episode order of every episodic podcast without its own (D45).
+  static const defaultEpisodeSort = 'default_episode_sort';
+
   static const keys = {
     speed,
     skipBack,
@@ -241,5 +248,6 @@ abstract final class SyncedSettings {
     autoplayQueue,
     continueWithPodcast,
     headsetButtons,
+    defaultEpisodeSort,
   };
 }

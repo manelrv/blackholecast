@@ -7144,6 +7144,17 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _episodeSortMeta = const VerificationMeta(
+    'episodeSort',
+  );
+  @override
+  late final GeneratedColumn<String> episodeSort = GeneratedColumn<String>(
+    'episode_sort',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -7176,6 +7187,7 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
     voiceBoost,
     skipSponsorChapters,
     autoTranscribe,
+    episodeSort,
     updatedAt,
     deviceId,
   ];
@@ -7253,6 +7265,15 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
         ),
       );
     }
+    if (data.containsKey('episode_sort')) {
+      context.handle(
+        _episodeSortMeta,
+        episodeSort.isAcceptableOrUnknown(
+          data['episode_sort']!,
+          _episodeSortMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -7313,6 +7334,10 @@ class $PodcastPlaybackSettingsTable extends PodcastPlaybackSettings
         DriftSqlType.string,
         data['${effectivePrefix}auto_transcribe'],
       ),
+      episodeSort: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}episode_sort'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -7345,6 +7370,10 @@ class PodcastPlaybackSettingsRow extends DataClass
   /// Automatic transcription of new episodes (D35, v18): `always` or `never`;
   /// null follows the general setting.
   final String? autoTranscribe;
+
+  /// The podcast's own episode order (D45, v21): `newest`, `oldest`,
+  /// `longest` or `shortest`; null follows the default order.
+  final String? episodeSort;
   final DateTime updatedAt;
   final String deviceId;
   const PodcastPlaybackSettingsRow({
@@ -7356,6 +7385,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     this.voiceBoost,
     this.skipSponsorChapters,
     this.autoTranscribe,
+    this.episodeSort,
     required this.updatedAt,
     required this.deviceId,
   });
@@ -7379,6 +7409,9 @@ class PodcastPlaybackSettingsRow extends DataClass
     }
     if (!nullToAbsent || autoTranscribe != null) {
       map['auto_transcribe'] = Variable<String>(autoTranscribe);
+    }
+    if (!nullToAbsent || episodeSort != null) {
+      map['episode_sort'] = Variable<String>(episodeSort);
     }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     map['device_id'] = Variable<String>(deviceId);
@@ -7405,6 +7438,9 @@ class PodcastPlaybackSettingsRow extends DataClass
       autoTranscribe: autoTranscribe == null && nullToAbsent
           ? const Value.absent()
           : Value(autoTranscribe),
+      episodeSort: episodeSort == null && nullToAbsent
+          ? const Value.absent()
+          : Value(episodeSort),
       updatedAt: Value(updatedAt),
       deviceId: Value(deviceId),
     );
@@ -7426,6 +7462,7 @@ class PodcastPlaybackSettingsRow extends DataClass
         json['skipSponsorChapters'],
       ),
       autoTranscribe: serializer.fromJson<String?>(json['autoTranscribe']),
+      episodeSort: serializer.fromJson<String?>(json['episodeSort']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deviceId: serializer.fromJson<String>(json['deviceId']),
     );
@@ -7442,6 +7479,7 @@ class PodcastPlaybackSettingsRow extends DataClass
       'voiceBoost': serializer.toJson<bool?>(voiceBoost),
       'skipSponsorChapters': serializer.toJson<bool?>(skipSponsorChapters),
       'autoTranscribe': serializer.toJson<String?>(autoTranscribe),
+      'episodeSort': serializer.toJson<String?>(episodeSort),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deviceId': serializer.toJson<String>(deviceId),
     };
@@ -7456,6 +7494,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     Value<bool?> voiceBoost = const Value.absent(),
     Value<bool?> skipSponsorChapters = const Value.absent(),
     Value<String?> autoTranscribe = const Value.absent(),
+    Value<String?> episodeSort = const Value.absent(),
     DateTime? updatedAt,
     String? deviceId,
   }) => PodcastPlaybackSettingsRow(
@@ -7471,6 +7510,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     autoTranscribe: autoTranscribe.present
         ? autoTranscribe.value
         : this.autoTranscribe,
+    episodeSort: episodeSort.present ? episodeSort.value : this.episodeSort,
     updatedAt: updatedAt ?? this.updatedAt,
     deviceId: deviceId ?? this.deviceId,
   );
@@ -7496,6 +7536,9 @@ class PodcastPlaybackSettingsRow extends DataClass
       autoTranscribe: data.autoTranscribe.present
           ? data.autoTranscribe.value
           : this.autoTranscribe,
+      episodeSort: data.episodeSort.present
+          ? data.episodeSort.value
+          : this.episodeSort,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
@@ -7512,6 +7555,7 @@ class PodcastPlaybackSettingsRow extends DataClass
           ..write('voiceBoost: $voiceBoost, ')
           ..write('skipSponsorChapters: $skipSponsorChapters, ')
           ..write('autoTranscribe: $autoTranscribe, ')
+          ..write('episodeSort: $episodeSort, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId')
           ..write(')'))
@@ -7528,6 +7572,7 @@ class PodcastPlaybackSettingsRow extends DataClass
     voiceBoost,
     skipSponsorChapters,
     autoTranscribe,
+    episodeSort,
     updatedAt,
     deviceId,
   );
@@ -7543,6 +7588,7 @@ class PodcastPlaybackSettingsRow extends DataClass
           other.voiceBoost == this.voiceBoost &&
           other.skipSponsorChapters == this.skipSponsorChapters &&
           other.autoTranscribe == this.autoTranscribe &&
+          other.episodeSort == this.episodeSort &&
           other.updatedAt == this.updatedAt &&
           other.deviceId == this.deviceId);
 }
@@ -7557,6 +7603,7 @@ class PodcastPlaybackSettingsCompanion
   final Value<bool?> voiceBoost;
   final Value<bool?> skipSponsorChapters;
   final Value<String?> autoTranscribe;
+  final Value<String?> episodeSort;
   final Value<DateTime> updatedAt;
   final Value<String> deviceId;
   final Value<int> rowid;
@@ -7569,6 +7616,7 @@ class PodcastPlaybackSettingsCompanion
     this.voiceBoost = const Value.absent(),
     this.skipSponsorChapters = const Value.absent(),
     this.autoTranscribe = const Value.absent(),
+    this.episodeSort = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -7582,6 +7630,7 @@ class PodcastPlaybackSettingsCompanion
     this.voiceBoost = const Value.absent(),
     this.skipSponsorChapters = const Value.absent(),
     this.autoTranscribe = const Value.absent(),
+    this.episodeSort = const Value.absent(),
     required DateTime updatedAt,
     required String deviceId,
     this.rowid = const Value.absent(),
@@ -7597,6 +7646,7 @@ class PodcastPlaybackSettingsCompanion
     Expression<bool>? voiceBoost,
     Expression<bool>? skipSponsorChapters,
     Expression<String>? autoTranscribe,
+    Expression<String>? episodeSort,
     Expression<DateTime>? updatedAt,
     Expression<String>? deviceId,
     Expression<int>? rowid,
@@ -7611,6 +7661,7 @@ class PodcastPlaybackSettingsCompanion
       if (skipSponsorChapters != null)
         'skip_sponsor_chapters': skipSponsorChapters,
       if (autoTranscribe != null) 'auto_transcribe': autoTranscribe,
+      if (episodeSort != null) 'episode_sort': episodeSort,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
@@ -7626,6 +7677,7 @@ class PodcastPlaybackSettingsCompanion
     Value<bool?>? voiceBoost,
     Value<bool?>? skipSponsorChapters,
     Value<String?>? autoTranscribe,
+    Value<String?>? episodeSort,
     Value<DateTime>? updatedAt,
     Value<String>? deviceId,
     Value<int>? rowid,
@@ -7639,6 +7691,7 @@ class PodcastPlaybackSettingsCompanion
       voiceBoost: voiceBoost ?? this.voiceBoost,
       skipSponsorChapters: skipSponsorChapters ?? this.skipSponsorChapters,
       autoTranscribe: autoTranscribe ?? this.autoTranscribe,
+      episodeSort: episodeSort ?? this.episodeSort,
       updatedAt: updatedAt ?? this.updatedAt,
       deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
@@ -7672,6 +7725,9 @@ class PodcastPlaybackSettingsCompanion
     if (autoTranscribe.present) {
       map['auto_transcribe'] = Variable<String>(autoTranscribe.value);
     }
+    if (episodeSort.present) {
+      map['episode_sort'] = Variable<String>(episodeSort.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -7695,6 +7751,7 @@ class PodcastPlaybackSettingsCompanion
           ..write('voiceBoost: $voiceBoost, ')
           ..write('skipSponsorChapters: $skipSponsorChapters, ')
           ..write('autoTranscribe: $autoTranscribe, ')
+          ..write('episodeSort: $episodeSort, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
@@ -17601,6 +17658,7 @@ typedef $$PodcastPlaybackSettingsTableCreateCompanionBuilder =
       Value<bool?> voiceBoost,
       Value<bool?> skipSponsorChapters,
       Value<String?> autoTranscribe,
+      Value<String?> episodeSort,
       required DateTime updatedAt,
       required String deviceId,
       Value<int> rowid,
@@ -17615,6 +17673,7 @@ typedef $$PodcastPlaybackSettingsTableUpdateCompanionBuilder =
       Value<bool?> voiceBoost,
       Value<bool?> skipSponsorChapters,
       Value<String?> autoTranscribe,
+      Value<String?> episodeSort,
       Value<DateTime> updatedAt,
       Value<String> deviceId,
       Value<int> rowid,
@@ -17666,6 +17725,11 @@ class $$PodcastPlaybackSettingsTableFilterComposer
 
   ColumnFilters<String> get autoTranscribe => $composableBuilder(
     column: $table.autoTranscribe,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get episodeSort => $composableBuilder(
+    column: $table.episodeSort,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -17729,6 +17793,11 @@ class $$PodcastPlaybackSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get episodeSort => $composableBuilder(
+    column: $table.episodeSort,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -17780,6 +17849,11 @@ class $$PodcastPlaybackSettingsTableAnnotationComposer
 
   GeneratedColumn<String> get autoTranscribe => $composableBuilder(
     column: $table.autoTranscribe,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get episodeSort => $composableBuilder(
+    column: $table.episodeSort,
     builder: (column) => column,
   );
 
@@ -17844,6 +17918,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 Value<bool?> voiceBoost = const Value.absent(),
                 Value<bool?> skipSponsorChapters = const Value.absent(),
                 Value<String?> autoTranscribe = const Value.absent(),
+                Value<String?> episodeSort = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -17856,6 +17931,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 voiceBoost: voiceBoost,
                 skipSponsorChapters: skipSponsorChapters,
                 autoTranscribe: autoTranscribe,
+                episodeSort: episodeSort,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
                 rowid: rowid,
@@ -17870,6 +17946,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 Value<bool?> voiceBoost = const Value.absent(),
                 Value<bool?> skipSponsorChapters = const Value.absent(),
                 Value<String?> autoTranscribe = const Value.absent(),
+                Value<String?> episodeSort = const Value.absent(),
                 required DateTime updatedAt,
                 required String deviceId,
                 Value<int> rowid = const Value.absent(),
@@ -17882,6 +17959,7 @@ class $$PodcastPlaybackSettingsTableTableManager
                 voiceBoost: voiceBoost,
                 skipSponsorChapters: skipSponsorChapters,
                 autoTranscribe: autoTranscribe,
+                episodeSort: episodeSort,
                 updatedAt: updatedAt,
                 deviceId: deviceId,
                 rowid: rowid,
