@@ -39,8 +39,8 @@ class SyncPodcastSettings {
     /// Automatic transcription of new episodes of this podcast; `null` means it follows the general setting. Optional on input (omitted = `null`), always present in responses.
     this.autoTranscribe,
 
-    /// Episode order of this podcast; `null` means it follows the `default_episode_sort` setting (a serial podcast then keeps oldest first). Always present in responses. The schema lists it as required so a generated client always writes the key, an explicit `null` being how an item says "follow the default" and clears the stored order. The server still accepts an item that **omits** it (an app from before the field) and then keeps the order stored for the podcast instead of erasing it.
-    required this.episodeSort,
+    /// Episode order of this podcast; `null` means it follows the `default_episode_sort` setting (a serial podcast then keeps oldest first). Always present in responses of a server that lists `episode_sort` in `capabilities`. On input an **omitted** key keeps the order stored for the podcast (an app from before the field must not erase it) and an explicit `null` clears it, so a client that knows the field always writes the key. A client that reads an item without the key, or with a value it does not know, keeps its local order and still applies the other fields.
+    this.episodeSort,
     required this.updatedAt,
     required this.deviceId,
     this.additionalProperties = const {},
@@ -103,10 +103,10 @@ class SyncPodcastSettings {
   )
   final SyncPodcastSettingsAutoTranscribe? autoTranscribe;
 
-  /// Episode order of this podcast; `null` means it follows the `default_episode_sort` setting (a serial podcast then keeps oldest first). Always present in responses. The schema lists it as required so a generated client always writes the key, an explicit `null` being how an item says "follow the default" and clears the stored order. The server still accepts an item that **omits** it (an app from before the field) and then keeps the order stored for the podcast instead of erasing it.
+  /// Episode order of this podcast; `null` means it follows the `default_episode_sort` setting (a serial podcast then keeps oldest first). Always present in responses of a server that lists `episode_sort` in `capabilities`. On input an **omitted** key keeps the order stored for the podcast (an app from before the field must not erase it) and an explicit `null` clears it, so a client that knows the field always writes the key. A client that reads an item without the key, or with a value it does not know, keeps its local order and still applies the other fields.
   @JsonKey(
     name: "episode_sort",
-    required: true,
+    includeIfNull: false,
     fromJson: SyncPodcastSettings._read_episodeSort,
     toJson: SyncPodcastSettings._write_episodeSort,
   )

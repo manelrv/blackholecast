@@ -127,6 +127,14 @@ abstract final class SyncKeys {
   /// last page: every pass until then applies in replay mode, even when it
   /// resumes from the stored cursor after a failure between pages.
   static const fullPullInProgress = 'sync_full_pull_in_progress';
+
+  /// Prefix of the keys that mark a podcast whose episode order was sent to a
+  /// server that did not say it stores it (the key is the prefix plus the feed
+  /// URL). Such a server answers 200 and drops the order, so the order is not
+  /// confirmed: once a server that stores it answers, the item is sent again
+  /// with a newer stamp (a resend with the same stamp would lose to the one the
+  /// old server stored).
+  static const episodeSortUnconfirmedPrefix = 'sync_episode_sort_unconfirmed:';
 }
 
 /// `settings` keys that never sync and belong to no other feature: they

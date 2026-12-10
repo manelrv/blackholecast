@@ -31,6 +31,55 @@ abstract interface class TranscriptTransport {
   );
 }
 
+/// The entry of `capabilities` of a server that stores the episode order
+/// (`episode_sort` of `podcast_settings` and the `default_episode_sort`
+/// setting). A server from before it sends no list.
+const episodeSortCapability = 'episode_sort';
+
+/// Key put in `SyncPodcastSettings.additionalProperties` of a pulled (or
+/// imported) item that carries no episode order: the key was missing or its
+/// value is one this build does not know. Applying such an item keeps the
+/// local order (S8(b)); an explicit null, which clears it, carries no marker.
+/// The generated model cannot tell a missing key from a null one.
+const episodeSortAbsentKey = '_episode_sort_absent';
+
+/// The JSON of [request]. The generated model leaves a null `episode_sort`
+/// out, but a missing key means "keep the stored order" to the server, so the
+/// app writes the key on every podcast settings item: null is how it clears.
+Map<String, Object?> encodeSyncRequest(SyncRequest request) {
+  final json = request.toJson();
+  final changes = json['changes'];
+  if (changes is Map<String, Object?> &&
+      changes['podcast_settings'] is List<Object?>) {
+    json['changes'] = {
+      ...changes,
+      'podcast_settings': [
+        for (final item in changes['podcast_settings']! as List<Object?>)
+          if (item is Map<String, Object?>)
+            {'episode_sort': null, ...item}
+          else
+            item,
+      ],
+    };
+  }
+  return json;
+}
+
+/// [item] with the episode order made safe to parse: a missing key or a value
+/// this build does not know becomes "no order in this item" (see
+/// [episodeSortAbsentKey]), so the item is applied with its other fields
+/// rather than dropped (a dropped item is lost: the cursor moves past it).
+Object? _withReadableSort(Object? item) {
+  if (item is! Map<String, Object?>) return item;
+  final sort = item['episode_sort'];
+  final known =
+      sort == null ||
+      (sort is String &&
+          SyncPodcastSettingsEpisodeSort.values.any((s) => s.value == sort));
+  if (item.containsKey('episode_sort') && known) return item;
+  return {...item, 'episode_sort': null, episodeSortAbsentKey: true};
+}
+
 /// A sync answer from its decoded JSON. The `podcast_settings`, `smart_list`,
 /// `bookmark`, `folder`, `podcast_folder` and `generated_transcript` entries are decoded one by one: an entry that does not parse
 /// (a fractional number where an integer is required, a wrong type, a colour,
@@ -38,9 +87,17 @@ abstract interface class TranscriptTransport {
 /// the page and its valid siblings still apply. Every other part of the
 /// answer is decoded strictly, as the generated models do.
 SyncResponse decodeSyncResponse(Map<String, Object?> json) {
-  final changes = json['changes'];
-  if (changes is Map<String, Object?>) {
+  final rawChanges = json['changes'];
+  if (rawChanges is Map<String, Object?>) {
+    var changes = rawChanges;
     final kept = <String, Object?>{};
+    if (changes['podcast_settings'] case final List<Object?> items) {
+      changes = {
+        ...changes,
+        'podcast_settings': [for (final i in items) _withReadableSort(i)],
+      };
+      json = {...json, 'changes': changes};
+    }
     for (final (key, parses) in <(String, bool Function(Object?))>[
       ('podcast_settings', _parsesAsPodcastSettings),
       ('smart_list', _parsesAsSmartList),

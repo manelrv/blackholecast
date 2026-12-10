@@ -24,6 +24,9 @@ class SyncResponse {
 
     /// The items of a response. All thirteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
     required this.changes,
+
+    /// What this server stores beyond the original kinds. `episode_sort`: the `episode_sort` field of `podcast_settings` and the `default_episode_sort` setting are stored (an older server ignores the field and answers `400 invalid_request` to the setting). The key is omitted by a server that predates it; a client sends `default_episode_sort` only after seeing the capability. Unknown strings are ignored.
+    this.capabilities,
     this.additionalProperties = const {},
   });
 
@@ -52,11 +55,16 @@ class SyncResponse {
   @JsonKey(required: true, disallowNullValue: true)
   final SyncChangesResult changes;
 
+  /// What this server stores beyond the original kinds. `episode_sort`: the `episode_sort` field of `podcast_settings` and the `default_episode_sort` setting are stored (an older server ignores the field and answers `400 invalid_request` to the setting). The key is omitted by a server that predates it; a client sends `default_episode_sort` only after seeing the capability. Unknown strings are ignored.
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final List<String>? capabilities;
+
   static const _knownKeys = <String>{
     "cursor",
     "server_time",
     "more",
     "changes",
+    "capabilities",
   };
 
   @JsonKey(

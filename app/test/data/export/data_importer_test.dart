@@ -1816,4 +1816,36 @@ void main() {
       await refused(zip(files), DataImportFailure.failed);
     });
   });
+
+  for (final omit in [true, false]) {
+    test(
+      omit
+          ? 'legacy archive preserves an unrepresented sort'
+          : 'archive explicit null clears the sort',
+      () async {
+        await seed(dst.db, at: t1, device: 'local', v: 1);
+        await dst.db.customStatement(
+          "UPDATE podcast_playback_settings SET episode_sort = 'longest' "
+          'WHERE feed_url = ?',
+          [feed],
+        );
+        await seed(srcDb, at: t2, device: 'legacy', v: 2);
+        final files = unzip(await export(srcDb, srcStore));
+        await importArchive(
+          zip(
+            edited(files, 'settings.json', (doc) {
+              for (final row in doc['podcastSettings'] as List) {
+                if (omit) (row as Map).remove('episodeSort');
+              }
+            }),
+          ),
+        );
+        final row = await (dst.db.select(
+          dst.db.podcastPlaybackSettings,
+        )..where((r) => r.feedUrl.equals(feed))).getSingle();
+        expect(row.updatedAt, t2);
+        expect(row.episodeSort, omit ? 'longest' : null);
+      },
+    );
+  }
 }

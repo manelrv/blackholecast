@@ -559,11 +559,15 @@ class SyncEngine implements SyncRunner {
         await _get(SyncKeys.historyPulled) != SyncKeys.fullPullLevel;
     final replay = fullPull || await _get(SyncKeys.fullPullInProgress) != null;
     String? cursor = fullPull ? null : await _get(SyncKeys.cursor);
-    if (await _hasBlobsToUpload()) {
-      // Learn what the server holds first: there is one blob per transcript,
-      // so a transcript that lost to a newer one (another device generated it
-      // again) must not overwrite the winner's bytes. A loser's row is
-      // replaced by the winner here, and so is not uploaded.
+    _sortCapable = false;
+    // Learn what the server holds first when something waits on it: there is
+    // one blob per transcript, so a transcript that lost to a newer one
+    // (another device generated it again) must not overwrite the winner's
+    // bytes (a loser's row is replaced by the winner here, and so is not
+    // uploaded); and an episode order that no server has confirmed, or a
+    // default order held back, needs to know whether this server stores it,
+    // with the pull applied before anything is stamped again.
+    if (await _hasBlobsToUpload() || await _sortWaitsForServer()) {
       cursor = await _exchange(accessToken, _Chunk(), cursor, replay: replay);
     }
     final uploaded = await _uploadBlobs(accessToken);
@@ -574,7 +578,97 @@ class SyncEngine implements SyncRunner {
         _sentTranscriptTombstone = true;
       }
     }
+    // A server that stores the order was first seen in the last exchanges: the
+    // orders it had not confirmed were stamped again and queued.
+    if (_republished) {
+      _republished = false;
+      for (final chunk in await _plan(uploaded)) {
+        cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
+        await _clearSent(chunk.rows);
+      }
+    }
   }
+
+  /// Whether the last answer of this run listed the `episode_sort` capability.
+  /// Not kept between runs: a run with something waiting on it asks first.
+  bool _sortCapable = false;
+
+  /// Set when orders were stamped again for a server that stores them.
+  bool _republished = false;
+
+  /// Whether the default order is queued, or an order is unconfirmed: both
+  /// wait to learn whether the server stores the order.
+  Future<bool> _sortWaitsForServer() async {
+    if (await _unconfirmedSorts().then((l) => l.isNotEmpty)) return true;
+    return (await (_db.select(_db.syncOutbox)..where(
+              (o) =>
+                  o.kind.equals(SyncKind.setting) &
+                  o.itemKey.equals(SyncedSettings.defaultEpisodeSort),
+            ))
+            .get())
+        .isNotEmpty;
+  }
+
+  /// The feed URLs whose episode order went to a server that did not say it
+  /// stores it.
+  Future<List<String>> _unconfirmedSorts() async => [
+    for (final r
+        in await (_db.select(_db.settings)..where(
+              (s) => s.key.like('${SyncKeys.episodeSortUnconfirmedPrefix}%'),
+            ))
+            .get())
+      if (r.key.startsWith(SyncKeys.episodeSortUnconfirmedPrefix))
+        r.key.substring(SyncKeys.episodeSortUnconfirmedPrefix.length),
+  ];
+
+  /// After the answer to the items [sent]: a server that stores the order
+  /// confirms it; one that does not (it answered 200 and dropped the field)
+  /// leaves each podcast that sent an order unconfirmed.
+  Future<void> _noteSortDelivery(SyncChanges sent, bool capable) async {
+    final items = sent.podcastSettings ?? const <SyncPodcastSettings>[];
+    if (items.isEmpty) return;
+    await _write(() async {
+      for (final item in items) {
+        final key = '${SyncKeys.episodeSortUnconfirmedPrefix}${item.feedUrl}';
+        if (capable) {
+          await _delete(key);
+        } else if (item.episodeSort != null) {
+          await _put(key, '1');
+        }
+      }
+    });
+  }
+
+  /// Stamps again, after the pull, every podcast whose order an old server
+  /// dropped, and queues it: the item goes out with the local values (those
+  /// of other devices were applied by the pull, with the local order kept), and
+  /// its stamp wins over the one the old server stored.
+  Future<void> _republishUnconfirmedSorts() => _write(() async {
+    for (final feedUrl in await _unconfirmedSorts()) {
+      await _delete('${SyncKeys.episodeSortUnconfirmedPrefix}$feedUrl');
+      final row = await (_db.select(
+        _db.podcastPlaybackSettings,
+      )..where((r) => r.feedUrl.equals(feedUrl))).getSingleOrNull();
+      if (row == null || !_podcastSettingsValid(row)) continue;
+      var at = await _db.allocateStamp(_clock());
+      if (!at.isAfter(row.updatedAt)) {
+        // The row holds the stamp of the newest item this device applied (a
+        // legacy device's, maybe from a clock ahead of ours): win over it.
+        at = row.updatedAt.add(const Duration(milliseconds: 1));
+        await _db.setLastStamp(at.millisecondsSinceEpoch);
+      }
+      await (_db.update(
+        _db.podcastPlaybackSettings,
+      )..where((r) => r.feedUrl.equals(feedUrl))).write(
+        PodcastPlaybackSettingsCompanion(
+          updatedAt: Value(at),
+          deviceId: Value(_deviceId),
+        ),
+      );
+      await _db.enqueueSync(SyncKind.podcastSettings, feedUrl);
+      _republished = true;
+    }
+  });
 
   /// Sends [changes] with [cursor], then pulls page after page until `more`
   /// is false; every page is applied and its cursor stored in one transaction.
@@ -599,8 +693,15 @@ class SyncEngine implements SyncRunner {
       final receivedAt = _clock();
       await _recordClock(response.serverTime, sentAt, receivedAt);
       await _applyPage(response, chunk, replay);
+      final capable =
+          response.capabilities?.contains(episodeSortCapability) ?? false;
+      _sortCapable = capable;
+      if (sending != null) await _noteSortDelivery(sending, capable);
       cursor = response.cursor;
-      if (!response.more) return cursor;
+      if (!response.more) {
+        if (capable) await _republishUnconfirmedSorts();
+        return cursor;
+      }
       sending = null;
     }
   }
@@ -667,6 +768,13 @@ class SyncEngine implements SyncRunner {
         ),
         _ => null,
       };
+      // The default order goes only to a server that says it knows it (an
+      // older one answers 400 to the whole request): it waits in the outbox.
+      if (row.kind == SyncKind.setting &&
+          row.itemKey == SyncedSettings.defaultEpisodeSort &&
+          !_sortCapable) {
+        continue;
+      }
       // A live transcript goes out only with the hash whose bytes this run
       // uploaded: it was regenerated since (or its blob is waiting), so the
       // row stays queued and the next run uploads the new bytes first.
@@ -1920,11 +2028,18 @@ class SyncEngine implements SyncRunner {
             voiceBoost: Value(s.voiceBoost),
             skipSponsorChapters: Value(s.skipSponsorChapters),
             autoTranscribe: Value(s.autoTranscribe?.value),
-            episodeSort: Value(s.episodeSort?.value),
+            // An item that carries no order keeps the local one (S8(b)).
+            episodeSort: s.additionalProperties[episodeSortAbsentKey] == true
+                ? const Value.absent()
+                : Value(s.episodeSort?.value),
             updatedAt: _time(s.updatedAt),
             deviceId: s.deviceId,
           ),
         );
+    // A stored order replaces the local one, so nothing is left to republish.
+    if (s.additionalProperties[episodeSortAbsentKey] != true) {
+      await _delete('${SyncKeys.episodeSortUnconfirmedPrefix}$feedUrl');
+    }
     return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 

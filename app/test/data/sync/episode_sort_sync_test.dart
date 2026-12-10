@@ -76,24 +76,30 @@ void main() {
       expect((await row(a))!.episodeSort, isNull);
     });
 
-    test('an unknown remote order is refused, the stored one stays', () async {
+    test('an item whose order this build does not know is applied with its '
+        'other fields and keeps the local order (never dropped behind the '
+        'cursor)', () async {
       await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.oldest);
       await a.sync();
-      server.seedRawPodcastSettings('u1', {
-        'feed_url': feedKey,
-        'speed': null,
-        'skip_intro_seconds': 0,
-        'skip_outro_seconds': 0,
-        'episode_sort': 'random',
-        'updated_at': t0 + 900000000,
-        'device_id': 'other-device',
-      });
-      await a.sync();
-      expect((await row(a))!.episodeSort, 'oldest');
+      for (final (i, value) in <Object?>['random', 5, true].indexed) {
+        server.seedRawPodcastSettings('u1', {
+          'feed_url': feedKey,
+          'speed': null,
+          'skip_intro_seconds': 5 + i * 5,
+          'skip_outro_seconds': 0,
+          'episode_sort': value,
+          'updated_at': t0 + 1000 * (i + 1),
+          'device_id': 'other-device',
+        });
+        await a.sync();
+        final r = (await row(a))!;
+        expect([r.episodeSort, r.skipIntroSeconds], ['oldest', 5 + i * 5]);
+      }
     });
 
-    test('S8(b): an item that lacks the key (a server from before it) is not '
-        'applied and never erases the stored order', () async {
+    test('S8(b): an item that lacks the key (an old server) is applied with '
+        'its other fields and keeps the local order; an explicit null '
+        'clears it', () async {
       await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.oldest);
       await a.sync();
       server.seedRawPodcastSettings('u1', {
@@ -101,12 +107,25 @@ void main() {
         'speed': null,
         'skip_intro_seconds': 5,
         'skip_outro_seconds': 0,
-        'updated_at': t0 + 900000000,
+        'updated_at': t0 + 1000,
         'device_id': 'other-device',
       });
       await a.sync();
-      final r = (await row(a))!;
-      expect([r.episodeSort, r.skipIntroSeconds], ['oldest', 0]);
+      var r = (await row(a))!;
+      expect([r.episodeSort, r.skipIntroSeconds], ['oldest', 5]);
+      expect(await a.outbox(), isEmpty);
+      server.seedRawPodcastSettings('u1', {
+        'feed_url': feedKey,
+        'speed': null,
+        'skip_intro_seconds': 5,
+        'skip_outro_seconds': 0,
+        'episode_sort': null,
+        'updated_at': t0 + 2000,
+        'device_id': 'other-device',
+      });
+      await a.sync();
+      r = (await row(a))!;
+      expect(r.episodeSort, isNull);
     });
 
     test('A sets an order, B receives it, and nothing echoes back', () async {

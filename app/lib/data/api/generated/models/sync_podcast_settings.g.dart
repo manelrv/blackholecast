@@ -14,7 +14,6 @@ SyncPodcastSettings _$SyncPodcastSettingsFromJson(Map<String, dynamic> json) {
       'speed',
       'skip_intro_seconds',
       'skip_outro_seconds',
-      'episode_sort',
       'updated_at',
       'device_id',
     ],
@@ -70,7 +69,7 @@ Map<String, dynamic> _$SyncPodcastSettingsToJson(
   'auto_transcribe': ?SyncPodcastSettings._write_autoTranscribe(
     instance.autoTranscribe,
   ),
-  'episode_sort': SyncPodcastSettings._write_episodeSort(instance.episodeSort),
+  'episode_sort': ?SyncPodcastSettings._write_episodeSort(instance.episodeSort),
   'updated_at': ?SyncPodcastSettings._write_updatedAt(instance.updatedAt),
   'device_id': instance.deviceId,
 };

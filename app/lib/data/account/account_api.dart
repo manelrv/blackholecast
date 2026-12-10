@@ -118,7 +118,7 @@ class AccountApi implements SyncTransport, TranscriptTransport {
       response = await _send(
         'POST',
         '/v1/sync',
-        json: request.toJson(),
+        json: encodeSyncRequest(request),
         bearer: accessToken,
         timeout: syncTimeout,
       );

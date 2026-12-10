@@ -4,7 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'sync_podcast_settings_episode_sort.g.dart';
 
-/// Episode order of this podcast; `null` means it follows the `default_episode_sort` setting (a serial podcast then keeps oldest first). Always present in responses. The schema lists it as required so a generated client always writes the key, an explicit `null` being how an item says "follow the default" and clears the stored order. The server still accepts an item that **omits** it (an app from before the field) and then keeps the order stored for the podcast instead of erasing it.
+/// Episode order of this podcast; `null` means it follows the `default_episode_sort` setting (a serial podcast then keeps oldest first). Always present in responses of a server that lists `episode_sort` in `capabilities`. On input an **omitted** key keeps the order stored for the podcast (an app from before the field must not erase it) and an explicit `null` clears it, so a client that knows the field always writes the key. A client that reads an item without the key, or with a value it does not know, keeps its local order and still applies the other fields.
 @JsonEnum(alwaysCreate: true, valueField: 'value')
 enum SyncPodcastSettingsEpisodeSort {
   newest("newest"),

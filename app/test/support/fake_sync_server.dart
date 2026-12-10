@@ -483,6 +483,12 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
     ],
   });
 
+  /// Whether this server stores `episode_sort` and says so (`capabilities`).
+  /// False plays a server from before D45: it ignores the field, omits it in
+  /// answers, refuses the `default_episode_sort` setting and advertises
+  /// nothing.
+  bool supportsEpisodeSort = true;
+
   /// Stores [item] as it is, even a malformed one (a server from outside our
   /// contract): the answer carries it as such.
   void seedRawPodcastSettings(String userId, Map<String, Object?> item) =>
@@ -496,8 +502,9 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       throw const SyncException(SyncFailureKind.unauthorized);
     }
     final userId = accessToken.substring('token-'.length);
-    final body =
-        jsonDecode(jsonEncode(request.toJson())) as Map<String, Object?>;
+    final body = jsonDecode(
+      jsonEncode(encodeSyncRequest(request)),
+    ) as Map<String, Object?>;
     requests.add(body);
     events.add('sync');
     await onRequest?.call(body);
@@ -506,6 +513,15 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
 
     final user = _user(userId);
     final changes = (body['changes'] as Map<String, Object?>?) ?? const {};
+    if (!supportsEpisodeSort) {
+      // A server from before D45 refuses the setting it does not know and
+      // ignores the field it does not know.
+      for (final s in (changes['settings'] as List?) ?? const []) {
+        if ((s as Map)['key'] == 'default_episode_sort') {
+          throw const SyncException(SyncFailureKind.invalidRequest);
+        }
+      }
+    }
     var count = 0;
     for (final k in [
       'subscriptions',
@@ -613,6 +629,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       'server_time': (serverTimeOverride ?? _serverNow)(),
       'more': items.length > page.length,
       'changes': out,
+      if (supportsEpisodeSort) 'capabilities': ['episode_sort'],
     };
     return decodeSyncResponse(
       jsonDecode(jsonEncode(response)) as Map<String, Object?>,
@@ -669,7 +686,8 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       if (stored != null) user.settings[key] = stored;
     }
     for (final raw in (changes['podcast_settings'] as List?) ?? const []) {
-      final item = raw as Map<String, Object?>;
+      final item = Map<String, Object?>.of(raw as Map<String, Object?>);
+      if (!supportsEpisodeSort) item.remove('episode_sort');
       final key = item['feed_url']! as String;
       final stored = put(item, user.podcastSettings[key]);
       if (stored != null) user.podcastSettings[key] = stored;

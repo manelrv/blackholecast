@@ -27,6 +27,7 @@ import '../../domain/generated_transcript_sync.dart' show generatedTranscriptId;
 import '../../domain/transcript.dart' show TranscriptFormat, transcriptMaxBytes;
 import '../api/generated/exports.dart';
 import '../database/sync_keys.dart';
+import '../sync/sync_transport.dart' show episodeSortAbsentKey;
 import 'export_documents.dart' show redactedGuidPrefix;
 import '../sync/sync_engine.dart' show SyncEngine;
 import '../transcripts/transcript_parsers.dart' show parseTranscript;
@@ -351,8 +352,12 @@ ReadArchive readDataArchive(
         'voice_boost': i.booleanOrNull('voiceBoost'),
         'skip_sponsor_chapters': i.booleanOrNull('skipSponsorChapters'),
         'auto_transcribe': i.strOrNull('autoTranscribe'),
-        // An archive from before D45 has no key: no order.
-        'episode_sort': i.strOrNull('episodeSort'),
+        // An archive from before D45 has no key: it carries no order, so the
+        // merge keeps the local one; a null written by the exporter clears it.
+        if (i.map.containsKey('episodeSort'))
+          'episode_sort': i.strOrNull('episodeSort')
+        else
+          episodeSortAbsentKey: true,
         'updated_at': i.time('updatedAt'),
         'device_id': i.str('deviceId'),
       },
