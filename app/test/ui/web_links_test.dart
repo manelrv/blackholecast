@@ -67,7 +67,10 @@ void main() {
       expect(repo.subscribeCalls.map((c) => c.feedUrl.toString()), [
         'https://feeds.ivoox.com/feed_fg_f11277629_filtro_1.xml',
       ]);
+      // Once to resolve the link, once when the opened podcast screen checks
+      // for a newer own feed (D44).
       expect(web.requested, [
+        'https://www.ivoox.com/podcast_sq_f11277629_1.html',
         'https://www.ivoox.com/podcast_sq_f11277629_1.html',
       ]);
     },
