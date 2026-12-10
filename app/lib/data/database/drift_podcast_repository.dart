@@ -236,7 +236,7 @@ class DriftPodcastRepository implements PodcastRepository {
       } on CredentialStoreUnavailable {
         unreadable = true;
         unreadableRevision = before;
-        if (userInitiated && before != null) {
+        if (userInitiated && !raiseCap && before != null) {
           await _restoreUnauthorized(key, before);
         }
         return null;
@@ -634,10 +634,12 @@ class DriftPodcastRepository implements PodcastRepository {
   /// `first_seen_at`, an unknown one gets [now]. Returns the unknown ones.
   ///
   /// With [raiseCapTo] (a refresh only; see [loadMoreEpisodes]) the podcast's
-  /// `episode_cap` becomes that, and the unknown episodes are older ones the
-  /// feed always had, not new: each gets [loadedBackSeenAt] as `first_seen_at`,
-  /// so neither the auto-download nor New episodes treats them as new, and
-  /// none is returned.
+  /// `episode_cap` becomes that. Of the unknown episodes, each one not newer than the oldest episode stored
+  /// before (or without a date) gets [loadedBackSeenAt] as `first_seen_at`, so
+  /// neither the auto-download nor New episodes treats it as new, and it is
+  /// not returned; a newer one is an ordinary newcomer. A marked episode that
+  /// later leaves the window and returns through a refresh is stamped [now]
+  /// like any newcomer (the marker lives on the row).
   Future<List<Episode>?> _store(
     String key,
     FeedUpdated updated,
@@ -749,6 +751,19 @@ class DriftPodcastRepository implements PodcastRepository {
                 ..orderBy([(e) => OrderingTerm.asc(e.feedIndex)]))
               .get();
       final firstSeen = {for (final e in previous) e.guid: e.firstSeenAt};
+      // "Load more": only an episode not newer than the oldest stored one comes from
+      // beyond the old window; one newer than that is an ordinary newcomer.
+      final oldestStored = previous
+          .map((e) => e.publishedAt)
+          .nonNulls
+          .fold<DateTime?>(
+            null,
+            (oldest, at) => oldest == null || at.isBefore(oldest) ? at : oldest,
+          );
+      bool loadedBack(Episode e) =>
+          raiseCapTo != null &&
+          oldestStored != null &&
+          (e.publishedAt == null || !e.publishedAt!.isAfter(oldestStored));
       final kept = [
         for (final e in previous)
           if (!inFeed.contains(e.guid) &&
@@ -767,9 +782,9 @@ class DriftPodcastRepository implements PodcastRepository {
               firstSeenAt: Value(
                 firstSeen.containsKey(podcast.episodes[i].guid)
                     ? firstSeen[podcast.episodes[i].guid]
-                    : raiseCapTo == null
-                    ? now
-                    : loadedBackSeenAt,
+                    : loadedBack(podcast.episodes[i])
+                    ? loadedBackSeenAt
+                    : now,
               ),
             ),
           for (var i = 0; i < kept.length; i++)
@@ -785,10 +800,9 @@ class DriftPodcastRepository implements PodcastRepository {
       // follows the feed too (the episodes kept without being in it lose
       // their people and soundbites).
       await _db.replaceDiscoveryData(key, podcast);
-      if (raiseCapTo != null) return const <Episode>[];
       return [
         for (final e in podcast.episodes)
-          if (!firstSeen.containsKey(e.guid)) e,
+          if (!firstSeen.containsKey(e.guid) && !loadedBack(e)) e,
       ];
     });
   }

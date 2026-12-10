@@ -356,5 +356,65 @@ void main() {
       );
       expect(cancelled, isTrue);
     });
+
+    test('a malformed oversized body whose stream then stalls is notAFeed at '
+        'once, not a timeout', () async {
+      final controller = StreamController<List<int>>();
+      controller.add(utf8.encode('<html>${'x' * 300}</html>'));
+      final client = MockClient.streaming(
+        (request, _) async =>
+            http.StreamedResponse(controller.stream, 200, request: request),
+      );
+      final fetcher = FeedFetcher(
+        client: client,
+        userAgent: 'x',
+        maxBytes: 50,
+        timeout: const Duration(seconds: 20),
+      );
+      final watch = Stopwatch()..start();
+      await expectLater(
+        fetcher.fetch(_url),
+        throwsA(
+          isA<FeedFetchException>().having(
+            (e) => e.kind,
+            'kind',
+            FeedFetchErrorKind.notAFeed,
+          ),
+        ),
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+      unawaited(controller.close());
+    });
+
+    test('a timeout while the worker waits for the stream ends the fetch '
+        'and releases the response', () async {
+      var cancelled = false;
+      final controller = StreamController<List<int>>(
+        onCancel: () => cancelled = true,
+      );
+      controller.add(utf8.encode('<rss><channel><title>T</title>${' ' * 200}'));
+      final client = MockClient.streaming(
+        (request, _) async =>
+            http.StreamedResponse(controller.stream, 200, request: request),
+      );
+      final fetcher = FeedFetcher(
+        client: client,
+        userAgent: 'x',
+        maxBytes: 50,
+        timeout: const Duration(milliseconds: 300),
+      );
+      await expectLater(
+        fetcher.fetch(_url),
+        throwsA(
+          isA<FeedFetchException>().having(
+            (e) => e.kind,
+            'kind',
+            FeedFetchErrorKind.timeout,
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(cancelled, isTrue);
+    });
   });
 }

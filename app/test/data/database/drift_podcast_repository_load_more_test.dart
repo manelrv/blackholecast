@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../../support/big_feed.dart';
+import '../../support/fake_credential_store.dart';
 
 void main() {
   final feed = Uri.parse('https://big.example.com/feed');
@@ -148,6 +149,60 @@ void main() {
         throwsA(isA<FeedFetchException>()),
       );
       expect((await row()).refreshError, isNull);
+    });
+
+    test('an unreadable saved login changes nothing either, while an '
+        'ordinary refresh still records it', () async {
+      final store = FakeCredentialStore();
+      final private = DriftPodcastRepository(
+        db,
+        FeedFetcher(
+          client: MockClient((_) async => http.Response(feedOf(1200), 200)),
+          userAgent: 'test',
+          maxBytes: 100 * 1024,
+        ),
+        credentialStore: store,
+      );
+      await private.subscribe(
+        feed,
+        credentials: const FeedCredentials(username: 'u', password: 'p'),
+      );
+      final before = (await row()).toJson();
+      store.failReads = true;
+
+      await expectLater(
+        private.loadMoreEpisodes(feed),
+        throwsA(
+          isA<FeedFetchException>().having(
+            (e) => e.kind,
+            'kind',
+            FeedFetchErrorKind.unauthorized,
+          ),
+        ),
+      );
+      expect((await row()).toJson(), before);
+
+      await expectLater(
+        private.refresh(feed),
+        throwsA(isA<FeedFetchException>()),
+      );
+      expect((await row()).refreshError, 'unauthorized');
+    });
+
+    test('a genuinely new episode in the response is new; only those from '
+        'beyond the old window are marked loaded back', () async {
+      await repository.subscribe(feed); // g200..g1199 stored
+      handler = (_) => http.Response(feedOf(1250), 200);
+
+      await repository.loadMoreEpisodes(feed);
+
+      final seen = {
+        for (final e in await episodes()) e.guid: e.firstSeenAt?.toUtc(),
+      };
+      expect(seen['g0'], loadedBackSeenAt);
+      expect(seen['g199'], loadedBackSeenAt);
+      expect(seen['g1200'], DateTime.utc(2026, 3, 1, 12));
+      expect(seen['g1249'], DateTime.utc(2026, 3, 1, 12));
     });
 
     test('a podcast that is not subscribed is ignored', () async {

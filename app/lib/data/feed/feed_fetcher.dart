@@ -183,6 +183,7 @@ class FeedFetcher {
       onTimeout: () {
         cancelled.value = true;
         cancelled.cancelBody?.call();
+        cancelled.stopWorker?.call();
         throw const FeedFetchException(
           FeedFetchErrorKind.timeout,
           'the server took too long to answer',
@@ -286,6 +287,7 @@ class FeedFetcher {
         parsed = await _parseBody(bytes, contentType, subscribedUrl);
       } else {
         parsed = await _parseStreamed(
+          cancelled,
           body.stream!,
           contentType,
           subscribedUrl,
@@ -402,8 +404,11 @@ class FeedFetcher {
   /// in a short-lived isolate fed the chunks through a port, so a large feed
   /// never blocks the UI isolate; at most [_chunksInFlight] chunks are
   /// waiting there, so memory stays bounded. An injected parser may hold
-  /// anything that cannot be sent, so it runs in place.
+  /// anything that cannot be sent, so it runs in place. The worker's answer
+  /// (an error included) ends the fetch at once, even while the next network
+  /// chunk has not arrived, and a timeout kills the worker ([state]).
   Future<_ParsedFeed?> _parseStreamed(
+    _Cancelled state,
     Stream<List<int>> bytes,
     String? contentType,
     Uri feedUrl,
@@ -437,26 +442,45 @@ class FeedFetcher {
       feedUrl,
       maxEpisodes,
     ), debugName: 'feed-stream');
-    try {
-      final toWorker = await ready.future;
-      await for (final chunk in bytes) {
-        if (result.isCompleted) break; // the worker already has its answer
-        while (inFlight >= _chunksInFlight && !result.isCompleted) {
-          room = Completer<void>();
-          await Future.any([room.future, result.future]);
-        }
-        toWorker.send(
-          TransferableTypedData.fromList([Uint8List.fromList(chunk)]),
-        );
-        inFlight++;
+    final iterator = StreamIterator<List<int>>(bytes);
+    state.stopWorker = () {
+      if (!result.isCompleted) {
+        result.complete(const _StreamedDone(null, 'stopped by the timeout'));
       }
-      toWorker.send(null);
+      isolate.kill(priority: Isolate.immediate);
+    };
+    try {
+      final toWorker = await Future.any<SendPort?>([
+        ready.future,
+        result.future.then((_) => null),
+      ]);
+      if (toWorker != null) {
+        // An answer from the worker (or the timeout) ends a read that is
+        // waiting for the network.
+        unawaited(result.future.then((_) => iterator.cancel()));
+        while (!result.isCompleted && await iterator.moveNext()) {
+          while (inFlight >= _chunksInFlight && !result.isCompleted) {
+            room = Completer<void>();
+            await Future.any([room.future, result.future]);
+          }
+          if (result.isCompleted) break;
+          toWorker.send(
+            TransferableTypedData.fromList([
+              Uint8List.fromList(iterator.current),
+            ]),
+          );
+          inFlight++;
+        }
+        if (!result.isCompleted) toWorker.send(null);
+      }
       final done = await result.future;
       if (done.error case final error?) throw StateError(error);
       return done.parsed;
     } finally {
+      state.stopWorker = null;
       isolate.kill(priority: Isolate.immediate);
       fromWorker.close();
+      await iterator.cancel();
     }
   }
 
@@ -716,6 +740,10 @@ class _Cancelled {
 
   /// Stops the body being read; called by the timeout.
   Future<void> Function()? cancelBody;
+
+  /// Kills the streamed-parse isolate and wakes whatever waits on it; called
+  /// by the timeout.
+  void Function()? stopWorker;
 }
 
 /// A response body: all of it, or a stream of it when it is over the limit.
