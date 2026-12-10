@@ -151,7 +151,7 @@
   "trimLevelMedium": "Medio",
   "trimLevelStrong": "Fuerte",
   "settingsVoiceBoost": "Mejora de voz",
-  "settingsVoiceBoostHint": "Sube las voces bajas y iguala el volumen.",
+  "settingsVoiceBoostHint": "Sube las voces bajas e iguala el volumen.",
   "settingsEffectsSaveFailed": "No se pudo guardar el ajuste.",
   "settingsEffectsNote": "Por ahora, el recorte de silencios y la mejora de voz solo se aplican a los episodios descargados.",
   "settingsEffectsNoteAll": "El recorte de silencios y la mejora de voz se aplican a todos los episodios, descargados o en streaming.",
