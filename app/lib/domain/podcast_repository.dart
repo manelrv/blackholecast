@@ -30,6 +30,16 @@ abstract interface class PodcastRepository {
   /// fetcher's `FeedFetchException`); the stored episodes stay as they were.
   Future<List<Episode>> refresh(Uri feedUrl, {FeedCredentials? credentials});
 
+  /// For a podcast whose feed is too large to keep whole (see
+  /// `Podcast.totalEpisodes`): raises the number of newest episodes kept by
+  /// [episodeCapStep], reads the whole feed again (no conditional request,
+  /// whatever the server says) and stores the new cap with the episodes, so
+  /// later refreshes keep it. The episodes it brings in are not announced as
+  /// new. Does nothing for a feed that is not subscribed. A failure is
+  /// recorded and rethrown like [refresh], and leaves the cap and the
+  /// episodes as they were.
+  Future<void> loadMoreEpisodes(Uri feedUrl);
+
   /// Refreshes every active subscription, a few at a time. A failing feed is
   /// counted, never thrown: the others still refresh.
   Future<RefreshSummary> refreshAll();

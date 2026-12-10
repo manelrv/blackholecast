@@ -69,6 +69,9 @@ class ScriptedRepository implements PodcastRepository {
   }) async => const [];
 
   @override
+  Future<void> loadMoreEpisodes(Uri feedUrl) async {}
+
+  @override
   Future<RefreshSummary> refreshAll() async =>
       const RefreshSummary(newEpisodes: [], failed: 0);
 

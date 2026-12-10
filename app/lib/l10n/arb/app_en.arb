@@ -1408,6 +1408,13 @@
       "shown": {"type": "int", "format": "decimalPattern"}
     }
   },
+  "episodeCapLoadMore": "Load {count} more episodes",
+  "@episodeCapLoadMore": {
+    "description": "Button at the end of the episode list of a podcast whose feed has more episodes than are kept: keeps that many more of the newest and reads the feed again.",
+    "placeholders": {
+      "count": {"type": "int", "format": "decimalPattern"}
+    }
+  },
   "refreshFailedNotice": "The last update of this podcast failed. Pull down to try again.",
   "@refreshFailedNotice": {
     "description": "Notice on the podcast screen: the last update of this podcast failed."

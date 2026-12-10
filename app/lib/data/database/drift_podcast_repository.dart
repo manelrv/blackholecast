@@ -47,6 +47,8 @@ class DriftPodcastRepository implements PodcastRepository {
   /// refresh of a feed in this map is skipped instead of waiting for the lock.
   final _signingIn = <String, int>{};
 
+  static final _epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
   /// Feeds fetched at once by [refreshAll].
   static const _maxConcurrentRefreshes = 4;
 
@@ -196,6 +198,12 @@ class DriftPodcastRepository implements PodcastRepository {
     return (await _refreshAuto(key, userInitiated: true)).episodes;
   }
 
+  @override
+  Future<void> loadMoreEpisodes(Uri feedUrl) async {
+    final key = normalizeFeedUrl(feedUrl).toString();
+    await _refreshAuto(key, userInitiated: true, raiseCap: true);
+  }
+
   /// An automatic refresh. `attempted` is false when it was skipped: a
   /// sign-in running for this feed is itself a refresh of it (and holds the
   /// lock for its whole fetch), the podcast is not subscribed, or the keychain
@@ -205,9 +213,13 @@ class DriftPodcastRepository implements PodcastRepository {
   /// refresh (the user is looking at it, the phone is unlocked) records
   /// `unauthorized`, so the Sign in notice appears and a sign-in overwrites the
   /// unreadable entry, and throws an `unauthorized` [FeedFetchException].
+  ///
+  /// With [raiseCap] (see [loadMoreEpisodes]) the fetch is a full read with a
+  /// cap [episodeCapStep] higher, and it returns no new episodes.
   Future<({List<Episode> episodes, bool attempted})> _refreshAuto(
     String key, {
     required bool userInitiated,
+    bool raiseCap = false,
   }) async {
     const skipped = (episodes: <Episode>[], attempted: false);
     if (_signingIn.containsKey(key)) return skipped;
@@ -244,7 +256,12 @@ class DriftPodcastRepository implements PodcastRepository {
     }
     if (start == null) return skipped;
     // Null: the row changed meanwhile and nothing was written.
-    final fresh = await _refreshFrom(key, start, locked: false);
+    final fresh = await _refreshFrom(
+      key,
+      start,
+      locked: false,
+      raiseCap: raiseCap,
+    );
     return (episodes: fresh ?? const <Episode>[], attempted: true);
   }
 
@@ -297,22 +314,27 @@ class DriftPodcastRepository implements PodcastRepository {
   /// Fetches from [start] and writes the result if the row is still the
   /// revision [start] was taken at; returns the new episodes, or null when it
   /// is not (nothing written). [locked]: the caller already holds the feed
-  /// lock.
+  /// lock. [raiseCap]: read the whole feed again with the podcast's cap raised
+  /// by [episodeCapStep], and store that cap.
   Future<List<Episode>?> _refreshFrom(
     String key,
     _Start start, {
     required bool locked,
+    bool raiseCap = false,
   }) async {
     final row = start.row;
+    final cap =
+        (row.episodeCap ?? defaultEpisodeCap) + (raiseCap ? episodeCapStep : 0);
     final FeedFetchResult result;
     try {
       result = await _fetcher.fetch(
         Uri.parse(key),
         credentials: start.login,
-        maxEpisodes: row.episodeCap ?? defaultEpisodeCap,
+        maxEpisodes: cap,
         // A login the user just typed must be proven by a fresh 200, which a
-        // 304 for the stored copy would not do.
-        validators: start.explicit
+        // 304 for the stored copy would not do; raising the cap needs the
+        // whole feed again.
+        validators: start.explicit || raiseCap
             ? null
             : FeedValidators(etag: row.etag, lastModified: row.lastModified),
       );
@@ -349,7 +371,7 @@ class DriftPodcastRepository implements PodcastRepository {
                 ? const <Episode>[]
                 : null;
           case FeedUpdated(:final bodyHash, :final validators)
-              when bodyHash != null && bodyHash == row.bodyHash:
+              when !raiseCap && bodyHash != null && bodyHash == row.bodyHash:
             // The host ignored the conditional request but sent the same
             // bytes: the new response's validators replace the old ones.
             return await _touch(
@@ -362,7 +384,14 @@ class DriftPodcastRepository implements PodcastRepository {
                 ? const <Episode>[]
                 : null;
           case FeedUpdated():
-            return _store(key, result, now, expected: row, written: written);
+            return _store(
+              key,
+              result,
+              now,
+              expected: row,
+              written: written,
+              raiseCapTo: raiseCap ? cap : null,
+            );
         }
       });
     } catch (error, stack) {
@@ -600,6 +629,12 @@ class DriftPodcastRepository implements PodcastRepository {
   ///
   /// Episodes are rewritten in feed order; a known GUID keeps its
   /// `first_seen_at`, an unknown one gets [now]. Returns the unknown ones.
+  ///
+  /// With [raiseCapTo] (a refresh only; see [loadMoreEpisodes]) the podcast's
+  /// `episode_cap` becomes that, and the unknown episodes are older ones the
+  /// feed always had, not new: each gets its publication date (the epoch when
+  /// it has none) as `first_seen_at`, so no auto-download or notice treats
+  /// them as new, and none is returned.
   Future<List<Episode>?> _store(
     String key,
     FeedUpdated updated,
@@ -607,6 +642,7 @@ class DriftPodcastRepository implements PodcastRepository {
     String? deviceId,
     PodcastRow? expected,
     _Written? written,
+    int? raiseCapTo,
   }) {
     final podcast = updated.podcast;
     return _db.transaction<List<Episode>?>(() async {
@@ -663,6 +699,9 @@ class DriftPodcastRepository implements PodcastRepository {
             fundingUrl: Value(podcast.fundingUrl),
             fundingText: Value(podcast.fundingText),
             feedEpisodeCount: Value(podcast.totalEpisodes),
+            episodeCap: raiseCapTo == null
+                ? const Value.absent()
+                : Value(raiseCapTo),
             type: Value(podcast.type.name),
             etag: Value(updated.validators.etag),
             lastModified: Value(updated.validators.lastModified),
@@ -725,7 +764,9 @@ class DriftPodcastRepository implements PodcastRepository {
               firstSeenAt: Value(
                 firstSeen.containsKey(podcast.episodes[i].guid)
                     ? firstSeen[podcast.episodes[i].guid]
-                    : now,
+                    : raiseCapTo == null
+                    ? now
+                    : podcast.episodes[i].publishedAt ?? _epoch,
               ),
             ),
           for (var i = 0; i < kept.length; i++)
@@ -741,6 +782,7 @@ class DriftPodcastRepository implements PodcastRepository {
       // follows the feed too (the episodes kept without being in it lose
       // their people and soundbites).
       await _db.replaceDiscoveryData(key, podcast);
+      if (raiseCapTo != null) return const <Episode>[];
       return [
         for (final e in podcast.episodes)
           if (!firstSeen.containsKey(e.guid)) e,

@@ -285,6 +285,7 @@
   "podcastKeepLimitTitle": "Episodios que conservar",
   "refreshFailedFeeds": "{count, plural, =1{No se pudo actualizar 1 podcast} other{No se pudieron actualizar {count} podcasts}}",
   "episodeCapNotice": "Este podcast tiene {total} episodios. Se muestran los {shown} más recientes.",
+  "episodeCapLoadMore": "Cargar {count} episodios más",
   "refreshFailedNotice": "La última actualización de este podcast falló. Desliza hacia abajo para reintentarlo.",
   "refreshUnauthorizedNotice": "Este feed privado necesita de nuevo tu usuario y contraseña.",
   "refreshLoginUnreadableNotice": "No se pueden leer los datos de acceso guardados de este feed. Vuelve a iniciar sesión.",
