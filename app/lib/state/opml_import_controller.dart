@@ -45,6 +45,9 @@ class OpmlImportEntry {
 
   /// Why it failed, once [status] is [OpmlEntryStatus.failed].
   FeedFetchErrorKind? errorKind;
+
+  /// Whether a retry can fix the failure ([FeedFetchException.retryable]).
+  bool retryable = false;
 }
 
 /// State of an OPML import (S4): the preview selection, then the run through
@@ -141,6 +144,10 @@ class OpmlImportController extends ChangeNotifier {
   List<OpmlImportEntry> get failed =>
       entries.where((e) => e.status == OpmlEntryStatus.failed).toList();
 
+  /// The failed podcasts a retry can fix.
+  List<OpmlImportEntry> get retryable =>
+      failed.where((e) => e.retryable).toList();
+
   List<OpmlImportEntry> get alreadySubscribed =>
       entries.where((e) => e.alreadySubscribed).toList();
 
@@ -191,8 +198,9 @@ class OpmlImportController extends ChangeNotifier {
     return _run(batch);
   }
 
-  /// Runs the failed podcasts again.
-  Future<void> retryFailed() => _run(failed);
+  /// Runs the retryable failed podcasts again; the others would fail the
+  /// same way.
+  Future<void> retryFailed() => _run(retryable);
 
   /// Stops starting new subscribes; those in flight still finish.
   void cancel() {
@@ -205,6 +213,7 @@ class OpmlImportController extends ChangeNotifier {
     for (final entry in batch) {
       entry.status = OpmlEntryStatus.idle;
       entry.errorKind = null;
+      entry.retryable = false;
     }
     _batch = batch;
     _addedCovers.clear();
@@ -248,9 +257,11 @@ class OpmlImportController extends ChangeNotifier {
     } on FeedFetchException catch (e) {
       entry.status = OpmlEntryStatus.failed;
       entry.errorKind = e.kind;
+      entry.retryable = e.retryable;
     } catch (_) {
       entry.status = OpmlEntryStatus.failed;
       entry.errorKind = FeedFetchErrorKind.network;
+      entry.retryable = true;
     }
     notifyListeners();
   }

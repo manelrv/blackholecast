@@ -21,18 +21,22 @@ import '../support/pump_app.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
 
-/// Fails the subscribes of [failing] with a not-found error.
+/// Fails the subscribes of [failing] with [failure].
 class FlakyRepository extends FakePodcastRepository {
-  FlakyRepository({this.failing = const {}});
+  FlakyRepository({
+    this.failing = const {},
+    this.failure = const FeedFetchException(FeedFetchErrorKind.network, 'x'),
+  });
 
   Set<String> failing;
+  final FeedFetchException failure;
 
   @override
   Future<Podcast> subscribe(Uri feedUrl, {FeedCredentials? credentials}) async {
     if (failing.contains(feedUrl.toString())) {
       subscribeCalls.add(SubscribeCall(feedUrl, credentials));
       await gate;
-      throw const FeedFetchException(FeedFetchErrorKind.notFound, 'x');
+      throw failure;
     }
     return await super.subscribe(feedUrl, credentials: credentials);
   }
@@ -440,8 +444,55 @@ void main() {
       expect(find.text(l10n.opmlSummaryAdded(2)), findsOneWidget);
       expect(find.text(l10n.opmlSummaryFailed(1)), findsOneWidget);
       expect(find.text('Slow Tide'), findsOneWidget);
-      expect(find.text(l10n.feedErrorNotFound), findsOneWidget);
+      expect(find.text(l10n.feedErrorNetwork), findsOneWidget);
       expect(find.text(l10n.opmlRetryFailed), findsOneWidget);
+    });
+
+    for (final status in [404, 410]) {
+      testWidgets('a $status failure says the podcast no longer exists, '
+          'with no retry (S1, S2)', (tester) async {
+        final repository = FlakyRepository(
+          failing: {'https://slowtide.example.net/p.rss'},
+          failure: FeedFetchException(
+            FeedFetchErrorKind.notFound,
+            'x',
+            statusCode: status,
+          ),
+        );
+        await pump(
+          tester,
+          repository: repository,
+          picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)),
+        );
+        await tapSettingsImport(tester);
+        await tapImport(tester, 3);
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.opmlSummaryFailed(1)), findsOneWidget);
+        expect(
+          find.text('This podcast no longer exists on its server.'),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.opmlRetryFailed), findsNothing);
+      });
+    }
+
+    testWidgets('a too large failure offers no retry (S2)', (tester) async {
+      final repository = FlakyRepository(
+        failing: {'https://slowtide.example.net/p.rss'},
+        failure: const FeedFetchException(FeedFetchErrorKind.tooLarge, 'x'),
+      );
+      await pump(
+        tester,
+        repository: repository,
+        picker: FakeOpmlFilePicker(bytes: utf8.encode(_opml)),
+      );
+      await tapSettingsImport(tester);
+      await tapImport(tester, 3);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.feedErrorTooLarge), findsOneWidget);
+      expect(find.text(l10n.opmlRetryFailed), findsNothing);
     });
 
     testWidgets('retry imports the failed podcast', (tester) async {

@@ -91,6 +91,18 @@ class FeedFetchException implements Exception {
   final int? statusCode;
   final String message;
 
+  /// Whether trying again can succeed: a network error, a timeout, a server
+  /// error (5xx) or a rate limit (429, 408). A missing, forbidden, malformed
+  /// or oversized-redirect feed fails the same way every time.
+  bool get retryable => switch (kind) {
+    FeedFetchErrorKind.network || FeedFetchErrorKind.timeout => true,
+    FeedFetchErrorKind.httpStatus => switch (statusCode) {
+      final status? => status >= 500 || status == 429 || status == 408,
+      null => false,
+    },
+    _ => false,
+  };
+
   @override
   String toString() =>
       'FeedFetchException(${kind.name}'

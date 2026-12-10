@@ -225,7 +225,7 @@
   "@feedErrorUnauthorized": {
     "description": "Error: the server refused access (HTTP 401 or 403)."
   },
-  "feedErrorNotFound": "No feed was found at that URL.",
+  "feedErrorNotFound": "This podcast no longer exists on its server.",
   "@feedErrorNotFound": {
     "description": "Error: the feed does not exist (HTTP 404 or 410)."
   },

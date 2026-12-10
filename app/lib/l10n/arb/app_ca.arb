@@ -48,7 +48,7 @@
   "feedErrorNetwork": "No s'ha pogut connectar amb el servidor. Comprova la connexió i torna-ho a provar.",
   "feedErrorTimeout": "El servidor ha trigat massa a respondre. Torna-ho a provar més tard.",
   "feedErrorUnauthorized": "El servidor ha denegat l'accés. Si és un feed privat, revisa l'usuari i la contrasenya.",
-  "feedErrorNotFound": "No s'ha trobat cap feed en aquesta URL.",
+  "feedErrorNotFound": "Aquest podcast ja no existeix al seu servidor.",
   "feedErrorHttpStatus": "El servidor ha respost amb un error inesperat.",
   "feedErrorTooManyRedirects": "La URL redirigeix massa vegades.",
   "feedErrorTooLarge": "El feed és massa gran.",

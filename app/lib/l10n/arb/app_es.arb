@@ -48,7 +48,7 @@
   "feedErrorNetwork": "No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.",
   "feedErrorTimeout": "El servidor tardó demasiado en responder. Inténtalo más tarde.",
   "feedErrorUnauthorized": "El servidor denegó el acceso. Si es un feed privado, revisa el usuario y la contraseña.",
-  "feedErrorNotFound": "No se encontró ningún feed en esa URL.",
+  "feedErrorNotFound": "Este podcast ya no existe en su servidor.",
   "feedErrorHttpStatus": "El servidor respondió con un error inesperado.",
   "feedErrorTooManyRedirects": "La URL redirige demasiadas veces.",
   "feedErrorTooLarge": "El feed es demasiado grande.",
