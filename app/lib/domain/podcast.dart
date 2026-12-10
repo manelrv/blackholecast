@@ -18,6 +18,12 @@ const defaultEpisodeCap = 1000;
 /// How many more episodes "Load more" keeps for a capped podcast (D43).
 const episodeCapStep = 1000;
 
+/// `first_seen_at` of an episode that "Load more" brought back (D43): an older
+/// episode the feed always had, never new. Both the auto-download (which
+/// looks at `first_seen_at`) and the New episodes list (see
+/// [Episode.loadedBack]) leave it out.
+final loadedBackSeenAt = DateTime.utc(1970);
+
 /// Kind of episode, as declared by the feed.
 enum EpisodeType { full, trailer, bonus }
 
@@ -110,6 +116,7 @@ class Episode {
     this.chapters,
     this.people = const [],
     this.soundbites = const [],
+    this.firstSeenAt,
   });
 
   /// Identifier unique within its feed. With the feed URL, the sync key
@@ -146,6 +153,13 @@ class Episode {
 
   /// The highlight clips of the episode (`podcast:soundbite`), in feed order.
   final List<Soundbite> soundbites;
+
+  /// When the app first stored the episode; null for one just read from a
+  /// feed.
+  final DateTime? firstSeenAt;
+
+  /// Brought back by "Load more": old, so never new (see [loadedBackSeenAt]).
+  bool get loadedBack => firstSeenAt == loadedBackSeenAt;
 }
 
 /// A show the creator recommends: a `podcast:remoteItem` of the channel's

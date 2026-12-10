@@ -53,6 +53,7 @@ Episode episodeFromRow(EpisodeRow r) {
     numberDisplay: r.numberDisplay,
     type: EpisodeType.values.asNameMap()[r.type] ?? EpisodeType.full,
     explicit: r.explicit,
+    firstSeenAt: r.firstSeenAt?.toUtc(),
     transcripts: [
       for (final t in transcripts)
         TranscriptRef(

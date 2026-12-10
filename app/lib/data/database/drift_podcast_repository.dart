@@ -47,8 +47,6 @@ class DriftPodcastRepository implements PodcastRepository {
   /// refresh of a feed in this map is skipped instead of waiting for the lock.
   final _signingIn = <String, int>{};
 
-  static final _epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
-
   /// Feeds fetched at once by [refreshAll].
   static const _maxConcurrentRefreshes = 4;
 
@@ -347,10 +345,11 @@ class DriftPodcastRepository implements PodcastRepository {
         error,
         locked: locked,
         explicit: start.explicit,
+        record: !raiseCap,
       );
       Error.throwWithStackTrace(typed, stack);
     }
-    if (start.explicit && result is FeedNotModified) {
+    if ((start.explicit || raiseCap) && result is FeedNotModified) {
       // Not recorded: the earlier problem (unauthorized) stays.
       throw const FeedFetchException(
         FeedFetchErrorKind.httpStatus,
@@ -403,6 +402,7 @@ class DriftPodcastRepository implements PodcastRepository {
         error,
         locked: locked,
         explicit: start.explicit,
+        record: !raiseCap,
       );
       Error.throwWithStackTrace(typed, stack);
     }
@@ -556,6 +556,7 @@ class DriftPodcastRepository implements PodcastRepository {
     Object error, {
     required bool locked,
     required bool explicit,
+    bool record = true,
   }) async {
     final typed = error is FeedFetchException
         ? error
@@ -563,6 +564,8 @@ class DriftPodcastRepository implements PodcastRepository {
             FeedFetchErrorKind.network,
             'network error while refreshing the feed',
           );
+    // A "Load more" that fails changes nothing, not even the problem notice.
+    if (!record) return typed;
     try {
       await _inLock(
         key,
@@ -632,9 +635,9 @@ class DriftPodcastRepository implements PodcastRepository {
   ///
   /// With [raiseCapTo] (a refresh only; see [loadMoreEpisodes]) the podcast's
   /// `episode_cap` becomes that, and the unknown episodes are older ones the
-  /// feed always had, not new: each gets its publication date (the epoch when
-  /// it has none) as `first_seen_at`, so no auto-download or notice treats
-  /// them as new, and none is returned.
+  /// feed always had, not new: each gets [loadedBackSeenAt] as `first_seen_at`,
+  /// so neither the auto-download nor New episodes treats them as new, and
+  /// none is returned.
   Future<List<Episode>?> _store(
     String key,
     FeedUpdated updated,
@@ -766,7 +769,7 @@ class DriftPodcastRepository implements PodcastRepository {
                     ? firstSeen[podcast.episodes[i].guid]
                     : raiseCapTo == null
                     ? now
-                    : podcast.episodes[i].publishedAt ?? _epoch,
+                    : loadedBackSeenAt,
               ),
             ),
           for (var i = 0; i < kept.length; i++)

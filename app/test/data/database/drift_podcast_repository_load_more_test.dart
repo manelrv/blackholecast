@@ -104,12 +104,12 @@ void main() {
       expect((await stored()).totalEpisodes, isNull);
     });
 
-    test('the episodes it brings count as old, not new: first seen on their '
-        'publication date', () async {
+    test('the episodes it brings count as old, not new: first seen at the '
+        'epoch marker', () async {
       await repository.subscribe(feed);
       await repository.loadMoreEpisodes(feed);
       final g0 = (await episodes()).singleWhere((e) => e.guid == 'g0');
-      expect(g0.firstSeenAt, g0.publishedAt);
+      expect(g0.firstSeenAt, loadedBackSeenAt);
     });
 
     test('a failure leaves the cap and the episodes as they were', () async {
@@ -123,6 +123,31 @@ void main() {
 
       expect((await row()).episodeCap, isNull);
       expect(await episodes(), hasLength(1000));
+    });
+
+    test('an unexpected 304 is a failure that changes nothing', () async {
+      await repository.subscribe(feed);
+      final podcast = await row();
+      final stored0 = await episodes();
+      handler = (_) => http.Response('', 304);
+
+      await expectLater(
+        repository.loadMoreEpisodes(feed),
+        throwsA(isA<FeedFetchException>()),
+      );
+
+      expect((await row()).toJson(), podcast.toJson());
+      expect(await episodes(), stored0);
+    });
+
+    test('a failed load more leaves no refresh problem', () async {
+      await repository.subscribe(feed);
+      handler = (_) => http.Response('', 503);
+      await expectLater(
+        repository.loadMoreEpisodes(feed),
+        throwsA(isA<FeedFetchException>()),
+      );
+      expect((await row()).refreshError, isNull);
     });
 
     test('a podcast that is not subscribed is ignored', () async {
