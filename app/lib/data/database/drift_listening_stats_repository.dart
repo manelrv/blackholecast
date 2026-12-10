@@ -50,10 +50,12 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
     final deviceId = await _db.deviceId();
     await _db.transaction(() async {
       // One stamp for the whole batch: the rows differ by key, so each still
-      // merges on its own.
-      final at = await _db.allocateStamp(_clock());
+      // merges on its own. Each row is stamped after its own stored stamp
+      // only, so a row stamped far ahead cannot push another past the
+      // server's clamp.
       final t = _db.listeningStats;
-      for (final MapEntry(key: (day, feed), value: add) in merged.entries) {
+      final olds = <(String, String), ListeningStatRow?>{};
+      for (final MapEntry(key: (day, feed)) in merged.entries) {
         final old =
             await (_db.select(t)..where(
                   (r) =>
@@ -62,6 +64,11 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
                       r.deviceId.equals(deviceId),
                 ))
                 .getSingleOrNull();
+        olds[(day, feed)] = old;
+      }
+      for (final MapEntry(key: (day, feed), value: add) in merged.entries) {
+        final old = olds[(day, feed)];
+        final at = await _db.allocateStamp(_clock(), after: old?.updatedAt);
         await _db
             .into(t)
             .insertOnConflictUpdate(

@@ -95,14 +95,22 @@ class DriftHistoryRepository implements HistoryRepository {
     final deviceId = await _db.deviceId();
     final length = episode.duration ?? duration;
     await _db.transaction(() async {
-      final at = await _db.allocateStamp(_clock());
+      final stored =
+          await (_db.select(_db.listeningHistory)..where(
+                (r) => r.feedUrl.equals(key) & r.guid.equals(episode.guid),
+              ))
+              .getSingleOrNull();
+      final (stamp: at, time: listenedAt) = await _db.allocateStampAt(
+        _clock(),
+        after: stored?.updatedAt,
+      );
       await _db
           .into(_db.listeningHistory)
           .insertOnConflictUpdate(
             ListeningHistoryCompanion.insert(
               feedUrl: key,
               guid: episode.guid,
-              listenedAt: at,
+              listenedAt: listenedAt,
               episodeTitle: episode.title,
               podcastTitle: podcast.title,
               imageUrl: Value(
@@ -154,7 +162,7 @@ class DriftHistoryRepository implements HistoryRepository {
               ))
               .getSingleOrNull();
       if (row == null) return;
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(_clock(), after: row.updatedAt);
       await (_db.update(_db.listeningHistory)
             ..where((r) => r.feedUrl.equals(key) & r.guid.equals(guid)))
           .write(_tombstone(at, deviceId));
@@ -170,12 +178,16 @@ class DriftHistoryRepository implements HistoryRepository {
         _db.listeningHistory,
       )..where((r) => r.removed.equals(false))).get();
       if (rows.isEmpty) return 0;
-      // One stamp for the whole clear: the items differ by key, so each
-      // still merges on its own.
-      final at = await _db.allocateStamp(_clock());
-      await (_db.update(
-        _db.listeningHistory,
-      )..where((r) => r.removed.equals(false))).write(_tombstone(at, deviceId));
+      // One stamp per entry, each after its own stored one only: the items
+      // differ by key and merge on their own, and an entry stamped far ahead
+      // must not push the stamp of another past the server's clamp.
+      for (final r in rows) {
+        final at = await _db.allocateStamp(_clock(), after: r.updatedAt);
+        await (_db.update(_db.listeningHistory)..where(
+              (x) => x.feedUrl.equals(r.feedUrl) & x.guid.equals(r.guid),
+            ))
+            .write(_tombstone(at, deviceId));
+      }
       final first = await _db.allocateOutboxGenerations(rows.length);
       await _db.batch((batch) {
         batch.insertAll(_db.syncOutbox, [

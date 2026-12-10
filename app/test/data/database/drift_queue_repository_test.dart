@@ -275,7 +275,11 @@ void main() {
         await podcasts.unsubscribe(contractAlpha.feedUrl);
         expect(await guids(), ['b1']);
         expect(await rows(), [('b1', 0)]);
-        expect(await stamp(), (now, await db.deviceId()));
+        // The tombstone has the clock; the queue its own stamp, 1 ms after.
+        expect(await stamp(), (
+          now.add(const Duration(milliseconds: 1)),
+          await db.deviceId(),
+        ));
       },
     );
 

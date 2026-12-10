@@ -351,17 +351,17 @@ class AppDatabase extends _$AppDatabase {
   /// Stamps the whole queue as changed by this installation ([deviceId] comes
   /// from [deviceId]; read it before opening a transaction) at the next
   /// [allocateStamp] for [local], and records the queue in the sync outbox.
-  /// [at] is a stamp the caller already allocated for the same change.
+  /// The stamp is after the queue's stored one only (see [allocateStamp]),
+  /// never after the stamp of another item changed with it.
   /// Call it in the same transaction as the (local) queue change.
-  Future<void> stampQueue(
-    DateTime local,
-    String deviceId, {
-    DateTime? at,
-  }) async {
+  Future<void> stampQueue(DateTime local, String deviceId) async {
+    final stored = (await (select(
+      queueMeta,
+    )..where((m) => m.id.equals(1))).getSingleOrNull())?.updatedAt;
     await into(queueMeta).insertOnConflictUpdate(
       QueueMetaCompanion.insert(
         id: const Value(1),
-        updatedAt: at ?? await allocateStamp(local),
+        updatedAt: await allocateStamp(local, after: stored),
         deviceId: deviceId,
       ),
     );
@@ -420,14 +420,36 @@ class AppDatabase extends _$AppDatabase {
   /// The stamp of a local change of a synced item: [local] (a device clock
   /// reading) corrected by [clockOffsetMs], but at least one millisecond after
   /// the last stamp this installation gave, so two edits in one wire
-  /// millisecond still order. Whole milliseconds, UTC. Records it, so call it
-  /// inside the transaction of the change.
-  Future<DateTime> allocateStamp(DateTime local) async {
+  /// millisecond still order. [after] is the stored stamp of the item being
+  /// replaced (written here or pulled from another device; null for a new
+  /// item): the stamp is also at least one millisecond after it, so a local
+  /// change beats the version it replaces. That floor belongs to this item
+  /// only: the last stamp records the clock-based one, so it never pushes the
+  /// stamp of another item ahead (where the server's clamp would lose it).
+  /// Whole milliseconds, UTC. Records it, so call it inside the transaction
+  /// of the change, with [after] read in the same transaction.
+  Future<DateTime> allocateStamp(DateTime local, {DateTime? after}) async =>
+      (await allocateStampAt(local, after: after)).stamp;
+
+  /// Like [allocateStamp], and also the time of the event itself: the
+  /// clock-based stamp without the floor. Use [time], not [stamp], for any
+  /// value the user sees or that is ranged by day (`played_at`,
+  /// `listened_at`, `created_at`); the stamp only orders versions.
+  Future<({DateTime stamp, DateTime time})> allocateStampAt(
+    DateTime local, {
+    DateTime? after,
+  }) async {
     final corrected = await stampClockMs(local);
     final last = await _counter(SyncKeys.lastStamp);
     final next = corrected > last ? corrected : last + 1;
     await _setCounter(SyncKeys.lastStamp, next);
-    return DateTime.fromMillisecondsSinceEpoch(next, isUtc: true);
+    final floored = after != null && after.millisecondsSinceEpoch >= next
+        ? after.millisecondsSinceEpoch + 1
+        : next;
+    return (
+      stamp: DateTime.fromMillisecondsSinceEpoch(floored, isUtc: true),
+      time: DateTime.fromMillisecondsSinceEpoch(next, isUtc: true),
+    );
   }
 
   /// The last stamp this installation gave (ms), 0 before the first.

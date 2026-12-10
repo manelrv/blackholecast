@@ -123,7 +123,7 @@ class DriftSmartListRepository implements SmartListRepository {
       )..where((l) => l.id.equals(clean.id))).getSingleOrNull();
       if (row == null || row.removed) return;
       if (fromRow(row) == clean.copyWith(removed: false)) return;
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(_clock(), after: row.updatedAt);
       await (_db.update(
         _db.smartLists,
       )..where((l) => l.id.equals(clean.id))).write(
@@ -148,7 +148,7 @@ class DriftSmartListRepository implements SmartListRepository {
                 ..where((l) => l.id.equals(id) & l.removed.equals(false)))
               .getSingleOrNull();
       if (row == null) return;
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(_clock(), after: row.updatedAt);
       await (_db.update(_db.smartLists)..where((l) => l.id.equals(id))).write(
         SmartListsCompanion(
           removed: const Value(true),

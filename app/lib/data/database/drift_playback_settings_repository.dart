@@ -116,7 +116,10 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     }
     final deviceId = await _db.deviceId();
     await _db.transaction(() async {
-      final now = await _db.allocateStamp(_clock());
+      final stamped = await (_db.select(
+        _db.settingStamps,
+      )..where((s) => s.key.equals(key))).getSingleOrNull();
+      final now = await _db.allocateStamp(_clock(), after: stamped?.updatedAt);
       await _db
           .into(_db.settings)
           .insertOnConflictUpdate(
