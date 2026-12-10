@@ -129,10 +129,7 @@ void main() {
       final body = utf8.encode(_feed(30000, pad: 700));
       expect(body.length, greaterThan(20 * 1024 * 1024));
 
-      final result = await _fetcher(
-        body,
-        parser: const _NoWholeParse(),
-      ).fetch(_url) as FeedUpdated;
+      final result = await _fetcher(body).fetch(_url) as FeedUpdated;
 
       final podcast = result.podcast;
       expect(podcast.title, 'Orbit & Notes');

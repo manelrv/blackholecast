@@ -397,62 +397,71 @@ class FeedFetcher {
     }
   }
 
-  /// Parses a body too large to read whole: hashes it and decodes it as it
-  /// goes, and keeps the [maxEpisodes] newest episodes. Runs in place: the
-  /// work is spread over the arrival of the chunks, a few milliseconds each.
+  /// Parses a body too large to read whole (see [_readStreamed]). With the
+  /// default parser the work (hashing, decoding, XML, the search notes) runs
+  /// in a short-lived isolate fed the chunks through a port, so a large feed
+  /// never blocks the UI isolate; at most [_chunksInFlight] chunks are
+  /// waiting there, so memory stays bounded. An injected parser may hold
+  /// anything that cannot be sent, so it runs in place.
   Future<_ParsedFeed?> _parseStreamed(
     Stream<List<int>> bytes,
     String? contentType,
     Uri feedUrl,
     int maxEpisodes,
   ) async {
-    final hash = _DigestHolder();
-    final hasher = sha256.startChunkedConversion(hash);
-    final iterator = StreamIterator<List<int>>(bytes);
+    final parser = _parser;
+    if (!identical(parser, const FeedParser())) {
+      return _readStreamed(parser, bytes, contentType, feedUrl, maxEpisodes);
+    }
+    final fromWorker = ReceivePort();
+    final result = Completer<_StreamedDone>();
+    final ready = Completer<SendPort>();
+    var inFlight = 0;
+    Completer<void>? room;
+    fromWorker.listen((Object? message) {
+      switch (message) {
+        case SendPort():
+          ready.complete(message);
+        case _StreamedDone():
+          if (!result.isCompleted) result.complete(message);
+        default: // a chunk was consumed
+          inFlight--;
+          if (room case final waiting? when !waiting.isCompleted) {
+            waiting.complete();
+          }
+      }
+    });
+    final isolate = await Isolate.spawn(_streamedWorker, (
+      fromWorker.sendPort,
+      contentType,
+      feedUrl,
+      maxEpisodes,
+    ), debugName: 'feed-stream');
     try {
-      // The charset is chosen from the start of the body, as for a small one.
-      final head = <int>[];
-      final first = Queue<List<int>>();
-      while (head.length < _charsetProbeBytes && await iterator.moveNext()) {
-        first.add(iterator.current);
-        head.addAll(iterator.current);
-      }
-      final bom = _bomLength(head);
-      final decoder = _isLatin1(head.skip(bom), contentType)
-          ? latin1.decoder
-          : const Utf8Decoder(allowMalformed: true);
-
-      Stream<List<int>> chunks() async* {
-        var skip = bom;
-        while (first.isNotEmpty) {
-          final chunk = first.removeFirst();
-          hasher.add(chunk);
-          yield skip == 0 ? chunk : chunk.sublist(skip.clamp(0, chunk.length));
-          skip = skip > chunk.length ? skip - chunk.length : 0;
+      final toWorker = await ready.future;
+      await for (final chunk in bytes) {
+        if (result.isCompleted) break; // the worker already has its answer
+        while (inFlight >= _chunksInFlight && !result.isCompleted) {
+          room = Completer<void>();
+          await Future.any([room.future, result.future]);
         }
-        while (await iterator.moveNext()) {
-          hasher.add(iterator.current);
-          yield iterator.current;
-        }
+        toWorker.send(
+          TransferableTypedData.fromList([Uint8List.fromList(chunk)]),
+        );
+        inFlight++;
       }
-
-      final podcast = await _parser.parseStream(
-        chunks().transform(decoder),
-        feedUrl: feedUrl,
-        maxEpisodes: maxEpisodes,
-      );
-      hasher.close();
-      return _ParsedFeed(podcast, hash.value.toString(), {
-        for (final e in podcast.episodes)
-          if (e.description case final d? when d.isNotEmpty)
-            d: plainTextFromHtml(d),
-      });
-    } on FeedFormatException {
-      return null;
+      toWorker.send(null);
+      final done = await result.future;
+      if (done.error case final error?) throw StateError(error);
+      return done.parsed;
     } finally {
-      await iterator.cancel();
+      isolate.kill(priority: Isolate.immediate);
+      fromWorker.close();
     }
   }
+
+  /// Chunks sent to the streamed-parse isolate and not yet consumed by it.
+  static const _chunksInFlight = 8;
 
   /// Stops reading [response] so its connection can be released.
   static Future<void> _release(http.StreamedResponse response) =>
@@ -593,6 +602,110 @@ _ParsedFeed? _parseFeed(
     });
   } on FeedFormatException {
     return null;
+  }
+}
+
+/// The answer of the streamed-parse isolate: [parsed] (null when the document
+/// is not a feed) or the text of an unexpected [error].
+class _StreamedDone {
+  const _StreamedDone(this.parsed, this.error);
+
+  final _ParsedFeed? parsed;
+  final String? error;
+}
+
+/// Entry point of the streamed-parse isolate: [args] are where to send
+/// messages, the content type, the feed URL and the episode cap. It first
+/// sends its own port, then reads the chunks it is sent (a null ends them),
+/// acknowledging each one when the parser takes it, and sends one
+/// [_StreamedDone].
+Future<void> _streamedWorker((SendPort, String?, Uri, int) args) async {
+  final (out, contentType, feedUrl, maxEpisodes) = args;
+  final inbox = ReceivePort();
+  final chunks = StreamController<List<int>>();
+  inbox.listen((Object? message) {
+    if (message == null) {
+      inbox.close();
+      chunks.close();
+    } else {
+      chunks.add(
+        (message as TransferableTypedData).materialize().asUint8List(),
+      );
+    }
+  });
+  out.send(inbox.sendPort);
+  try {
+    final parsed = await _readStreamed(
+      const FeedParser(),
+      chunks.stream.map((chunk) {
+        out.send(1);
+        return chunk;
+      }),
+      contentType,
+      feedUrl,
+      maxEpisodes,
+    );
+    out.send(_StreamedDone(parsed, null));
+  } catch (error) {
+    out.send(_StreamedDone(null, error.toString()));
+  }
+}
+
+/// Hashes and decodes [bytes] as they arrive and keeps the [maxEpisodes]
+/// newest episodes (see [FeedParser.parseStream]); null when the document is
+/// not a feed.
+Future<_ParsedFeed?> _readStreamed(
+  FeedParser parser,
+  Stream<List<int>> bytes,
+  String? contentType,
+  Uri feedUrl,
+  int maxEpisodes,
+) async {
+  final hash = _DigestHolder();
+  final hasher = sha256.startChunkedConversion(hash);
+  final iterator = StreamIterator<List<int>>(bytes);
+  try {
+    // The charset is chosen from the start of the body, as for a small one.
+    final head = <int>[];
+    final first = Queue<List<int>>();
+    while (head.length < _charsetProbeBytes && await iterator.moveNext()) {
+      first.add(iterator.current);
+      head.addAll(iterator.current);
+    }
+    final bom = _bomLength(head);
+    final decoder = _isLatin1(head.skip(bom), contentType)
+        ? latin1.decoder
+        : const Utf8Decoder(allowMalformed: true);
+
+    Stream<List<int>> chunks() async* {
+      var skip = bom;
+      while (first.isNotEmpty) {
+        final chunk = first.removeFirst();
+        hasher.add(chunk);
+        yield skip == 0 ? chunk : chunk.sublist(skip.clamp(0, chunk.length));
+        skip = skip > chunk.length ? skip - chunk.length : 0;
+      }
+      while (await iterator.moveNext()) {
+        hasher.add(iterator.current);
+        yield iterator.current;
+      }
+    }
+
+    final podcast = await parser.parseStream(
+      chunks().transform(decoder),
+      feedUrl: feedUrl,
+      maxEpisodes: maxEpisodes,
+    );
+    hasher.close();
+    return _ParsedFeed(podcast, hash.value.toString(), {
+      for (final e in podcast.episodes)
+        if (e.description case final d? when d.isNotEmpty)
+          d: plainTextFromHtml(d),
+    });
+  } on FeedFormatException {
+    return null;
+  } finally {
+    await iterator.cancel();
   }
 }
 
