@@ -95,7 +95,12 @@ class DriftHistoryRepository implements HistoryRepository {
     final deviceId = await _db.deviceId();
     final length = episode.duration ?? duration;
     await _db.transaction(() async {
-      final at = await _db.allocateStamp(_clock());
+      final stored =
+          await (_db.select(_db.listeningHistory)..where(
+                (r) => r.feedUrl.equals(key) & r.guid.equals(episode.guid),
+              ))
+              .getSingleOrNull();
+      final at = await _db.allocateStamp(_clock(), after: stored?.updatedAt);
       await _db
           .into(_db.listeningHistory)
           .insertOnConflictUpdate(
@@ -154,13 +159,15 @@ class DriftHistoryRepository implements HistoryRepository {
               ))
               .getSingleOrNull();
       if (row == null) return;
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(_clock(), after: row.updatedAt);
       await (_db.update(_db.listeningHistory)
             ..where((r) => r.feedUrl.equals(key) & r.guid.equals(guid)))
           .write(_tombstone(at, deviceId));
       await _db.enqueueSync(SyncKind.history, episodeStateKey(key, guid));
     });
   }
+
+  static DateTime _later(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
 
   @override
   Future<int> clear() async {
@@ -172,7 +179,10 @@ class DriftHistoryRepository implements HistoryRepository {
       if (rows.isEmpty) return 0;
       // One stamp for the whole clear: the items differ by key, so each
       // still merges on its own.
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(
+        _clock(),
+        after: rows.map((r) => r.updatedAt).reduce(_later),
+      );
       await (_db.update(
         _db.listeningHistory,
       )..where((r) => r.removed.equals(false))).write(_tombstone(at, deviceId));

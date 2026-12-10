@@ -119,7 +119,7 @@ class DriftBookmarkRepository implements BookmarkRepository {
       if (row == null || row.removed != removedNow) return;
       final change = edit(row);
       if (change == null) return;
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(_clock(), after: row.updatedAt);
       await (_db.update(_db.bookmarks)..where((b) => b.id.equals(id))).write(
         change.copyWith(updatedAt: Value(at), deviceId: Value(deviceId)),
       );

@@ -655,7 +655,10 @@ class DriftPodcastRepository implements PodcastRepository {
         _db.podcasts,
       )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
       if (deviceId != null) {
-        final stamp = await _db.allocateStamp(_clock());
+        final stamp = await _db.allocateStamp(
+          _clock(),
+          after: existing?.updatedAt,
+        );
         await _db
             .into(_db.podcasts)
             .insertOnConflictUpdate(
@@ -966,7 +969,10 @@ class DriftPodcastRepository implements PodcastRepository {
         )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
         DateTime? tombstoned;
         if (existing != null && !existing.removed) {
-          final now = tombstoned = await _db.allocateStamp(_clock());
+          final now = tombstoned = await _db.allocateStamp(
+            _clock(),
+            after: existing.updatedAt,
+          );
           await (_db.update(
             _db.podcasts,
           )..where((p) => p.feedUrl.equals(key))).write(

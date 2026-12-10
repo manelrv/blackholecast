@@ -94,7 +94,10 @@ class DriftPodcastPlaybackSettingsRepository
     final key = _key(feedUrl);
     final deviceId = await _db.deviceId();
     await _db.transaction(() async {
-      final at = await _db.allocateStamp(_clock());
+      final stored = await (_db.select(
+        _db.podcastPlaybackSettings,
+      )..where((s) => s.feedUrl.equals(key))).getSingleOrNull();
+      final at = await _db.allocateStamp(_clock(), after: stored?.updatedAt);
       final changed = change(at, deviceId);
       final updated = await (_db.update(
         _db.podcastPlaybackSettings,
@@ -201,7 +204,10 @@ class DriftPodcastPlaybackSettingsRepository
     final key = _key(feedUrl);
     final deviceId = await _db.deviceId();
     await _db.transaction(() async {
-      final at = await _db.allocateStamp(_clock());
+      final stored = await (_db.select(
+        _db.podcastEpisodeSorts,
+      )..where((s) => s.feedUrl.equals(key))).getSingleOrNull();
+      final at = await _db.allocateStamp(_clock(), after: stored?.updatedAt);
       await _db
           .into(_db.podcastEpisodeSorts)
           .insertOnConflictUpdate(

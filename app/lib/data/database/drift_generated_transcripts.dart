@@ -61,14 +61,11 @@ class DriftGeneratedTranscripts
       final id = generatedTranscriptId(feedUrl, guid);
       final deviceId = await _db.deviceId();
       await _db.transaction(() async {
-        if (!replace &&
-            await (_db.select(
-                  _db.generatedTranscripts,
-                )..where((t) => t.id.equals(id))).getSingleOrNull() !=
-                null) {
-          return;
-        }
-        final at = await _db.allocateStamp(_clock());
+        final stored = await (_db.select(
+          _db.generatedTranscripts,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (!replace && stored != null) return;
+        final at = await _db.allocateStamp(_clock(), after: stored?.updatedAt);
         await _db
             .into(_db.generatedTranscripts)
             .insertOnConflictUpdate(
@@ -112,7 +109,7 @@ class DriftGeneratedTranscripts
             _db.generatedTranscripts,
           )..where((t) => t.id.equals(id))).getSingleOrNull();
           if (row == null || row.removed) continue;
-          final at = await _db.allocateStamp(_clock());
+          final at = await _db.allocateStamp(_clock(), after: row.updatedAt);
           await (_db.update(
             _db.generatedTranscripts,
           )..where((t) => t.id.equals(id))).write(

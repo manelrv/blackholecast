@@ -107,13 +107,23 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
         .asyncMap((_) => load());
   }
 
+  /// The stored stamp of the state row of [guid] in [key], null without one.
+  Future<DateTime?> _storedStamp(String key, String guid) async =>
+      (await (_db.select(_db.episodeStates)
+                ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
+              .getSingleOrNull())
+          ?.updatedAt;
+
   @override
   Future<void> savePosition(Uri feedUrl, String guid, Duration position) async {
     final ms = position.isNegative ? 0 : position.inMilliseconds;
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     await _db.transaction(() async {
-      final now = await _db.allocateStamp(_clock());
+      final now = await _db.allocateStamp(
+        _clock(),
+        after: await _storedStamp(key, guid),
+      );
       await _db
           .into(_db.episodeStates)
           .insert(
@@ -141,11 +151,11 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     final transition = await _db.transaction(() async {
-      final now = await _db.allocateStamp(_clock());
       final before =
           await (_db.select(_db.episodeStates)
                 ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
               .getSingleOrNull();
+      final now = await _db.allocateStamp(_clock(), after: before?.updatedAt);
       await _db
           .into(_db.episodeStates)
           .insertOnConflictUpdate(
@@ -171,7 +181,10 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     await _db.transaction(() async {
-      final now = await _db.allocateStamp(_clock());
+      final now = await _db.allocateStamp(
+        _clock(),
+        after: await _storedStamp(key, guid),
+      );
       await _db
           .into(_db.episodeStates)
           .insertOnConflictUpdate(
@@ -219,10 +232,12 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
         i + _batchSize < unique.length ? i + _batchSize : unique.length,
       );
       final transitions = await _db.transaction(() async {
+        final stored = await (_db.select(
+          _db.episodeStates,
+        )..where((s) => s.feedUrl.equals(key) & s.guid.isIn(chunk))).get();
+        final stamps = {for (final s in stored) s.guid: s.updatedAt};
         final already = {
-          for (final s in await (_db.select(
-            _db.episodeStates,
-          )..where((s) => s.feedUrl.equals(key) & s.guid.isIn(chunk))).get())
+          for (final s in stored)
             if (onlyUntouched
                 ? (s.played || s.positionMs > 0 || s.playedAt != null)
                 : s.played)
@@ -231,7 +246,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
         final changed = <String>[];
         for (final guid in chunk) {
           if (played && already.contains(guid)) continue;
-          final now = await _db.allocateStamp(_clock());
+          final now = await _db.allocateStamp(_clock(), after: stamps[guid]);
           await _db
               .into(_db.episodeStates)
               .insertOnConflictUpdate(
@@ -268,7 +283,10 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     await _db.transaction(() async {
-      final now = await _db.allocateStamp(_clock());
+      final now = await _db.allocateStamp(
+        _clock(),
+        after: await _storedStamp(key, guid),
+      );
       await _db
           .into(_db.episodeStates)
           .insertOnConflictUpdate(
@@ -306,7 +324,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
                 ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
               .getSingleOrNull();
       if ((before?.archived ?? false) == archived) return;
-      final now = await _db.allocateStamp(_clock());
+      final now = await _db.allocateStamp(_clock(), after: before?.updatedAt);
       await _db
           .into(_db.episodeArchive)
           .insertOnConflictUpdate(

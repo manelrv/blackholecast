@@ -172,7 +172,7 @@ class DriftFolderRepository implements FolderRepository {
           stored.icon == clean.icon) {
         return;
       }
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(_clock(), after: row.updatedAt);
       await (_db.update(
         _db.folders,
       )..where((f) => f.id.equals(clean.id))).write(
@@ -199,9 +199,12 @@ class DriftFolderRepository implements FolderRepository {
       if (from < 0 || to < 0 || to >= order.length) return;
       final moved = order.removeAt(from);
       order.insert(to, moved);
+      final stamps = {
+        for (final r in await _db.select(_db.folders).get()) r.id: r.updatedAt,
+      };
       for (final (i, folder) in order.indexed) {
         if (folder.position == i) continue;
-        final at = await _db.allocateStamp(_clock());
+        final at = await _db.allocateStamp(_clock(), after: stamps[folder.id]);
         await (_db.update(
           _db.folders,
         )..where((f) => f.id.equals(folder.id))).write(
@@ -225,7 +228,7 @@ class DriftFolderRepository implements FolderRepository {
                 ..where((f) => f.id.equals(id) & f.removed.equals(false)))
               .getSingleOrNull();
       if (row == null) return;
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(_clock(), after: row.updatedAt);
       await (_db.update(_db.folders)..where((f) => f.id.equals(id))).write(
         FoldersCompanion(
           removed: const Value(true),
@@ -238,7 +241,7 @@ class DriftFolderRepository implements FolderRepository {
         _db.podcastFolders,
       )..where((m) => m.folderId.equals(id))).get();
       for (final m in members) {
-        final stamp = await _db.allocateStamp(_clock());
+        final stamp = await _db.allocateStamp(_clock(), after: m.updatedAt);
         await (_db.update(
           _db.podcastFolders,
         )..where((r) => r.feedUrl.equals(m.feedUrl))).write(
@@ -275,7 +278,7 @@ class DriftFolderRepository implements FolderRepository {
         _db.podcastFolders,
       )..where((m) => m.feedUrl.equals(key))).getSingleOrNull();
       if (row?.folderId == folderId) return;
-      final at = await _db.allocateStamp(_clock());
+      final at = await _db.allocateStamp(_clock(), after: row?.updatedAt);
       await _db
           .into(_db.podcastFolders)
           .insertOnConflictUpdate(
