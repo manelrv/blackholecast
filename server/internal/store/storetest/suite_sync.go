@@ -1254,6 +1254,62 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 			t.Fatalf("newer stamp: %+v", r.Changes)
 		}
 	})
+	sub("podcast settings keep episode_sort, null by default, replaced whole by the stamp", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		mode := func(v string) *string { return &v }
+		items := []store.SyncPodcastSettings{
+			{FeedURL: "https://unset.example/rss", SyncStamp: stamp(base, "d")},
+			{FeedURL: "https://longest.example/rss", EpisodeSort: mode("longest"), SyncStamp: stamp(base, "d")},
+		}
+		r := sync(t, s, u, 0, store.SyncChanges{PodcastSettings: items}, 500)
+		if len(r.Changes) != 2 {
+			t.Fatalf("%d changes", len(r.Changes))
+		}
+		for i, it := range items {
+			got := r.Changes[i].PodcastSettings
+			if got == nil || !reflect.DeepEqual(got.EpisodeSort, it.EpisodeSort) {
+				t.Errorf("item %d = %+v, want %v", i, got, it.EpisodeSort)
+			}
+		}
+		feed := items[1].FeedURL
+		older := store.SyncPodcastSettings{FeedURL: feed, EpisodeSort: mode("oldest"), SyncStamp: stamp(base-1, "d")}
+		if r := sync(t, s, u, 2, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{older}}, 500); len(r.Changes) != 0 {
+			t.Fatalf("older stamp applied: %+v", r)
+		}
+		newer := store.SyncPodcastSettings{FeedURL: feed, SkipIntroSeconds: 5, SyncStamp: stamp(base+1, "d")}
+		r = sync(t, s, u, 2, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{newer}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].PodcastSettings.EpisodeSort != nil || r.Changes[0].PodcastSettings.SkipIntroSeconds != 5 {
+			t.Fatalf("newer stamp: %+v", r.Changes)
+		}
+	})
+	sub("podcast settings with KeepEpisodeSort keep the stored order, the rest still replaced", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		mode := func(v string) *string { return &v }
+		feed := "https://keep.example/rss"
+		sync(t, s, u, 0, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{
+			{FeedURL: feed, EpisodeSort: mode("shortest"), SyncStamp: stamp(base, "d")}}}, 500)
+		old := store.SyncPodcastSettings{FeedURL: feed, SkipIntroSeconds: 10, KeepEpisodeSort: true, SyncStamp: stamp(base+1, "d")}
+		r := sync(t, s, u, 1, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{old}}, 500)
+		if len(r.Changes) != 1 {
+			t.Fatalf("changes = %+v", r.Changes)
+		}
+		got := r.Changes[0].PodcastSettings
+		if got.SkipIntroSeconds != 10 || got.EpisodeSort == nil || *got.EpisodeSort != "shortest" || got.UpdatedAt != base+1 {
+			t.Fatalf("kept item = %+v", got)
+		}
+		// Without the flag the value is replaced (an explicit null clears).
+		cleared := store.SyncPodcastSettings{FeedURL: feed, SyncStamp: stamp(base+2, "d")}
+		r = sync(t, s, u, 2, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{cleared}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].PodcastSettings.EpisodeSort != nil {
+			t.Fatalf("cleared item = %+v", r.Changes)
+		}
+		// A new row with the flag has nothing to keep: null.
+		fresh := store.SyncPodcastSettings{FeedURL: "https://fresh.example/rss", KeepEpisodeSort: true, EpisodeSort: mode("newest"), SyncStamp: stamp(base, "d")}
+		r = sync(t, s, u, 3, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{fresh}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].PodcastSettings.EpisodeSort != nil {
+			t.Fatalf("fresh item = %+v", r.Changes)
+		}
+	})
 	sub("generated transcripts keep platform, null by default, replaced whole by the stamp", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		mac := "macos"

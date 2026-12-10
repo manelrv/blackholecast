@@ -86,7 +86,11 @@ type SyncSetting struct {
 // checked the level. SkipSponsorChapters (skip chapters that look like
 // sponsor reads, D23) is nil when unset, which reads as off. AutoTranscribe
 // ("always" or "never"; the caller has checked it, D35) is nil when the
-// podcast follows the general setting.
+// podcast follows the general setting. EpisodeSort ("newest", "oldest",
+// "longest" or "shortest"; the caller has checked it) is nil when the podcast
+// follows the default order. KeepEpisodeSort is set when the client's item did
+// not mention episode_sort at all (an app from before it): the stored order is
+// kept instead of being replaced by nil.
 type SyncPodcastSettings struct {
 	FeedURL             string
 	SpeedTenths         *int
@@ -96,6 +100,8 @@ type SyncPodcastSettings struct {
 	VoiceBoost          *bool
 	SkipSponsorChapters *bool
 	AutoTranscribe      *string
+	EpisodeSort         *string
+	KeepEpisodeSort     bool
 	SyncStamp
 }
 

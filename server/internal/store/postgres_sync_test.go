@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -198,7 +199,7 @@ func TestPodcastSettingsTableShape(t *testing.T) {
 		}
 		got = append(got, name+"/"+null+"/"+coll)
 	}
-	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/ trim_level/YES/ voice_boost/YES/ skip_sponsor_chapters/YES/ auto_transcribe/YES/]"
+	want := "[user_id/NO/ feed_url/NO/ speed/YES/ skip_intro_seconds/NO/ skip_outro_seconds/NO/ updated_at/NO/ device_id/NO/C seq/NO/ trim_level/YES/ voice_boost/YES/ skip_sponsor_chapters/YES/ auto_transcribe/YES/ episode_sort/YES/]"
 	if fmt.Sprint(got) != want {
 		t.Errorf("columns = %v, want %s", got, want)
 	}
@@ -783,5 +784,85 @@ func TestFolderMigrationsDoNotTouchExistingTables(t *testing.T) {
 		if got := tableShape(t, p, table); got != want {
 			t.Errorf("%s columns = %s, want %s", table, got, want)
 		}
+	}
+}
+
+// Migration 0020 (episode_sort) is additive: sync_podcast_settings rows that
+// exist before it come out byte for byte the same, with a NULL order, and the
+// statements of the previous binary (which do not name the column) still work.
+func TestMigration0020KeepsExistingPodcastSettings(t *testing.T) {
+	u := newSchema(t)
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	old := fstest.MapFS{}
+	for _, name := range wantVersions[:19] {
+		data, err := fs.ReadFile(migrationFiles, "migrations/"+name+".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		old["migrations/"+name+".sql"] = &fstest.MapFile{Data: data}
+	}
+	if err := migrate(ctx, pool, old, "migrations"); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := pool.QueryRow(ctx, "INSERT INTO users (email, created_at) VALUES ('old@example.com', now()) RETURNING id").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	const ins = `INSERT INTO sync_podcast_settings (user_id, feed_url, speed, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, auto_transcribe, updated_at, device_id, seq)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`
+	if _, err := pool.Exec(ctx, ins, id, "https://a.example/rss", 1.5, 30, 15, "medium", true, true, "always", 1000, "phone", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, ins, id, "https://b.example/rss", nil, 0, 0, nil, nil, nil, nil, 2000, "tablet", 2); err != nil {
+		t.Fatal(err)
+	}
+	const dump = `SELECT feed_url, speed::text, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, auto_transcribe, updated_at, device_id, seq FROM sync_podcast_settings ORDER BY feed_url`
+	snapshot := func(q interface {
+		Query(context.Context, string, ...any) (pgx.Rows, error)
+	}) string {
+		rows, err := q.Query(ctx, dump)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			vals, err := rows.Values()
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fmt.Sprint(vals...))
+		}
+		return strings.Join(out, "\n")
+	}
+	before := snapshot(pool)
+	pool.Close()
+
+	p, err := Open(ctx, u)
+	if err != nil {
+		t.Fatalf("Open on a database at 0019: %v", err)
+	}
+	defer p.Close()
+	if after := snapshot(p.pool); after != before || before == "" {
+		t.Errorf("rows changed by 0020:\nbefore %s\nafter  %s", before, after)
+	}
+	var withSort int
+	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM sync_podcast_settings WHERE episode_sort IS NOT NULL").Scan(&withSort); err != nil || withSort != 0 {
+		t.Errorf("episode_sort not null on %d existing rows, %v", withSort, err)
+	}
+	// The previous binary's insert (no episode_sort) still works.
+	if _, err := p.pool.Exec(ctx, ins, id, "https://c.example/rss", nil, 0, 0, nil, nil, nil, nil, 3000, "phone", 3); err != nil {
+		t.Errorf("insert without the new column: %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, "UPDATE sync_podcast_settings SET episode_sort = 'random'"); err == nil {
+		t.Error("episode_sort accepted a value outside newest, oldest, longest, shortest")
+	}
+	if _, err := p.pool.Exec(ctx, "UPDATE sync_podcast_settings SET episode_sort = 'oldest' WHERE feed_url = 'https://a.example/rss'"); err != nil {
+		t.Errorf("episode_sort refused a valid value: %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -104,7 +105,10 @@ type syncSettingIn struct {
 // "follow the global setting", so an app from before them keeps syncing.
 // SkipSponsorChapters is optional the same way: omitted or null means off.
 // AutoTranscribe too: omitted or null means the podcast follows the general
-// setting; otherwise always or never.
+// setting; otherwise always or never. EpisodeSort differs: an omitted key means
+// "this app does not know the field" and keeps the order stored for the
+// podcast, while an explicit null clears it (an app that knows the field always
+// sends it).
 type syncPodcastSettingsIn struct {
 	FeedURL             *string         `json:"feed_url"`
 	Speed               optionalNumber  `json:"speed"`
@@ -114,6 +118,7 @@ type syncPodcastSettingsIn struct {
 	VoiceBoost          *bool           `json:"voice_boost"`
 	SkipSponsorChapters *bool           `json:"skip_sponsor_chapters"`
 	AutoTranscribe      *string         `json:"auto_transcribe"`
+	EpisodeSort         optionalString  `json:"episode_sort"`
 	UpdatedAt           *int64          `json:"updated_at"`
 	DeviceID            *string         `json:"device_id"`
 }
@@ -232,6 +237,28 @@ type optionalNumber struct {
 
 func (*optionalNumber) keepsNull() {}
 
+// optionalString is a JSON string that may be an explicit null: Present tells
+// the key was there, Value is nil for null.
+type optionalString struct {
+	Present bool
+	Value   *string
+}
+
+func (*optionalString) keepsNull() {}
+
+func (o *optionalString) UnmarshalJSON(b []byte) error {
+	o.Present, o.Value = true, nil
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	o.Value = &s
+	return nil
+}
+
 func (o *optionalNumber) UnmarshalJSON(b []byte) error {
 	o.Present, o.Raw = true, append(json.RawMessage(nil), b...)
 	return nil
@@ -310,6 +337,7 @@ type syncPodcastSettingsOut struct {
 	VoiceBoost          *bool    `json:"voice_boost"`
 	SkipSponsorChapters *bool    `json:"skip_sponsor_chapters"`
 	AutoTranscribe      *string  `json:"auto_transcribe"`
+	EpisodeSort         *string  `json:"episode_sort"`
 	UpdatedAt           int64    `json:"updated_at"`
 	DeviceID            string   `json:"device_id"`
 }
@@ -491,7 +519,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			out.Changes.Settings = append(out.Changes.Settings, syncSettingOut{Name: x.Key, Value: x.Value, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.PodcastSettings != nil:
 			x := c.PodcastSettings
-			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, AutoTranscribe: x.AutoTranscribe, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
+			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, AutoTranscribe: x.AutoTranscribe, EpisodeSort: x.EpisodeSort, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
 			if x.SpeedTenths != nil {
 				v := float64(*x.SpeedTenths) / 10
 				o.Speed = &v
@@ -670,6 +698,9 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if p.AutoTranscribe != nil && !validAutoTranscribe(*p.AutoTranscribe) {
 			return out, at + ".auto_transcribe must be null, always or never"
 		}
+		if p.EpisodeSort.Value != nil && !validEpisodeSort(*p.EpisodeSort.Value) {
+			return out, at + ".episode_sort must be null, newest, oldest, longest or shortest"
+		}
 		if *p.UpdatedAt < 0 {
 			return out, at + ".updated_at must not be negative"
 		}
@@ -680,7 +711,8 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 			FeedURL: *p.FeedURL, SpeedTenths: tenths, SkipIntroSeconds: intro, SkipOutroSeconds: outro,
 			TrimLevel: p.TrimLevel, VoiceBoost: p.VoiceBoost, SkipSponsorChapters: p.SkipSponsorChapters,
 			AutoTranscribe: p.AutoTranscribe,
-			SyncStamp:      store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
+			EpisodeSort:    p.EpisodeSort.Value, KeepEpisodeSort: !p.EpisodeSort.Present,
+			SyncStamp: store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
 	}
 	for i, h := range c.History {
 		at := fmt.Sprintf("changes.history[%d]", i)
@@ -1058,6 +1090,12 @@ func validTrimLevel(s string) bool {
 // podcast that follows the general setting has none (null), never "".
 func validAutoTranscribe(s string) bool { return s == "always" || s == "never" }
 
+// validEpisodeSort is the per-podcast episode order and the default one; a
+// podcast that follows the default has none (null), never "".
+func validEpisodeSort(s string) bool {
+	return s == "newest" || s == "oldest" || s == "longest" || s == "shortest"
+}
+
 // validPlatform is a platform a device can report; an unknown one is null.
 func validPlatform(s string) bool {
 	switch s {
@@ -1133,6 +1171,12 @@ func canonicalSetting(name string, raw json.RawMessage) (json.RawMessage, bool) 
 			return nil, false
 		}
 		out = b
+	case "default_episode_sort":
+		var str string
+		if json.Unmarshal(raw, &str) != nil || !validEpisodeSort(str) {
+			return nil, false
+		}
+		out = str
 	case "headset_buttons":
 		var str string
 		if json.Unmarshal(raw, &str) != nil || (str != "skip" && str != "episode") {

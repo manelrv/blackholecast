@@ -1000,7 +1000,8 @@ paths:
         (number from 0.5 to 3.0), `skip_back_seconds` (5, 10, 15, 30, 45 or
         60), `skip_forward_seconds` (10, 15, 30, 45, 60 or 90),
         `autoplay_queue` (boolean), `continue_with_podcast` (boolean),
-        `headset_buttons` (`skip` or `episode`); any other key is refused. Setting numbers are checked by their exact
+        `headset_buttons` (`skip` or `episode`), `default_episode_sort` (`newest`,
+        `oldest`, `longest` or `shortest`); any other key is refused. Setting numbers are checked by their exact
         decimal value (at most 32 characters of text): `15.0000000000000001`
         is not 15 and `0.49999999999999999` is below 0.5.
 
@@ -1027,7 +1028,14 @@ paths:
         podcast follows the general setting; otherwise exactly `always` or
         `never` (lower case); any other value or type is `400 invalid_request`;
         always present in responses (`null` when it follows the general
-        setting). Items survive unsubscribing, like episode states.
+        setting). `episode_sort` (episode order of this podcast) is `null` (follow
+        the `default_episode_sort` setting; serial podcasts keep oldest first) or
+        exactly `newest`, `oldest`, `longest` or `shortest`; any other value or
+        type is `400 invalid_request`; always present in responses. Unlike the
+        fields above, an item that **omits** `episode_sort` (an app from before
+        it) keeps the order stored for that podcast, the other fields still
+        replacing the item; an explicit `null` clears it, so an app that knows
+        the field always sends it. Items survive unsubscribing, like episode states.
 
 
         History (`history`, S3), one entry per (`feed_url`, `guid`) with the
@@ -1247,6 +1255,7 @@ paths:
                     voice_boost: true
                     skip_sponsor_chapters: true
                     auto_transcribe: always
+                    episode_sort: longest
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
                 history:
@@ -1356,6 +1365,7 @@ paths:
                       speed: null
                       skip_intro_seconds: 0
                       skip_outro_seconds: 0
+                      episode_sort: null
                       updated_at: 1763640000000
                       device_id: 0a1b2c3d
                   history: []
@@ -2310,7 +2320,8 @@ components:
           type: string
           description: >
             One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`,
-            `autoplay_queue`, `continue_with_podcast`, `headset_buttons` (requests
+            `autoplay_queue`, `continue_with_podcast`, `headset_buttons`,
+            `default_episode_sort` (requests
             with any other key are refused). A plain string so that a client built before a new key
             existed still decodes the response; it ignores keys it does not know.
         value:
@@ -2319,7 +2330,8 @@ components:
             `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60);
             `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90);
             `autoplay_queue` a boolean; `continue_with_podcast` a boolean;
-            `headset_buttons` the string `skip` or `episode`.
+            `headset_buttons` the string `skip` or `episode`;
+            `default_episode_sort` the string `newest`, `oldest`, `longest` or `shortest`.
         updated_at:
           type: integer
           format: int64
@@ -2331,7 +2343,7 @@ components:
     SyncPodcastSettings:
       type: object
       additionalProperties: true
-      required: [feed_url, speed, skip_intro_seconds, skip_outro_seconds, updated_at, device_id]
+      required: [feed_url, speed, skip_intro_seconds, skip_outro_seconds, episode_sort, updated_at, device_id]
       properties:
         feed_url:
           type: string
@@ -2385,6 +2397,18 @@ components:
             Automatic transcription of new episodes of this podcast; `null`
             means it follows the general setting. Optional on input (omitted =
             `null`), always present in responses.
+        episode_sort:
+          type: [string, "null"]
+          enum: [newest, oldest, longest, shortest, null]
+          description: >
+            Episode order of this podcast; `null` means it follows the
+            `default_episode_sort` setting (a serial podcast then keeps oldest
+            first). Always present in responses. The schema lists it as
+            required so a generated client always writes the key, an explicit
+            `null` being how an item says "follow the default" and clears the
+            stored order. The server still accepts an item that **omits** it
+            (an app from before the field) and then keeps the order stored for
+            the podcast instead of erasing it.
         updated_at:
           type: integer
           format: int64

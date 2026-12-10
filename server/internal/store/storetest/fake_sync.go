@@ -91,7 +91,16 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		c.SpeedTenths = copyInt(c.SpeedTenths)
 		c.TrimLevel, c.VoiceBoost, c.SkipSponsorChapters = copyString(c.TrimLevel), copyBool(c.VoiceBoost), copyBool(c.SkipSponsorChapters)
 		c.AutoTranscribe = copyString(c.AutoTranscribe)
-		if old, ok := d.pods[c.FeedURL]; !ok || c.SyncStamp.After(old.item.SyncStamp) {
+		c.EpisodeSort = copyString(c.EpisodeSort)
+		old, had := d.pods[c.FeedURL]
+		if c.KeepEpisodeSort {
+			c.EpisodeSort = nil
+			if had {
+				c.EpisodeSort = copyString(old.item.EpisodeSort)
+			}
+			c.KeepEpisodeSort = false
+		}
+		if !had || c.SyncStamp.After(old.item.SyncStamp) {
 			d.last++
 			d.pods[c.FeedURL] = seqd[store.SyncPodcastSettings]{d.last, c}
 		}
@@ -203,6 +212,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			c.SpeedTenths = copyInt(c.SpeedTenths)
 			c.TrimLevel, c.VoiceBoost, c.SkipSponsorChapters = copyString(c.TrimLevel), copyBool(c.VoiceBoost), copyBool(c.SkipSponsorChapters)
 			c.AutoTranscribe = copyString(c.AutoTranscribe)
+			c.EpisodeSort = copyString(c.EpisodeSort)
 			all = append(all, store.SyncChange{Seq: v.seq, PodcastSettings: &c})
 		}
 	}
