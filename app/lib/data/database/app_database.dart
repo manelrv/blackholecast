@@ -351,23 +351,17 @@ class AppDatabase extends _$AppDatabase {
   /// Stamps the whole queue as changed by this installation ([deviceId] comes
   /// from [deviceId]; read it before opening a transaction) at the next
   /// [allocateStamp] for [local], and records the queue in the sync outbox.
-  /// The stamp is after the queue's stored one (see [allocateStamp]). [at] is
-  /// a stamp the caller already allocated for the same change; it is used
-  /// when it is after the stored one, else a new stamp replaces it.
+  /// The stamp is after the queue's stored one only (see [allocateStamp]),
+  /// never after the stamp of another item changed with it.
   /// Call it in the same transaction as the (local) queue change.
-  Future<void> stampQueue(
-    DateTime local,
-    String deviceId, {
-    DateTime? at,
-  }) async {
+  Future<void> stampQueue(DateTime local, String deviceId) async {
     final stored = (await (select(
       queueMeta,
     )..where((m) => m.id.equals(1))).getSingleOrNull())?.updatedAt;
-    final usable = at != null && (stored == null || at.isAfter(stored));
     await into(queueMeta).insertOnConflictUpdate(
       QueueMetaCompanion.insert(
         id: const Value(1),
-        updatedAt: usable ? at : await allocateStamp(local, after: stored),
+        updatedAt: await allocateStamp(local, after: stored),
         deviceId: deviceId,
       ),
     );

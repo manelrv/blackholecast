@@ -967,9 +967,8 @@ class DriftPodcastRepository implements PodcastRepository {
         final existing = await (_db.select(
           _db.podcasts,
         )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
-        DateTime? tombstoned;
         if (existing != null && !existing.removed) {
-          final now = tombstoned = await _db.allocateStamp(
+          final now = await _db.allocateStamp(
             _clock(),
             after: existing.updatedAt,
           );
@@ -995,7 +994,7 @@ class DriftPodcastRepository implements PodcastRepository {
         )..where((q) => q.feedUrl.equals(key))).go();
         if (dropped == 0) return;
         await _db.renumberQueue();
-        await _db.stampQueue(_clock(), deviceId, at: tombstoned);
+        await _db.stampQueue(_clock(), deviceId);
       });
       // S11: its downloads go too. Files cannot join the transaction; a
       // failure here never undoes the unsubscribe, and start-up removes the

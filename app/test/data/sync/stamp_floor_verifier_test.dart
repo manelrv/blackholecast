@@ -1,3 +1,4 @@
+import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_sync_server.dart';
@@ -72,4 +73,83 @@ void main() {
       expect(item['position_ms'], 9000);
     },
   );
+
+  test(
+    'S3: an ahead history row does not cost another row its tombstone',
+    () async {
+      final t = ms(a.now);
+      server.seedHistory(
+        'u1',
+        feedUrl: key,
+        guid: 'g1',
+        listenedAt: t,
+        updatedAt: t + 120000,
+      );
+      // Adapted: seedHistory needs listenedAt for g2.
+      server.seedHistory('u1', feedUrl: key, guid: 'g2', listenedAt: t);
+      await a.sync();
+      expect(await a.history.clear(), 2);
+      await a.sync();
+      await a.sync();
+      expect(await a.outbox(), isEmpty);
+      expect(server.history('u1', key, 'g2')!['removed'], isTrue);
+    },
+  );
+
+  test('S3: a near-edge statistics row does not cost another row its '
+      'update', () async {
+    final t = ms(a.now);
+    final id = await a.db.deviceId();
+    server.seedListeningStat(
+      'u1',
+      day: '2026-05-01',
+      feedUrl: key,
+      deviceId: id,
+      listenedMs: 1000,
+      updatedAt: t + 120000,
+    );
+    server.seedListeningStat(
+      'u1',
+      day: '2026-05-02',
+      feedUrl: key,
+      deviceId: id,
+      listenedMs: 1000,
+      updatedAt: t,
+    );
+    await a.sync();
+    await a.stats.add([
+      StatsIncrement(
+        day: '2026-05-01',
+        feedUrl: feed,
+        listened: const Duration(seconds: 4),
+      ),
+      StatsIncrement(
+        day: '2026-05-02',
+        feedUrl: feed,
+        listened: const Duration(seconds: 4),
+      ),
+    ]);
+    await a.sync();
+    await a.sync();
+    expect(await a.outbox(), isEmpty);
+    expect(
+      server.listeningStat('u1', '2026-05-02', key, id)!['listened_ms'],
+      5000,
+    );
+  });
+
+  test('S3: an unsubscribe with a near-edge subscription still delivers the '
+      'queue change', () async {
+    final p = (await a.podcasts.watchSubscriptions().first).single;
+    await a.queue.addLast(p, p.episodes.first);
+    await a.sync();
+    expect(server.queue('u1')!['items'], isNotEmpty);
+    server.seedSubscription('u1', feedUrl: key, updatedAt: ms(a.now) + 120000);
+    await a.sync();
+    await a.podcasts.unsubscribe(feed);
+    await a.sync();
+    await a.sync();
+    expect(await a.outbox(), isEmpty);
+    expect(server.queue('u1')!['items'], isEmpty);
+  });
 }

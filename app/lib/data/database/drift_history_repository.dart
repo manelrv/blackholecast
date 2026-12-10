@@ -170,8 +170,6 @@ class DriftHistoryRepository implements HistoryRepository {
     });
   }
 
-  static DateTime _later(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
-
   @override
   Future<int> clear() async {
     final deviceId = await _db.deviceId();
@@ -180,15 +178,16 @@ class DriftHistoryRepository implements HistoryRepository {
         _db.listeningHistory,
       )..where((r) => r.removed.equals(false))).get();
       if (rows.isEmpty) return 0;
-      // One stamp for the whole clear: the items differ by key, so each
-      // still merges on its own.
-      final at = await _db.allocateStamp(
-        _clock(),
-        after: rows.map((r) => r.updatedAt).reduce(_later),
-      );
-      await (_db.update(
-        _db.listeningHistory,
-      )..where((r) => r.removed.equals(false))).write(_tombstone(at, deviceId));
+      // One stamp per entry, each after its own stored one only: the items
+      // differ by key and merge on their own, and an entry stamped far ahead
+      // must not push the stamp of another past the server's clamp.
+      for (final r in rows) {
+        final at = await _db.allocateStamp(_clock(), after: r.updatedAt);
+        await (_db.update(_db.listeningHistory)..where(
+              (x) => x.feedUrl.equals(r.feedUrl) & x.guid.equals(r.guid),
+            ))
+            .write(_tombstone(at, deviceId));
+      }
       final first = await _db.allocateOutboxGenerations(rows.length);
       await _db.batch((batch) {
         batch.insertAll(_db.syncOutbox, [

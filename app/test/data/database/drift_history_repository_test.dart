@@ -153,7 +153,13 @@ void main() {
       // Key, stamp and device stay (and the listen time the item carries).
       expect(r.feedUrl, feedKey);
       expect(r.guid, guid);
-      expect(r.updatedAt, now);
+      // Each tombstone has its own stamp (a clear gives one per entry, 1 ms
+      // apart): at the clock or a few milliseconds after it.
+      expect(r.updatedAt.isBefore(now), isFalse);
+      expect(
+        r.updatedAt.difference(now),
+        lessThan(const Duration(milliseconds: 10)),
+      );
       expect(r.deviceId, await db.deviceId());
       expect(r.listenedAt, isNotNull);
     }
