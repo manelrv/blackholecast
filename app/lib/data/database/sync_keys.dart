@@ -138,6 +138,13 @@ abstract final class SyncKeys {
   /// run pulls everything once more, and the replay that reaches its last page
   /// with the capability clears this.
   static const episodeSortGap = 'sync_episode_sort_gap';
+
+  /// Set when a page of a replay (a full pull) came from a server that did not
+  /// list the `episode_sort` capability: it may have left episode orders out,
+  /// so the replay does not count as complete. The last page of the replay
+  /// then lowers [historyPulled] so the next run replays again, and clears
+  /// this.
+  static const episodeSortReplayDirty = 'sync_episode_sort_replay_dirty';
 }
 
 /// `settings` keys that never sync and belong to no other feature: they

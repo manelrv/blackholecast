@@ -1530,14 +1530,25 @@ class SyncEngine implements SyncRunner {
         if (gap && !replay) {
           // The rollback is over: pull everything once more, next run.
           await _put(SyncKeys.historyPulled, '9');
+          await _delete(SyncKeys.episodeSortReplayDirty);
+        } else if (replay &&
+            !response.more &&
+            await _get(SyncKeys.episodeSortReplayDirty) != null) {
+          // Every page of a replay must come from a server that lists the
+          // capability: one did not, so this one is not complete.
+          await _put(SyncKeys.historyPulled, '9');
+          await _delete(SyncKeys.episodeSortReplayDirty);
         } else {
           await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
-          if (gap && replay && !response.more) {
+          if (replay && !response.more) {
             await _delete(SyncKeys.episodeSortGap);
           }
         }
-      } else if (level == SyncKeys.fullPullLevel) {
-        await _put(SyncKeys.episodeSortGap, '1');
+      } else {
+        if (replay) await _put(SyncKeys.episodeSortReplayDirty, '1');
+        if (level == SyncKeys.fullPullLevel) {
+          await _put(SyncKeys.episodeSortGap, '1');
+        }
       }
       if (replay) {
         if (response.more) {

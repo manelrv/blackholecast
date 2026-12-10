@@ -341,5 +341,69 @@ void main() {
         expect(server.episodeSort('u1', feedKey)?['sort'], 'longest');
       },
     );
+
+    test(
+      'restoring capability between replay pages does not skip a sort',
+      () async {
+        server.pageSize = 1;
+        server.seedEpisodeSort(
+          'u1',
+          feedUrl: feedKey,
+          sort: 'longest',
+          updatedAt: now,
+        );
+        server.seedPodcastSettings(
+          'u1',
+          feedUrl: feedKey,
+          skipIntroSeconds: 30,
+          updatedAt: now + 1,
+        );
+        server.seedPodcastSettings(
+          'u1',
+          feedUrl: 'https://b.example.com/feed',
+          updatedAt: now + 2,
+        );
+
+        server.supportsEpisodeSort = false;
+        server.onRequest = (request) async {
+          if (request['cursor'] != null) {
+            server.supportsEpisodeSort = true;
+            server.onRequest = null;
+          }
+        };
+        await b.sync();
+        await b.sync();
+
+        final settings = await b.podcastSettings.watch(feed).first;
+        expect(settings.skipIntroSeconds, 30);
+        expect(settings.episodeSort, EpisodeSort.longest);
+      },
+    );
+
+    test('a stable capable server is not replayed again after a complete '
+        'capable replay', () async {
+      server.pageSize = 1;
+      server.seedEpisodeSort(
+        'u1',
+        feedUrl: feedKey,
+        sort: 'longest',
+        updatedAt: now,
+      );
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: feedKey,
+        skipIntroSeconds: 30,
+        updatedAt: now + 1,
+      );
+      await b.sync();
+      expect(
+        (await b.podcastSettings.watch(feed).first).episodeSort,
+        EpisodeSort.longest,
+      );
+      server.requests.clear();
+      await b.sync();
+      await b.sync();
+      expect(server.requests.map((r) => r['cursor']), everyElement(isNotNull));
+    });
   });
 }
