@@ -1349,6 +1349,7 @@ paths:
                 cursor: "44"
                 server_time: 1763640101234
                 more: false
+                capabilities: [episode_sort]
                 changes:
                   subscriptions:
                     - feed_url: https://feeds.example.com/batman-university
@@ -2099,6 +2100,18 @@ components:
           description: True when more changes remain after `cursor`; call again at once.
         changes:
           $ref: "#/components/schemas/SyncChangesResult"
+        capabilities:
+          type: array
+          items:
+            type: string
+          description: >
+            What this server stores beyond the original kinds. `episode_sort`:
+            the `episode_sort` field of `podcast_settings` and the
+            `default_episode_sort` setting are stored (an older server ignores
+            the field and answers `400 invalid_request` to the setting). The
+            key is omitted by a server that predates it; a client sends
+            `default_episode_sort` only after seeing the capability. Unknown
+            strings are ignored.
     SyncChanges:
       type: object
       additionalProperties: true
@@ -2343,7 +2356,7 @@ components:
     SyncPodcastSettings:
       type: object
       additionalProperties: true
-      required: [feed_url, speed, skip_intro_seconds, skip_outro_seconds, episode_sort, updated_at, device_id]
+      required: [feed_url, speed, skip_intro_seconds, skip_outro_seconds, updated_at, device_id]
       properties:
         feed_url:
           type: string
@@ -2403,12 +2416,13 @@ components:
           description: >
             Episode order of this podcast; `null` means it follows the
             `default_episode_sort` setting (a serial podcast then keeps oldest
-            first). Always present in responses. The schema lists it as
-            required so a generated client always writes the key, an explicit
-            `null` being how an item says "follow the default" and clears the
-            stored order. The server still accepts an item that **omits** it
-            (an app from before the field) and then keeps the order stored for
-            the podcast instead of erasing it.
+            first). Always present in responses of a server that lists
+            `episode_sort` in `capabilities`. On input an **omitted** key keeps
+            the order stored for the podcast (an app from before the field must
+            not erase it) and an explicit `null` clears it, so a client that
+            knows the field always writes the key. A client that reads an item
+            without the key, or with a value it does not know, keeps its local
+            order and still applies the other fields.
         updated_at:
           type: integer
           format: int64

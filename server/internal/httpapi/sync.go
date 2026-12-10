@@ -267,10 +267,15 @@ func (o *optionalNumber) UnmarshalJSON(b []byte) error {
 // ---- response ----
 
 type syncResponse struct {
-	Cursor     string          `json:"cursor"`
-	ServerTime int64           `json:"server_time"`
-	More       bool            `json:"more"`
-	Changes    syncChangesJSON `json:"changes"`
+	Cursor     string `json:"cursor"`
+	ServerTime int64  `json:"server_time"`
+	More       bool   `json:"more"`
+	// Capabilities lists what this server stores beyond the original kinds, so
+	// an app can tell it from an older server (which omits the key) before it
+	// relies on it: episode_sort is the podcast_settings order and the
+	// default_episode_sort setting.
+	Capabilities []string        `json:"capabilities"`
+	Changes      syncChangesJSON `json:"changes"`
 }
 
 type syncChangesJSON struct {
@@ -493,6 +498,7 @@ func parseCursor(s string) (int64, bool) {
 func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger) syncResponse {
 	out := syncResponse{
 		Cursor: strconv.FormatInt(res.Cursor, 10), ServerTime: serverTime, More: res.More,
+		Capabilities: []string{"episode_sort"},
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
 			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{}, GeneratedTranscript: []syncGeneratedTranscriptOut{},

@@ -98,3 +98,13 @@ func TestDefaultEpisodeSortSetting(t *testing.T) {
 		})
 	}
 }
+
+// The response says the server stores episode_sort, so a client can tell it
+// from an older server (which omits the list) before it relies on it.
+func TestSyncResponseAdvertisesEpisodeSort(t *testing.T) {
+	e := newEnv(t)
+	tok := e.signIn("a@example.com", "d").AccessToken
+	if body := e.syncCall(tok, req(nil, nil)).Body.String(); !strings.Contains(body, `"capabilities":["episode_sort"]`) {
+		t.Errorf("no capability in %s", body)
+	}
+}
