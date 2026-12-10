@@ -419,6 +419,13 @@ void main() {
       won(server.generatedTranscript('u1', id));
     });
 
+    test('the creation time is the clock, not the floored stamp', () async {
+      await a.generate(feed, 'g1', vtt.replaceAll('hola', 'adios'));
+      final row = await a.db.select(a.db.generatedTranscripts).getSingle();
+      expect(row.updatedAt.millisecondsSinceEpoch, greaterThan(ahead));
+      expect(row.createdAt.millisecondsSinceEpoch, lessThan(ahead));
+    });
+
     test('deleting tombstones after the pulled version', () async {
       await a.deleteGenerated(feed, 'g1');
       await settle();

@@ -65,7 +65,10 @@ class DriftGeneratedTranscripts
           _db.generatedTranscripts,
         )..where((t) => t.id.equals(id))).getSingleOrNull();
         if (!replace && stored != null) return;
-        final at = await _db.allocateStamp(_clock(), after: stored?.updatedAt);
+        final (stamp: at, time: now) = await _db.allocateStampAt(
+          _clock(),
+          after: stored?.updatedAt,
+        );
         await _db
             .into(_db.generatedTranscripts)
             .insertOnConflictUpdate(
@@ -77,7 +80,7 @@ class DriftGeneratedTranscripts
                 model: Value(transcriptLabel(model, 64)),
                 size: vtt.length,
                 sha256: transcriptSha256(vtt),
-                createdAt: created?.toUtc() ?? at,
+                createdAt: created?.toUtc() ?? now,
                 updatedAt: at,
                 deviceId: deviceId,
                 originDeviceId: Value(deviceId),

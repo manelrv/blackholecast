@@ -100,14 +100,17 @@ class DriftHistoryRepository implements HistoryRepository {
                 (r) => r.feedUrl.equals(key) & r.guid.equals(episode.guid),
               ))
               .getSingleOrNull();
-      final at = await _db.allocateStamp(_clock(), after: stored?.updatedAt);
+      final (stamp: at, time: listenedAt) = await _db.allocateStampAt(
+        _clock(),
+        after: stored?.updatedAt,
+      );
       await _db
           .into(_db.listeningHistory)
           .insertOnConflictUpdate(
             ListeningHistoryCompanion.insert(
               feedUrl: key,
               guid: episode.guid,
-              listenedAt: at,
+              listenedAt: listenedAt,
               episodeTitle: episode.title,
               podcastTitle: podcast.title,
               imageUrl: Value(

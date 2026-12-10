@@ -39,10 +39,19 @@ void main() {
     expect(await db.lastStamp(), t0 + 1);
   });
 
-  test('a stored stamp ahead of the clock is beaten by 1 ms', () async {
+  test('a stored stamp ahead of the clock is beaten by 1 ms, and the floor '
+      'stays with that item: the last stamp keeps the clock', () async {
     final stamp = await db.allocateStamp(clock, after: at(t0 + 30000));
     expect(ms(stamp), t0 + 30001);
-    expect(await db.lastStamp(), t0 + 30001);
+    expect(await db.lastStamp(), t0);
+    // Another item is not pushed ahead by it.
+    expect(ms(await db.allocateStamp(clock)), t0 + 1);
+  });
+
+  test('the event time is the clock-based one, without the floor', () async {
+    final both = await db.allocateStampAt(clock, after: at(t0 + 30000));
+    expect(ms(both.stamp), t0 + 30001);
+    expect(ms(both.time), t0);
   });
 
   test('a stored stamp equal to the clock is beaten too', () async {
@@ -55,10 +64,15 @@ void main() {
 
   test('stamps never go backwards: an old stored stamp does not lower the '
       'last one', () async {
-    await db.allocateStamp(clock, after: at(t0 + 30000));
+    await db.allocateStamp(clock);
     final next = await db.allocateStamp(clock, after: at(t0 - 1));
-    expect(ms(next), t0 + 30002);
-    final again = await db.allocateStamp(clock);
-    expect(ms(again), t0 + 30003);
+    expect(ms(next), t0 + 1);
+    expect(ms(await db.allocateStamp(clock)), t0 + 2);
+  });
+
+  test('a second edit of the same item never gets a lower stamp', () async {
+    final first = await db.allocateStamp(clock, after: at(t0 + 30000));
+    final second = await db.allocateStamp(clock, after: first);
+    expect(ms(second), t0 + 30002);
   });
 }

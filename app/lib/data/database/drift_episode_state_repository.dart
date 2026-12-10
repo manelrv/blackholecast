@@ -155,7 +155,10 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
           await (_db.select(_db.episodeStates)
                 ..where((s) => s.feedUrl.equals(key) & s.guid.equals(guid)))
               .getSingleOrNull();
-      final now = await _db.allocateStamp(_clock(), after: before?.updatedAt);
+      final (stamp: now, time: playedAt) = await _db.allocateStampAt(
+        _clock(),
+        after: before?.updatedAt,
+      );
       await _db
           .into(_db.episodeStates)
           .insertOnConflictUpdate(
@@ -164,7 +167,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
               guid: guid,
               positionMs: const Value(0),
               played: const Value(true),
-              playedAt: Value(now),
+              playedAt: Value(playedAt),
               updatedAt: now,
               deviceId: deviceId,
             ),
@@ -246,7 +249,10 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
         final changed = <String>[];
         for (final guid in chunk) {
           if (played && already.contains(guid)) continue;
-          final now = await _db.allocateStamp(_clock(), after: stamps[guid]);
+          final (stamp: now, time: playedAt) = await _db.allocateStampAt(
+            _clock(),
+            after: stamps[guid],
+          );
           await _db
               .into(_db.episodeStates)
               .insertOnConflictUpdate(
@@ -255,7 +261,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
                   guid: guid,
                   positionMs: const Value(0),
                   played: Value(played),
-                  playedAt: Value(played ? now : null),
+                  playedAt: Value(played ? playedAt : null),
                   updatedAt: now,
                   deviceId: deviceId,
                 ),
