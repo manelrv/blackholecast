@@ -310,7 +310,7 @@ func TestTranscriptMetadataRoundTripsAndOldClientsIgnoreIt(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	rec := e.syncCall(phone, req(nil, nil))
-	want := fmt.Sprintf(`"generated_transcript":[{"id":%q,"feed_url":%q,"guid":"ep1","language":"en","model":"base.en","size":%d,"sha256":%q,"created_at":%d,"removed":false,"updated_at":%d,"device_id":"mac","platform":null}]}}`,
+	want := fmt.Sprintf(`"generated_transcript":[{"id":%q,"feed_url":%q,"guid":"ep1","language":"en","model":"base.en","size":%d,"sha256":%q,"created_at":%d,"removed":false,"updated_at":%d,"device_id":"mac","platform":null}],"episode_sort":[]}}`,
 		tid, feed, len(raw), sha(raw), nowMS-5000, nowMS)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("pull = %d %s\nwant it to contain %s", rec.Code, rec.Body, want)

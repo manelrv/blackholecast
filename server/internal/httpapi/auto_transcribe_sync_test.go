@@ -20,9 +20,9 @@ func TestPodcastSettingsAutoTranscribeRoundTrip(t *testing.T) {
 	rec := e.syncCall(tablet, req(nil, nil))
 	body := rec.Body.String()
 	for _, want := range []string{
-		`"skip_sponsor_chapters":null,"auto_transcribe":"always","episode_sort":null,"updated_at"`,
-		`"skip_sponsor_chapters":null,"auto_transcribe":"never","episode_sort":null,"updated_at"`,
-		`"skip_sponsor_chapters":null,"auto_transcribe":null,"episode_sort":null,"updated_at"`,
+		`"skip_sponsor_chapters":null,"auto_transcribe":"always","updated_at"`,
+		`"skip_sponsor_chapters":null,"auto_transcribe":"never","updated_at"`,
+		`"skip_sponsor_chapters":null,"auto_transcribe":null,"updated_at"`,
 	} {
 		if rec.Code != 200 || !strings.Contains(body, want) {
 			t.Errorf("= %d, body lacks %s:\n%s", rec.Code, want, body)

@@ -32,7 +32,7 @@ func TestFolderRoundTripsWithItsExactWireShape(t *testing.T) {
 	}
 	rec := e.syncCall(tablet, req(nil, nil))
 	want := fmt.Sprintf(`"folder":[{"id":%q,"name":"Noticias — café 🎧","colour":"violet","icon":"comedy","position":7,"removed":false,"updated_at":%d,"device_id":"phone"},`+
-		`{"id":%q,"name":"Old","colour":"mist","icon":"folder","position":0,"removed":true,"updated_at":%d,"device_id":"phone"}],"podcast_folder":[],"generated_transcript":[]}}`+"\n", foID, nowMS, foID2, nowMS)
+		`{"id":%q,"name":"Old","colour":"mist","icon":"folder","position":0,"removed":true,"updated_at":%d,"device_id":"phone"}],"podcast_folder":[],"generated_transcript":[],"episode_sort":[]}}`+"\n", foID, nowMS, foID2, nowMS)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("pull = %d %s\nwant it to contain %s", rec.Code, rec.Body, want)
 	}
@@ -54,7 +54,7 @@ func TestPodcastFolderRoundTripsWithItsExactWireShape(t *testing.T) {
 	rec := e.syncCall(tablet, req(nil, nil))
 	want := fmt.Sprintf(`"podcast_folder":[{"feed_url":%q,"folder_id":%q,"updated_at":%d,"device_id":"phone"},`+
 		`{"feed_url":%q,"folder_id":null,"updated_at":%d,"device_id":"phone"},`+
-		`{"feed_url":"https://third.example/rss","folder_id":null,"updated_at":%d,"device_id":"phone"}],"generated_transcript":[]}}`+"\n", feed, foID, nowMS, other, nowMS, nowMS)
+		`{"feed_url":"https://third.example/rss","folder_id":null,"updated_at":%d,"device_id":"phone"}],"generated_transcript":[],"episode_sort":[]}}`+"\n", feed, foID, nowMS, other, nowMS, nowMS)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("pull = %d %s\nwant it to contain %s", rec.Code, rec.Body, want)
 	}
@@ -416,7 +416,7 @@ func TestFolderOnPostgres(t *testing.T) {
 	}))
 	rec := e.syncCall(tablet, req(nil, nil))
 	want := fmt.Sprintf(`"folder":[{"id":%q,"name":"Noticias 🎧","colour":"violet","icon":"comedy","position":9007199254740991,"removed":false,"updated_at":%d,"device_id":"phone"}],`+
-		`"podcast_folder":[{"feed_url":%q,"folder_id":%q,"updated_at":%d,"device_id":"phone"},{"feed_url":"https://b.example/rss","folder_id":null,"updated_at":%d,"device_id":"phone"}],"generated_transcript":[]}}`,
+		`"podcast_folder":[{"feed_url":%q,"folder_id":%q,"updated_at":%d,"device_id":"phone"},{"feed_url":"https://b.example/rss","folder_id":null,"updated_at":%d,"device_id":"phone"}],"generated_transcript":[],"episode_sort":[]}}`,
 		foID, nowMS, feed, foID2, nowMS, nowMS)
 	if !strings.Contains(rec.Body.String(), want) {
 		t.Fatalf("pull = %s\nwant it to contain %s", rec.Body, want)

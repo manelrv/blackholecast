@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -57,6 +56,7 @@ type syncChanges struct {
 	Bookmark        []syncBookmarkIn        `json:"bookmark"`
 	Folder          []syncFolderIn          `json:"folder"`
 	PodcastFolder   []syncPodcastFolderIn   `json:"podcast_folder"`
+	EpisodeSort     []syncEpisodeSortIn     `json:"episode_sort"`
 
 	GeneratedTranscript []syncGeneratedTranscriptIn `json:"generated_transcript"`
 }
@@ -105,10 +105,7 @@ type syncSettingIn struct {
 // "follow the global setting", so an app from before them keeps syncing.
 // SkipSponsorChapters is optional the same way: omitted or null means off.
 // AutoTranscribe too: omitted or null means the podcast follows the general
-// setting; otherwise always or never. EpisodeSort differs: an omitted key means
-// "this app does not know the field" and keeps the order stored for the
-// podcast, while an explicit null clears it (an app that knows the field always
-// sends it).
+// setting; otherwise always or never.
 type syncPodcastSettingsIn struct {
 	FeedURL             *string         `json:"feed_url"`
 	Speed               optionalNumber  `json:"speed"`
@@ -118,7 +115,6 @@ type syncPodcastSettingsIn struct {
 	VoiceBoost          *bool           `json:"voice_boost"`
 	SkipSponsorChapters *bool           `json:"skip_sponsor_chapters"`
 	AutoTranscribe      *string         `json:"auto_transcribe"`
-	EpisodeSort         optionalString  `json:"episode_sort"`
 	UpdatedAt           *int64          `json:"updated_at"`
 	DeviceID            *string         `json:"device_id"`
 }
@@ -228,6 +224,16 @@ type syncPodcastFolderIn struct {
 	DeviceID  *string `json:"device_id"`
 }
 
+// syncEpisodeSortIn is the episode order of a podcast (D45), its own item with
+// its own stamp. The key is feed_url; a sort that is null or omitted means the
+// podcast follows the default order.
+type syncEpisodeSortIn struct {
+	FeedURL   *string `json:"feed_url"`
+	Sort      *string `json:"sort"`
+	UpdatedAt *int64  `json:"updated_at"`
+	DeviceID  *string `json:"device_id"`
+}
+
 // optionalNumber is a JSON value that may be an explicit null: Present tells
 // the key was there, Raw is its text ("null" for null).
 type optionalNumber struct {
@@ -236,28 +242,6 @@ type optionalNumber struct {
 }
 
 func (*optionalNumber) keepsNull() {}
-
-// optionalString is a JSON string that may be an explicit null: Present tells
-// the key was there, Value is nil for null.
-type optionalString struct {
-	Present bool
-	Value   *string
-}
-
-func (*optionalString) keepsNull() {}
-
-func (o *optionalString) UnmarshalJSON(b []byte) error {
-	o.Present, o.Value = true, nil
-	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
-		return nil
-	}
-	var s string
-	if err := json.Unmarshal(b, &s); err != nil {
-		return err
-	}
-	o.Value = &s
-	return nil
-}
 
 func (o *optionalNumber) UnmarshalJSON(b []byte) error {
 	o.Present, o.Raw = true, append(json.RawMessage(nil), b...)
@@ -294,6 +278,8 @@ type syncChangesJSON struct {
 	PodcastFolder   []syncPodcastFolderOut   `json:"podcast_folder"`
 
 	GeneratedTranscript []syncGeneratedTranscriptOut `json:"generated_transcript"`
+	// EpisodeSort comes last, after the kinds of the first versions.
+	EpisodeSort []syncEpisodeSortOut `json:"episode_sort"`
 }
 
 type syncSubscriptionOut struct {
@@ -342,7 +328,6 @@ type syncPodcastSettingsOut struct {
 	VoiceBoost          *bool    `json:"voice_boost"`
 	SkipSponsorChapters *bool    `json:"skip_sponsor_chapters"`
 	AutoTranscribe      *string  `json:"auto_transcribe"`
-	EpisodeSort         *string  `json:"episode_sort"`
 	UpdatedAt           int64    `json:"updated_at"`
 	DeviceID            string   `json:"device_id"`
 }
@@ -436,6 +421,13 @@ type syncPodcastFolderOut struct {
 	DeviceID  string  `json:"device_id"`
 }
 
+type syncEpisodeSortOut struct {
+	FeedURL   string  `json:"feed_url"`
+	Sort      *string `json:"sort"`
+	UpdatedAt int64   `json:"updated_at"`
+	DeviceID  string  `json:"device_id"`
+}
+
 // ---- handler ----
 
 func (a *accounts) sync(w http.ResponseWriter, r *http.Request, s store.Session) {
@@ -501,7 +493,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 		Capabilities: []string{"episode_sort"},
 		Changes: syncChangesJSON{
 			Subscriptions: []syncSubscriptionOut{}, EpisodeStates: []syncEpisodeStateOut{}, Settings: []syncSettingOut{},
-			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{}, GeneratedTranscript: []syncGeneratedTranscriptOut{},
+			PodcastSettings: []syncPodcastSettingsOut{}, History: []syncHistoryOut{}, ListeningStats: []syncListeningStatOut{}, EpisodeArchive: []syncEpisodeArchiveOut{}, SmartList: []syncSmartListOut{}, Bookmark: []syncBookmarkOut{}, Folder: []syncFolderOut{}, PodcastFolder: []syncPodcastFolderOut{}, EpisodeSort: []syncEpisodeSortOut{}, GeneratedTranscript: []syncGeneratedTranscriptOut{},
 		},
 	}
 	for _, c := range res.Changes {
@@ -525,7 +517,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			out.Changes.Settings = append(out.Changes.Settings, syncSettingOut{Name: x.Key, Value: x.Value, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.PodcastSettings != nil:
 			x := c.PodcastSettings
-			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, AutoTranscribe: x.AutoTranscribe, EpisodeSort: x.EpisodeSort, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
+			o := syncPodcastSettingsOut{FeedURL: x.FeedURL, SkipIntroSeconds: x.SkipIntroSeconds, SkipOutroSeconds: x.SkipOutroSeconds, TrimLevel: x.TrimLevel, VoiceBoost: x.VoiceBoost, SkipSponsorChapters: x.SkipSponsorChapters, AutoTranscribe: x.AutoTranscribe, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID}
 			if x.SpeedTenths != nil {
 				v := float64(*x.SpeedTenths) / 10
 				o.Speed = &v
@@ -564,6 +556,10 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 			x := c.PodcastFolder
 			out.Changes.PodcastFolder = append(out.Changes.PodcastFolder, syncPodcastFolderOut{
 				FeedURL: x.FeedURL, FolderID: x.FolderID, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
+		case c.EpisodeSort != nil:
+			x := c.EpisodeSort
+			out.Changes.EpisodeSort = append(out.Changes.EpisodeSort, syncEpisodeSortOut{
+				FeedURL: x.FeedURL, Sort: x.Sort, UpdatedAt: x.UpdatedAt, DeviceID: x.DeviceID})
 		case c.GeneratedTranscript != nil:
 			x := c.GeneratedTranscript
 			out.Changes.GeneratedTranscript = append(out.Changes.GeneratedTranscript, syncGeneratedTranscriptOut{
@@ -582,7 +578,7 @@ func toSyncResponse(res store.SyncResult, serverTime int64, logger *slog.Logger)
 
 func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 	var out store.SyncChanges
-	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark) + len(c.Folder) + len(c.PodcastFolder) + len(c.GeneratedTranscript)
+	total := len(c.Subscriptions) + len(c.EpisodeStates) + len(c.Settings) + len(c.PodcastSettings) + len(c.History) + len(c.ListeningStats) + len(c.EpisodeArchive) + len(c.SmartList) + len(c.Bookmark) + len(c.Folder) + len(c.PodcastFolder) + len(c.EpisodeSort) + len(c.GeneratedTranscript)
 	if c.Queue != nil {
 		total++
 	}
@@ -704,9 +700,6 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		if p.AutoTranscribe != nil && !validAutoTranscribe(*p.AutoTranscribe) {
 			return out, at + ".auto_transcribe must be null, always or never"
 		}
-		if p.EpisodeSort.Value != nil && !validEpisodeSort(*p.EpisodeSort.Value) {
-			return out, at + ".episode_sort must be null, newest, oldest, longest or shortest"
-		}
 		if *p.UpdatedAt < 0 {
 			return out, at + ".updated_at must not be negative"
 		}
@@ -717,8 +710,7 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 			FeedURL: *p.FeedURL, SpeedTenths: tenths, SkipIntroSeconds: intro, SkipOutroSeconds: outro,
 			TrimLevel: p.TrimLevel, VoiceBoost: p.VoiceBoost, SkipSponsorChapters: p.SkipSponsorChapters,
 			AutoTranscribe: p.AutoTranscribe,
-			EpisodeSort:    p.EpisodeSort.Value, KeepEpisodeSort: !p.EpisodeSort.Present,
-			SyncStamp: store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
+			SyncStamp:      store.SyncStamp{UpdatedAt: *p.UpdatedAt, DeviceID: *p.DeviceID}})
 	}
 	for i, h := range c.History {
 		at := fmt.Sprintf("changes.history[%d]", i)
@@ -925,6 +917,27 @@ func validateSyncChanges(c *syncChanges) (store.SyncChanges, string) {
 		out.PodcastFolder = append(out.PodcastFolder, store.SyncPodcastFolder{
 			FeedURL: *f.FeedURL, FolderID: f.FolderID,
 			SyncStamp: store.SyncStamp{UpdatedAt: *f.UpdatedAt, DeviceID: *f.DeviceID}})
+	}
+	for i, e := range c.EpisodeSort {
+		at := fmt.Sprintf("changes.episode_sort[%d]", i)
+		if e.FeedURL == nil || e.UpdatedAt == nil || e.DeviceID == nil {
+			return out, at + " needs feed_url, updated_at and device_id"
+		}
+		if !validFeedURL(*e.FeedURL) {
+			return out, at + ".feed_url must be an http or https URL without credentials of at most 2048 bytes"
+		}
+		if e.Sort != nil && !validEpisodeSort(*e.Sort) {
+			return out, at + ".sort must be null, newest, oldest, longest or shortest"
+		}
+		if *e.UpdatedAt < 0 {
+			return out, at + ".updated_at must not be negative"
+		}
+		if !validDeviceID(*e.DeviceID) {
+			return out, at + ".device_id must be 1 to 64 characters without control characters"
+		}
+		out.EpisodeSort = append(out.EpisodeSort, store.SyncEpisodeSort{
+			FeedURL: *e.FeedURL, Sort: e.Sort,
+			SyncStamp: store.SyncStamp{UpdatedAt: *e.UpdatedAt, DeviceID: *e.DeviceID}})
 	}
 	for i, g := range c.GeneratedTranscript {
 		at := fmt.Sprintf("changes.generated_transcript[%d]", i)

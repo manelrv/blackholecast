@@ -5,82 +5,89 @@ import (
 	"testing"
 )
 
-// ---- podcast_settings.episode_sort and the default_episode_sort setting ----
+// ---- the episode_sort kind (its own item and stamp) and the default_episode_sort setting ----
 
-func TestPodcastSettingsEpisodeSortRoundTrip(t *testing.T) {
+func sortItem(feedURL string, sort any, at int64, dev string) syncItem {
+	return syncItem{"feed_url": feedURL, "sort": sort, "updated_at": at, "device_id": dev}
+}
+
+func TestEpisodeSortRoundTrip(t *testing.T) {
 	e := newEnv(t)
 	phone := e.signIn("a@example.com", "phone").AccessToken
 	tablet := e.signIn("a@example.com", "tablet").AccessToken
 	var items []syncItem
 	for i, v := range []any{"newest", "oldest", "longest", "shortest", nil} {
-		it := podcast("https://f"+string(rune('a'+i))+".example/rss", nil, 0, 0, nowMS, "phone")
-		it["episode_sort"] = v
-		items = append(items, it)
+		items = append(items, sortItem("https://f"+string(rune('a'+i))+".example/rss", v, nowMS, "phone"))
 	}
-	e.syncOK(phone, req(nil, map[string]any{"podcast_settings": items}))
+	e.syncOK(phone, req(nil, map[string]any{"episode_sort": items}))
 	body := e.syncCall(tablet, req(nil, nil)).Body.String()
-	for _, want := range []string{`"episode_sort":"newest"`, `"episode_sort":"oldest"`, `"episode_sort":"longest"`, `"episode_sort":"shortest"`, `"episode_sort":null`} {
+	for _, want := range []string{`"sort":"newest"`, `"sort":"oldest"`, `"sort":"longest"`, `"sort":"shortest"`, `"sort":null`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %s: %s", want, body)
 		}
 	}
-	if n := strings.Count(body, `"episode_sort":`); n != 5 {
-		t.Errorf("episode_sort present in %d of 5 items: %s", n, body)
+	if !strings.Contains(body, `"episode_sort":[{"feed_url":"https://fa.example/rss","sort":"newest","updated_at":`) {
+		t.Errorf("wire shape: %s", body)
 	}
 }
 
-func TestPodcastSettingsEpisodeSortValidation(t *testing.T) {
+func TestEpisodeSortValidation(t *testing.T) {
 	e := newEnv(t)
 	tok := e.signIn("a@example.com", "d").AccessToken
+	const pre = `{"changes":{"episode_sort":[`
+	const post = `]}}`
 	bad := map[string]string{
-		"unknown value": `,"episode_sort":"random"`,
-		"upper case":    `,"episode_sort":"Newest"`,
-		"empty":         `,"episode_sort":""`,
-		"boolean":       `,"episode_sort":true`,
-		"number":        `,"episode_sort":1`,
-		"array":         `,"episode_sort":["newest"]`,
+		"unknown value": `{"feed_url":"https://f.example/rss","sort":"random","updated_at":1,"device_id":"d"}`,
+		"upper case":    `{"feed_url":"https://f.example/rss","sort":"Newest","updated_at":1,"device_id":"d"}`,
+		"empty":         `{"feed_url":"https://f.example/rss","sort":"","updated_at":1,"device_id":"d"}`,
+		"number":        `{"feed_url":"https://f.example/rss","sort":1,"updated_at":1,"device_id":"d"}`,
+		"no feed":       `{"sort":"newest","updated_at":1,"device_id":"d"}`,
+		"bad feed":      `{"feed_url":"ftp://f.example/rss","sort":"newest","updated_at":1,"device_id":"d"}`,
+		"no stamp":      `{"feed_url":"https://f.example/rss","sort":"newest","device_id":"d"}`,
+		"negative":      `{"feed_url":"https://f.example/rss","sort":"newest","updated_at":-1,"device_id":"d"}`,
+		"no device":     `{"feed_url":"https://f.example/rss","sort":"newest","updated_at":1}`,
 	}
-	for name, extra := range bad {
+	for name, item := range bad {
 		t.Run(name, func(t *testing.T) {
-			rec := e.syncCall(tok, podcastBody(podcastFx(extra)))
+			rec := e.syncCall(tok, pre+item+post)
 			e.wantError(rec, 400, "invalid_request")
-			if b := rec.Body.String(); !strings.Contains(b, "podcast_settings[0]") && !strings.Contains(b, "body must be a JSON object") {
-				t.Errorf("message does not name the item: %s", rec.Body)
+			if b := rec.Body.String(); !strings.Contains(b, "episode_sort[0]") && !strings.Contains(b, "body must be a JSON object") {
+				t.Errorf("message does not name the item: %s", b)
 			}
 		})
 	}
-	if r := e.syncOK(tok, req(nil, nil)); r.Cursor != "0" || len(r.Changes.PodcastSettings) != 0 {
+	if r := e.syncOK(tok, req(nil, nil)); r.Cursor != "0" {
 		t.Fatalf("a refused request changed the account: %+v", r)
 	}
-	for _, v := range []string{`"newest"`, `"oldest"`, `"longest"`, `"shortest"`, `null`} {
-		if rec := e.syncCall(tok, podcastBody(podcastFx(`,"episode_sort":`+v))); rec.Code != 200 {
-			t.Errorf("%s = %d %s", v, rec.Code, rec.Body)
-		}
+	// An omitted sort is the default order, like null.
+	if rec := e.syncCall(tok, pre+`{"feed_url":"https://f.example/rss","updated_at":1,"device_id":"d"}`+post); rec.Code != 200 {
+		t.Errorf("omitted sort = %d %s", rec.Code, rec.Body)
 	}
 }
 
-// S8(b): an app from before the field omits the key; that must keep the
-// stored order, while an explicit null (a new app) clears it.
-func TestPodcastSettingsOmittedEpisodeSortKeepsStoredOrder(t *testing.T) {
+// The order has its own stamp: a legacy podcast_settings item, which knows
+// nothing of it, can neither erase it nor be refused for it, and a clear is an
+// explicit null of the sort's own item.
+func TestEpisodeSortIsIndependentOfPodcastSettings(t *testing.T) {
 	e := newEnv(t)
 	tablet := e.signIn("a@example.com", "tablet").AccessToken
 	old := e.signIn("a@example.com", "old").AccessToken
-	with := podcast(feed, nil, 0, 0, nowMS, "tablet")
-	with["episode_sort"] = "longest"
-	e.syncOK(tablet, req(nil, changes("podcast_settings", with)))
-
-	oldItem := podcast(feed, 1.5, 10, 5, nowMS+1, "old") // no episode_sort key
-	r := e.syncOK(old, req("1", changes("podcast_settings", oldItem)))
-	it := r.Changes.PodcastSettings[0]
-	if r.Cursor != "2" || it["episode_sort"] != "longest" || it["speed"] != 1.5 || it["skip_intro_seconds"] != float64(10) {
-		t.Fatalf("omitted field: other fields must apply, order kept: %+v", r)
+	e.syncOK(tablet, req(nil, changes("episode_sort", sortItem(feed, "longest", nowMS, "tablet"))))
+	r := e.syncOK(old, req("1", changes("podcast_settings", podcast(feed, 1.5, 10, 5, nowMS+1, "old"))))
+	if len(r.Changes.PodcastSettings) != 1 || len(r.Changes.EpisodeSort) != 0 || r.Cursor != "2" {
+		t.Fatalf("legacy item: %+v", r)
 	}
-
-	cleared := podcast(feed, 1.5, 10, 5, nowMS+2, "tablet")
-	cleared["episode_sort"] = nil
-	r = e.syncOK(tablet, req("2", changes("podcast_settings", cleared)))
-	if it := r.Changes.PodcastSettings[0]; r.Cursor != "3" || it["episode_sort"] != nil {
-		t.Fatalf("explicit null must clear: %+v", r)
+	r = e.syncOK(old, req(nil, nil))
+	if len(r.Changes.EpisodeSort) != 1 || r.Changes.EpisodeSort[0]["sort"] != "longest" {
+		t.Fatalf("sort lost: %+v", r.Changes.EpisodeSort)
+	}
+	older := e.syncOK(tablet, req("2", changes("episode_sort", sortItem(feed, "oldest", nowMS-1, "tablet"))))
+	if older.Cursor != "2" {
+		t.Fatalf("older stamp applied: %+v", older)
+	}
+	cleared := e.syncOK(tablet, req("2", changes("episode_sort", sortItem(feed, nil, nowMS+2, "tablet"))))
+	if len(cleared.Changes.EpisodeSort) != 1 || cleared.Changes.EpisodeSort[0]["sort"] != nil {
+		t.Fatalf("clear: %+v", cleared)
 	}
 }
 
@@ -99,8 +106,8 @@ func TestDefaultEpisodeSortSetting(t *testing.T) {
 	}
 }
 
-// The response says the server stores episode_sort, so a client can tell it
-// from an older server (which omits the list) before it relies on it.
+// The response says the server stores the order, so a client can tell it from
+// an older server (which omits the list) before it sends it anything.
 func TestSyncResponseAdvertisesEpisodeSort(t *testing.T) {
 	e := newEnv(t)
 	tok := e.signIn("a@example.com", "d").AccessToken

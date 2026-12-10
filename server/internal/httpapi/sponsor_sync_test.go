@@ -20,9 +20,9 @@ func TestPodcastSettingsSponsorRoundTripAndWireShape(t *testing.T) {
 	rec := e.syncCall(tablet, req(nil, nil))
 	body := rec.Body.String()
 	for _, want := range []string{
-		fmt.Sprintf(`{"feed_url":%q,"speed":1.2,"skip_intro_seconds":30,"skip_outro_seconds":15,"trim_level":"medium","voice_boost":true,"skip_sponsor_chapters":true,"auto_transcribe":null,"episode_sort":null,"updated_at":%d,"device_id":"phone"}`, feed, nowMS),
-		fmt.Sprintf(`{"feed_url":"https://other.example/rss","speed":null,"skip_intro_seconds":0,"skip_outro_seconds":0,"trim_level":null,"voice_boost":null,"skip_sponsor_chapters":false,"auto_transcribe":null,"episode_sort":null,"updated_at":%d,"device_id":"phone"}`, nowMS),
-		fmt.Sprintf(`{"feed_url":"https://third.example/rss","speed":null,"skip_intro_seconds":0,"skip_outro_seconds":0,"trim_level":null,"voice_boost":null,"skip_sponsor_chapters":null,"auto_transcribe":null,"episode_sort":null,"updated_at":%d,"device_id":"phone"}`, nowMS),
+		fmt.Sprintf(`{"feed_url":%q,"speed":1.2,"skip_intro_seconds":30,"skip_outro_seconds":15,"trim_level":"medium","voice_boost":true,"skip_sponsor_chapters":true,"auto_transcribe":null,"updated_at":%d,"device_id":"phone"}`, feed, nowMS),
+		fmt.Sprintf(`{"feed_url":"https://other.example/rss","speed":null,"skip_intro_seconds":0,"skip_outro_seconds":0,"trim_level":null,"voice_boost":null,"skip_sponsor_chapters":false,"auto_transcribe":null,"updated_at":%d,"device_id":"phone"}`, nowMS),
+		fmt.Sprintf(`{"feed_url":"https://third.example/rss","speed":null,"skip_intro_seconds":0,"skip_outro_seconds":0,"trim_level":null,"voice_boost":null,"skip_sponsor_chapters":null,"auto_transcribe":null,"updated_at":%d,"device_id":"phone"}`, nowMS),
 	} {
 		if rec.Code != 200 || !strings.Contains(body, want) {
 			t.Errorf("= %d, body lacks %s:\n%s", rec.Code, want, body)
