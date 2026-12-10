@@ -177,11 +177,11 @@ void main() {
     expect(await db.select(db.syncOutbox).get(), isEmpty);
   });
 
-  test('a fresh install creates exactly the v18 schema with an empty '
+  test('a fresh install creates exactly the v20 schema with an empty '
       'transcript table', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 18);
+    await verifier.migrateAndValidate(db, 20);
     expect(await db.select(db.generatedTranscripts).get(), isEmpty);
   });
 }

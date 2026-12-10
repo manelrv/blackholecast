@@ -12,6 +12,12 @@ enum PodcastType {
   serial,
 }
 
+/// Episodes kept per podcast when its feed is too large to read whole (D43).
+const defaultEpisodeCap = 1000;
+
+/// How many more episodes "Load more" keeps for a capped podcast (D43).
+const episodeCapStep = 1000;
+
 /// Kind of episode, as declared by the feed.
 enum EpisodeType { full, trailer, bonus }
 
@@ -32,6 +38,8 @@ class Podcast {
     this.categories = const [],
     this.addedAt,
     this.episodes = const [],
+    this.totalEpisodes,
+    this.episodeCap,
   });
 
   /// Feed URL the podcast was read from. Sync key for subscriptions.
@@ -71,6 +79,15 @@ class Podcast {
 
   /// Episodes in feed order.
   final List<Episode> episodes;
+
+  /// How many episodes the feed has, set only when [episodes] holds just the
+  /// [episodeCap] newest of them (a feed too large to read whole, D43); null
+  /// when every episode is kept.
+  final int? totalEpisodes;
+
+  /// How many of the newest episodes are kept; set exactly when
+  /// [totalEpisodes] is.
+  final int? episodeCap;
 }
 
 class Episode {

@@ -20,13 +20,8 @@ String _basic(String userAndPassword) =>
 
 /// A reply of the fake server.
 class _Reply {
-  _Reply(
-    this.status, {
-    this.headers = const {},
-    List<int>? body,
-    this.stream,
-    this.contentLength,
-  }) : body = body ?? const [];
+  _Reply(this.status, {this.headers = const {}, List<int>? body, this.stream})
+    : body = body ?? const [];
 
   factory _Reply.ok(String xml, {Map<String, String> headers = const {}}) =>
       _Reply(200, body: utf8.encode(xml), headers: headers);
@@ -38,7 +33,6 @@ class _Reply {
   final Map<String, String> headers;
   final List<int> body;
   final Stream<List<int>>? stream;
-  final int? contentLength;
 }
 
 /// Fake server: records every request and answers with [handler].
@@ -50,7 +44,6 @@ class _Fake {
       return http.StreamedResponse(
         reply.stream ?? Stream.value(reply.body),
         reply.status,
-        contentLength: reply.contentLength,
         headers: reply.headers,
         request: request,
       );
@@ -447,34 +440,10 @@ void main() {
       expect(result, isA<FeedUpdated>());
     });
 
-    test('body of maxBytes + 1 is tooLarge', () async {
+    test('body of maxBytes + 1 is read as a stream, not rejected', () async {
       final fake = _Fake((_) => _Reply.ok(padded(1001)));
-      final e = await _failure(fake.fetcher(maxBytes: 1000).fetch(_url));
-      expect(e.kind, FeedFetchErrorKind.tooLarge);
-    });
-
-    test('reading stops once the limit is exceeded', () async {
-      var cancelled = false;
-      var chunksSent = 0;
-      final controller = StreamController<List<int>>(
-        onCancel: () => cancelled = true,
-      );
-      final fake = _Fake((_) {
-        // Endless body, produced chunk by chunk.
-        Future(() async {
-          while (!controller.isClosed && !cancelled && chunksSent < 1000) {
-            controller.add(List.filled(100, 0x20));
-            chunksSent++;
-            await Future<void>.delayed(Duration.zero);
-          }
-        });
-        return _Reply(200, stream: controller.stream);
-      });
-      final e = await _failure(fake.fetcher(maxBytes: 250).fetch(_url));
-      expect(e.kind, FeedFetchErrorKind.tooLarge);
-      expect(cancelled, true);
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      expect(chunksSent, lessThan(10));
+      final result = await fake.fetcher(maxBytes: 1000).fetch(_url);
+      expect(result, isA<FeedUpdated>());
     });
 
     test('a slow server is a timeout', () async {
@@ -512,19 +481,6 @@ void main() {
         fake.fetcher(timeout: const Duration(milliseconds: 20)).fetch(_url),
       );
       expect(e.kind, FeedFetchErrorKind.timeout);
-      expect(cancelled, true);
-    });
-
-    test('oversized Content-Length releases the response', () async {
-      var cancelled = false;
-      final controller = StreamController<List<int>>(
-        onCancel: () => cancelled = true,
-      );
-      final fake = _Fake(
-        (_) => _Reply(200, stream: controller.stream, contentLength: 21),
-      );
-      final e = await _failure(fake.fetcher(maxBytes: 20).fetch(_url));
-      expect(e.kind, FeedFetchErrorKind.tooLarge);
       expect(cancelled, true);
     });
 

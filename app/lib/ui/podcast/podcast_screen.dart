@@ -386,6 +386,11 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
       children: [
         if (problem != null)
           _RefreshProblemNotice(problem: problem, feedUrl: podcast.feedUrl),
+        if (podcast.totalEpisodes case final total?)
+          _EpisodeCapNotice(
+            total: total,
+            shown: podcast.episodeCap ?? podcast.episodes.length,
+          ),
         PodcastHeader(
           podcast: podcast,
           episodes: podcast.episodes.length,
@@ -556,6 +561,35 @@ class _SearchField extends StatelessWidget {
         hint: l10n.podcastSearchHint,
         clearTooltip: l10n.podcastSearchClear,
         onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+/// Says that only the newest episodes of a very large feed are kept (D43).
+class _EpisodeCapNotice extends StatelessWidget {
+  const _EpisodeCapNotice({required this.total, required this.shown});
+
+  final int total;
+  final int shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              AppLocalizations.of(context).episodeCapNotice(total, shown),
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
       ),
     );
   }

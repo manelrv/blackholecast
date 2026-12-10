@@ -1,10 +1,11 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart' show sha256;
+import 'package:crypto/crypto.dart' show Digest, sha256;
 import 'package:http/http.dart' as http;
 
 import '../../domain/feed_credentials.dart';
@@ -13,6 +14,7 @@ import '../../domain/podcast.dart';
 import 'feed_parser.dart';
 
 export '../../domain/feed_credentials.dart';
+export '../../domain/podcast.dart' show defaultEpisodeCap;
 
 /// Cache validators of a previous download, used for conditional requests.
 class FeedValidators {
@@ -119,7 +121,9 @@ class FeedFetchException implements Exception {
 /// - Redirects are followed manually, up to [maxRedirects]. `Authorization`
 ///   is dropped once a redirect changes scheme, host or port.
 /// - Conditional GET with `ETag` / `Last-Modified` validators.
-/// - The body is limited to [maxBytes]; the whole fetch to [timeout].
+/// - A body of up to [maxBytes] is read whole and parsed as one document. A
+///   larger one is read as a stream and only the newest `maxEpisodes` episodes
+///   are kept (D43); the whole fetch is limited to [timeout].
 class FeedFetcher {
   FeedFetcher({
     required this._client,
@@ -147,13 +151,16 @@ class FeedFetcher {
   /// isolate (a frame is 16 ms); below it the parse is not worth a hop.
   static const defaultIsolateMinBytes = 32 * 1024;
 
-  /// Fetches and parses [feedUrl].
+  /// Fetches and parses [feedUrl]. A feed larger than the size limit keeps its
+  /// [maxEpisodes] newest episodes (see [FeedParser.parseStream]); a smaller
+  /// one is kept whole.
   ///
   /// Throws [FeedFetchException] on every failure.
   Future<FeedFetchResult> fetch(
     Uri feedUrl, {
     FeedCredentials? credentials,
     FeedValidators? validators,
+    int maxEpisodes = defaultEpisodeCap,
   }) async {
     _requireHttp(feedUrl);
     if (feedUrl.userInfo.isNotEmpty &&
@@ -165,11 +172,17 @@ class FeedFetcher {
       );
     }
     final cancelled = _Cancelled();
-    return _fetch(feedUrl, credentials, validators, cancelled).timeout(
+    return _fetch(
+      feedUrl,
+      credentials,
+      validators,
+      maxEpisodes,
+      cancelled,
+    ).timeout(
       _timeout,
       onTimeout: () {
         cancelled.value = true;
-        cancelled.body?.cancel();
+        cancelled.cancelBody?.call();
         throw const FeedFetchException(
           FeedFetchErrorKind.timeout,
           'the server took too long to answer',
@@ -182,6 +195,7 @@ class FeedFetcher {
     Uri feedUrl,
     FeedCredentials? credentials,
     FeedValidators? validators,
+    int maxEpisodes,
     _Cancelled cancelled,
   ) async {
     final subscribedUrl = _withoutUserInfo(feedUrl);
@@ -264,13 +278,20 @@ class FeedFetcher {
         throw _statusError(status);
       }
 
-      final bytes = await _readBody(response, cancelled);
+      final body = await _readBody(response, cancelled);
       if (cancelled.value) throw _networkError();
-      final parsed = await _parseBody(
-        bytes,
-        response.headers['content-type'],
-        subscribedUrl,
-      );
+      final contentType = response.headers['content-type'];
+      final _ParsedFeed? parsed;
+      if (body.bytes case final bytes?) {
+        parsed = await _parseBody(bytes, contentType, subscribedUrl);
+      } else {
+        parsed = await _parseStreamed(
+          body.stream!,
+          contentType,
+          subscribedUrl,
+          maxEpisodes,
+        );
+      }
       if (parsed == null) {
         throw const FeedFetchException(
           FeedFetchErrorKind.notAFeed,
@@ -319,52 +340,123 @@ class FeedFetcher {
     );
   }
 
-  Future<List<int>> _readBody(
+  /// Reads [response] up to [_maxBytes]. A larger body (by its
+  /// `Content-Length` or once that many bytes arrived) is not read any
+  /// further: [_Body.stream] gives what was read so far, then the rest.
+  Future<_Body> _readBody(
     http.StreamedResponse response,
     _Cancelled state,
   ) async {
+    final iterator = StreamIterator<List<int>>(response.stream);
+    state.cancelBody = iterator.cancel;
     final length = response.contentLength;
-    if (length != null && length > _maxBytes) {
-      await _release(response);
-      throw _tooLarge();
+    final chunks = Queue<List<int>>();
+    var size = 0;
+    var oversized = length != null && length > _maxBytes;
+    try {
+      while (!oversized && await iterator.moveNext()) {
+        chunks.add(iterator.current);
+        size += iterator.current.length;
+        oversized = size > _maxBytes;
+      }
+    } on http.ClientException {
+      await iterator.cancel();
+      throw _networkError();
+    } on IOException {
+      await iterator.cancel();
+      throw _networkError();
+    }
+    if (oversized) {
+      return _Body.stream(_replay(chunks, iterator));
     }
     final bytes = BytesBuilder(copy: false);
-    final done = Completer<List<int>>();
-    late final StreamSubscription<List<int>> subscription;
-    subscription = response.stream.listen(
-      (chunk) {
-        bytes.add(chunk);
-        if (bytes.length > _maxBytes && !done.isCompleted) {
-          subscription.cancel();
-          done.completeError(_tooLarge());
+    chunks.forEach(bytes.add);
+    return _Body.bytes(bytes.takeBytes());
+  }
+
+  /// [first], then the rest of [iterator]; a transport error is a network
+  /// error. Releases what it has yielded, and the response when it ends or is
+  /// cancelled.
+  static Stream<List<int>> _replay(
+    Queue<List<int>> first,
+    StreamIterator<List<int>> iterator,
+  ) async* {
+    try {
+      while (first.isNotEmpty) {
+        yield first.removeFirst();
+      }
+      while (await iterator.moveNext()) {
+        yield iterator.current;
+      }
+    } on http.ClientException {
+      throw _networkError();
+    } on IOException {
+      throw _networkError();
+    } finally {
+      await iterator.cancel();
+    }
+  }
+
+  /// Parses a body too large to read whole: hashes it and decodes it as it
+  /// goes, and keeps the [maxEpisodes] newest episodes. Runs in place: the
+  /// work is spread over the arrival of the chunks, a few milliseconds each.
+  Future<_ParsedFeed?> _parseStreamed(
+    Stream<List<int>> bytes,
+    String? contentType,
+    Uri feedUrl,
+    int maxEpisodes,
+  ) async {
+    final hash = _DigestHolder();
+    final hasher = sha256.startChunkedConversion(hash);
+    final iterator = StreamIterator<List<int>>(bytes);
+    try {
+      // The charset is chosen from the start of the body, as for a small one.
+      final head = <int>[];
+      final first = Queue<List<int>>();
+      while (head.length < _charsetProbeBytes && await iterator.moveNext()) {
+        first.add(iterator.current);
+        head.addAll(iterator.current);
+      }
+      final bom = _bomLength(head);
+      final decoder = _isLatin1(head.skip(bom), contentType)
+          ? latin1.decoder
+          : const Utf8Decoder(allowMalformed: true);
+
+      Stream<List<int>> chunks() async* {
+        var skip = bom;
+        while (first.isNotEmpty) {
+          final chunk = first.removeFirst();
+          hasher.add(chunk);
+          yield skip == 0 ? chunk : chunk.sublist(skip.clamp(0, chunk.length));
+          skip = skip > chunk.length ? skip - chunk.length : 0;
         }
-      },
-      onError: (Object error) {
-        if (done.isCompleted) return;
-        subscription.cancel();
-        done.completeError(
-          error is http.ClientException || error is IOException
-              ? _networkError()
-              : error,
-        );
-      },
-      onDone: () {
-        if (!done.isCompleted) done.complete(bytes.takeBytes());
-      },
-      cancelOnError: true,
-    );
-    state.body = subscription;
-    return done.future;
+        while (await iterator.moveNext()) {
+          hasher.add(iterator.current);
+          yield iterator.current;
+        }
+      }
+
+      final podcast = await _parser.parseStream(
+        chunks().transform(decoder),
+        feedUrl: feedUrl,
+        maxEpisodes: maxEpisodes,
+      );
+      hasher.close();
+      return _ParsedFeed(podcast, hash.value.toString(), {
+        for (final e in podcast.episodes)
+          if (e.description case final d? when d.isNotEmpty)
+            d: plainTextFromHtml(d),
+      });
+    } on FeedFormatException {
+      return null;
+    } finally {
+      await iterator.cancel();
+    }
   }
 
   /// Stops reading [response] so its connection can be released.
   static Future<void> _release(http.StreamedResponse response) =>
       response.stream.listen((_) {}).cancel();
-
-  static FeedFetchException _tooLarge() => const FeedFetchException(
-    FeedFetchErrorKind.tooLarge,
-    'the feed is larger than the allowed size',
-  );
 
   static FeedFetchException _networkError() => const FeedFetchException(
     FeedFetchErrorKind.network,
@@ -427,32 +519,48 @@ class FeedFetcher {
   }
 }
 
-/// Charset from `Content-Type`, then the XML declaration, then UTF-8.
-String _decodeBody(List<int> bytes, String? contentType) {
-  var start = 0;
-  if (bytes.length >= 3 &&
-      bytes[0] == 0xEF &&
-      bytes[1] == 0xBB &&
-      bytes[2] == 0xBF) {
-    start = 3;
-  }
-  final body = start == 0 ? bytes : bytes.sublist(start);
+/// Bytes of the body that tell its charset (the XML declaration is there).
+const _charsetProbeBytes = 200;
 
+/// Length of a UTF-8 byte order mark at the start of [bytes], else 0.
+int _bomLength(List<int> bytes) =>
+    bytes.length >= 3 &&
+        bytes[0] == 0xEF &&
+        bytes[1] == 0xBB &&
+        bytes[2] == 0xBF
+    ? 3
+    : 0;
+
+/// Whether the body is Latin-1 text: charset from `Content-Type`, then the XML
+/// declaration in [start] (the beginning of the body, without a BOM), else
+/// UTF-8.
+bool _isLatin1(Iterable<int> start, String? contentType) {
   var charset = contentType == null
       ? null
       : RegExp(
           r'charset\s*=\s*"?([^";\s]+)',
           caseSensitive: false,
         ).firstMatch(contentType)?.group(1);
-  charset ??= RegExp(
-    r'''^\s*<\?xml[^>]*?encoding\s*=\s*["']([^"']+)["']''',
-    caseSensitive: false,
-  ).firstMatch(latin1.decode(body.take(200).toList()))?.group(1);
-
+  charset ??=
+      RegExp(
+            r'''^\s*<\?xml[^>]*?encoding\s*=\s*["']([^"']+)["']''',
+            caseSensitive: false,
+          )
+          .firstMatch(latin1.decode(start.take(_charsetProbeBytes).toList()))
+          ?.group(1);
   return switch (charset?.toLowerCase()) {
-    'iso-8859-1' || 'latin1' || 'windows-1252' => latin1.decode(body),
-    _ => utf8.decode(body, allowMalformed: true),
+    'iso-8859-1' || 'latin1' || 'windows-1252' => true,
+    _ => false,
   };
+}
+
+/// Decodes [bytes] as [_isLatin1] says, without a BOM.
+String _decodeBody(List<int> bytes, String? contentType) {
+  final start = _bomLength(bytes);
+  final body = start == 0 ? bytes : bytes.sublist(start);
+  return _isLatin1(body, contentType)
+      ? latin1.decode(body)
+      : utf8.decode(body, allowMalformed: true);
 }
 
 /// A parsed feed body, the SHA-256 of its bytes and the plain text of its
@@ -493,6 +601,26 @@ class _Cancelled {
   /// Set when the timeout fired; no further work should start.
   bool value = false;
 
-  /// Body subscription being read, cancelled by the timeout.
-  StreamSubscription<List<int>>? body;
+  /// Stops the body being read; called by the timeout.
+  Future<void> Function()? cancelBody;
+}
+
+/// A response body: all of it, or a stream of it when it is over the limit.
+class _Body {
+  _Body.bytes(List<int> this.bytes) : stream = null;
+  _Body.stream(Stream<List<int>> this.stream) : bytes = null;
+
+  final List<int>? bytes;
+  final Stream<List<int>>? stream;
+}
+
+/// Receives the single digest of a chunked hash.
+class _DigestHolder implements Sink<Digest> {
+  late Digest value;
+
+  @override
+  void add(Digest data) => value = data;
+
+  @override
+  void close() {}
 }

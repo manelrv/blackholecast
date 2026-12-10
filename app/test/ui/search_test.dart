@@ -536,5 +536,6 @@ class _FailingFetcher extends FeedFetcher {
     Uri feedUrl, {
     FeedCredentials? credentials,
     FeedValidators? validators,
+    int maxEpisodes = defaultEpisodeCap,
   }) async => throw FeedFetchException(kind, 'boom');
 }

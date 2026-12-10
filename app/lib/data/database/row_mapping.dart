@@ -20,6 +20,10 @@ Podcast podcastFromRow(PodcastRow r, List<Episode> episodes) => Podcast(
   fundingText: r.fundingText,
   addedAt: r.addedAt,
   episodes: episodes,
+  totalEpisodes: r.feedEpisodeCount,
+  episodeCap: r.feedEpisodeCount == null
+      ? null
+      : r.episodeCap ?? defaultEpisodeCap,
 );
 
 /// The URI in [value], null when absent.

@@ -139,7 +139,16 @@ class DriftPodcastRepository implements PodcastRepository {
 
   @override
   Future<Podcast> subscribe(Uri feedUrl, {FeedCredentials? credentials}) async {
-    final result = await _fetcher.fetch(feedUrl, credentials: credentials);
+    final key = normalizeFeedUrl(feedUrl).toString();
+    // A podcast followed before keeps the cap its listener chose (D43).
+    final before = await (_db.select(
+      _db.podcasts,
+    )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
+    final result = await _fetcher.fetch(
+      feedUrl,
+      credentials: credentials,
+      maxEpisodes: before?.episodeCap ?? defaultEpisodeCap,
+    );
     final updated = switch (result) {
       FeedUpdated() => result,
       // No validators are sent, so a 304 would be a server bug.
@@ -149,7 +158,6 @@ class DriftPodcastRepository implements PodcastRepository {
         statusCode: 304,
       ),
     };
-    final key = normalizeFeedUrl(feedUrl).toString();
     final deviceId = await _db.deviceId();
     return _locked(key, () async {
       final written = _Written();
@@ -301,6 +309,7 @@ class DriftPodcastRepository implements PodcastRepository {
       result = await _fetcher.fetch(
         Uri.parse(key),
         credentials: start.login,
+        maxEpisodes: row.episodeCap ?? defaultEpisodeCap,
         // A login the user just typed must be proven by a fresh 200, which a
         // 304 for the stored copy would not do.
         validators: start.explicit
@@ -619,6 +628,7 @@ class DriftPodcastRepository implements PodcastRepository {
                 language: Value(podcast.language),
                 fundingUrl: Value(podcast.fundingUrl),
                 fundingText: Value(podcast.fundingText),
+                feedEpisodeCount: Value(podcast.totalEpisodes),
                 type: podcast.type.name,
                 addedAt: existing?.addedAt ?? stamp,
                 removed: const Value(false),
@@ -652,6 +662,7 @@ class DriftPodcastRepository implements PodcastRepository {
             language: Value(podcast.language),
             fundingUrl: Value(podcast.fundingUrl),
             fundingText: Value(podcast.fundingText),
+            feedEpisodeCount: Value(podcast.totalEpisodes),
             type: Value(podcast.type.name),
             etag: Value(updated.validators.etag),
             lastModified: Value(updated.validators.lastModified),

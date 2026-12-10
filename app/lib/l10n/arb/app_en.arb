@@ -1400,6 +1400,14 @@
       }
     }
   },
+  "episodeCapNotice": "This podcast has {total} episodes. Showing the {shown} most recent.",
+  "@episodeCapNotice": {
+    "description": "Notice on the podcast screen: the feed has more episodes than the app keeps, so only the newest are shown. Placeholders: total episodes in the feed, number shown.",
+    "placeholders": {
+      "total": {"type": "int", "format": "decimalPattern"},
+      "shown": {"type": "int", "format": "decimalPattern"}
+    }
+  },
   "refreshFailedNotice": "The last update of this podcast failed. Pull down to try again.",
   "@refreshFailedNotice": {
     "description": "Notice on the podcast screen: the last update of this podcast failed."

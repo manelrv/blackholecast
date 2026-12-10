@@ -1435,6 +1435,28 @@ class $PodcastsTable extends Podcasts
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _episodeCapMeta = const VerificationMeta(
+    'episodeCap',
+  );
+  @override
+  late final GeneratedColumn<int> episodeCap = GeneratedColumn<int>(
+    'episode_cap',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _feedEpisodeCountMeta = const VerificationMeta(
+    'feedEpisodeCount',
+  );
+  @override
+  late final GeneratedColumn<int> feedEpisodeCount = GeneratedColumn<int>(
+    'feed_episode_count',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     feedUrl,
@@ -1458,6 +1480,8 @@ class $PodcastsTable extends Podcasts
     usesCredentials,
     fundingUrl,
     fundingText,
+    episodeCap,
+    feedEpisodeCount,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1627,6 +1651,21 @@ class $PodcastsTable extends Podcasts
         ),
       );
     }
+    if (data.containsKey('episode_cap')) {
+      context.handle(
+        _episodeCapMeta,
+        episodeCap.isAcceptableOrUnknown(data['episode_cap']!, _episodeCapMeta),
+      );
+    }
+    if (data.containsKey('feed_episode_count')) {
+      context.handle(
+        _feedEpisodeCountMeta,
+        feedEpisodeCount.isAcceptableOrUnknown(
+          data['feed_episode_count']!,
+          _feedEpisodeCountMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1720,6 +1759,14 @@ class $PodcastsTable extends Podcasts
         DriftSqlType.string,
         data['${effectivePrefix}funding_text'],
       ),
+      episodeCap: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}episode_cap'],
+      ),
+      feedEpisodeCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}feed_episode_count'],
+      ),
     );
   }
 
@@ -1772,6 +1819,17 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
   /// none. Device-local: every device reads it from the feed.
   final String? fundingUrl;
   final String? fundingText;
+
+  /// How many of the newest episodes are kept when the feed is too large to
+  /// read whole (D43, v20): the number the listener raised it to with "Load
+  /// more", null for the default ([defaultEpisodeCap]). Device-local, never
+  /// synced.
+  final int? episodeCap;
+
+  /// How many episodes the feed has, set only while the stored episodes are
+  /// just the newest of them (D43, v20); null when every episode is stored.
+  /// Written with the episodes by every subscribe and refresh.
+  final int? feedEpisodeCount;
   const PodcastRow({
     required this.feedUrl,
     required this.title,
@@ -1794,6 +1852,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     required this.usesCredentials,
     this.fundingUrl,
     this.fundingText,
+    this.episodeCap,
+    this.feedEpisodeCount,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1843,6 +1903,12 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     if (!nullToAbsent || fundingText != null) {
       map['funding_text'] = Variable<String>(fundingText);
     }
+    if (!nullToAbsent || episodeCap != null) {
+      map['episode_cap'] = Variable<int>(episodeCap);
+    }
+    if (!nullToAbsent || feedEpisodeCount != null) {
+      map['feed_episode_count'] = Variable<int>(feedEpisodeCount);
+    }
     return map;
   }
 
@@ -1889,6 +1955,12 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       fundingText: fundingText == null && nullToAbsent
           ? const Value.absent()
           : Value(fundingText),
+      episodeCap: episodeCap == null && nullToAbsent
+          ? const Value.absent()
+          : Value(episodeCap),
+      feedEpisodeCount: feedEpisodeCount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feedEpisodeCount),
     );
   }
 
@@ -1919,6 +1991,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       usesCredentials: serializer.fromJson<bool>(json['usesCredentials']),
       fundingUrl: serializer.fromJson<String?>(json['fundingUrl']),
       fundingText: serializer.fromJson<String?>(json['fundingText']),
+      episodeCap: serializer.fromJson<int?>(json['episodeCap']),
+      feedEpisodeCount: serializer.fromJson<int?>(json['feedEpisodeCount']),
     );
   }
   @override
@@ -1946,6 +2020,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       'usesCredentials': serializer.toJson<bool>(usesCredentials),
       'fundingUrl': serializer.toJson<String?>(fundingUrl),
       'fundingText': serializer.toJson<String?>(fundingText),
+      'episodeCap': serializer.toJson<int?>(episodeCap),
+      'feedEpisodeCount': serializer.toJson<int?>(feedEpisodeCount),
     };
   }
 
@@ -1971,6 +2047,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     bool? usesCredentials,
     Value<String?> fundingUrl = const Value.absent(),
     Value<String?> fundingText = const Value.absent(),
+    Value<int?> episodeCap = const Value.absent(),
+    Value<int?> feedEpisodeCount = const Value.absent(),
   }) => PodcastRow(
     feedUrl: feedUrl ?? this.feedUrl,
     title: title ?? this.title,
@@ -1995,6 +2073,10 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     usesCredentials: usesCredentials ?? this.usesCredentials,
     fundingUrl: fundingUrl.present ? fundingUrl.value : this.fundingUrl,
     fundingText: fundingText.present ? fundingText.value : this.fundingText,
+    episodeCap: episodeCap.present ? episodeCap.value : this.episodeCap,
+    feedEpisodeCount: feedEpisodeCount.present
+        ? feedEpisodeCount.value
+        : this.feedEpisodeCount,
   );
   PodcastRow copyWithCompanion(PodcastsCompanion data) {
     return PodcastRow(
@@ -2033,6 +2115,12 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
       fundingText: data.fundingText.present
           ? data.fundingText.value
           : this.fundingText,
+      episodeCap: data.episodeCap.present
+          ? data.episodeCap.value
+          : this.episodeCap,
+      feedEpisodeCount: data.feedEpisodeCount.present
+          ? data.feedEpisodeCount.value
+          : this.feedEpisodeCount,
     );
   }
 
@@ -2059,7 +2147,9 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
           ..write('revision: $revision, ')
           ..write('usesCredentials: $usesCredentials, ')
           ..write('fundingUrl: $fundingUrl, ')
-          ..write('fundingText: $fundingText')
+          ..write('fundingText: $fundingText, ')
+          ..write('episodeCap: $episodeCap, ')
+          ..write('feedEpisodeCount: $feedEpisodeCount')
           ..write(')'))
         .toString();
   }
@@ -2087,6 +2177,8 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
     usesCredentials,
     fundingUrl,
     fundingText,
+    episodeCap,
+    feedEpisodeCount,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2112,7 +2204,9 @@ class PodcastRow extends DataClass implements Insertable<PodcastRow> {
           other.revision == this.revision &&
           other.usesCredentials == this.usesCredentials &&
           other.fundingUrl == this.fundingUrl &&
-          other.fundingText == this.fundingText);
+          other.fundingText == this.fundingText &&
+          other.episodeCap == this.episodeCap &&
+          other.feedEpisodeCount == this.feedEpisodeCount);
 }
 
 class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
@@ -2137,6 +2231,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
   final Value<bool> usesCredentials;
   final Value<String?> fundingUrl;
   final Value<String?> fundingText;
+  final Value<int?> episodeCap;
+  final Value<int?> feedEpisodeCount;
   final Value<int> rowid;
   const PodcastsCompanion({
     this.feedUrl = const Value.absent(),
@@ -2160,6 +2256,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     this.usesCredentials = const Value.absent(),
     this.fundingUrl = const Value.absent(),
     this.fundingText = const Value.absent(),
+    this.episodeCap = const Value.absent(),
+    this.feedEpisodeCount = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PodcastsCompanion.insert({
@@ -2184,6 +2282,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     this.usesCredentials = const Value.absent(),
     this.fundingUrl = const Value.absent(),
     this.fundingText = const Value.absent(),
+    this.episodeCap = const Value.absent(),
+    this.feedEpisodeCount = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : feedUrl = Value(feedUrl),
        title = Value(title),
@@ -2213,6 +2313,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     Expression<bool>? usesCredentials,
     Expression<String>? fundingUrl,
     Expression<String>? fundingText,
+    Expression<int>? episodeCap,
+    Expression<int>? feedEpisodeCount,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2237,6 +2339,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
       if (usesCredentials != null) 'uses_credentials': usesCredentials,
       if (fundingUrl != null) 'funding_url': fundingUrl,
       if (fundingText != null) 'funding_text': fundingText,
+      if (episodeCap != null) 'episode_cap': episodeCap,
+      if (feedEpisodeCount != null) 'feed_episode_count': feedEpisodeCount,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2263,6 +2367,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     Value<bool>? usesCredentials,
     Value<String?>? fundingUrl,
     Value<String?>? fundingText,
+    Value<int?>? episodeCap,
+    Value<int?>? feedEpisodeCount,
     Value<int>? rowid,
   }) {
     return PodcastsCompanion(
@@ -2287,6 +2393,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
       usesCredentials: usesCredentials ?? this.usesCredentials,
       fundingUrl: fundingUrl ?? this.fundingUrl,
       fundingText: fundingText ?? this.fundingText,
+      episodeCap: episodeCap ?? this.episodeCap,
+      feedEpisodeCount: feedEpisodeCount ?? this.feedEpisodeCount,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2357,6 +2465,12 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
     if (fundingText.present) {
       map['funding_text'] = Variable<String>(fundingText.value);
     }
+    if (episodeCap.present) {
+      map['episode_cap'] = Variable<int>(episodeCap.value);
+    }
+    if (feedEpisodeCount.present) {
+      map['feed_episode_count'] = Variable<int>(feedEpisodeCount.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2387,6 +2501,8 @@ class PodcastsCompanion extends UpdateCompanion<PodcastRow> {
           ..write('usesCredentials: $usesCredentials, ')
           ..write('fundingUrl: $fundingUrl, ')
           ..write('fundingText: $fundingText, ')
+          ..write('episodeCap: $episodeCap, ')
+          ..write('feedEpisodeCount: $feedEpisodeCount, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -14404,6 +14520,8 @@ typedef $$PodcastsTableCreateCompanionBuilder = PodcastsCompanion Function({
   Value<bool> usesCredentials,
   Value<String?> fundingUrl,
   Value<String?> fundingText,
+  Value<int?> episodeCap,
+  Value<int?> feedEpisodeCount,
   Value<int> rowid,
 });
 typedef $$PodcastsTableUpdateCompanionBuilder = PodcastsCompanion Function({
@@ -14428,6 +14546,8 @@ typedef $$PodcastsTableUpdateCompanionBuilder = PodcastsCompanion Function({
   Value<bool> usesCredentials,
   Value<String?> fundingUrl,
   Value<String?> fundingText,
+  Value<int?> episodeCap,
+  Value<int?> feedEpisodeCount,
   Value<int> rowid,
 });
 
@@ -14542,6 +14662,16 @@ class $$PodcastsTableFilterComposer
 
   ColumnFilters<String> get fundingText => $composableBuilder(
     column: $table.fundingText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get episodeCap => $composableBuilder(
+    column: $table.episodeCap,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get feedEpisodeCount => $composableBuilder(
+    column: $table.feedEpisodeCount,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -14659,6 +14789,16 @@ class $$PodcastsTableOrderingComposer
     column: $table.fundingText,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get episodeCap => $composableBuilder(
+    column: $table.episodeCap,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get feedEpisodeCount => $composableBuilder(
+    column: $table.feedEpisodeCount,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PodcastsTableAnnotationComposer
@@ -14746,6 +14886,16 @@ class $$PodcastsTableAnnotationComposer
     column: $table.fundingText,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get episodeCap => $composableBuilder(
+    column: $table.episodeCap,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get feedEpisodeCount => $composableBuilder(
+    column: $table.feedEpisodeCount,
+    builder: (column) => column,
+  );
 }
 
 class $$PodcastsTableTableManager
@@ -14800,6 +14950,8 @@ class $$PodcastsTableTableManager
                 Value<bool> usesCredentials = const Value.absent(),
                 Value<String?> fundingUrl = const Value.absent(),
                 Value<String?> fundingText = const Value.absent(),
+                Value<int?> episodeCap = const Value.absent(),
+                Value<int?> feedEpisodeCount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PodcastsCompanion(
                 feedUrl: feedUrl,
@@ -14823,6 +14975,8 @@ class $$PodcastsTableTableManager
                 usesCredentials: usesCredentials,
                 fundingUrl: fundingUrl,
                 fundingText: fundingText,
+                episodeCap: episodeCap,
+                feedEpisodeCount: feedEpisodeCount,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -14848,6 +15002,8 @@ class $$PodcastsTableTableManager
                 Value<bool> usesCredentials = const Value.absent(),
                 Value<String?> fundingUrl = const Value.absent(),
                 Value<String?> fundingText = const Value.absent(),
+                Value<int?> episodeCap = const Value.absent(),
+                Value<int?> feedEpisodeCount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PodcastsCompanion.insert(
                 feedUrl: feedUrl,
@@ -14871,6 +15027,8 @@ class $$PodcastsTableTableManager
                 usesCredentials: usesCredentials,
                 fundingUrl: fundingUrl,
                 fundingText: fundingText,
+                episodeCap: episodeCap,
+                feedEpisodeCount: feedEpisodeCount,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

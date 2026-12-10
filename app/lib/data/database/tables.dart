@@ -48,6 +48,17 @@ class Podcasts extends Table {
   TextColumn get fundingUrl => text().nullable()();
   TextColumn get fundingText => text().nullable()();
 
+  /// How many of the newest episodes are kept when the feed is too large to
+  /// read whole (D43, v20): the number the listener raised it to with "Load
+  /// more", null for the default ([defaultEpisodeCap]). Device-local, never
+  /// synced.
+  IntColumn get episodeCap => integer().nullable()();
+
+  /// How many episodes the feed has, set only while the stored episodes are
+  /// just the newest of them (D43, v20); null when every episode is stored.
+  /// Written with the episodes by every subscribe and refresh.
+  IntColumn get feedEpisodeCount => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {feedUrl};
 }

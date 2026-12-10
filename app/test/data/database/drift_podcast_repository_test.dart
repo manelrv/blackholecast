@@ -650,6 +650,7 @@ class _FixedFetcher extends FeedFetcher {
     Uri feedUrl, {
     FeedCredentials? credentials,
     FeedValidators? validators,
+    int maxEpisodes = defaultEpisodeCap,
   }) async =>
       FeedUpdated(podcast: _podcast, validators: const FeedValidators());
 }
