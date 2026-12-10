@@ -160,6 +160,20 @@
         "updated_at": 1763640100000,
         "device_id": "9f8e7d6c"
       }
+    ],
+    "episode_sort": [
+      {
+        "feed_url": "https://feeds.example.com/batman-university",
+        "sort": "longest",
+        "updated_at": 1763640100000,
+        "device_id": "0a1b2c3d"
+      },
+      {
+        "feed_url": "https://feeds.example.com/bare",
+        "sort": null,
+        "updated_at": 1763640100000,
+        "device_id": "9f8e7d6c"
+      }
     ]
   }
 }

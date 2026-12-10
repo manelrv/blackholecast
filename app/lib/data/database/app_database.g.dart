@@ -11184,6 +11184,320 @@ class PodcastFoldersCompanion extends UpdateCompanion<PodcastFolderRow> {
   }
 }
 
+class $PodcastEpisodeSortsTable extends PodcastEpisodeSorts
+    with TableInfo<$PodcastEpisodeSortsTable, PodcastEpisodeSortRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PodcastEpisodeSortsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _feedUrlMeta = const VerificationMeta(
+    'feedUrl',
+  );
+  @override
+  late final GeneratedColumn<String> feedUrl = GeneratedColumn<String>(
+    'feed_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sortMeta = const VerificationMeta('sort');
+  @override
+  late final GeneratedColumn<String> sort = GeneratedColumn<String>(
+    'sort',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [feedUrl, sort, updatedAt, deviceId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'podcast_episode_sorts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PodcastEpisodeSortRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('feed_url')) {
+      context.handle(
+        _feedUrlMeta,
+        feedUrl.isAcceptableOrUnknown(data['feed_url']!, _feedUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_feedUrlMeta);
+    }
+    if (data.containsKey('sort')) {
+      context.handle(
+        _sortMeta,
+        sort.isAcceptableOrUnknown(data['sort']!, _sortMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {feedUrl};
+  @override
+  PodcastEpisodeSortRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PodcastEpisodeSortRow(
+      feedUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feed_url'],
+      )!,
+      sort: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sort'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+    );
+  }
+
+  @override
+  $PodcastEpisodeSortsTable createAlias(String alias) {
+    return $PodcastEpisodeSortsTable(attachedDatabase, alias);
+  }
+}
+
+class PodcastEpisodeSortRow extends DataClass
+    implements Insertable<PodcastEpisodeSortRow> {
+  final String feedUrl;
+  final String? sort;
+  final DateTime updatedAt;
+  final String deviceId;
+  const PodcastEpisodeSortRow({
+    required this.feedUrl,
+    this.sort,
+    required this.updatedAt,
+    required this.deviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['feed_url'] = Variable<String>(feedUrl);
+    if (!nullToAbsent || sort != null) {
+      map['sort'] = Variable<String>(sort);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['device_id'] = Variable<String>(deviceId);
+    return map;
+  }
+
+  PodcastEpisodeSortsCompanion toCompanion(bool nullToAbsent) {
+    return PodcastEpisodeSortsCompanion(
+      feedUrl: Value(feedUrl),
+      sort: sort == null && nullToAbsent ? const Value.absent() : Value(sort),
+      updatedAt: Value(updatedAt),
+      deviceId: Value(deviceId),
+    );
+  }
+
+  factory PodcastEpisodeSortRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PodcastEpisodeSortRow(
+      feedUrl: serializer.fromJson<String>(json['feedUrl']),
+      sort: serializer.fromJson<String?>(json['sort']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'feedUrl': serializer.toJson<String>(feedUrl),
+      'sort': serializer.toJson<String?>(sort),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deviceId': serializer.toJson<String>(deviceId),
+    };
+  }
+
+  PodcastEpisodeSortRow copyWith({
+    String? feedUrl,
+    Value<String?> sort = const Value.absent(),
+    DateTime? updatedAt,
+    String? deviceId,
+  }) => PodcastEpisodeSortRow(
+    feedUrl: feedUrl ?? this.feedUrl,
+    sort: sort.present ? sort.value : this.sort,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId ?? this.deviceId,
+  );
+  PodcastEpisodeSortRow copyWithCompanion(PodcastEpisodeSortsCompanion data) {
+    return PodcastEpisodeSortRow(
+      feedUrl: data.feedUrl.present ? data.feedUrl.value : this.feedUrl,
+      sort: data.sort.present ? data.sort.value : this.sort,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastEpisodeSortRow(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('sort: $sort, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(feedUrl, sort, updatedAt, deviceId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PodcastEpisodeSortRow &&
+          other.feedUrl == this.feedUrl &&
+          other.sort == this.sort &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
+}
+
+class PodcastEpisodeSortsCompanion
+    extends UpdateCompanion<PodcastEpisodeSortRow> {
+  final Value<String> feedUrl;
+  final Value<String?> sort;
+  final Value<DateTime> updatedAt;
+  final Value<String> deviceId;
+  final Value<int> rowid;
+  const PodcastEpisodeSortsCompanion({
+    this.feedUrl = const Value.absent(),
+    this.sort = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PodcastEpisodeSortsCompanion.insert({
+    required String feedUrl,
+    this.sort = const Value.absent(),
+    required DateTime updatedAt,
+    required String deviceId,
+    this.rowid = const Value.absent(),
+  }) : feedUrl = Value(feedUrl),
+       updatedAt = Value(updatedAt),
+       deviceId = Value(deviceId);
+  static Insertable<PodcastEpisodeSortRow> custom({
+    Expression<String>? feedUrl,
+    Expression<String>? sort,
+    Expression<DateTime>? updatedAt,
+    Expression<String>? deviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (feedUrl != null) 'feed_url': feedUrl,
+      if (sort != null) 'sort': sort,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PodcastEpisodeSortsCompanion copyWith({
+    Value<String>? feedUrl,
+    Value<String?>? sort,
+    Value<DateTime>? updatedAt,
+    Value<String>? deviceId,
+    Value<int>? rowid,
+  }) {
+    return PodcastEpisodeSortsCompanion(
+      feedUrl: feedUrl ?? this.feedUrl,
+      sort: sort ?? this.sort,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (feedUrl.present) {
+      map['feed_url'] = Variable<String>(feedUrl.value);
+    }
+    if (sort.present) {
+      map['sort'] = Variable<String>(sort.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PodcastEpisodeSortsCompanion(')
+          ..write('feedUrl: $feedUrl, ')
+          ..write('sort: $sort, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $GeneratedTranscriptsTable extends GeneratedTranscripts
     with TableInfo<$GeneratedTranscriptsTable, GeneratedTranscriptRow> {
   @override
@@ -13696,6 +14010,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $FoldersTable folders = $FoldersTable(this);
   late final $PodcastFoldersTable podcastFolders = $PodcastFoldersTable(this);
+  late final $PodcastEpisodeSortsTable podcastEpisodeSorts =
+      $PodcastEpisodeSortsTable(this);
   late final $GeneratedTranscriptsTable generatedTranscripts =
       $GeneratedTranscriptsTable(this);
   late final $PodcastPodrollTable podcastPodroll = $PodcastPodrollTable(this);
@@ -13744,6 +14060,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     bookmarks,
     folders,
     podcastFolders,
+    podcastEpisodeSorts,
     generatedTranscripts,
     podcastPodroll,
     podcastPeople,
@@ -19774,6 +20091,214 @@ typedef $$PodcastFoldersTableProcessedTableManager =
       PodcastFolderRow,
       PrefetchHooks Function()
     >;
+typedef $$PodcastEpisodeSortsTableCreateCompanionBuilder =
+    PodcastEpisodeSortsCompanion Function({
+      required String feedUrl,
+      Value<String?> sort,
+      required DateTime updatedAt,
+      required String deviceId,
+      Value<int> rowid,
+    });
+typedef $$PodcastEpisodeSortsTableUpdateCompanionBuilder =
+    PodcastEpisodeSortsCompanion Function({
+      Value<String> feedUrl,
+      Value<String?> sort,
+      Value<DateTime> updatedAt,
+      Value<String> deviceId,
+      Value<int> rowid,
+    });
+
+class $$PodcastEpisodeSortsTableFilterComposer
+    extends Composer<_$AppDatabase, $PodcastEpisodeSortsTable> {
+  $$PodcastEpisodeSortsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sort => $composableBuilder(
+    column: $table.sort,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PodcastEpisodeSortsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PodcastEpisodeSortsTable> {
+  $$PodcastEpisodeSortsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get feedUrl => $composableBuilder(
+    column: $table.feedUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sort => $composableBuilder(
+    column: $table.sort,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PodcastEpisodeSortsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PodcastEpisodeSortsTable> {
+  $$PodcastEpisodeSortsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get feedUrl =>
+      $composableBuilder(column: $table.feedUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get sort =>
+      $composableBuilder(column: $table.sort, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+}
+
+class $$PodcastEpisodeSortsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PodcastEpisodeSortsTable,
+          PodcastEpisodeSortRow,
+          $$PodcastEpisodeSortsTableFilterComposer,
+          $$PodcastEpisodeSortsTableOrderingComposer,
+          $$PodcastEpisodeSortsTableAnnotationComposer,
+          $$PodcastEpisodeSortsTableCreateCompanionBuilder,
+          $$PodcastEpisodeSortsTableUpdateCompanionBuilder,
+          (
+            PodcastEpisodeSortRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PodcastEpisodeSortsTable,
+              PodcastEpisodeSortRow
+            >,
+          ),
+          PodcastEpisodeSortRow,
+          PrefetchHooks Function()
+        > {
+  $$PodcastEpisodeSortsTableTableManager(
+    _$AppDatabase db,
+    $PodcastEpisodeSortsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PodcastEpisodeSortsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PodcastEpisodeSortsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PodcastEpisodeSortsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> feedUrl = const Value.absent(),
+                Value<String?> sort = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastEpisodeSortsCompanion(
+                feedUrl: feedUrl,
+                sort: sort,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String feedUrl,
+                Value<String?> sort = const Value.absent(),
+                required DateTime updatedAt,
+                required String deviceId,
+                Value<int> rowid = const Value.absent(),
+              }) => PodcastEpisodeSortsCompanion.insert(
+                feedUrl: feedUrl,
+                sort: sort,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PodcastEpisodeSortsTable, PodcastEpisodeSortRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PodcastEpisodeSortsTable,
+                    PodcastEpisodeSortRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PodcastEpisodeSortsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PodcastEpisodeSortsTable,
+      PodcastEpisodeSortRow,
+      $$PodcastEpisodeSortsTableFilterComposer,
+      $$PodcastEpisodeSortsTableOrderingComposer,
+      $$PodcastEpisodeSortsTableAnnotationComposer,
+      $$PodcastEpisodeSortsTableCreateCompanionBuilder,
+      $$PodcastEpisodeSortsTableUpdateCompanionBuilder,
+      (
+        PodcastEpisodeSortRow,
+        BaseReferences<
+          _$AppDatabase,
+          $PodcastEpisodeSortsTable,
+          PodcastEpisodeSortRow
+        >,
+      ),
+      PodcastEpisodeSortRow,
+      PrefetchHooks Function()
+    >;
 typedef $$GeneratedTranscriptsTableCreateCompanionBuilder =
     GeneratedTranscriptsCompanion Function({
       required String id,
@@ -21175,6 +21700,8 @@ class $AppDatabaseManager {
       $$FoldersTableTableManager(_db, _db.folders);
   $$PodcastFoldersTableTableManager get podcastFolders =>
       $$PodcastFoldersTableTableManager(_db, _db.podcastFolders);
+  $$PodcastEpisodeSortsTableTableManager get podcastEpisodeSorts =>
+      $$PodcastEpisodeSortsTableTableManager(_db, _db.podcastEpisodeSorts);
   $$GeneratedTranscriptsTableTableManager get generatedTranscripts =>
       $$GeneratedTranscriptsTableTableManager(_db, _db.generatedTranscripts);
   $$PodcastPodrollTableTableManager get podcastPodroll =>

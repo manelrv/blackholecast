@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../domain/episode_list.dart';
 import '../../domain/playback_settings.dart';
 import 'app_database.dart';
 import 'sync_keys.dart';
@@ -21,6 +22,7 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   static const allowMobileDataKey = 'allow_mobile_data';
   static const notifyNewEpisodesKey = 'notify_new_episodes';
   static const deleteAfterListeningKey = 'delete_after_listening';
+  static const defaultEpisodeSortKey = SyncedSettings.defaultEpisodeSort;
   static const _keys = [
     speedKey,
     skipBackKey,
@@ -31,6 +33,8 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     allowMobileDataKey,
     notifyNewEpisodesKey,
     deleteAfterListeningKey,
+    defaultEpisodeSortKey,
+    LocalSettings.podcastSort,
   ];
 
   @override
@@ -71,6 +75,12 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
         values[deleteAfterListeningKey],
         defaultDeleteAfterListening,
       ),
+      // The order chosen since D45, else the one the listener had chosen
+      // before (the old device-only key, left in place), else newest first.
+      defaultEpisodeSort:
+          parseEpisodeSort(values[defaultEpisodeSortKey]) ??
+          parseEpisodeSort(values[LocalSettings.podcastSort]) ??
+          EpisodeSort.newest,
     );
   }
 
@@ -172,4 +182,8 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
   @override
   Future<void> setDeleteAfterListening(bool delete) =>
       _put(deleteAfterListeningKey, '$delete');
+
+  @override
+  Future<void> setDefaultEpisodeSort(EpisodeSort sort) =>
+      _put(defaultEpisodeSortKey, sort.name);
 }

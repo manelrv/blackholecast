@@ -22,6 +22,8 @@ export 'models/sync_bookmark.dart';
 export 'models/sync_changes.dart';
 export 'models/sync_changes_result.dart';
 export 'models/sync_episode_archive.dart';
+export 'models/sync_episode_sort.dart';
+export 'models/sync_episode_sort_sort.dart';
 export 'models/sync_episode_state.dart';
 export 'models/sync_folder.dart';
 export 'models/sync_folder_colour.dart';

@@ -4,8 +4,38 @@ import '../../domain/episode_list.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../widgets/episode_sort_label.dart';
 import '../widgets/hairline_rule.dart';
 import '../widgets/sort_menu_button.dart';
+
+/// What the podcast's order menu can pick (D45, S5): the podcast's own order,
+/// or [byDefault], which clears it so the podcast follows the default order
+/// again. The menu cannot use a null option (a popup menu treats null as
+/// dismissed), hence this enum.
+enum EpisodeSortChoice {
+  byDefault,
+  newest,
+  oldest,
+  longest,
+  shortest;
+
+  /// The own order this choice sets; null for [byDefault].
+  EpisodeSort? get sort => switch (this) {
+    EpisodeSortChoice.byDefault => null,
+    EpisodeSortChoice.newest => EpisodeSort.newest,
+    EpisodeSortChoice.oldest => EpisodeSort.oldest,
+    EpisodeSortChoice.longest => EpisodeSort.longest,
+    EpisodeSortChoice.shortest => EpisodeSort.shortest,
+  };
+
+  static EpisodeSortChoice of(EpisodeSort? own) => switch (own) {
+    null => EpisodeSortChoice.byDefault,
+    EpisodeSort.newest => EpisodeSortChoice.newest,
+    EpisodeSort.oldest => EpisodeSortChoice.oldest,
+    EpisodeSort.longest => EpisodeSortChoice.longest,
+    EpisodeSort.shortest => EpisodeSortChoice.shortest,
+  };
+}
 
 /// Editorial filter tabs (text, the selected one in the text colour with an
 /// underline, a hairline below) and, at the end, the filter menu (only Show
@@ -19,6 +49,8 @@ class EpisodeFilterBar extends StatelessWidget {
     required this.unplayed,
     required this.showArchived,
     required this.sort,
+    required this.ownSort,
+    required this.defaultSort,
     required this.onFilter,
     required this.onShowArchived,
     required this.onSort,
@@ -28,11 +60,20 @@ class EpisodeFilterBar extends StatelessWidget {
   final int unplayed;
   final bool showArchived;
 
-  /// The direction in effect (the podcast's default until one is chosen).
+  /// The direction in effect: the podcast's own order, else [defaultSort].
   final EpisodeSort sort;
+
+  /// The podcast's own order; null while it follows [defaultSort].
+  final EpisodeSort? ownSort;
+
+  /// The order the podcast follows when it has none of its own (the global
+  /// default, or oldest first for a serial podcast).
+  final EpisodeSort defaultSort;
   final ValueChanged<EpisodeFilter> onFilter;
   final ValueChanged<bool> onShowArchived;
-  final ValueChanged<EpisodeSort> onSort;
+
+  /// Sets the podcast's own order; null goes back to the default.
+  final ValueChanged<EpisodeSort?> onSort;
 
   String _label(AppLocalizations l10n, EpisodeFilter f) => switch (f) {
     EpisodeFilter.unplayed => l10n.podcastTabUnplayed(unplayed),
@@ -102,17 +143,18 @@ class EpisodeFilterBar extends StatelessWidget {
           alignment: AlignmentDirectional.centerEnd,
           child: Padding(
             padding: const EdgeInsetsDirectional.only(end: BhcSpacing.edge),
-            child: SortMenuButton<EpisodeSort>(
+            child: SortMenuButton<EpisodeSortChoice>(
               key: const ValueKey('episode-sort'),
-              options: EpisodeSort.values,
-              selected: sort,
-              label: (s) => switch (s) {
-                EpisodeSort.newest => l10n.sortNewestFirst,
-                EpisodeSort.oldest => l10n.sortOldestFirst,
-                EpisodeSort.longest => l10n.smartListSortLongest,
-                EpisodeSort.shortest => l10n.smartListSortShortest,
+              options: EpisodeSortChoice.values,
+              selected: EpisodeSortChoice.of(ownSort),
+              currentLabel: episodeSortLabel(l10n, sort),
+              label: (c) => switch (c.sort) {
+                null => l10n.sortDefaultOption(
+                  episodeSortLabel(l10n, defaultSort),
+                ),
+                final s => episodeSortLabel(l10n, s),
               },
-              onSelected: onSort,
+              onSelected: (c) => onSort(c.sort),
             ),
           ),
         ),

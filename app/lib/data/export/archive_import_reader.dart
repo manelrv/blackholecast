@@ -356,6 +356,23 @@ ReadArchive readDataArchive(
       },
       SyncPodcastSettings.fromJson,
     ),
+    // An archive from before D45 has no `episodeSorts`: the local orders are
+    // kept.
+    'episode_sort': documents['settings.json']!.containsKey('episodeSorts')
+        ? r.list('settings.json', documents['settings.json']!, 'episodeSorts', (
+            i,
+          ) {
+            // The key is required: a missing one is not "back to the
+            // default" (null), it must not clear a local order.
+            if (!i.map.containsKey('sort')) throw i.bad();
+            return {
+              'feed_url': i.str('feedUrl'),
+              'sort': i.strOrNull('sort'),
+              'updated_at': i.time('updatedAt'),
+              'device_id': i.str('deviceId'),
+            };
+          }, SyncEpisodeSort.fromJson)
+        : const <Map<String, Object?>>[],
   };
 
   // Transcripts: each indexed file is read, checked and staged.

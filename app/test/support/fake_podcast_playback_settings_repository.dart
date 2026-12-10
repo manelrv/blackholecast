@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/playback_effects.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
@@ -18,6 +19,7 @@ class FakePodcastPlaybackSettingsRepository
   final boostCalls = <(Uri, bool?)>[];
   final sponsorCalls = <(Uri, bool?)>[];
   final autoTranscribeCalls = <(Uri, AutoTranscribe?)>[];
+  final episodeSortCalls = <(Uri, EpisodeSort?)>[];
 
   /// Number of [watch] streams currently listened to.
   int get activeWatchers => _watchers;
@@ -68,6 +70,7 @@ class FakePodcastPlaybackSettingsRepository
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
         autoTranscribe: old.autoTranscribe,
+        episodeSort: old.episodeSort,
       ),
     );
   }
@@ -87,6 +90,7 @@ class FakePodcastPlaybackSettingsRepository
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
         autoTranscribe: old.autoTranscribe,
+        episodeSort: old.episodeSort,
       ),
     );
   }
@@ -106,6 +110,7 @@ class FakePodcastPlaybackSettingsRepository
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
         autoTranscribe: old.autoTranscribe,
+        episodeSort: old.episodeSort,
       ),
     );
   }
@@ -124,6 +129,7 @@ class FakePodcastPlaybackSettingsRepository
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
         autoTranscribe: old.autoTranscribe,
+        episodeSort: old.episodeSort,
       ),
     );
   }
@@ -142,6 +148,7 @@ class FakePodcastPlaybackSettingsRepository
         voiceBoost: enabled,
         skipSponsorChapters: old.skipSponsorChapters,
         autoTranscribe: old.autoTranscribe,
+        episodeSort: old.episodeSort,
       ),
     );
   }
@@ -160,6 +167,7 @@ class FakePodcastPlaybackSettingsRepository
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: enabled,
         autoTranscribe: old.autoTranscribe,
+        episodeSort: old.episodeSort,
       ),
     );
   }
@@ -178,6 +186,26 @@ class FakePodcastPlaybackSettingsRepository
         voiceBoost: old.voiceBoost,
         skipSponsorChapters: old.skipSponsorChapters,
         autoTranscribe: choice,
+        episodeSort: old.episodeSort,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setEpisodeSort(Uri feedUrl, EpisodeSort? sort) async {
+    episodeSortCalls.add((feedUrl, sort));
+    final old = of(feedUrl);
+    seed(
+      feedUrl,
+      PodcastPlaybackSettings(
+        speed: old.speed,
+        skipIntroSeconds: old.skipIntroSeconds,
+        skipOutroSeconds: old.skipOutroSeconds,
+        trimLevel: old.trimLevel,
+        voiceBoost: old.voiceBoost,
+        skipSponsorChapters: old.skipSponsorChapters,
+        autoTranscribe: old.autoTranscribe,
+        episodeSort: sort,
       ),
     );
   }

@@ -1167,10 +1167,6 @@ class InMemoryScreenPreferences implements ScreenPreferencesRepository {
       _set(_current.copyWith(podcastFilter: filter));
 
   @override
-  Future<void> setPodcastSort(EpisodeSort sort) async =>
-      _set(_current.copyWith(podcastSort: sort));
-
-  @override
   Future<void> setPodcastShowArchived(bool on) async =>
       _set(_current.copyWith(podcastShowArchived: on));
 
@@ -1187,7 +1183,7 @@ class InMemoryScreenPreferences implements ScreenPreferencesRepository {
 }
 
 /// The choices in the device's settings table ([LocalSettings.podcastFilter],
-/// [LocalSettings.podcastSort], [LocalSettings.podcastShowArchived],
+/// [LocalSettings.podcastShowArchived],
 /// [LocalSettings.historyFeed]); none is in `SyncedSettings.keys`, so they
 /// never leave the device. Read once before the first frame, like
 /// [SettingsLibraryPreferences].
@@ -1200,7 +1196,6 @@ class SettingsScreenPreferences extends InMemoryScreenPreferences {
         await (db.select(db.settings)..where(
               (s) => s.key.isIn([
                 LocalSettings.podcastFilter,
-                LocalSettings.podcastSort,
                 LocalSettings.podcastShowArchived,
                 LocalSettings.historyFeed,
                 LocalSettings.sidebarCollapsed,
@@ -1214,9 +1209,6 @@ class SettingsScreenPreferences extends InMemoryScreenPreferences {
       ScreenPreferences(
         podcastFilter: ScreenPreferences.parseFilter(
           values[LocalSettings.podcastFilter],
-        ),
-        podcastSort: ScreenPreferences.parseSort(
-          values[LocalSettings.podcastSort],
         ),
         podcastShowArchived:
             values[LocalSettings.podcastShowArchived] == 'true',
@@ -1236,12 +1228,6 @@ class SettingsScreenPreferences extends InMemoryScreenPreferences {
   Future<void> setPodcastFilter(EpisodeFilter filter) async {
     await super.setPodcastFilter(filter);
     await _put(LocalSettings.podcastFilter, filter.name);
-  }
-
-  @override
-  Future<void> setPodcastSort(EpisodeSort sort) async {
-    await super.setPodcastSort(sort);
-    await _put(LocalSettings.podcastSort, sort.name);
   }
 
   @override

@@ -713,6 +713,8 @@
   "libraryViewAll": "Todos",
   "librarySearchHint": "Buscar en tus podcasts",
   "librarySearchEmpty": "Ningún podcast coincide con «{query}».",
+  "settingsDefaultEpisodeSort": "Orden de episodios por defecto",
+  "sortDefaultOption": "Por defecto ({sort})",
   "sortButton": "Ordenar: {sort}",
   "librarySortLatestEpisode": "Último episodio",
   "librarySortAToZ": "A–Z",

@@ -31,6 +31,11 @@ abstract interface class TranscriptTransport {
   );
 }
 
+/// The entry of `capabilities` of a server that stores the episode order (the
+/// `episode_sort` kind and the `default_episode_sort` setting). A server from
+/// before it sends no list, and the app sends it neither of them.
+const episodeSortCapability = 'episode_sort';
+
 /// A sync answer from its decoded JSON. The `podcast_settings`, `smart_list`,
 /// `bookmark`, `folder`, `podcast_folder` and `generated_transcript` entries are decoded one by one: an entry that does not parse
 /// (a fractional number where an integer is required, a wrong type, a colour,
@@ -47,6 +52,7 @@ SyncResponse decodeSyncResponse(Map<String, Object?> json) {
       ('bookmark', _parsesAsBookmark),
       ('folder', _parsesAsFolder),
       ('podcast_folder', _parsesAsPodcastFolder),
+      ('episode_sort', _parsesAsEpisodeSort),
       ('generated_transcript', _parsesAsGeneratedTranscript),
     ]) {
       if (changes[key] is List) {
@@ -105,6 +111,15 @@ bool _parsesAsFolder(Object? item) {
 bool _parsesAsPodcastFolder(Object? item) {
   try {
     SyncPodcastFolder.fromJson(item! as Map<String, Object?>);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _parsesAsEpisodeSort(Object? item) {
+  try {
+    SyncEpisodeSort.fromJson(item! as Map<String, Object?>);
     return true;
   } catch (_) {
     return false;

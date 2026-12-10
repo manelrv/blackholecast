@@ -34,9 +34,9 @@ void main() {
         item as Map<String, Object?>,
   ];
 
-  test('the full pull level is 9 (8 added the sponsor flag, 9 the generated '
-      'transcripts)', () {
-    expect(SyncKeys.fullPullLevel, '9');
+  test('the full pull level is 10 (8 added the sponsor flag, 9 the generated '
+      'transcripts, 10 the episode orders)', () {
+    expect(SyncKeys.fullPullLevel, '10');
   });
 
   test('the flag goes as a bool and a second device receives it', () async {

@@ -36,6 +36,9 @@ abstract final class SyncKind {
   /// Key: the normalized feed URL of the podcast.
   static const podcastFolder = 'podcast_folder';
 
+  /// Key: the normalized feed URL of the podcast (D45).
+  static const episodeSort = 'episode_sort';
+
   /// Key: the transcript id ([generatedTranscriptId]).
   static const generatedTranscript = 'generated_transcript';
 }
@@ -111,7 +114,7 @@ abstract final class SyncKeys {
   /// smart lists, `5` also bookmarks, `6` also the trim fields of
   /// `listening_stats` and `podcast_settings`, `7` also folders and podcast
   /// folders, `8` also `skip_sponsor_chapters` of `podcast_settings`, `9` also generated
-  /// transcripts. A lower (or no) value pulls
+  /// transcripts, `10` also the episode orders (`episode_sort`). A lower (or no) value pulls
   /// again once: an older build may also have moved the cursor past other
   /// devices' `listening_stats`, `episode_archive`, `smart_list`, `bookmark`,
   /// `folder` or `podcast_folder` rows (another device may have archived, made a
@@ -121,12 +124,27 @@ abstract final class SyncKeys {
   static const historyPulled = 'sync_history_full_pull_done';
 
   /// The level this build needs (see [historyPulled]).
-  static const fullPullLevel = '9';
+  static const fullPullLevel = '10';
 
   /// Set while the full pull that a level bump started has not reached its
   /// last page: every pass until then applies in replay mode, even when it
   /// resumes from the stored cursor after a failure between pages.
   static const fullPullInProgress = 'sync_full_pull_in_progress';
+
+  /// Set when a server that does not list the `episode_sort` capability
+  /// answered after the full pull of level 10 was done (a rollback): it may
+  /// have moved the cursor past episode orders it did not return. The first
+  /// answer that lists the capability again lowers [historyPulled] so the next
+  /// run pulls everything once more, and the replay that reaches its last page
+  /// with the capability clears this.
+  static const episodeSortGap = 'sync_episode_sort_gap';
+
+  /// Set when a page of a replay (a full pull) came from a server that did not
+  /// list the `episode_sort` capability: it may have left episode orders out,
+  /// so the replay does not count as complete. The last page of the replay
+  /// then lowers [historyPulled] so the next run replays again, and clears
+  /// this.
+  static const episodeSortReplayDirty = 'sync_episode_sort_replay_dirty';
 }
 
 /// `settings` keys that never sync and belong to no other feature: they
@@ -189,9 +207,13 @@ abstract final class LocalSettings {
   /// [SyncedSettings.keys].
   static const podcastFilter = 'podcast_filter';
 
-  /// The podcast screen's episode order the listener picked (`newest` or
-  /// `oldest`); absent or anything else keeps each podcast's own default.
-  /// Never in [SyncedSettings.keys].
+  /// The device-only episode order the listener picked before D45 (an
+  /// `EpisodeSort` name), one for every podcast. No longer written: the order
+  /// is now per podcast (`podcast_playback_settings.episode_sort`) with the
+  /// synced default [SyncedSettings.defaultEpisodeSort]. It is still read, when
+  /// no default was chosen since, as that default, so an upgrade keeps the
+  /// listener's choice; it is never rewritten or deleted. Never in
+  /// [SyncedSettings.keys].
   static const podcastSort = 'podcast_sort';
 
   /// The podcast screen's "Show archived": `true`; anything else is off.
@@ -234,6 +256,9 @@ abstract final class SyncedSettings {
   static const continueWithPodcast = 'continue_with_podcast';
   static const headsetButtons = 'headset_buttons';
 
+  /// The episode order of every episodic podcast without its own (D45).
+  static const defaultEpisodeSort = 'default_episode_sort';
+
   static const keys = {
     speed,
     skipBack,
@@ -241,5 +266,6 @@ abstract final class SyncedSettings {
     autoplayQueue,
     continueWithPodcast,
     headsetButtons,
+    defaultEpisodeSort,
   };
 }

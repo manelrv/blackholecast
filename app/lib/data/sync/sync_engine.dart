@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import '../../domain/account_repository.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/bookmark.dart';
+import '../../domain/episode_list.dart' show parseEpisodeSort;
 import '../../domain/folder.dart';
 import '../../domain/generated_transcript_sync.dart';
 import '../../domain/listening_stats.dart' show parseStatsDay;
@@ -288,6 +289,11 @@ class SyncEngine implements SyncRunner {
     )..where((m) => m.deviceId.equals(own))).get()) {
       if (_podcastFolderOf(m) != null) see(m.updatedAt);
     }
+    for (final e in await (_db.select(
+      _db.podcastEpisodeSorts,
+    )..where((e) => e.deviceId.equals(own))).get()) {
+      if (_episodeSortOf(e) != null) see(e.updatedAt);
+    }
     for (final t in await (_db.select(
       _db.generatedTranscripts,
     )..where((t) => t.deviceId.equals(own))).get()) {
@@ -521,6 +527,8 @@ class SyncEngine implements SyncRunner {
         (SyncKind.folder, f.id),
       for (final m in await _db.select(_db.podcastFolders).get())
         (SyncKind.podcastFolder, m.feedUrl),
+      for (final e in await _db.select(_db.podcastEpisodeSorts).get())
+        (SyncKind.episodeSort, e.feedUrl),
       // A live transcript this device does not hold has no blob to go with it.
       for (final t in await _db.select(_db.generatedTranscripts).get())
         if (t.removed || t.downloaded) (SyncKind.generatedTranscript, t.id),
@@ -556,24 +564,84 @@ class SyncEngine implements SyncRunner {
     // stored with each page but the last keeps the resumed passes in replay.
     final fullPull =
         await _get(SyncKeys.historyPulled) != SyncKeys.fullPullLevel;
-    final replay = fullPull || await _get(SyncKeys.fullPullInProgress) != null;
+    var replay = fullPull || await _get(SyncKeys.fullPullInProgress) != null;
     String? cursor = fullPull ? null : await _get(SyncKeys.cursor);
+    _replayAbandoned = false;
+    // One exchange, in replay or not as the stored state says now: a replay
+    // that ended as not complete (see [_replayAbandoned]) is over for the rest
+    // of this pass, whose later exchanges continue from the cursor as ordinary
+    // pulls; the next run starts the replay again.
+    Future<String?> exchange(_Chunk chunk) async {
+      final next = await _exchange(accessToken, chunk, cursor, replay: replay);
+      if (_replayAbandoned) {
+        replay = false;
+        _replayAbandoned = false;
+      }
+      return next;
+    }
+
     if (await _hasBlobsToUpload()) {
       // Learn what the server holds first: there is one blob per transcript,
       // so a transcript that lost to a newer one (another device generated it
       // again) must not overwrite the winner's bytes. A loser's row is
       // replaced by the winner here, and so is not uploaded.
-      cursor = await _exchange(accessToken, _Chunk(), cursor, replay: replay);
+      cursor = await exchange(_Chunk());
     }
     final uploaded = await _uploadBlobs(accessToken);
+    // Asked again in every run: a server that lost the capability (a
+    // rollback) must not get the orders it would drop.
+    _sortsAllowed = false;
+    _sortsGated = 0;
     for (final chunk in await _plan(uploaded)) {
-      cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
-      await _clearSent(chunk.rows);
+      cursor = await exchange(chunk);
+      await _clearSentRows(chunk);
       if (chunk.generatedTranscripts.any((g) => g.removed)) {
         _sentTranscriptTombstone = true;
       }
     }
+    // The first answer that lists the capability came during this run: what
+    // waited for it (episode orders, the default order) goes now.
+    if (_sortsAllowed && _sortsGated > 0) {
+      for (final chunk in await _plan(uploaded)) {
+        cursor = await exchange(chunk);
+        await _clearSentRows(chunk);
+      }
+    }
   }
+
+  /// Set by [_applyPage] when it lowered the stored level because the replay
+  /// it belonged to is not complete (a page came from a server without the
+  /// capability, or a rollback ended): the replay must start again from the
+  /// beginning in the next run, and nothing later in this pass may complete it.
+  bool _replayAbandoned = false;
+
+  /// Whether the answer to the last request that carried items listed the
+  /// `episode_sort` capability.
+  bool _answeredCapable = false;
+
+  /// Clears the rows of [chunk] from the outbox, except episode orders and the
+  /// default order when the answer to their request did not list the
+  /// capability (the server was rolled back since the one before): it ignored
+  /// the orders and answered 200, so they are still to be sent.
+  Future<void> _clearSentRows(_Chunk chunk) => _clearSent([
+    for (final r in chunk.rows)
+      if (_answeredCapable ||
+          !(r.kind == SyncKind.episodeSort ||
+              (r.kind == SyncKind.setting &&
+                  r.itemKey == SyncedSettings.defaultEpisodeSort)))
+        r,
+  ]);
+
+  /// Whether the last answer of this run listed the `episode_sort`
+  /// capability. Episode orders and the default order are only sent from
+  /// then on: a server from before it would drop the orders yet answer 200 (so
+  /// they would count as sent) and answer 400 to the setting. Asked again in
+  /// every run and kept nowhere; until an answer lists it those items wait in
+  /// the outbox, the other kinds go as always.
+  bool _sortsAllowed = false;
+
+  /// How many queued orders (and default orders) the last plan held back.
+  int _sortsGated = 0;
 
   /// Sends [changes] with [cursor], then pulls page after page until `more`
   /// is false; every page is applied and its cursor stored in one transaction.
@@ -597,7 +665,11 @@ class SyncEngine implements SyncRunner {
       );
       final receivedAt = _clock();
       await _recordClock(response.serverTime, sentAt, receivedAt);
-      await _applyPage(response, chunk, replay);
+      final capable =
+          response.capabilities?.contains(episodeSortCapability) ?? false;
+      await _applyPage(response, chunk, replay, capable);
+      _sortsAllowed = capable;
+      if (sending != null) _answeredCapable = capable;
       cursor = response.cursor;
       if (!response.more) return cursor;
       sending = null;
@@ -661,11 +733,21 @@ class SyncEngine implements SyncRunner {
         SyncKind.bookmark => await _bookmarkItemOf(row.itemKey),
         SyncKind.folder => await _folderItemOf(row.itemKey),
         SyncKind.podcastFolder => await _podcastFolderItemOf(row.itemKey),
+        SyncKind.episodeSort => await _episodeSortItemOf(row.itemKey),
         SyncKind.generatedTranscript => await _generatedTranscriptItemOf(
           row.itemKey,
         ),
         _ => null,
       };
+      // Episode orders and the default order go only to a server that says it
+      // knows them (see [_sortsAllowed]): they wait in the outbox.
+      if (!_sortsAllowed &&
+          (row.kind == SyncKind.episodeSort ||
+              (row.kind == SyncKind.setting &&
+                  row.itemKey == SyncedSettings.defaultEpisodeSort))) {
+        _sortsGated++;
+        continue;
+      }
       // A live transcript goes out only with the hash whose bytes this run
       // uploaded: it was regenerated since (or its blob is waiting), so the
       // row stays queued and the next run uploads the new bytes first.
@@ -718,6 +800,7 @@ class SyncEngine implements SyncRunner {
       // The server applies folders before memberships.
       SyncKind.folder,
       SyncKind.podcastFolder,
+      SyncKind.episodeSort,
       SyncKind.generatedTranscript,
     ];
     final sorted = [
@@ -1019,6 +1102,33 @@ class SyncEngine implements SyncRunner {
     );
   }
 
+  Future<Object?> _episodeSortItemOf(String itemKey) async {
+    final row = await (_db.select(
+      _db.podcastEpisodeSorts,
+    )..where((e) => e.feedUrl.equals(itemKey))).getSingleOrNull();
+    return row == null ? null : _episodeSortOf(row);
+  }
+
+  /// The item of an episode order row, null when the server would refuse it.
+  static SyncEpisodeSort? _episodeSortOf(PodcastEpisodeSortRow row) {
+    final stamp = row.updatedAt.toUtc().millisecondsSinceEpoch;
+    final sort = row.sort == null
+        ? null
+        : SyncEpisodeSortSort.values.asNameMap()[row.sort];
+    if (!isSyncableMembershipUrl(row.feedUrl) ||
+        (row.sort != null && sort == null) ||
+        !_deviceIdValid(row.deviceId) ||
+        stamp < 0) {
+      return null;
+    }
+    return SyncEpisodeSort(
+      feedUrl: row.feedUrl,
+      sort: sort,
+      updatedAt: stamp,
+      deviceId: row.deviceId,
+    );
+  }
+
   Future<Object?> _podcastFolderItemOf(String itemKey) async {
     final row = await (_db.select(
       _db.podcastFolders,
@@ -1300,6 +1410,8 @@ class SyncEngine implements SyncRunner {
         return HeadsetButtonsMode.values.asNameMap().containsKey(raw)
             ? raw
             : null;
+      case SyncedSettings.defaultEpisodeSort:
+        return parseEpisodeSort(raw)?.name;
     }
     return null;
   }
@@ -1325,6 +1437,8 @@ class SyncEngine implements SyncRunner {
                 HeadsetButtonsMode.values.asNameMap().containsKey(value)
             ? value
             : null;
+      case SyncedSettings.defaultEpisodeSort:
+        return value is String ? parseEpisodeSort(value)?.name : null;
     }
     return null;
   }
@@ -1381,6 +1495,7 @@ class SyncEngine implements SyncRunner {
     SyncResponse response,
     _Chunk chunk,
     bool replay,
+    bool capable,
   ) async {
     final sent = chunk.generations;
     final effects = await _write(() async {
@@ -1417,6 +1532,7 @@ class SyncEngine implements SyncRunner {
           bookmark: pulled.bookmark,
           folder: pulled.folder,
           podcastFolder: pulled.podcastFolder,
+          episodeSort: pulled.episodeSort,
           generatedTranscript: pulled.generatedTranscript,
         ),
         effects,
@@ -1425,7 +1541,42 @@ class SyncEngine implements SyncRunner {
         replay: replay,
       );
       await _put(SyncKeys.cursor, response.cursor);
-      await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
+      // Level 10 (the episode orders) is only reached by answers that list the
+      // capability: one that does not would not have returned them, and the
+      // cursor moves past what it left out.
+      final level = await _get(SyncKeys.historyPulled);
+      final gap = await _get(SyncKeys.episodeSortGap) != null;
+      if (capable) {
+        if (gap && !replay) {
+          // The rollback is over: pull everything once more, next run.
+          await _put(SyncKeys.historyPulled, '9');
+          await _delete(SyncKeys.episodeSortReplayDirty);
+          _replayAbandoned = true;
+        } else if (replay &&
+            !response.more &&
+            await _get(SyncKeys.episodeSortReplayDirty) != null) {
+          // Every page of a replay must come from a server that lists the
+          // capability: one did not, so this one is not complete.
+          await _put(SyncKeys.historyPulled, '9');
+          await _delete(SyncKeys.episodeSortReplayDirty);
+          _replayAbandoned = true;
+        } else {
+          // Only a replay (or a build already at the level) reaches it: the
+          // later exchanges of a pass whose replay was abandoned are ordinary
+          // pulls and leave the lowered level alone.
+          if (replay || level == SyncKeys.fullPullLevel) {
+            await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
+          }
+          if (replay && !response.more) {
+            await _delete(SyncKeys.episodeSortGap);
+          }
+        }
+      } else {
+        if (replay) await _put(SyncKeys.episodeSortReplayDirty, '1');
+        if (level == SyncKeys.fullPullLevel) {
+          await _put(SyncKeys.episodeSortGap, '1');
+        }
+      }
       if (replay) {
         if (response.more) {
           await _put(SyncKeys.fullPullInProgress, '1');
@@ -1536,6 +1687,11 @@ class SyncEngine implements SyncRunner {
     for (final m in changes.podcastFolder ?? const <SyncPodcastFolder>[]) {
       final o = await _applyPodcastFolder(m, adopt);
       record?.call(SyncKind.podcastFolder, feed(m.feedUrl), o);
+    }
+    // Likewise for a server from before episode orders.
+    for (final e in changes.episodeSort ?? const <SyncEpisodeSort>[]) {
+      final o = await _applyEpisodeSort(e, adopt);
+      record?.call(SyncKind.episodeSort, feed(e.feedUrl), o);
     }
     // Likewise for a server from before generated transcripts.
     for (final g
@@ -2499,6 +2655,39 @@ class SyncEngine implements SyncRunner {
     return local == null ? MergeOutcome.added : MergeOutcome.updated;
   }
 
+  Future<MergeOutcome> _applyEpisodeSort(
+    SyncEpisodeSort e,
+    bool Function(String, String, String) adopt,
+  ) async {
+    final feedUrl = _normalizedFeed(e.feedUrl);
+    if (feedUrl == null || !_deviceIdValid(e.deviceId) || e.updatedAt < 0) {
+      return MergeOutcome.skipped;
+    }
+    final local = await (_db.select(
+      _db.podcastEpisodeSorts,
+    )..where((r) => r.feedUrl.equals(feedUrl))).getSingleOrNull();
+    if (!_wins(
+      adopt(SyncKind.episodeSort, feedUrl, e.deviceId),
+      e.updatedAt,
+      e.deviceId,
+      local?.updatedAt,
+      local?.deviceId,
+    )) {
+      return MergeOutcome.skipped;
+    }
+    await _db
+        .into(_db.podcastEpisodeSorts)
+        .insertOnConflictUpdate(
+          PodcastEpisodeSortsCompanion.insert(
+            feedUrl: feedUrl,
+            sort: Value(e.sort?.name),
+            updatedAt: _time(e.updatedAt),
+            deviceId: e.deviceId,
+          ),
+        );
+    return local == null ? MergeOutcome.added : MergeOutcome.updated;
+  }
+
   /// A counters row of any device. Only the owning device writes a row, so
   /// the stamp rule decides between the copies of one row; a row of another
   /// device is never edited here, only replaced by a newer copy of itself.
@@ -2620,6 +2809,7 @@ class _Built extends _Sent {
       final SyncBookmark k => k.toJson(),
       final SyncFolder f => f.toJson(),
       final SyncPodcastFolder m => m.toJson(),
+      final SyncEpisodeSort e => e.toJson(),
       final SyncGeneratedTranscript g => g.toJson(),
       _ => const <String, Object?>{},
     };
@@ -2643,6 +2833,7 @@ class _Chunk {
   final bookmarks = <SyncBookmark>[];
   final folders = <SyncFolder>[];
   final podcastFolders = <SyncPodcastFolder>[];
+  final episodeSorts = <SyncEpisodeSort>[];
   final generatedTranscripts = <SyncGeneratedTranscript>[];
   final rows = <_Sent>[];
 
@@ -2678,6 +2869,8 @@ class _Chunk {
         folders.add(f);
       case final SyncPodcastFolder m:
         podcastFolders.add(m);
+      case final SyncEpisodeSort e:
+        episodeSorts.add(e);
       case final SyncGeneratedTranscript g:
         generatedTranscripts.add(g);
     }
@@ -2703,6 +2896,7 @@ class _Chunk {
           bookmark: bookmarks,
           folder: folders,
           podcastFolder: podcastFolders,
+          episodeSort: episodeSorts,
           generatedTranscript: generatedTranscripts,
         );
 }

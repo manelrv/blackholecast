@@ -1254,6 +1254,42 @@ func runSync(t *testing.T, newStore func(t *testing.T) store.Store) {
 			t.Fatalf("newer stamp: %+v", r.Changes)
 		}
 	})
+	sub("episode sorts are their own kind: null by default, replaced whole by their own stamp, apart from the podcast settings", func(t *testing.T, s store.Store) {
+		u := user(t, s, "a@example.com")
+		mode := func(v string) *string { return &v }
+		feed := "https://sort.example/rss"
+		// The podcast's other settings and its sort never share a stamp.
+		r := sync(t, s, u, 0, store.SyncChanges{
+			EpisodeSort:     []store.SyncEpisodeSort{{FeedURL: feed, Sort: mode("longest"), SyncStamp: stamp(base, "app")}, {FeedURL: "https://null.example/rss", SyncStamp: stamp(base, "app")}},
+			PodcastSettings: []store.SyncPodcastSettings{{FeedURL: feed, SkipIntroSeconds: 10, SyncStamp: stamp(base+5, "legacy")}},
+		}, 500)
+		if len(r.Changes) != 3 {
+			t.Fatalf("%d changes", len(r.Changes))
+		}
+		var got []store.SyncEpisodeSort
+		for _, c := range r.Changes {
+			if c.EpisodeSort != nil {
+				got = append(got, *c.EpisodeSort)
+			}
+		}
+		if len(got) != 2 || got[0].FeedURL != feed || got[0].Sort == nil || *got[0].Sort != "longest" || got[1].Sort != nil {
+			t.Fatalf("sorts = %+v", got)
+		}
+		// A newer legacy podcast settings item leaves the sort alone.
+		r = sync(t, s, u, 3, store.SyncChanges{PodcastSettings: []store.SyncPodcastSettings{{FeedURL: feed, SkipIntroSeconds: 45, SyncStamp: stamp(base+9, "legacy")}}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].EpisodeSort != nil {
+			t.Fatalf("settings change touched the sort: %+v", r.Changes)
+		}
+		older := store.SyncEpisodeSort{FeedURL: feed, Sort: mode("oldest"), SyncStamp: stamp(base-1, "app")}
+		if r := sync(t, s, u, 4, store.SyncChanges{EpisodeSort: []store.SyncEpisodeSort{older}}, 500); len(r.Changes) != 0 || r.Cursor != 4 {
+			t.Fatalf("older stamp applied: %+v", r)
+		}
+		cleared := store.SyncEpisodeSort{FeedURL: feed, SyncStamp: stamp(base+1, "app")}
+		r = sync(t, s, u, 4, store.SyncChanges{EpisodeSort: []store.SyncEpisodeSort{cleared}}, 500)
+		if len(r.Changes) != 1 || r.Changes[0].EpisodeSort == nil || r.Changes[0].EpisodeSort.Sort != nil {
+			t.Fatalf("cleared = %+v", r.Changes)
+		}
+	})
 	sub("generated transcripts keep platform, null by default, replaced whole by the stamp", func(t *testing.T, s store.Store) {
 		u := user(t, s, "a@example.com")
 		mac := "macos"

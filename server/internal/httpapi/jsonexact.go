@@ -90,7 +90,7 @@ func (c *syncChanges) UnmarshalJSON(b []byte) error {
 		jsonField{"listening_stats", &c.ListeningStats, false},
 		jsonField{"episode_archive", &c.EpisodeArchive, false},
 		jsonField{"smart_list", &c.SmartList, false}, jsonField{"bookmark", &c.Bookmark, false},
-		jsonField{"folder", &c.Folder, false}, jsonField{"podcast_folder", &c.PodcastFolder, false},
+		jsonField{"folder", &c.Folder, false}, jsonField{"podcast_folder", &c.PodcastFolder, false}, jsonField{"episode_sort", &c.EpisodeSort, false},
 		jsonField{"generated_transcript", &c.GeneratedTranscript, false})
 }
 
@@ -178,6 +178,12 @@ func (f *syncPodcastFolderIn) UnmarshalJSON(d []byte) error {
 	return decodeObject(d,
 		jsonField{"feed_url", &f.FeedURL, true}, jsonField{"folder_id", &f.FolderID, true},
 		jsonField{"updated_at", &f.UpdatedAt, true}, jsonField{"device_id", &f.DeviceID, true})
+}
+
+func (e *syncEpisodeSortIn) UnmarshalJSON(d []byte) error {
+	return decodeObject(d,
+		jsonField{"feed_url", &e.FeedURL, true}, jsonField{"sort", &e.Sort, true},
+		jsonField{"updated_at", &e.UpdatedAt, true}, jsonField{"device_id", &e.DeviceID, true})
 }
 
 func (g *syncGeneratedTranscriptIn) UnmarshalJSON(d []byte) error {

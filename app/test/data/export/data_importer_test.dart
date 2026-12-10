@@ -1816,4 +1816,114 @@ void main() {
       await refused(zip(files), DataImportFailure.failed);
     });
   });
+
+  // The episode order of a podcast is its own item (`episodeSorts`), with its
+  // own stamp. Adapted from the verifier's probe: the order lives in
+  // `podcast_episode_sorts`, an archive from before D45 has no `episodeSorts`,
+  // and the clearing archive carries an explicit null.
+  for (final omit in [true, false]) {
+    test(
+      omit
+          ? 'legacy archive preserves an unrepresented sort'
+          : 'archive explicit null clears the sort',
+      () async {
+        await seed(dst.db, at: t1, device: 'local', v: 1);
+        await dst.db
+            .into(dst.db.podcastEpisodeSorts)
+            .insert(
+              PodcastEpisodeSortsCompanion.insert(
+                feedUrl: feed,
+                sort: const Value('longest'),
+                updatedAt: t1,
+                deviceId: 'local',
+              ),
+            );
+        await seed(srcDb, at: t2, device: 'legacy', v: 2);
+        if (!omit) {
+          await srcDb
+              .into(srcDb.podcastEpisodeSorts)
+              .insert(
+                PodcastEpisodeSortsCompanion.insert(
+                  feedUrl: feed,
+                  updatedAt: t2,
+                  deviceId: 'legacy',
+                ),
+              );
+        }
+        final files = unzip(await export(srcDb, srcStore));
+        if (!omit) {
+          final before = await raw(dst.db);
+          final malformed = edited(files, 'settings.json', (doc) {
+            ((doc['episodeSorts'] as List).single as Map).remove('sort');
+          });
+          await expectLater(
+            importArchive(zip(malformed)),
+            throwsA(
+              isA<DataImportException>().having(
+                (e) => e.failure,
+                'failure',
+                DataImportFailure.malformed,
+              ),
+            ),
+          );
+          expect(await raw(dst.db), before);
+        }
+        await importArchive(
+          zip(
+            edited(files, 'settings.json', (doc) {
+              if (omit) doc.remove('episodeSorts');
+            }),
+          ),
+        );
+        final settings = await (dst.db.select(
+          dst.db.podcastPlaybackSettings,
+        )..where((r) => r.feedUrl.equals(feed))).getSingle();
+        expect(settings.updatedAt, t2, reason: 'the other fields still merge');
+        final row = await (dst.db.select(
+          dst.db.podcastEpisodeSorts,
+        )..where((r) => r.feedUrl.equals(feed))).getSingle();
+        expect(row.sort, omit ? 'longest' : null);
+        expect(row.updatedAt, omit ? t1 : t2);
+      },
+    );
+  }
+
+  test('an archive carries the episode orders and an import merges them by '
+      'their own stamp', () async {
+    await seed(dst.db, at: t1, device: 'local', v: 1);
+    await dst.db
+        .into(dst.db.podcastEpisodeSorts)
+        .insert(
+          PodcastEpisodeSortsCompanion.insert(
+            feedUrl: feed,
+            sort: const Value('shortest'),
+            updatedAt: t2.add(const Duration(hours: 1)),
+            deviceId: 'local',
+          ),
+        );
+    await seed(srcDb, at: t2, device: 'src', v: 2);
+    for (final (url, sort) in [(feed, 'oldest'), (feed2, 'longest')]) {
+      await srcDb
+          .into(srcDb.podcastEpisodeSorts)
+          .insert(
+            PodcastEpisodeSortsCompanion.insert(
+              feedUrl: url,
+              sort: Value(sort),
+              updatedAt: t2,
+              deviceId: 'src',
+            ),
+          );
+    }
+    final files = unzip(await export(srcDb, srcStore));
+    final doc = jsonDecode(
+      utf8.decode(files['settings.json']!),
+    ) as Map<String, Object?>;
+    expect((doc['episodeSorts']! as List).length, 2);
+    await importArchive(zip(files));
+    final rows = {
+      for (final r in await dst.db.select(dst.db.podcastEpisodeSorts).get())
+        r.feedUrl: r.sort,
+    };
+    expect(rows, {feed: 'shortest', feed2: 'longest'});
+  });
 }

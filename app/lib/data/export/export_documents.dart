@@ -172,6 +172,9 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
   final members = await (db.select(
     db.podcastFolders,
   )..orderBy([(m) => OrderingTerm.asc(m.feedUrl)])).get();
+  final episodeSorts = await (db.select(
+    db.podcastEpisodeSorts,
+  )..orderBy([(e) => OrderingTerm.asc(e.feedUrl)])).get();
   final stampsByKey = {
     for (final row in await db.select(db.settingStamps).get()) row.key: row,
   };
@@ -340,6 +343,17 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
             'autoTranscribe': p.autoTranscribe,
             'updatedAt': _iso(p.updatedAt),
             'deviceId': p.deviceId,
+          },
+      ],
+      // The episode order of each podcast (D45), with its own stamp; null is
+      // "back to the default order".
+      'episodeSorts': [
+        for (final e in episodeSorts)
+          {
+            'feedUrl': e.feedUrl,
+            'sort': e.sort,
+            'updatedAt': _iso(e.updatedAt),
+            'deviceId': e.deviceId,
           },
       ],
     }),

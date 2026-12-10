@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -783,5 +784,97 @@ func TestFolderMigrationsDoNotTouchExistingTables(t *testing.T) {
 		if got := tableShape(t, p, table); got != want {
 			t.Errorf("%s columns = %s, want %s", table, got, want)
 		}
+	}
+}
+
+// Migration 0020 (episode sorts) only adds a table: sync_podcast_settings rows
+// that exist before it come out byte for byte the same, the statements of the
+// previous binary (which do not know the table) still work, and the new table
+// starts empty.
+func TestMigration0020KeepsExistingPodcastSettings(t *testing.T) {
+	u := newSchema(t)
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	old := fstest.MapFS{}
+	for _, name := range wantVersions[:19] {
+		data, err := fs.ReadFile(migrationFiles, "migrations/"+name+".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		old["migrations/"+name+".sql"] = &fstest.MapFile{Data: data}
+	}
+	if err := migrate(ctx, pool, old, "migrations"); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := pool.QueryRow(ctx, "INSERT INTO users (email, created_at) VALUES ('old@example.com', now()) RETURNING id").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	const ins = `INSERT INTO sync_podcast_settings (user_id, feed_url, speed, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, auto_transcribe, updated_at, device_id, seq)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`
+	if _, err := pool.Exec(ctx, ins, id, "https://a.example/rss", 1.5, 30, 15, "medium", true, true, "always", 1000, "phone", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, ins, id, "https://b.example/rss", nil, 0, 0, nil, nil, nil, nil, 2000, "tablet", 2); err != nil {
+		t.Fatal(err)
+	}
+	const dump = `SELECT feed_url, speed::text, skip_intro_seconds, skip_outro_seconds, trim_level, voice_boost, skip_sponsor_chapters, auto_transcribe, updated_at, device_id, seq FROM sync_podcast_settings ORDER BY feed_url`
+	snapshot := func(q interface {
+		Query(context.Context, string, ...any) (pgx.Rows, error)
+	}) string {
+		rows, err := q.Query(ctx, dump)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			vals, err := rows.Values()
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fmt.Sprint(vals...))
+		}
+		return strings.Join(out, "\n")
+	}
+	before := snapshot(pool)
+	cols := tableShape(t, &Postgres{pool: pool}, "sync_podcast_settings")
+	pool.Close()
+
+	p, err := Open(ctx, u)
+	if err != nil {
+		t.Fatalf("Open on a database at 0019: %v", err)
+	}
+	defer p.Close()
+	if after := snapshot(p.pool); after != before || before == "" {
+		t.Errorf("rows changed by 0020:\nbefore %s\nafter  %s", before, after)
+	}
+	if got := tableShape(t, p, "sync_podcast_settings"); got != cols {
+		t.Errorf("sync_podcast_settings columns changed: %s, was %s", got, cols)
+	}
+	var n int
+	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM sync_episode_sorts").Scan(&n); err != nil || n != 0 {
+		t.Errorf("sync_episode_sorts holds %d rows, %v", n, err)
+	}
+	// The previous binary's insert still works.
+	if _, err := p.pool.Exec(ctx, ins, id, "https://c.example/rss", nil, 0, 0, nil, nil, nil, nil, 3000, "phone", 3); err != nil {
+		t.Errorf("insert after the migration: %v", err)
+	}
+	const sortIns = `INSERT INTO sync_episode_sorts (user_id, feed_url, sort, updated_at, device_id, seq) VALUES ($1, $2, $3, 1, 'd', 4)`
+	if _, err := p.pool.Exec(ctx, sortIns, id, "https://a.example/rss", "random"); err == nil {
+		t.Error("sort accepted a value outside newest, oldest, longest, shortest")
+	}
+	if _, err := p.pool.Exec(ctx, sortIns, id, "https://a.example/rss", "oldest"); err != nil {
+		t.Errorf("sort refused a valid value: %v", err)
+	}
+	if _, err := p.pool.Exec(ctx, "DELETE FROM users WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM sync_episode_sorts").Scan(&n); err != nil || n != 0 {
+		t.Errorf("sorts survived their user: %d, %v", n, err)
 	}
 }

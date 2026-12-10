@@ -23,6 +23,7 @@ type syncData struct {
 	marks  map[string]seqd[store.SyncBookmark]
 	flds   map[string]seqd[store.SyncFolder]
 	pfs    map[string]seqd[store.SyncPodcastFolder]
+	esorts map[string]seqd[store.SyncEpisodeSort]
 	gts    map[string]seqd[store.SyncGeneratedTranscript]
 }
 
@@ -48,7 +49,7 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 	}
 	d := f.sync[p.UserID]
 	if d == nil {
-		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}, flds: map[string]seqd[store.SyncFolder]{}, pfs: map[string]seqd[store.SyncPodcastFolder]{}, gts: map[string]seqd[store.SyncGeneratedTranscript]{}}
+		d = &syncData{subs: map[string]seqd[store.SyncSubscription]{}, eps: map[[2]string]seqd[store.SyncEpisodeState]{}, setngs: map[string]seqd[store.SyncSetting]{}, pods: map[string]seqd[store.SyncPodcastSettings]{}, hist: map[[2]string]seqd[store.SyncHistory]{}, stats: map[[3]string]seqd[store.SyncListeningStat]{}, arch: map[[2]string]seqd[store.SyncEpisodeArchive]{}, lists: map[string]seqd[store.SyncSmartList]{}, marks: map[string]seqd[store.SyncBookmark]{}, flds: map[string]seqd[store.SyncFolder]{}, pfs: map[string]seqd[store.SyncPodcastFolder]{}, esorts: map[string]seqd[store.SyncEpisodeSort]{}, gts: map[string]seqd[store.SyncGeneratedTranscript]{}}
 	}
 	if p.Cursor < 0 || p.Cursor > d.last {
 		return store.SyncResult{}, store.ErrInvalidCursor
@@ -159,6 +160,15 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 		}
 	}
 
+	for _, x := range p.Changes.EpisodeSort {
+		x.UpdatedAt = store.ClampUpdatedAt(x.UpdatedAt, p.Now)
+		x.Sort = copyString(x.Sort)
+		if old, ok := d.esorts[x.FeedURL]; !ok || x.SyncStamp.After(old.item.SyncStamp) {
+			d.last++
+			d.esorts[x.FeedURL] = seqd[store.SyncEpisodeSort]{d.last, x}
+		}
+	}
+
 	var stale []string
 	for _, g := range p.Changes.GeneratedTranscript {
 		g.UpdatedAt = store.ClampUpdatedAt(g.UpdatedAt, p.Now)
@@ -255,6 +265,13 @@ func (f *Fake) Sync(_ context.Context, p store.SyncParams) (store.SyncResult, er
 			x := v.item
 			x.Platform = copyString(x.Platform)
 			all = append(all, store.SyncChange{Seq: v.seq, GeneratedTranscript: &x})
+		}
+	}
+	for _, v := range d.esorts {
+		if v.seq > p.Cursor {
+			x := v.item
+			x.Sort = copyString(x.Sort)
+			all = append(all, store.SyncChange{Seq: v.seq, EpisodeSort: &x})
 		}
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Seq < all[j].Seq })

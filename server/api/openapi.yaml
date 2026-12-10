@@ -969,7 +969,7 @@ paths:
 
 
         Response: up to 500 items with a sequence number above the request
-        cursor, ordered by sequence number across the thirteen kinds. That includes
+        cursor, ordered by sequence number across the fourteen kinds. That includes
         the caller's own accepted items and the winners over the caller's lost
         items, so the device converges, but only those whose sequence number is
         above the request cursor: a winner older than the cursor was already
@@ -1000,7 +1000,8 @@ paths:
         (number from 0.5 to 3.0), `skip_back_seconds` (5, 10, 15, 30, 45 or
         60), `skip_forward_seconds` (10, 15, 30, 45, 60 or 90),
         `autoplay_queue` (boolean), `continue_with_podcast` (boolean),
-        `headset_buttons` (`skip` or `episode`); any other key is refused. Setting numbers are checked by their exact
+        `headset_buttons` (`skip` or `episode`), `default_episode_sort` (`newest`,
+        `oldest`, `longest` or `shortest`); any other key is refused. Setting numbers are checked by their exact
         decimal value (at most 32 characters of text): `15.0000000000000001`
         is not 15 and `0.49999999999999999` is below 0.5.
 
@@ -1162,6 +1163,23 @@ paths:
         Podcast folder items are applied after folder items.
 
 
+        Episode sorts (`episode_sort`, D45): the episode order of a podcast, one
+        item per `feed_url` (rules of a podcast folder item), with its own
+        `updated_at` and `device_id`, merged as a whole item (last write wins).
+        It is not a field of `podcast_settings` so that apps and servers from
+        before it, which write that item whole with their own stamp, cannot
+        erase it. `sort` is `null` (the podcast follows the
+        `default_episode_sort` setting; a serial podcast keeps oldest first;
+        an omitted `sort` is `null`; taking an order back to the default is
+        this item with `sort: null`, there is no tombstone) or exactly
+        `newest`, `oldest`, `longest` or `shortest`; any other value or type is
+        `400 invalid_request`. A client sends `episode_sort` items and the
+        `default_episode_sort` setting only after an answer of this server that
+        lists `episode_sort` in `capabilities`; an older server ignores the
+        `episode_sort` key and answers `400` to the setting. Clients ignore
+        keys of `changes` they do not know.
+
+
         Generated transcripts (`generated_transcript`, S6-S11, D35): the
         metadata of a transcript a device made from an episode's audio, one
         item per `id`, merged as a whole item like the other kinds (last write
@@ -1198,7 +1216,7 @@ paths:
         field means "none". Only `cursor`, `queue`, `played_at`,
         `published_at` and `speed` of podcast settings may be an explicit
         `null`; a `null` body, or a `null` for `changes`, `subscriptions`,
-        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder` or `generated_transcript`, is `400 invalid_request`.
+        `episode_states`, `settings`, `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort` or `generated_transcript`, is `400 invalid_request`.
       tags: [sync]
       security:
         - AppToken: []
@@ -1323,6 +1341,11 @@ paths:
                     folder_id: 8e4f2a10-6b7c-4d93-a1e5-0c9b3d7f2a64
                     updated_at: 1763640100000
                     device_id: 0a1b2c3d
+                episode_sort:
+                  - feed_url: https://feeds.example.com/batman-university
+                    sort: longest
+                    updated_at: 1763640100000
+                    device_id: 0a1b2c3d
       responses:
         "200":
           description: The page of changes after the request cursor.
@@ -1340,6 +1363,7 @@ paths:
                 cursor: "44"
                 server_time: 1763640101234
                 more: false
+                capabilities: [episode_sort]
                 changes:
                   subscriptions:
                     - feed_url: https://feeds.example.com/batman-university
@@ -2089,6 +2113,18 @@ components:
           description: True when more changes remain after `cursor`; call again at once.
         changes:
           $ref: "#/components/schemas/SyncChangesResult"
+        capabilities:
+          type: array
+          items:
+            type: string
+          description: >
+            What this server stores beyond the original kinds. `episode_sort`:
+            the `episode_sort` kind and the `default_episode_sort` setting are
+            stored (an older server ignores the kind and answers
+            `400 invalid_request` to the setting). The
+            key is omitted by a server that predates it; a client sends
+            `default_episode_sort` only after seeing the capability. Unknown
+            strings are ignored.
     SyncChanges:
       type: object
       additionalProperties: true
@@ -2142,6 +2178,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncPodcastFolder"
+        episode_sort:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncEpisodeSort"
         generated_transcript:
           type: array
           items:
@@ -2149,7 +2189,7 @@ components:
     SyncChangesResult:
       type: object
       additionalProperties: true
-      description: The items of a response. All thirteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
+      description: The items of a response. All fourteen keys are always sent; `podcast_settings`, `history`, `listening_stats`, `episode_archive`, `smart_list`, `bookmark`, `folder`, `podcast_folder`, `episode_sort` and `generated_transcript` are not in `required` so that a client reading an answer from before these kinds existed treats a missing key as none.
       required: [subscriptions, episode_states, queue, settings]
       properties:
         subscriptions:
@@ -2208,6 +2248,11 @@ components:
           description: Omitted means none (the server always sends it).
           items:
             $ref: "#/components/schemas/SyncPodcastFolder"
+        episode_sort:
+          type: array
+          description: Omitted means none (the server always sends it, after the other kinds).
+          items:
+            $ref: "#/components/schemas/SyncEpisodeSort"
         generated_transcript:
           type: array
           description: Omitted means none (the server always sends it).
@@ -2310,7 +2355,8 @@ components:
           type: string
           description: >
             One of `playback_speed`, `skip_back_seconds`, `skip_forward_seconds`,
-            `autoplay_queue`, `continue_with_podcast`, `headset_buttons` (requests
+            `autoplay_queue`, `continue_with_podcast`, `headset_buttons`,
+            `default_episode_sort` (requests
             with any other key are refused). A plain string so that a client built before a new key
             existed still decodes the response; it ignores keys it does not know.
         value:
@@ -2319,7 +2365,8 @@ components:
             `skip_back_seconds` an integer (5, 10, 15, 30, 45, 60);
             `skip_forward_seconds` an integer (10, 15, 30, 45, 60, 90);
             `autoplay_queue` a boolean; `continue_with_podcast` a boolean;
-            `headset_buttons` the string `skip` or `episode`.
+            `headset_buttons` the string `skip` or `episode`;
+            `default_episode_sort` the string `newest`, `oldest`, `longest` or `shortest`.
         updated_at:
           type: integer
           format: int64
@@ -2657,6 +2704,35 @@ components:
         removed:
           type: boolean
           description: "`true` is the tombstone of a deleted folder."
+        updated_at:
+          type: integer
+          format: int64
+          minimum: 0
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+    SyncEpisodeSort:
+      type: object
+      additionalProperties: true
+      required: [feed_url, sort, updated_at, device_id]
+      description: >
+        The episode order of a podcast (D45), one item per feed URL, with its
+        own stamp. Merged whole by (`updated_at`, `device_id`).
+      properties:
+        feed_url:
+          type: string
+          maxLength: 2048
+          description: >
+            Normalized feed URL (http or https) of the podcast. A URL with
+            credentials (userinfo) is refused.
+        sort:
+          type: [string, "null"]
+          enum: [newest, oldest, longest, shortest, null]
+          description: >
+            `null` means the podcast follows the `default_episode_sort` setting
+            (a serial podcast then keeps oldest first); an omitted key is
+            `null`, the server always sends the key.
         updated_at:
           type: integer
           format: int64

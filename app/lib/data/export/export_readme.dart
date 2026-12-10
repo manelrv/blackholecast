@@ -88,7 +88,9 @@ open formats any app or script can read.
   for a value never changed by you), and `podcastSettings`, the settings of
   each podcast (`feedUrl`, `speed` null = general speed, `skipIntroSeconds`,
   `skipOutroSeconds`, `trimLevel`, `voiceBoost`, `skipSponsorChapters`,
-  `autoTranscribe`, `updatedAt`, `deviceId`).
+  `autoTranscribe`, `updatedAt`, `deviceId`) and `episodeSorts`, the episode
+  order of each podcast (`feedUrl`, `sort`: `newest`, `oldest`, `longest`,
+  `shortest` or null for the default order, `updatedAt`, `deviceId`).
 - `transcripts/`: one WebVTT file (`<id>.vtt`, UTF-8) per transcript generated
   on your devices, and `transcripts/index.json` (`transcripts`) that maps each
   file to its episode: `file`, `feedUrl`, `guid`, `language`, `model`, `size`

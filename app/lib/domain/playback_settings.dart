@@ -4,6 +4,8 @@
 /// Pure Dart: the drift implementation lives in `data/database/`.
 library;
 
+import 'episode_list.dart';
+
 /// Slowest and fastest playback speed.
 const minSpeed = 0.5;
 const maxSpeed = 3.0;
@@ -68,6 +70,7 @@ class PlaybackSettings {
     this.allowMobileData = defaultAllowMobileData,
     this.notifyNewEpisodes = defaultNotifyNewEpisodes,
     this.deleteAfterListening = defaultDeleteAfterListening,
+    this.defaultEpisodeSort = EpisodeSort.newest,
   });
 
   /// Speed applied to every episode, `0.5..3.0` in 0.1 steps.
@@ -98,6 +101,10 @@ class PlaybackSettings {
   /// Whether an episode's download is deleted once it is played (S12).
   final bool deleteAfterListening;
 
+  /// The episode order of every episodic podcast that has none of its own
+  /// (D45, synced); a serial podcast keeps its listening order.
+  final EpisodeSort defaultEpisodeSort;
+
   Duration get skipBackDuration => Duration(seconds: skipBack);
   Duration get skipForwardDuration => Duration(seconds: skipForward);
 
@@ -111,6 +118,7 @@ class PlaybackSettings {
     bool? allowMobileData,
     bool? notifyNewEpisodes,
     bool? deleteAfterListening,
+    EpisodeSort? defaultEpisodeSort,
   }) => PlaybackSettings(
     speed: speed ?? this.speed,
     skipBack: skipBack ?? this.skipBack,
@@ -121,6 +129,7 @@ class PlaybackSettings {
     allowMobileData: allowMobileData ?? this.allowMobileData,
     notifyNewEpisodes: notifyNewEpisodes ?? this.notifyNewEpisodes,
     deleteAfterListening: deleteAfterListening ?? this.deleteAfterListening,
+    defaultEpisodeSort: defaultEpisodeSort ?? this.defaultEpisodeSort,
   );
 
   @override
@@ -134,7 +143,8 @@ class PlaybackSettings {
       other.headsetButtons == headsetButtons &&
       other.allowMobileData == allowMobileData &&
       other.notifyNewEpisodes == notifyNewEpisodes &&
-      other.deleteAfterListening == deleteAfterListening;
+      other.deleteAfterListening == deleteAfterListening &&
+      other.defaultEpisodeSort == defaultEpisodeSort;
 
   @override
   int get hashCode => Object.hash(
@@ -147,6 +157,7 @@ class PlaybackSettings {
     allowMobileData,
     notifyNewEpisodes,
     deleteAfterListening,
+    defaultEpisodeSort,
   );
 
   @override
@@ -157,7 +168,8 @@ class PlaybackSettings {
       'headsetButtons: ${headsetButtons.name}, '
       'allowMobileData: $allowMobileData, '
       'notifyNewEpisodes: $notifyNewEpisodes, '
-      'deleteAfterListening: $deleteAfterListening)';
+      'deleteAfterListening: $deleteAfterListening, '
+      'defaultEpisodeSort: ${defaultEpisodeSort.name})';
 }
 
 abstract interface class PlaybackSettingsRepository {
@@ -191,4 +203,7 @@ abstract interface class PlaybackSettingsRepository {
 
   /// Stores whether a download is deleted once its episode is played (S12).
   Future<void> setDeleteAfterListening(bool delete);
+
+  /// Stores the default episode order (D45, synced).
+  Future<void> setDefaultEpisodeSort(EpisodeSort sort);
 }
