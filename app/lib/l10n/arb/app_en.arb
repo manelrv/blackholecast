@@ -1400,6 +1400,25 @@
       }
     }
   },
+  "ivooxStaleNotice": "This iVoox feed stopped updating in {year}.",
+  "@ivooxStaleNotice": {
+    "description": "Notice on the podcast screen of an iVoox subscription whose page names the show's own, newer feed. Placeholder: year of the newest episode of the iVoox feed.",
+    "placeholders": {
+      "year": {"type": "int"}
+    }
+  },
+  "ivooxOwnFeedNotice": "The show has its own up-to-date feed.",
+  "@ivooxOwnFeedNotice": {
+    "description": "Second line of the iVoox stale feed notice."
+  },
+  "ivooxFollowCurrentFeed": "Follow the current feed",
+  "@ivooxFollowCurrentFeed": {
+    "description": "Button of the iVoox stale feed notice: subscribes to the show's own feed and opens it. Playback progress of the old feed is not carried over."
+  },
+  "ivooxUnfollowOldFeed": "Stop following this feed",
+  "@ivooxUnfollowOldFeed": {
+    "description": "Button of the iVoox stale feed notice once the show's own feed is followed: unsubscribes from the old iVoox feed (asks first)."
+  },
   "episodeCapNotice": "This podcast has {total} episodes. Showing the {shown} most recent.",
   "@episodeCapNotice": {
     "description": "Notice on the podcast screen: the feed has more episodes than the app keeps, so only the newest are shown. Placeholders: total episodes in the feed, number shown.",

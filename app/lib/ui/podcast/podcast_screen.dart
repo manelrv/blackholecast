@@ -17,6 +17,7 @@ import 'episode_row.dart';
 import 'episode_unfold.dart';
 import '../shell/window_size.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../state/ivoox_own_feed.dart';
 import '../library/folder_sheets.dart';
 import '../discovery/person_widgets.dart';
 import '../discovery/podroll_section.dart';
@@ -210,6 +211,33 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     navigator.pop();
   }
 
+  var _followingOwnFeed = false;
+
+  /// "Follow the current feed": subscribes to the show's own feed like any
+  /// other follow and opens it. The iVoox subscription is kept.
+  Future<void> _followCurrentFeed(Uri feedUrl) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    setState(() => _followingOwnFeed = true);
+    try {
+      final own = await ref.read(podcastRepositoryProvider).subscribe(feedUrl);
+      if (!mounted) return;
+      setState(() => _followingOwnFeed = false);
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => PodcastScreen(podcast: own)),
+        ),
+      );
+    } on FeedFetchException catch (e) {
+      if (!mounted) return;
+      setState(() => _followingOwnFeed = false);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(feedErrorMessage(l10n, e.kind))));
+    }
+  }
+
   /// Menu: every episode that is played or started goes back to unplayed
   /// (like the single-episode "mark unplayed": position cleared too), in one
   /// batch of synced writes. [changed] holds those episodes' states, which
@@ -313,6 +341,16 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
       );
     }
     final podcast = stored ?? widget._initial;
+    final ownFeed = ref
+        .watch(ivooxOwnFeedProvider(normalizeFeedUrl(podcast.feedUrl)))
+        .value;
+    DateTime? storedNewest;
+    for (final e in podcast.episodes) {
+      final at = e.publishedAt;
+      if (at != null && (storedNewest == null || at.isAfter(storedNewest))) {
+        storedNewest = at;
+      }
+    }
     final problem = ref.watch(refreshProblemProvider(podcast.feedUrl)).value;
     final states =
         ref.watch(episodeStatesProvider(podcast.feedUrl)).value ?? const {};
@@ -387,6 +425,19 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
       children: [
         if (problem != null)
           _RefreshProblemNotice(problem: problem, feedUrl: podcast.feedUrl),
+        if (ownFeed != null &&
+            storedNewest != null &&
+            ownFeed.newest.isAfter(storedNewest))
+          _IvooxStaleNotice(
+            year: storedNewest.year,
+            followed: [
+              for (final p in subscriptions ?? const <Podcast>[])
+                normalizeFeedUrl(p.feedUrl),
+            ].contains(normalizeFeedUrl(ownFeed.feedUrl)),
+            busy: _followingOwnFeed,
+            onFollow: () => unawaited(_followCurrentFeed(ownFeed.feedUrl)),
+            onUnfollow: () => unawaited(_unsubscribe(podcast)),
+          ),
         if (podcast.totalEpisodes case final total?)
           _EpisodeCapNotice(
             total: total,
@@ -617,6 +668,76 @@ class _LoadMoreEpisodesState extends ConsumerState<_LoadMoreEpisodes> {
                 onPressed: _load,
                 child: Text(l10n.episodeCapLoadMore(episodeCapStep)),
               ),
+      ),
+    );
+  }
+}
+
+/// Says that an iVoox feed stopped updating while the show has its own
+/// current feed, and offers to follow it; once followed, to stop following
+/// the iVoox one.
+class _IvooxStaleNotice extends StatelessWidget {
+  const _IvooxStaleNotice({
+    required this.year,
+    required this.followed,
+    required this.busy,
+    required this.onFollow,
+    required this.onUnfollow,
+  });
+
+  final int year;
+  final bool followed;
+  final bool busy;
+  final VoidCallback onFollow;
+  final VoidCallback onUnfollow;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.ivooxStaleNotice(year),
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                    Text(
+                      l10n.ivooxOwnFeedNotice,
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: busy ? null : (followed ? onUnfollow : onFollow),
+              child: Text(
+                followed
+                    ? l10n.ivooxUnfollowOldFeed
+                    : l10n.ivooxFollowCurrentFeed,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
