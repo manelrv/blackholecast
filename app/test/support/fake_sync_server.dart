@@ -609,8 +609,11 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         if (e.seq > from) (e.seq, 'folder', e.json),
       for (final e in user.podcastFolders.values)
         if (e.seq > from) (e.seq, 'podcast_folder', e.json),
-      for (final e in user.episodeSorts.values)
-        if (e.seq > from) (e.seq, 'episode_sort', e.json),
+      // A server from before D45 (or one rolled back) does not list the kind;
+      // what it stored stays stored.
+      if (supportsEpisodeSort)
+        for (final e in user.episodeSorts.values)
+          if (e.seq > from) (e.seq, 'episode_sort', e.json),
       for (final e in user.transcripts.values)
         if (e.seq > from) (e.seq, 'generated_transcript', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -628,7 +631,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       'bookmark': <Object?>[],
       'folder': <Object?>[],
       'podcast_folder': <Object?>[],
-      'episode_sort': <Object?>[],
+      if (supportsEpisodeSort) 'episode_sort': <Object?>[],
       'generated_transcript': <Object?>[],
     };
     for (final (_, kind, json) in page) {

@@ -1851,6 +1851,23 @@ void main() {
               );
         }
         final files = unzip(await export(srcDb, srcStore));
+        if (!omit) {
+          final before = await raw(dst.db);
+          final malformed = edited(files, 'settings.json', (doc) {
+            ((doc['episodeSorts'] as List).single as Map).remove('sort');
+          });
+          await expectLater(
+            importArchive(zip(malformed)),
+            throwsA(
+              isA<DataImportException>().having(
+                (e) => e.failure,
+                'failure',
+                DataImportFailure.malformed,
+              ),
+            ),
+          );
+          expect(await raw(dst.db), before);
+        }
         await importArchive(
           zip(
             edited(files, 'settings.json', (doc) {

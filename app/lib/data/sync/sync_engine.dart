@@ -580,7 +580,7 @@ class SyncEngine implements SyncRunner {
     _sortsGated = 0;
     for (final chunk in await _plan(uploaded)) {
       cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
-      await _clearSent(chunk.rows);
+      await _clearSentRows(chunk);
       if (chunk.generatedTranscripts.any((g) => g.removed)) {
         _sentTranscriptTombstone = true;
       }
@@ -590,10 +590,27 @@ class SyncEngine implements SyncRunner {
     if (_sortsAllowed && _sortsGated > 0) {
       for (final chunk in await _plan(uploaded)) {
         cursor = await _exchange(accessToken, chunk, cursor, replay: replay);
-        await _clearSent(chunk.rows);
+        await _clearSentRows(chunk);
       }
     }
   }
+
+  /// Whether the answer to the last request that carried items listed the
+  /// `episode_sort` capability.
+  bool _answeredCapable = false;
+
+  /// Clears the rows of [chunk] from the outbox, except episode orders and the
+  /// default order when the answer to their request did not list the
+  /// capability (the server was rolled back since the one before): it ignored
+  /// the orders and answered 200, so they are still to be sent.
+  Future<void> _clearSentRows(_Chunk chunk) => _clearSent([
+    for (final r in chunk.rows)
+      if (_answeredCapable ||
+          !(r.kind == SyncKind.episodeSort ||
+              (r.kind == SyncKind.setting &&
+                  r.itemKey == SyncedSettings.defaultEpisodeSort)))
+        r,
+  ]);
 
   /// Whether the last answer of this run listed the `episode_sort`
   /// capability. Episode orders and the default order are only sent from
@@ -628,9 +645,11 @@ class SyncEngine implements SyncRunner {
       );
       final receivedAt = _clock();
       await _recordClock(response.serverTime, sentAt, receivedAt);
-      await _applyPage(response, chunk, replay);
-      _sortsAllowed =
+      final capable =
           response.capabilities?.contains(episodeSortCapability) ?? false;
+      await _applyPage(response, chunk, replay, capable);
+      _sortsAllowed = capable;
+      if (sending != null) _answeredCapable = capable;
       cursor = response.cursor;
       if (!response.more) return cursor;
       sending = null;
@@ -1456,6 +1475,7 @@ class SyncEngine implements SyncRunner {
     SyncResponse response,
     _Chunk chunk,
     bool replay,
+    bool capable,
   ) async {
     final sent = chunk.generations;
     final effects = await _write(() async {
@@ -1501,7 +1521,24 @@ class SyncEngine implements SyncRunner {
         replay: replay,
       );
       await _put(SyncKeys.cursor, response.cursor);
-      await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
+      // Level 10 (the episode orders) is only reached by answers that list the
+      // capability: one that does not would not have returned them, and the
+      // cursor moves past what it left out.
+      final level = await _get(SyncKeys.historyPulled);
+      final gap = await _get(SyncKeys.episodeSortGap) != null;
+      if (capable) {
+        if (gap && !replay) {
+          // The rollback is over: pull everything once more, next run.
+          await _put(SyncKeys.historyPulled, '9');
+        } else {
+          await _put(SyncKeys.historyPulled, SyncKeys.fullPullLevel);
+          if (gap && replay && !response.more) {
+            await _delete(SyncKeys.episodeSortGap);
+          }
+        }
+      } else if (level == SyncKeys.fullPullLevel) {
+        await _put(SyncKeys.episodeSortGap, '1');
+      }
       if (replay) {
         if (response.more) {
           await _put(SyncKeys.fullPullInProgress, '1');

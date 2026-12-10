@@ -130,6 +130,14 @@ abstract final class SyncKeys {
   /// last page: every pass until then applies in replay mode, even when it
   /// resumes from the stored cursor after a failure between pages.
   static const fullPullInProgress = 'sync_full_pull_in_progress';
+
+  /// Set when a server that does not list the `episode_sort` capability
+  /// answered after the full pull of level 10 was done (a rollback): it may
+  /// have moved the cursor past episode orders it did not return. The first
+  /// answer that lists the capability again lowers [historyPulled] so the next
+  /// run pulls everything once more, and the replay that reaches its last page
+  /// with the capability clears this.
+  static const episodeSortGap = 'sync_episode_sort_gap';
 }
 
 /// `settings` keys that never sync and belong to no other feature: they

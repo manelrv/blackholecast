@@ -270,5 +270,76 @@ void main() {
       ], isEmpty);
       expect(server.episodeSort('u1', feedKey)?['updated_at'], stamp);
     });
+
+    test('a rollback cursor cannot skip a sort on restoration', () async {
+      await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.longest);
+      await a.sync();
+
+      server.supportsEpisodeSort = false;
+      server.seedPodcastSettings(
+        'u1',
+        feedUrl: feedKey,
+        skipIntroSeconds: 30,
+        updatedAt: ms(a.now) + 1000,
+      );
+      await b.sync();
+      expect((await b.podcastSettings.watch(feed).first).skipIntroSeconds, 30);
+
+      server.supportsEpisodeSort = true;
+      await b.sync();
+      expect(
+        (await b.podcastSettings.watch(feed).first).episodeSort,
+        EpisodeSort.longest,
+      );
+    });
+
+    test(
+      'a rollback after the first full pull cannot skip a sort written '
+      'before it: the next pull after restoration replays the kind',
+      () async {
+        await b.sync();
+        await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.longest);
+        await a.sync();
+        server.supportsEpisodeSort = false;
+        server.seedPodcastSettings(
+          'u1',
+          feedUrl: feedKey,
+          skipIntroSeconds: 30,
+          updatedAt: ms(a.now) + 1000,
+        );
+        await b.sync();
+        expect(
+          (await b.podcastSettings.watch(feed).first).skipIntroSeconds,
+          30,
+        );
+        server.supportsEpisodeSort = true;
+        await b.sync();
+        await b.sync();
+        expect(
+          (await b.podcastSettings.watch(feed).first).episodeSort,
+          EpisodeSort.longest,
+        );
+      },
+    );
+
+    test(
+      'rollback between probe and upload does not acknowledge a sort',
+      () async {
+        await a.podcastSettings.setEpisodeSort(feed, EpisodeSort.longest);
+        server.onRequest = (request) async {
+          final changes = request['changes'] as Map?;
+          if ((changes?['episode_sort'] as List?)?.isNotEmpty == true) {
+            server.supportsEpisodeSort = false;
+            server.onRequest = null;
+          }
+        };
+        await a.sync();
+        expect(await a.outbox(), contains(('episode_sort', feedKey)));
+
+        server.supportsEpisodeSort = true;
+        await a.sync();
+        expect(server.episodeSort('u1', feedKey)?['sort'], 'longest');
+      },
+    );
   });
 }
