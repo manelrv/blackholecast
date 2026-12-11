@@ -241,6 +241,7 @@
   "episodeDownloadPausedCancel": "En pausa. Toca para cancelar",
   "episodeDownloadWaitingWifi": "Esperando Wi-Fi",
   "episodeDownloadWaitingNetwork": "Esperando red",
+  "episodeDownloadStalled": "El servidor no responde. Se sigue intentando.",
   "episodeDownloadWaitingWifiCancel": "Esperando Wi-Fi. Toca para cancelar",
   "episodeDownloadWaitingNetworkCancel": "Esperando red. Toca para cancelar",
   "episodeDownloadMobileDataOff": "Las descargas con datos móviles están desactivadas",

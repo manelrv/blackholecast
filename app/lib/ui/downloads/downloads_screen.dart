@@ -12,6 +12,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../settings/settings_screen.dart';
 import '../../state/providers.dart';
 import '../widgets/download_control.dart';
+import 'download_stall.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/format_bytes.dart';
 import '../widgets/screen_header.dart';
@@ -215,7 +216,13 @@ class _DownloadTile extends ConsumerWidget {
     final overMobile = downloadsOverMobile(download, network);
     final detail = download.status == DownloadStatus.downloaded
         ? formatBytes(download.bytes, locale)
-        : downloadStatusText(l10n, download, progress: true, wait: wait);
+        : downloadStatusText(
+            l10n,
+            download,
+            progress: true,
+            wait: wait,
+            stalled: watchDownloadStalled(ref, download),
+          );
     final failed = download.status == DownloadStatus.failed;
     // The episode actions menu (S9); a download still on its way has no
     // "Delete download" there, so the row brings its own.

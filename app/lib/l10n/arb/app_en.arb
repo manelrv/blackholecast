@@ -1195,6 +1195,10 @@
   "@episodeDownloadWaitingNetwork": {
     "description": "Download status: the phone has no network connection, so the download does not start."
   },
+  "episodeDownloadStalled": "The server isn't responding. Still trying.",
+  "@episodeDownloadStalled": {
+    "description": "Download status: a running download received no data for 60 seconds while the app is open and the phone has a network. The download is not cancelled; it keeps trying."
+  },
   "episodeDownloadWaitingWifiCancel": "Waiting for Wi-Fi. Tap to cancel",
   "@episodeDownloadWaitingWifiCancel": {
     "description": "Tooltip of the indicator of a download that waits for Wi-Fi, which cancels the download when tapped."

@@ -241,6 +241,7 @@
   "episodeDownloadPausedCancel": "En pausa. Toca per cancel·lar",
   "episodeDownloadWaitingWifi": "Esperant el Wi-Fi",
   "episodeDownloadWaitingNetwork": "Esperant la xarxa",
+  "episodeDownloadStalled": "El servidor no respon. Es continua intentant.",
   "episodeDownloadWaitingWifiCancel": "Esperant el Wi-Fi. Toca per cancel·lar",
   "episodeDownloadWaitingNetworkCancel": "Esperant la xarxa. Toca per cancel·lar",
   "episodeDownloadMobileDataOff": "Les descàrregues amb dades mòbils estan desactivades",
