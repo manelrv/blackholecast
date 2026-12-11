@@ -85,6 +85,7 @@ class ControlledAudio implements AudioPlayer {
   Object? speedError;
   int playCalls = 0;
   int pauseCalls = 0;
+  int stopCalls = 0;
 
   @override
   Future<void> play() async {
@@ -99,6 +100,9 @@ class ControlledAudio implements AudioPlayer {
     final e = pauseError;
     if (e != null) throw e;
   }
+
+  @override
+  Future<void> stop() async => stopCalls++;
 
   final seekCalls = <Duration?>[];
 

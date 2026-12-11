@@ -163,6 +163,10 @@ class NativeEffectsEngine implements LiveEffectsEngine {
     return _channel.pause();
   }
 
+  /// Local files only: nothing loads over a network, so stopping is pausing.
+  @override
+  Future<void> stop() => pause();
+
   @override
   Future<void> seek(Duration position) => _channel.seek(position);
 

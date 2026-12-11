@@ -256,6 +256,9 @@ class JustAudioEngine implements PlaybackEngine {
   Future<void> pause() => _audio.pause();
 
   @override
+  Future<void> stop() => _audio.stop();
+
+  @override
   Future<void> seek(Duration position) => _audio.seek(position);
 
   @override

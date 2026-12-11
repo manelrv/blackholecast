@@ -42,7 +42,7 @@ void main() {
       expect(player.state.error, isA<AudioStartTimeout>());
       expect(player.state.loading, isFalse);
       expect(player.state.playing, isFalse);
-      expect(audio.pauseCalls, greaterThan(0));
+      expect(audio.stopCalls, 1);
     });
   });
 
@@ -151,9 +151,117 @@ void main() {
       async.flushMicrotasks();
       expect(audio.playCalls, 1);
       expect(player.state.error, isNull);
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
       audio.positionCtl.add(const Duration(seconds: 1));
       async.elapse(const Duration(minutes: 1));
       expect(player.state.error, isNull);
+    });
+  });
+
+  /// Engine ready and playing, the position moving past [at].
+  void startAudio(ControlledAudio audio, Duration at) {
+    audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+    audio.positionCtl.add(at);
+  }
+
+  test('D1: rewinding to 0 within 30 s of the audible start keeps playing', () {
+    fakeAsync((async) {
+      final (audio, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(const Duration(minutes: 5));
+      async.flushMicrotasks();
+      startAudio(audio, const Duration(seconds: 3));
+      async.elapse(const Duration(seconds: 5));
+      unawaited(player.seek(Duration.zero));
+      audio.positionCtl.add(Duration.zero);
+      async.elapse(const Duration(minutes: 2));
+      expect(player.state.error, isNull);
+      expect(audio.stopCalls, 0);
+    });
+  });
+
+  test('D2: a forward seek during a hung load still times out at 30 s', () {
+    fakeAsync((async) {
+      final (audio, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.elapse(const Duration(seconds: 10));
+      unawaited(player.seek(const Duration(minutes: 2)));
+      audio.positionCtl.add(const Duration(minutes: 2));
+      async.elapse(const Duration(seconds: 19));
+      expect(player.state.error, isNull);
+      async.elapse(const Duration(seconds: 1));
+      expect(player.state.error, isA<AudioStartTimeout>());
+    });
+  });
+
+  test('D3: pause at 10 s and resume at 40 s times out at 70 s', () {
+    fakeAsync((async) {
+      final (_, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.elapse(const Duration(seconds: 10));
+      unawaited(player.pause());
+      async.elapse(const Duration(seconds: 30));
+      expect(player.state.error, isNull);
+      unawaited(player.resume());
+      async.elapse(const Duration(seconds: 29));
+      expect(player.state.error, isNull);
+      async.elapse(const Duration(seconds: 1));
+      expect(player.state.error, isA<AudioStartTimeout>());
+    });
+  });
+
+  test('D4: the timeout aborts the pending load and a retry plays', () {
+    fakeAsync((async) {
+      final (audio, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.elapse(audioStartTimeout);
+      expect(audio.stopCalls, 1);
+      expect(player.state.error, isA<AudioStartTimeout>());
+
+      unawaited(player.resume());
+      async.flushMicrotasks();
+      expect(audio.setUrlCalls, hasLength(2));
+      audio.setUrlCompleters.last.complete(const Duration(minutes: 5));
+      async.flushMicrotasks();
+      startAudio(audio, const Duration(seconds: 1));
+      async.elapse(const Duration(minutes: 2));
+      expect(player.state.error, isNull);
+      expect(audio.playCalls, 1);
+      expect(player.state.playing, isTrue);
+    });
+  });
+
+  test('URL ready but the position never moves still times out', () {
+    fakeAsync((async) {
+      final (audio, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(const Duration(minutes: 5));
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      async.elapse(audioStartTimeout);
+      expect(player.state.error, isA<AudioStartTimeout>());
+    });
+  });
+
+  test('switching from a hung X to Y gives Y no error from X', () {
+    fakeAsync((async) {
+      final (_, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.elapse(const Duration(seconds: 25));
+      unawaited(player.play(podcast, episode('Y')));
+      async.elapse(const Duration(seconds: 25));
+      expect(player.state.error, isNull);
+    });
+  });
+
+  test('disposing with the deadline pending throws nothing', () {
+    fakeAsync((async) {
+      final (_, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.elapse(const Duration(seconds: 5));
+      unawaited(player.dispose());
+      async.elapse(const Duration(minutes: 1));
     });
   });
 }

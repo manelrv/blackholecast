@@ -28,6 +28,7 @@ class FakePlaybackEngine implements PlaybackEngine {
   final seeks = <Duration>[];
   var playCalls = 0;
   var pauseCalls = 0;
+  var stopCalls = 0;
   var disposed = false;
 
   /// When set, loads wait for it to complete.
@@ -74,6 +75,9 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> pause() async => pauseCalls++;
+
+  @override
+  Future<void> stop() async => stopCalls++;
 
   @override
   Future<void> seek(Duration position) async => seeks.add(position);

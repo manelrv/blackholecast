@@ -75,6 +75,11 @@ abstract interface class PlaybackEngine {
 
   Future<void> pause();
 
+  /// Abandons the source, also one still loading (a pause can do nothing
+  /// then): the platform stops trying to load it and a pending load ends
+  /// interrupted. The next load starts afresh.
+  Future<void> stop();
+
   /// Moves to [position] (source time).
   Future<void> seek(Duration position);
 
