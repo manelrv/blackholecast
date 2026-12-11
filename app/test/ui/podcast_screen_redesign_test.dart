@@ -16,6 +16,7 @@ import 'package:blackholecast/ui/widgets/cover_image.dart';
 import 'package:blackholecast/ui/widgets/empty_state.dart';
 import 'package:blackholecast/ui/widgets/filled_search_field.dart';
 import 'package:flutter/services.dart' show FontLoader;
+import 'package:blackholecast/ui/widgets/download_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -510,7 +511,7 @@ void main() {
       expect(colorOf('fresh'), colors.text);
     });
 
-    testWidgets('downloaded: a small glyph in the meta line, not amber', (
+    testWidgets('downloaded: one done glyph, in the download control', (
       tester,
     ) async {
       await open(
@@ -522,18 +523,24 @@ void main() {
       final glyph = tester.widget<Icon>(
         inRow('stored', find.byIcon(Icons.download_done)),
       );
-      expect(glyph.color, isNot(colorsOf(tester).ring));
-      expect(glyph.size, lessThanOrEqualTo(16));
+      expect(
+        find.descendant(
+          of: inRow('stored', find.byType(DownloadControl)),
+          matching: find.byIcon(Icons.download_done),
+        ),
+        findsOneWidget,
+      );
       expect(glyph.semanticLabel, l10n.episodeDownloadedSize('188.0 MB'));
       expect(inRow('fresh', find.byIcon(Icons.download_done)), findsNothing);
     });
 
-    testWidgets('no per-row ⋯ menu and no per-row download button', (
+    testWidgets('no per-row ⋯ menu; every idle row has a download button', (
       tester,
     ) async {
       await open(tester, _mixed, states: _mixedStates);
       expect(find.byTooltip(l10n.episodeOptions), findsNothing);
-      expect(find.byTooltip(l10n.episodeDownload), findsNothing);
+      expect(inRow('fresh', find.byTooltip(l10n.episodeDownload)), findsOne);
+      expect(find.byTooltip(l10n.episodeDownload), findsNWidgets(3));
     });
   });
 

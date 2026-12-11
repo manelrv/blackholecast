@@ -23,7 +23,6 @@ import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/episode_selection.dart' show SelectionCheck;
-import '../widgets/format_bytes.dart';
 import '../widgets/transcript_mark.dart';
 
 /// The meta line of a row: "22 Nov 2026 · 1 h 11 min"; once started,
@@ -81,7 +80,8 @@ class EpisodeTableHeader extends StatelessWidget {
             cell(l10n.podcastColumnEpisode),
             cell(l10n.podcastColumnDate, width: kEpisodeDateColumn),
             cell(l10n.podcastColumnDuration, width: kEpisodeDurationColumn),
-            // The play control.
+            // The download control and the play control.
+            const SizedBox(width: 44),
             const SizedBox(width: 44),
           ],
         ),
@@ -181,22 +181,30 @@ class EpisodeRow extends ConsumerWidget {
     final status = downloadsOverMobile(download, network)
         ? l10n.episodeDownloadUsingMobileData
         : downloadStatusText(l10n, download, wait: wait);
-    final inFlight =
-        download != null && download!.status != DownloadStatus.downloaded;
     final title = displayEpisodeTitle(podcast.title, episode.title);
     final label = _label(l10n, episode, title);
     final preview = watchIvooxPreview(ref, episode) != null;
     final meta = episodeMetaLine(l10n, episode, state);
     final fraction = episodeProgressFraction(episode, state);
     final manager = ref.read(downloadManagerProvider);
-    // Only a download that is on its way (or failed) shows a control: it is
-    // the way to cancel or retry. Starting one is in the menu.
-    final downloadControl = DownloadControl(
-      download: download,
-      wait: wait,
-      onDownload: () {},
-      onCancel: () => unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
-      onRetry: () => unawaited(manager.retry(podcast.feedUrl, episode.guid)),
+    // Always before Play: starts a download, shows its progress, cancels or
+    // retries it, and marks a downloaded episode.
+    // It has a 44 x 44 slot in every state, like Play, so rows line up.
+    final downloadControl = SizedBox.square(
+      key: ValueKey('download-slot-${episode.guid}'),
+      dimension: 44,
+      child: Center(
+        child: DownloadControl(
+          key: ValueKey('download-${episode.guid}'),
+          download: download,
+          wait: wait,
+          onDownload: () => unawaited(manager.enqueue(podcast, episode)),
+          onCancel: () =>
+              unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
+          onRetry: () =>
+              unawaited(manager.retry(podcast.feedUrl, episode.guid)),
+        ),
+      ),
     );
     final dateText = episode.publishedAt == null
         ? null
@@ -267,18 +275,6 @@ class EpisodeRow extends ConsumerWidget {
                   color: colors.muted,
                   semanticLabel: l10n.episodePlayed,
                 ),
-              if (download?.status == DownloadStatus.downloaded)
-                Icon(
-                  Icons.download_done,
-                  size: 14,
-                  color: colors.muted,
-                  semanticLabel: l10n.episodeDownloadedSize(
-                    formatBytes(
-                      download!.bytes,
-                      Localizations.localeOf(context).toString(),
-                    ),
-                  ),
-                ),
               if (queued && !isCurrent)
                 Icon(
                   Icons.queue_music,
@@ -294,7 +290,6 @@ class EpisodeRow extends ConsumerWidget {
               padding: const EdgeInsets.only(top: BhcSpacing.xs),
               child: EpisodeProgressBar(value: fraction),
             ),
-          if (table && inFlight) downloadControl,
           if (status != null)
             Text(
               status,
@@ -322,18 +317,18 @@ class EpisodeRow extends ConsumerWidget {
               width: kEpisodeDurationColumn,
               child: Text(lengthText ?? '', style: muted),
             ),
-          ] else if (inFlight)
+          ],
+          if (selected == null) ...[
             downloadControl,
-          if (selected == null)
             PlayControl(
               key: ValueKey('play-${episode.guid}'),
               playing: playing,
               onPressed: playing
                   ? () => unawaited(ref.read(episodePlayerProvider).pause())
                   : onPlay,
-            )
-          else
-            const SizedBox(height: 44),
+            ),
+          ] else
+            SizedBox(width: table ? 88 : null, height: 44),
         ],
       ),
       onTap: selected == null

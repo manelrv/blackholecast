@@ -65,7 +65,7 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
-/// Opens the row menu (a long press; rows have no ⋯ or download button).
+/// Opens the row menu (a long press; rows have no ⋯ button).
 Future<void> openMenu(WidgetTester tester, String title) async {
   await tester.longPress(row(title));
   await settle(tester);
@@ -86,12 +86,8 @@ Finder ring(String title) =>
 
 void main() {
   group('not downloaded', () {
-    testWidgets('the menu requests the download; the row has no button', (
-      tester,
-    ) async {
+    testWidgets('the menu requests the download', (tester) async {
       final manager = await open(tester);
-      expect(inRow('E1', find.byTooltip(l10n.episodeDownload)), findsNothing);
-      expect(inRow('E2', find.byTooltip(l10n.episodeDownload)), findsNothing);
 
       await openMenu(tester, 'E1');
       await tester.tap(find.text(l10n.episodeDownload));
@@ -130,8 +126,8 @@ void main() {
       await settle(tester);
       expect(manager.cancelCalls.single.$2, 'E1');
       expect(ring('E1'), findsNothing);
-      // Back to "not downloaded": no control on the row, Download in the menu.
-      expect(inRow('E1', find.byTooltip(l10n.episodeDownload)), findsNothing);
+      // Back to "not downloaded": the idle button, and Download in the menu.
+      expect(inRow('E1', find.byTooltip(l10n.episodeDownload)), findsOneWidget);
       await openMenu(tester, 'E1');
       expect(find.text(l10n.episodeDownload), findsOneWidget);
     });
