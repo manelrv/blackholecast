@@ -16,6 +16,7 @@ import '../../state/providers.dart';
 import '../player/transcript_card.dart' show TranscriptIconButton;
 import '../player/player_controls.dart';
 import '../player/player_cover.dart';
+import '../player/playback_error_text.dart';
 import '../player/player_screen.dart';
 import '../queue/queue_row.dart';
 import '../queue/queue_screen.dart' show queueSummaryLine;
@@ -238,7 +239,7 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                           Padding(
                             padding: const EdgeInsets.only(top: BhcSpacing.sm),
                             child: Text(
-                              l10n.playerError,
+                              playbackErrorText(l10n, state.error!),
                               textAlign: TextAlign.center,
                               style: TextStyle(color: theme.colorScheme.error),
                             ),
