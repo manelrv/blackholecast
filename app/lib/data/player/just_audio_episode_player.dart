@@ -75,6 +75,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       ),
       engine.bufferedPositions.listen((b) {
         _buffered = b;
+        if (_watchStart) _bufferedBase ??= b;
         if (_sourceLoading) _noteAudioStarted();
       }, onError: _fail),
       engine.positions.listen(
@@ -128,6 +129,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   /// How far the engine has buffered the running load.
   var _buffered = Duration.zero;
+
+  /// The first buffered position the engine reported for the running load.
+  /// iOS reports the start (or seek) position as buffered before any byte
+  /// arrives, so only growth past it counts as data (I28).
+  Duration? _bufferedBase;
 
   /// Data buffered this far past the playhead counts as the audio arriving.
   static const _startLead = Duration(seconds: 1);
@@ -443,6 +449,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   void _armStartTimeout(int generation, Duration from) {
     _watchStart = true;
     _buffered = Duration.zero;
+    _bufferedBase = null;
     _scheduleStartDeadline(generation);
   }
 
@@ -472,14 +479,22 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   /// Latches the start of the audio the first time data is buffered ahead of
-  /// the playhead. Ready, playing and a moving position are no evidence: on
+  /// the playhead and has grown past the first buffered report of the load
+  /// (or covers the whole episode). Ready, playing and a moving position are no evidence: on
   /// iOS they all happen while the server never answers (I28).
   ///
   /// Only a buffered-position event can latch it, never a position or status
   /// one: a phantom position that jumps back would make an old buffered value
   /// look like data ahead of the playhead and cancel the deadline (I28).
   void _noteAudioStarted() {
-    if (!_watchStart || _buffered <= _state.position + _startLead) return;
+    final base = _bufferedBase;
+    if (!_watchStart || base == null) return;
+    final ahead = _buffered > _state.position + _startLead;
+    final grew = _buffered > base + _startLead;
+    final duration = _confirmedDuration;
+    // A short episode can arrive whole in the first report.
+    final whole = duration != null && _buffered >= duration - _startLead;
+    if (!ahead || !(grew || whole)) return;
     _watchStart = false;
     _startTimer?.cancel();
   }

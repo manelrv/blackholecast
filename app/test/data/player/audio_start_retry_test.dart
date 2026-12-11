@@ -128,4 +128,49 @@ void main() {
       expect(player.state.error, isA<AudioStartTimeout>());
     });
   });
+
+  test(
+    'a stale buffered report ahead of the playhead is not an audio start',
+    () {
+      fakeAsync((async) {
+        final (audio, player) = timedOut(async);
+        unawaited(player.resume());
+        async.flushMicrotasks();
+        audio.setUrlCompleters.last.complete(const Duration(minutes: 5));
+        async.flushMicrotasks();
+        audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+        audio.positionCtl.add(const Duration(seconds: 25));
+        // The first report of the retry is a leftover far past the playhead;
+        // it never grows because no byte arrives.
+        audio.bufferedCtl.add(const Duration(seconds: 43));
+        for (final s in [26, 27, 28, 25, 26]) {
+          audio.positionCtl.add(Duration(seconds: s));
+          audio.bufferedCtl.add(const Duration(seconds: 43));
+          async.elapse(const Duration(seconds: 1));
+        }
+        async.elapse(const Duration(seconds: 24));
+        expect(player.state.error, isNull);
+        async.elapse(const Duration(seconds: 1));
+        expect(player.state.error, isA<AudioStartTimeout>());
+      });
+    },
+  );
+
+  test('buffered reported at the start position, then growing, is the audio '
+      'arriving', () {
+    fakeAsync((async) {
+      final (audio, player) = timedOut(async);
+      unawaited(player.resume());
+      async.flushMicrotasks();
+      audio.setUrlCompleters.last.complete(const Duration(minutes: 5));
+      async.flushMicrotasks();
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      audio.positionCtl.add(const Duration(milliseconds: 25410));
+      audio.bufferedCtl.add(const Duration(milliseconds: 25410));
+      async.elapse(const Duration(seconds: 3));
+      audio.bufferedCtl.add(const Duration(seconds: 37));
+      async.elapse(const Duration(minutes: 1));
+      expect(player.state.error, isNull);
+    });
+  });
 }

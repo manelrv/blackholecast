@@ -287,6 +287,9 @@ void main() {
       unawaited(player.play(podcast, epA));
       async.elapse(const Duration(seconds: 5));
       unawaited(player.pause());
+      // Real data grows report after report (a single report that never
+      // grows is what iOS sends with no byte arrived).
+      audio.bufferedCtl.add(const Duration(seconds: 12));
       audio.bufferedCtl.add(const Duration(minutes: 1));
       unawaited(player.resume());
       async.elapse(const Duration(minutes: 2));
