@@ -62,6 +62,10 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   @override
   Stream<Duration> get positions => _positions.stream;
 
+  /// Local files only: always fully available, nothing to report.
+  @override
+  Stream<Duration> get bufferedPositions => const Stream.empty();
+
   @override
   Stream<Duration?> get durations => _durations.stream;
 

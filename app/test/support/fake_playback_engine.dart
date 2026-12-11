@@ -15,6 +15,7 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   final statusCtl = StreamController<EngineStatus>.broadcast();
   final positionCtl = StreamController<Duration>.broadcast();
+  final bufferedCtl = StreamController<Duration>.broadcast();
   final durationCtl = StreamController<Duration?>.broadcast();
   final errorCtl = StreamController<Object>.broadcast();
   final trimmedCtl = StreamController<Duration>.broadcast();
@@ -41,6 +42,8 @@ class FakePlaybackEngine implements PlaybackEngine {
   Stream<EngineStatus> get statuses => statusCtl.stream;
   @override
   Stream<Duration> get positions => positionCtl.stream;
+  @override
+  Stream<Duration> get bufferedPositions => bufferedCtl.stream;
   @override
   Stream<Duration?> get durations => durationCtl.stream;
   @override

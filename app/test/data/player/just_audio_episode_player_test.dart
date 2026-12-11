@@ -23,6 +23,7 @@ import '../../support/fake_playback_settings_repository.dart';
 class ControlledAudio implements AudioPlayer {
   final stateCtl = StreamController<PlayerState>.broadcast();
   final positionCtl = StreamController<Duration>.broadcast();
+  final bufferedCtl = StreamController<Duration>.broadcast();
   final durationCtl = StreamController<Duration?>.broadcast();
   final eventCtl = StreamController<PlaybackEvent>.broadcast();
   final errorCtl = StreamController<PlayerException>.broadcast();
@@ -43,6 +44,8 @@ class ControlledAudio implements AudioPlayer {
   Stream<PlayerState> get playerStateStream => stateCtl.stream;
   @override
   Stream<Duration> get positionStream => positionCtl.stream;
+  @override
+  Stream<Duration> get bufferedPositionStream => bufferedCtl.stream;
   @override
   Stream<Duration?> get durationStream => durationCtl.stream;
   @override
@@ -136,6 +139,7 @@ class ControlledAudio implements AudioPlayer {
   bool get hasListeners =>
       stateCtl.hasListener ||
       positionCtl.hasListener ||
+      bufferedCtl.hasListener ||
       durationCtl.hasListener ||
       eventCtl.hasListener ||
       errorCtl.hasListener;

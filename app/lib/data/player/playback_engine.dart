@@ -40,6 +40,10 @@ abstract interface class PlaybackEngine {
   /// Source position, as it moves. Stream errors are playback failures.
   Stream<Duration> get positions;
 
+  /// How far the source is buffered, as it grows (source time). Engines that
+  /// load local files only never need to emit. Stream errors are failures.
+  Stream<Duration> get bufferedPositions;
+
   /// Source duration; null while unknown. Stream errors are failures.
   Stream<Duration?> get durations;
 

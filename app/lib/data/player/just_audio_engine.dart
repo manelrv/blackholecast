@@ -189,6 +189,9 @@ class JustAudioEngine implements PlaybackEngine {
         });
 
   @override
+  Stream<Duration> get bufferedPositions => _audio.bufferedPositionStream;
+
+  @override
   Stream<Duration?> get durations => _audio.durationStream;
 
   /// The playback event stream only matters for its errors; just_audio also

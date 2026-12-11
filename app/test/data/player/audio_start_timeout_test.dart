@@ -26,6 +26,14 @@ void main() {
     return (audio, player);
   }
 
+  /// Engine ready and playing at [at], with data buffered well ahead of it:
+  /// the audio is arriving.
+  void startAudio(ControlledAudio audio, Duration at) {
+    audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+    audio.positionCtl.add(at);
+    audio.bufferedCtl.add(at + const Duration(minutes: 5));
+  }
+
   test('the timeout is 30 seconds', () {
     expect(audioStartTimeout, const Duration(seconds: 30));
   });
@@ -79,8 +87,7 @@ void main() {
       unawaited(player.play(podcast, epA));
       async.elapse(const Duration(seconds: 10));
       audio.setUrlCompleters.single.complete(const Duration(minutes: 5));
-      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
-      audio.positionCtl.add(const Duration(seconds: 1));
+      startAudio(audio, const Duration(seconds: 1));
       async.elapse(const Duration(minutes: 2));
       expect(player.state.error, isNull);
       expect(player.state.playing, isTrue);
@@ -107,8 +114,7 @@ void main() {
       unawaited(player.play(podcast, epA));
       async.flushMicrotasks();
       audio.setUrlCompleters.single.complete(const Duration(minutes: 5));
-      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
-      audio.positionCtl.add(const Duration(seconds: 5));
+      startAudio(audio, const Duration(seconds: 5));
       async.elapse(const Duration(seconds: 20));
       audio.stateCtl.add(PlayerState(true, ProcessingState.buffering));
       async.elapse(const Duration(minutes: 3));
@@ -151,18 +157,11 @@ void main() {
       async.flushMicrotasks();
       expect(audio.playCalls, 1);
       expect(player.state.error, isNull);
-      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
-      audio.positionCtl.add(const Duration(seconds: 1));
+      startAudio(audio, const Duration(seconds: 1));
       async.elapse(const Duration(minutes: 1));
       expect(player.state.error, isNull);
     });
   });
-
-  /// Engine ready and playing, the position moving past [at].
-  void startAudio(ControlledAudio audio, Duration at) {
-    audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
-    audio.positionCtl.add(at);
-  }
 
   test('D1: rewinding to 0 within 30 s of the audible start keeps playing', () {
     fakeAsync((async) {
@@ -229,6 +228,69 @@ void main() {
       expect(player.state.error, isNull);
       expect(audio.playCalls, 1);
       expect(player.state.playing, isTrue);
+    });
+  });
+
+  test('iOS hang: ready, playing and a 16 us position with nothing buffered '
+      'still times out', () {
+    fakeAsync((async) {
+      final (audio, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(const Duration(minutes: 5));
+      async.flushMicrotasks();
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      audio.positionCtl.add(const Duration(microseconds: 16));
+      audio.bufferedCtl.add(Duration.zero);
+      async.elapse(const Duration(seconds: 29));
+      expect(player.state.error, isNull);
+      async.elapse(const Duration(seconds: 1));
+      expect(player.state.error, isA<AudioStartTimeout>());
+    });
+  });
+
+  test('iOS hang: a position running on with nothing buffered still times '
+      'out', () {
+    fakeAsync((async) {
+      final (audio, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(const Duration(minutes: 5));
+      async.flushMicrotasks();
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      for (var n = 1; n <= 30; n++) {
+        audio.positionCtl.add(Duration(seconds: n));
+        audio.bufferedCtl.add(Duration.zero);
+        async.elapse(const Duration(seconds: 1));
+      }
+      expect(player.state.error, isA<AudioStartTimeout>());
+    });
+  });
+
+  test('data buffered less than a second ahead is not an audio start', () {
+    fakeAsync((async) {
+      final (audio, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(const Duration(minutes: 5));
+      async.flushMicrotasks();
+      audio.positionCtl.add(const Duration(seconds: 2));
+      audio.bufferedCtl.add(const Duration(seconds: 3));
+      async.elapse(audioStartTimeout);
+      expect(player.state.error, isA<AudioStartTimeout>());
+    });
+  });
+
+  test('data arriving while paused counts as the start', () {
+    fakeAsync((async) {
+      final (audio, player) = build(async);
+      unawaited(player.play(podcast, epA));
+      async.elapse(const Duration(seconds: 5));
+      unawaited(player.pause());
+      audio.bufferedCtl.add(const Duration(minutes: 1));
+      unawaited(player.resume());
+      async.elapse(const Duration(minutes: 2));
+      expect(player.state.error, isNull);
     });
   });
 

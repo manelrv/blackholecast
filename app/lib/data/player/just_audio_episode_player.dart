@@ -63,15 +63,19 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   void _subscribe() {
     final engine = _engine;
     _subs = [
-      engine.statuses.listen((s) {
-        _engineRunning = s.playing && !s.loading && !s.completed;
-        _audioUpdate(
+      engine.statuses.listen(
+        (s) => _audioUpdate(
           (state) => state.copyWith(
             playing: s.playing && !s.completed,
             completed: s.completed,
             loading: s.loading,
           ),
-        );
+        ),
+        onError: _fail,
+      ),
+      engine.bufferedPositions.listen((b) {
+        _buffered = b;
+        if (_sourceLoading) _noteAudioStarted();
       }, onError: _fail),
       engine.positions.listen(
         (p) => _audioUpdate((state) => state.copyWith(position: p)),
@@ -118,13 +122,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// started: the start timeout applies to it.
   var _watchStart = false;
 
-  /// The position the running load must move past, by playing, to count as
-  /// started: where the load began, moved by every seek and the intro skip.
-  var _startRef = Duration.zero;
+  /// How far the engine has buffered the running load.
+  var _buffered = Duration.zero;
 
-  /// Whether the engine last reported playing and ready (not loading,
-  /// buffering or completed).
-  var _engineRunning = false;
+  /// Data buffered this far past the playhead counts as the audio arriving.
+  static const _startLead = Duration(seconds: 1);
 
   /// The episode held through [LocalEpisodeFiles.pin]: the last one asked to
   /// play, until a different one replaces it or the player is disposed.
@@ -429,15 +431,15 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// A streamed load that makes no audio within [audioStartTimeout] stops
   /// and reports [AudioStartTimeout]: the network daemon can wait forever
   /// without an error (I28). Only the first start counts: the load is
-  /// started once playback has really progressed (see [_noteAudioStarted]);
+  /// started once data is buffered ahead of the playhead (see
+  /// [_noteAudioStarted]);
   /// after that, later buffering and seeks are left alone. A pause cancels
   /// the deadline and a resume of a load that has not started arms a fresh
   /// one. A load that failed already is left alone too. Playing again
   /// ([resume] after the error) loads the episode again.
   void _armStartTimeout(int generation, Duration from) {
     _watchStart = true;
-    _startRef = from;
-    _engineRunning = false;
+    _buffered = Duration.zero;
     _scheduleStartDeadline(generation);
   }
 
@@ -465,11 +467,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     });
   }
 
-  /// Latches the start of the audio the first time the engine is playing and
-  /// ready with the position moved past [_startRef] by itself: seeks and the
-  /// intro skip move [_startRef] with them, so they never count.
+  /// Latches the start of the audio the first time data is buffered ahead of
+  /// the playhead. Ready, playing and a moving position are no evidence: on
+  /// iOS they all happen while the server never answers (I28).
   void _noteAudioStarted() {
-    if (!_watchStart || !_engineRunning || _state.position <= _startRef) return;
+    if (!_watchStart || _buffered <= _state.position + _startLead) return;
     _watchStart = false;
     _startTimer?.cancel();
   }
@@ -809,7 +811,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     // The intro skip is a seek: landing inside a sponsor chapter is a landing
     // there, not an entry (also for chapters that arrive later).
     _fresh = false;
-    _startRef = intro;
     _markLanding(intro);
     _update((s) => s.copyWith(position: intro, skipped: s.skipped + intro));
   }
@@ -911,7 +912,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     // playback to observers (the listening history counts playback).
     final before = _state.position;
     _fresh = false;
-    _startRef = position;
     _markLanding(position);
     _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
     try {
@@ -919,7 +919,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     } catch (_) {
       // The platform never got there: put the position back, as another jump
       // so it is not taken for playback either.
-      _startRef = before;
       _update((s) => s.copyWith(position: before, seekCount: s.seekCount + 1));
       rethrow;
     }
