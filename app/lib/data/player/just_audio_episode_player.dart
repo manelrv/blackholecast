@@ -110,6 +110,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   PlaybackState _state = PlaybackState.idle;
   var _disposed = false;
 
+  /// Fires [audioStartTimeout] after the play request of a streamed load; see
+  /// [_armStartTimeout].
+  Timer? _startTimer;
+
   /// The episode held through [LocalEpisodeFiles.pin]: the last one asked to
   /// play, until a different one replaces it or the player is disposed.
   (Uri, String)? _pinned;
@@ -409,6 +413,41 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _fail(error, stack);
   }
 
+  /// A streamed load that makes no audio within [audioStartTimeout] stops
+  /// and reports [AudioStartTimeout]: the network daemon can wait forever
+  /// without an error (I28). Only the first start counts: once the position
+  /// has moved past [from] the audio runs and later buffering is left alone;
+  /// a paused load, or one that failed already, is left alone too. Playing
+  /// again ([resume] after the error) loads the episode again.
+  void _armStartTimeout(int generation, Duration from) {
+    _startBase = from;
+    _startTimer = Timer(audioStartTimeout, () {
+      if (_disposed || generation != _generation) return;
+      final s = _state;
+      if (!_wantPlaying ||
+          s.error != null ||
+          s.completed ||
+          s.position > _startBase) {
+        return;
+      }
+      _generation++; // the load still waiting gives up
+      _wantPlaying = false;
+      _sourceLoading = false;
+      unawaited(_engine.pause().catchError((Object _) {}));
+      _update(
+        (s) => s.copyWith(
+          error: const AudioStartTimeout(),
+          playing: false,
+          loading: false,
+        ),
+      );
+    });
+  }
+
+  /// The position the running start timeout compares with: where the load
+  /// started, moved by an intro skip.
+  var _startBase = Duration.zero;
+
   void _fail(Object error, [StackTrace? _]) {
     if (error is PlayerInterruptedException) return;
     _update(
@@ -508,6 +547,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
     final generation = ++_generation;
+    _startTimer?.cancel();
     if (!handOver) {
       _chaptersLoad++;
       _chaptersStarted = false;
@@ -612,6 +652,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         }
       }
       if (!loaded) {
+        if (!handOver) _armStartTimeout(generation, start);
         loadedDuration = await _engine.loadUrl(
           episode.enclosure.url.toString(),
           start: initial,
@@ -741,6 +782,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     // The intro skip is a seek: landing inside a sponsor chapter is a landing
     // there, not an entry (also for chapters that arrive later).
     _fresh = false;
+    _startBase = intro;
     _markLanding(intro);
     _update((s) => s.copyWith(position: intro, skipped: s.skipped + intro));
   }
@@ -896,6 +938,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   Future<void> dispose() async {
     _disposed = true;
     _generation++; // loads in flight give up
+    _startTimer?.cancel();
     _dropPodcastWatch();
     final held = _pinned;
     _pinned = null;

@@ -68,6 +68,7 @@
   "playerNowPlaying": "Reproduciendo ahora",
   "playerOpen": "Abrir el reproductor",
   "playerError": "No se pudo reproducir este episodio. Comprueba tu conexión e inténtalo de nuevo.",
+  "playerConnectError": "No se pudo conectar con el servidor del audio.",
   "episodePlayed": "Reproducido",
   "episodeProgress": "Progreso de escucha",
   "episodeRemaining": "{minutes, plural, =1{Queda 1 min} other{Quedan {minutes} min}}",

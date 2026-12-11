@@ -16,6 +16,7 @@ import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/hairline_rule.dart';
 import 'player_screen.dart';
+import 'playback_error_text.dart';
 
 /// Compact player for the bottom of a screen; empty while nothing is loaded.
 class MiniPlayer extends ConsumerWidget {
@@ -48,7 +49,7 @@ class MiniPlayer extends ConsumerWidget {
             1.0,
           );
     final subtitle = state.error != null
-        ? l10n.playerError
+        ? playbackErrorText(l10n, state.error!)
         : state.podcast?.title ?? '';
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);

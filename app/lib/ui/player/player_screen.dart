@@ -24,6 +24,7 @@ import '../theme/bhc_shapes.dart';
 import '../widgets/hairline_rule.dart';
 import 'chapters_sheet.dart';
 import 'effects_chip.dart';
+import 'playback_error_text.dart';
 import 'player_cover.dart';
 import 'player_controls.dart';
 import '../episode/episode_detail_screen.dart';
@@ -264,7 +265,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             Padding(
                               padding: const EdgeInsets.only(top: 12),
                               child: Text(
-                                l10n.playerError,
+                                playbackErrorText(l10n, state.error!),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: theme.colorScheme.error,

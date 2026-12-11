@@ -329,6 +329,10 @@
   "@playerError": {
     "description": "Error shown when an episode fails to load or play."
   },
+  "playerConnectError": "Couldn't connect to the audio server.",
+  "@playerConnectError": {
+    "description": "Error shown when a streamed episode has not started playing 30 seconds after the play request; tapping play tries again."
+  },
   "episodePlayed": "Played",
   "@episodePlayed": {
     "description": "Accessibility label of the marker on an episode that was played to the end."

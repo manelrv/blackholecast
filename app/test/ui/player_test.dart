@@ -382,11 +382,37 @@ void main() {
     expect(inMini(find.text(l10n.playerError)), findsOneWidget);
   });
 
+  testWidgets('a connect timeout shows its own message in both places', (
+    tester,
+  ) async {
+    final player = await openPlayerScreen(tester);
+    player.emit(
+      playingAt(Duration.zero)
+          .copyWith(playing: false, error: const AudioStartTimeout()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.playerConnectError), findsOneWidget);
+    expect(find.text(l10n.playerError), findsNothing);
+  });
+
+  testWidgets('a connect timeout shows its message in the mini player', (
+    tester,
+  ) async {
+    final player = await openLibrary(tester);
+    player.emit(
+      playingAt(Duration.zero)
+          .copyWith(playing: false, error: const AudioStartTimeout()),
+    );
+    await tester.pumpAndSettle();
+    expect(inMini(find.text(l10n.playerConnectError)), findsOneWidget);
+  });
+
   test('player strings are translated (es, ca)', () {
     for (final code in ['es', 'ca']) {
       final l = lookupAppLocalizations(Locale(code));
       expect(l.playerPlay, isNot(l10n.playerPlay));
       expect(l.playerError, isNot(l10n.playerError));
+      expect(l.playerConnectError, isNot(l10n.playerConnectError));
       expect(l.playerBack(15), isNot(l10n.playerBack(15)));
       expect(l.playerForward(30), isNot(l10n.playerForward(30)));
     }
