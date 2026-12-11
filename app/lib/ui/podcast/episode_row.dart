@@ -187,13 +187,22 @@ class EpisodeRow extends ConsumerWidget {
     final manager = ref.read(downloadManagerProvider);
     // Always before Play: starts a download, shows its progress, cancels or
     // retries it, and marks a downloaded episode.
-    final downloadControl = DownloadControl(
-      key: ValueKey('download-${episode.guid}'),
-      download: download,
-      wait: wait,
-      onDownload: () => unawaited(manager.enqueue(podcast, episode)),
-      onCancel: () => unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
-      onRetry: () => unawaited(manager.retry(podcast.feedUrl, episode.guid)),
+    // It has a 44 x 44 slot in every state, like Play, so rows line up.
+    final downloadControl = SizedBox.square(
+      key: ValueKey('download-slot-${episode.guid}'),
+      dimension: 44,
+      child: Center(
+        child: DownloadControl(
+          key: ValueKey('download-${episode.guid}'),
+          download: download,
+          wait: wait,
+          onDownload: () => unawaited(manager.enqueue(podcast, episode)),
+          onCancel: () =>
+              unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
+          onRetry: () =>
+              unawaited(manager.retry(podcast.feedUrl, episode.guid)),
+        ),
+      ),
     );
     final dateText = episode.publishedAt == null
         ? null

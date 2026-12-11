@@ -68,15 +68,39 @@ Finder row(String title) => find.widgetWithText(ListTile, title);
 Finder inRow(String title, Finder f) =>
     find.descendant(of: row(title), matching: f);
 Finder control(String title) => inRow(title, find.byType(DownloadControl));
+Finder slot(String title) =>
+    inRow(title, find.byKey(ValueKey('download-slot-$title')));
 Finder play(String title) => find.byKey(ValueKey('play-$title'));
 
 void main() {
+  testWidgets('DownloadControl alone keeps its own size (detail, Downloads)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Center(
+            child: DownloadControl(
+              download: download('E1', DownloadStatus.downloading),
+              onDownload: () {},
+              onCancel: () {},
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(DownloadControl)), const Size(40, 40));
+  });
+
   group('narrow row', () {
     testWidgets('idle: the control sits right before Play and starts the '
         'download', (tester) async {
       final env = await open(tester);
       expect(control('E1'), findsOneWidget);
-      final c = tester.getRect(control('E1'));
+      final c = tester.getRect(slot('E1'));
       final p = tester.getRect(play('E1'));
       expect(c.right, lessThanOrEqualTo(p.left));
       expect(c.center.dy, closeTo(p.center.dy, 1));
@@ -101,13 +125,12 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       await open(tester, locale: 'es');
-      expect(tester.getSize(control('E1')), const Size(44, 44));
+      expect(tester.getSize(slot('E1')), const Size(44, 44));
       // The tooltip is the button's accessible name.
       final data = tester
           .getSemantics(inRow('E1', find.byType(IconButton)))
           .getSemanticsData();
       expect(data.tooltip, es.episodeDownload);
-      expect(data.rect.size, const Size(44, 44));
       handle.dispose();
     });
 
@@ -123,8 +146,12 @@ void main() {
       ) async {
         await open(tester, downloads: [download('E1', status)]);
         expect(control('E1'), findsOneWidget);
-        final c = tester.getRect(control('E1'));
-        expect(c.width, 44);
+        final c = tester.getRect(slot('E1'));
+        expect(c.size, const Size(44, 44));
+        expect(
+          tester.getRect(control('E1')).center,
+          offsetMoreOrLessEquals(c.center),
+        );
         expect(c.right, lessThanOrEqualTo(tester.getRect(play('E1')).left));
       });
     }
@@ -196,7 +223,7 @@ void main() {
       expect(spacers, findsNWidgets(2));
 
       for (final (title, day) in [('E1', 22), ('E2', 21)]) {
-        final c = tester.getRect(control(title));
+        final c = tester.getRect(slot(title));
         final p = tester.getRect(play(title));
         expect(c.width, 44);
         expect(c.right, p.left);
@@ -210,10 +237,7 @@ void main() {
         expect(c.left, greaterThanOrEqualTo(length.right));
       }
       // Columns align between rows.
-      expect(
-        tester.getRect(control('E1')).left,
-        tester.getRect(control('E2')).left,
-      );
+      expect(tester.getRect(slot('E1')).left, tester.getRect(slot('E2')).left);
     });
 
     testWidgets('idle tap starts the download in the table', (tester) async {

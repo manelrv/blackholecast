@@ -237,17 +237,24 @@ class NewEpisodeRow extends ConsumerWidget {
                   ],
                 ),
               ),
-              DownloadControl(
-                key: ValueKey('download-${item.episode.guid}'),
-                download: download,
-                wait: downloadWait(download, network),
-                onDownload: () =>
-                    unawaited(manager.enqueue(item.podcast, item.episode)),
-                onCancel: () => unawaited(
-                  manager.cancel(item.podcast.feedUrl, item.episode.guid),
-                ),
-                onRetry: () => unawaited(
-                  manager.retry(item.podcast.feedUrl, item.episode.guid),
+              // A 44 x 44 slot, like the other row controls.
+              SizedBox.square(
+                key: ValueKey('download-slot-${item.episode.guid}'),
+                dimension: 44,
+                child: Center(
+                  child: DownloadControl(
+                    key: ValueKey('download-${item.episode.guid}'),
+                    download: download,
+                    wait: downloadWait(download, network),
+                    onDownload: () =>
+                        unawaited(manager.enqueue(item.podcast, item.episode)),
+                    onCancel: () => unawaited(
+                      manager.cancel(item.podcast.feedUrl, item.episode.guid),
+                    ),
+                    onRetry: () => unawaited(
+                      manager.retry(item.podcast.feedUrl, item.episode.guid),
+                    ),
+                  ),
                 ),
               ),
               IconButton(
