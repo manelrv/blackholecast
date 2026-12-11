@@ -1,0 +1,167 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=2150"><title>BlackholeCast — Descarga por episodio: 03 · Deslizar para descargar</title><style>
+:root{--void:#05060a;--surface:#0c0e15;--raised:#131724;--hair:#2a3043;--text:#eef0f6;--muted:#a3abc0;--corona:#ffb454;--on-corona:#1a1004;--glow:255,150,60;--error:#ff7a6e;
+--track:color-mix(in srgb,var(--muted) 40%,transparent);
+--display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--void);color:var(--text);font-family:var(--sans)}
+body{width:2150px;height:900px;overflow:hidden}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+h1,h2,h3,p,figure,ul{margin:0;padding:0}
+ul{list-style:none}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.kick{font:600 11px/14px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.board-h{padding:16px 40px 0;height:68px}
+.board-h h1{font:700 26px/1.1 var(--display);letter-spacing:-.01em;margin-top:4px}
+.board-h h1 small{font:400 13.5px/1.4 var(--sans);letter-spacing:0;color:var(--muted);margin-left:14px}
+.frames{display:flex;gap:20px;padding:0 40px;align-items:flex-start}
+figure{width:390px;flex:none}
+figure.wide{width:520px}
+figure.side{width:330px}
+.cap{margin:0 0 8px 6px}.cap b{color:var(--text)}
+figcaption{margin:10px 6px 0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+figcaption b{color:var(--text);font-weight:600}
+.phone{width:390px;height:700px;border-radius:46px;border:1px solid var(--hair);background:var(--void);position:relative;overflow:hidden}
+.sb{height:36px;display:flex;justify-content:space-between;align-items:center;padding:4px 28px 0;font-size:14px;font-weight:600}
+.scr{position:absolute;inset:36px 0 0 0;overflow:hidden;background:radial-gradient(80% 26% at 18% 0,rgba(var(--glow),.13),transparent 70%)}
+.hdr{display:flex;align-items:center;gap:4px;padding:0 12px;min-height:52px}
+.hdr h1{font:500 22px/26px var(--display);letter-spacing:-.01em;flex:1}
+.ico{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:50%}
+.phead{display:flex;gap:14px;align-items:center;padding:4px 24px 12px}
+.phead .cv{width:72px;height:72px;border-radius:12px;font-size:18px}
+.phead h2{font:500 20px/24px var(--display)}
+.phead p{font-size:12.5px;color:var(--muted);margin-top:2px}
+.lhead{display:flex;justify-content:space-between;align-items:center;padding:4px 24px 4px;min-height:40px}
+.lhead h2{font:500 17px/21px var(--display)}
+.lhead span{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:4px}
+.cv{display:flex;align-items:center;justify-content:center;flex:none;font:700 14px/1 var(--display);letter-spacing:.02em;background:linear-gradient(135deg,var(--raised),var(--hair));border:1px solid var(--hair);overflow:hidden;color:var(--text)}
+.row{position:relative;display:flex;gap:16px;align-items:center;padding:8px 8px 8px 24px;border-bottom:1px solid var(--hair);min-height:72px;background:var(--void)}
+.row .cv{width:56px;height:56px;border-radius:10px;font-size:15px}
+.row .t{flex:1;min-width:0}
+.row h3{font:500 15px/19px var(--display);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.row.played h3{color:var(--muted)}
+.row .pod{font-size:12.5px;line-height:17px;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12.5px;line-height:17px;color:var(--muted);margin-top:1px}
+.meta svg{width:14px;height:14px}
+.pb{height:3px;background:var(--track);border-radius:2px;margin-top:6px}
+.pb i{display:block;height:3px;background:var(--corona);border-radius:2px}
+.st{font-size:12.5px;line-height:17px;color:var(--muted)}
+.st.err{color:var(--error)}
+.trail{display:flex;align-items:center;flex:none}
+.play{width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+.play span{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--text);display:flex;align-items:center;justify-content:center}
+.play span svg{width:20px;height:20px}
+.play.on span{background:var(--corona);border-color:var(--corona);color:var(--on-corona)}
+.dl{width:44px;height:44px;display:flex;align-items:center;justify-content:center;position:relative;color:var(--text)}
+.dl svg.ring{position:absolute;inset:6px;width:32px;height:32px;transform:rotate(-90deg)}
+.dl .in{width:16px;height:16px}
+.dl.done{color:var(--muted);cursor:default}
+.dl.err{color:var(--error)}
+.dl.fresh{outline:2px solid var(--text);outline-offset:-4px;border-radius:50%}
+.chip{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 10px 0 8px;border:1px solid var(--hair);border-radius:14px;font:600 12px/16px var(--sans);color:var(--text);position:relative;overflow:hidden;margin:4px 0 0}
+.chip::before{content:"";position:absolute;inset:-8px -2px}
+.chip{white-space:nowrap}.chip svg{width:16px;height:16px}
+.chip.prog{border-color:var(--corona)}
+.chip.prog i{position:absolute;left:0;top:0;bottom:0;background:color-mix(in srgb,var(--corona) 22%,transparent)}
+.chip.prog span,.chip.prog svg{position:relative}
+.chip.err{color:var(--error);border-color:color-mix(in srgb,var(--error) 60%,transparent)}
+.chip.flat{border-color:transparent;padding-left:0;color:var(--muted);font-weight:500}
+.nav{position:absolute;left:0;right:0;bottom:0;height:62px;border-top:1px solid var(--hair);background:var(--void);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:8px}
+.nav div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 11px/14px var(--sans);color:var(--muted)}
+.nav div[aria-current]{color:var(--text)}
+.nav svg{width:22px;height:22px}
+.mini{position:absolute;left:12px;right:12px;bottom:72px;z-index:2;background:var(--raised);border:1px solid var(--hair);border-radius:16px;display:flex;align-items:center;gap:10px;padding:8px 8px 10px 10px}
+.mini .cv{width:40px;height:40px;border-radius:10px;font-size:12px}
+.mini .t{flex:1;min-width:0}
+.mini h3{font:500 14px/17px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini p{font-size:11.5px;color:var(--muted)}
+.mini .pp{width:40px;height:40px;border-radius:50%;background:var(--corona);color:var(--on-corona);display:flex;align-items:center;justify-content:center}
+.legend{border:1px solid var(--hair);border-radius:14px;padding:4px 0}
+.legend li{display:flex;align-items:center;gap:12px;padding:6px 14px;min-height:52px}
+.legend li+li{border-top:1px solid var(--hair)}
+.legend .lt{flex:1;font-size:13px;line-height:18px}
+.legend .lt b{display:block;font:500 14px/18px var(--display)}
+.legend .lt small{display:block;font-size:12px;line-height:16px;color:var(--muted)}
+.where h3{font:500 15px/19px var(--display);margin:14px 0 6px}
+.where h3:first-of-type{margin-top:0}
+.where li{display:flex;gap:10px;font-size:13px;line-height:18px;padding:5px 0}
+.where li svg{width:18px;height:18px;margin-top:0}
+.where li b{font-weight:600}
+.where li small{display:block;color:var(--muted);font-size:12px;line-height:16px}
+.yes{color:var(--corona)}.has{color:var(--text)}.no{color:var(--muted)}
+.note{margin-top:14px;border:1px solid var(--hair);border-radius:14px;padding:10px 12px;background:var(--raised);font-size:12.5px;line-height:17px;color:var(--muted)}
+.note b{color:var(--text);font-weight:600}
+.desk{width:520px;height:700px;border:1px solid var(--hair);border-radius:14px;background:var(--void);overflow:hidden;position:relative}
+.desk .top{display:flex;align-items:center;gap:10px;padding:14px 20px 10px}
+.desk .top .cv{width:52px;height:52px;border-radius:10px}
+.desk .top h2{font:500 19px/23px var(--display)}
+.desk .top p{font-size:12px;color:var(--muted)}
+.th,.tr{display:grid;align-items:center;column-gap:8px;padding:0 8px 0 20px}
+.th{min-height:34px;border-bottom:1px solid var(--hair);font:600 11px/14px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.tr{min-height:64px;border-bottom:1px solid var(--hair)}
+.tr .cv{width:40px;height:40px;border-radius:8px;font-size:11px}
+.tr h3{font:500 14px/18px var(--display);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tr .c{font-size:12.5px;color:var(--muted)}
+.tr.hover{background:var(--raised)}
+.swipe{position:relative;overflow:hidden;border-bottom:1px solid var(--hair)}
+.swipe .row{border-bottom:0;transform:translateX(-112px)}
+.swipe .act{position:absolute;right:0;top:0;bottom:0;width:112px;background:var(--corona);color:var(--on-corona);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 12.5px/16px var(--sans)}
+.swipe .act.del{background:var(--raised);color:var(--text);border-left:1px solid var(--hair)}
+.hand{position:absolute;z-index:3;width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,var(--text) 30%,transparent);border:1.5px solid var(--text)}
+.hint{display:flex;gap:10px;align-items:flex-start;margin:10px 16px 0;padding:10px 12px;border:1px solid var(--hair);border-radius:14px;background:var(--raised);font-size:12.5px;line-height:17px}
+.hint svg{width:18px;height:18px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-done" viewBox="0 0 24 24"><path d="M5 20h14M7.5 11l3 3 6-7"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1" fill="currentColor"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+<symbol id="i-retry" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9 16a4.5 4.5 0 0 1 6 0M12 19.5h.01"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 5v14M4 16l3 3 3-3M14 7h6M14 12h4M14 17h2"/></symbol>
+<symbol id="i-qadd" viewBox="0 0 24 24"><path d="M4 7h12M4 12h12M4 17h7M18 14v6M15 17h6"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M15 5l4 15"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></symbol>
+<symbol id="i-eq" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8 12h8"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.3-1.9L9 15"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol>
+</svg>
+<header class="board-h"><div class="kick">Descarga por episodio (I24) · tablero de diseño</div><h1>03 · Deslizar para descargar<small>La fila no cambia: deslizar a la izquierda descarga; en escritorio, el botón sale al pasar el ratón.</small></h1></header>
+<main class="frames">
+<figure><div class="kick cap"><b>a</b> · Página del podcast</div><div class="phone" role="img" aria-label="Página del podcast Kilómetro cero con la lista de episodios"><div class="sb"><span>9:41</span><span><svg class="i" style="width:18px;height:18px" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M5.5 9.5h9" stroke-width="3"/></svg></span></div><div class="scr"><div class="hdr"><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-back"/></svg></span><h1></h1><span class="ico"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-more"/></svg></span></div>
+<div class="phead"><div class="cv" aria-hidden="true">K0</div><div><h2>Kilómetro cero</h2><p>Historias de carretera · semanal</p></div></div>
+<div class="lhead"><h2>Episodios</h2><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"style="width:16px;height:16px"><use href="#i-sort"/></svg>Más nuevos</span></div>
+<div class="hint" role="note"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-info"/></svg><span><b>Desliza un episodio hacia la izquierda para descargarlo.</b> Aviso de una sola vez, la primera vez que abres un podcast.</span></div><ul><li class="swipe"><div class="row"><div class="cv" aria-hidden="true">K0</div><div class="t"><h3>La gasolinera que nunca cierra</h3><p class="meta"><span>10 dic</span><span>52 min</span></p></div><div class="trail"><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></div><div class="act"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-dl"/></svg><span>Descargar</span><small style="font-weight:500;font-size:11px">48 MB</small></div><span class="hand" style="right:210px;top:30px" aria-hidden="true"></span></li><li class="row"><div class="cv" aria-hidden="true">K0</div><div class="t"><h3>Dormir en el coche: guía honesta</h3><p class="meta"><span>3 dic</span><span>1 h 4 min</span></p><p class="st">Descargando, 42 %</p></div><div class="trail"><button class="dl" role="progressbar" aria-valuenow="42" aria-label="Descargando, 42 %. Cancelar descarga"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--track)" stroke-width="2"/><circle cx="16" cy="16" r="14" fill="none" stroke="var(--corona)" stroke-width="2.4" stroke-linecap="round" pathLength="100" stroke-dasharray="42 100"/></svg><svg class="i in" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-stop"/></svg></button><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li><li class="row"><div class="cv" aria-hidden="true">K0</div><div class="t"><h3>El último autocine de Castilla</h3><p class="meta"><span>26 nov</span><span>47 min</span></p><p class="st">Esperando Wi-Fi</p></div><div class="trail"><button class="dl" aria-label="Esperando Wi-Fi. Toca para cancelar"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--track)" stroke-width="2"/><circle cx="16" cy="16" r="14" fill="none" stroke="var(--muted)" stroke-width="2" pathLength="100" stroke-dasharray="6 6"/></svg><svg class="i in" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-wifi"/></svg></button><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li><li class="row"><div class="cv" aria-hidden="true">K0</div><div class="t"><h3>Moteles con historia</h3><p class="meta"><span>19 nov</span><span>quedan 21 min</span><span title="Descargado" style="display:inline-flex"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-done"/></svg></span></p><div class="pb"><i style="width:64%"></i></div></div><div class="trail"><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li><li class="row"><div class="cv" aria-hidden="true">K0</div><div class="t"><h3>Puertos de montaña en invierno</h3><p class="meta"><span>12 nov</span><span>1 h 11 min</span></p><p class="st err">No se pudo descargar</p></div><div class="trail"><button class="dl err" aria-label="Reintentar descarga"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-retry"/></svg></button><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li><li class="row played"><div class="cv" aria-hidden="true">K0</div><div class="t"><h3>Cartas desde la N-340</h3><p class="meta"><span>5 nov</span><span>49 min</span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-check"/></svg></p></div><div class="trail"><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li></ul></div><div class="mini"><div class="cv" aria-hidden="true">CS</div><div class="t"><h3>Por qué el cielo es azul (y a veces no)</h3><p>Ciencia de sofá</p></div><span class="pp" aria-label="Pausar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-pause"/></svg></span></div><nav class="nav" aria-label="Pestañas"><div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-home"/></svg><span>Inicio</span></div><div aria-current="page"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-library"/></svg><span>Biblioteca</span></div><div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-search"/></svg><span>Buscar</span></div><div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-user"/></svg><span>Tú</span></div></nav></div><figcaption><b>La fila queda como hoy.</b> Al deslizar aparece «Descargar» con el tamaño; deslizar del todo descarga sin soltar el dedo. En uno descargado, el gesto ofrece «Borrar descarga».</figcaption></figure>
+<figure><div class="kick cap"><b>b</b> · Inicio › Nuevos episodios</div><div class="phone" role="img" aria-label="Inicio con la sección Nuevos episodios"><div class="sb"><span>9:41</span><span><svg class="i" style="width:18px;height:18px" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M5.5 9.5h9" stroke-width="3"/></svg></span></div><div class="scr"><div class="hdr" style="padding-left:24px"><h1 style="font-size:30px;line-height:34px">Inicio</h1></div>
+<div class="lhead"><h2>Nuevos episodios</h2><span>Ver todo <svg class="i" aria-hidden="true" viewBox="0 0 24 24"style="width:16px;height:16px"><use href="#i-chev-r"/></svg></span></div>
+<ul><li class="row"><div class="cv" aria-hidden="true">CS</div><div class="t"><h3>Por qué el cielo es azul (y a veces no)</h3><p class="pod">Ciencia de sofá</p><p class="meta"><span>Hoy</span><span>38 min</span></p></div><div class="trail"><button class="play on" aria-label="Pausar"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-pause"/></svg></span></button></div></li><li class="row"><div class="cv" aria-hidden="true">TC</div><div class="t"><h3>El preu del lloguer a Girona</h3><p class="pod">Tot costa</p><p class="meta"><span>Hoy</span><span>1 h 2 min</span><span title="Descargado" style="display:inline-flex"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-done"/></svg></span></p></div><div class="trail"><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li><li class="row"><div class="cv" aria-hidden="true">K0</div><div class="t"><h3>La gasolinera que nunca cierra</h3><p class="pod">Kilómetro cero</p><p class="meta"><span>Ayer</span><span>52 min</span></p></div><div class="trail"><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li><li class="row"><div class="cv" aria-hidden="true">FB</div><div class="t"><h3>Tertulia: el VAR y los martes</h3><p class="pod">Fútbol de bar</p><p class="meta"><span>Ayer</span><span>1 h 25 min</span></p><p class="st">Descargando, 12 %</p></div><div class="trail"><button class="dl" role="progressbar" aria-valuenow="12" aria-label="Descargando, 12 %. Cancelar descarga"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--track)" stroke-width="2"/><circle cx="16" cy="16" r="14" fill="none" stroke="var(--corona)" stroke-width="2.4" stroke-linecap="round" pathLength="100" stroke-dasharray="12 100"/></svg><svg class="i in" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-stop"/></svg></button><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li><li class="row"><div class="cv" aria-hidden="true">MR</div><div class="t"><h3>Entrevista con una farera de Finisterre</h3><p class="pod">Mañanas de radio</p><p class="meta"><span>9 dic</span><span>27 min</span></p></div><div class="trail"><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></li></ul></div><div class="mini"><div class="cv" aria-hidden="true">CS</div><div class="t"><h3>Por qué el cielo es azul (y a veces no)</h3><p>Ciencia de sofá</p></div><span class="pp" aria-label="Pausar"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-pause"/></svg></span></div><nav class="nav" aria-label="Pestañas"><div aria-current="page"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-home"/></svg><span>Inicio</span></div><div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-library"/></svg><span>Biblioteca</span></div><div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-search"/></svg><span>Buscar</span></div><div><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-user"/></svg><span>Tú</span></div></nav></div><figcaption>Igual en Nuevos episodios. Mientras descarga, el control de hoy (anillo, cancelar) aparece junto a Play.</figcaption></figure>
+<figure class="side"><div class="kick cap"><b>c</b> · Estados</div><ul class="legend" aria-label="Estados del botón"><li><span class="dl" style="width:44px;color:var(--corona)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-hand"/></svg></span><span class="lt"><b>Sin descargar</b><small>Toca para descargar. Lee el tamaño si el feed lo declara.</small></span></li><li><button class="dl" aria-label="En cola. Cancelar descarga"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--track)" stroke-width="2"/><circle cx="16" cy="16" r="14" fill="none" stroke="var(--muted)" stroke-width="2" pathLength="100" stroke-dasharray="6 6"/></svg><svg class="i in" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-close"/></svg></button><span class="lt"><b>En cola</b><small>Otra descarga va primero. Toca para cancelar.</small></span></li><li><button class="dl" role="progressbar" aria-valuenow="42" aria-label="Descargando, 42 %. Cancelar descarga"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--track)" stroke-width="2"/><circle cx="16" cy="16" r="14" fill="none" stroke="var(--corona)" stroke-width="2.4" stroke-linecap="round" pathLength="100" stroke-dasharray="42 100"/></svg><svg class="i in" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-stop"/></svg></button><span class="lt"><b>Descargando</b><small>El anillo es el progreso. Toca para cancelar.</small></span></li><li><button class="dl" aria-label="Esperando Wi-Fi. Toca para cancelar"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--track)" stroke-width="2"/><circle cx="16" cy="16" r="14" fill="none" stroke="var(--muted)" stroke-width="2" pathLength="100" stroke-dasharray="6 6"/></svg><svg class="i in" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-wifi"/></svg></button><span class="lt"><b>Esperando Wi-Fi</b><small>Con datos móviles desactivados. Toca para cancelar.</small></span></li><li><span class="dl done"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-trash"/></svg></span><span class="lt"><b>Descargado</b><small>Solo informa. Borrar sigue en mantener pulsado.</small></span></li><li><button class="dl err" aria-label="Reintentar descarga"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-retry"/></svg></button><span class="lt"><b>Error</b><small>Toca para reintentar; debajo, «No se pudo descargar».</small></span></li></ul><figcaption>Sin descargar no hay botón: se descarga deslizando. Descargado: deslizar ofrece borrar. Los demás estados son los de hoy.</figcaption></figure>
+<figure class="wide"><div class="kick cap"><b>d</b> · Tablet y escritorio (vista de tabla)</div><div class="desk" role="img" aria-label="Vista de tabla de Kilómetro cero"><div class="top"><div class="cv" aria-hidden="true">K0</div><div><h2>Kilómetro cero</h2><p>Historias de carretera · semanal</p></div></div>
+<div class="th" style="grid-template-columns:40px 1fr 72px 64px 44px 44px"><span></span><span>Episodio</span><span>Fecha</span><span>Durac.</span><span></span><span></span></div><div class="tr hover" style="grid-template-columns:40px 1fr 72px 64px 44px 44px"><div class="cv" aria-hidden="true">K0</div><div><h3 style="">La gasolinera que nunca cierra</h3></div><span class="c" style="white-space:nowrap">10 dic</span><span class="c">52 min</span><button class="dl fresh" aria-label="Descargar, 48 MB"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-dl"/></svg></button><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div><div class="tr" style="grid-template-columns:40px 1fr 72px 64px 44px 44px"><div class="cv" aria-hidden="true">K0</div><div><h3 style="">Dormir en el coche: guía honesta</h3><p class="st">Descargando, 42 %</p></div><span class="c" style="white-space:nowrap">3 dic</span><span class="c">1 h 4 min</span><button class="dl" role="progressbar" aria-valuenow="42" aria-label="Descargando, 42 %. Cancelar descarga"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--track)" stroke-width="2"/><circle cx="16" cy="16" r="14" fill="none" stroke="var(--corona)" stroke-width="2.4" stroke-linecap="round" pathLength="100" stroke-dasharray="42 100"/></svg><svg class="i in" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-stop"/></svg></button><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div><div class="tr" style="grid-template-columns:40px 1fr 72px 64px 44px 44px"><div class="cv" aria-hidden="true">K0</div><div><h3 style="">El último autocine de Castilla</h3><p class="st">Esperando Wi-Fi</p></div><span class="c" style="white-space:nowrap">26 nov</span><span class="c">47 min</span><button class="dl" aria-label="Esperando Wi-Fi. Toca para cancelar"><svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--track)" stroke-width="2"/><circle cx="16" cy="16" r="14" fill="none" stroke="var(--muted)" stroke-width="2" pathLength="100" stroke-dasharray="6 6"/></svg><svg class="i in" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-wifi"/></svg></button><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div><div class="tr" style="grid-template-columns:40px 1fr 72px 64px 44px 44px"><div class="cv" aria-hidden="true">K0</div><div><h3 style="">Moteles con historia</h3></div><span class="c" style="white-space:nowrap">19 nov</span><span class="c">21 min</span><span></span><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div><div class="tr" style="grid-template-columns:40px 1fr 72px 64px 44px 44px"><div class="cv" aria-hidden="true">K0</div><div><h3 style="">Puertos de montaña en invierno</h3><p class="st err">No se pudo descargar</p></div><span class="c" style="white-space:nowrap">12 nov</span><span class="c">1 h 11 min</span><button class="dl err" aria-label="Reintentar descarga"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-retry"/></svg></button><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div><div class="tr" style="grid-template-columns:40px 1fr 72px 64px 44px 44px"><div class="cv" aria-hidden="true">K0</div><div><h3 style="color:var(--muted)">Cartas desde la N-340</h3></div><span class="c" style="white-space:nowrap">5 nov</span><span class="c">49 min</span><span></span><button class="play" aria-label="Reproducir"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-play"/></svg></span></button></div></div><figcaption>Sin gesto con ratón: el icono aparece al pasar por encima de la fila (y con el foco del teclado). Las filas en curso lo muestran siempre.</figcaption></figure>
+<figure class="side"><div class="kick cap"><b>e</b> · Dónde aparece</div><div class="where">
+<h3>Aparece el botón nuevo</h3><ul>
+<li><span class="yes"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-plus"/></svg></span><span><b>Página del podcast</b><small>La lista de episodios. En tablet y escritorio, también en la vista de tabla.</small></span></li>
+<li><span class="yes"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-plus"/></svg></span><span><b>Listas inteligentes</b><small>Usan la misma fila que la página del podcast.</small></span></li>
+<li><span class="yes"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-plus"/></svg></span><span><b>Inicio › Nuevos episodios</b><small>Donde más se descarga lo que acaba de salir.</small></span></li>
+</ul>
+<h3>Ya lo tenían, no cambia</h3><ul>
+<li><span class="has"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span><b>Ficha del episodio</b><small>Botón «Descargar» / «Borrar descarga».</small></span></li>
+<li><span class="has"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span><b>Tú › Descargas</b><small>Progreso, cancelar y reintentar.</small></span></li>
+<li><span class="has"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span><b>Mantener pulsado › Descargar</b><small>Sigue en todas las listas, también para varios a la vez.</small></span></li>
+</ul>
+<h3>No se añade</h3><ul>
+<li><span class="no"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-eq"/></svg></span><span><b>Siguiente (cola)</b><small>Su control es el asa para reordenar. Mantener pulsado sirve.</small></span></li>
+<li><span class="no"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-eq"/></svg></span><span><b>Buscar, Historial, Continuar escuchando, Persona</b><small>Filas para ir al episodio, no para gestionarlo. Mantener pulsado sirve.</small></span></li>
+</ul><div class="note"><b>Tradeoff:</b> listas limpias y nada nuevo que ver; es un gesto escondido, justo lo que pidió el tester («que no sea del tamaño de un píxel»).</div></div></figure>
+</main></body></html>
