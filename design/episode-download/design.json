@@ -1,0 +1,34 @@
+{
+  "title": "Descarga por episodio (I24)",
+  "brief": "Un botón de descarga visible por episodio (I24, tester de Forocoches: «que no sea del tamaño de un pixel»). Hoy la fila solo muestra la descarga mientras está en curso; empezar una exige mantener pulsado. Cada tablero muestra la página del podcast, Inicio › Nuevos episodios, los estados del control, la vista de tabla de tablet/escritorio y en qué pantallas aparece. Sistema Event edition, oscuro; interfaz en español.",
+  "artboards": [
+    {
+      "file": "01-boton-junto-a-play.html",
+      "title": "01 · Botón junto a Play",
+      "tradeoff": "El más fácil de encontrar y de usar con una mano; dos controles por fila y más ruido en listas largas",
+      "width": 2150,
+      "height": 900
+    },
+    {
+      "file": "02-en-la-linea-de-datos.html",
+      "title": "02 · En la línea de datos",
+      "tradeoff": "Muestra el tamaño y no compite con Play; filas más altas y el botón lejos del pulgar",
+      "width": 2150,
+      "height": 900
+    },
+    {
+      "file": "03-deslizar-para-descargar.html",
+      "title": "03 · Deslizar para descargar",
+      "tradeoff": "Listas limpias; gesto escondido, justo lo que el tester pidió evitar",
+      "width": 2150,
+      "height": 900
+    },
+    {
+      "file": "04-boton-y-tamano.html",
+      "title": "04 · Botón junto a Play + tamaño (01 + 02)",
+      "tradeoff": "Densidad del 01 con el tamaño del 02 en la línea de datos; con 360 px o texto grande el tamaño baja a su propia línea (+17 px por fila) salvo que la fecha pierda el año; sin botón grande con texto y el tamaño depende del feed",
+      "width": 2150,
+      "height": 2500
+    }
+  ]
+}
