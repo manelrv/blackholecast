@@ -407,6 +407,37 @@ void main() {
     expect(inMini(find.text(l10n.playerConnectError)), findsOneWidget);
   });
 
+  testWidgets('Play after a connect timeout resumes (reloads) on the player '
+      'screen', (tester) async {
+    final player = await openPlayerScreen(tester);
+    player.emit(
+      playingAt(Duration.zero)
+          .copyWith(playing: false, error: const AudioStartTimeout()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(l10n.playerPlay).last);
+    await tester.pumpAndSettle();
+    expect(player.resumeCalls, 1);
+  });
+
+  testWidgets('Play after a connect timeout resumes (reloads) in the mini '
+      'player', (tester) async {
+    final player = await openLibrary(tester);
+    player.emit(
+      playingAt(Duration.zero)
+          .copyWith(playing: false, error: const AudioStartTimeout()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.byTooltip(l10n.playerPlay),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(player.resumeCalls, 1);
+  });
+
   test('player strings are translated (es, ca)', () {
     for (final code in ['es', 'ca']) {
       final l = lookupAppLocalizations(Locale(code));

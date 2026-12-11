@@ -122,6 +122,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// started: the start timeout applies to it.
   var _watchStart = false;
 
+  /// True once the start timeout stopped the current source: it is dead, and
+  /// any play intent must load it again instead of playing it.
+  var _abandoned = false;
+
   /// How far the engine has buffered the running load.
   var _buffered = Duration.zero;
 
@@ -228,7 +232,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           ? next.copyWith(completed: true, playing: false)
           : next;
     });
-    _noteAudioStarted();
     _checkOutro();
     _checkSponsor();
   }
@@ -454,6 +457,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       _wantPlaying = false;
       _sourceLoading = false;
       _watchStart = false;
+      _abandoned = true;
       // Stopping (not pausing) abandons the load the platform may still be
       // waiting on: a pause can be a no-op while the source is loading.
       unawaited(_engine.stop().catchError((Object _) {}));
@@ -470,6 +474,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// Latches the start of the audio the first time data is buffered ahead of
   /// the playhead. Ready, playing and a moving position are no evidence: on
   /// iOS they all happen while the server never answers (I28).
+  ///
+  /// Only a buffered-position event can latch it, never a position or status
+  /// one: a phantom position that jumps back would make an old buffered value
+  /// look like data ahead of the playhead and cancel the deadline (I28).
   void _noteAudioStarted() {
     if (!_watchStart || _buffered <= _state.position + _startLead) return;
     _watchStart = false;
@@ -577,6 +585,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final generation = ++_generation;
     _startTimer?.cancel();
     _watchStart = false;
+    _abandoned = false;
     if (!handOver) {
       _chaptersLoad++;
       _chaptersStarted = false;
@@ -897,7 +906,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           resumeAt: end == null || position < end ? position : Duration.zero,
         );
       }
-      if (_state.error != null) return play(podcast, episode);
+      if (_state.error != null || _abandoned) return play(podcast, episode);
     }
     _wantPlaying = true;
     _scheduleStartDeadline(_generation);
