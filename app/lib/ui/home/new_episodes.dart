@@ -12,6 +12,7 @@ import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/download_control.dart';
 import '../widgets/format_duration.dart';
 import '../widgets/group_label.dart';
 import '../widgets/screen_header.dart';
@@ -180,6 +181,11 @@ class NewEpisodeRow extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
+    final manager = ref.read(downloadManagerProvider);
+    final download = ref
+        .watch(podcastDownloadsProvider(item.podcast.feedUrl))
+        .value?[item.episode.guid];
+    final network = ref.watch(networkTypeProvider).value;
     final duration = item.episode.duration;
     final meta = [
       item.podcast.title,
@@ -229,6 +235,19 @@ class NewEpisodeRow extends ConsumerWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              DownloadControl(
+                key: ValueKey('download-${item.episode.guid}'),
+                download: download,
+                wait: downloadWait(download, network),
+                onDownload: () =>
+                    unawaited(manager.enqueue(item.podcast, item.episode)),
+                onCancel: () => unawaited(
+                  manager.cancel(item.podcast.feedUrl, item.episode.guid),
+                ),
+                onRetry: () => unawaited(
+                  manager.retry(item.podcast.feedUrl, item.episode.guid),
                 ),
               ),
               IconButton(

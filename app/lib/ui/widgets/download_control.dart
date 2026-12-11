@@ -149,8 +149,14 @@ class DownloadControl extends StatelessWidget {
 
   static const _density = VisualDensity.compact;
 
+  /// The tap target, the same size as the play control of a row.
+  static const double size = 44;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SizedBox(width: size, height: size, child: _button(context));
+
+  Widget _button(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final d = download;
     switch (d?.status) {
@@ -204,9 +210,7 @@ class DownloadControl extends StatelessWidget {
           onPressed: onCancel,
         );
       case DownloadStatus.downloaded:
-        return SizedBox(
-          width: 40,
-          height: 40,
+        return Center(
           child: Icon(
             Icons.download_done,
             color: Theme.of(context).colorScheme.primary,
