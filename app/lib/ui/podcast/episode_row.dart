@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/download.dart';
+import '../../domain/episode_label.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast.dart';
@@ -182,7 +183,8 @@ class EpisodeRow extends ConsumerWidget {
         : downloadStatusText(l10n, download, wait: wait);
     final inFlight =
         download != null && download!.status != DownloadStatus.downloaded;
-    final label = _label(l10n, episode);
+    final title = displayEpisodeTitle(podcast.title, episode.title);
+    final label = _label(l10n, episode, title);
     final preview = watchIvooxPreview(ref, episode) != null;
     final meta = episodeMetaLine(l10n, episode, state);
     final fraction = episodeProgressFraction(episode, state);
@@ -229,7 +231,7 @@ class EpisodeRow extends ConsumerWidget {
         ],
       ),
       title: Text(
-        displayEpisodeTitle(podcast.title, episode.title),
+        title,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.titleMedium?.copyWith(
@@ -355,7 +357,17 @@ class EpisodeRow extends ConsumerWidget {
         : Semantics(expanded: expanded, child: row);
   }
 
-  static String? _label(AppLocalizations l10n, Episode episode) {
+  /// The season/episode line; null when there is none or the displayed
+  /// [title] already states it.
+  static String? _label(AppLocalizations l10n, Episode episode, String title) {
+    if (titleStatesEpisodeLabel(
+      title,
+      numberDisplay: episode.numberDisplay,
+      season: episode.season,
+      number: episode.number,
+    )) {
+      return null;
+    }
     final display = episode.numberDisplay;
     if (display != null && display.isNotEmpty) return display;
     final season = episode.season;
