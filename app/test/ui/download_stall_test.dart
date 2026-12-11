@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/downloads/download_stall.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/pump_app.dart' show libraryPodcast;
 import 'waiting_for_wifi_test.dart'
     show Opened, Screen, dl, l10nOf, open, settle;
 
@@ -14,6 +19,13 @@ import 'waiting_for_wifi_test.dart'
 void main() {
   final en = l10nOf('en');
   final stalled = en.episodeDownloadStalled;
+
+  // A test binding starts with an unknown lifecycle, which counts as not open
+  // (see the cold start test); these tests run with the app open.
+  setUp(
+    () => TestWidgetsFlutterBinding.ensureInitialized()
+        .handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+  );
 
   test('the timeout is 60 seconds', () {
     expect(downloadStallTimeout, const Duration(seconds: 60));
@@ -190,4 +202,117 @@ void main() {
       });
     });
   }
+
+  testWidgets('B5: leaving the screen and coming back does not restart the '
+      'count', (tester) async {
+    await open(
+      tester,
+      Screen.podcast,
+      download: dl(DownloadStatus.downloading, wifiOnly: false),
+      net: NetworkType.wifi,
+    );
+    await tester.pump(const Duration(seconds: 40));
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.tap(libraryPodcast('Alpha'));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text(stalled), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+    await settle(tester);
+    expect(find.text(stalled), findsOneWidget);
+  });
+
+  group('the tracker', () {
+    EpisodeDownload download(
+      String guid,
+      DownloadStatus status, {
+      int bytes = 0,
+    }) => EpisodeDownload(
+      feedUrl: Uri.parse('https://example.com/feed'),
+      guid: guid,
+      status: status,
+      bytes: bytes,
+      createdAt: DateTime.utc(2026, 5, 1),
+    );
+
+    ProviderContainer containerOf(
+      WidgetTester tester,
+      List<EpisodeDownload> initial,
+      StreamController<List<EpisodeDownload>> ctl,
+    ) {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final container = ProviderContainer(
+        overrides: [
+          downloadsProvider.overrideWith((ref) => ctl.stream),
+          networkTypeProvider.overrideWith(
+            (ref) => Stream.value(NetworkType.wifi),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    testWidgets('a finished or cancelled download leaves no entry or timer', (
+      tester,
+    ) async {
+      final ctl = StreamController<List<EpisodeDownload>>();
+      addTearDown(ctl.close);
+      final container = containerOf(tester, [], ctl);
+      container.listen(downloadStallProvider, (_, _) {});
+      ctl.add([
+        download('a', DownloadStatus.downloading),
+        download('b', DownloadStatus.queued),
+        download('c', DownloadStatus.downloading),
+      ]);
+      await tester.pump(const Duration(seconds: 30));
+      // a finishes, b is cancelled (gone), c receives bytes.
+      ctl.add([
+        download('a', DownloadStatus.downloaded, bytes: 10),
+        download('c', DownloadStatus.downloading, bytes: 5),
+      ]);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pump(const Duration(minutes: 5));
+      expect(container.read(downloadStallProvider), isEmpty);
+    });
+
+    testWidgets('1000 downloads leave no timer behind', (tester) async {
+      final ctl = StreamController<List<EpisodeDownload>>();
+      addTearDown(ctl.close);
+      final container = containerOf(tester, [], ctl);
+      container.listen(downloadStallProvider, (_, _) {});
+      ctl.add([
+        for (var i = 0; i < 1000; i++)
+          download('g$i', DownloadStatus.downloading),
+      ]);
+      await tester.pump(const Duration(seconds: 1));
+      ctl.add([
+        for (var i = 0; i < 1000; i++)
+          download('g$i', DownloadStatus.downloaded, bytes: 1),
+      ]);
+      await tester.pump(const Duration(seconds: 1));
+      // Pending timers would fail the test at its end; stalled would be set
+      // if any had survived the 60 s.
+      await tester.pump(const Duration(minutes: 2));
+      expect(container.read(downloadStallProvider), isEmpty);
+    });
+
+    testWidgets('1000 stalled downloads are all released at dispose', (
+      tester,
+    ) async {
+      final ctl = StreamController<List<EpisodeDownload>>();
+      addTearDown(ctl.close);
+      final container = containerOf(tester, [], ctl);
+      container.listen(downloadStallProvider, (_, _) {});
+      ctl.add([
+        for (var i = 0; i < 1000; i++)
+          download('g$i', DownloadStatus.downloading),
+      ]);
+      await tester.pump(const Duration(seconds: 1));
+      container.dispose();
+    });
+  });
 }

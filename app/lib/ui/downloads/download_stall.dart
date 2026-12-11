@@ -14,16 +14,15 @@ import '../widgets/download_control.dart' show downloadWait;
 const downloadStallTimeout = Duration(seconds: 60);
 
 /// Whether the app is in the foreground (resumed or inactive: an app-switcher
-/// peek still counts as open).
+/// peek still counts as open). An unknown lifecycle (a cold start, possibly
+/// launched in the background for audio) is not open until the app resumes.
 final appForegroundProvider = NotifierProvider<AppForeground, bool>(
   AppForeground.new,
 );
 
 class AppForeground extends Notifier<bool> with WidgetsBindingObserver {
   static bool _open(AppLifecycleState? state) =>
-      state == null ||
-      state == AppLifecycleState.resumed ||
-      state == AppLifecycleState.inactive;
+      state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
 
   @override
   bool build() {
@@ -38,31 +37,75 @@ class AppForeground extends Notifier<bool> with WidgetsBindingObserver {
       this.state = _open(state);
 }
 
-/// Whether [download] has been running with no bytes for
-/// [downloadStallTimeout]. The count starts when the download shows this
-/// state and while the app is open with a network; any change of the download
-/// (bytes, status), of the network or of the lifecycle starts it again. It is
-/// a family on the download value, so a changed download is a new count.
-final downloadStalledProvider = StreamProvider.autoDispose
-    .family<bool, EpisodeDownload>((ref, download) {
-      final network = ref.watch(networkTypeProvider).value;
-      final foreground = ref.watch(appForegroundProvider);
-      final controller = StreamController<bool>()..add(false);
-      ref.onDispose(controller.close);
-      final counting =
-          foreground &&
-          download.bytes == 0 &&
-          (download.status == DownloadStatus.queued ||
-              download.status == DownloadStatus.downloading) &&
-          network != null &&
-          network != NetworkType.none &&
-          downloadWait(download, network) == null;
-      if (counting) {
-        final timer = Timer(downloadStallTimeout, () => controller.add(true));
-        ref.onDispose(timer.cancel);
+String _stallKey(EpisodeDownload d) => '${d.feedUrl}\n${d.guid}';
+
+/// The downloads that have shown 0 bytes for [downloadStallTimeout] while
+/// the app is open with a network (the keys of [_stallKey]). The count of
+/// each download lives here, outside any widget, so leaving a screen and
+/// coming back does not restart it. A download's count ends, and its entry
+/// and timer go, as soon as it receives bytes, leaves the queued/downloading
+/// states, waits for the network or Wi-Fi, is gone, or the app is not open
+/// or has no network; it then starts again from zero.
+final downloadStallProvider = NotifierProvider<DownloadStall, Set<String>>(
+  DownloadStall.new,
+);
+
+class DownloadStall extends Notifier<Set<String>> {
+  final _timers = <String, Timer>{};
+  var _stalled = <String>{};
+
+  @override
+  Set<String> build() {
+    ref.onDispose(() {
+      for (final timer in _timers.values) {
+        timer.cancel();
       }
-      return controller.stream;
+      _timers.clear();
     });
+    // Listened to, not watched: a rebuild would drop the running counts.
+    void sync(Object? _, Object? _) => state = _reconcile();
+    ref.listen(downloadsProvider, sync);
+    ref.listen(networkTypeProvider, sync);
+    ref.listen(appForegroundProvider, sync);
+    return _reconcile();
+  }
+
+  /// Brings the timers to the downloads that count now; returns the stalled
+  /// ones among them.
+  Set<String> _reconcile() {
+    final downloads = ref.read(downloadsProvider).value;
+    // Before the first list nothing is known: keep what is counted.
+    if (downloads == null) return _stalled;
+    final network = ref.read(networkTypeProvider).value;
+    final foreground = ref.read(appForegroundProvider);
+    final counting = <String>{};
+    if (foreground && network != null && network != NetworkType.none) {
+      for (final d in downloads) {
+        if (d.bytes == 0 &&
+            (d.status == DownloadStatus.queued ||
+                d.status == DownloadStatus.downloading) &&
+            downloadWait(d, network) == null) {
+          counting.add(_stallKey(d));
+        }
+      }
+    }
+    for (final key in _timers.keys.toList()) {
+      if (!counting.contains(key)) _timers.remove(key)!.cancel();
+    }
+    for (final key in counting) {
+      if (_stalled.contains(key)) continue;
+      _timers.putIfAbsent(
+        key,
+        () => Timer(downloadStallTimeout, () {
+          _timers.remove(key);
+          _stalled = {..._stalled, key};
+          state = _stalled;
+        }),
+      );
+    }
+    return _stalled = _stalled.where(counting.contains).toSet();
+  }
+}
 
 /// Whether [download] shows the stalled status now; watches only the
 /// downloads that could stall.
@@ -73,5 +116,6 @@ bool watchDownloadStalled(WidgetRef ref, EpisodeDownload? download) {
           download.status != DownloadStatus.downloading)) {
     return false;
   }
-  return ref.watch(downloadStalledProvider(download)).value ?? false;
+  final key = _stallKey(download);
+  return ref.watch(downloadStallProvider.select((s) => s.contains(key)));
 }
