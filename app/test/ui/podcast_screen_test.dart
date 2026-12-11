@@ -104,6 +104,24 @@ void main() {
     expect(find.text(l10n.episodeSeasonNumber(1, '1')), findsNothing);
   });
 
+  testWidgets('label is hidden when the title already says it', (tester) async {
+    await openPodcast(
+      tester,
+      podcastOf(
+        'Alpha',
+        type: PodcastType.serial,
+        episodes: [
+          episodeOf('T13E12 - Puedes verlo todo', season: 13, number: 12),
+          episodeOf('Puedes verlo todo', season: 13, number: 11),
+        ],
+      ),
+      locale: 'es',
+    );
+
+    expect(find.text('Temporada 13, episodio 12'), findsNothing);
+    expect(find.text('Temporada 13, episodio 11'), findsOneWidget);
+  });
+
   testWidgets('shows the localized date and the duration', (tester) async {
     await openPodcast(
       tester,
