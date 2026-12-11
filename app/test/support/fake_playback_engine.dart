@@ -15,6 +15,7 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   final statusCtl = StreamController<EngineStatus>.broadcast();
   final positionCtl = StreamController<Duration>.broadcast();
+  final bufferedCtl = StreamController<Duration>.broadcast();
   final durationCtl = StreamController<Duration?>.broadcast();
   final errorCtl = StreamController<Object>.broadcast();
   final trimmedCtl = StreamController<Duration>.broadcast();
@@ -28,6 +29,7 @@ class FakePlaybackEngine implements PlaybackEngine {
   final seeks = <Duration>[];
   var playCalls = 0;
   var pauseCalls = 0;
+  var stopCalls = 0;
   var disposed = false;
 
   /// When set, loads wait for it to complete.
@@ -40,6 +42,8 @@ class FakePlaybackEngine implements PlaybackEngine {
   Stream<EngineStatus> get statuses => statusCtl.stream;
   @override
   Stream<Duration> get positions => positionCtl.stream;
+  @override
+  Stream<Duration> get bufferedPositions => bufferedCtl.stream;
   @override
   Stream<Duration?> get durations => durationCtl.stream;
   @override
@@ -74,6 +78,9 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> pause() async => pauseCalls++;
+
+  @override
+  Future<void> stop() async => stopCalls++;
 
   @override
   Future<void> seek(Duration position) async => seeks.add(position);

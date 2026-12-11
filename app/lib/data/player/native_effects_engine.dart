@@ -62,6 +62,10 @@ class NativeEffectsEngine implements LiveEffectsEngine {
   @override
   Stream<Duration> get positions => _positions.stream;
 
+  /// Local files only: always fully available, nothing to report.
+  @override
+  Stream<Duration> get bufferedPositions => const Stream.empty();
+
   @override
   Stream<Duration?> get durations => _durations.stream;
 
@@ -162,6 +166,10 @@ class NativeEffectsEngine implements LiveEffectsEngine {
     _settlePlays();
     return _channel.pause();
   }
+
+  /// Local files only: nothing loads over a network, so stopping is pausing.
+  @override
+  Future<void> stop() => pause();
 
   @override
   Future<void> seek(Duration position) => _channel.seek(position);

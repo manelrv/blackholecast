@@ -329,6 +329,10 @@
   "@playerError": {
     "description": "Error shown when an episode fails to load or play."
   },
+  "playerConnectError": "Couldn't connect to the audio server.",
+  "@playerConnectError": {
+    "description": "Error shown when a streamed episode has not started playing 30 seconds after the play request; tapping play tries again."
+  },
   "episodePlayed": "Played",
   "@episodePlayed": {
     "description": "Accessibility label of the marker on an episode that was played to the end."
@@ -1190,6 +1194,10 @@
   "episodeDownloadWaitingNetwork": "Waiting for network",
   "@episodeDownloadWaitingNetwork": {
     "description": "Download status: the phone has no network connection, so the download does not start."
+  },
+  "episodeDownloadStalled": "The server isn't responding. Still trying.",
+  "@episodeDownloadStalled": {
+    "description": "Download status: a running download received no data for 60 seconds while the app is open and the phone has a network. The download is not cancelled; it keeps trying."
   },
   "episodeDownloadWaitingWifiCancel": "Waiting for Wi-Fi. Tap to cancel",
   "@episodeDownloadWaitingWifiCancel": {

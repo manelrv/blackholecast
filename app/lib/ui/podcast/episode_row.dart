@@ -20,6 +20,7 @@ import '../theme/bhc_typography.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
+import '../downloads/download_stall.dart';
 import '../widgets/download_control.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/episode_selection.dart' show SelectionCheck;
@@ -178,9 +179,10 @@ class EpisodeRow extends ConsumerWidget {
     final playing = isCurrent && playback.playing;
     final played = state.played;
     final muted = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
-    final status = downloadsOverMobile(download, network)
+    final stalled = watchDownloadStalled(ref, download);
+    final status = downloadsOverMobile(download, network) && !stalled
         ? l10n.episodeDownloadUsingMobileData
-        : downloadStatusText(l10n, download, wait: wait);
+        : downloadStatusText(l10n, download, wait: wait, stalled: stalled);
     final title = displayEpisodeTitle(podcast.title, episode.title);
     final label = _label(l10n, episode, title);
     final preview = watchIvooxPreview(ref, episode) != null;

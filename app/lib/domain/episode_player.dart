@@ -42,6 +42,19 @@ class SponsorSkip {
   String toString() => 'SponsorSkip($start, $end, #$serial)';
 }
 
+/// How long a streamed episode may stay without audio after the play request
+/// before the player stops and reports [AudioStartTimeout].
+const audioStartTimeout = Duration(seconds: 30);
+
+/// [PlaybackState.error] when a streamed episode produced no audio within
+/// [audioStartTimeout] of the play request (the audio server did not answer).
+class AudioStartTimeout {
+  const AudioStartTimeout();
+
+  @override
+  String toString() => 'AudioStartTimeout';
+}
+
 /// What the player is doing right now. Immutable; [idle] means nothing is
 /// loaded.
 class PlaybackState {

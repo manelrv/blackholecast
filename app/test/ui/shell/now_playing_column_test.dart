@@ -106,6 +106,42 @@ void main() {
     );
   });
 
+  testWidgets('a start timeout says the audio server could not be reached, '
+      'other errors keep the generic text', (tester) async {
+    final player = await pump(tester, 1300);
+    player.emit(
+      PlaybackState(
+        podcast: alpha,
+        episode: alpha.episodes.single,
+        duration: const Duration(minutes: 60),
+        error: const AudioStartTimeout(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: column, matching: find.text(l10n.playerConnectError)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: column, matching: find.text(l10n.playerError)),
+      findsNothing,
+    );
+
+    player.emit(
+      PlaybackState(
+        podcast: alpha,
+        episode: alpha.episodes.single,
+        duration: const Duration(minutes: 60),
+        error: Exception('boom'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: column, matching: find.text(l10n.playerError)),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('play/pause and skips in the column drive the player', (
     tester,
   ) async {

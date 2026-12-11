@@ -91,15 +91,21 @@ class MobileDataOffNotice extends StatelessWidget {
 
 /// One line that says where a download stands, or null when the control
 /// alone says it (not downloaded) or a size is shown instead (downloaded).
-/// [progress] adds the percent of a running download.
+/// [progress] adds the percent of a running download. [stalled] (see
+/// `downloadStalledProvider`) says the server does not respond; it only
+/// applies to a queued or running download that is not waiting for the
+/// network.
 String? downloadStatusText(
   AppLocalizations l10n,
   EpisodeDownload? download, {
   bool progress = false,
   DownloadWait? wait,
+  bool stalled = false,
 }) => switch (download?.status) {
   DownloadStatus.queued ||
   DownloadStatus.paused when wait != null => _waitText(l10n, wait),
+  DownloadStatus.queued ||
+  DownloadStatus.downloading when stalled => l10n.episodeDownloadStalled,
   DownloadStatus.queued => l10n.episodeDownloadQueued,
   DownloadStatus.paused => l10n.episodeDownloadPaused,
   DownloadStatus.failed => l10n.downloadFailedReason(

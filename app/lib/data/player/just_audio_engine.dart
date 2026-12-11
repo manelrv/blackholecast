@@ -189,6 +189,9 @@ class JustAudioEngine implements PlaybackEngine {
         });
 
   @override
+  Stream<Duration> get bufferedPositions => _audio.bufferedPositionStream;
+
+  @override
   Stream<Duration?> get durations => _audio.durationStream;
 
   /// The playback event stream only matters for its errors; just_audio also
@@ -224,9 +227,11 @@ class JustAudioEngine implements PlaybackEngine {
     if (_android == null) {
       return _audio.setFilePath(path, initialPosition: start);
     }
-    return _prepareLoad().then(
-      (_) => _audio.setFilePath(path, initialPosition: start),
-    );
+    final stops = _stops;
+    return _prepareLoad().then((_) {
+      _abandonIfStopped(stops);
+      return _audio.setFilePath(path, initialPosition: start);
+    });
   }
 
   @override
@@ -238,9 +243,20 @@ class JustAudioEngine implements PlaybackEngine {
     if (_android == null) {
       return _audio.setUrl(url, headers: headers, initialPosition: start);
     }
-    return _prepareLoad().then(
-      (_) => _audio.setUrl(url, headers: headers, initialPosition: start),
-    );
+    final stops = _stops;
+    return _prepareLoad().then((_) {
+      _abandonIfStopped(stops);
+      return _audio.setUrl(url, headers: headers, initialPosition: start);
+    });
+  }
+
+  // Bumped by every stop: a load still preparing when it happens is abandoned.
+  var _stops = 0;
+
+  void _abandonIfStopped(int stops) {
+    if (stops != _stops) {
+      throw PlayerInterruptedException('Loading interrupted');
+    }
   }
 
   /// The effects in force are on the platform before the source loads.
@@ -254,6 +270,12 @@ class JustAudioEngine implements PlaybackEngine {
 
   @override
   Future<void> pause() => _audio.pause();
+
+  @override
+  Future<void> stop() {
+    _stops++;
+    return _audio.stop();
+  }
 
   @override
   Future<void> seek(Duration position) => _audio.seek(position);

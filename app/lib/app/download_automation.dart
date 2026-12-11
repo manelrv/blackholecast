@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/providers.dart';
+import '../ui/downloads/download_stall.dart' show downloadStallProvider;
 
 /// Keeps the download automation alive while the app is open: deletes an
 /// episode's download once it is played (S12), and looks for new episodes to
@@ -11,7 +12,8 @@ import '../state/providers.dart';
 /// comes back to the foreground. That covers what the background refresh
 /// stored while the app was closed; foreground refreshes start it themselves
 /// (`FeedRefreshController`). The background worker never downloads. Also
-/// saves the chapters file of every finished download (S8).
+/// saves the chapters file of every finished download (S8), and keeps the
+/// stalled-download count (I28) running.
 class DownloadAutomation extends ConsumerStatefulWidget {
   const DownloadAutomation({super.key, required this.child});
 
@@ -29,6 +31,9 @@ class _DownloadAutomationState extends ConsumerState<DownloadAutomation> {
     super.initState();
     ref.read(deleteAfterListeningProvider);
     ref.read(chapterDownloadsProvider);
+    // The stall count runs from app start, not from the first screen. A
+    // listener, not a read: a provider nobody listens to is paused.
+    ref.listenManual(downloadStallProvider, (_, _) {});
     final foreground = ref.read(appForegroundProvider);
     final current = WidgetsBinding.instance.lifecycleState;
     foreground.value = _isForeground(current);
