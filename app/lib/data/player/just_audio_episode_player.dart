@@ -76,7 +76,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       engine.bufferedPositions.listen((b) {
         _buffered = b;
         if (_watchStart) _bufferedBase ??= b;
-        if (_sourceLoading) _noteAudioStarted();
+        if (_sourceLoading) _noteAudioStarted(buffering: true);
       }, onError: _fail),
       engine.positions.listen(
         (p) => _audioUpdate((state) => state.copyWith(position: p)),
@@ -134,6 +134,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// iOS reports the start (or seek) position as buffered before any byte
   /// arrives, so only growth past it counts as data (I28).
   Duration? _bufferedBase;
+
+  /// Where the running load started (its start or resume position).
+  var _loadStart = Duration.zero;
 
   /// Data buffered this far past the playhead counts as the audio arriving.
   static const _startLead = Duration(seconds: 1);
@@ -238,6 +241,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           ? next.copyWith(completed: true, playing: false)
           : next;
     });
+    _noteAudioStarted();
     _checkOutro();
     _checkSponsor();
   }
@@ -450,6 +454,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _watchStart = true;
     _buffered = Duration.zero;
     _bufferedBase = null;
+    _loadStart = from;
     _scheduleStartDeadline(generation);
   }
 
@@ -478,23 +483,26 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     });
   }
 
-  /// Latches the start of the audio the first time data is buffered ahead of
-  /// the playhead and has grown past the first buffered report of the load
-  /// (or covers the whole episode). Ready, playing and a moving position are no evidence: on
-  /// iOS they all happen while the server never answers (I28).
-  ///
-  /// Only a buffered-position event can latch it, never a position or status
-  /// one: a phantom position that jumps back would make an old buffered value
-  /// look like data ahead of the playhead and cancel the deadline (I28).
-  void _noteAudioStarted() {
+  /// Latches the start of the audio: data buffered more than [_startLead]
+  /// ahead of the playhead, and either grown past the first buffered report
+  /// of the load or with the playhead moved on past the load's start. Ready,
+  /// playing and a moving position alone are no evidence, and neither is a
+  /// buffered report at the start position: on iOS all of these happen while
+  /// the server never answers (I28). A short episode can arrive in a single
+  /// report: then the whole episode buffered, or the playhead moving on with
+  /// that data ahead, is the start.
+  void _noteAudioStarted({bool buffering = false}) {
     final base = _bufferedBase;
     if (!_watchStart || base == null) return;
-    final ahead = _buffered > _state.position + _startLead;
-    final grew = _buffered > base + _startLead;
+    final position = _state.position;
+    if (_buffered <= position + _startLead) return;
     final duration = _confirmedDuration;
-    // A short episode can arrive whole in the first report.
     final whole = duration != null && _buffered >= duration - _startLead;
-    if (!ahead || !(grew || whole)) return;
+    // Growth counts only when the buffered report itself is ahead: a position
+    // jumping back below an old buffered value is not data arriving.
+    final grew = buffering && _buffered > base + _startLead;
+    final moved = position > _loadStart + _startLead;
+    if (!whole && !grew && !moved) return;
     _watchStart = false;
     _startTimer?.cancel();
   }
