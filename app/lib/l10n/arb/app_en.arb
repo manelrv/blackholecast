@@ -2348,12 +2348,15 @@
   "@settingsAbout": {
     "description": "Title of the About section in Settings and of the About screen."
   },
-  "aboutVersion": "Version {version}",
+  "aboutVersion": "Version {version} ({build})",
   "@aboutVersion": {
-    "description": "App version line in About; version is e.g. 0.1.0.",
+    "description": "App version line in About; version is e.g. 0.1.0 and build the build number, e.g. 12.",
     "placeholders": {
       "version": {
         "type": "String"
+      },
+      "build": {
+        "type": "int"
       }
     }
   },

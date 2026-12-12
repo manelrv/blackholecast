@@ -371,7 +371,7 @@ Future<void> runDesktopCommand(
       showAboutDialog(
         context: context,
         applicationName: AppLocalizations.of(context).appTitle,
-        applicationVersion: appVersion,
+        applicationVersion: '$appVersion ($appBuild)',
       );
     case DesktopCommand.quit:
       if (window != null) {

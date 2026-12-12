@@ -492,7 +492,11 @@ void main() {
           await reveal(tester, find.widgetWithText(GroupLabel, label));
           expect(find.widgetWithText(GroupLabel, label), findsOneWidget);
         }
-        expect(find.text(t.aboutVersion(appVersion)), findsOneWidget);
+        expect(find.text(t.aboutVersion(appVersion, appBuild)), findsOneWidget);
+        expect(
+          t.aboutVersion(appVersion, appBuild),
+          endsWith('$appVersion ($appBuild)'),
+        );
         expect(find.text(t.aboutLicenses), findsOneWidget);
         expect(find.text(t.aboutPrivacy), findsOneWidget);
         expect(t.settingsAbout, isNot(l10n.settingsAbout));
@@ -504,7 +508,7 @@ void main() {
         'licenses page', (tester) async {
       await openSettings(tester);
       await reveal(tester, find.text(l10n.aboutLicenses));
-      expect(find.text(l10n.aboutVersion(appVersion)), findsOneWidget);
+      expect(find.text(l10n.aboutVersion(appVersion, appBuild)), findsOneWidget);
       expect(find.text(l10n.aboutPrivacy), findsOneWidget);
       await tester.tap(find.text(l10n.aboutLicenses));
       await tester.pumpAndSettle();
