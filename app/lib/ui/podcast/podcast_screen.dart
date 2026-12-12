@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,7 +35,7 @@ import '../widgets/bhc_app_bar.dart';
 
 export '../widgets/format_duration.dart' show formatDuration;
 
-enum _MenuAction { moveToFolder, markAllUnplayed, unsubscribe }
+enum _MenuAction { moveToFolder, markAllUnplayed, copyFeedAddress, unsubscribe }
 
 /// A subscribed podcast and its episodes, in listening order.
 class PodcastScreen extends ConsumerStatefulWidget {
@@ -518,6 +519,21 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                           await showMoveToFolderSheet(context, ref, podcast);
                         case _MenuAction.markAllUnplayed:
                           await _markAllUnplayed(podcast, changedByUnplay);
+                        case _MenuAction.copyFeedAddress:
+                          // Never the credentials of a private feed.
+                          await Clipboard.setData(
+                            ClipboardData(
+                              text: podcast.feedUrl
+                                  .replace(userInfo: '')
+                                  .toString(),
+                            ),
+                          );
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(l10n.podcastFeedAddressCopied),
+                            ),
+                          );
                         case _MenuAction.unsubscribe:
                           await _unsubscribe(podcast);
                       }
@@ -531,6 +547,10 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                         value: _MenuAction.markAllUnplayed,
                         enabled: changedByUnplay.isNotEmpty,
                         child: Text(l10n.podcastMarkAllUnplayed),
+                      ),
+                      PopupMenuItem(
+                        value: _MenuAction.copyFeedAddress,
+                        child: Text(l10n.podcastCopyFeedAddress),
                       ),
                       PopupMenuItem(
                         value: _MenuAction.unsubscribe,

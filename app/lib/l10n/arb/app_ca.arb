@@ -1101,6 +1101,8 @@
   "opmlStartOnlyNew": "Només el nou",
   "opmlStartOnlyNewHint": "Allò anterior queda com a escoltat; sempre ho tens a «Tots» i ho pots recuperar quan vulguis.",
   "opmlStartAllUnplayed": "Tot sense escoltar",
+  "podcastCopyFeedAddress": "Copia l'adreça del feed",
+  "podcastFeedAddressCopied": "Adreça del feed copiada",
   "podcastMarkAllUnplayed": "Marca-ho tot com a no escoltat",
   "podcastMarkedAllUnplayed": "{count, plural, =1{1 episodi marcat com a no escoltat} other{{count} episodis marcats com a no escoltats}}",
   "widgetNothingPlaying": "Res en reproducció",
