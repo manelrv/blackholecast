@@ -105,6 +105,7 @@ class EpisodeRow extends ConsumerWidget {
     required this.download,
     required this.onPlay,
     this.showPodcast = false,
+    this.followed = true,
     this.onOpen,
     this.expanded = false,
     this.table = false,
@@ -136,6 +137,11 @@ class EpisodeRow extends ConsumerWidget {
   /// Table layout (large windows): date and duration move out of the meta
   /// line into aligned columns, under the header of [EpisodeTableHeader].
   final bool table;
+
+  /// False in the preview of a podcast that is not followed: no download
+  /// (a download needs the podcast stored) and no actions menu, whose
+  /// entries all write for a followed podcast. Play and the detail stay.
+  final bool followed;
 
   /// Shows the podcast name above the meta line: for lists that mix podcasts.
   final bool showPodcast;
@@ -321,7 +327,10 @@ class EpisodeRow extends ConsumerWidget {
             ),
           ],
           if (selected == null) ...[
-            downloadControl,
+            if (followed)
+              downloadControl
+            else if (table)
+              const SizedBox(width: 44),
             PlayControl(
               key: ValueKey('play-${episode.guid}'),
               playing: playing,
@@ -338,15 +347,18 @@ class EpisodeRow extends ConsumerWidget {
                 () => unawaited(openEpisodeDetail(context, podcast, episode)))
           : onToggle,
       onLongPress: selected == null
-          ? () => unawaited(_showMenu(context, ref))
+          ? (followed ? () => unawaited(_showMenu(context, ref)) : null)
           : onToggle,
     );
     // A right-click does what a long press does (a ListTile has no hook for
     // it); this adds no ink and no semantics.
     final row = GestureDetector(
-      onSecondaryTapUp: (details) => selected == null
-          ? unawaited(_showMenu(context, ref, at: details.globalPosition))
-          : onToggle?.call(),
+      onSecondaryTapUp: (details) {
+        if (selected != null) return onToggle?.call();
+        if (followed) {
+          unawaited(_showMenu(context, ref, at: details.globalPosition));
+        }
+      },
       child: tile,
     );
     return onOpen == null || selected != null

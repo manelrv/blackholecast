@@ -66,14 +66,26 @@ class PodcastHeader extends StatelessWidget {
     required this.episodes,
     required this.downloaded,
     required this.downloadedBytes,
-    required this.onSettings,
+    this.onSettings,
+    this.onFollow,
+    this.following = false,
   });
 
   final Podcast podcast;
   final int episodes;
   final int downloaded;
   final int downloadedBytes;
-  final VoidCallback onSettings;
+
+  /// Opens the podcast settings; null (a podcast that is not followed) leaves
+  /// the button out.
+  final VoidCallback? onSettings;
+
+  /// Follows the podcast: the preview of a podcast that is not followed shows
+  /// Follow instead of the settings. Null leaves the button out.
+  final VoidCallback? onFollow;
+
+  /// A follow is in progress: Follow shows a spinner and does nothing.
+  final bool following;
 
   @override
   Widget build(BuildContext context) {
@@ -136,12 +148,24 @@ class PodcastHeader extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                IconButton(
-                  key: const ValueKey('podcast-settings'),
-                  tooltip: l10n.podcastMenuSettings,
-                  onPressed: onSettings,
-                  icon: const Icon(Icons.settings_outlined),
-                ),
+                if (onFollow != null)
+                  FilledButton(
+                    key: const ValueKey('podcast-follow'),
+                    onPressed: following ? null : onFollow,
+                    child: following
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(l10n.searchFollow),
+                  ),
+                if (onSettings != null)
+                  IconButton(
+                    key: const ValueKey('podcast-settings'),
+                    tooltip: l10n.podcastMenuSettings,
+                    onPressed: onSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
               ],
             ),
           ],

@@ -37,13 +37,32 @@ export '../widgets/format_duration.dart' show formatDuration;
 enum _MenuAction { moveToFolder, markAllUnplayed, unsubscribe }
 
 /// A subscribed podcast and its episodes, in listening order.
+///
+/// [PodcastScreen.preview] is the same screen for a podcast that is not
+/// followed yet: Follow instead of the settings, and only what needs no
+/// stored podcast. When the podcast gets followed (here or elsewhere) the
+/// screen turns into the normal one, in place.
 class PodcastScreen extends ConsumerStatefulWidget {
   const PodcastScreen({super.key, required Podcast podcast})
-    : _initial = podcast;
+    : _initial = podcast,
+      _preview = false,
+      followUrl = null;
+
+  /// [podcast] is read from its feed and not stored; Follow subscribes to
+  /// [followUrl] (the feed the podcast was read from).
+  const PodcastScreen.preview({
+    super.key,
+    required Podcast podcast,
+    required Uri this.followUrl,
+  }) : _initial = podcast,
+       _preview = true;
 
   /// The podcast as it was when the screen opened; the screen follows the
   /// stored one (a refresh changes its episodes) and falls back to this.
   final Podcast _initial;
+
+  final bool _preview;
+  final Uri? followUrl;
 
   @override
   ConsumerState<PodcastScreen> createState() => _PodcastScreenState();
@@ -56,6 +75,11 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
 
   final _search = TextEditingController();
   String _query = '';
+
+  /// The order picked in a preview: kept here, as a podcast that is not
+  /// followed has no stored settings.
+  EpisodeSort? _previewSort;
+  bool _followingNow = false;
 
   final _selection = EpisodeSelection();
 
@@ -164,8 +188,13 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
 
   /// A swipe archives an episode of the normal list; the archived list has no
   /// swipe (Unarchive is in the episode menu).
-  Widget _withSwipe(Podcast podcast, Episode episode, Widget tile) {
-    if (_prefs.podcastShowArchived || _selection.active) return tile;
+  Widget _withSwipe(
+    Podcast podcast,
+    Episode episode,
+    Widget tile, {
+    required bool preview,
+  }) {
+    if (preview || _prefs.podcastShowArchived || _selection.active) return tile;
     return Dismissible(
       key: ValueKey('archive-${episode.guid}'),
       direction: DismissDirection.endToStart,
@@ -209,6 +238,27 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     if (confirmed != true || !mounted) return;
     await ref.read(podcastRepositoryProvider).unsubscribe(podcast.feedUrl);
     navigator.pop();
+  }
+
+  /// Preview: follows the podcast; the stored one then replaces the preview.
+  Future<void> _follow() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    setState(() => _followingNow = true);
+    try {
+      await ref
+          .read(podcastRepositoryProvider)
+          .subscribe(widget.followUrl ?? widget._initial.feedUrl);
+    } on FeedFetchException catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(feedErrorMessage(l10n, e.kind))));
+    } catch (_) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.feedErrorNetwork)));
+    }
+    if (mounted) setState(() => _followingNow = false);
   }
 
   var _followingOwnFeed = false;
@@ -284,7 +334,19 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
 
   /// What to show under the filters when no episode is listed: one muted
   /// line when a search matched nothing, else the empty state of the view.
-  Widget _emptyView(AppLocalizations l10n) {
+  Widget _emptyView(AppLocalizations l10n, {required bool preview}) {
+    if (preview) {
+      return _query.trim().isNotEmpty
+          ? NoMatchLine(
+              l10n.podcastNoSearchResults,
+              key: const ValueKey('podcast-empty'),
+            )
+          : EmptyState(
+              key: const ValueKey('podcast-empty'),
+              icon: Icons.podcasts,
+              title: l10n.podcastEmptyAll,
+            );
+    }
     if (_prefs.podcastShowArchived) {
       return EmptyState(
         key: const ValueKey('podcast-empty'),
@@ -329,7 +391,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     for (final p in subscriptions ?? const <Podcast>[]) {
       if (normalizeFeedUrl(p.feedUrl) == initialKey) stored = p;
     }
-    if (subscriptions != null && stored == null) {
+    // A preview is not stored: it stays until the podcast is followed.
+    final preview = widget._preview && stored == null;
+    if (subscriptions != null && stored == null && !preview) {
       return Scaffold(
         appBar: BhcAppBar(),
         body: Center(
@@ -389,10 +453,12 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         ref.watch(screenPreferencesProvider).value ??
         ref.read(screenPreferencesRepositoryProvider).current;
     final prefsRepo = ref.read(screenPreferencesRepositoryProvider);
-    final ownSort = ref
-        .watch(podcastPlaybackSettingsProvider(podcast.feedUrl))
-        .value
-        ?.episodeSort;
+    final ownSort = preview
+        ? _previewSort
+        : ref
+              .watch(podcastPlaybackSettingsProvider(podcast.feedUrl))
+              .value
+              ?.episodeSort;
     final globalSort =
         ref.watch(playbackSettingsProvider).value?.defaultEpisodeSort ??
         EpisodeSort.newest;
@@ -405,7 +471,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     // Show archived lists only the archived episodes; otherwise the tab
     // decides (archived episodes belong to no tab).
     final listed = searchEpisodes(
-      prefs.podcastShowArchived
+      preview
+          ? ordered
+          : prefs.podcastShowArchived
           ? ordered.where((e) => effective[e.guid]!.archived)
           : filterEpisodes(
               ordered,
@@ -428,7 +496,8 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final selecting = _selection.active;
     final totals = downloadedTotals(downloads.values);
     final description = podcast.description;
-    final capped = podcast.totalEpisodes != null;
+    // Loading more keeps episodes of the stored podcast.
+    final capped = podcast.totalEpisodes != null && !preview;
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -457,7 +526,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
           episodes: podcast.episodes.length,
           downloaded: totals.count,
           downloadedBytes: totals.bytes,
-          onSettings: () => unawaited(_openSettings(podcast)),
+          onSettings: preview ? null : () => unawaited(_openSettings(podcast)),
+          onFollow: preview ? () => unawaited(_follow()) : null,
+          following: _followingNow,
         ),
         if (description != null) PodcastAbout(description: description),
         if (podcast.fundingUrl != null) SupportLink(podcast: podcast),
@@ -473,17 +544,20 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
           onFilter: (f) => unawaited(prefsRepo.setPodcastFilter(f)),
           onShowArchived: (on) =>
               unawaited(prefsRepo.setPodcastShowArchived(on)),
-          onSort: (s) => unawaited(
-            ref
-                .read(podcastPlaybackSettingsRepositoryProvider)
-                .setEpisodeSort(podcast.feedUrl, s),
-          ),
+          showFilters: !preview,
+          onSort: (s) => preview
+              ? setState(() => _previewSort = s)
+              : unawaited(
+                  ref
+                      .read(podcastPlaybackSettingsRepositoryProvider)
+                      .setEpisodeSort(podcast.feedUrl, s),
+                ),
         ),
         _SearchField(
           controller: _search,
           onChanged: (q) => setState(() => _query = q),
         ),
-        if (listed.isEmpty) _emptyView(l10n),
+        if (listed.isEmpty) _emptyView(l10n, preview: preview),
       ],
     );
     return PopScope(
@@ -504,41 +578,50 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                 title: _titleInBar
                     ? Text(decodeHtmlEntities(podcast.title))
                     : null,
-                actions: [
-                  IconButton(
-                    tooltip: l10n.episodeSelect,
-                    icon: const Icon(Icons.checklist),
-                    onPressed: _selection.start,
-                  ),
-                  PopupMenuButton<_MenuAction>(
-                    tooltip: l10n.moreOptions,
-                    onSelected: (action) async {
-                      switch (action) {
-                        case _MenuAction.moveToFolder:
-                          await showMoveToFolderSheet(context, ref, podcast);
-                        case _MenuAction.markAllUnplayed:
-                          await _markAllUnplayed(podcast, changedByUnplay);
-                        case _MenuAction.unsubscribe:
-                          await _unsubscribe(podcast);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: _MenuAction.moveToFolder,
-                        child: Text(l10n.folderMoveTo),
-                      ),
-                      PopupMenuItem(
-                        value: _MenuAction.markAllUnplayed,
-                        enabled: changedByUnplay.isNotEmpty,
-                        child: Text(l10n.podcastMarkAllUnplayed),
-                      ),
-                      PopupMenuItem(
-                        value: _MenuAction.unsubscribe,
-                        child: Text(l10n.unsubscribe),
-                      ),
-                    ],
-                  ),
-                ],
+                actions: preview
+                    ? null
+                    : [
+                        IconButton(
+                          tooltip: l10n.episodeSelect,
+                          icon: const Icon(Icons.checklist),
+                          onPressed: _selection.start,
+                        ),
+                        PopupMenuButton<_MenuAction>(
+                          tooltip: l10n.moreOptions,
+                          onSelected: (action) async {
+                            switch (action) {
+                              case _MenuAction.moveToFolder:
+                                await showMoveToFolderSheet(
+                                  context,
+                                  ref,
+                                  podcast,
+                                );
+                              case _MenuAction.markAllUnplayed:
+                                await _markAllUnplayed(
+                                  podcast,
+                                  changedByUnplay,
+                                );
+                              case _MenuAction.unsubscribe:
+                                await _unsubscribe(podcast);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: _MenuAction.moveToFolder,
+                              child: Text(l10n.folderMoveTo),
+                            ),
+                            PopupMenuItem(
+                              value: _MenuAction.markAllUnplayed,
+                              enabled: changedByUnplay.isNotEmpty,
+                              child: Text(l10n.podcastMarkAllUnplayed),
+                            ),
+                            PopupMenuItem(
+                              value: _MenuAction.unsubscribe,
+                              child: Text(l10n.unsubscribe),
+                            ),
+                          ],
+                        ),
+                      ],
               ),
         bottomNavigationBar: selecting
             ? SelectionActionBar(items: shown, onDone: _selection.exit)
@@ -551,58 +634,65 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                 box.maxWidth >= _tableMinWidth &&
                 WindowSizeClass.of(MediaQuery.sizeOf(context).width) ==
                     WindowSizeClass.large;
-            return RefreshIndicator(
-              onRefresh: () => _refresh(context, ref, podcast),
-              child: ListView.builder(
-                controller: _scroll,
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: listed.length + (capped ? 2 : 1),
-                itemBuilder: (context, index) {
-                  if (capped && index == listed.length + 1) {
-                    return _LoadMoreEpisodes(feedUrl: podcast.feedUrl);
-                  }
-                  if (index == 0) {
-                    return table && listed.isNotEmpty
-                        ? Column(children: [header, const EpisodeTableHeader()])
-                        : header;
-                  }
-                  final episode = listed[index - 1];
-                  EpisodeRef refOf(Episode e) =>
-                      EpisodeRef(podcast.feedUrl, e.guid);
-                  final open =
-                      unfold && !selecting && _unfolded == episode.guid;
-                  return _withSwipe(
-                    podcast,
-                    episode,
-                    Column(
-                      children: [
-                        EpisodeRow(
-                          key: ValueKey(episode.guid),
-                          podcast: podcast,
-                          episode: episode,
-                          state: effective[episode.guid]!,
-                          queued: queued.contains(episode.guid),
-                          download: downloads[episode.guid],
-                          onPlay: () => onEpisodeTap(podcast, episode),
-                          onOpen: unfold
-                              ? () => _toggleUnfold(episode.guid)
-                              : null,
-                          expanded: open,
-                          table: table,
-                          selected: selecting
-                              ? _selection.contains(refOf(episode))
-                              : null,
-                          onSelect: () => _selection.start(refOf(episode)),
-                          onToggle: () => _selection.toggle(refOf(episode)),
-                        ),
-                        if (open)
-                          EpisodeUnfold(podcast: podcast, episode: episode),
-                      ],
-                    ),
-                  );
-                },
-              ),
+            final list = ListView.builder(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: listed.length + (capped ? 2 : 1),
+              itemBuilder: (context, index) {
+                if (capped && index == listed.length + 1) {
+                  return _LoadMoreEpisodes(feedUrl: podcast.feedUrl);
+                }
+                if (index == 0) {
+                  return table && listed.isNotEmpty
+                      ? Column(children: [header, const EpisodeTableHeader()])
+                      : header;
+                }
+                final episode = listed[index - 1];
+                EpisodeRef refOf(Episode e) =>
+                    EpisodeRef(podcast.feedUrl, e.guid);
+                final open = unfold && !selecting && _unfolded == episode.guid;
+                return _withSwipe(
+                  podcast,
+                  episode,
+                  Column(
+                    children: [
+                      EpisodeRow(
+                        key: ValueKey(episode.guid),
+                        podcast: podcast,
+                        episode: episode,
+                        state: effective[episode.guid]!,
+                        queued: queued.contains(episode.guid),
+                        download: downloads[episode.guid],
+                        onPlay: () => onEpisodeTap(podcast, episode),
+                        onOpen: unfold
+                            ? () => _toggleUnfold(episode.guid)
+                            : null,
+                        expanded: open,
+                        table: table,
+                        selected: selecting
+                            ? _selection.contains(refOf(episode))
+                            : null,
+                        followed: !preview,
+                        onSelect: preview
+                            ? null
+                            : () => _selection.start(refOf(episode)),
+                        onToggle: () => _selection.toggle(refOf(episode)),
+                      ),
+                      if (open)
+                        EpisodeUnfold(podcast: podcast, episode: episode),
+                    ],
+                  ),
+                  preview: preview,
+                );
+              },
             );
+            // A preview has nothing stored to refresh.
+            return preview
+                ? list
+                : RefreshIndicator(
+                    onRefresh: () => _refresh(context, ref, podcast),
+                    child: list,
+                  );
           },
         ),
       ),
