@@ -469,7 +469,7 @@
   "episodeTimeLeft": "Quedan {time}",
   "youGroupApp": "App",
   "settingsAbout": "Acerca de",
-  "aboutVersion": "Versión {version}",
+  "aboutVersion": "Versión {version} ({build})",
   "aboutLicenses": "Licencias de código abierto",
   "aboutPrivacy": "Sin anuncios, rastreadores ni analíticas. Tus datos se quedan en este dispositivo salvo que inicies sesión para sincronizar.",
   "smartListsHeader": "Listas",
