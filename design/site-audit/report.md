@@ -204,3 +204,20 @@ Evidence: `ivoox-dark-1440.webp`, `ivoox-dark-390.webp`.
 5. Optional: light-mode glow gating, paste-zone border.
 
 Each change stays inside `design/system.md` and `site/assets/*.css`; none needs a new token.
+
+## After (2026-12-12)
+
+Applied the four groups of section 5 (items 1 to 4) on branch `chore/site-audit`, one commit each. Item 5 (light-mode glow gating, paste-zone border) and everything in section 4 were left alone.
+
+| Group | Commit | What changed |
+| --- | --- | --- |
+| 1. CSS pass | `fix(site): balance headings and tidy spacing` | `text-wrap: balance` on headings and FAQ questions, `pretty` on `p, li, dd`; beta column buttons stacked with space below; FAQ question leading 19/24 and 17/22; `.legal ol` at 16/26 (iVoox steps); press screenshot grid breaks out of the reading column (centred, 1000 px from 1100 px up); the three commitments are `h2`. |
+| 2. Mobile nav | `fix(site): keep every nav link reachable on mobile` | Section links wrap onto a second row up to 900 px instead of scrolling. At 390 px all five links, Beta included, show whole in en, es and ca (`after-landing-dark-390.webp`, `after-es-dark-390.webp`, `after-ca-dark-390.webp`). |
+| 3. Fonts | `perf(site): serve fonts as woff2 and preload Medium` | Space Grotesk Medium and Bold converted with fontTools: 232 KB TTF to 85 KB woff2 (no subsetting, same glyphs). `@font-face` is woff2 only; the landings preload Bold and Medium. `OFL.txt` stays beside them. |
+| 4. Content pages | `feat(site): on-page navigation for content pages` | Home / FAQ / Changelog menu (es: Inicio / Preguntas / Novedades; ca: Inici / Preguntes / Novetats) on the 7 content pages in each language; "On this page" list with ids on the 12 privacy sections; "Builds" list (`#b12` to `#b1`) in the changelogs; prose column 64ch; kickers that repeated the title removed on changelog, FAQ and press (9 pages); the inline `margin-left:auto` wrapper is gone. |
+
+Detector (`impeccable detect --json site`): **149 before, 137 after**. `skipped-heading` 3 to 0, `kicker-above-heading` 40 to 31; the rest are the system decisions in section 2 and unchanged. URL scans at 1440 and 390 on home, es, ca, privacy, press and iVoox no longer report `unbalanced-heading`, `straggler`, `tight-leading` or `line-length`; `nested-cards` (not part of the chosen groups) and the system flags remain.
+
+After shots (`design/site-audit/shots/`, full page, cropped to 4200 px, palette-reduced): `after-landing-dark-1440.webp`, `after-landing-dark-390.webp`, `after-landing-light-1440.webp`, `after-landing-light-390.webp`, `after-es-dark-390.webp`, `after-ca-dark-390.webp`, `after-changelog-dark-1440.webp`, `after-changelog-dark-390.webp`, `after-faq-dark-1440.webp`, `after-faq-dark-390.webp`, `after-privacy-dark-1440.webp`, `after-privacy-dark-390.webp`, `after-press-dark-1440.webp`, `after-press-dark-390.webp`, `after-ivoox-dark-1440.webp`, `after-ivoox-dark-390.webp`.
+
+Not applied: the beta block's outer card border and button 3 rename; strip title 3 copy; changelog build titles at 19/23; muted ledes on privacy and iVoox; iVoox "programmes" wording; the 404 kicker (it is a status code, not a repeat); the old TTFs are unreferenced but still in `site/assets/fonts/` (not deleted).
