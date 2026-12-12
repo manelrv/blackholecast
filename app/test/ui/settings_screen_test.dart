@@ -508,7 +508,10 @@ void main() {
         'licenses page', (tester) async {
       await openSettings(tester);
       await reveal(tester, find.text(l10n.aboutLicenses));
-      expect(find.text(l10n.aboutVersion(appVersion, appBuild)), findsOneWidget);
+      expect(
+        find.text(l10n.aboutVersion(appVersion, appBuild)),
+        findsOneWidget,
+      );
       expect(find.text(l10n.aboutPrivacy), findsOneWidget);
       await tester.tap(find.text(l10n.aboutLicenses));
       await tester.pumpAndSettle();
