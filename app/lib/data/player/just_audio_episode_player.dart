@@ -980,6 +980,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       _update((s) => s.copyWith(position: before, seekCount: s.seekCount + 1));
       rethrow;
     }
+    // Before the audio starts, the user's jump is the trusted position: a
+    // hand-over or a timeout goes back here, not to where the load began.
+    if (!_state.audioStarted) _loadStart = position;
     _checkOutro();
   });
 

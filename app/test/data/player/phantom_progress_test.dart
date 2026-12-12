@@ -315,6 +315,22 @@ void main() {
     });
   });
 
+  test('a seek before the audio starts is kept by a hand-over and a '
+      'timeout', () {
+    scenario((a) {
+      load(a, s(25));
+      unawaited(player.seek(s(90)));
+      a.flushMicrotasks();
+      expect(player.state.audioStarted, isFalse);
+      unawaited(player.handOver(JustAudioEngine(audio: ControlledAudio())));
+      a.flushMicrotasks();
+      expect(audio.initialPositions.last, s(90));
+      a.elapse(audioStartTimeout);
+      expect(player.state.error, isA<AudioStartTimeout>());
+      expect(player.state.position, s(90));
+    });
+  });
+
   test('a phantom position of a handed-over stream is not saved when the '
       'next episode loads', () {
     scenario(files: FakeLocalEpisodeFiles({(podcast.feedUrl, 'A'): '/a'}), (a) {
