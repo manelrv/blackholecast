@@ -425,7 +425,9 @@ class DriftPodcastRepository implements PodcastRepository {
   }
 
   @override
-  Future<RefreshSummary> refreshAll() async {
+  Future<RefreshSummary> refreshAll({
+    void Function(RefreshProgress progress)? onProgress,
+  }) async {
     final rows = await (_db.select(
       _db.podcasts,
     )..where((p) => p.removed.equals(false))).get();
@@ -434,6 +436,8 @@ class DriftPodcastRepository implements PodcastRepository {
     var attempted = 0;
     var reached = false;
     var next = 0;
+    var done = 0;
+    onProgress?.call(RefreshProgress(0, rows.length));
     Future<void> worker() async {
       while (next < rows.length) {
         final i = next++;
@@ -469,6 +473,9 @@ class DriftPodcastRepository implements PodcastRepository {
               error.kind != FeedFetchErrorKind.timeout) {
             reached = true;
           }
+        } finally {
+          done++;
+          onProgress?.call(RefreshProgress(done, rows.length));
         }
       }
     }

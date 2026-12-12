@@ -41,8 +41,12 @@ abstract interface class PodcastRepository {
   Future<void> loadMoreEpisodes(Uri feedUrl);
 
   /// Refreshes every active subscription, a few at a time. A failing feed is
-  /// counted, never thrown: the others still refresh.
-  Future<RefreshSummary> refreshAll();
+  /// counted, never thrown: the others still refresh. [onProgress] is called
+  /// with `(0, total)` when it starts and again each time a feed is done
+  /// (success, failure or skipped).
+  Future<RefreshSummary> refreshAll({
+    void Function(RefreshProgress progress)? onProgress,
+  });
 
   /// After a remote unsubscribe was applied (sync): deletes the podcast's
   /// downloads and its saved login, under the podcast's own lock, only if it

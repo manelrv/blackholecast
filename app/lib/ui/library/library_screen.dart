@@ -44,6 +44,65 @@ Future<void> refreshAllFeeds(BuildContext context, WidgetRef ref) async {
     );
 }
 
+/// Pull-to-refresh of Library: starts the refresh of every feed and returns
+/// at once, so the indicator is released while the refresh keeps running (its
+/// progress shows in [RefreshProgressLine]). Does nothing while a refresh-all
+/// runs. Says how many feeds could not be updated when it ends.
+Future<void> startRefreshAllFeeds(BuildContext context, WidgetRef ref) async {
+  final controller = ref.read(feedRefreshControllerProvider);
+  if (controller.progress.value != null) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final l10n = AppLocalizations.of(context);
+  unawaited(
+    controller.refreshAll().then<void>((summary) {
+      if (summary.failed == 0) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(l10n.refreshFailedFeeds(summary.failed))),
+        );
+    }, onError: (Object _) {}),
+  );
+}
+
+/// "Updating 120 of 247": the discreet line above the Library list while a
+/// refresh of every feed runs. Announced once when it appears, not on every
+/// tick.
+class RefreshProgressLine extends ConsumerWidget {
+  const RefreshProgressLine({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(feedRefreshControllerProvider).progress;
+    return ValueListenableBuilder<RefreshProgress?>(
+      valueListenable: progress,
+      builder: (context, value, _) {
+        if (value == null) return const SizedBox.shrink();
+        final text = AppLocalizations.of(context)
+            .refreshProgress(value.done, value.total);
+        return Semantics(
+          liveRegion: value.done == 0,
+          container: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              BhcSpacing.edge,
+              0,
+              BhcSpacing.edge,
+              BhcSpacing.sm,
+            ),
+            child: Text(
+              text,
+              key: const ValueKey('refresh-progress'),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: BhcColors.of(context).muted),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// The Library tab: the user's subscriptions only, as folders or as one
 /// searchable, sortable list (Continue listening and the lists are on Home).
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -137,11 +196,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     } else {
       body = RefreshIndicator(
-        onRefresh: () => refreshAllFeeds(context, ref),
+        onRefresh: () => startRefreshAllFeeds(context, ref),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(child: header),
+            const SliverToBoxAdapter(child: RefreshProgressLine()),
             SliverToBoxAdapter(child: LibraryViewSelector(view: prefs.view)),
             if (prefs.view == LibraryView.all)
               ..._allPodcasts(prefs.sort, podcasts)

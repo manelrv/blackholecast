@@ -28,6 +28,25 @@ class NewEpisode {
   final Episode episode;
 }
 
+/// How far a refresh of every subscription has got: [done] of [total] feeds
+/// finished, a failed or skipped feed counting as done.
+class RefreshProgress {
+  const RefreshProgress(this.done, this.total);
+
+  final int done;
+  final int total;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RefreshProgress && other.done == done && other.total == total;
+
+  @override
+  int get hashCode => Object.hash(done, total);
+
+  @override
+  String toString() => 'RefreshProgress($done of $total)';
+}
+
 /// Outcome of refreshing every subscription.
 class RefreshSummary {
   const RefreshSummary({
