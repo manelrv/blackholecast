@@ -1,6 +1,6 @@
 /* BlackholeCast site. Tokens from design/system.md; layout from design/landing/04-combined.html. */
-@font-face{font-family:"Space Grotesk";font-weight:500;font-style:normal;font-display:swap;src:url("/assets/fonts/SpaceGrotesk-Medium.ttf") format("truetype")}
-@font-face{font-family:"Space Grotesk";font-weight:700;font-style:normal;font-display:swap;src:url("/assets/fonts/SpaceGrotesk-Bold.ttf") format("truetype")}
+@font-face{font-family:"Space Grotesk";font-weight:500;font-style:normal;font-display:swap;src:url("/assets/fonts/SpaceGrotesk-Medium.woff2") format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;font-style:normal;font-display:swap;src:url("/assets/fonts/SpaceGrotesk-Bold.woff2") format("woff2")}
 :root{--void:#05060A;--surface:#0C0E15;--raised:#131724;--hair:#2A3043;--text:#EEF0F6;--muted:#A3ABC0;--corona:#FFB454;--on-corona:#1A1004;
 --display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
 --xs:4px;--sm:8px;--md:12px;--lg:16px;--xl:24px;--xxl:32px;
