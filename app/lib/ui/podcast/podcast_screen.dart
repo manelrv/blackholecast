@@ -274,35 +274,6 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     return followed;
   }
 
-  /// Preview: the download button explains that downloads belong to followed
-  /// podcasts; on "Follow and download" it follows, and only once the podcast
-  /// is stored enqueues this episode.
-  Future<void> _followToDownload(Episode episode) async {
-    final l10n = AppLocalizations.of(context);
-    final manager = ref.read(downloadManagerProvider);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.previewDownloadTitle),
-        content: Text(l10n.previewDownloadBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.dialogCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.previewDownloadConfirm),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final stored = await _follow();
-    if (stored == null) return;
-    await manager.enqueue(stored, episode);
-  }
-
   var _followingOwnFeed = false;
 
   /// "Follow the current feed": subscribes to the show's own feed like any
@@ -715,8 +686,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                             ? _selection.contains(refOf(episode))
                             : null,
                         followed: !preview,
-                        onDownloadNeedsFollow: () =>
-                            unawaited(_followToDownload(episode)),
+                        followForDownload: _follow,
                         onSelect: preview
                             ? null
                             : () => _selection.start(refOf(episode)),

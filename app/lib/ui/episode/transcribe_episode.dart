@@ -12,6 +12,7 @@ import '../../state/providers.dart';
 import '../../state/transcribe_requests.dart';
 import '../player/transcript_sheet.dart'
     show hasReadableTranscript, showTranscriptSheet;
+import '../widgets/download_request.dart';
 import '../widgets/format_bytes.dart';
 import 'transcribe_advice.dart';
 
@@ -206,9 +207,12 @@ Future<void> transcribeEpisode(
       ],
     ),
   );
-  if (confirmed != true) return;
-  pending.add(podcast, episode);
-  await manager.enqueue(podcast, episode);
+  if (confirmed != true || !context.mounted) return;
+  // The download needs the podcast stored: asks to follow first.
+  final stored = await followToDownload(context, ref, podcast);
+  if (stored == null) return;
+  pending.add(stored, episode);
+  await manager.enqueue(stored, episode);
 }
 
 /// The "Transcribe" action of the episode detail, with its states.
