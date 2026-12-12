@@ -117,16 +117,18 @@ class ListeningProgressTracker {
       if (!s.completed) _start(s);
       return;
     }
-    if (!s.audioStarted) {
-      // A phantom position (I28): nothing is saved, nothing is progress.
-      _anchor = s.position;
-      return;
-    }
     if (s.completed) {
+      // The player reports no end before the audio started, except the one
+      // from the real saved start (inside the outro).
       _finished = true;
       final feed = _feed!;
       final guid = _guid!;
       _write(() => _states.markPlayed(feed, guid));
+      return;
+    }
+    if (!s.audioStarted) {
+      // A phantom position (I28): nothing is saved, nothing is progress.
+      _anchor = s.position;
       return;
     }
     if (s.loading) {

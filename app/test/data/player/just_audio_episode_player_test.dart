@@ -538,6 +538,8 @@ void main() {
       await pumpEventQueue();
       audio.setUrlCompleters.single.complete(null);
       await f;
+      audio.deliverData();
+      await pumpEventQueue();
       audio.stateCtl.add(PlayerState(true, ProcessingState.completed));
       await pumpEventQueue();
       expect(resuming.state.completed, isTrue);

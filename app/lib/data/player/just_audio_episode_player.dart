@@ -64,13 +64,15 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final engine = _engine;
     _subs = [
       engine.statuses.listen(
-        (s) => _audioUpdate(
-          (state) => state.copyWith(
-            playing: s.playing && !s.completed,
-            completed: s.completed,
+        (s) => _audioUpdate((state) {
+          // An end reported before the audio started is no end (I29).
+          final done = s.completed && state.audioStarted;
+          return state.copyWith(
+            playing: s.playing && !done,
+            completed: done,
             loading: s.loading,
-          ),
-        ),
+          );
+        }),
         onError: _fail,
       ),
       engine.bufferedPositions.listen((b) {
@@ -122,6 +124,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// True while the latest load is a streamed one whose audio has not really
   /// started: the start timeout applies to it.
   var _watchStart = false;
+
+  /// True once the streamed source the engine runs has latched its start;
+  /// a hand-over of such a source needs no new start. False for a local file.
+  var _streamStarted = false;
 
   /// True once the start timeout stopped the current source: it is dead, and
   /// any play intent must load it again instead of playing it.
@@ -472,6 +478,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       _wantPlaying = false;
       _sourceLoading = false;
       _watchStart = false;
+      _streamStarted = false;
       _abandoned = true;
       // Stopping (not pausing) abandons the load the platform may still be
       // waiting on: a pause can be a no-op while the source is loading.
@@ -509,6 +516,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final moved = position > _loadStart + _startLead;
     if (!whole && !grew && !moved) return;
     _watchStart = false;
+    _streamStarted = true;
     _startTimer?.cancel();
     _update((s) => s.copyWith(audioStarted: true));
   }
@@ -614,6 +622,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final generation = ++_generation;
     _startTimer?.cancel();
     _watchStart = false;
+    // Only a streamed source that already started keeps its start.
+    _streamStarted = handOver && _streamStarted;
     _abandoned = false;
     if (!handOver) {
       _chaptersLoad++;
@@ -718,8 +728,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           if (generation != _generation) return;
         }
       }
-      if (!loaded) {
-        if (!handOver) _armStartTimeout(generation, start);
+      if (loaded) {
+        // A local file needs no start wait, whatever the source before it.
+        _update((s) => s.copyWith(audioStarted: true));
+      } else {
+        // Streaming: a source that has not started waits for its audio,
+        // also after a hand-over; one that did start goes on.
+        if (!_streamStarted) _armStartTimeout(generation, start);
         loadedDuration = await _engine.loadUrl(
           episode.enclosure.url.toString(),
           start: initial,

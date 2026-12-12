@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/data/player/just_audio_engine.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/data/player/listening_progress_tracker.dart';
 import 'package:blackholecast/domain/episode_player.dart';
@@ -38,10 +39,18 @@ void main() {
   void scenario(
     void Function(FakeAsync async) body, {
     FakeLocalEpisodeFiles? files,
+    PodcastPlaybackSettings? settings,
   }) {
     fakeAsync((async) {
       audio = ControlledAudio();
-      player = JustAudioEpisodePlayer(audio: audio, localFiles: files);
+      player = JustAudioEpisodePlayer(
+        audio: audio,
+        localFiles: files,
+        podcastSettings: settings == null
+            ? null
+            : (FakePodcastPlaybackSettingsRepository()
+                ..seed(podcast.feedUrl, settings)),
+      );
       states = FakeEpisodeStateRepository();
       stats = FakeListeningStatsRepository();
       history = FakeHistoryRepository();
@@ -193,6 +202,99 @@ void main() {
       expect(player.state.completed, isTrue);
       unawaited(player.dispose());
       async.flushMicrotasks();
+    });
+  });
+
+  test('local handover persists', () {
+    scenario(files: FakeLocalEpisodeFiles({(podcast.feedUrl, 'A'): '/a'}), (a) {
+      audio.setFilePathError = StateError('temporary');
+      load(a, s(25));
+      final next = ControlledAudio();
+      unawaited(player.handOver(JustAudioEngine(audio: next)));
+      a.flushMicrotasks();
+      next.setFilePathCompleters.single.complete(s(600));
+      a.flushMicrotasks();
+      next.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      next.positionCtl.add(s(40));
+      a.flushMicrotasks();
+      expect(states.savePositionCalls, isNotEmpty);
+    });
+  });
+
+  test('a local file handed over to a stream is gated until data arrives', () {
+    scenario(files: FakeLocalEpisodeFiles({(podcast.feedUrl, 'A'): '/a'}), (a) {
+      unawaited(player.startAt(podcast, epA, s(25)));
+      a.flushMicrotasks();
+      audio.setFilePathCompleters.single.complete(s(600));
+      a.flushMicrotasks();
+      expect(player.state.audioStarted, isTrue);
+
+      // The file is gone for the new engine and the standard one: it streams.
+      audio.setFilePathError = StateError('gone');
+      final next = ControlledAudio()..setFilePathError = StateError('gone');
+      unawaited(player.handOver(JustAudioEngine(audio: next)));
+      a.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(s(600));
+      a.flushMicrotasks();
+      expect(player.state.audioStarted, isFalse);
+      phantom(a, s(25), 20);
+      unawaited(tracker.flush());
+      a.flushMicrotasks();
+      expect(states.savePositionCalls, isEmpty);
+
+      play(a, s(45), 10);
+      expect(player.state.audioStarted, isTrue);
+      expect(states.savePositionCalls, isNotEmpty);
+    });
+  });
+
+  test('a phantom completed before the start is ignored', () {
+    scenario((a) {
+      load(a, s(25));
+      audio.stateCtl.add(PlayerState(false, ProcessingState.completed));
+      a.flushMicrotasks();
+      expect(player.state.completed, isFalse);
+      expect(states.markPlayedCalls, isEmpty);
+      play(a, s(25), 5);
+      expect(player.state.completed, isFalse);
+    });
+  });
+
+  test('the intro skip is counted once the audio started, not before', () {
+    scenario(settings: const PodcastPlaybackSettings(skipIntroSeconds: 30), (
+      a,
+    ) {
+      unawaited(player.play(podcast, epA));
+      a.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(const Duration(minutes: 10));
+      a.flushMicrotasks();
+      expect(player.state.skipped, s(30));
+      expect(player.state.audioStarted, isFalse);
+      unawaited(accumulator.flush());
+      a.flushMicrotasks();
+      expect(stats.batches, isEmpty);
+
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      play(a, s(30), 3);
+      unawaited(accumulator.flush());
+      a.flushMicrotasks();
+      expect(stats.totals.values.fold(0, (x, v) => x + v[2]), 30000);
+    });
+  });
+
+  test('a restored start inside the outro still marks the episode played', () {
+    scenario(settings: const PodcastPlaybackSettings(skipOutroSeconds: 60), (
+      a,
+    ) {
+      unawaited(
+        player.startAt(podcast, epA, const Duration(minutes: 9, seconds: 30)),
+      );
+      a.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(const Duration(minutes: 10));
+      a.flushMicrotasks();
+      expect(player.state.completed, isTrue);
+      expect(player.state.audioStarted, isFalse);
+      expect(states.markPlayedCalls, hasLength(1));
     });
   });
 }
