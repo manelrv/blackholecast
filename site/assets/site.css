@@ -1,6 +1,6 @@
 /* BlackholeCast site. Tokens from design/system.md; layout from design/landing/04-combined.html. */
-@font-face{font-family:"Space Grotesk";font-weight:500;font-style:normal;font-display:swap;src:url("/assets/fonts/SpaceGrotesk-Medium.ttf") format("truetype")}
-@font-face{font-family:"Space Grotesk";font-weight:700;font-style:normal;font-display:swap;src:url("/assets/fonts/SpaceGrotesk-Bold.ttf") format("truetype")}
+@font-face{font-family:"Space Grotesk";font-weight:500;font-style:normal;font-display:swap;src:url("/assets/fonts/SpaceGrotesk-Medium.woff2") format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;font-style:normal;font-display:swap;src:url("/assets/fonts/SpaceGrotesk-Bold.woff2") format("woff2")}
 :root{--void:#05060A;--surface:#0C0E15;--raised:#131724;--hair:#2A3043;--text:#EEF0F6;--muted:#A3ABC0;--corona:#FFB454;--on-corona:#1A1004;
 --display:"Space Grotesk",system-ui,sans-serif;--sans:-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
 --xs:4px;--sm:8px;--md:12px;--lg:16px;--xl:24px;--xxl:32px;
@@ -22,6 +22,9 @@ a:hover{text-decoration-thickness:2px}
 .muted{color:var(--muted)}
 h2{font:500 31px/34px var(--display);letter-spacing:-.01em}
 h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
+/* line breaks: no one-word last lines in headings, fewer in text */
+h1,h2,h3,.fc summary{text-wrap:balance}
+p,li,dd{text-wrap:pretty}
 .rule{height:1px;background:var(--hair);border:0;margin:0}
 .rule2{height:4px;border-top:1px solid var(--text);border-bottom:1px solid var(--text)}
 /* buttons */
@@ -44,6 +47,7 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 .mainnav{display:flex;gap:var(--xs);margin-left:auto;flex-wrap:wrap}
 .mainnav a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--md);color:var(--muted);font:600 13px/18px var(--sans);text-decoration:none}
 .mainnav a:hover{color:var(--text);text-decoration:underline}
+.mainnav a[aria-current]{color:var(--text);box-shadow:inset 0 -2px 0 var(--text)}
 .lang{display:inline-flex;border:1px solid var(--hair);border-radius:14px;overflow:hidden}
 .lang a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--muted);font:600 13px/18px var(--sans);letter-spacing:.06em;text-decoration:none}
 .lang a:hover{color:var(--text);background:var(--raised)}
@@ -62,8 +66,9 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media (max-width:900px){
   .top-in{gap:var(--sm) var(--lg)}
-  .mainnav{order:3;width:100%;margin-left:calc(var(--md) * -1);overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
-  .mainnav a{white-space:nowrap}
+  /* the links wrap onto a second row instead of scrolling: every one stays in view, none is cut */
+  .mainnav{order:3;width:100%;margin-left:calc(var(--md) * -1);gap:0}
+  .mainnav a{white-space:nowrap;padding:0 var(--sm)}
   .lang{margin-left:auto}
   .foot-in{grid-template-columns:1fr}
   .wrap{padding:0 var(--lg)}
@@ -95,7 +100,7 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 .strip ul{display:grid;grid-template-columns:repeat(3,1fr)}
 .strip li{padding:var(--xl) var(--xl);border-left:1px solid var(--hair)}
 .strip li:first-child{border-left:0;padding-left:0}
-.strip h3{font:500 19px/23px var(--display);margin-bottom:var(--xs)}
+.strip h2{font:500 19px/23px var(--display);margin-bottom:var(--xs)}
 .strip p{color:var(--muted);font-size:14px;line-height:20px}
 .more{padding-top:96px}
 .more h2{margin:var(--md) 0 var(--xl)}
@@ -144,12 +149,19 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
   .btn,.store{width:100%}.bb .lead,.txt .lead{font-size:16px;line-height:24px}
 }
 /* legal pages (privacy policy) */
-.legal{max-width:72ch;padding-top:64px}
+.legal{max-width:64ch;padding-top:64px}
 .legal h1{font:700 48px/52px var(--display);letter-spacing:-.01em;margin:var(--md) 0 var(--lg)}
 .legal h2{font-size:24px;line-height:30px;margin:48px 0 var(--md)}
-.legal p,.legal ul{margin-bottom:var(--lg);font-size:16px;line-height:26px}
+.legal p,.legal ul,.legal ol{margin-bottom:var(--lg);font-size:16px;line-height:26px}
 .legal ul{list-style:disc;padding-left:var(--xl)}
 .legal li{margin-bottom:var(--sm)}
+/* on-page navigation: a hairline list of links, no new colours */
+.legal .onpage{border-top:1px solid var(--text);border-bottom:1px solid var(--hair);padding:var(--md) 0;margin:0 0 var(--xl)}
+.legal .onpage p{margin:0 0 var(--xs);font:600 11px/14px var(--sans)}
+.legal .onpage ul{list-style:none;display:flex;flex-wrap:wrap;gap:0 var(--lg);padding:0;margin:0}
+.legal .onpage li{margin:0}
+.legal .onpage a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font:600 13px/18px var(--sans);text-decoration:none}
+.legal .onpage a:hover{color:var(--text);text-decoration:underline}
 .legal .updated{color:var(--muted);font-size:14px}
 @media (max-width:560px){.legal{padding-top:32px}.legal h1{font-size:34px;line-height:38px}}
 /* desktop: the top menu stays in view, and a section reached from it starts below the menu */
@@ -179,7 +191,7 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 .bb-col h3 .tag{vertical-align:middle;margin-left:var(--sm)}
 .bb-col > p{color:var(--muted);font-size:15px;line-height:22px}
 .bb .bb-col .steps{grid-template-columns:1fr;gap:var(--md);margin:var(--xl) 0;max-width:none}
-.bb .bb-col .cta{justify-content:flex-start;margin-top:auto}
+.bb .bb-col .cta{flex-direction:column;align-items:stretch;justify-content:flex-start;margin:auto 0 var(--lg)}
 @media (max-width:1000px){.bb-cols{grid-template-columns:1fr}.bb-col{padding:var(--xl)}}
 
 /* Direction 4 (design/site-motion/04-orbita-con-pantallas.html): real screenshots in a phone frame.

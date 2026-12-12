@@ -11,6 +11,7 @@ import 'package:just_audio/just_audio.dart';
 import '../data/background/workmanager_refresh_scheduler.dart';
 import '../data/chapters/chapters_service.dart';
 import '../data/chapters/companion_http.dart';
+import '../data/images/cover_cache_manager.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
@@ -321,6 +322,9 @@ Future<List<Override>> bootstrapAudio({
     );
   }
 
+  // Lazy: opening the cache needs the platform's folders, and only a cover
+  // lookup or a cover on screen needs it.
+  late final coverCache = CoverCacheManager();
   EpisodeAudioHandler? handler;
   try {
     EpisodeAudioHandler build() => EpisodeAudioHandler(
@@ -335,6 +339,8 @@ Future<List<Override>> bootstrapAudio({
       onBookmark: () async {
         await bookmarkNow(player, bookmarks);
       },
+      // The lock screen shows the cached cover: its own fetch fails offline.
+      coverFile: (remote) => coverCache.cachedCoverUri(remote),
       // Android Auto browses the library from the same database (S2).
       browse: DriftBrowseSource(
         db: db,
@@ -409,6 +415,7 @@ Future<List<Override>> bootstrapAudio({
 
   return [
     databaseProvider.overrideWithValue(db),
+    coverCacheManagerProvider.overrideWith((ref) => coverCache),
     appearanceRepositoryProvider.overrideWithValue(appearance),
     themeChoiceRepositoryProvider.overrideWithValue(themeChoice),
     libraryPreferencesRepositoryProvider.overrideWithValue(libraryPreferences),

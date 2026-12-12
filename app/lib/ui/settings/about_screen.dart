@@ -27,7 +27,7 @@ class AboutRows extends ConsumerWidget {
           contentPadding: const EdgeInsets.symmetric(
             horizontal: BhcSpacing.edge,
           ),
-          title: Text(l10n.aboutVersion(appVersion)),
+          title: Text(l10n.aboutVersion(appVersion, appBuild)),
         ),
         ListTile(
           contentPadding: const EdgeInsets.symmetric(
@@ -38,7 +38,7 @@ class AboutRows extends ConsumerWidget {
           onTap: () => showLicensePage(
             context: context,
             applicationName: l10n.appTitle,
-            applicationVersion: appVersion,
+            applicationVersion: '$appVersion ($appBuild)',
           ),
         ),
         ListTile(

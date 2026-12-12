@@ -2356,12 +2356,15 @@
   "@settingsAbout": {
     "description": "Title of the About section in Settings and of the About screen."
   },
-  "aboutVersion": "Version {version}",
+  "aboutVersion": "Version {version} ({build})",
   "@aboutVersion": {
-    "description": "App version line in About; version is e.g. 0.1.0.",
+    "description": "App version line in About; version is e.g. 0.1.0 and build the build number, e.g. 12.",
     "placeholders": {
       "version": {
         "type": "String"
+      },
+      "build": {
+        "type": "int"
       }
     }
   },
@@ -4170,6 +4173,10 @@
   "@opmlStartOnlyNewHint": {"description": "Explanation under the 'only new' choice; «Todos»/“All” is the podcast page's All tab."},
   "opmlStartAllUnplayed": "Everything unplayed",
   "@opmlStartAllUnplayed": {"description": "Choice: the imported podcasts start like a newly followed one, every episode unplayed."},
+  "podcastCopyFeedAddress": "Copy feed address",
+  "@podcastCopyFeedAddress": {"description": "Podcast page overflow menu item: copies the feed address (URL, without credentials) to the clipboard."},
+  "podcastFeedAddressCopied": "Feed address copied",
+  "@podcastFeedAddressCopied": {"description": "Snack bar after the podcast feed address was copied."},
   "podcastMarkAllUnplayed": "Mark all as unplayed",
   "@podcastMarkAllUnplayed": {"description": "Podcast page overflow menu item: marks every episode of the podcast as unplayed."},
   "podcastMarkedAllUnplayed": "{count, plural, =1{1 episode marked as unplayed} other{{count} episodes marked as unplayed}}",
