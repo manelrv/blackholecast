@@ -183,6 +183,84 @@ void main() {
     });
   });
 
+  group('home', () {
+    Future<FakePodcastRepository> pumpHome(WidgetTester tester) async {
+      final repo = FakePodcastRepository([podcastOf('Alpha')]);
+      await pumpApp(tester, repo, tab: ShellTab.home);
+      return repo;
+    }
+
+    testWidgets('pull releases the indicator at once and shows the progress '
+        'until the end', (tester) async {
+      final repo = await pumpHome(tester);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+
+      await pull(tester);
+
+      expect(repo.refreshAllCalls, 2);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      repo.lastOnProgress!(const RefreshProgress(0, 3));
+      await tester.pump();
+      expect(find.text('Updating 0 of 3'), findsOneWidget);
+      repo.lastOnProgress!(const RefreshProgress(2, 3));
+      await tester.pump();
+      expect(find.text('Updating 2 of 3'), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('refresh-progress')), findsNothing);
+    });
+
+    testWidgets('pulling again during a refresh does not start another', (
+      tester,
+    ) async {
+      final repo = await pumpHome(tester);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+      await pull(tester);
+      repo.lastOnProgress!(const RefreshProgress(1, 3));
+      await tester.pump();
+
+      await pull(tester);
+
+      expect(repo.refreshAllCalls, 2);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      expect(find.text('Updating 1 of 3'), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('tells how many feeds failed when the refresh ends', (
+      tester,
+    ) async {
+      final repo = await pumpHome(tester);
+      repo.refreshAllResult = const RefreshSummary(newEpisodes: [], failed: 2);
+      await pull(tester);
+      expect(find.text(l10n.refreshFailedFeeds(2)), findsOneWidget);
+    });
+
+    testWidgets('a refresh started in the library shows its line on Home', (
+      tester,
+    ) async {
+      final repo = FakePodcastRepository([podcastOf('Alpha')]);
+      await pumpApp(tester, repo);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+      await pull(tester);
+      repo.lastOnProgress!(const RefreshProgress(5, 9));
+      await tester.pump();
+
+      await tester.tap(find.text(l10n.navHome).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Updating 5 of 9'), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('refresh-progress')), findsNothing);
+    });
+  });
+
   group('podcast screen', () {
     final alpha = podcastOf('Alpha', episodes: [episodeOf('one')]);
 

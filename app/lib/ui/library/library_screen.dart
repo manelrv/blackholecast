@@ -25,26 +25,7 @@ import '../widgets/cover_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/screen_header.dart';
 
-/// Pull-to-refresh of Library and Home: refreshes every feed now, whatever
-/// the last refresh time, and says how many could not be updated.
-Future<void> refreshAllFeeds(BuildContext context, WidgetRef ref) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final l10n = AppLocalizations.of(context);
-  final RefreshSummary summary;
-  try {
-    summary = await ref.read(feedRefreshControllerProvider).refreshAll();
-  } catch (_) {
-    return;
-  }
-  if (summary.failed == 0) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(content: Text(l10n.refreshFailedFeeds(summary.failed))),
-    );
-}
-
-/// Pull-to-refresh of Library: starts the refresh of every feed and returns
+/// Pull-to-refresh of Library and Home: starts the refresh of every feed and returns
 /// at once, so the indicator is released while the refresh keeps running (its
 /// progress shows in [RefreshProgressLine]). Does nothing while a refresh-all
 /// runs. Says how many feeds could not be updated when it ends.
