@@ -65,8 +65,9 @@ p,li,dd{text-wrap:pretty}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media (max-width:900px){
   .top-in{gap:var(--sm) var(--lg)}
-  .mainnav{order:3;width:100%;margin-left:calc(var(--md) * -1);overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
-  .mainnav a{white-space:nowrap}
+  /* the links wrap onto a second row instead of scrolling: every one stays in view, none is cut */
+  .mainnav{order:3;width:100%;margin-left:calc(var(--md) * -1);gap:0}
+  .mainnav a{white-space:nowrap;padding:0 var(--sm)}
   .lang{margin-left:auto}
   .foot-in{grid-template-columns:1fr}
   .wrap{padding:0 var(--lg)}
