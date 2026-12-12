@@ -22,6 +22,7 @@ import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../downloads/download_stall.dart';
 import '../widgets/download_control.dart';
+import '../widgets/download_request.dart';
 import '../widgets/episode_parts.dart';
 import '../widgets/episode_selection.dart' show SelectionCheck;
 import '../widgets/transcript_mark.dart';
@@ -105,6 +106,8 @@ class EpisodeRow extends ConsumerWidget {
     required this.download,
     required this.onPlay,
     this.showPodcast = false,
+    this.followed = true,
+    this.followForDownload,
     this.onOpen,
     this.expanded = false,
     this.table = false,
@@ -136,6 +139,15 @@ class EpisodeRow extends ConsumerWidget {
   /// Table layout (large windows): date and duration move out of the meta
   /// line into aligned columns, under the header of [EpisodeTableHeader].
   final bool table;
+
+  /// False in the preview of a podcast that is not followed: no actions menu,
+  /// whose entries all write for a followed podcast. Play and the detail
+  /// stay; the download button asks to follow first (see [downloadEpisode]).
+  final bool followed;
+
+  /// How the download button follows a podcast that is not [followed]; null
+  /// subscribes plainly.
+  final FollowPodcast? followForDownload;
 
   /// Shows the podcast name above the meta line: for lists that mix podcasts.
   final bool showPodcast;
@@ -200,7 +212,15 @@ class EpisodeRow extends ConsumerWidget {
           key: ValueKey('download-${episode.guid}'),
           download: download,
           wait: wait,
-          onDownload: () => unawaited(manager.enqueue(podcast, episode)),
+          onDownload: () => unawaited(
+            downloadEpisode(
+              context,
+              ref,
+              podcast,
+              episode,
+              follow: followForDownload,
+            ),
+          ),
           onCancel: () =>
               unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
           onRetry: () =>
@@ -338,15 +358,18 @@ class EpisodeRow extends ConsumerWidget {
                 () => unawaited(openEpisodeDetail(context, podcast, episode)))
           : onToggle,
       onLongPress: selected == null
-          ? () => unawaited(_showMenu(context, ref))
+          ? (followed ? () => unawaited(_showMenu(context, ref)) : null)
           : onToggle,
     );
     // A right-click does what a long press does (a ListTile has no hook for
     // it); this adds no ink and no semantics.
     final row = GestureDetector(
-      onSecondaryTapUp: (details) => selected == null
-          ? unawaited(_showMenu(context, ref, at: details.globalPosition))
-          : onToggle?.call(),
+      onSecondaryTapUp: (details) {
+        if (selected != null) return onToggle?.call();
+        if (followed) {
+          unawaited(_showMenu(context, ref, at: details.globalPosition));
+        }
+      },
       child: tile,
     );
     return onOpen == null || selected != null

@@ -201,10 +201,6 @@
   "@passwordLabel": {
     "description": "Label of the password field of a private feed."
   },
-  "subscribeButton": "Subscribe",
-  "@subscribeButton": {
-    "description": "Button that fetches the feed and adds the podcast to the library."
-  },
   "feedUrlInvalid": "Enter a valid feed URL.",
   "@feedUrlInvalid": {
     "description": "Validation message when the feed URL is empty or cannot be parsed."
@@ -256,6 +252,18 @@
   "moreOptions": "More options",
   "@moreOptions": {
     "description": "Tooltip of the overflow menu button."
+  },
+  "previewDownloadTitle": "To download, follow the podcast",
+  "@previewDownloadTitle": {
+    "description": "Title of the dialog shown when downloading an episode from the preview of a podcast that is not followed."
+  },
+  "previewDownloadBody": "Downloads are kept with the podcasts you follow. Once you follow it, its new episodes will appear in your library. You can unfollow whenever you like, and its downloads will be deleted.",
+  "@previewDownloadBody": {
+    "description": "Why that download asks to follow first: downloads belong to followed podcasts, and unfollowing deletes them."
+  },
+  "previewDownloadConfirm": "Follow and download",
+  "@previewDownloadConfirm": {
+    "description": "Button of that dialog: follows the podcast and downloads the episode."
   },
   "unsubscribe": "Unsubscribe",
   "@unsubscribe": {

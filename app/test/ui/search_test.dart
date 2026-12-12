@@ -5,11 +5,14 @@ import 'package:blackholecast/domain/search_repository.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/add_podcast/search_result_row.dart';
+import 'package:blackholecast/ui/podcast/episode_row.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_download_manager.dart';
+import '../support/fake_episode_player.dart';
 import '../support/fake_podcast_repository.dart';
 import '../support/fake_search_repository.dart';
 import '../support/pump_app.dart';
@@ -123,7 +126,9 @@ void main() {
 
       expect(find.byType(SearchSkeleton), findsOneWidget);
       gate.complete();
-      await tester.pumpAndSettle();
+      // Bounded: a queued download animates for as long as it is shown.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
       expect(find.byType(SearchSkeleton), findsNothing);
     });
 
@@ -404,21 +409,31 @@ void main() {
   });
 
   group('preview', () {
-    testWidgets('tapping a result shows its episodes without subscribing', (
-      tester,
-    ) async {
-      final repo = FakePodcastRepository();
-      final requested = <Uri>[];
+    Future<FakePodcastRepository> openPreview(
+      WidgetTester tester, {
+      FakeEpisodePlayer? player,
+      List<Uri>? requested,
+      FakeDownloadManager? downloads,
+      FakePodcastRepository? repository,
+      String locale = 'en',
+    }) async {
+      final repo =
+          repository ??
+          (FakePodcastRepository()
+            ..result = podcastOf('Alpha', episodes: [episodeOf('Stored')]));
       await pumpApp(
         tester,
         repo,
+        player: player,
+        downloads: downloads,
+        locale: locale,
         overrides: [
           searchRepositoryProvider.overrideWithValue(
             FakeSearchRepository([resultOf('Alpha', author: 'Al')]),
           ),
           feedFetcherProvider.overrideWithValue(
             fetcherReturning((request) async {
-              requested.add(request.url);
+              requested?.add(request.url);
               return http.Response(rss, 200);
             }),
           ),
@@ -428,38 +443,137 @@ void main() {
       await typeAndSearch(tester, 'alpha');
       await tester.tap(find.text('Alpha'));
       await tester.pumpAndSettle();
+      return repo;
+    }
+
+    testWidgets('tapping a result shows the podcast screen without '
+        'subscribing: Follow, and an episode row with Play', (tester) async {
+      final requested = <Uri>[];
+      final repo = await openPreview(tester, requested: requested);
 
       expect(requested.single.toString(), 'https://example.com/alpha.xml');
+      expect(find.byType(EpisodeRow), findsOneWidget);
       expect(find.text('Pilot'), findsOneWidget);
+      expect(find.byKey(const ValueKey('play-g1')), findsOneWidget);
       expect(
-        find.widgetWithText(FilledButton, l10n.subscribeButton),
+        find.widgetWithText(FilledButton, l10n.searchFollow),
         findsOneWidget,
       );
       expect(repo.subscribeCalls, isEmpty);
     });
 
-    testWidgets('Subscribe in the preview subscribes and opens the podcast', (
+    testWidgets('the preview hides what needs a followed podcast', (
       tester,
     ) async {
-      final repo = FakePodcastRepository()
-        ..result = podcastOf('Alpha', episodes: [episodeOf('Stored')]);
-      await pumpApp(
-        tester,
-        repo,
-        overrides: [
-          searchRepositoryProvider.overrideWithValue(
-            FakeSearchRepository([resultOf('Alpha')]),
-          ),
-          feedFetcherProvider.overrideWithValue(
-            fetcherReturning((_) async => http.Response(rss, 200)),
-          ),
-        ],
-      );
-      await openSearch(tester);
-      await typeAndSearch(tester, 'alpha');
-      await tester.tap(find.text('Alpha'));
+      await openPreview(tester);
+
+      expect(find.byKey(const ValueKey('podcast-settings')), findsNothing);
+      expect(find.byTooltip(l10n.moreOptions), findsNothing);
+      expect(find.byTooltip(l10n.episodeSelect), findsNothing);
+      expect(find.byKey(const ValueKey('episode-tabs')), findsNothing);
+      expect(find.byKey(const ValueKey('episode-sort')), findsOneWidget);
+      expect(find.text(l10n.unsubscribe), findsNothing);
+    });
+
+    testWidgets('the preview row has the download button; tapping it explains '
+        'why following comes first (es)', (tester) async {
+      final es = lookupAppLocalizations(const Locale('es'));
+      final downloads = FakeDownloadManager();
+      await openPreview(tester, downloads: downloads, locale: 'es');
+      expect(find.byKey(const ValueKey('download-g1')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('download-g1')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, l10n.subscribeButton));
+
+      expect(find.text('Para descargar, sigue el podcast'), findsOneWidget);
+      expect(
+        find.text(
+          'Las descargas se guardan con los podcasts que sigues. Al seguirlo, '
+          'sus episodios nuevos aparecerán en tu biblioteca. Puedes dejar de '
+          'seguirlo cuando quieras; sus descargas se borrarán.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(es.previewDownloadConfirm), findsOneWidget);
+      expect(find.text('Seguir y descargar'), findsOneWidget);
+      expect(find.text('Cancelar'), findsOneWidget);
+      expect(downloads.enqueueCalls, isEmpty);
+    });
+
+    testWidgets('Cancel in that dialog follows and downloads nothing', (
+      tester,
+    ) async {
+      final downloads = FakeDownloadManager();
+      final repo = await openPreview(tester, downloads: downloads);
+      await tester.tap(find.byKey(const ValueKey('download-g1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.dialogCancel));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(repo.subscribeCalls, isEmpty);
+      expect(downloads.enqueueCalls, isEmpty);
+      expect(find.widgetWithText(FilledButton, l10n.searchFollow), findsOne);
+    });
+
+    testWidgets('Follow and download follows first, then enqueues that '
+        'episode once', (tester) async {
+      final downloads = FakeDownloadManager();
+      final gate = Completer<void>();
+      final repo = FakePodcastRepository()
+        ..result = podcastOf('Alpha', episodes: [episodeOf('g1')])
+        ..gate = gate.future;
+      await openPreview(tester, downloads: downloads, repository: repo);
+      await tester.tap(find.byKey(const ValueKey('download-g1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.previewDownloadConfirm));
+      await tester.pump();
+
+      expect(repo.subscribeCalls, hasLength(1));
+      expect(downloads.enqueueCalls, isEmpty);
+      gate.complete();
+      // Bounded: a queued download animates for as long as it is shown.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(downloads.enqueueCalls, hasLength(1));
+      expect(downloads.enqueueCalls.single.$2.guid, 'g1');
+      expect(find.byKey(const ValueKey('podcast-settings')), findsOneWidget);
+    });
+
+    testWidgets('a failed follow shows the feed error and downloads nothing', (
+      tester,
+    ) async {
+      final downloads = FakeDownloadManager();
+      final repo = FakePodcastRepository()
+        ..error = const FeedFetchException(FeedFetchErrorKind.network, 'x');
+      await openPreview(tester, downloads: downloads, repository: repo);
+      await tester.tap(find.byKey(const ValueKey('download-g1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.previewDownloadConfirm));
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.feedErrorNetwork), findsOneWidget);
+      expect(downloads.enqueueCalls, isEmpty);
+      expect(find.byKey(const ValueKey('podcast-settings')), findsNothing);
+    });
+
+    testWidgets('Play in the preview plays that episode, not following', (
+      tester,
+    ) async {
+      final player = FakeEpisodePlayer();
+      final repo = await openPreview(tester, player: player);
+      await tester.tap(find.byKey(const ValueKey('play-g1')));
+      await tester.pumpAndSettle();
+
+      expect(player.playCalls.single.$2.guid, 'g1');
+      expect(repo.subscribeCalls, isEmpty);
+    });
+
+    testWidgets('Follow subscribes and the screen becomes the followed one', (
+      tester,
+    ) async {
+      final repo = await openPreview(tester);
+      await tester.tap(find.widgetWithText(FilledButton, l10n.searchFollow));
       await tester.pumpAndSettle();
 
       expect(
@@ -468,6 +582,10 @@ void main() {
       );
       expect(find.text('Stored'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
+      expect(find.byKey(const ValueKey('podcast-settings')), findsOneWidget);
+      await tester.tap(find.byTooltip(l10n.moreOptions));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.unsubscribe), findsOneWidget);
     });
 
     testWidgets('a feed that cannot be fetched shows the feed error', (

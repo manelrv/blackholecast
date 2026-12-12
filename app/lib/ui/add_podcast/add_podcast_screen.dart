@@ -233,7 +233,10 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       return;
     }
     final podcast = await navigator.push<Podcast>(
-      MaterialPageRoute(builder: (_) => PodcastPreviewScreen(result: result)),
+      MaterialPageRoute(
+        builder: (_) =>
+            PodcastPreviewScreen(result: result, reportFollow: true),
+      ),
     );
     if (podcast != null && mounted) _done(podcast);
   }

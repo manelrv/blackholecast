@@ -335,7 +335,7 @@ void main() {
     });
 
     testWidgets('a podcast that is not followed opens its preview, which '
-        'subscribes', (tester) async {
+        'follows', (tester) async {
       final discovery = FakeDiscoveryRepository()
         ..podroll[_alphaFeed] = [
           PodrollItem(
@@ -348,7 +348,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PodcastPreviewScreen), findsOneWidget);
       expect(
-        find.widgetWithText(FilledButton, en.subscribeButton),
+        find.widgetWithText(FilledButton, en.searchFollow),
         findsOneWidget,
       );
     });
