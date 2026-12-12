@@ -160,6 +160,24 @@ void main() {
     expect((await episodeRows()).single.guid, 'new');
   });
 
+  test('refreshAll reports progress: 0 first, then one per feed done, '
+      'a failed feed included', () async {
+    final other = Uri.parse('https://b.example.com/feed');
+    handler = (_) => xml('Initial', ['g1']);
+    await repository.subscribe(feed);
+    await repository.subscribe(other);
+    handler = (r) =>
+        r.url == other ? http.Response('', 500) : xml('Same', ['g1']);
+    final seen = <RefreshProgress>[];
+    final summary = await repository.refreshAll(onProgress: seen.add);
+    expect(summary.failed, 1);
+    expect(seen, const [
+      RefreshProgress(0, 2),
+      RefreshProgress(1, 2),
+      RefreshProgress(2, 2),
+    ]);
+  });
+
   test('a successful automatic refresh cannot silently drop a login', () async {
     handler = (_) => xml('Initial', ['initial'], headers: {'etag': 'v1'});
     await repository.subscribe(

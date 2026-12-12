@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/podcast_repository.dart'
@@ -69,6 +71,91 @@ void main() {
       expect(l10n.refreshFailedFeeds(1), isNot(l10n.refreshFailedFeeds(2)));
     });
 
+    testWidgets('pull-to-refresh releases the indicator while feeds are '
+        'pending and shows the progress until the end', (tester) async {
+      final repo = FakePodcastRepository([podcastOf('Alpha')]);
+      await pumpApp(tester, repo);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+      expect(find.byKey(const ValueKey('refresh-progress')), findsNothing);
+
+      await pull(tester);
+
+      expect(repo.refreshAllCalls, 2);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      repo.lastOnProgress!(const RefreshProgress(0, 3));
+      await tester.pump();
+      expect(find.text('Updating 0 of 3'), findsOneWidget);
+      repo.lastOnProgress!(const RefreshProgress(1, 3));
+      await tester.pump();
+      expect(find.text('Updating 1 of 3'), findsOneWidget);
+      repo.lastOnProgress!(const RefreshProgress(3, 3));
+      await tester.pump();
+      expect(find.text('Updating 3 of 3'), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('refresh-progress')), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a feed that failed counts as done and the failure is told '
+        'when the refresh ends', (tester) async {
+      final repo = FakePodcastRepository([podcastOf('Alpha')]);
+      await pumpApp(tester, repo);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+      repo.refreshAllResult = const RefreshSummary(
+        newEpisodes: [],
+        failed: 1,
+        attempted: 2,
+      );
+      await pull(tester);
+      repo.lastOnProgress!(const RefreshProgress(0, 2));
+      repo.lastOnProgress!(const RefreshProgress(1, 2)); // the one that failed
+      await tester.pump();
+      expect(find.text('Updating 1 of 2'), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('refresh-progress')), findsNothing);
+      expect(find.text(l10n.refreshFailedFeeds(1)), findsOneWidget);
+    });
+
+    testWidgets('pulling again during a refresh does not start another', (
+      tester,
+    ) async {
+      final repo = FakePodcastRepository([podcastOf('Alpha')]);
+      await pumpApp(tester, repo);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+      await pull(tester);
+      repo.lastOnProgress!(const RefreshProgress(1, 3));
+      await tester.pump();
+
+      await pull(tester);
+
+      expect(repo.refreshAllCalls, 2);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      expect(find.text('Updating 1 of 3'), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the progress line is in Spanish and Catalan', (tester) async {
+      final repo = FakePodcastRepository([podcastOf('Alpha')]);
+      await pumpApp(tester, repo, locale: 'es');
+      repo.refreshGate = Completer<void>().future;
+      await pull(tester);
+      repo.lastOnProgress!(const RefreshProgress(120, 247));
+      await tester.pump();
+      expect(find.text('Actualizando 120 de 247'), findsOneWidget);
+      expect(
+        lookupAppLocalizations(const Locale('ca')).refreshProgress(120, 1247),
+        'Actualitzant 120 de 1.247',
+      );
+    });
+
     testWidgets('resume refreshes only when the last refresh is stale', (
       tester,
     ) async {
@@ -93,6 +180,84 @@ void main() {
       backgroundAndBack(tester);
       await tester.pumpAndSettle();
       expect(repo.refreshAllCalls, 2);
+    });
+  });
+
+  group('home', () {
+    Future<FakePodcastRepository> pumpHome(WidgetTester tester) async {
+      final repo = FakePodcastRepository([podcastOf('Alpha')]);
+      await pumpApp(tester, repo, tab: ShellTab.home);
+      return repo;
+    }
+
+    testWidgets('pull releases the indicator at once and shows the progress '
+        'until the end', (tester) async {
+      final repo = await pumpHome(tester);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+
+      await pull(tester);
+
+      expect(repo.refreshAllCalls, 2);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      repo.lastOnProgress!(const RefreshProgress(0, 3));
+      await tester.pump();
+      expect(find.text('Updating 0 of 3'), findsOneWidget);
+      repo.lastOnProgress!(const RefreshProgress(2, 3));
+      await tester.pump();
+      expect(find.text('Updating 2 of 3'), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('refresh-progress')), findsNothing);
+    });
+
+    testWidgets('pulling again during a refresh does not start another', (
+      tester,
+    ) async {
+      final repo = await pumpHome(tester);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+      await pull(tester);
+      repo.lastOnProgress!(const RefreshProgress(1, 3));
+      await tester.pump();
+
+      await pull(tester);
+
+      expect(repo.refreshAllCalls, 2);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      expect(find.text('Updating 1 of 3'), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('tells how many feeds failed when the refresh ends', (
+      tester,
+    ) async {
+      final repo = await pumpHome(tester);
+      repo.refreshAllResult = const RefreshSummary(newEpisodes: [], failed: 2);
+      await pull(tester);
+      expect(find.text(l10n.refreshFailedFeeds(2)), findsOneWidget);
+    });
+
+    testWidgets('a refresh started in the library shows its line on Home', (
+      tester,
+    ) async {
+      final repo = FakePodcastRepository([podcastOf('Alpha')]);
+      await pumpApp(tester, repo);
+      final gate = Completer<void>();
+      repo.refreshGate = gate.future;
+      await pull(tester);
+      repo.lastOnProgress!(const RefreshProgress(5, 9));
+      await tester.pump();
+
+      await tester.tap(find.text(l10n.navHome).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Updating 5 of 9'), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('refresh-progress')), findsNothing);
     });
   });
 

@@ -1408,6 +1408,14 @@
       }
     }
   },
+  "refreshProgress": "Updating {done} of {total}",
+  "@refreshProgress": {
+    "description": "Discreet line at the top of Library while every podcast is being refreshed: how many feeds are done of the total (a failed feed counts as done).",
+    "placeholders": {
+      "done": {"type": "int", "format": "decimalPattern"},
+      "total": {"type": "int", "format": "decimalPattern"}
+    }
+  },
   "ivooxStaleNotice": "This iVoox feed stopped updating in {year}.",
   "@ivooxStaleNotice": {
     "description": "Notice on the podcast screen of an iVoox subscription whose page names the show's own, newer feed. Placeholder: year of the newest episode of the iVoox feed.",

@@ -286,6 +286,7 @@
   "podcastKeepLimitHint": "Només compta les descàrregues automàtiques; s'esborren primer les més antigues. Els episodis que descarregues tu no s'esborren mai per aquest límit.",
   "podcastKeepLimitTitle": "Episodis que conservar",
   "refreshFailedFeeds": "{count, plural, =1{No s'ha pogut actualitzar 1 podcast} other{No s'han pogut actualitzar {count} podcasts}}",
+  "refreshProgress": "Actualitzant {done} de {total}",
   "ivooxStaleNotice": "Aquest feed d'iVoox es va deixar d'actualitzar el {year}.",
   "ivooxOwnFeedNotice": "El programa té un feed propi al dia.",
   "ivooxFollowCurrentFeed": "Segueix el feed actual",

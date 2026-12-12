@@ -11,7 +11,8 @@ import '../bookmarks/bookmarks_screen.dart';
 import '../downloads/downloads_screen.dart';
 import '../history/history_screen.dart';
 import '../library/continue_listening_row.dart';
-import '../library/library_screen.dart' show refreshAllFeeds;
+import '../library/library_screen.dart'
+    show RefreshProgressLine, startRefreshAllFeeds;
 import '../library/smart_lists_row.dart';
 import '../stats/stats_screen.dart';
 import '../theme/bhc_colors.dart';
@@ -51,7 +52,7 @@ class HomeScreen extends ConsumerWidget {
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
-          onRefresh: () => refreshAllFeeds(context, ref),
+          onRefresh: () => startRefreshAllFeeds(context, ref),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: BhcSpacing.xl),
@@ -61,6 +62,7 @@ class HomeScreen extends ConsumerWidget {
                 titleKey: const ValueKey('home-title'),
                 date: clock(),
               ),
+              const RefreshProgressLine(),
               ContinueListeningRow(clock: clock),
               NewEpisodesBlock(clock: clock),
               if (start == HomeStart.full) const HomeStartBlock(),

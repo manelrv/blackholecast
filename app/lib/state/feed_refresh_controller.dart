@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import '../domain/feed_credentials.dart';
 import '../domain/feed_refresh.dart';
 import '../domain/podcast.dart';
@@ -25,6 +27,10 @@ class FeedRefreshController {
   /// failures are dropped.
   final Future<void> Function()? _onRefreshed;
 
+  /// Progress of the refresh-all that is running (from the repository's own
+  /// run, 4 feeds at a time); null when none runs.
+  final ValueNotifier<RefreshProgress?> progress = ValueNotifier(null);
+
   Future<RefreshSummary>? _running;
   DateTime? _lastStarted;
 
@@ -41,7 +47,9 @@ class FeedRefreshController {
       return Future.value(const RefreshSummary(newEpisodes: [], failed: 0));
     }
     final started = _clock();
-    final future = _repository.refreshAll();
+    final future = _repository.refreshAll(
+      onProgress: (value) => progress.value = value,
+    );
     _running = future;
     // The staleness stamp counts a refresh that reached the network: when
     // every attempted feed failed without any server answering (offline), the
@@ -56,7 +64,10 @@ class FeedRefreshController {
     );
     unawaited(
       future.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
-        if (identical(_running, future)) _running = null;
+        if (identical(_running, future)) {
+          _running = null;
+          progress.value = null;
+        }
       }),
     );
     unawaited(

@@ -46,6 +46,10 @@ class FakePodcastRepository implements PodcastRepository {
   final refreshCalls = <RefreshCall>[];
   int refreshAllCalls = 0;
 
+  /// The progress callback of the last [refreshAll]; tests call it to play
+  /// feeds finishing.
+  void Function(RefreshProgress progress)? lastOnProgress;
+
   /// Thrown by [refreshAll] when set.
   Object? refreshAllError;
 
@@ -179,8 +183,11 @@ class FakePodcastRepository implements PodcastRepository {
   }
 
   @override
-  Future<RefreshSummary> refreshAll() async {
+  Future<RefreshSummary> refreshAll({
+    void Function(RefreshProgress progress)? onProgress,
+  }) async {
     refreshAllCalls++;
+    lastOnProgress = onProgress;
     await refreshGate;
     if (refreshAllError case final error?) throw error;
     return refreshAllResult;

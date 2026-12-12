@@ -42,6 +42,40 @@ void main() {
     expect(repository.refreshAllCalls, 1);
   });
 
+  test('progress follows the repository run and clears when it ends', () async {
+    final gate = Completer<void>();
+    repository.refreshGate = gate.future;
+    final seen = <RefreshProgress?>[];
+    controller.progress.addListener(() => seen.add(controller.progress.value));
+    expect(controller.progress.value, isNull);
+
+    final run = controller.refreshAll();
+    repository.lastOnProgress!(const RefreshProgress(0, 3));
+    repository.lastOnProgress!(const RefreshProgress(1, 3));
+    expect(controller.progress.value, const RefreshProgress(1, 3));
+    unawaited(controller.refreshAll()); // shared: no second run, progress kept
+    expect(repository.refreshAllCalls, 1);
+    expect(controller.progress.value, const RefreshProgress(1, 3));
+
+    gate.complete();
+    await run;
+    await pumpEventQueue();
+    expect(controller.progress.value, isNull);
+    expect(seen, [
+      const RefreshProgress(0, 3),
+      const RefreshProgress(1, 3),
+      null,
+    ]);
+  });
+
+  test('progress clears when the refresh throws', () async {
+    final failing = _ThrowingRepository();
+    final c = FeedRefreshController(failing, clock: () => now);
+    await expectLater(c.refreshAll(), throwsStateError);
+    await pumpEventQueue();
+    expect(c.progress.value, isNull);
+  });
+
   test('a forced refresh after the previous one finished runs again', () async {
     await controller.refreshAll();
     await controller.refreshAll();
@@ -242,7 +276,9 @@ class _ThrowingRepository extends FakePodcastRepository {
   int calls = 0;
 
   @override
-  Future<RefreshSummary> refreshAll() async {
+  Future<RefreshSummary> refreshAll({
+    void Function(RefreshProgress progress)? onProgress,
+  }) async {
     calls++;
     throw StateError('db');
   }
