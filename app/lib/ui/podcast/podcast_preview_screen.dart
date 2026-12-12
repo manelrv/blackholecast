@@ -19,9 +19,18 @@ import 'podcast_screen.dart';
 /// While the feed loads (or fails to) only the result's own cover, title and
 /// author show, with Follow.
 class PodcastPreviewScreen extends ConsumerStatefulWidget {
-  const PodcastPreviewScreen({super.key, required this.result});
+  const PodcastPreviewScreen({
+    super.key,
+    required this.result,
+    this.reportFollow = false,
+  });
 
   final SearchResult result;
+
+  /// Following pops the screen with the followed `Podcast`, for a caller that
+  /// carries on with it (the add flow). Otherwise the screen turns into the
+  /// followed podcast in place.
+  final bool reportFollow;
 
   @override
   ConsumerState<PodcastPreviewScreen> createState() =>
@@ -73,7 +82,12 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
       final podcast = await ref
           .read(podcastRepositoryProvider)
           .subscribe(_feedUrl ?? widget.result.feedUrl);
-      if (mounted) setState(() => _followed = podcast);
+      if (!mounted) return;
+      if (widget.reportFollow) {
+        Navigator.of(context).pop(podcast);
+      } else {
+        setState(() => _followed = podcast);
+      }
     } on FeedFetchException catch (e) {
       if (mounted) {
         setState(() {
@@ -91,7 +105,11 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
     final podcast = _podcast;
     final feedUrl = _feedUrl;
     if (podcast != null && feedUrl != null) {
-      return PodcastScreen.preview(podcast: podcast, followUrl: feedUrl);
+      return PodcastScreen.preview(
+        podcast: podcast,
+        followUrl: feedUrl,
+        onFollowed: widget.reportFollow ? Navigator.of(context).pop : null,
+      );
     }
     final l10n = AppLocalizations.of(context);
     final result = widget.result;

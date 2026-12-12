@@ -201,10 +201,6 @@
   "@passwordLabel": {
     "description": "Label of the password field of a private feed."
   },
-  "subscribeButton": "Subscribe",
-  "@subscribeButton": {
-    "description": "Button that fetches the feed and adds the podcast to the library."
-  },
   "feedUrlInvalid": "Enter a valid feed URL.",
   "@feedUrlInvalid": {
     "description": "Validation message when the feed URL is empty or cannot be parsed."

@@ -46,7 +46,8 @@ class PodcastScreen extends ConsumerStatefulWidget {
   const PodcastScreen({super.key, required Podcast podcast})
     : _initial = podcast,
       _preview = false,
-      followUrl = null;
+      followUrl = null,
+      onFollowed = null;
 
   /// [podcast] is read from its feed and not stored; Follow subscribes to
   /// [followUrl] (the feed the podcast was read from).
@@ -54,6 +55,7 @@ class PodcastScreen extends ConsumerStatefulWidget {
     super.key,
     required Podcast podcast,
     required Uri this.followUrl,
+    this.onFollowed,
   }) : _initial = podcast,
        _preview = true;
 
@@ -63,6 +65,11 @@ class PodcastScreen extends ConsumerStatefulWidget {
 
   final bool _preview;
   final Uri? followUrl;
+
+  /// Preview: called with the podcast once it is followed, for an owner that
+  /// takes over (the add flow). Without it the screen turns into the followed
+  /// podcast in place.
+  final ValueChanged<Podcast>? onFollowed;
 
   @override
   ConsumerState<PodcastScreen> createState() => _PodcastScreenState();
@@ -246,9 +253,10 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final l10n = AppLocalizations.of(context);
     setState(() => _followingNow = true);
     try {
-      await ref
+      final podcast = await ref
           .read(podcastRepositoryProvider)
           .subscribe(widget.followUrl ?? widget._initial.feedUrl);
+      if (mounted) widget.onFollowed?.call(podcast);
     } on FeedFetchException catch (e) {
       messenger
         ..hideCurrentSnackBar()

@@ -449,7 +449,6 @@ void main() {
         find.widgetWithText(FilledButton, l10n.searchFollow),
         findsOneWidget,
       );
-      expect(find.text(l10n.subscribeButton), findsNothing);
       expect(repo.subscribeCalls, isEmpty);
     });
 

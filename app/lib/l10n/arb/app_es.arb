@@ -42,7 +42,6 @@
   "privateFeedLabel": "Feed privado",
   "usernameLabel": "Usuario",
   "passwordLabel": "Contraseña",
-  "subscribeButton": "Suscribirse",
   "feedUrlInvalid": "Introduce una URL de feed válida.",
   "feedErrorInvalidUrl": "La URL debe empezar por http:// o https://.",
   "feedErrorNetwork": "No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.",

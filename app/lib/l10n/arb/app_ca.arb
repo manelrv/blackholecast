@@ -42,7 +42,6 @@
   "privateFeedLabel": "Feed privat",
   "usernameLabel": "Nom d'usuari",
   "passwordLabel": "Contrasenya",
-  "subscribeButton": "Subscriu-me",
   "feedUrlInvalid": "Introdueix una URL de feed vàlida.",
   "feedErrorInvalidUrl": "La URL ha de començar per http:// o https://.",
   "feedErrorNetwork": "No s'ha pogut connectar amb el servidor. Comprova la connexió i torna-ho a provar.",
