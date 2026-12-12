@@ -22,6 +22,9 @@ a:hover{text-decoration-thickness:2px}
 .muted{color:var(--muted)}
 h2{font:500 31px/34px var(--display);letter-spacing:-.01em}
 h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
+/* line breaks: no one-word last lines in headings, fewer in text */
+h1,h2,h3,.fc summary{text-wrap:balance}
+p,li,dd{text-wrap:pretty}
 .rule{height:1px;background:var(--hair);border:0;margin:0}
 .rule2{height:4px;border-top:1px solid var(--text);border-bottom:1px solid var(--text)}
 /* buttons */
@@ -95,7 +98,7 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 .strip ul{display:grid;grid-template-columns:repeat(3,1fr)}
 .strip li{padding:var(--xl) var(--xl);border-left:1px solid var(--hair)}
 .strip li:first-child{border-left:0;padding-left:0}
-.strip h3{font:500 19px/23px var(--display);margin-bottom:var(--xs)}
+.strip h2{font:500 19px/23px var(--display);margin-bottom:var(--xs)}
 .strip p{color:var(--muted);font-size:14px;line-height:20px}
 .more{padding-top:96px}
 .more h2{margin:var(--md) 0 var(--xl)}
@@ -147,7 +150,7 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 .legal{max-width:72ch;padding-top:64px}
 .legal h1{font:700 48px/52px var(--display);letter-spacing:-.01em;margin:var(--md) 0 var(--lg)}
 .legal h2{font-size:24px;line-height:30px;margin:48px 0 var(--md)}
-.legal p,.legal ul{margin-bottom:var(--lg);font-size:16px;line-height:26px}
+.legal p,.legal ul,.legal ol{margin-bottom:var(--lg);font-size:16px;line-height:26px}
 .legal ul{list-style:disc;padding-left:var(--xl)}
 .legal li{margin-bottom:var(--sm)}
 .legal .updated{color:var(--muted);font-size:14px}
@@ -179,7 +182,7 @@ h3{font:500 19px/23px var(--display);letter-spacing:-.2px}
 .bb-col h3 .tag{vertical-align:middle;margin-left:var(--sm)}
 .bb-col > p{color:var(--muted);font-size:15px;line-height:22px}
 .bb .bb-col .steps{grid-template-columns:1fr;gap:var(--md);margin:var(--xl) 0;max-width:none}
-.bb .bb-col .cta{justify-content:flex-start;margin-top:auto}
+.bb .bb-col .cta{flex-direction:column;align-items:stretch;justify-content:flex-start;margin:auto 0 var(--lg)}
 @media (max-width:1000px){.bb-cols{grid-template-columns:1fr}.bb-col{padding:var(--xl)}}
 
 /* Direction 4 (design/site-motion/04-orbita-con-pantallas.html): real screenshots in a phone frame.
