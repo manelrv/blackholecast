@@ -102,7 +102,9 @@ class ListeningProgressTracker {
         s.episode?.guid == _guid;
     if (!sameEpisode) {
       // Switching: keep the last position of the episode left behind.
-      if (_playable && !_finished) _save(previous.position);
+      if (_playable && !_finished && previous.audioStarted) {
+        _save(previous.position);
+      }
       _start(s);
       return;
     }
@@ -118,10 +120,17 @@ class ListeningProgressTracker {
       return;
     }
     if (s.completed) {
+      // The player reports no end before the audio started, except the one
+      // from the real saved start (inside the outro).
       _finished = true;
       final feed = _feed!;
       final guid = _guid!;
       _write(() => _states.markPlayed(feed, guid));
+      return;
+    }
+    if (!s.audioStarted) {
+      // A phantom position (I28): nothing is saved, nothing is progress.
+      _anchor = s.position;
       return;
     }
     if (s.loading) {
@@ -157,6 +166,7 @@ class ListeningProgressTracker {
         s.episode?.guid == _guid &&
         s.loadId == _loadId &&
         !s.loading &&
+        s.audioStarted &&
         !s.completed;
     if (current && s.position != _anchor) _save(s.position);
     return _writes;

@@ -76,6 +76,7 @@ class PlaybackState {
     this.effectsUnavailable = false,
     this.effectsApplied = false,
     this.sponsorSkip,
+    this.audioStarted = true,
   });
 
   /// Nothing loaded.
@@ -146,6 +147,14 @@ class PlaybackState {
   /// new jump has a new [SponsorSkip.serial].
   final SponsorSkip? sponsorSkip;
 
+  /// False while a streamed load waits for its audio to really start (I28):
+  /// the engine may report ready, playing and a moving position without any
+  /// data, so the position is not progress. Nothing is saved, counted or
+  /// recorded from such a load. Always true for local files, and for a
+  /// streamed load once data arrived; a load whose start timed out stays
+  /// false until it is loaded again.
+  final bool audioStarted;
+
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
   /// before the first one.
   int get chapterIndex => chapterIndexAt(chapters, position);
@@ -175,6 +184,7 @@ class PlaybackState {
     bool? effectsUnavailable,
     bool? effectsApplied,
     SponsorSkip? sponsorSkip,
+    bool? audioStarted,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -194,6 +204,7 @@ class PlaybackState {
     effectsUnavailable: effectsUnavailable ?? this.effectsUnavailable,
     effectsApplied: effectsApplied ?? this.effectsApplied,
     sponsorSkip: sponsorSkip ?? this.sponsorSkip,
+    audioStarted: audioStarted ?? this.audioStarted,
   );
 }
 

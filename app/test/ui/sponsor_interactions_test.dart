@@ -42,7 +42,7 @@ void main() {
   late FakePodcastPlaybackSettingsRepository settings;
 
   void configure({bool tail = false, bool android = false, bool on = true}) {
-    audio = ControlledAudio();
+    audio = ControlledAudio()..dataOnLoad = true;
     settings = FakePodcastPlaybackSettingsRepository()
       ..seed(podcast.feedUrl, PodcastPlaybackSettings(skipSponsorChapters: on));
     player = JustAudioEpisodePlayer(

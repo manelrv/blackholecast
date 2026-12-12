@@ -40,7 +40,7 @@ void main() {
     atp = parseId3Chapters(
       File('test/fixtures/atp719_id3_tag.bin').readAsBytesSync(),
     );
-    audio = ControlledAudio();
+    audio = ControlledAudio()..dataOnLoad = true;
     settings = FakePodcastPlaybackSettingsRepository();
     states = FakeEpisodeStateRepository();
     finder = FakeEpisodeChapters()..set(feed, 'atp719', atp);

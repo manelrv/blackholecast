@@ -108,6 +108,7 @@ class ListeningStatsAccumulator {
     if (!_sameLoad(previous, s)) {
       _settleLateTrim(previous.speed);
       _lastCounted = null;
+      _heldSkip = Duration.zero;
       // Another episode: what the previous one counted goes out now.
       flush();
       return;
@@ -119,6 +120,8 @@ class ListeningStatsAccumulator {
         previous.playing &&
         !previous.loading &&
         !s.loading &&
+        previous.audioStarted &&
+        s.audioStarted &&
         s.error == null &&
         s.seekCount == previous.seekCount;
     // Position is source time: what trimming removed is not playback.
@@ -147,7 +150,16 @@ class ListeningStatsAccumulator {
         counts.speedSaved = (advance - wall).inMicroseconds;
       }
     }
-    final skipped = s.skipped - previous.skipped;
+    var skipped = s.skipped - previous.skipped;
+    if (skipped < Duration.zero) skipped = Duration.zero;
+    if (!s.audioStarted && !s.completed) {
+      // Before the audio started (I29) the intro skip waits for it.
+      _heldSkip += skipped;
+      skipped = Duration.zero;
+    } else {
+      skipped += _heldSkip;
+      _heldSkip = Duration.zero;
+    }
     if (skipped > Duration.zero) counts.skipSaved = skipped.inMicroseconds;
     if (!s.playing || s.completed) _settleLateTrim(previous.speed);
     if (counts.isEmpty) {
@@ -170,6 +182,9 @@ class ListeningStatsAccumulator {
   /// summed over loads (also written, per day and podcast, as `trim_saved`).
   Duration get trimSaved => Duration(microseconds: _trimSaved);
   var _trimSaved = 0;
+
+  /// Skipped time of a load whose audio has not started: counted from then.
+  var _heldSkip = Duration.zero;
 
   /// Trimmed microseconds of this load that no position advance took yet.
   var _carriedTrim = 0;

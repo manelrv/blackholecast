@@ -74,7 +74,7 @@ void main() {
     test(
       'S2 skip_saved but not listened for skipped time (tail=$tail)',
       () async {
-        final audio = OptimisticAudio();
+        final audio = OptimisticAudio()..dataOnLoad = true;
         final player = playerFor(audio, tail: tail);
         await boot(audio, player);
         await tick(audio, 59900);
@@ -98,7 +98,7 @@ void main() {
   test(
     'S2 intro seek that lands inside a sponsor is not natural entry',
     () async {
-      final audio = ControlledAudio();
+      final audio = ControlledAudio()..dataOnLoad = true;
       final player = playerFor(audio, intro: 75);
       await boot(audio, player);
       await tick(audio, 75100);
@@ -109,7 +109,7 @@ void main() {
   test(
     'S2 playing across chapter start after a seek just before is natural entry',
     () async {
-      final audio = ControlledAudio();
+      final audio = ControlledAudio()..dataOnLoad = true;
       final player = playerFor(audio);
       await boot(audio, player);
       await player.seek(ms(59500));
@@ -120,7 +120,7 @@ void main() {
     },
   );
   test('feature-off control: normal play is not counted twice', () async {
-    final audio = OptimisticAudio();
+    final audio = OptimisticAudio()..dataOnLoad = true;
     final player = playerFor(audio, on: false);
     await boot(audio, player);
     await tick(audio, 59900);
@@ -134,7 +134,7 @@ void main() {
   });
 
   test('feature-off control: intro skip stays at its landing', () async {
-    final audio = ControlledAudio();
+    final audio = ControlledAudio()..dataOnLoad = true;
     final player = playerFor(audio, intro: 75, on: false);
     await boot(audio, player);
     await tick(audio, 75100);
