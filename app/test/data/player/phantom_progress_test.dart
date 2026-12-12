@@ -297,4 +297,92 @@ void main() {
       expect(states.markPlayedCalls, hasLength(1));
     });
   });
+
+  test('hand-over cannot turn a phantom tick into a restored outro', () {
+    scenario(settings: const PodcastPlaybackSettings(skipOutroSeconds: 60), (
+      a,
+    ) {
+      load(a, s(25));
+      phantom(a, s(25), 1);
+      audio.positionCtl.add(s(1750));
+      a.flushMicrotasks();
+      unawaited(player.handOver(JustAudioEngine(audio: ControlledAudio())));
+      a.flushMicrotasks();
+      audio.setUrlCompleters.last.complete(s(1800));
+      a.flushMicrotasks();
+      expect(player.state.completed, isFalse);
+      expect(states.markPlayedCalls, isEmpty);
+    });
+  });
+
+  test('a phantom position of a handed-over stream is not saved when the '
+      'next episode loads', () {
+    scenario(files: FakeLocalEpisodeFiles({(podcast.feedUrl, 'A'): '/a'}), (a) {
+      unawaited(player.startAt(podcast, epA, s(25)));
+      a.flushMicrotasks();
+      audio.setFilePathCompleters.single.complete(s(600));
+      a.flushMicrotasks();
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      for (var i = 1; i <= 10; i++) {
+        audio.positionCtl.add(s(25 + i));
+        a.elapse(sec);
+      }
+      final saved = states.savePositionCalls.length;
+      expect(saved, greaterThan(0));
+
+      audio.setFilePathError = StateError('gone');
+      final next = ControlledAudio()..setFilePathError = StateError('gone');
+      unawaited(player.handOver(JustAudioEngine(audio: next)));
+      a.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(s(600));
+      a.flushMicrotasks();
+      phantom(a, s(35), 20);
+      unawaited(player.play(podcast, episode('B')));
+      a.flushMicrotasks();
+      expect(states.savePositionCalls, hasLength(saved));
+    });
+  });
+
+  test('a stream that started, a local hand-over and a later stream '
+      'hand-over: the stream waits for its own start', () {
+    scenario(files: FakeLocalEpisodeFiles({(podcast.feedUrl, 'A'): '/a'}), (a) {
+      audio.setFilePathError = StateError('no file yet');
+      load(a, s(25));
+      play(a, s(25), 3);
+      expect(player.state.audioStarted, isTrue);
+
+      // The file works on the new engine: local.
+      final local = ControlledAudio();
+      unawaited(player.handOver(JustAudioEngine(audio: local)));
+      a.flushMicrotasks();
+      local.setFilePathCompleters.single.complete(s(600));
+      a.flushMicrotasks();
+      expect(player.state.audioStarted, isTrue);
+
+      // Then the file is gone and a stream is handed over: not started.
+      local.setFilePathError = StateError('gone');
+      final other = ControlledAudio()..setFilePathError = StateError('gone');
+      unawaited(player.handOver(JustAudioEngine(audio: other)));
+      a.flushMicrotasks();
+      audio.setUrlCompleters.last.complete(s(600));
+      a.flushMicrotasks();
+      expect(player.state.audioStarted, isFalse);
+    });
+  });
+
+  test('the intro skip of a load that timed out is never counted', () {
+    scenario(settings: const PodcastPlaybackSettings(skipIntroSeconds: 30), (
+      a,
+    ) {
+      unawaited(player.play(podcast, epA));
+      a.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(const Duration(minutes: 10));
+      a.flushMicrotasks();
+      a.elapse(audioStartTimeout);
+      expect(player.state.error, isA<AudioStartTimeout>());
+      unawaited(accumulator.flush());
+      a.flushMicrotasks();
+      expect(stats.totals.values.fold(0, (x, v) => x + v[2]), 0);
+    });
+  });
 }

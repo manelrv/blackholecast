@@ -878,6 +878,34 @@ void main() {
       expect(queue.current, hasLength(1), reason: 'nothing advanced');
     });
 
+    test('a completion reported before the audio started advances nothing and '
+        'keeps the sleep timer', () async {
+      audio.dataOnLoad = false;
+      await start(one);
+      timer.startAtEndOfEpisode();
+      audio.stateCtl.add(PlayerState(true, ProcessingState.completed));
+      await pumpEventQueue();
+      expect(player.state.completed, isFalse);
+      expect(states.markPlayedCalls, isEmpty);
+      expect(timer.state, isNot(isA<SleepTimerOff>()));
+      expect(player.state.episode, same(one));
+      expect(queue.current, hasLength(1));
+    });
+
+    test('a saved position in the outro completes before any audio: played '
+        'and the queue advances', () async {
+      audio.dataOnLoad = false;
+      states.seed(
+        alpha.feedUrl,
+        'one',
+        EpisodeState(position: atOutro + const Duration(seconds: 5)),
+      );
+      await start(one);
+      await pumpEventQueue();
+      expect(states.markPlayedCalls, [(alpha.feedUrl, 'one')]);
+      expect(player.state.episode, same(two), reason: 'the queue advanced');
+    });
+
     test('delete-after-listening deletes the download', () async {
       downloads.seed(
         EpisodeDownload(

@@ -600,7 +600,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     return _load(
       podcast,
       episode,
-      resumeAt: pending ? _lastResumeAt : _state.position,
+      // The last trusted position: the live one once the audio started,
+      // else where the load really started (never a phantom one).
+      resumeAt: pending
+          ? _lastResumeAt
+          : (_state.audioStarted ? _state.position : _loadStart),
       exactStart: pending && _lastExactStart,
       handOver: true,
     );
@@ -730,6 +734,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       }
       if (loaded) {
         // A local file needs no start wait, whatever the source before it.
+        _streamStarted = false;
         _update((s) => s.copyWith(audioStarted: true));
       } else {
         // Streaming: a source that has not started waits for its audio,

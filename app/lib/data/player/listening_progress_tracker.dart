@@ -102,7 +102,9 @@ class ListeningProgressTracker {
         s.episode?.guid == _guid;
     if (!sameEpisode) {
       // Switching: keep the last position of the episode left behind.
-      if (_playable && !_finished) _save(previous.position);
+      if (_playable && !_finished && previous.audioStarted) {
+        _save(previous.position);
+      }
       _start(s);
       return;
     }
