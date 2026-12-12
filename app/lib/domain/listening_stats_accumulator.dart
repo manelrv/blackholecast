@@ -119,6 +119,8 @@ class ListeningStatsAccumulator {
         previous.playing &&
         !previous.loading &&
         !s.loading &&
+        previous.audioStarted &&
+        s.audioStarted &&
         s.error == null &&
         s.seekCount == previous.seekCount;
     // Position is source time: what trimming removed is not playback.

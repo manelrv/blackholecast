@@ -99,6 +99,8 @@ class ListeningHistoryRecorder {
         previous.playing &&
         !previous.loading &&
         !s.loading &&
+        previous.audioStarted &&
+        s.audioStarted &&
         s.error == null &&
         s.seekCount == previous.seekCount;
     if (!playedThrough) return;

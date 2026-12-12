@@ -117,6 +117,11 @@ class ListeningProgressTracker {
       if (!s.completed) _start(s);
       return;
     }
+    if (!s.audioStarted) {
+      // A phantom position (I28): nothing is saved, nothing is progress.
+      _anchor = s.position;
+      return;
+    }
     if (s.completed) {
       _finished = true;
       final feed = _feed!;
@@ -157,6 +162,7 @@ class ListeningProgressTracker {
         s.episode?.guid == _guid &&
         s.loadId == _loadId &&
         !s.loading &&
+        s.audioStarted &&
         !s.completed;
     if (current && s.position != _anchor) _save(s.position);
     return _writes;

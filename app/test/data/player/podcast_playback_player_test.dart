@@ -46,7 +46,7 @@ void main() {
   const tenMinutes = Duration(minutes: 10);
 
   setUp(() {
-    audio = ControlledAudio();
+    audio = ControlledAudio()..dataOnLoad = true;
     settings = FakePodcastPlaybackSettingsRepository();
     states = FakeEpisodeStateRepository();
     player = JustAudioEpisodePlayer(

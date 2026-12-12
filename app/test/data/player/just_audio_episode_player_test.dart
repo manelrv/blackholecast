@@ -40,6 +40,16 @@ class ControlledAudio implements AudioPlayer {
   Object? playError;
   var disposed = false;
 
+  /// When set, an answered [setUrl] is followed by data arriving (buffered
+  /// far ahead of the playhead): the audio of the load has started (I28), so
+  /// positions count as progress. Off: the server stays silent.
+  var dataOnLoad = false;
+
+  void deliverData() {
+    bufferedCtl.add(Duration.zero);
+    bufferedCtl.add(const Duration(hours: 10));
+  }
+
   @override
   Stream<PlayerState> get playerStateStream => stateCtl.stream;
   @override
@@ -65,6 +75,11 @@ class ControlledAudio implements AudioPlayer {
     initialPositions.add(initialPosition);
     final c = Completer<Duration?>();
     setUrlCompleters.add(c);
+    unawaited(
+      c.future.then((_) {
+        if (dataOnLoad) deliverData();
+      }, onError: (Object _) {}),
+    );
     return c.future;
   }
 

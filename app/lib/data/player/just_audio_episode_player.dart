@@ -277,6 +277,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         s.chapters.isEmpty ||
         !s.playing ||
         s.loading ||
+        !s.audioStarted ||
         s.completed ||
         s.error != null) {
       return;
@@ -394,6 +395,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         point == null ||
         s.episode == null ||
         s.completed ||
+        (!s.audioStarted && position == null) ||
         (s.loading && !ignoreLoading) ||
         s.error != null ||
         (position ?? s.position) < point) {
@@ -455,6 +457,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _buffered = Duration.zero;
     _bufferedBase = null;
     _loadStart = from;
+    _update((s) => s.copyWith(audioStarted: false));
     _scheduleStartDeadline(generation);
   }
 
@@ -478,6 +481,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
           error: const AudioStartTimeout(),
           playing: false,
           loading: false,
+          // The position that ran on without audio was never listened to.
+          position: _loadStart,
         ),
       );
     });
@@ -505,6 +510,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     if (!whole && !grew && !moved) return;
     _watchStart = false;
     _startTimer?.cancel();
+    _update((s) => s.copyWith(audioStarted: true));
   }
 
   void _fail(Object error, [StackTrace? _]) {

@@ -44,7 +44,7 @@ void main() {
   ];
 
   setUp(() {
-    audio = ControlledAudio();
+    audio = ControlledAudio()..dataOnLoad = true;
     settings = FakePodcastPlaybackSettingsRepository();
     states = FakeEpisodeStateRepository();
     finder = FakeEpisodeChapters()..set(feed, 'one', standard);
