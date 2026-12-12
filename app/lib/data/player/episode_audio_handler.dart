@@ -153,6 +153,11 @@ audio.PlaybackState playbackStateFor(
 /// [onBookmark], which saves a bookmark at the current position. A failure is
 /// swallowed: a system button must not throw.
 ///
+/// With [coverFile] the item's art becomes the cached cover file (`file:` URI)
+/// as soon as the lookup answers, so the lock screen and notification show it
+/// without a network fetch; until then, and when it answers null, the remote
+/// URL stays.
+///
 /// With a [browse] source the handler is an Android Auto media app (S2): the
 /// car browses the tree of `domain/browse_tree.dart` ([getChildren],
 /// [getMediaItem], [search]), plays an item with [playFromMediaId] (through
@@ -174,6 +179,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._bookmarkControl = false,
     this._onBookmark,
     this._browse,
+    this._coverFile,
     BrowseStrings Function()? browseStrings,
     this._browseDebounce = const Duration(seconds: 1),
   }) : _browseStrings =
@@ -192,6 +198,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final bool _bookmarkControl;
   final Future<void> Function()? _onBookmark;
   final BrowseSource? _browse;
+  final Future<Uri?> Function(Uri remote)? _coverFile;
   final BrowseStrings Function() _browseStrings;
   final Duration _browseDebounce;
   late final StreamSubscription<PlaybackState> _sub;
@@ -199,6 +206,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   StreamSubscription<void>? _browseSub;
   Timer? _browseTimer;
   String? _nowKey;
+
+  /// The remote art of the published item and, once [_coverFile] found it,
+  /// the `file:` URI that replaces it (the system then needs no network).
+  Uri? _artRemote;
+  Uri? _artFile;
 
   /// One stream per node the car visited; an event tells it to reload.
   final _children = <String, BehaviorSubject<Map<String, dynamic>>>{};
@@ -218,7 +230,15 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       _nowKey = key;
       _scheduleBrowseRefresh();
     }
-    final item = mediaItemFor(state);
+    var item = mediaItemFor(state);
+    final remote = item?.artUri;
+    if (remote != _artRemote) {
+      _artRemote = remote;
+      _artFile = null;
+      if (remote != null) unawaited(_useCachedArt(remote));
+    } else if (item != null && _artFile != null) {
+      item = item.copyWith(artUri: _artFile);
+    }
     // Position moves on every tick but is not part of the item: only a
     // change of what the system shows (a new chapter title, a duration that
     // became known) is published. `MediaItem ==` compares the id alone.
@@ -230,6 +250,26 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     );
     if (episodeChanged || _worthPublishing(playbackState.value, next)) {
       playbackState.add(next);
+    }
+  }
+
+  /// Swaps [remote] for the cached cover file in the published item, once
+  /// known. The item is already published with the remote URL: playback never
+  /// waits for the lookup, and a failure just keeps the remote URL.
+  Future<void> _useCachedArt(Uri remote) async {
+    final lookup = _coverFile;
+    if (lookup == null) return;
+    final Uri? file;
+    try {
+      file = await lookup(remote);
+    } catch (_) {
+      return;
+    }
+    if (file == null || _artRemote != remote) return;
+    _artFile = file;
+    final current = mediaItem.value;
+    if (current != null && current.artUri == remote) {
+      mediaItem.add(current.copyWith(artUri: file));
     }
   }
 
