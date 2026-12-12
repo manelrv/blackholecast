@@ -248,15 +248,19 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   }
 
   /// Preview: follows the podcast; the stored one then replaces the preview.
-  Future<void> _follow() async {
+  /// Returns the stored podcast, or null when following failed (the error is
+  /// shown).
+  Future<Podcast?> _follow() async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context);
     setState(() => _followingNow = true);
+    Podcast? followed;
     try {
       final podcast = await ref
           .read(podcastRepositoryProvider)
           .subscribe(widget.followUrl ?? widget._initial.feedUrl);
       if (mounted) widget.onFollowed?.call(podcast);
+      followed = podcast;
     } on FeedFetchException catch (e) {
       messenger
         ..hideCurrentSnackBar()
@@ -267,6 +271,36 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         ..showSnackBar(SnackBar(content: Text(l10n.feedErrorNetwork)));
     }
     if (mounted) setState(() => _followingNow = false);
+    return followed;
+  }
+
+  /// Preview: the download button explains that downloads belong to followed
+  /// podcasts; on "Follow and download" it follows, and only once the podcast
+  /// is stored enqueues this episode.
+  Future<void> _followToDownload(Episode episode) async {
+    final l10n = AppLocalizations.of(context);
+    final manager = ref.read(downloadManagerProvider);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.previewDownloadTitle),
+        content: Text(l10n.previewDownloadBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.dialogCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.previewDownloadConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final stored = await _follow();
+    if (stored == null) return;
+    await manager.enqueue(stored, episode);
   }
 
   var _followingOwnFeed = false;
@@ -681,6 +715,8 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                             ? _selection.contains(refOf(episode))
                             : null,
                         followed: !preview,
+                        onDownloadNeedsFollow: () =>
+                            unawaited(_followToDownload(episode)),
                         onSelect: preview
                             ? null
                             : () => _selection.start(refOf(episode)),

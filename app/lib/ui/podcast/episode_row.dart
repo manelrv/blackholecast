@@ -106,6 +106,7 @@ class EpisodeRow extends ConsumerWidget {
     required this.onPlay,
     this.showPodcast = false,
     this.followed = true,
+    this.onDownloadNeedsFollow,
     this.onOpen,
     this.expanded = false,
     this.table = false,
@@ -138,10 +139,14 @@ class EpisodeRow extends ConsumerWidget {
   /// line into aligned columns, under the header of [EpisodeTableHeader].
   final bool table;
 
-  /// False in the preview of a podcast that is not followed: no download
-  /// (a download needs the podcast stored) and no actions menu, whose
-  /// entries all write for a followed podcast. Play and the detail stay.
+  /// False in the preview of a podcast that is not followed: no actions menu,
+  /// whose entries all write for a followed podcast. Play and the detail
+  /// stay; the download button asks to follow first ([onDownloadNeedsFollow]).
   final bool followed;
+
+  /// What the download button does when the podcast is not [followed]: a
+  /// download needs the podcast stored, so the screen asks to follow first.
+  final VoidCallback? onDownloadNeedsFollow;
 
   /// Shows the podcast name above the meta line: for lists that mix podcasts.
   final bool showPodcast;
@@ -206,7 +211,9 @@ class EpisodeRow extends ConsumerWidget {
           key: ValueKey('download-${episode.guid}'),
           download: download,
           wait: wait,
-          onDownload: () => unawaited(manager.enqueue(podcast, episode)),
+          onDownload: followed
+              ? () => unawaited(manager.enqueue(podcast, episode))
+              : () => onDownloadNeedsFollow?.call(),
           onCancel: () =>
               unawaited(manager.cancel(podcast.feedUrl, episode.guid)),
           onRetry: () =>
@@ -327,10 +334,7 @@ class EpisodeRow extends ConsumerWidget {
             ),
           ],
           if (selected == null) ...[
-            if (followed)
-              downloadControl
-            else if (table)
-              const SizedBox(width: 44),
+            downloadControl,
             PlayControl(
               key: ValueKey('play-${episode.guid}'),
               playing: playing,
