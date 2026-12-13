@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
+import 'package:blackholecast/data/database/drift_podcast_playback_settings_repository.dart';
 import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/data/feed/feed_parser.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
+import 'package:blackholecast/ui/podcast/episode_filter_bar.dart';
 import 'package:blackholecast/ui/podcast/podcast_preview_screen.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -29,13 +32,14 @@ void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
   final result = resultOf('Directory title');
   final follow = find.widgetWithText(FilledButton, l10n.searchFollow);
+  late AppDatabase db;
   late DriftPodcastRepository repository;
   late FeedFetcher fetcher;
   late List<http.Request> requests;
   late FutureOr<http.Response> Function(http.Request) respond;
 
   setUp(() {
-    final db = AppDatabase(
+    db = AppDatabase(
       DatabaseConnection(
         NativeDatabase.memory(),
         closeStreamsSynchronously: true,
@@ -81,6 +85,97 @@ void main() {
   List<Podcast> subscriptions(WidgetTester tester) => ProviderScope.containerOf(
     tester.element(find.byType(PodcastPreviewScreen)),
   ).read(subscriptionsProvider).requireValue;
+
+  testWidgets('the stored podcast applies and remembers each episode order', (
+    tester,
+  ) async {
+    respond = (_) => http.Response('''
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel><title>Sort show</title>
+    <item><title>Newest</title><guid>new</guid>
+      <enclosure url="https://cdn.example.com/new.mp3" type="audio/mpeg"/>
+      <pubDate>03 Jan 2026 00:00:00 +0000</pubDate>
+      <itunes:duration>30</itunes:duration>
+    </item>
+    <item><title>Middle</title><guid>middle</guid>
+      <enclosure url="https://cdn.example.com/middle.mp3" type="audio/mpeg"/>
+      <pubDate>02 Jan 2026 00:00:00 +0000</pubDate>
+      <itunes:duration>10</itunes:duration>
+    </item>
+    <item><title>Oldest</title><guid>old</guid>
+      <enclosure url="https://cdn.example.com/old.mp3" type="audio/mpeg"/>
+      <pubDate>01 Jan 2026 00:00:00 +0000</pubDate>
+      <itunes:duration>20</itunes:duration>
+    </item>
+  </channel>
+</rss>''', 200);
+    final feed = Uri.parse('https://example.com/sort-show.xml');
+    await repository.subscribe(feed);
+
+    Future<void> openStoredPodcast() async {
+      await pumpApp(
+        tester,
+        repository,
+        episodeStates: DriftEpisodeStateRepository(db),
+        podcastPlayback: DriftPodcastPlaybackSettingsRepository(db),
+        overrides: [
+          screenPreferencesRepositoryProvider.overrideWithValue(
+            InMemoryScreenPreferences(),
+          ),
+        ],
+      );
+      await tester.tap(find.byKey(ValueKey(feed)));
+      await tester.pumpAndSettle();
+    }
+
+    void expectOrder(String label, List<String> titles) {
+      final rows = tester.widgetList<ListTile>(find.byType(ListTile));
+      expect(
+        [
+          find.text(l10n.sortButton(label)).evaluate().length,
+          rows.map((row) => (row.title! as Text).data!).toList(),
+        ],
+        [1, titles],
+        reason: 'Sort label and rows for $label',
+      );
+    }
+
+    Future<void> select(String option) async {
+      await tester.tap(find.byKey(const ValueKey('episode-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(CheckedPopupMenuItem<EpisodeSortChoice>, option),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    try {
+      await openStoredPodcast();
+      await tester.tap(find.byKey(const ValueKey('tab-unplayed')));
+      await tester.pumpAndSettle();
+      expectOrder(l10n.sortNewestFirst, ['Newest', 'Middle', 'Oldest']);
+
+      await select(l10n.sortOldestFirst);
+      expectOrder(l10n.sortOldestFirst, ['Oldest', 'Middle', 'Newest']);
+      await select(l10n.smartListSortLongest);
+      expectOrder(l10n.smartListSortLongest, ['Newest', 'Oldest', 'Middle']);
+
+      // Reopen with fresh providers so this reads the saved order from Drift.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await openStoredPodcast();
+      expectOrder(l10n.smartListSortLongest, ['Newest', 'Oldest', 'Middle']);
+
+      await select(l10n.sortNewestFirst);
+      expectOrder(l10n.sortNewestFirst, ['Newest', 'Middle', 'Oldest']);
+      await select(l10n.smartListSortShortest);
+      expectOrder(l10n.smartListSortShortest, ['Middle', 'Oldest', 'Newest']);
+      await select(l10n.sortDefaultOption(l10n.sortNewestFirst));
+      expectOrder(l10n.sortNewestFirst, ['Newest', 'Middle', 'Oldest']);
+    } finally {
+      // Cancel the app's live Drift streams before the database teardown.
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   testWidgets('a loaded preview follows without another feed request', (
     tester,

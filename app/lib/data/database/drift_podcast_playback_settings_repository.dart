@@ -6,6 +6,7 @@ import '../../domain/playback_settings.dart';
 import '../../domain/podcast_playback_settings.dart';
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
+import 'change_watch.dart';
 import 'sync_keys.dart';
 
 /// [PodcastPlaybackSettingsRepository] on the `podcast_playback_settings`
@@ -29,11 +30,10 @@ class DriftPodcastPlaybackSettingsRepository
   Stream<PodcastPlaybackSettings> watch(Uri feedUrl) {
     final key = _key(feedUrl);
     return _db
-        .customSelect(
-          'SELECT 1',
-          readsFrom: {_db.podcastPlaybackSettings, _db.podcastEpisodeSorts},
-        )
-        .watch()
+        .watchChanges('podcast_playback_settings_changed', {
+          _db.podcastPlaybackSettings,
+          _db.podcastEpisodeSorts,
+        })
         .asyncMap((_) async {
           final row = await (_db.select(
             _db.podcastPlaybackSettings,
