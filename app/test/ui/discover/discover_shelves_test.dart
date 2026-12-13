@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blackholecast/data/feed/feed_fetcher.dart';
 import 'package:blackholecast/domain/discover.dart';
 import 'package:blackholecast/domain/discovery.dart' show SoundbiteEntry;
 import 'package:blackholecast/domain/network_status.dart';
@@ -9,6 +10,8 @@ import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/podcast/podcast_preview_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/episode_menu_expect.dart';
@@ -22,6 +25,11 @@ import '../../support/pump_app.dart';
 /// The Search tab before typing (discovery T5, `04-mezcla`): the shelves from
 /// the device cache, the directory after, and the states between.
 final l10n = lookupAppLocalizations(const Locale('en'));
+
+const _rss =
+    '<rss version="2.0"><channel><title>Alpha</title><item><title>Pilot</title>'
+    '<guid>g1</guid><enclosure url="https://cdn.example.com/p.mp3" '
+    'type="audio/mpeg" length="1"/></item></channel></rss>';
 
 void main() {
   late FakeDiscoverApi api;
@@ -56,7 +64,15 @@ void main() {
       discover: repo(),
       discovery: local,
       network: network,
-      overrides: [deviceLanguageProvider.overrideWithValue('es-ES')],
+      overrides: [
+        deviceLanguageProvider.overrideWithValue('es-ES'),
+        feedFetcherProvider.overrideWithValue(
+          FeedFetcher(
+            client: MockClient((_) async => http.Response(_rss, 200)),
+            userAgent: 'test',
+          ),
+        ),
+      ],
     );
     if (settle) {
       await openTab(tester, ShellTab.search);

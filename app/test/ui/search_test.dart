@@ -256,7 +256,12 @@ void main() {
       await pumpApp(
         tester,
         repo,
-        overrides: [searchRepositoryProvider.overrideWithValue(search)],
+        overrides: [
+          searchRepositoryProvider.overrideWithValue(search),
+          feedFetcherProvider.overrideWithValue(
+            fetcherReturning((_) async => http.Response(rss, 200)),
+          ),
+        ],
       );
       await openSearch(tester);
       await typeAndSearch(tester, 'alpha');
@@ -286,6 +291,9 @@ void main() {
         overrides: [
           searchRepositoryProvider.overrideWithValue(
             FakeSearchRepository([resultOf('Alpha')]),
+          ),
+          feedFetcherProvider.overrideWithValue(
+            fetcherReturning((_) async => http.Response(rss, 200)),
           ),
         ],
       );

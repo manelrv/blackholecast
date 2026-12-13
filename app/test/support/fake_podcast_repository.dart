@@ -8,9 +8,10 @@ import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/podcast_repository.dart';
 
 class SubscribeCall {
-  SubscribeCall(this.feedUrl, this.credentials);
+  SubscribeCall(this.feedUrl, this.credentials, [this.previewFeed]);
   final Uri feedUrl;
   final FeedCredentials? credentials;
+  final FeedUpdated? previewFeed;
 }
 
 class RefreshCall {
@@ -105,7 +106,7 @@ class FakePodcastRepository implements PodcastRepository {
     FeedCredentials? credentials,
     FeedUpdated? previewFeed,
   }) async {
-    subscribeCalls.add(SubscribeCall(feedUrl, credentials));
+    subscribeCalls.add(SubscribeCall(feedUrl, credentials, previewFeed));
     await gate;
     final failure = error;
     if (failure != null) throw failure;
