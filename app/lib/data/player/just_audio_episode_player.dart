@@ -60,10 +60,13 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }) : _engine = engine ?? JustAudioEngine(audio: audio) {
     _standard = _engine;
     _subscribe();
-    _networkSub = _network?.watch().listen(
-      (type) => _offline = type == NetworkType.none,
-      onError: (Object _) {},
-    );
+    _networkSub = _network?.watch().listen((type) {
+      final wasOffline = _offline;
+      _offline = type == NetworkType.none;
+      // Back online: the engine plays real audio from where its clock
+      // crept to, so go back at once.
+      if (wasOffline && !_offline) unawaited(_rewindStall());
+    }, onError: (Object _) {});
   }
 
   void _subscribe() {
@@ -305,9 +308,18 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   void _endStall() {
     _stallTimer = null;
     if (_disposed || !_state.stalled) return;
-    final crept = _stallEnd - _stallStart > const Duration(seconds: 1);
+    final crept = _crept;
     _update((s) => s.copyWith(stalled: false));
     if (crept) unawaited(seek(_stallStart).catchError((Object _) {}));
+  }
+
+  bool get _crept => _stallEnd - _stallStart > const Duration(seconds: 1);
+
+  /// Seeks a stall whose engine clock crept back to its start. The seek
+  /// resets the stall's start and end, so it happens once.
+  Future<void> _rewindStall() {
+    if (!_state.stalled || !_crept) return Future.value();
+    return seek(_stallStart).catchError((Object _) {});
   }
 
   /// Ignores late events while nothing is loaded.
@@ -1122,8 +1134,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _cancelReconnect();
     _wantPlaying = false;
     _startTimer?.cancel();
+    // A stall that crept without audio is left at its start, not where the
+    // engine's clock went.
+    final rewind = _rewindStall();
     if (_state.loading) _update((s) => s.copyWith(playing: false));
-    return _guard(_engine.pause);
+    return Future.wait([rewind, _guard(_engine.pause)]).then((_) {});
   }
 
   @override

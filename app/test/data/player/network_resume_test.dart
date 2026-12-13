@@ -246,6 +246,84 @@ void main() {
     });
   });
 
+  // Offline iOS trace: loading pulses while the engine's clock creeps.
+  void creptStall(
+    void Function(
+      FakeAsync time,
+      ControlledAudio audio,
+      JustAudioEpisodePlayer player,
+      _Network network,
+      Duration start,
+    )
+    check,
+  ) {
+    fakeAsync((time) {
+      final audio = ControlledAudio()..dataOnLoad = true;
+      final network = _Network();
+      final player = JustAudioEpisodePlayer(audio: audio, network: network);
+      network.changes.add(NetworkType.none);
+      unawaited(player.play(podcast, first));
+      time.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(duration);
+      time.flushMicrotasks();
+      const start = Duration(minutes: 5);
+      audio.positionCtl.add(start);
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      time.flushMicrotasks();
+      for (var i = 0; i < 10; i++) {
+        audio.stateCtl.add(PlayerState(true, ProcessingState.buffering));
+        audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+        audio.positionCtl.add(start + Duration(milliseconds: 400 * (i + 1)));
+        time.elapse(const Duration(milliseconds: 570));
+      }
+      expect(player.state.stalled, isTrue);
+      expect(player.state.position, start);
+      expect(audio.seekCalls, isEmpty);
+      check(time, audio, player, network, start);
+      unawaited(player.dispose());
+      unawaited(network.changes.close());
+      time.flushMicrotasks();
+    });
+  }
+
+  test('the network returning rewinds a crept stall at once, once', () {
+    creptStall((time, audio, player, network, start) {
+      network.changes.add(NetworkType.wifi);
+      time.flushMicrotasks();
+      expect(audio.seekCalls, [start]);
+      expect(player.state.position, start);
+      time.elapse(const Duration(seconds: 10));
+      expect(player.state.stalled, isFalse);
+      expect(audio.seekCalls, [start]);
+    });
+  });
+
+  test('pausing a crept stall leaves the player at the stall start', () {
+    creptStall((time, audio, player, network, start) {
+      final published = <session.PlaybackState>[];
+      final handler = EpisodeAudioHandler(player, flush: () async {});
+      final sub = handler.playbackState.skip(1).listen(published.add);
+      unawaited(player.pause());
+      time.flushMicrotasks();
+      audio.stateCtl.add(PlayerState(false, ProcessingState.ready));
+      audio.positionCtl.add(start);
+      time.flushMicrotasks();
+      expect(audio.seekCalls, [start]);
+      expect(player.state.playing, isFalse);
+      expect(player.state.position, start);
+      expect(published.last.playing, isFalse);
+      expect(published.last.updatePosition, start);
+
+      unawaited(player.resume());
+      time.flushMicrotasks();
+      expect(audio.playCalls, 2);
+      expect(player.state.position, start);
+      expect(audio.seekCalls, [start]);
+      unawaited(sub.cancel());
+      unawaited(handler.dispose());
+    });
+  });
+
   test('a short rebuffer neither freezes nor rewinds the position', () {
     fakeAsync((time) {
       final audio = ControlledAudio()..dataOnLoad = true;
