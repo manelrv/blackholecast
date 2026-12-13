@@ -98,6 +98,19 @@ audio.PlaybackState playbackStateFor(
   final waiting = state.waitingForNetwork;
   final failed = !waiting && state.error != null;
   final playing = waiting || (state.playing && !failed);
+  final processingState = waiting
+      ? audio.AudioProcessingState.buffering
+      : failed
+      ? audio.AudioProcessingState.error
+      : state.completed
+      ? audio.AudioProcessingState.completed
+      : state.loading
+      ? audio.AudioProcessingState.loading
+      : audio.AudioProcessingState.ready;
+  final stalled =
+      state.stalled ||
+      processingState == audio.AudioProcessingState.buffering ||
+      processingState == audio.AudioProcessingState.loading;
   return audio.PlaybackState(
     controls: [
       audio.MediaControl.rewind,
@@ -112,18 +125,11 @@ audio.PlaybackState playbackStateFor(
       audio.MediaAction.seekForward,
     },
     androidCompactActionIndices: const [0, 1, 2],
-    processingState: waiting
-        ? audio.AudioProcessingState.buffering
-        : failed
-        ? audio.AudioProcessingState.error
-        : state.completed
-        ? audio.AudioProcessingState.completed
-        : state.loading
-        ? audio.AudioProcessingState.loading
-        : audio.AudioProcessingState.ready,
+    processingState: processingState,
     playing: playing,
     updatePosition: state.position,
-    speed: state.speed,
+    // Freeze the system clock without dropping Android's foreground service.
+    speed: stalled ? 0 : state.speed,
     errorMessage: failed ? '${state.error}' : null,
   );
 }

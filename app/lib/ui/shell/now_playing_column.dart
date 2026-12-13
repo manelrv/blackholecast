@@ -96,6 +96,7 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
     final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
+    final notice = ref.watch(playbackNoticeProvider);
     final episode = state.episode;
     if (episode == null) return const SizedBox.shrink();
     final queue = _local ?? ref.watch(queueProvider).value ?? const [];
@@ -235,11 +236,11 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                               ),
                             ),
                           ),
-                        if (state.error != null)
+                        if (notice != null)
                           Padding(
                             padding: const EdgeInsets.only(top: BhcSpacing.sm),
                             child: Text(
-                              playbackErrorText(l10n, state.error!),
+                              playbackErrorText(l10n, notice),
                               textAlign: TextAlign.center,
                               style: TextStyle(color: theme.colorScheme.error),
                             ),
