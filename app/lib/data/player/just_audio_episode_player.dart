@@ -231,6 +231,17 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   void _set(PlaybackState next) {
     if (_disposed) return;
+    // Preparing a source can report paused or ready before play actually
+    // starts. Keep the reconnect state until the new source is playing audio.
+    if (next.waitingForNetwork &&
+        (next.completed ||
+            (_sourceLoadedOnce &&
+                next.playing &&
+                !next.loading &&
+                next.audioStarted))) {
+      _clearReconnectWatch();
+      next = next.copyWith(waitingForNetwork: false);
+    }
     _state = next;
     _changes.add(next);
   }
@@ -434,6 +445,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         ? error.networkFailurePosition
         : null;
     if (position != null &&
+        !_state.waitingForNetwork &&
         _streamStarted &&
         _wantPlaying &&
         _state.playing &&
@@ -472,11 +484,16 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _wantPlaying = false;
     _sourceLoading = false; // Ignore the discarded source's late events.
     _streamStarted = false;
+    _startTimer?.cancel();
+    _watchStart = false;
+    final reconnecting = _state.waitingForNetwork;
     final network = _network;
     _update(
       (s) => s.copyWith(
         error: const AudioConnectionLost(),
-        waitingForNetwork: network != null,
+        waitingForNetwork: reconnecting
+            ? _resumeDeadline != null
+            : network != null,
         position: position,
         playing: false,
         loading: false,
@@ -484,26 +501,43 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     );
     unawaited(_engine.stop().catchError((Object _) {}));
 
-    if (network == null) return;
+    if (network == null || reconnecting) return;
     _resumeDeadline = Timer(const Duration(minutes: 10), _cancelReconnect);
     _reconnect = network.watch().listen((type) {
       // The first result can already be online if the device switched
       // networks before the failed source reported its error.
-      if (_resumeDeadline != null && type != NetworkType.none) {
-        unawaited(resume());
+      if (_resumeDeadline == null || _wantPlaying || type == NetworkType.none) {
+        return;
       }
+      final state = _state;
+      unawaited(
+        _load(
+          state.podcast!,
+          state.episode!,
+          resumeAt: state.position,
+          reconnecting: true,
+        ),
+      );
     }, onError: (Object _) {});
   }
 
   void _cancelReconnect() {
+    _clearReconnectWatch();
+    if (!_state.waitingForNetwork) return;
+    if (_wantPlaying) {
+      // Invalidate a reload in flight, not just its network subscription.
+      _connectionLost(_lastResumeAt!);
+    } else {
+      _update((s) => s.copyWith(waitingForNetwork: false));
+    }
+  }
+
+  void _clearReconnectWatch() {
     _resumeDeadline?.cancel();
     _resumeDeadline = null;
     final reconnect = _reconnect;
     _reconnect = null;
     if (reconnect != null) unawaited(reconnect.cancel());
-    if (_state.waitingForNetwork) {
-      _update((s) => s.copyWith(waitingForNetwork: false));
-    }
   }
 
   /// A streamed load that makes no audio within [audioStartTimeout] stops
@@ -531,6 +565,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       if (_disposed || generation != _generation || !_watchStart) return;
       final s = _state;
       if (!_wantPlaying || s.error != null || s.completed) return;
+      if (s.waitingForNetwork) {
+        _connectionLost(_lastResumeAt!);
+        return;
+      }
       _generation++; // the load still waiting gives up
       _wantPlaying = false;
       _sourceLoading = false;
@@ -580,6 +618,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   void _fail(Object error, [StackTrace? _]) {
     if (error is PlayerInterruptedException) return;
+    if (_state.waitingForNetwork && _wantPlaying) {
+      _connectionLost(_lastResumeAt!);
+      return;
+    }
     _update(
       (s) =>
           s.copyWith(error: errorFrom(error), playing: false, loading: false),
@@ -687,6 +729,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     Duration? resumeAt,
     bool exactStart = false,
     bool handOver = false,
+    bool reconnecting = false,
   }) async {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
@@ -735,11 +778,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
               loading: true,
               duration: episode.duration,
               effectsApplied: _engine.appliesEffects,
+              waitingForNetwork: reconnecting,
             ),
     );
-    // Replace the waiting state with loading before cancelling the watch, so
-    // retrying doesn't briefly publish a paused error to the media session.
-    _cancelReconnect();
+    if (!reconnecting) _clearReconnectWatch();
     try {
       final start = resumeAt ?? await _startPosition(podcast, episode);
       if (generation != _generation) return;

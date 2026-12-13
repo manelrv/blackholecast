@@ -40,6 +40,7 @@ void main() {
     check, {
     bool networkError = true,
     Future<void> Function()? flush,
+    List<session.PlaybackState>? published,
   }) {
     fakeAsync((time) {
       final audio = ControlledAudio()..dataOnLoad = true;
@@ -55,6 +56,9 @@ void main() {
       time.flushMicrotasks();
       expect(player.state.audioStarted, isTrue);
       expect(player.state.playing, isTrue);
+      final sub = published == null
+          ? null
+          : handler.playbackState.skip(1).listen(published.add);
       network.changes.add(NetworkType.none);
       audio.errorCtl.add(
         networkError
@@ -82,6 +86,7 @@ void main() {
         expect(player.state.position, stopped);
       }
       check(time, audio, player, network, handler);
+      unawaited(sub?.cancel());
       unawaited(handler.dispose());
       if (!audio.disposed) unawaited(player.dispose());
       unawaited(network.changes.close());
@@ -138,20 +143,94 @@ void main() {
     });
   });
 
-  test('media session goes from buffering to ready on auto-resume', () {
+  test('every media session state stays playing through auto-resume', () {
+    final published = <session.PlaybackState>[];
     scenario((time, audio, player, network, handler) {
       time.elapse(const Duration(minutes: 9, seconds: 59));
-      final waiting = handler.playbackState.value;
       expect(audio.setUrlCalls, hasLength(1));
       network.changes.add(NetworkType.wifi);
       time.flushMicrotasks();
+      // The stopped engine prepares the new source before play is called.
+      audio.stateCtl.add(PlayerState(false, ProcessingState.loading));
+      audio.stateCtl.add(PlayerState(false, ProcessingState.ready));
+      time.flushMicrotasks();
       expectRestart(time, audio, player);
-      final resumed = handler.playbackState.value;
+      expectWaiting(published.first);
+      final resumed = published.removeLast();
       expect(resumed.processingState, session.AudioProcessingState.ready);
       expect(resumed.playing, isTrue);
       expect(resumed.errorMessage, isNull);
       expect(resumed.updatePosition, stopped);
-      expectWaiting(waiting);
+      expect(published.map((s) => s.playing), everyElement(isTrue));
+      expect(published.map((s) => s.errorMessage), everyElement(isNull));
+      expect(
+        published.map((s) => s.processingState),
+        everyElement(
+          isIn([
+            session.AudioProcessingState.buffering,
+            session.AudioProcessingState.loading,
+          ]),
+        ),
+      );
+    }, published: published);
+  });
+
+  final flap = PlayerException(
+    0,
+    'Source error',
+    0,
+    networkFailurePosition: Duration.zero,
+  );
+
+  test('failed auto-resume waits again within the original window', () {
+    scenario((time, audio, player, network, handler) {
+      time.elapse(const Duration(minutes: 9));
+      network.changes.add(NetworkType.wifi);
+      time.flushMicrotasks();
+      network.changes.add(NetworkType.none);
+      audio.setUrlCompleters.last.completeError(flap);
+      time.flushMicrotasks();
+      expectWaiting(handler.playbackState.value);
+      expect(player.state.playing, isFalse);
+      expect(player.state.position, stopped);
+      network.changes.add(NetworkType.mobile);
+      time.flushMicrotasks();
+      expect(audio.initialPositions, [null, stopped, stopped]);
+      audio.setUrlCompleters.last.completeError(flap);
+      time.flushMicrotasks();
+      expectWaiting(handler.playbackState.value);
+      time.elapse(const Duration(minutes: 1));
+      expectPaused(handler.playbackState.value);
+      expect(audio.playCalls, 1);
+    });
+  });
+
+  test('the original deadline cancels an in-flight auto-resume', () {
+    scenario((time, audio, player, network, handler) {
+      time.elapse(const Duration(minutes: 9, seconds: 59));
+      network.changes.add(NetworkType.wifi);
+      time.flushMicrotasks();
+      expect(audio.initialPositions, [null, stopped]);
+      time.elapse(const Duration(seconds: 1));
+      audio.setUrlCompleters.last.completeError(flap);
+      time.flushMicrotasks();
+      expectPaused(handler.playbackState.value);
+      expect(audio.playCalls, 1);
+      expect(audio.setUrlCalls, hasLength(2));
+    });
+  });
+
+  test('notification pause cancels an in-flight auto-resume', () {
+    scenario((time, audio, player, network, handler) {
+      network.changes.add(NetworkType.wifi);
+      time.flushMicrotasks();
+      unawaited(handler.pause());
+      time.flushMicrotasks();
+      audio.setUrlCompleters.last.complete(duration);
+      time.flushMicrotasks();
+      expectPaused(handler.playbackState.value);
+      expect(audio.playCalls, 1);
+      expect(audio.setUrlCalls, hasLength(2));
     });
   });
 

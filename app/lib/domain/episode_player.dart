@@ -164,8 +164,8 @@ class PlaybackState {
   /// false until it is loaded again.
   final bool audioStarted;
 
-  /// A lost stream can still resume automatically when the network returns.
-  /// Playback remains paused in the app while the media session buffers.
+  /// A lost stream is waiting for the network or reloading automatically.
+  /// The media session stays buffering until the reload starts playing.
   final bool waitingForNetwork;
 
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
