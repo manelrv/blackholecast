@@ -36,7 +36,11 @@ class ScriptedRepository implements PodcastRepository {
   void release(String url) => _gate(Uri.parse(url)).complete();
 
   @override
-  Future<Podcast> subscribe(Uri feedUrl, {FeedCredentials? credentials}) async {
+  Future<Podcast> subscribe(
+    Uri feedUrl, {
+    FeedCredentials? credentials,
+    FeedUpdated? previewFeed,
+  }) async {
     calls.add(feedUrl);
     active++;
     if (active > maxActive) maxActive = active;

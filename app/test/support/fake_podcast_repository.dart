@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/data/feed/feed_fetcher.dart'
-    show FeedFetchException, FeedFetchErrorKind;
+    show FeedFetchException, FeedFetchErrorKind, FeedUpdated;
 import 'package:blackholecast/domain/feed_credentials.dart';
 import 'package:blackholecast/domain/feed_refresh.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -100,7 +100,11 @@ class FakePodcastRepository implements PodcastRepository {
   }
 
   @override
-  Future<Podcast> subscribe(Uri feedUrl, {FeedCredentials? credentials}) async {
+  Future<Podcast> subscribe(
+    Uri feedUrl, {
+    FeedCredentials? credentials,
+    FeedUpdated? previewFeed,
+  }) async {
     subscribeCalls.add(SubscribeCall(feedUrl, credentials));
     await gate;
     final failure = error;

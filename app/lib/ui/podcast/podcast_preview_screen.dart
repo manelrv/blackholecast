@@ -38,12 +38,10 @@ class PodcastPreviewScreen extends ConsumerStatefulWidget {
 }
 
 class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
-  Podcast? _podcast;
+  /// The feed S3 chose among the result's candidates; null until loaded.
+  ChosenFeed? _chosen;
   FeedFetchErrorKind? _error;
   bool _subscribing = false;
-
-  /// The feed S3 chose among the result's candidates; null until loaded.
-  Uri? _feedUrl;
 
   /// Set when followed before the feed could be read: the screen then shows
   /// the followed podcast.
@@ -63,10 +61,7 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
         resolve: ref.read(feedPageFinderProvider).resolveIvoox,
       );
       if (!mounted) return;
-      setState(() {
-        _feedUrl = chosen.feedUrl;
-        _podcast = chosen.podcast;
-      });
+      setState(() => _chosen = chosen);
     } on FeedFetchException catch (e) {
       if (mounted) setState(() => _error = e.kind);
     }
@@ -81,7 +76,7 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
     try {
       final podcast = await ref
           .read(podcastRepositoryProvider)
-          .subscribe(_feedUrl ?? widget.result.feedUrl);
+          .subscribe(_chosen?.feedUrl ?? widget.result.feedUrl);
       if (!mounted) return;
       if (widget.reportFollow) {
         Navigator.of(context).pop(podcast);
@@ -102,12 +97,12 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
   Widget build(BuildContext context) {
     final followed = _followed;
     if (followed != null) return PodcastScreen(podcast: followed);
-    final podcast = _podcast;
-    final feedUrl = _feedUrl;
-    if (podcast != null && feedUrl != null) {
+    final chosen = _chosen;
+    if (chosen != null) {
       return PodcastScreen.preview(
-        podcast: podcast,
-        followUrl: feedUrl,
+        podcast: chosen.podcast,
+        followUrl: chosen.feedUrl,
+        previewFeed: chosen.updated,
         onFollowed: widget.reportFollow ? Navigator.of(context).pop : null,
       );
     }

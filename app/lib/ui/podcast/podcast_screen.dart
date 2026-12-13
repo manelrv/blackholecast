@@ -48,6 +48,7 @@ class PodcastScreen extends ConsumerStatefulWidget {
     : _initial = podcast,
       _preview = false,
       followUrl = null,
+      previewFeed = null,
       onFollowed = null;
 
   /// [podcast] is read from its feed and not stored; Follow subscribes to
@@ -56,6 +57,7 @@ class PodcastScreen extends ConsumerStatefulWidget {
     super.key,
     required Podcast podcast,
     required Uri this.followUrl,
+    this.previewFeed,
     this.onFollowed,
   }) : _initial = podcast,
        _preview = true;
@@ -66,6 +68,7 @@ class PodcastScreen extends ConsumerStatefulWidget {
 
   final bool _preview;
   final Uri? followUrl;
+  final FeedUpdated? previewFeed;
 
   /// Preview: called with the podcast once it is followed, for an owner that
   /// takes over (the add flow). Without it the screen turns into the followed
@@ -259,7 +262,10 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     try {
       final podcast = await ref
           .read(podcastRepositoryProvider)
-          .subscribe(widget.followUrl ?? widget._initial.feedUrl);
+          .subscribe(
+            widget.followUrl ?? widget._initial.feedUrl,
+            previewFeed: widget.previewFeed,
+          );
       if (mounted) widget.onFollowed?.call(podcast);
       followed = podcast;
     } on FeedFetchException catch (e) {

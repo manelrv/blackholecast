@@ -16,6 +16,7 @@ import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/network_status.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_repository.dart';
 import 'package:blackholecast/domain/podcast_download_settings.dart';
 import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/domain/queue_repository.dart';
@@ -61,7 +62,6 @@ import 'fake_network_status.dart';
 import 'fake_new_episode_notifier.dart';
 import 'fake_podcast_download_settings_repository.dart';
 import 'fake_podcast_playback_settings_repository.dart';
-import 'fake_podcast_repository.dart';
 import 'fake_queue_repository.dart';
 import 'fake_recent_searches_repository.dart';
 import 'fake_transcript_preferences.dart';
@@ -72,7 +72,7 @@ import 'fake_transcription_speed_store.dart';
 
 Future<void> pumpApp(
   WidgetTester tester,
-  FakePodcastRepository repository, {
+  PodcastRepository repository, {
   String locale = 'en',
   ShellTab tab = ShellTab.library,
   void Function(Podcast, Episode)? onEpisodeTap,
