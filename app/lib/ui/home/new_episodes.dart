@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/new_episode.dart';
+import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../episode/episode_actions_menu.dart';
 import '../episode/episode_detail_screen.dart';
+import '../podcast/episode_row.dart' show PlayControl;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
@@ -162,26 +164,24 @@ class NewEpisodesScreen extends ConsumerWidget {
 }
 
 /// A new episode: cover, title, podcast and length; tap opens its detail, the
-/// button adds it to the end of Up Next.
+/// trailing Play control starts it like the podcast's episode list (adding it
+/// to Up Next is in the long-press menu).
 class NewEpisodeRow extends ConsumerWidget {
   const NewEpisodeRow({super.key, required this.item});
 
   final NewEpisodeItem item;
 
-  Future<void> _addLast(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context);
-    await ref.read(queueRepositoryProvider).addLast(item.podcast, item.episode);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l10n.queueAddedLast)));
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
+    final playback = ref.watch(playbackStateProvider).value;
+    final isCurrent =
+        playback?.episode?.guid == item.episode.guid &&
+        playback?.podcast != null &&
+        normalizeFeedUrl(playback!.podcast!.feedUrl) ==
+            normalizeFeedUrl(item.podcast.feedUrl);
+    final playing = isCurrent && playback.playing;
     final manager = ref.read(downloadManagerProvider);
     final download = ref
         .watch(podcastDownloadsProvider(item.podcast.feedUrl))
@@ -259,10 +259,15 @@ class NewEpisodeRow extends ConsumerWidget {
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: l10n.episodeMenuAddLast,
-                icon: const Icon(Icons.playlist_add),
-                onPressed: () => unawaited(_addLast(context, ref)),
+              PlayControl(
+                key: ValueKey('play-${item.episode.guid}'),
+                playing: playing,
+                onPressed: playing
+                    ? () => unawaited(ref.read(episodePlayerProvider).pause())
+                    : () => ref.read(episodeTapProvider)(
+                        item.podcast,
+                        item.episode,
+                      ),
               ),
             ],
           ),
