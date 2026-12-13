@@ -6,6 +6,7 @@ import '../../domain/continue_listening.dart' show continueListeningLimit;
 import '../../domain/episode_state_repository.dart';
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
+import 'change_watch.dart';
 import 'sync_keys.dart';
 
 /// [EpisodeStateRepository] on the device database. Every write stamps
@@ -71,11 +72,10 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
 
     // Either table changing re-reads both.
     return _db
-        .customSelect(
-          'SELECT 1',
-          readsFrom: {_db.episodeStates, _db.episodeArchive},
-        )
-        .watch()
+        .watchChanges('episode_states_of_podcast_changed', {
+          _db.episodeStates,
+          _db.episodeArchive,
+        })
         .asyncMap((_) => load());
   }
 
@@ -99,11 +99,10 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
     }
 
     return _db
-        .customSelect(
-          'SELECT 1',
-          readsFrom: {_db.episodeStates, _db.episodeArchive},
-        )
-        .watch()
+        .watchChanges('episode_states_all_changed', {
+          _db.episodeStates,
+          _db.episodeArchive,
+        })
         .asyncMap((_) => load());
   }
 
