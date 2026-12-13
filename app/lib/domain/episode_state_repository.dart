@@ -122,7 +122,16 @@ abstract interface class EpisodeStateRepository {
   /// Writes [previous]'s played flag, `playedAt` and position exactly, as one
   /// new change (to undo a bulk mark). Archived is untouched. Emits no played
   /// event.
-  Future<void> restoreState(Uri feedUrl, String guid, EpisodeState previous);
+  ///
+  /// With [onlyIfAbsent], nothing is written (and nothing queued for sync)
+  /// when the episode has any stored state row, even one with default values
+  /// (an explicit mark unplayed); the check and the write are one atomic step.
+  Future<void> restoreState(
+    Uri feedUrl,
+    String guid,
+    EpisodeState previous, {
+    bool onlyIfAbsent = false,
+  });
 
   /// Hides the episode (S24). Position, played flag, queue and downloads are
   /// untouched. Archiving an archived episode changes nothing.

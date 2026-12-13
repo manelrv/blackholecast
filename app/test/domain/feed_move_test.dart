@@ -27,6 +27,13 @@ void main() {
       expect(isAbandoned(DateTime.utc(2026, 11, 1), now), isFalse);
     });
 
+    test('six calendar months clamps to the last day of the target month', () {
+      final now = DateTime.utc(2026, 8, 31, 10);
+      expect(isAbandoned(DateTime.utc(2026, 2, 28, 10), now), isFalse);
+      expect(isAbandoned(DateTime.utc(2026, 3, 1), now), isFalse);
+      expect(isAbandoned(DateTime.utc(2026, 2, 28, 9, 59, 59), now), isTrue);
+    });
+
     test('a feed without dated episodes is not abandoned', () {
       expect(isAbandoned(null, now), isFalse);
     });
@@ -72,6 +79,21 @@ void main() {
             [episode('b'), episode('a', audio: 'https://x/other.mp3')],
           ),
           {'a': 'a'},
+        );
+      });
+
+      test('an audio match wins over an earlier title/day match', () {
+        final day = DateTime.utc(2026, 1, 1);
+        const audio = 'https://cdn.example.com/interview.mp3';
+        expect(
+          matchEpisodes(
+            [
+              episode('title-only', title: 'Interview', at: day),
+              episode('audio', audio: audio),
+            ],
+            [episode('new', title: 'Interview', at: day, audio: audio)],
+          ),
+          {'audio': 'new'},
         );
       });
 

@@ -122,22 +122,24 @@ class FeedSwitcher {
 
   /// Follows [feedUrl] and returns it. Then, for each episode of [old] that
   /// [matchEpisodes] finds in it, copies the played flag, `playedAt` and
-  /// position when the old one is played or started and the new one has no
-  /// state yet. Copies the podcast's playback settings and episode order,
+  /// position when the old one is played or started and no state row exists for the new
+  /// one yet, checked in the write's own transaction. Copies the podcast's playback settings and episode order,
   /// its download settings and its folder where they differ from what the
-  /// new feed has. A failed follow throws and writes nothing.
+  /// new feed has. A folder that no longer exists is skipped. A failed
+  /// follow throws and writes nothing, and so does [feedUrl] being the same
+  /// feed as [old] ([ArgumentError]).
   Future<Podcast> switchTo(Podcast old, Uri feedUrl) async {
+    if (normalizeFeedUrl(old.feedUrl) == normalizeFeedUrl(feedUrl)) {
+      throw ArgumentError.value(feedUrl, 'feedUrl', 'is the old feed');
+    }
     final followed = await podcasts.subscribe(feedUrl);
     final to = followed.feedUrl;
     final before = await states.watchPodcast(old.feedUrl).first;
-    final after = await states.watchPodcast(to).first;
     final matches = matchEpisodes(old.episodes, followed.episodes);
     for (final MapEntry(key: from, value: guid) in matches.entries) {
       final state = before[from];
       if (state == null || !_touched(state)) continue;
-      final existing = after[guid];
-      if (existing != null && _touched(existing)) continue;
-      await states.restoreState(to, guid, state);
+      await states.restoreState(to, guid, state, onlyIfAbsent: true);
     }
     await _copyPlayback(old.feedUrl, to);
     await _copyDownloads(old.feedUrl, to);
@@ -145,7 +147,11 @@ class FeedSwitcher {
     final folder = memberships[normalizeFeedUrl(old.feedUrl).toString()];
     if (folder != null &&
         memberships[normalizeFeedUrl(to).toString()] == null) {
-      await folders.setFolder(to, folder);
+      try {
+        await folders.setFolder(to, folder);
+      } on InvalidFolderException {
+        // The folder was deleted meanwhile: the switch is done without it.
+      }
     }
     return followed;
   }

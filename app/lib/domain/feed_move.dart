@@ -11,13 +11,17 @@ import 'podcast.dart';
 bool isAbandoned(DateTime? newest, DateTime now) {
   if (newest == null) return false;
   final utc = now.toUtc();
+  // Day 0 of the month after the target is the target's last day.
+  final lastDay = DateTime.utc(utc.year, utc.month - 5, 0).day;
   final limit = DateTime.utc(
     utc.year,
     utc.month - 6,
-    utc.day,
+    utc.day < lastDay ? utc.day : lastDay,
     utc.hour,
     utc.minute,
     utc.second,
+    utc.millisecond,
+    utc.microsecond,
   );
   return newest.isBefore(limit);
 }
@@ -49,19 +53,19 @@ Map<String, String> matchEpisodes(List<Episode> from, List<Episode> to) {
       used.add(e.guid);
     }
   }
+  // Audio URL for every old episode first, so it wins over title and day.
   final byAudio = _unique(to, (e) => e.enclosure.url.toString());
+  for (final e in from) {
+    if (matched.containsKey(e.guid)) continue;
+    final guid = byAudio[e.enclosure.url.toString()];
+    if (guid != null && used.add(guid)) matched[e.guid] = guid;
+  }
   final byTitle = _unique(to, _titleAndDay);
   for (final e in from) {
     if (matched.containsKey(e.guid)) continue;
-    for (final guid in [
-      byAudio[e.enclosure.url.toString()],
-      if (_titleAndDay(e) case final key?) byTitle[key],
-    ]) {
-      if (guid != null && used.add(guid)) {
-        matched[e.guid] = guid;
-        break;
-      }
-    }
+    final key = _titleAndDay(e);
+    final guid = key == null ? null : byTitle[key];
+    if (guid != null && used.add(guid)) matched[e.guid] = guid;
   }
   return matched;
 }

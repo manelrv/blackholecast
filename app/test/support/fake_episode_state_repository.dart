@@ -157,11 +157,13 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   Future<void> restoreState(
     Uri feedUrl,
     String guid,
-    EpisodeState previous,
-  ) async {
+    EpisodeState previous, {
+    bool onlyIfAbsent = false,
+  }) async {
     if (error != null) throw error!;
-    restoreCalls.add((feedUrl, guid, previous));
     final key = (normalizeFeedUrl(feedUrl), guid);
+    if (onlyIfAbsent && _states.containsKey(key)) return;
+    restoreCalls.add((feedUrl, guid, previous));
     _states[key] = EpisodeState(
       position: previous.position,
       played: previous.played,

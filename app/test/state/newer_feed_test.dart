@@ -308,6 +308,41 @@ ${newest == null ? '' : '<item><title>Newest</title><guid>n</guid><pubDate>$newe
       }
     });
 
+    test(
+      'does not overwrite an explicitly reset destination episode',
+      () async {
+        const reset = EpisodeState();
+        states.seed(newFeed, 'played', reset);
+        await switcher().switchTo(old, newFeed);
+        expect(await states.get(newFeed, 'played'), reset);
+        expect((await states.get(oldFeed, 'played')).played, isTrue);
+      },
+    );
+
+    test(
+      'a folder that no longer exists is skipped, the rest is kept',
+      () async {
+        folders = FakeFolderRepository(
+          memberships: {
+            oldFeed.toString(): '00000000-0000-4000-8000-000000000000',
+          },
+        );
+        final followed = await switcher().switchTo(old, newFeed);
+        expect(followed.feedUrl, newFeed);
+        expect(folders.memberships.containsKey(newFeed.toString()), isFalse);
+        expect((await playback.watch(newFeed).first).speed, 1.5);
+      },
+    );
+
+    test('the same feed as the old one throws before following', () async {
+      await expectLater(
+        switcher().switchTo(old, Uri.parse('https://OLD.example.com/feed.xml')),
+        throwsArgumentError,
+      );
+      expect(podcasts.subscribeCalls, isEmpty);
+      expect(states.restoreCalls, isEmpty);
+    });
+
     test('a failed follow writes nothing', () async {
       podcasts.error = const FeedFetchException(
         FeedFetchErrorKind.network,
