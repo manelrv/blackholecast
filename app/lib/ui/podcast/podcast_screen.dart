@@ -19,6 +19,7 @@ import 'episode_unfold.dart';
 import '../shell/window_size.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/ivoox_own_feed.dart';
+import '../../state/newer_feed.dart';
 import '../library/folder_sheets.dart';
 import '../discovery/person_widgets.dart';
 import '../discovery/podroll_section.dart';
@@ -284,14 +285,18 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   var _followingOwnFeed = false;
 
   /// "Follow the current feed": subscribes to the show's own feed like any
-  /// other follow and opens it. The iVoox subscription is kept.
-  Future<void> _followCurrentFeed(Uri feedUrl) async {
+  /// other follow and opens it. The iVoox subscription is kept. With
+  /// [copyFrom] ("Switch to the new feed", D47), what the listener had on
+  /// that podcast is copied to the new feed, which is kept too.
+  Future<void> _followCurrentFeed(Uri feedUrl, {Podcast? copyFrom}) async {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context);
     setState(() => _followingOwnFeed = true);
     try {
-      final own = await ref.read(podcastRepositoryProvider).subscribe(feedUrl);
+      final own = copyFrom == null
+          ? await ref.read(podcastRepositoryProvider).subscribe(feedUrl)
+          : await ref.read(feedSwitcherProvider).switchTo(copyFrom, feedUrl);
       if (!mounted) return;
       setState(() => _followingOwnFeed = false);
       unawaited(
@@ -305,6 +310,12 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(feedErrorMessage(l10n, e.kind))));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _followingOwnFeed = false);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.selectionActionFailed)));
     }
   }
 
@@ -435,6 +446,22 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         storedNewest = at;
       }
     }
+    final newerFeed = stored == null
+        ? null
+        : ref
+              .watch(
+                newerFeedProvider((
+                  feedUrl: normalizeFeedUrl(podcast.feedUrl),
+                  title: podcast.title,
+                  author: podcast.author,
+                  newest: storedNewest,
+                )),
+              )
+              .value;
+    bool following(Uri feedUrl) => [
+      for (final p in subscriptions ?? const <Podcast>[])
+        normalizeFeedUrl(p.feedUrl),
+    ].contains(normalizeFeedUrl(feedUrl));
     final problem = ref.watch(refreshProblemProvider(podcast.feedUrl)).value;
     final states =
         ref.watch(episodeStatesProvider(podcast.feedUrl)).value ?? const {};
@@ -526,14 +553,29 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         if (ownFeed != null &&
             storedNewest != null &&
             ownFeed.newest.isAfter(storedNewest))
-          _IvooxStaleNotice(
-            year: storedNewest.year,
-            followed: [
-              for (final p in subscriptions ?? const <Podcast>[])
-                normalizeFeedUrl(p.feedUrl),
-            ].contains(normalizeFeedUrl(ownFeed.feedUrl)),
+          _OldFeedNotice(
+            lines: [
+              l10n.ivooxStaleNotice(storedNewest.year),
+              l10n.ivooxOwnFeedNotice,
+            ],
+            followLabel: l10n.ivooxFollowCurrentFeed,
+            followed: following(ownFeed.feedUrl),
             busy: _followingOwnFeed,
             onFollow: () => unawaited(_followCurrentFeed(ownFeed.feedUrl)),
+            onUnfollow: () => unawaited(_unsubscribe(podcast)),
+          ),
+        if (newerFeed != null && storedNewest != null)
+          _OldFeedNotice(
+            lines: [
+              l10n.newerFeedNotice(storedNewest.year),
+              l10n.newerFeedAvailable,
+            ],
+            followLabel: l10n.newerFeedSwitch,
+            followed: following(newerFeed.feedUrl),
+            busy: _followingOwnFeed,
+            onFollow: () => unawaited(
+              _followCurrentFeed(newerFeed.feedUrl, copyFrom: podcast),
+            ),
             onUnfollow: () => unawaited(_unsubscribe(podcast)),
           ),
         if (podcast.totalEpisodes case final total?)
@@ -820,19 +862,21 @@ class _LoadMoreEpisodesState extends ConsumerState<_LoadMoreEpisodes> {
   }
 }
 
-/// Says that an iVoox feed stopped updating while the show has its own
-/// current feed, and offers to follow it; once followed, to stop following
-/// the iVoox one.
-class _IvooxStaleNotice extends StatelessWidget {
-  const _IvooxStaleNotice({
-    required this.year,
+/// Says that the followed feed stopped updating while the show has a current
+/// feed (iVoox D44, any feed D47) and offers to follow it with
+/// [followLabel]; once followed, to stop following the old one.
+class _OldFeedNotice extends StatelessWidget {
+  const _OldFeedNotice({
+    required this.lines,
+    required this.followLabel,
     required this.followed,
     required this.busy,
     required this.onFollow,
     required this.onUnfollow,
   });
 
-  final int year;
+  final List<String> lines;
+  final String followLabel;
   final bool followed;
   final bool busy;
   final VoidCallback onFollow;
@@ -860,14 +904,11 @@ class _IvooxStaleNotice extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l10n.ivooxStaleNotice(year),
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
-                    Text(
-                      l10n.ivooxOwnFeedNotice,
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
+                    for (final line in lines)
+                      Text(
+                        line,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
                   ],
                 ),
               ),
@@ -877,11 +918,7 @@ class _IvooxStaleNotice extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
               onPressed: busy ? null : (followed ? onUnfollow : onFollow),
-              child: Text(
-                followed
-                    ? l10n.ivooxUnfollowOldFeed
-                    : l10n.ivooxFollowCurrentFeed,
-              ),
+              child: Text(followed ? l10n.ivooxUnfollowOldFeed : followLabel),
             ),
           ),
         ],

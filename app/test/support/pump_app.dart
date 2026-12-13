@@ -65,6 +65,7 @@ import 'fake_podcast_playback_settings_repository.dart';
 import 'fake_queue_repository.dart';
 import 'fake_recent_searches_repository.dart';
 import 'fake_transcript_preferences.dart';
+import 'fake_search_repository.dart';
 import 'fake_search_service.dart';
 import 'fake_smart_list_repository.dart';
 import 'fake_sync_controller.dart';
@@ -211,6 +212,11 @@ Future<void> pumpApp(
         listeningStatsRepositoryProvider.overrideWithValue(
           stats ?? FakeListeningStatsRepository(),
         ),
+        // The directory search: empty unless a test brings its own in
+        // `overrides`, so the abandoned feed lookup of an old fixture podcast
+        // never reaches the network.
+        if (!overrides.any((o) => o.origin == searchRepositoryProvider))
+          searchRepositoryProvider.overrideWithValue(FakeSearchRepository()),
         // Discover only (the repository a test overrides) unless the test
         // brings a service with local groups.
         searchServiceProvider.overrideWith(

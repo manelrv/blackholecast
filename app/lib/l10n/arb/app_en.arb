@@ -1445,7 +1445,22 @@
   },
   "ivooxUnfollowOldFeed": "Stop following this feed",
   "@ivooxUnfollowOldFeed": {
-    "description": "Button of the iVoox stale feed notice once the show's own feed is followed: unsubscribes from the old iVoox feed (asks first)."
+    "description": "Button of the iVoox stale feed notice and of the abandoned feed notice once the newer feed is followed: unsubscribes from the old feed (asks first)."
+  },
+  "newerFeedNotice": "This feed has had no new episodes since {year}.",
+  "@newerFeedNotice": {
+    "description": "Notice on the podcast screen of a followed feed with no new episode for over 6 months while the directories list another feed of the same show that still publishes. Placeholder: year of the newest episode of the followed feed.",
+    "placeholders": {
+      "year": {"type": "int"}
+    }
+  },
+  "newerFeedAvailable": "The show publishes in another feed.",
+  "@newerFeedAvailable": {
+    "description": "Second line of the abandoned feed notice."
+  },
+  "newerFeedSwitch": "Switch to the new feed",
+  "@newerFeedSwitch": {
+    "description": "Button of the abandoned feed notice: follows the show's newer feed, copies progress, played episodes and podcast settings to it, and opens it. The old feed stays followed until the listener stops following it."
   },
   "episodeCapNotice": "This podcast has {total} episodes. Showing the {shown} most recent.",
   "@episodeCapNotice": {

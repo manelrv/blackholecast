@@ -50,7 +50,7 @@ class FakePodcastPlaybackSettingsRepository
       },
       onCancel: () {
         _watchers--;
-        return sub?.cancel();
+        unawaited(sub?.cancel());
       },
     );
     return controller.stream;

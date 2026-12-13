@@ -56,7 +56,9 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
         controller.add(_forFeed(feedUrl));
         sub = _changes.stream.listen((_) => controller.add(_forFeed(feedUrl)));
       },
-      onCancel: () => sub?.cancel(),
+      // Not returned: a future from the root zone would never complete under
+      // the test clock, so `watch(...).first` would hang.
+      onCancel: () => unawaited(sub?.cancel()),
     );
     return controller.stream;
   }
@@ -73,7 +75,9 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
         controller.add(all());
         sub = _changes.stream.listen((_) => controller.add(all()));
       },
-      onCancel: () => sub?.cancel(),
+      // Not returned: a future from the root zone would never complete under
+      // the test clock, so `watch(...).first` would hang.
+      onCancel: () => unawaited(sub?.cancel()),
     );
     return controller.stream;
   }
@@ -220,7 +224,9 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
         controller.add(_started());
         sub = _changes.stream.listen((_) => controller.add(_started()));
       },
-      onCancel: () => sub?.cancel(),
+      // Not returned: a future from the root zone would never complete under
+      // the test clock, so `watch(...).first` would hang.
+      onCancel: () => unawaited(sub?.cancel()),
     );
     return controller.stream;
   }
