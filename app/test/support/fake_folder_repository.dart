@@ -50,7 +50,9 @@ class FakeFolderRepository implements FolderRepository {
         controller.add(read());
         sub = _changes.stream.listen((_) => controller.add(read()));
       },
-      onCancel: () => sub?.cancel(),
+      // Not returned: a future from the root zone would never complete under
+      // the test clock, so `watch(...).first` would hang.
+      onCancel: () => unawaited(sub?.cancel()),
     );
     return controller.stream;
   }

@@ -160,6 +160,44 @@ void main() {
     expect(events, isEmpty);
   });
 
+  test('restoreState onlyIfAbsent leaves any stored row untouched and queues '
+      'nothing for it', () async {
+    await repository.markUnplayed(feed, 'g1');
+    await db.delete(db.syncOutbox).go();
+    now = DateTime.utc(2026, 1, 3, 9);
+    await repository.restoreState(
+      feed,
+      'g1',
+      EpisodeState(played: true, playedAt: now),
+      onlyIfAbsent: true,
+    );
+
+    expect(await repository.get(feed, 'g1'), const EpisodeState());
+    expect(
+      (await rows()).single.updatedAt,
+      DateTime.utc(2026, 1, 1, 10),
+      reason: 'the stored stamp did not move',
+    );
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test(
+    'restoreState onlyIfAbsent writes an absent row like restoreState',
+    () async {
+      final playedAt = DateTime.utc(2025, 12, 20, 7);
+      final previous = EpisodeState(
+        position: const Duration(seconds: 42),
+        played: true,
+        playedAt: playedAt,
+      );
+      await repository.restoreState(feed, 'g1', previous, onlyIfAbsent: true);
+
+      expect(await repository.get(feed, 'g1'), previous);
+      expect((await rows()).single.updatedAt, now);
+      expect(await db.select(db.syncOutbox).get(), isNotEmpty);
+    },
+  );
+
   test('savePosition after markPlayed keeps the played flag', () async {
     await repository.markPlayed(feed, 'g1');
     await repository.savePosition(feed, 'g1', const Duration(seconds: 7));

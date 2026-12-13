@@ -283,15 +283,15 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
   Future<void> restoreState(
     Uri feedUrl,
     String guid,
-    EpisodeState previous,
-  ) async {
+    EpisodeState previous, {
+    bool onlyIfAbsent = false,
+  }) async {
     final deviceId = await _db.deviceId();
     final key = _key(feedUrl);
     await _db.transaction(() async {
-      final now = await _db.allocateStamp(
-        _clock(),
-        after: await _storedStamp(key, guid),
-      );
+      final stored = await _storedStamp(key, guid);
+      if (onlyIfAbsent && stored != null) return;
+      final now = await _db.allocateStamp(_clock(), after: stored);
       await _db
           .into(_db.episodeStates)
           .insertOnConflictUpdate(

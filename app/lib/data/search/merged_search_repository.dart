@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../../domain/library_view.dart' show foldForSearch;
+import '../../domain/feed_move.dart' show sameShow;
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../domain/search_repository.dart';
 
@@ -115,12 +115,7 @@ List<SearchResult> _merge(List<SearchResult> a, List<SearchResult> b) {
 /// one directory does not give does not tell the shows apart).
 bool _samePodcast(SearchResult a, SearchResult b) {
   if (normalizeFeedUrl(a.feedUrl) == normalizeFeedUrl(b.feedUrl)) return true;
-  if (foldForSearch(a.title.trim()) != foldForSearch(b.title.trim())) {
-    return false;
-  }
-  final x = a.author?.trim(), y = b.author?.trim();
-  if (x == null || x.isEmpty || y == null || y.isEmpty) return true;
-  return foldForSearch(x) == foldForSearch(y);
+  return sameShow(a.title, a.author, b.title, b.author);
 }
 
 SearchResult _join(SearchResult base, SearchResult other) {

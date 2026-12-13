@@ -56,7 +56,9 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
         controller.add(_forFeed(feedUrl));
         sub = _changes.stream.listen((_) => controller.add(_forFeed(feedUrl)));
       },
-      onCancel: () => sub?.cancel(),
+      // Not returned: a future from the root zone would never complete under
+      // the test clock, so `watch(...).first` would hang.
+      onCancel: () => unawaited(sub?.cancel()),
     );
     return controller.stream;
   }
@@ -73,7 +75,9 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
         controller.add(all());
         sub = _changes.stream.listen((_) => controller.add(all()));
       },
-      onCancel: () => sub?.cancel(),
+      // Not returned: a future from the root zone would never complete under
+      // the test clock, so `watch(...).first` would hang.
+      onCancel: () => unawaited(sub?.cancel()),
     );
     return controller.stream;
   }
@@ -153,11 +157,13 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
   Future<void> restoreState(
     Uri feedUrl,
     String guid,
-    EpisodeState previous,
-  ) async {
+    EpisodeState previous, {
+    bool onlyIfAbsent = false,
+  }) async {
     if (error != null) throw error!;
-    restoreCalls.add((feedUrl, guid, previous));
     final key = (normalizeFeedUrl(feedUrl), guid);
+    if (onlyIfAbsent && _states.containsKey(key)) return;
+    restoreCalls.add((feedUrl, guid, previous));
     _states[key] = EpisodeState(
       position: previous.position,
       played: previous.played,
@@ -220,7 +226,9 @@ class FakeEpisodeStateRepository implements EpisodeStateRepository {
         controller.add(_started());
         sub = _changes.stream.listen((_) => controller.add(_started()));
       },
-      onCancel: () => sub?.cancel(),
+      // Not returned: a future from the root zone would never complete under
+      // the test clock, so `watch(...).first` would hang.
+      onCancel: () => unawaited(sub?.cancel()),
     );
     return controller.stream;
   }
