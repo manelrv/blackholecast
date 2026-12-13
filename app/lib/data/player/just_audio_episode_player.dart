@@ -6,6 +6,7 @@ import '../../domain/chapter.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/episode_state_repository.dart';
+import '../../domain/network_status.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_effects.dart';
@@ -55,6 +56,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     this._podcastSettings,
     this._chapters,
     this._effectsFollower,
+    this._network,
   }) : _engine = engine ?? JustAudioEngine(audio: audio) {
     _standard = _engine;
     _subscribe();
@@ -108,6 +110,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   final LocalEpisodeFiles? _localFiles;
   final PodcastPlaybackSettingsRepository? _podcastSettings;
   final EpisodeChapters? _chapters;
+  final NetworkStatus? _network;
 
   /// Told which podcast plays, before its source loads, so the engine's
   /// effects are the podcast's own (see `PodcastEffects`).
@@ -120,6 +123,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   /// Fires [audioStartTimeout] after the play request of a streamed load; see
   /// [_armStartTimeout].
   Timer? _startTimer;
+
+  Timer? _resumeDeadline;
+  StreamSubscription<NetworkType>? _reconnect;
 
   /// True while the latest load is a streamed one whose audio has not really
   /// started: the start timeout applies to it.
@@ -424,6 +430,18 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   void _audioFail(Object error, [StackTrace? stack]) {
     if (!_sourceLoading) return;
+    final position = error is PlayerException
+        ? error.networkFailurePosition
+        : null;
+    if (position != null &&
+        _streamStarted &&
+        _wantPlaying &&
+        _state.playing &&
+        !_state.completed &&
+        _state.error == null) {
+      _connectionLost(position);
+      return;
+    }
     // The effects engine failed while it played a loaded source (a route
     // change it could not restart, a read error): the standard engine takes
     // the episode over at the current position instead of stopping it.
@@ -447,6 +465,41 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       return;
     }
     _fail(error, stack);
+  }
+
+  void _connectionLost(Duration position) {
+    _generation++;
+    _wantPlaying = false;
+    _sourceLoading = false; // Ignore the discarded source's late events.
+    _streamStarted = false;
+    _update(
+      (s) => s.copyWith(
+        error: const AudioConnectionLost(),
+        position: position,
+        playing: false,
+        loading: false,
+      ),
+    );
+    unawaited(_engine.stop().catchError((Object _) {}));
+
+    final network = _network;
+    if (network == null) return;
+    _resumeDeadline = Timer(const Duration(minutes: 10), _cancelReconnect);
+    _reconnect = network.watch().listen((type) {
+      // The first result can already be online if the device switched
+      // networks before the failed source reported its error.
+      if (_resumeDeadline != null && type != NetworkType.none) {
+        unawaited(resume());
+      }
+    }, onError: (Object _) {});
+  }
+
+  void _cancelReconnect() {
+    _resumeDeadline?.cancel();
+    _resumeDeadline = null;
+    final reconnect = _reconnect;
+    _reconnect = null;
+    if (reconnect != null) unawaited(reconnect.cancel());
   }
 
   /// A streamed load that makes no audio within [audioStartTimeout] stops
@@ -534,7 +587,17 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     Podcast podcast,
     Episode episode, {
     bool exactStart = false,
-  }) => _load(podcast, episode, exactStart: exactStart);
+  }) => _load(
+    podcast,
+    episode,
+    exactStart: exactStart,
+    resumeAt:
+        _state.error is AudioConnectionLost &&
+            _state.episode?.guid == episode.guid &&
+            _state.podcast?.feedUrl == podcast.feedUrl
+        ? _state.position
+        : null,
+  );
 
   /// Starts [episode] at [at] (source time): the intro skip does not apply
   /// and the saved position is not read (a normal load that continues where
@@ -624,6 +687,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
     final generation = ++_generation;
+    _cancelReconnect();
     _startTimer?.cancel();
     _watchStart = false;
     // Only a streamed source that already started keeps its start.
@@ -914,7 +978,19 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   /// Completes when playback stops, so it is not awaited.
-  void _startPlayback() => unawaited(_engine.play().catchError(_fail));
+  void _startPlayback() {
+    final generation = _generation;
+    unawaited(
+      _engine.play().catchError((Object error, StackTrace stack) {
+        if (generation != _generation) return;
+        if (error is PlayerException && error.networkFailurePosition != null) {
+          _audioFail(error, stack);
+        } else {
+          _fail(error, stack);
+        }
+      }),
+    );
+  }
 
   /// Runs a player command, turning a failure into [PlaybackState.error].
   Future<void> _guard(Future<void> Function() command) async {
@@ -927,6 +1003,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   @override
   Future<void> pause() {
+    _cancelReconnect();
     _wantPlaying = false;
     _startTimer?.cancel();
     if (_state.loading) _update((s) => s.copyWith(playing: false));
@@ -1029,6 +1106,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   Future<void> dispose() async {
     _disposed = true;
     _generation++; // loads in flight give up
+    _cancelReconnect();
     _startTimer?.cancel();
     _dropPodcastWatch();
     final held = _pinned;

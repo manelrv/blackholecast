@@ -70,6 +70,7 @@
   "playerNowPlaying": "Es reprodueix ara",
   "playerOpen": "Obre el reproductor",
   "playerError": "No s'ha pogut reproduir aquest episodi. Comprova la connexió i torna-ho a provar.",
+  "playerConnectionLost": "S’ha perdut la connexió. La reproducció pot continuar quan torni la xarxa.",
   "playerConnectError": "No s'ha pogut connectar amb el servidor de l'àudio.",
   "episodePlayed": "Reproduït",
   "episodeProgress": "Progrés d'escolta",

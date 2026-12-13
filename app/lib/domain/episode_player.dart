@@ -55,6 +55,11 @@ class AudioStartTimeout {
   String toString() => 'AudioStartTimeout';
 }
 
+/// A streamed episode lost its connection after audio had started.
+class AudioConnectionLost {
+  const AudioConnectionLost();
+}
+
 /// What the player is doing right now. Immutable; [idle] means nothing is
 /// loaded.
 class PlaybackState {
