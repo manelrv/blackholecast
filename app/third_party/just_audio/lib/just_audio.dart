@@ -67,6 +67,19 @@ class AudioPlayer {
   final bool _useProxyForRequestHeaders;
 
   final AudioLoadConfiguration? _audioLoadConfiguration;
+  final AudioLoadConfiguration? _streamingLoadConfiguration;
+  AudioLoadConfiguration? _activeLoadConfiguration;
+
+  AudioLoadConfiguration? get _sourceLoadConfiguration {
+    if (_streamingLoadConfiguration != null && _playlist.children.length == 1) {
+      final source = _playlist.children.single;
+      if (source is UriAudioSource &&
+          (source.uri.scheme == 'http' || source.uri.scheme == 'https')) {
+        return _streamingLoadConfiguration;
+      }
+    }
+    return _audioLoadConfiguration;
+  }
 
   final bool _androidOffloadSchedulingEnabled;
 
@@ -110,6 +123,7 @@ class AudioPlayer {
   StreamSubscription<AudioInterruptionEvent>? _interruptionEventSubscription;
   StreamSubscription<void>? _positionDiscontinuitySubscription;
   StreamSubscription<void>? _currentIndexSubscription;
+  late final StreamSubscription<PlayerException> _playbackErrorsSubscription;
   StreamSubscription<void>? _errorsSubscription;
   StreamSubscription<void>? _errorsResetSubscription;
 
@@ -242,6 +256,8 @@ class AudioPlayer {
     bool androidApplyAudioAttributes = true,
     bool handleAudioSessionActivation = true,
     AudioLoadConfiguration? audioLoadConfiguration,
+    // BlackholeCast: applies only to a single HTTP(S) source.
+    AudioLoadConfiguration? streamingLoadConfiguration,
     AudioPipeline? audioPipeline,
     AndroidAudioOffloadPreferences? androidAudioOffloadPreferences,
     @Deprecated('Use androidAudioOffloadPreferences instead')
@@ -256,6 +272,7 @@ class AudioPlayer {
             androidApplyAudioAttributes && _isAndroid(),
         _handleAudioSessionActivation = handleAudioSessionActivation,
         _audioLoadConfiguration = audioLoadConfiguration,
+        _streamingLoadConfiguration = streamingLoadConfiguration,
         _audioPipeline = audioPipeline ?? AudioPipeline(),
         _androidOffloadSchedulingEnabled = androidOffloadSchedulingEnabled,
         _androidAudioOffloadPreferences = androidAudioOffloadPreferences,
@@ -340,7 +357,7 @@ class AudioPlayer {
         .map((event) => event.androidAudioSessionId)
         .distinct());
 
-    _errorSubject.addStream(playbackEventStream
+    _playbackErrorsSubscription = playbackEventStream
         .map((event) => (
               code: event.errorCode,
               message: event.errorMessage,
@@ -349,7 +366,8 @@ class AudioPlayer {
         .distinct()
         .where((error) => error.code != null)
         .map((error) =>
-            PlayerException(error.code!, error.message, error.index)));
+            PlayerException(error.code!, error.message, error.index))
+        .listen(_errorSubject.add, onError: _errorSubject.addError);
     _playerStateSubject.addStream(playerEventStream
         .map((event) =>
             PlayerState(event.playing, event.playbackEvent.processingState))
@@ -894,7 +912,10 @@ class AudioPlayer {
     loadRequest.checkInterruption();
     Duration? duration;
     if (preload || playing) {
-      duration = await load();
+      // Load control is fixed at native initialization (not at source load).
+      duration = _active && _activeLoadConfiguration != _sourceLoadConfiguration
+          ? await _setPlatformActive(true, force: true)
+          : await load();
     } else {
       await _setPlatformActive(false)?.catchError((dynamic e) async => null);
     }
@@ -1431,6 +1452,7 @@ class AudioPlayer {
       await _interruptionEventSubscription?.cancel();
       await _positionDiscontinuitySubscription?.cancel();
       await _currentIndexSubscription?.cancel();
+      await _playbackErrorsSubscription.cancel();
       await _errorsSubscription?.cancel();
       await _errorsResetSubscription?.cancel();
 
@@ -1518,6 +1540,8 @@ class AudioPlayer {
     // This method updates _active and _platform before yielding to the next
     // task in the event loop.
     _active = active;
+    final loadConfiguration = _sourceLoadConfiguration;
+    _activeLoadConfiguration = active ? loadConfiguration : null;
     final position = this.position;
     final currentIndex = this.currentIndex;
     final playlist = _playlist;
@@ -1596,7 +1620,14 @@ class AudioPlayer {
             _active) {
           _setPlatformActive(false)?.catchError((dynamic e) async => null);
         }
-      }, onError: (Object e, [StackTrace? st]) {});
+      }, onError: (Object e, [StackTrace? st]) {
+        if (e is! PlatformException || e.details is! Map ||
+            (e.details as Map)['networkFailurePositionMs'] is! int) {
+          return;
+        }
+        final error = _convertException(e);
+        if (error is PlayerException) _errorSubject.add(error);
+      });
     }
 
     Future<AudioPlayerPlatform> setPlatform() async {
@@ -1625,17 +1656,15 @@ class AudioPlayer {
           await _playerDataSubscription!.cancel();
         }
 
-        if (!force) {
-          if (oldPlatform != null && oldPlatform is! _IdleAudioPlayer) {
-            await _disposePlatform(oldPlatform);
-          }
+        if (oldPlatform != null && oldPlatform is! _IdleAudioPlayer) {
+          await _disposePlatform(oldPlatform);
         }
         // During initialisation, we must only use this platform reference in case
         // _platform is updated again during initialisation.
         final platform = active && !_disposed
             ? await (_nativePlatform = _pluginPlatform.init(InitRequest(
                 id: _id = _generateId(),
-                audioLoadConfiguration: _audioLoadConfiguration?._toMessage(),
+                audioLoadConfiguration: loadConfiguration?._toMessage(),
                 androidAudioEffects: (_isAndroid() || _isUnitTest())
                     ? _audioPipeline.androidAudioEffects
                         .map((audioEffect) => audioEffect._toMessage())
@@ -1812,7 +1841,10 @@ class AudioPlayer {
     } else if (code == kInterruptedErrorCode) {
       return PlayerInterruptedException(e.message);
     } else {
-      return PlayerException(code, e.message, index);
+      final failureMs = details?['networkFailurePositionMs'];
+      return PlayerException(code, e.message, index,
+          networkFailurePosition:
+              failureMs is int ? Duration(milliseconds: failureMs) : null);
     }
   }
 }
@@ -1833,7 +1865,11 @@ class PlayerException implements Exception {
   /// The index of the audio source associated with this error.
   final int? index;
 
-  PlayerException(this.code, this.message, this.index);
+  /// The native playhead at a confirmed transport failure, when available.
+  final Duration? networkFailurePosition;
+
+  PlayerException(this.code, this.message, this.index,
+      {this.networkFailurePosition});
 
   @override
   String toString() => "($code) $message";

@@ -15,6 +15,7 @@ import '../data/images/cover_cache_manager.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
+import '../data/network/connectivity_network_status.dart';
 import '../data/network/platform_http_client.dart';
 import '../data/database/drift_bookmark_repository.dart';
 import '../data/database/drift_episode_state_repository.dart';
@@ -39,6 +40,7 @@ import '../data/player/just_audio_episode_player.dart';
 import '../data/player/linux_audio.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../data/player/native_effects_engine.dart';
+import '../data/player/streaming_load_configuration.dart';
 import '../data/widget/widget_commands.dart';
 import '../data/widget/widget_locale.dart';
 import '../data/widget/widget_publisher.dart';
@@ -122,6 +124,11 @@ EpisodePlayer _createPlayer(
         androidEffects?.player ??
         AudioPlayer(
           handleInterruptions: false,
+          streamingLoadConfiguration:
+              defaultTargetPlatform == TargetPlatform.iOS ||
+                  defaultTargetPlatform == TargetPlatform.android
+              ? streamingLoadConfiguration
+              : null,
           useProxyForRequestHeaders: useAudioProxyForHeaders(),
         ),
     engine: androidEffects == null
@@ -136,6 +143,7 @@ EpisodePlayer _createPlayer(
     podcastSettings: podcastSettings,
     chapters: chapters,
     effectsFollower: effects,
+    network: ConnectivityNetworkStatus(),
   );
   if (!services.nativeAudioEngine) return core;
   return EffectRoutingEpisodePlayer(

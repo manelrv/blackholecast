@@ -50,6 +50,19 @@ class _FakePlayer extends AudioPlayerPlatform {
   @override
   Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
 
+  void emitConnectionLoss(Duration position) {
+    _events.addError(
+      PlatformException(
+        code: '0',
+        message: 'Source error',
+        details: {
+          'index': 0,
+          'networkFailurePositionMs': position.inMilliseconds,
+        },
+      ),
+    );
+  }
+
   void _emit(ProcessingStateMessage state) => _events.add(
     PlaybackEventMessage(
       processingState: state,
@@ -189,6 +202,44 @@ void main() {
     if (started) await engine.dispose();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
+  });
+
+  test('15 minute buffer applies only to streams', () async {
+    await start();
+    await engine.loadFile('/episode.mp3');
+    final defaults = platform.players.last.init.audioLoadConfiguration;
+    await engine.loadUrl('https://example.test/episode.mp3');
+    final stream = platform.players.last.init.audioLoadConfiguration;
+    const ahead = Duration(minutes: 15);
+    expect(
+      stream?.androidLoadControl?.minBufferDuration,
+      const Duration(minutes: 10),
+    );
+    expect(stream?.androidLoadControl?.maxBufferDuration, ahead);
+    expect(
+      stream?.androidLoadControl?.prioritizeTimeOverSizeThresholds,
+      isTrue,
+    );
+    expect(stream?.androidLoadControl?.targetBufferBytes, isNull);
+    expect(stream?.darwinLoadControl?.preferredForwardBufferDuration, ahead);
+    await engine.loadFile('/episode.mp3');
+    expect(platform.players.last.init.audioLoadConfiguration, defaults);
+  });
+
+  test('native connection error carries the playhead', () async {
+    await start();
+    await engine.loadUrl('https://example.test/episode.mp3');
+    final error = engine.errors.first;
+    const stopped = Duration(milliseconds: 705392);
+    platform.players.last.emitConnectionLoss(stopped);
+    expect(
+      await error,
+      isA<PlayerException>().having(
+        (e) => e.networkFailurePosition,
+        'failure position',
+        stopped,
+      ),
+    );
   });
 
   test('trim levels map to the iOS levels (L4/E5)', () {

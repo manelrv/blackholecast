@@ -16,6 +16,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../../domain/playback_effects.dart';
 import '../network/platform_http_client.dart';
+import 'streaming_load_configuration.dart';
 
 /// Target gain of the loudness enhancer while voice boost is on.
 ///
@@ -117,6 +118,7 @@ class JustAudioAndroidEffects implements AndroidEffects {
   /// Interruptions belong to the app's audio session, not to just_audio.
   late final AudioPlayer player = AudioPlayer(
     handleInterruptions: false,
+    streamingLoadConfiguration: streamingLoadConfiguration,
     useProxyForRequestHeaders: useAudioProxyForHeaders(),
     audioPipeline: AudioPipeline(androidAudioEffects: [_enhancer]),
   );
