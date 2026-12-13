@@ -112,6 +112,7 @@ void main() {
 
   void expectWaiting(session.PlaybackState state) {
     expect(state.processingState, session.AudioProcessingState.buffering);
+    expect(state.speed, 0);
     expect(state.playing, isTrue);
     expect(state.errorMessage, isNull);
     expect(state.controls, contains(session.MediaControl.pause));
@@ -129,6 +130,63 @@ void main() {
   test('media session reports buffering while reconnect is pending', () {
     scenario((time, audio, player, network, handler) {
       expectWaiting(handler.playbackState.value);
+    });
+  });
+
+  test('media session freezes during loading and rebuffering', () {
+    fakeAsync((time) {
+      final audio = ControlledAudio()..dataOnLoad = true;
+      final player = JustAudioEpisodePlayer(audio: audio);
+      final handler = EpisodeAudioHandler(player, flush: () async {});
+      unawaited(player.setSpeed(1.5));
+      unawaited(player.play(podcast, first));
+      time.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(duration);
+      time.flushMicrotasks();
+
+      final published = <session.PlaybackState>[];
+      final sub = handler.playbackState.skip(1).listen(published.add);
+      for (final phase in [
+        ProcessingState.loading,
+        ProcessingState.buffering,
+      ]) {
+        audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+        time.flushMicrotasks();
+        expect(
+          published.last.processingState,
+          session.AudioProcessingState.ready,
+        );
+        expect(published.last.speed, 1.5);
+        expect(published.last.playing, isTrue);
+
+        audio.stateCtl.add(PlayerState(true, phase));
+        time.flushMicrotasks();
+        expect(
+          published.last.processingState,
+          session.AudioProcessingState.loading,
+        );
+        expect(published.last.speed, 0);
+        expect(published.last.playing, isTrue);
+        expect(published.last.errorMessage, isNull);
+
+        final count = published.length;
+        time.elapse(const Duration(seconds: 3));
+        audio.positionCtl.add(player.state.position);
+        time.flushMicrotasks();
+        expect(published, hasLength(count));
+      }
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      time.flushMicrotasks();
+      expect(
+        published.last.processingState,
+        session.AudioProcessingState.ready,
+      );
+      expect(published.last.speed, 1.5);
+      expect(published.last.playing, isTrue);
+      unawaited(sub.cancel());
+      unawaited(handler.dispose());
+      unawaited(player.dispose());
+      time.flushMicrotasks();
     });
   });
 

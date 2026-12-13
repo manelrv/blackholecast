@@ -86,6 +86,7 @@ class PlaybackState {
     this.sponsorSkip,
     this.audioStarted = true,
     this.waitingForNetwork = false,
+    this.streaming = false,
   });
 
   /// Nothing loaded.
@@ -168,6 +169,9 @@ class PlaybackState {
   /// The media session stays buffering until the reload starts playing.
   final bool waitingForNetwork;
 
+  /// The current source is a stream rather than a downloaded file.
+  final bool streaming;
+
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
   /// before the first one.
   int get chapterIndex => chapterIndexAt(chapters, position);
@@ -199,6 +203,7 @@ class PlaybackState {
     SponsorSkip? sponsorSkip,
     bool? audioStarted,
     bool? waitingForNetwork,
+    bool? streaming,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -220,6 +225,7 @@ class PlaybackState {
     sponsorSkip: sponsorSkip ?? this.sponsorSkip,
     audioStarted: audioStarted ?? this.audioStarted,
     waitingForNetwork: waitingForNetwork ?? this.waitingForNetwork,
+    streaming: streaming ?? this.streaming,
   );
 }
 

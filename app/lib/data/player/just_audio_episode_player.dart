@@ -768,6 +768,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
               loading: true,
               clearError: true,
               waitingForNetwork: false,
+              streaming: false,
             )
           : PlaybackState(
               loadId: generation,
@@ -852,6 +853,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       } else {
         // Streaming: a source that has not started waits for its audio,
         // also after a hand-over; one that did start goes on.
+        _update((s) => s.copyWith(streaming: true));
         if (!_streamStarted) _armStartTimeout(generation, start);
         loadedDuration = await _engine.loadUrl(
           episode.enclosure.url.toString(),

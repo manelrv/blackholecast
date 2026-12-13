@@ -48,8 +48,9 @@ class MiniPlayer extends ConsumerWidget {
             0.0,
             1.0,
           );
-    final subtitle = state.error != null
-        ? playbackErrorText(l10n, state.error!)
+    final notice = ref.watch(playbackNoticeProvider);
+    final subtitle = notice != null
+        ? playbackErrorText(l10n, notice)
         : state.podcast?.title ?? '';
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
