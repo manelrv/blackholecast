@@ -58,6 +58,9 @@ class AudioStartTimeout {
 /// A streamed episode lost its connection after audio had started.
 class AudioConnectionLost {
   const AudioConnectionLost();
+
+  @override
+  String toString() => 'AudioConnectionLost';
 }
 
 /// What the player is doing right now. Immutable; [idle] means nothing is
