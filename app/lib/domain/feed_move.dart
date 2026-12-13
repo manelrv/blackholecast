@@ -41,8 +41,9 @@ bool sameShow(String titleA, String? authorA, String titleB, String? authorB) {
 /// For the episodes of the old feed [from], the guid of the same episode in
 /// the new feed [to] (S4): the same guid first, then the same audio URL, then
 /// the same folded title published the same UTC day. An audio URL or title
-/// and day that two episodes of [to] share matches nothing, and each episode
-/// of [to] is matched once at most. Old episodes without a match are absent.
+/// and day that two episodes of either feed share matches nothing (so the
+/// result never depends on episode order), and each episode of [to] is
+/// matched once at most. Old episodes without a match are absent.
 Map<String, String> matchEpisodes(List<Episode> from, List<Episode> to) {
   final matched = <String, String>{};
   final used = <String>{};
@@ -54,18 +55,18 @@ Map<String, String> matchEpisodes(List<Episode> from, List<Episode> to) {
     }
   }
   // Audio URL for every old episode first, so it wins over title and day.
-  final byAudio = _unique(to, (e) => e.enclosure.url.toString());
-  for (final e in from) {
-    if (matched.containsKey(e.guid)) continue;
-    final guid = byAudio[e.enclosure.url.toString()];
-    if (guid != null && used.add(guid)) matched[e.guid] = guid;
-  }
-  final byTitle = _unique(to, _titleAndDay);
-  for (final e in from) {
-    if (matched.containsKey(e.guid)) continue;
-    final key = _titleAndDay(e);
-    final guid = key == null ? null : byTitle[key];
-    if (guid != null && used.add(guid)) matched[e.guid] = guid;
+  // A key must be unique on both sides, so the result never depends on the
+  // order of the episodes.
+  for (final keyOf in [_audio, _titleAndDay]) {
+    final fresh = _unique(to, keyOf);
+    for (final MapEntry(key: key, value: old) in _unique(from, keyOf).entries) {
+      final guid = fresh[key];
+      if (guid == null || matched.containsKey(old) || used.contains(guid)) {
+        continue;
+      }
+      matched[old] = guid;
+      used.add(guid);
+    }
   }
   return matched;
 }
@@ -83,6 +84,8 @@ Map<String, String> _unique(
   }
   return {for (final entry in found.entries) entry.key: ?entry.value};
 }
+
+String _audio(Episode e) => e.enclosure.url.toString();
 
 String? _titleAndDay(Episode e) {
   final at = e.publishedAt?.toUtc();

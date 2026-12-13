@@ -174,7 +174,7 @@ void main() {
         },
       );
 
-      test('a new episode is matched to one old episode at most', () {
+      test('an audio URL that two old episodes share matches nothing', () {
         expect(
           matchEpisodes(
             [
@@ -183,8 +183,27 @@ void main() {
             ],
             [episode('n', audio: 'https://cdn.example.com/x.mp3')],
           ),
-          {'a': 'n'},
+          isEmpty,
         );
+      });
+
+      test('a title and day that two old episodes share matches nothing, '
+          'in either order', () {
+        final day = DateTime.utc(2026, 3, 4);
+        final morning = episode('morning', title: 'Daily update', at: day);
+        final evening = episode(
+          'evening',
+          title: 'Daily update',
+          at: day.add(const Duration(hours: 10)),
+        );
+        final moved = episode(
+          'new-evening',
+          title: 'Daily update',
+          at: day.add(const Duration(hours: 10)),
+          audio: 'https://new-cdn.example.com/evening.mp3',
+        );
+        expect(matchEpisodes([morning, evening], [moved]), isEmpty);
+        expect(matchEpisodes([evening, morning], [moved]), isEmpty);
       });
 
       test(
