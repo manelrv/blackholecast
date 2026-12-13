@@ -249,41 +249,42 @@ void main() {
   });
 
   group('Home › New episodes', () {
-    testWidgets('NewEpisodeRow has the control before the queue button', (
-      tester,
-    ) async {
-      final now = DateTime(2026, 5, 10, 12);
-      final fresh = podcastOf(
-        'Fresh',
-        episodes: [episodeOf('N1', publishedAt: DateTime(2026, 5, 10, 9))],
-      );
-      final manager = FakeDownloadManager();
-      await pumpApp(
-        tester,
-        FakePodcastRepository([fresh]),
-        tab: ShellTab.home,
-        downloads: manager,
-        overrides: [homeClockProvider.overrideWithValue(() => now)],
-      );
-      await settle(tester);
-      final newRow = find.byType(NewEpisodeRow);
-      final c = find.descendant(
-        of: newRow,
-        matching: find.byTooltip(l10n.episodeDownload),
-      );
-      final q = find.descendant(
-        of: newRow,
-        matching: find.byTooltip(l10n.episodeMenuAddLast),
-      );
-      expect(c, findsOneWidget);
-      expect(
-        tester.getRect(c).right,
-        lessThanOrEqualTo(tester.getRect(q).left),
-      );
-      await tester.tap(c);
-      await settle(tester);
-      expect(manager.enqueueCalls.single.$2.guid, 'N1');
-      expect(find.byType(EpisodeDetailScreen), findsNothing);
-    });
+    testWidgets(
+      'NewEpisodeRow has the download control before the play button',
+      (tester) async {
+        final now = DateTime(2026, 5, 10, 12);
+        final fresh = podcastOf(
+          'Fresh',
+          episodes: [episodeOf('N1', publishedAt: DateTime(2026, 5, 10, 9))],
+        );
+        final manager = FakeDownloadManager();
+        await pumpApp(
+          tester,
+          FakePodcastRepository([fresh]),
+          tab: ShellTab.home,
+          downloads: manager,
+          overrides: [homeClockProvider.overrideWithValue(() => now)],
+        );
+        await settle(tester);
+        final newRow = find.byType(NewEpisodeRow);
+        final c = find.descendant(
+          of: newRow,
+          matching: find.byTooltip(l10n.episodeDownload),
+        );
+        final q = find.descendant(
+          of: newRow,
+          matching: find.byKey(const ValueKey('play-N1')),
+        );
+        expect(c, findsOneWidget);
+        expect(
+          tester.getRect(c).right,
+          lessThanOrEqualTo(tester.getRect(q).left),
+        );
+        await tester.tap(c);
+        await settle(tester);
+        expect(manager.enqueueCalls.single.$2.guid, 'N1');
+        expect(find.byType(EpisodeDetailScreen), findsNothing);
+      },
+    );
   });
 }
