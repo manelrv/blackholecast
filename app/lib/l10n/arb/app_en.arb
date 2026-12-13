@@ -201,10 +201,6 @@
   "@passwordLabel": {
     "description": "Label of the password field of a private feed."
   },
-  "subscribeButton": "Subscribe",
-  "@subscribeButton": {
-    "description": "Button that fetches the feed and adds the podcast to the library."
-  },
   "feedUrlInvalid": "Enter a valid feed URL.",
   "@feedUrlInvalid": {
     "description": "Validation message when the feed URL is empty or cannot be parsed."
@@ -256,6 +252,18 @@
   "moreOptions": "More options",
   "@moreOptions": {
     "description": "Tooltip of the overflow menu button."
+  },
+  "previewDownloadTitle": "To download, follow the podcast",
+  "@previewDownloadTitle": {
+    "description": "Title of the dialog shown when downloading an episode from the preview of a podcast that is not followed."
+  },
+  "previewDownloadBody": "Downloads are kept with the podcasts you follow. Once you follow it, its new episodes will appear in your library. You can unfollow whenever you like, and its downloads will be deleted.",
+  "@previewDownloadBody": {
+    "description": "Why that download asks to follow first: downloads belong to followed podcasts, and unfollowing deletes them."
+  },
+  "previewDownloadConfirm": "Follow and download",
+  "@previewDownloadConfirm": {
+    "description": "Button of that dialog: follows the podcast and downloads the episode."
   },
   "unsubscribe": "Unsubscribe",
   "@unsubscribe": {
@@ -328,6 +336,10 @@
   "playerError": "Could not play this episode. Check your connection and try again.",
   "@playerError": {
     "description": "Error shown when an episode fails to load or play."
+  },
+  "playerConnectionLost": "Connection lost. Playback can resume when you’re back online.",
+  "@playerConnectionLost": {
+    "description": "Playback stopped after the stream lost its network connection."
   },
   "playerConnectError": "Couldn't connect to the audio server.",
   "@playerConnectError": {
@@ -2348,12 +2360,15 @@
   "@settingsAbout": {
     "description": "Title of the About section in Settings and of the About screen."
   },
-  "aboutVersion": "Version {version}",
+  "aboutVersion": "Version {version} ({build})",
   "@aboutVersion": {
-    "description": "App version line in About; version is e.g. 0.1.0.",
+    "description": "App version line in About; version is e.g. 0.1.0 and build the build number, e.g. 12.",
     "placeholders": {
       "version": {
         "type": "String"
+      },
+      "build": {
+        "type": "int"
       }
     }
   },
@@ -4162,6 +4177,10 @@
   "@opmlStartOnlyNewHint": {"description": "Explanation under the 'only new' choice; «Todos»/“All” is the podcast page's All tab."},
   "opmlStartAllUnplayed": "Everything unplayed",
   "@opmlStartAllUnplayed": {"description": "Choice: the imported podcasts start like a newly followed one, every episode unplayed."},
+  "podcastCopyFeedAddress": "Copy feed address",
+  "@podcastCopyFeedAddress": {"description": "Podcast page overflow menu item: copies the feed address (URL, without credentials) to the clipboard."},
+  "podcastFeedAddressCopied": "Feed address copied",
+  "@podcastFeedAddressCopied": {"description": "Snack bar after the podcast feed address was copied."},
   "podcastMarkAllUnplayed": "Mark all as unplayed",
   "@podcastMarkAllUnplayed": {"description": "Podcast page overflow menu item: marks every episode of the podcast as unplayed."},
   "podcastMarkedAllUnplayed": "{count, plural, =1{1 episode marked as unplayed} other{{count} episodes marked as unplayed}}",

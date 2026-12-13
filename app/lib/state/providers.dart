@@ -1430,6 +1430,21 @@ final continueListeningProvider = Provider<List<ContinueItem>>((ref) {
   return continueListening(started, podcasts);
 });
 
+/// The in-app playback message, including a stream stalled without an error.
+/// Never turns the stall into an engine or media-session failure.
+final playbackNoticeProvider = Provider.autoDispose<Object?>((ref) {
+  final state = ref.watch(playbackStateProvider).value;
+  if (state == null) return null;
+  final error = state.error;
+  if (error != null) return error;
+  if (state.stalled &&
+      !state.waitingForNetwork &&
+      ref.watch(networkTypeProvider).value == NetworkType.none) {
+    return const AudioConnectionLost();
+  }
+  return null;
+});
+
 /// The current playback state, [PlaybackState.idle] before anything plays.
 final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
   ref.watch(listeningProgressProvider);

@@ -54,7 +54,12 @@ class EpisodeFilterBar extends StatelessWidget {
     required this.onFilter,
     required this.onShowArchived,
     required this.onSort,
+    this.showFilters = true,
   });
+
+  /// The tabs and Show archived depend on what is stored for a followed
+  /// podcast; the preview of one that is not followed shows only the order.
+  final bool showFilters;
 
   final EpisodeFilter filter;
   final int unplayed;
@@ -88,57 +93,59 @@ class EpisodeFilterBar extends StatelessWidget {
     final colors = BhcColors.of(context);
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: BhcSpacing.edge,
-            end: BhcSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: showArchived
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Text(
-                          l10n.podcastArchivedHeading,
-                          key: const ValueKey('archived-heading'),
-                          style: Theme.of(context).textTheme.labelLarge,
+        if (showFilters) ...[
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: BhcSpacing.edge,
+              end: BhcSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: showArchived
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Text(
+                            l10n.podcastArchivedHeading,
+                            key: const ValueKey('archived-heading'),
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                        )
+                      : _FadingTabs(
+                          key: const ValueKey('episode-tabs'),
+                          children: [
+                            for (final f in EpisodeFilter.values)
+                              _Tab(
+                                key: ValueKey('tab-${f.name}'),
+                                label: _label(l10n, f),
+                                selected: f == filter,
+                                last: f == EpisodeFilter.values.last,
+                                onTap: () => onFilter(f),
+                              ),
+                          ],
                         ),
-                      )
-                    : _FadingTabs(
-                        key: const ValueKey('episode-tabs'),
-                        children: [
-                          for (final f in EpisodeFilter.values)
-                            _Tab(
-                              key: ValueKey('tab-${f.name}'),
-                              label: _label(l10n, f),
-                              selected: f == filter,
-                              last: f == EpisodeFilter.values.last,
-                              onTap: () => onFilter(f),
-                            ),
-                        ],
-                      ),
-              ),
-              PopupMenuButton<bool>(
-                key: const ValueKey('episode-filter-menu'),
-                tooltip: l10n.podcastFilterMenu,
-                icon: Icon(
-                  Icons.filter_list,
-                  color: showArchived ? colors.text : colors.muted,
                 ),
-                onSelected: (_) => onShowArchived(!showArchived),
-                itemBuilder: (_) => [
-                  CheckedPopupMenuItem<bool>(
-                    value: true,
-                    checked: showArchived,
-                    child: Text(l10n.podcastShowArchived),
+                PopupMenuButton<bool>(
+                  key: const ValueKey('episode-filter-menu'),
+                  tooltip: l10n.podcastFilterMenu,
+                  icon: Icon(
+                    Icons.filter_list,
+                    color: showArchived ? colors.text : colors.muted,
                   ),
-                ],
-              ),
-            ],
+                  onSelected: (_) => onShowArchived(!showArchived),
+                  itemBuilder: (_) => [
+                    CheckedPopupMenuItem<bool>(
+                      value: true,
+                      checked: showArchived,
+                      child: Text(l10n.podcastShowArchived),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-        const HairlineRule(),
+          const HairlineRule(),
+        ],
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: Padding(

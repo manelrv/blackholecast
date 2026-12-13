@@ -3,22 +3,34 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
 import '../../data/search/feed_choice.dart';
-import '../../domain/episode_order.dart';
 import '../../domain/podcast.dart';
 import '../../domain/search_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../widgets/bhc_app_bar.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/feed_error_message.dart';
-import 'podcast_screen.dart' show formatDuration;
-import '../widgets/bhc_app_bar.dart';
+import 'podcast_screen.dart';
 
-/// The episodes of a search result, read from its feed without subscribing.
-/// Pops with the subscribed `Podcast` when the user taps Subscribe.
+/// A search result that is not followed: its feed is read without
+/// subscribing and shown as the podcast screen ([PodcastScreen.preview]).
+/// Following it turns the screen into the followed podcast, in place.
+///
+/// While the feed loads (or fails to) only the result's own cover, title and
+/// author show, with Follow.
 class PodcastPreviewScreen extends ConsumerStatefulWidget {
-  const PodcastPreviewScreen({super.key, required this.result});
+  const PodcastPreviewScreen({
+    super.key,
+    required this.result,
+    this.reportFollow = false,
+  });
 
   final SearchResult result;
+
+  /// Following pops the screen with the followed `Podcast`, for a caller that
+  /// carries on with it (the add flow). Otherwise the screen turns into the
+  /// followed podcast in place.
+  final bool reportFollow;
 
   @override
   ConsumerState<PodcastPreviewScreen> createState() =>
@@ -26,12 +38,14 @@ class PodcastPreviewScreen extends ConsumerStatefulWidget {
 }
 
 class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
-  Podcast? _podcast;
+  /// The feed S3 chose among the result's candidates; null until loaded.
+  ChosenFeed? _chosen;
   FeedFetchErrorKind? _error;
   bool _subscribing = false;
 
-  /// The feed S3 chose among the result's candidates; null until loaded.
-  Uri? _feedUrl;
+  /// Set when followed before the feed could be read: the screen then shows
+  /// the followed podcast.
+  Podcast? _followed;
 
   @override
   void initState() {
@@ -47,26 +61,28 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
         resolve: ref.read(feedPageFinderProvider).resolveIvoox,
       );
       if (!mounted) return;
-      setState(() {
-        _feedUrl = chosen.feedUrl;
-        _podcast = chosen.podcast;
-      });
+      setState(() => _chosen = chosen);
     } on FeedFetchException catch (e) {
       if (mounted) setState(() => _error = e.kind);
     }
   }
 
+  /// Follow while the feed has not loaded.
   Future<void> _subscribe() async {
     setState(() {
       _subscribing = true;
       _error = null;
     });
-    final navigator = Navigator.of(context);
     try {
       final podcast = await ref
           .read(podcastRepositoryProvider)
-          .subscribe(_feedUrl ?? widget.result.feedUrl);
-      if (mounted) navigator.pop(podcast);
+          .subscribe(_chosen?.feedUrl ?? widget.result.feedUrl);
+      if (!mounted) return;
+      if (widget.reportFollow) {
+        Navigator.of(context).pop(podcast);
+      } else {
+        setState(() => _followed = podcast);
+      }
     } on FeedFetchException catch (e) {
       if (mounted) {
         setState(() {
@@ -79,13 +95,20 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final followed = _followed;
+    if (followed != null) return PodcastScreen(podcast: followed);
+    final chosen = _chosen;
+    if (chosen != null) {
+      return PodcastScreen.preview(
+        podcast: chosen.podcast,
+        followUrl: chosen.feedUrl,
+        previewFeed: chosen.updated,
+        onFollowed: widget.reportFollow ? Navigator.of(context).pop : null,
+      );
+    }
     final l10n = AppLocalizations.of(context);
     final result = widget.result;
-    final podcast = _podcast;
     final error = _error;
-    final episodes = podcast == null
-        ? const <Episode>[]
-        : sortEpisodes(podcast.episodes, podcast.type);
     return Scaffold(
       appBar: BhcAppBar(),
       body: ListView(
@@ -94,18 +117,17 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                CoverImage(url: podcast?.imageUrl ?? result.imageUrl, size: 96),
+                CoverImage(url: result.imageUrl, size: 96),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        podcast?.title ?? result.title,
+                        result.title,
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      if ((podcast?.author ?? result.author) != null)
-                        Text((podcast?.author ?? result.author)!),
+                      if (result.author != null) Text(result.author!),
                     ],
                   ),
                 ),
@@ -115,13 +137,14 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: FilledButton(
+              key: const ValueKey('podcast-follow'),
               onPressed: _subscribing ? null : _subscribe,
               child: _subscribing
                   ? const SizedBox.square(
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(l10n.subscribeButton),
+                  : Text(l10n.searchFollow),
             ),
           ),
           if (error != null)
@@ -131,25 +154,11 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
                 feedErrorMessage(l10n, error),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            ),
-          if (podcast == null && error == null)
+            )
+          else
             const Padding(
               padding: EdgeInsets.all(32),
               child: Center(child: CircularProgressIndicator()),
-            ),
-          for (final episode in episodes)
-            ListTile(
-              key: ValueKey(episode.guid),
-              title: Text(episode.title),
-              subtitle: Wrap(
-                spacing: 12,
-                children: [
-                  if (episode.publishedAt != null)
-                    Text(l10n.episodeDate(episode.publishedAt!)),
-                  if (episode.duration != null)
-                    Text(formatDuration(episode.duration!)),
-                ],
-              ),
             ),
         ],
       ),

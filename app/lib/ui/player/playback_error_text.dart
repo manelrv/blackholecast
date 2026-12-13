@@ -1,7 +1,10 @@
 import '../../domain/episode_player.dart';
 import '../../l10n/generated/app_localizations.dart';
 
-/// The message for [PlaybackState.error]: a connection that never answered
-/// says so, any other failure uses the generic one.
+/// Distinguishes connection failures from other playback errors.
 String playbackErrorText(AppLocalizations l10n, Object error) =>
-    error is AudioStartTimeout ? l10n.playerConnectError : l10n.playerError;
+    switch (error) {
+      AudioStartTimeout() => l10n.playerConnectError,
+      AudioConnectionLost() => l10n.playerConnectionLost,
+      _ => l10n.playerError,
+    };

@@ -1,6 +1,7 @@
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
@@ -36,6 +37,8 @@ List<String> episodeTitles(WidgetTester tester) => tester
     .toList();
 
 void main() {
+  feedAddressTests();
+
   testWidgets('header shows title and author', (tester) async {
     await openPodcast(tester, podcastOf('Alpha', author: 'Al'));
 
@@ -603,5 +606,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(taps, isEmpty);
     });
+  });
+}
+
+void feedAddressTests() {
+  Future<List<String>> copyFeedAddress(
+    WidgetTester tester,
+    Podcast podcast,
+    String locale,
+  ) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final loc = lookupAppLocalizations(Locale(locale));
+    await pumpApp(tester, FakePodcastRepository([podcast]), locale: locale);
+    await tester.tap(find.text(podcast.title));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(loc.moreOptions));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.podcastCopyFeedAddress));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.podcastFeedAddressCopied), findsOneWidget);
+    return copied;
+  }
+
+  testWidgets('menu copies the feed address and confirms (es)', (tester) async {
+    final copied = await copyFeedAddress(tester, podcastOf('Alpha'), 'es');
+    expect(copied, ['https://example.com/alpha.xml']);
+    expect(find.text('Dirección del feed copiada'), findsOneWidget);
+  });
+
+  testWidgets('menu copies the feed address without user:password@', (
+    tester,
+  ) async {
+    final podcast = Podcast(
+      feedUrl: Uri.parse('https://user:secret@example.com/private.xml?t=1'),
+      title: 'Private',
+      type: PodcastType.episodic,
+      episodes: const [],
+    );
+    final copied = await copyFeedAddress(tester, podcast, 'es');
+    expect(copied, ['https://example.com/private.xml?t=1']);
   });
 }

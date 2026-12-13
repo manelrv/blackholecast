@@ -11,9 +11,11 @@ import 'package:just_audio/just_audio.dart';
 import '../data/background/workmanager_refresh_scheduler.dart';
 import '../data/chapters/chapters_service.dart';
 import '../data/chapters/companion_http.dart';
+import '../data/images/cover_cache_manager.dart';
 import '../data/credentials/secure_credential_store.dart';
 import '../data/database/app_database.dart';
 import '../data/database/device_database.dart';
+import '../data/network/connectivity_network_status.dart';
 import '../data/network/platform_http_client.dart';
 import '../data/database/drift_bookmark_repository.dart';
 import '../data/database/drift_episode_state_repository.dart';
@@ -38,6 +40,7 @@ import '../data/player/just_audio_episode_player.dart';
 import '../data/player/linux_audio.dart';
 import '../data/player/listening_progress_tracker.dart';
 import '../data/player/native_effects_engine.dart';
+import '../data/player/streaming_load_configuration.dart';
 import '../data/widget/widget_commands.dart';
 import '../data/widget/widget_locale.dart';
 import '../data/widget/widget_publisher.dart';
@@ -121,6 +124,11 @@ EpisodePlayer _createPlayer(
         androidEffects?.player ??
         AudioPlayer(
           handleInterruptions: false,
+          streamingLoadConfiguration:
+              defaultTargetPlatform == TargetPlatform.iOS ||
+                  defaultTargetPlatform == TargetPlatform.android
+              ? streamingLoadConfiguration
+              : null,
           useProxyForRequestHeaders: useAudioProxyForHeaders(),
         ),
     engine: androidEffects == null
@@ -135,6 +143,7 @@ EpisodePlayer _createPlayer(
     podcastSettings: podcastSettings,
     chapters: chapters,
     effectsFollower: effects,
+    network: ConnectivityNetworkStatus(),
   );
   if (!services.nativeAudioEngine) return core;
   return EffectRoutingEpisodePlayer(
@@ -321,6 +330,9 @@ Future<List<Override>> bootstrapAudio({
     );
   }
 
+  // Lazy: opening the cache needs the platform's folders, and only a cover
+  // lookup or a cover on screen needs it.
+  late final coverCache = CoverCacheManager();
   EpisodeAudioHandler? handler;
   try {
     EpisodeAudioHandler build() => EpisodeAudioHandler(
@@ -335,6 +347,8 @@ Future<List<Override>> bootstrapAudio({
       onBookmark: () async {
         await bookmarkNow(player, bookmarks);
       },
+      // The lock screen shows the cached cover: its own fetch fails offline.
+      coverFile: (remote) => coverCache.cachedCoverUri(remote),
       // Android Auto browses the library from the same database (S2).
       browse: DriftBrowseSource(
         db: db,
@@ -409,6 +423,7 @@ Future<List<Override>> bootstrapAudio({
 
   return [
     databaseProvider.overrideWithValue(db),
+    coverCacheManagerProvider.overrideWith((ref) => coverCache),
     appearanceRepositoryProvider.overrideWithValue(appearance),
     themeChoiceRepositoryProvider.overrideWithValue(themeChoice),
     libraryPreferencesRepositoryProvider.overrideWithValue(libraryPreferences),

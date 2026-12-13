@@ -6,10 +6,11 @@ import '../feed/feed_fetcher.dart';
 
 /// The feed chosen for a search result and what it holds.
 class ChosenFeed {
-  const ChosenFeed(this.feedUrl, this.podcast);
+  const ChosenFeed(this.feedUrl, this.updated);
 
   final Uri feedUrl;
-  final Podcast podcast;
+  final FeedUpdated updated;
+  Podcast get podcast => updated.podcast;
 }
 
 /// Fetches every candidate feed of [result] at once with [fetcher] (its
@@ -41,11 +42,11 @@ Future<ChosenFeed> chooseFeed(
   Object? firstError;
   for (var i = 0; i < urls.length; i++) {
     final outcome = fetched[i];
-    if (outcome is! Podcast) {
+    if (outcome is! FeedUpdated) {
       firstError ??= outcome;
       continue;
     }
-    final newest = _newest(outcome);
+    final newest = _newest(outcome.podcast);
     final better =
         best == null ||
         (newest != null && (bestNewest == null || newest.isAfter(bestNewest)));
@@ -58,12 +59,12 @@ Future<ChosenFeed> chooseFeed(
   throw firstError as FeedFetchException;
 }
 
-/// The podcast, or the [FeedFetchException] that stopped it.
+/// The fetched feed, or the [FeedFetchException] that stopped it.
 Future<Object> _fetch(FeedFetcher fetcher, Uri url) async {
   try {
     final result = await fetcher.fetch(url);
     return result is FeedUpdated
-        ? result.podcast
+        ? result
         : const FeedFetchException(FeedFetchErrorKind.network, 'not modified');
   } on FeedFetchException catch (e) {
     return e;

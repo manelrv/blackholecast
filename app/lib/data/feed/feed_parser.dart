@@ -1,6 +1,7 @@
 import 'package:xml/xml.dart';
 import 'package:xml/xml_events.dart';
 
+import '../../domain/plain_text.dart';
 import '../../domain/podcast.dart';
 import 'feed_values.dart';
 
@@ -270,10 +271,11 @@ class _ChannelReader {
     final funding = _readFunding(channel);
     return Podcast(
       feedUrl: feedUrl,
-      title: _text(channel, _Ns.none, 'title') ?? feedUrl.host,
-      author:
-          _text(channel, _Ns.itunes, 'author') ??
-          _text(channel, _Ns.none, 'managingEditor'),
+      title: _plain(_text(channel, _Ns.none, 'title')) ?? feedUrl.host,
+      author: _plain(
+        _text(channel, _Ns.itunes, 'author') ??
+            _text(channel, _Ns.none, 'managingEditor'),
+      ),
       description:
           _text(channel, _Ns.none, 'description') ??
           _text(channel, _Ns.itunes, 'summary'),
@@ -302,7 +304,7 @@ class _ChannelReader {
     final names = <String>[];
     final seen = <String>{};
     void visit(XmlElement element) {
-      final name = _nonEmpty(element.getAttribute('text'));
+      final name = _plain(element.getAttribute('text'));
       if (name != null &&
           names.length < _maxCategories &&
           seen.add(name.toLowerCase())) {
@@ -332,7 +334,7 @@ class _ChannelReader {
           url.host.isEmpty) {
         continue;
       }
-      final label = _nonEmpty(element.innerText);
+      final label = _plain(element.innerText);
       return (
         raw!,
         label == null
@@ -422,7 +424,7 @@ class _ChannelReader {
 
   /// [value] trimmed and cut at [_maxLabel] characters; null when empty.
   String? _label(String? value) {
-    final text = _nonEmpty(value);
+    final text = _plain(value);
     return text == null
         ? null
         : String.fromCharCodes(text.runes.take(_maxLabel));
@@ -443,8 +445,9 @@ class _ChannelReader {
     return Episode(
       guid: _text(item, _Ns.none, 'guid') ?? enclosureUrl.toString(),
       title:
-          _text(item, _Ns.none, 'title') ??
-          _text(item, _Ns.itunes, 'title') ??
+          _plain(
+            _text(item, _Ns.none, 'title') ?? _text(item, _Ns.itunes, 'title'),
+          ) ??
           '',
       description:
           _text(item, _Ns.content, 'encoded') ??
@@ -464,11 +467,11 @@ class _ChannelReader {
       season:
           _map(_nonEmpty(podcastSeason?.innerText), int.tryParse) ??
           _map(_text(item, _Ns.itunes, 'season'), int.tryParse),
-      seasonName: _nonEmpty(podcastSeason?.getAttribute('name')),
+      seasonName: _plain(podcastSeason?.getAttribute('name')),
       number:
           _map(_nonEmpty(podcastEpisode?.innerText), double.tryParse) ??
           _map(_text(item, _Ns.itunes, 'episode'), double.tryParse),
-      numberDisplay: _nonEmpty(podcastEpisode?.getAttribute('display')),
+      numberDisplay: _plain(podcastEpisode?.getAttribute('display')),
       type: switch (_text(item, _Ns.itunes, 'episodeType')?.toLowerCase()) {
         'trailer' => EpisodeType.trailer,
         'bonus' => EpisodeType.bonus,
@@ -565,6 +568,15 @@ XmlElement? _child(XmlElement? parent, _Ns ns, String local) =>
 
 String? _text(XmlElement? parent, _Ns ns, String local) =>
     _nonEmpty(_child(parent, ns, local)?.innerText);
+
+/// [value] trimmed, with the character references the XML parser left
+/// (`&#8211;` inside CDATA, or `&amp;#8211;` double-escaped) decoded once;
+/// null when empty. For text shown as plain text only: descriptions and notes
+/// are HTML and keep their markup and references.
+String? _plain(String? value) {
+  final text = _nonEmpty(value);
+  return text == null ? null : _nonEmpty(decodeHtmlEntities(text));
+}
 
 String? _nonEmpty(String? value) {
   final trimmed = value?.trim();

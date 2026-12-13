@@ -12,6 +12,7 @@ import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import 'bhc_app_bar.dart';
+import 'download_request.dart';
 
 /// The selection of episodes of a list screen: whether selection mode is on
 /// and which episodes are picked, in the order they were picked. Screens own
@@ -221,8 +222,17 @@ class _SelectionActionBarState extends ConsumerState<SelectionActionBar> {
             message = l10n.selectionQueuedLast(queueable.length);
           }
         case _Bulk.download:
+          // A podcast that is not followed is asked about once.
+          final stored = <Uri, Podcast?>{};
           for (final i in snapshot.where((i) => i.download == null)) {
-            await downloads.enqueue(i.podcast, i.episode);
+            final feed = normalizeFeedUrl(i.podcast.feedUrl);
+            if (!stored.containsKey(feed)) {
+              stored[feed] = mounted
+                  ? await followToDownload(context, ref, i.podcast)
+                  : null;
+            }
+            final podcast = stored[feed];
+            if (podcast != null) await downloads.enqueue(podcast, i.episode);
           }
         case _Bulk.deleteDownload:
           for (final i in snapshot.where((i) => i.downloaded)) {

@@ -114,7 +114,7 @@ class _PodrollRow extends StatelessWidget {
       return;
     }
     final feedUrl = item.feedUrl;
-    final subscribed = await navigator.push<Podcast>(
+    await navigator.push<void>(
       MaterialPageRoute(
         builder: (_) => PodcastPreviewScreen(
           result: SearchResult(
@@ -125,13 +125,6 @@ class _PodrollRow extends StatelessWidget {
         ),
       ),
     );
-    if (subscribed != null && navigator.mounted) {
-      unawaited(
-        navigator.push<void>(
-          MaterialPageRoute(builder: (_) => PodcastScreen(podcast: subscribed)),
-        ),
-      );
-    }
   }
 
   @override

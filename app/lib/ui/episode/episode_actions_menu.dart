@@ -9,6 +9,7 @@ import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../widgets/download_request.dart';
 import 'episode_detail_screen.dart';
 import 'transcribe_episode.dart';
 
@@ -155,7 +156,7 @@ Future<void> showEpisodeActionsMenu(
   final states = ref.read(episodeStateRepositoryProvider);
   switch (picked as _EpisodeAction) {
     case _EpisodeAction.download:
-      await ref.read(downloadManagerProvider).enqueue(podcast, episode);
+      await downloadEpisode(context, ref, podcast, episode);
     case _EpisodeAction.deleteDownload:
       await ref.read(downloadManagerProvider).delete(feed, episode.guid);
     case _EpisodeAction.markPlayed:

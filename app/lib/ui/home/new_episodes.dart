@@ -13,6 +13,7 @@ import '../theme/bhc_tokens.dart';
 import '../theme/bhc_shapes.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
+import '../widgets/download_request.dart';
 import '../widgets/format_duration.dart';
 import '../widgets/group_label.dart';
 import '../widgets/screen_header.dart';
@@ -246,8 +247,9 @@ class NewEpisodeRow extends ConsumerWidget {
                     key: ValueKey('download-${item.episode.guid}'),
                     download: download,
                     wait: downloadWait(download, network),
-                    onDownload: () =>
-                        unawaited(manager.enqueue(item.podcast, item.episode)),
+                    onDownload: () => unawaited(
+                      downloadEpisode(context, ref, item.podcast, item.episode),
+                    ),
                     onCancel: () => unawaited(
                       manager.cancel(item.podcast.feedUrl, item.episode.guid),
                     ),

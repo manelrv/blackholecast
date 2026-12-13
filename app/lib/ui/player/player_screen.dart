@@ -75,6 +75,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
+    final notice = ref.watch(playbackNoticeProvider);
     final bookmarks = state.episode == null || state.podcast == null
         ? const <Bookmark>[]
         : ref
@@ -261,11 +262,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             ),
                           if (state.chapters.isNotEmpty)
                             _ChapterBar(state: state, player: player),
-                          if (state.error != null)
+                          if (notice != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 12),
                               child: Text(
-                                playbackErrorText(l10n, state.error!),
+                                playbackErrorText(l10n, notice),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: theme.colorScheme.error,

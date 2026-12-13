@@ -120,7 +120,7 @@ class SearchOpener {
   }
 
   /// Opens a directory result: the podcast when it is followed, else its
-  /// preview; a podcast followed from the preview then opens too.
+  /// preview, which turns into the podcast when it is followed.
   Future<void> discover(SearchResult result, {required String query}) {
     remember(query);
     return open(result);
@@ -141,15 +141,8 @@ class SearchOpener {
         return;
       }
     }
-    final followed = await navigator.push<Podcast>(
+    await navigator.push<void>(
       MaterialPageRoute(builder: (_) => PodcastPreviewScreen(result: result)),
     );
-    if (followed != null && navigator.mounted) {
-      unawaited(
-        navigator.push<void>(
-          MaterialPageRoute(builder: (_) => PodcastScreen(podcast: followed)),
-        ),
-      );
-    }
   }
 }

@@ -12,6 +12,7 @@ import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
 import '../widgets/download_control.dart';
+import '../widgets/download_request.dart';
 import 'episode_notes_parts.dart' show isLoadedEpisode;
 import 'transcribe_episode.dart';
 
@@ -194,7 +195,9 @@ class EpisodeActions extends ConsumerWidget {
                 _action(
                   Icons.download_outlined,
                   l10n.episodeDownload,
-                  () => unawaited(manager.enqueue(podcast, episode)),
+                  () => unawaited(
+                    downloadEpisode(context, ref, podcast, episode),
+                  ),
                 ),
               if (download?.status == DownloadStatus.downloaded)
                 _action(

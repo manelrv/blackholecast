@@ -138,17 +138,30 @@ class DriftPodcastRepository implements PodcastRepository {
   }
 
   @override
-  Future<Podcast> subscribe(Uri feedUrl, {FeedCredentials? credentials}) async {
+  Future<Podcast> subscribe(
+    Uri feedUrl, {
+    FeedCredentials? credentials,
+    FeedUpdated? previewFeed,
+  }) async {
     final key = normalizeFeedUrl(feedUrl).toString();
     // A podcast followed before keeps the cap its listener chose (D43).
     final before = await (_db.select(
       _db.podcasts,
     )..where((p) => p.feedUrl.equals(key))).getSingleOrNull();
-    final result = await _fetcher.fetch(
-      feedUrl,
-      credentials: credentials,
-      maxEpisodes: before?.episodeCap ?? defaultEpisodeCap,
-    );
+    final cap = before?.episodeCap ?? defaultEpisodeCap;
+    final canReuse =
+        previewFeed != null &&
+        cap == defaultEpisodeCap &&
+        credentials == null &&
+        feedUrl.userInfo.isEmpty &&
+        normalizeFeedUrl(previewFeed.podcast.feedUrl).toString() == key;
+    final result = canReuse
+        ? previewFeed
+        : await _fetcher.fetch(
+            feedUrl,
+            credentials: credentials,
+            maxEpisodes: cap,
+          );
     final updated = switch (result) {
       FeedUpdated() => result,
       // No validators are sent, so a 304 would be a server bug.

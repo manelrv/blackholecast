@@ -111,6 +111,31 @@ void main() {
     },
   );
 
+  test('cachedCoverUri is the file of the stored cover, no download', () async {
+    final url = 'https://cdn/small.png';
+    expect(await cache.cachedCoverUri(Uri.parse(url), fetch: false), isNull);
+    expect(server.downloads, isEmpty);
+    await cache.fetchThumbnail(url);
+    final uri = await cache.cachedCoverUri(Uri.parse(url), fetch: false);
+    final stored = await cache.getFileFromCache(
+      CoverCacheManager.thumbnailKey(url),
+    );
+    expect(uri, stored!.file.uri);
+    expect(server.downloads, [url]);
+  });
+
+  test(
+    'cachedCoverUri fetches a missing cover and prefers a full-size one',
+    () async {
+      final url = 'https://cdn/big.png';
+      final uri = await cache.cachedCoverUri(Uri.parse(url));
+      expect(uri, isNotNull);
+      expect(server.downloads, [url]);
+      final full = await cache.putFile(url, _png(10, 10));
+      expect(await cache.cachedCoverUri(Uri.parse(url)), full.uri);
+    },
+  );
+
   test('a big cover is resized to 600 px and stored as a JPEG', () async {
     await cache.fetchThumbnail('https://cdn/big.png');
     final bytes = await thumbnailBytes('https://cdn/big.png');

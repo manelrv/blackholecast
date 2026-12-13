@@ -404,6 +404,9 @@ void main() {
       await pumpEventQueue();
 
       expect(player.state.speed, 1.0);
+      expect(playbackStateFor(player.state).speed, 0);
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      await pumpEventQueue();
       expect(playbackStateFor(player.state).speed, 1.0);
       expect(audio.speeds.last, 1.0);
     });

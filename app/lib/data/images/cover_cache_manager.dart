@@ -187,6 +187,31 @@ class CoverCacheManager extends CacheManager with ImageCacheManager {
       await getFileFromCache(thumbnailKey(url)) != null ||
       await getFileFromCache(url) != null;
 
+  /// The `file:` URI of the stored cover of [remote] (the full-size file if
+  /// one is kept, else the thumbnail), so the system can show it without a
+  /// network fetch. The file is one of this cache's, inside its folder. When
+  /// nothing is stored and [fetch] is set, the thumbnail is downloaded first;
+  /// null when it is still missing or the download fails.
+  Future<Uri?> cachedCoverUri(Uri remote, {bool fetch = true}) async {
+    final url = '$remote';
+    Future<Uri?> find() async {
+      for (final key in [url, thumbnailKey(url)]) {
+        final info = await getFileFromCache(key);
+        if (info != null && await info.file.exists()) return info.file.uri;
+      }
+      return null;
+    }
+
+    final stored = await find();
+    if (stored != null || !fetch) return stored;
+    try {
+      await fetchThumbnail(url);
+    } catch (_) {
+      return null;
+    }
+    return find();
+  }
+
   /// Downloads and stores the thumbnail of [url] when it is not cached yet.
   /// Throws when the download fails.
   Future<void> fetchThumbnail(String url) async {

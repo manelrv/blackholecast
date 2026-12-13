@@ -15,6 +15,7 @@ String _rss(String channelBody) =>
 const _parser = FeedParser();
 
 void main() {
+  _htmlReferenceTests();
   _fundingTests();
   group('full feed', () {
     late Podcast podcast;
@@ -318,5 +319,70 @@ void _fundingTests() {
         expect(feed.fundingUrl, raw);
       },
     );
+  });
+}
+
+String _item(String body) =>
+    '<item><enclosure url="https://orbit.example.com/a.mp3" '
+    'type="audio/mpeg"/>$body</item>';
+
+void _htmlReferenceTests() {
+  group('character references left in plain-text fields', () {
+    test('decodes author and channel title, once', () {
+      final podcast = _parser.parse(
+        _rss(
+          '<title><![CDATA[Horizonte &#8211; Iker]]></title>'
+          '<itunes:author>Horizonte &amp;#8211; Iker Jim&#233;nez'
+          '</itunes:author>',
+        ).replaceFirst(
+          '<rss ',
+          '<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" ',
+        ),
+        feedUrl: _feedUrl,
+      );
+      expect(podcast.title, 'Horizonte – Iker');
+      expect(podcast.author, 'Horizonte – Iker Jiménez');
+    });
+
+    test('decodes item titles, decimal and hex', () {
+      final podcast = _parser.parse(
+        _rss(
+          '<title>T</title>'
+          '${_item('<title>It&amp;#8217;s &amp;#x2013; ok</title>')}',
+        ),
+        feedUrl: _feedUrl,
+      );
+      expect(podcast.episodes.single.title, 'It’s – ok');
+    });
+
+    test('keeps AT&T and invalid references as written', () {
+      final podcast = _parser.parse(
+        _rss(
+          '<title>AT&amp;T</title>'
+          '${_item('<title>x &amp;#99999999; y &#99999999;</title>')}',
+        ),
+        feedUrl: _feedUrl,
+      );
+      expect(podcast.title, 'AT&T');
+      expect(podcast.episodes.single.title, 'x &#99999999; y &#99999999;');
+    });
+
+    test('decodes labels but leaves description and notes as HTML', () {
+      final podcast = _parser.parse(
+        _rss(
+          '<title>T</title><description><![CDATA[<p>a &#8211; b &amp; c</p>]]>'
+          '</description>'
+          '${_item('<title>E</title><description>&lt;p&gt;x &amp;#8211; y&lt;/p&gt;</description>'
+          '<podcast:season name="S &amp;#8211; 1">1</podcast:season>')}',
+        ).replaceFirst(
+          '<rss ',
+          '<rss xmlns:podcast="https://podcastindex.org/namespace/1.0" ',
+        ),
+        feedUrl: _feedUrl,
+      );
+      expect(podcast.description, '<p>a &#8211; b &amp; c</p>');
+      expect(podcast.episodes.single.description, '<p>x &#8211; y</p>');
+      expect(podcast.episodes.single.seasonName, 'S – 1');
+    });
   });
 }

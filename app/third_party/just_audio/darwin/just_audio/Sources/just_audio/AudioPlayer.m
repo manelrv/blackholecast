@@ -998,9 +998,28 @@
 
 - (void)sendError:(NSNumber *)errorCode errorMessage:(NSString *)errorMessage playerItem:(IndexedPlayerItem *)playerItem switchToIdle:(BOOL)switchToIdle {
     //NSLog(@"sendError (%@) %@", errorCode, errorMessage);
+    NSMutableDictionary *details = playerItem != nil
+        ? [@{@"index": @([self indexForItem:playerItem])} mutableCopy] : nil;
+    if (playerItem == _player.currentItem && playerItem != nil) {
+        for (NSError *cause = playerItem.error; cause != nil;
+             cause = cause.userInfo[NSUnderlyingErrorKey]) {
+            if (![cause.domain isEqualToString:NSURLErrorDomain]) continue;
+            switch (cause.code) {
+                case NSURLErrorNotConnectedToInternet:
+                case NSURLErrorNetworkConnectionLost:
+                case NSURLErrorTimedOut:
+                case NSURLErrorCannotFindHost:
+                case NSURLErrorCannotConnectToHost:
+                case NSURLErrorDNSLookupFailed:
+                    details[@"networkFailurePositionMs"] = @([self getCurrentPosition]);
+                    break;
+            }
+            if (details[@"networkFailurePositionMs"] != nil) break;
+        }
+    }
     FlutterError *flutterError = [FlutterError errorWithCode:[NSString stringWithFormat:@"%@", errorCode]
                                                      message:errorMessage
-                                                     details:playerItem != nil ? @{@"index": @([self indexForItem:playerItem])} : nil];
+                                                     details:details];
     [_eventChannel sendEvent:flutterError];
     _errorCode = errorCode;
     _errorMessage = errorMessage;

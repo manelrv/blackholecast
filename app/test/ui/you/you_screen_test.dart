@@ -133,7 +133,7 @@ void main() {
     await pump(tester);
     await openYouEntry(tester, l10n.settingsAbout);
     expect(find.byType(AboutScreen), findsOneWidget);
-    expect(find.text(l10n.aboutVersion(appVersion)), findsOneWidget);
+    expect(find.text(l10n.aboutVersion(appVersion, appBuild)), findsOneWidget);
   });
 
   for (final (title, screen) in [(l10n.settingsTitle, SettingsScreen)]) {

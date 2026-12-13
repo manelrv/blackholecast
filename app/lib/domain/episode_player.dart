@@ -46,6 +46,10 @@ class SponsorSkip {
 /// before the player stops and reports [AudioStartTimeout].
 const audioStartTimeout = Duration(seconds: 30);
 
+/// How long a streamed episode must report no loading before
+/// [PlaybackState.stalled] clears.
+const stallHold = Duration(seconds: 3);
+
 /// [PlaybackState.error] when a streamed episode produced no audio within
 /// [audioStartTimeout] of the play request (the audio server did not answer).
 class AudioStartTimeout {
@@ -53,6 +57,14 @@ class AudioStartTimeout {
 
   @override
   String toString() => 'AudioStartTimeout';
+}
+
+/// A streamed episode lost its connection after audio had started.
+class AudioConnectionLost {
+  const AudioConnectionLost();
+
+  @override
+  String toString() => 'AudioConnectionLost';
 }
 
 /// What the player is doing right now. Immutable; [idle] means nothing is
@@ -77,6 +89,9 @@ class PlaybackState {
     this.effectsApplied = false,
     this.sponsorSkip,
     this.audioStarted = true,
+    this.waitingForNetwork = false,
+    this.streaming = false,
+    this.stalled = false,
   });
 
   /// Nothing loaded.
@@ -155,6 +170,20 @@ class PlaybackState {
   /// false until it is loaded again.
   final bool audioStarted;
 
+  /// A lost stream is waiting for the network or reloading automatically.
+  /// The media session stays buffering until the reload starts playing.
+  final bool waitingForNetwork;
+
+  /// The current source is a stream rather than a downloaded file.
+  final bool streaming;
+
+  /// A streamed, playing episode is waiting for data: true from the first
+  /// [loading] report and until it has reported none for [stallHold]. Holds
+  /// through engines that flap [loading] on and off while offline (iOS).
+  /// While it is true and the device is offline the [position] stays where
+  /// the stall began.
+  final bool stalled;
+
   /// Index in [chapters] of the chapter playing now; -1 without chapters or
   /// before the first one.
   int get chapterIndex => chapterIndexAt(chapters, position);
@@ -185,6 +214,9 @@ class PlaybackState {
     bool? effectsApplied,
     SponsorSkip? sponsorSkip,
     bool? audioStarted,
+    bool? waitingForNetwork,
+    bool? streaming,
+    bool? stalled,
     bool clearError = false,
   }) => PlaybackState(
     podcast: podcast ?? this.podcast,
@@ -205,6 +237,9 @@ class PlaybackState {
     effectsApplied: effectsApplied ?? this.effectsApplied,
     sponsorSkip: sponsorSkip ?? this.sponsorSkip,
     audioStarted: audioStarted ?? this.audioStarted,
+    waitingForNetwork: waitingForNetwork ?? this.waitingForNetwork,
+    streaming: streaming ?? this.streaming,
+    stalled: stalled ?? this.stalled,
   );
 }
 
