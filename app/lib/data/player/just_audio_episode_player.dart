@@ -60,6 +60,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }) : _engine = engine ?? JustAudioEngine(audio: audio) {
     _standard = _engine;
     _subscribe();
+    _networkSub = _network?.watch().listen(
+      (type) => _offline = type == NetworkType.none,
+      onError: (Object _) {},
+    );
   }
 
   void _subscribe() {
@@ -82,10 +86,12 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         if (_watchStart) _bufferedBase ??= b;
         if (_sourceLoading) _noteAudioStarted(buffering: true);
       }, onError: _fail),
-      engine.positions.listen(
-        (p) => _audioUpdate((state) => state.copyWith(position: p)),
-        onError: _fail,
-      ),
+      engine.positions.listen((p) {
+        _enginePosition = p;
+        // AVPlayer advances its clock while a stalled stream plays nothing.
+        if (_state.stalled && _offline) return;
+        _audioUpdate((state) => state.copyWith(position: p));
+      }, onError: _fail),
       engine.durations.listen((d) {
         // Only the audio's own duration confirms the length of this source.
         if (_sourceLoading) _confirm(d);
@@ -125,6 +131,25 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   Timer? _startTimer;
 
   Timer? _resumeDeadline;
+
+  /// True once the loaded stream reported playing without loading: loading
+  /// before that is the start, not a stall.
+  var _playedSinceLoad = false;
+
+  StreamSubscription<NetworkType>? _networkSub;
+  var _offline = false;
+
+  /// Ends the stall [stallHold] after the last loading report.
+  Timer? _stallTimer;
+
+  /// The engine's latest position, also while [PlaybackState.stalled] keeps
+  /// the published one still.
+  var _enginePosition = Duration.zero;
+
+  /// The position where the current stall began, and the engine's position at
+  /// its latest loading report.
+  var _stallStart = Duration.zero;
+  var _stallEnd = Duration.zero;
   StreamSubscription<NetworkType>? _reconnect;
 
   /// True while the latest load is a streamed one whose audio has not really
@@ -242,8 +267,47 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       _clearReconnectWatch();
       next = next.copyWith(waitingForNetwork: false);
     }
+    next = _trackStall(next);
     _state = next;
     _changes.add(next);
+  }
+
+  /// Sets [PlaybackState.stalled] on [next]: on at a loading report of a
+  /// started stream that plays, off [stallHold] after the last one, or at
+  /// once when that no longer holds.
+  PlaybackState _trackStall(PlaybackState next) {
+    final active =
+        next.streaming &&
+        next.audioStarted &&
+        next.playing &&
+        !next.completed &&
+        next.error == null;
+    if (active && !next.loading) _playedSinceLoad = true;
+    if (active && next.loading && _playedSinceLoad) {
+      _stallTimer?.cancel();
+      _stallTimer = null;
+      if (!_state.stalled) _stallStart = _state.position;
+      _stallEnd = _enginePosition;
+      return next.stalled ? next : next.copyWith(stalled: true);
+    }
+    if (!active) {
+      _stallTimer?.cancel();
+      _stallTimer = null;
+      return next.stalled ? next.copyWith(stalled: false) : next;
+    }
+    if (next.stalled) _stallTimer ??= Timer(stallHold, _endStall);
+    return next;
+  }
+
+  /// The engine reported no loading for [stallHold]: playback is real again.
+  /// An engine that crept forward through the stall played nothing there, so
+  /// go back to where the audio stopped.
+  void _endStall() {
+    _stallTimer = null;
+    if (_disposed || !_state.stalled) return;
+    final crept = _stallEnd - _stallStart > const Duration(seconds: 1);
+    _update((s) => s.copyWith(stalled: false));
+    if (crept) unawaited(seek(_stallStart).catchError((Object _) {}));
   }
 
   /// Ignores late events while nothing is loaded.
@@ -748,6 +812,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _lastResumeAt = resumeAt;
     _lastExactStart = exactStart;
     _sourceLoadedOnce = false;
+    _playedSinceLoad = false;
     // A hand-over goes on with the state of the episode it moves.
     final wasPlaying = _state.playing;
     _wantPlaying = handOver ? wasPlaying : true;
@@ -1100,6 +1165,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _fresh = false;
     _markLanding(position);
     _update((s) => s.copyWith(position: position, seekCount: s.seekCount + 1));
+    _stallStart = _stallEnd = position;
     try {
       await _engine.seek(position);
     } catch (_) {
@@ -1159,6 +1225,8 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _disposed = true;
     _generation++; // loads in flight give up
     _startTimer?.cancel();
+    _stallTimer?.cancel();
+    await _networkSub?.cancel();
     _dropPodcastWatch();
     final held = _pinned;
     _pinned = null;

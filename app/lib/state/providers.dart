@@ -1437,10 +1437,7 @@ final playbackNoticeProvider = Provider.autoDispose<Object?>((ref) {
   if (state == null) return null;
   final error = state.error;
   if (error != null) return error;
-  if (state.streaming &&
-      state.playing &&
-      state.loading &&
-      !state.completed &&
+  if (state.stalled &&
       !state.waitingForNetwork &&
       ref.watch(networkTypeProvider).value == NetworkType.none) {
     return const AudioConnectionLost();

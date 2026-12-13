@@ -15,7 +15,7 @@ import 'just_audio_episode_player_test.dart'
     show ControlledAudio, episode, podcast;
 
 class _Network implements NetworkStatus {
-  final changes = StreamController<NetworkType>();
+  final changes = StreamController<NetworkType>.broadcast();
   @override
   Stream<NetworkType> watch() => changes.stream;
 }
@@ -152,6 +152,7 @@ void main() {
       ]) {
         audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
         time.flushMicrotasks();
+        time.elapse(const Duration(seconds: 3));
         expect(
           published.last.processingState,
           session.AudioProcessingState.ready,
@@ -177,6 +178,7 @@ void main() {
       }
       audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
       time.flushMicrotasks();
+      time.elapse(const Duration(seconds: 3));
       expect(
         published.last.processingState,
         session.AudioProcessingState.ready,
@@ -185,6 +187,90 @@ void main() {
       expect(published.last.playing, isTrue);
       unawaited(sub.cancel());
       unawaited(handler.dispose());
+      unawaited(player.dispose());
+      time.flushMicrotasks();
+    });
+  });
+
+  test('media session stays at speed 0 through iOS loading pulses', () {
+    fakeAsync((time) {
+      final audio = ControlledAudio()..dataOnLoad = true;
+      final network = _Network();
+      final player = JustAudioEpisodePlayer(audio: audio, network: network);
+      network.changes.add(NetworkType.none);
+      final handler = EpisodeAudioHandler(player, flush: () async {});
+      unawaited(player.play(podcast, first));
+      time.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(duration);
+      time.flushMicrotasks();
+      const start = Duration(minutes: 5);
+      audio.positionCtl.add(start);
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      time.flushMicrotasks();
+
+      final published = <session.PlaybackState>[];
+      final sub = handler.playbackState.skip(1).listen(published.add);
+      audio.stateCtl.add(PlayerState(true, ProcessingState.buffering));
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      time.flushMicrotasks();
+      for (var i = 0; i < 17; i++) {
+        time.elapse(const Duration(milliseconds: 570));
+        audio.positionCtl.add(start + Duration(milliseconds: 400 * (i + 1)));
+        audio.stateCtl.add(PlayerState(true, ProcessingState.buffering));
+        audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+        time.flushMicrotasks();
+      }
+      expect(published, isNotEmpty);
+      expect(published.map((s) => s.speed).toSet(), {0});
+      expect(published.every((s) => s.playing), isTrue);
+      // The engine crept 6.8 s without audio: nothing shows it.
+      expect(published.map((s) => s.updatePosition).toSet(), {start});
+      expect(player.state.position, start);
+      expect(audio.seekCalls, isEmpty);
+
+      time.elapse(const Duration(milliseconds: 2900));
+      expect(published.last.speed, 0);
+      expect(audio.seekCalls, isEmpty);
+      time.elapse(const Duration(milliseconds: 200));
+      expect(published.last.speed, 1.0);
+      expect(published.last.playing, isTrue);
+      // Back to where the audio stopped, once.
+      expect(audio.seekCalls, [start]);
+      expect(player.state.position, start);
+      time.elapse(const Duration(seconds: 10));
+      expect(audio.seekCalls, [start]);
+      unawaited(sub.cancel());
+      unawaited(handler.dispose());
+      unawaited(player.dispose());
+      time.flushMicrotasks();
+    });
+  });
+
+  test('a short rebuffer neither freezes nor rewinds the position', () {
+    fakeAsync((time) {
+      final audio = ControlledAudio()..dataOnLoad = true;
+      final player = JustAudioEpisodePlayer(audio: audio);
+      unawaited(player.play(podcast, first));
+      time.flushMicrotasks();
+      audio.setUrlCompleters.single.complete(duration);
+      time.flushMicrotasks();
+      audio.positionCtl.add(const Duration(minutes: 5));
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      time.flushMicrotasks();
+
+      audio.stateCtl.add(PlayerState(true, ProcessingState.buffering));
+      time.flushMicrotasks();
+      expect(player.state.stalled, isTrue);
+      audio.positionCtl.add(const Duration(minutes: 5, milliseconds: 300));
+      audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+      time.flushMicrotasks();
+      time.elapse(const Duration(seconds: 3));
+      audio.positionCtl.add(const Duration(minutes: 5, seconds: 3));
+      time.flushMicrotasks();
+
+      expect(player.state.stalled, isFalse);
+      expect(player.state.position, const Duration(minutes: 5, seconds: 3));
+      expect(audio.seekCalls, isEmpty);
       unawaited(player.dispose());
       time.flushMicrotasks();
     });

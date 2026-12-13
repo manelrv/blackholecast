@@ -108,6 +108,7 @@ audio.PlaybackState playbackStateFor(
       ? audio.AudioProcessingState.loading
       : audio.AudioProcessingState.ready;
   final stalled =
+      state.stalled ||
       processingState == audio.AudioProcessingState.buffering ||
       processingState == audio.AudioProcessingState.loading;
   return audio.PlaybackState(

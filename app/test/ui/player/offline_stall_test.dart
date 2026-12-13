@@ -107,6 +107,8 @@ void main() {
         audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
         await tester.pump();
         await tester.pump();
+        expect(lost, downloaded ? findsNothing : findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
         expect(lost, findsNothing);
         expect(audio.playCalls, 1);
         if (!downloaded) {
@@ -125,6 +127,93 @@ void main() {
           expect(player.state.waitingForNetwork, isTrue);
           expect(audio.stopCalls, 1);
         }
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  // I30 (device trace): iOS reports loading=true then loading=false in the
+  // same millisecond, about every 570 ms, while offline.
+  for (final downloaded in [false, true]) {
+    testWidgets(
+      downloaded
+          ? 'loading pulses of a downloaded episode show no notice'
+          : 'the notice holds through loading pulses and clears 3 s after',
+      (tester) async {
+        final audio = ControlledAudio()..dataOnLoad = true;
+        final network = _Network()..current = NetworkType.none;
+        final first = episode('A');
+        final player = JustAudioEpisodePlayer(
+          audio: audio,
+          network: network,
+          localFiles: downloaded
+              ? FakeLocalEpisodeFiles({(podcast.feedUrl, first.guid): '/a.mp3'})
+              : null,
+        );
+        addTearDown(() async {
+          await player.dispose();
+          await network.changes.close();
+        });
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              episodePlayerProvider.overrideWithValue(player),
+              playbackStateProvider.overrideWith((ref) => player.states),
+              networkStatusProvider.overrideWithValue(network),
+            ],
+            child: MaterialApp(
+              theme: BhcTheme.dark(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: MiniPlayer()),
+            ),
+          ),
+        );
+        unawaited(player.play(podcast, first));
+        await tester.pump();
+        (downloaded
+                ? audio.setFilePathCompleters.single
+                : audio.setUrlCompleters.single)
+            .complete(const Duration(hours: 1));
+        audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+        await tester.pump();
+        await tester.pump();
+        expect(lost, findsNothing);
+
+        Future<void> pulse() async {
+          audio.stateCtl.add(PlayerState(true, ProcessingState.buffering));
+          audio.stateCtl.add(PlayerState(true, ProcessingState.ready));
+          await tester.pump();
+        }
+
+        // The first pulse starts the stall and the notice's network watch.
+        await pulse();
+        await tester.pump();
+        await tester.pump();
+        for (var i = 0; i < 18; i++) {
+          await pulse();
+          await tester.pump();
+          expect(lost, downloaded ? findsNothing : findsOneWidget);
+          await tester.pump(const Duration(milliseconds: 570));
+          expect(lost, downloaded ? findsNothing : findsOneWidget);
+        }
+        if (downloaded) return;
+
+        await tester.pump(const Duration(milliseconds: 2400));
+        expect(lost, findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(lost, findsNothing);
+
+        await pulse();
+        await tester.pump();
+        expect(lost, findsOneWidget);
+        network.set(NetworkType.wifi);
+        await tester.pump();
+        await tester.pump();
+        expect(lost, findsNothing);
+        await pulse();
+        await tester.pump();
+        expect(lost, findsNothing);
+        await tester.pump(const Duration(seconds: 4));
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
