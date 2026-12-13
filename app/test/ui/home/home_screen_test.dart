@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/download.dart';
+import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
@@ -18,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_bookmark_repository.dart';
 import '../../support/fake_download_manager.dart';
+import '../../support/fake_episode_player.dart';
 import '../../support/fake_episode_state_repository.dart';
 import '../../support/fake_history_repository.dart';
 import '../../support/fake_listening_stats_repository.dart';
@@ -42,6 +44,7 @@ Future<void> _pump(
   FakeEpisodeStateRepository? states,
   FakeQueueRepository? queue,
   FakeDownloadManager? downloads,
+  FakeEpisodePlayer? player,
   FakeBookmarkRepository? bookmarks,
   FakeHistoryRepository? history,
   FakeListeningStatsRepository? stats,
@@ -53,6 +56,7 @@ Future<void> _pump(
   episodeStates: states,
   queue: queue,
   downloads: downloads,
+  player: player,
   bookmarks: bookmarks,
   history: history,
   stats: stats,
@@ -285,24 +289,93 @@ void main() {
       expect(find.byType(EpisodeDetailScreen), findsNothing);
     });
 
-    testWidgets('the add button queues the episode at the end', (tester) async {
+    testWidgets('the row has Play, not an add-to-queue button', (tester) async {
+      await _pump(tester, [alpha]);
+      final row = _row(alpha, 'Fresh');
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byKey(const ValueKey('play-Fresh')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byTooltip(l10n.episodeMenuAddLast),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: row, matching: find.byIcon(Icons.playlist_add)),
+        findsNothing,
+      );
+    });
+
+    testWidgets('Play starts the episode like the podcast list', (
+      tester,
+    ) async {
+      final player = FakeEpisodePlayer();
+      await _pump(tester, [alpha], player: player);
+      await tester.tap(
+        find.descendant(
+          of: _row(alpha, 'Yesterdays'),
+          matching: find.byKey(const ValueKey('play-Yesterdays')),
+        ),
+      );
+      await tester.pump();
+      expect(player.playCalls.map((c) => c.$2.guid), ['Yesterdays']);
+      // The tap did not open the detail.
+      expect(find.byType(EpisodeDetailScreen), findsNothing);
+    });
+
+    testWidgets('the playing episode shows Pause; tapping it pauses', (
+      tester,
+    ) async {
+      final player = FakeEpisodePlayer();
+      await _pump(tester, [alpha], player: player);
+      player.emit(
+        PlaybackState(
+          podcast: alpha,
+          episode: alpha.episodes.firstWhere((e) => e.guid == 'Fresh'),
+          playing: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: _row(alpha, 'Fresh'),
+          matching: find.byIcon(Icons.pause),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: _row(alpha, 'Yesterdays'),
+          matching: find.byIcon(Icons.pause),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('play-Fresh')));
+      await tester.pump();
+      expect(player.pauseCalls, 1);
+    });
+
+    testWidgets('the long-press menu still adds the episode at the end', (
+      tester,
+    ) async {
       final queued = podcastOf('Queued', episodes: [episodeOf('First')]);
       final queue = FakeQueueRepository([(queued, queued.episodes.single)]);
       await _pump(tester, [alpha], queue: queue);
-      final add = find.descendant(
-        of: _row(alpha, 'Yesterdays'),
-        matching: find.byTooltip(l10n.episodeMenuAddLast),
-      );
-      expect(add, findsOneWidget);
-      await tester.tap(add);
+      await tester.longPress(_row(alpha, 'Yesterdays'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.episodeMenuAddLast));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(queue.current.map((e) => e.episode.guid), ['First', 'Yesterdays']);
       expect(queue.writes, ['addLast']);
       expect(find.text(l10n.queueAddedLast), findsOneWidget);
-      // The tap on the button did not open the detail.
-      expect(find.byType(EpisodeDetailScreen), findsNothing);
     });
   });
 
