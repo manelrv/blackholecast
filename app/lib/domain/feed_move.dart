@@ -1,0 +1,87 @@
+/// Rules for moving from a feed the show abandoned to its newer feed (D47,
+/// `odd/tasks/abandoned-feed-notice.md`). Nothing is stored here.
+library;
+
+import 'library_view.dart' show foldForSearch;
+import 'podcast.dart';
+
+/// Whether a feed whose newest episode is from [newest] stopped publishing:
+/// more than 6 calendar months before [now] (S1). A feed without dated
+/// episodes is never called abandoned.
+bool isAbandoned(DateTime? newest, DateTime now) {
+  if (newest == null) return false;
+  final utc = now.toUtc();
+  final limit = DateTime.utc(
+    utc.year,
+    utc.month - 6,
+    utc.day,
+    utc.hour,
+    utc.minute,
+    utc.second,
+  );
+  return newest.isBefore(limit);
+}
+
+/// Whether two titles and authors name the same show: the same title folded
+/// (case, accents, outer spaces), and the same folded author unless one of
+/// them gives none (a missing author does not tell shows apart).
+bool sameShow(String titleA, String? authorA, String titleB, String? authorB) {
+  if (foldForSearch(titleA.trim()) != foldForSearch(titleB.trim())) {
+    return false;
+  }
+  final x = authorA?.trim(), y = authorB?.trim();
+  if (x == null || x.isEmpty || y == null || y.isEmpty) return true;
+  return foldForSearch(x) == foldForSearch(y);
+}
+
+/// For the episodes of the old feed [from], the guid of the same episode in
+/// the new feed [to] (S4): the same guid first, then the same audio URL, then
+/// the same folded title published the same UTC day. An audio URL or title
+/// and day that two episodes of [to] share matches nothing, and each episode
+/// of [to] is matched once at most. Old episodes without a match are absent.
+Map<String, String> matchEpisodes(List<Episode> from, List<Episode> to) {
+  final matched = <String, String>{};
+  final used = <String>{};
+  final guids = {for (final e in to) e.guid};
+  for (final e in from) {
+    if (guids.contains(e.guid)) {
+      matched[e.guid] = e.guid;
+      used.add(e.guid);
+    }
+  }
+  final byAudio = _unique(to, (e) => e.enclosure.url.toString());
+  final byTitle = _unique(to, _titleAndDay);
+  for (final e in from) {
+    if (matched.containsKey(e.guid)) continue;
+    for (final guid in [
+      byAudio[e.enclosure.url.toString()],
+      if (_titleAndDay(e) case final key?) byTitle[key],
+    ]) {
+      if (guid != null && used.add(guid)) {
+        matched[e.guid] = guid;
+        break;
+      }
+    }
+  }
+  return matched;
+}
+
+/// The guid of each key that exactly one episode of [episodes] has.
+Map<String, String> _unique(
+  List<Episode> episodes,
+  String? Function(Episode) keyOf,
+) {
+  final found = <String, String?>{};
+  for (final e in episodes) {
+    final key = keyOf(e);
+    if (key == null) continue;
+    found[key] = found.containsKey(key) ? null : e.guid;
+  }
+  return {for (final entry in found.entries) entry.key: ?entry.value};
+}
+
+String? _titleAndDay(Episode e) {
+  final at = e.publishedAt?.toUtc();
+  if (at == null) return null;
+  return '${foldForSearch(e.title.trim())}\n${at.year}-${at.month}-${at.day}';
+}
