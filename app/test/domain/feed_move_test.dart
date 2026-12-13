@@ -174,6 +174,40 @@ void main() {
         },
       );
 
+      test('guid and audio reserve new episodes before weaker matches, in '
+          'any order', () {
+        final day = DateTime.utc(2022, 4, 3);
+        final old = [
+          episode('audio-claim', audio: 'https://cdn.example.com/guid.mp3'),
+          episode('same-guid'),
+          episode('title-claim', title: 'Interview', at: day),
+          episode(
+            'audio-winner',
+            audio: 'https://cdn.example.com/interview.mp3',
+          ),
+          episode('title-winner', title: 'Recáp', at: day),
+        ];
+        final fresh = [
+          episode('same-guid', audio: 'https://cdn.example.com/guid.mp3'),
+          episode(
+            'new-interview',
+            title: 'Interview',
+            at: day,
+            audio: 'https://cdn.example.com/interview.mp3',
+          ),
+          episode('new-recap', title: 'recap', at: day),
+        ];
+        for (final from in [old, old.reversed.toList()]) {
+          for (final to in [fresh, fresh.reversed.toList()]) {
+            expect(matchEpisodes(from, to), {
+              'same-guid': 'same-guid',
+              'audio-winner': 'new-interview',
+              'title-winner': 'new-recap',
+            });
+          }
+        }
+      });
+
       test('an audio URL that two old episodes share matches nothing', () {
         expect(
           matchEpisodes(
