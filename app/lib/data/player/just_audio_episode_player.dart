@@ -472,9 +472,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _wantPlaying = false;
     _sourceLoading = false; // Ignore the discarded source's late events.
     _streamStarted = false;
+    final network = _network;
     _update(
       (s) => s.copyWith(
         error: const AudioConnectionLost(),
+        waitingForNetwork: network != null,
         position: position,
         playing: false,
         loading: false,
@@ -482,7 +484,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     );
     unawaited(_engine.stop().catchError((Object _) {}));
 
-    final network = _network;
     if (network == null) return;
     _resumeDeadline = Timer(const Duration(minutes: 10), _cancelReconnect);
     _reconnect = network.watch().listen((type) {
@@ -500,6 +501,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     final reconnect = _reconnect;
     _reconnect = null;
     if (reconnect != null) unawaited(reconnect.cancel());
+    if (_state.waitingForNetwork) {
+      _update((s) => s.copyWith(waitingForNetwork: false));
+    }
   }
 
   /// A streamed load that makes no audio within [audioStartTimeout] stops
@@ -687,7 +691,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     // A closed player takes no new request (and so pins nothing).
     if (_disposed) return;
     final generation = ++_generation;
-    _cancelReconnect();
     _startTimer?.cancel();
     _watchStart = false;
     // Only a streamed source that already started keeps its start.
@@ -721,6 +724,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
               playing: wasPlaying,
               loading: true,
               clearError: true,
+              waitingForNetwork: false,
             )
           : PlaybackState(
               loadId: generation,
@@ -733,6 +737,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
               effectsApplied: _engine.appliesEffects,
             ),
     );
+    // Replace the waiting state with loading before cancelling the watch, so
+    // retrying doesn't briefly publish a paused error to the media session.
+    _cancelReconnect();
     try {
       final start = resumeAt ?? await _startPosition(podcast, episode);
       if (generation != _generation) return;
@@ -1104,9 +1111,9 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   @override
   Future<void> dispose() async {
+    _cancelReconnect();
     _disposed = true;
     _generation++; // loads in flight give up
-    _cancelReconnect();
     _startTimer?.cancel();
     _dropPodcastWatch();
     final held = _pinned;

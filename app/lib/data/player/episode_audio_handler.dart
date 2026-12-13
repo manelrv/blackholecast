@@ -95,8 +95,9 @@ audio.PlaybackState playbackStateFor(
       processingState: audio.AudioProcessingState.idle,
     );
   }
-  final failed = state.error != null;
-  final playing = state.playing && !failed;
+  final waiting = state.waitingForNetwork;
+  final failed = !waiting && state.error != null;
+  final playing = waiting || (state.playing && !failed);
   return audio.PlaybackState(
     controls: [
       audio.MediaControl.rewind,
@@ -111,7 +112,9 @@ audio.PlaybackState playbackStateFor(
       audio.MediaAction.seekForward,
     },
     androidCompactActionIndices: const [0, 1, 2],
-    processingState: failed
+    processingState: waiting
+        ? audio.AudioProcessingState.buffering
+        : failed
         ? audio.AudioProcessingState.error
         : state.completed
         ? audio.AudioProcessingState.completed

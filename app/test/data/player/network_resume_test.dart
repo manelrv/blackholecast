@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart' as session;
+
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/data/player/just_audio_episode_player.dart';
 import 'package:blackholecast/domain/network_status.dart';
@@ -28,14 +30,22 @@ void main() {
   final second = episode('B');
 
   void scenario(
-    void Function(FakeAsync, ControlledAudio, JustAudioEpisodePlayer, _Network)
+    void Function(
+      FakeAsync,
+      ControlledAudio,
+      JustAudioEpisodePlayer,
+      _Network,
+      EpisodeAudioHandler,
+    )
     check, {
     bool networkError = true,
+    Future<void> Function()? flush,
   }) {
     fakeAsync((time) {
       final audio = ControlledAudio()..dataOnLoad = true;
       final network = _Network();
       final player = JustAudioEpisodePlayer(audio: audio, network: network);
+      final handler = EpisodeAudioHandler(player, flush: flush ?? () async {});
       unawaited(player.play(podcast, first));
       time.flushMicrotasks();
       audio.setUrlCompleters.single.complete(duration);
@@ -71,8 +81,9 @@ void main() {
         expect(player.state.playing, isFalse);
         expect(player.state.position, stopped);
       }
-      check(time, audio, player, network);
-      unawaited(player.dispose());
+      check(time, audio, player, network, handler);
+      unawaited(handler.dispose());
+      if (!audio.disposed) unawaited(player.dispose());
       unawaited(network.changes.close());
       time.flushMicrotasks();
     });
@@ -94,8 +105,30 @@ void main() {
     expect(audio.playCalls, 2);
   }
 
+  void expectWaiting(session.PlaybackState state) {
+    expect(state.processingState, session.AudioProcessingState.buffering);
+    expect(state.playing, isTrue);
+    expect(state.errorMessage, isNull);
+    expect(state.controls, contains(session.MediaControl.pause));
+    expect(state.updatePosition, stopped);
+  }
+
+  void expectPaused(session.PlaybackState state) {
+    expect(state.processingState, session.AudioProcessingState.error);
+    expect(state.playing, isFalse);
+    expect(state.errorMessage, 'AudioConnectionLost');
+    expect(state.controls, contains(session.MediaControl.play));
+    expect(state.updatePosition, stopped);
+  }
+
+  test('media session reports buffering while reconnect is pending', () {
+    scenario((time, audio, player, network, handler) {
+      expectWaiting(handler.playbackState.value);
+    });
+  });
+
   test('network failure shows Play and manual retry starts exactly there', () {
-    scenario((time, audio, player, network) {
+    scenario((time, audio, player, network, handler) {
       unawaited(player.resume());
       time.flushMicrotasks();
       expectRestart(time, audio, player);
@@ -105,19 +138,29 @@ void main() {
     });
   });
 
-  test('online just before ten minutes resumes exactly at the failure', () {
-    scenario((time, audio, player, network) {
+  test('media session goes from buffering to ready on auto-resume', () {
+    scenario((time, audio, player, network, handler) {
       time.elapse(const Duration(minutes: 9, seconds: 59));
+      final waiting = handler.playbackState.value;
       expect(audio.setUrlCalls, hasLength(1));
       network.changes.add(NetworkType.wifi);
       time.flushMicrotasks();
       expectRestart(time, audio, player);
+      final resumed = handler.playbackState.value;
+      expect(resumed.processingState, session.AudioProcessingState.ready);
+      expect(resumed.playing, isTrue);
+      expect(resumed.errorMessage, isNull);
+      expect(resumed.updatePosition, stopped);
+      expectWaiting(waiting);
     });
   });
 
-  test('at ten minutes online leaves playback paused with the message', () {
-    scenario((time, audio, player, network) {
-      time.elapse(const Duration(minutes: 10));
+  test('media session goes from buffering to paused at ten minutes', () {
+    scenario((time, audio, player, network, handler) {
+      time.elapse(const Duration(minutes: 9, seconds: 59, milliseconds: 999));
+      final waiting = handler.playbackState.value;
+      time.elapse(const Duration(milliseconds: 1));
+      expectPaused(handler.playbackState.value);
       network.changes.add(NetworkType.wifi);
       time.flushMicrotasks();
       expect(audio.setUrlCalls, hasLength(1));
@@ -128,13 +171,16 @@ void main() {
         playbackErrorText(AppLocalizationsEn(), player.state.error!),
         lostMessage,
       );
+      expectWaiting(waiting);
     });
   });
 
-  test('pause cancels auto-resume but keeps the failure position', () {
-    scenario((time, audio, player, network) {
-      unawaited(player.pause());
+  test('media session pause cancels reconnect and keeps the position', () {
+    scenario((time, audio, player, network, handler) {
+      final waiting = handler.playbackState.value;
+      unawaited(handler.pause());
       time.flushMicrotasks();
+      expectPaused(handler.playbackState.value);
       network.changes.add(NetworkType.mobile);
       time.flushMicrotasks();
       expect(audio.setUrlCalls, hasLength(1));
@@ -144,13 +190,13 @@ void main() {
       unawaited(player.play(podcast, first));
       time.flushMicrotasks();
       expectRestart(time, audio, player);
+      expectWaiting(waiting);
     });
   });
 
   test('media session stop cancels automatic resume', () {
-    scenario((time, audio, player, network) {
-      var flushes = 0;
-      final handler = EpisodeAudioHandler(player, flush: () async => flushes++);
+    var flushes = 0;
+    scenario((time, audio, player, network, handler) {
       unawaited(handler.stop());
       time.flushMicrotasks();
       network.changes.add(NetworkType.wifi);
@@ -160,12 +206,25 @@ void main() {
       expect(audio.playCalls, 1);
       expect(player.state.playing, isFalse);
       expect(player.state.position, stopped);
-      unawaited(handler.dispose());
+      expectPaused(handler.playbackState.value);
+    }, flush: () async => flushes++);
+  });
+
+  test('disposing the player ends media session buffering', () {
+    scenario((time, audio, player, network, handler) {
+      expectWaiting(handler.playbackState.value);
+      unawaited(player.dispose());
+      time.flushMicrotasks();
+      expectPaused(handler.playbackState.value);
+      network.changes.add(NetworkType.wifi);
+      time.flushMicrotasks();
+      expect(audio.setUrlCalls, hasLength(1));
+      expect(audio.playCalls, 1);
     });
   });
 
   test('another episode cancels automatic resume', () {
-    scenario((time, audio, player, network) {
+    scenario((time, audio, player, network, handler) {
       unawaited(player.play(podcast, second));
       time.flushMicrotasks();
       network.changes.add(NetworkType.wifi);
@@ -177,12 +236,20 @@ void main() {
       expect(audio.initialPositions, [null, null]);
       expect(player.state.episode, second);
       expect(player.state.error, isNull);
+      final loading = handler.playbackState.value;
+      expect(loading.processingState, session.AudioProcessingState.loading);
+      expect(loading.playing, isTrue);
+      expect(loading.errorMessage, isNull);
     });
   });
 
   test('a non-network source error stays generic and does not auto-resume', () {
-    scenario((time, audio, player, network) {
+    scenario((time, audio, player, network, handler) {
       expect(player.state.error, 'Unsupported format');
+      final failed = handler.playbackState.value;
+      expect(failed.processingState, session.AudioProcessingState.error);
+      expect(failed.playing, isFalse);
+      expect(failed.errorMessage, 'Unsupported format');
       expect(player.state.playing, isFalse);
       expect(player.state.position, old);
       expect(
