@@ -32,13 +32,21 @@ class FlakyRepository extends FakePodcastRepository {
   final FeedFetchException failure;
 
   @override
-  Future<Podcast> subscribe(Uri feedUrl, {FeedCredentials? credentials}) async {
+  Future<Podcast> subscribe(
+    Uri feedUrl, {
+    FeedCredentials? credentials,
+    FeedUpdated? previewFeed,
+  }) async {
     if (failing.contains(feedUrl.toString())) {
       subscribeCalls.add(SubscribeCall(feedUrl, credentials));
       await gate;
       throw failure;
     }
-    return await super.subscribe(feedUrl, credentials: credentials);
+    return await super.subscribe(
+      feedUrl,
+      credentials: credentials,
+      previewFeed: previewFeed,
+    );
   }
 }
 

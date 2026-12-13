@@ -1,4 +1,5 @@
 import 'feed_credentials.dart';
+import 'feed_fetch_result.dart' show FeedUpdated;
 import 'feed_refresh.dart';
 import 'podcast.dart';
 
@@ -11,9 +12,17 @@ abstract interface class PodcastRepository {
   /// Fetches [feedUrl] and stores the podcast; subscribing again to the same
   /// feed (see [normalizeFeedUrl]) replaces the stored podcast.
   ///
+  /// [previewFeed] is an optional result of fetching [feedUrl] with
+  /// [defaultEpisodeCap] for its preview. It is reused only for the same feed
+  /// and cap, and not when subscribing with credentials.
+  ///
   /// Throws the fetcher's `FeedFetchException` on failure, leaving the
   /// subscriptions unchanged.
-  Future<Podcast> subscribe(Uri feedUrl, {FeedCredentials? credentials});
+  Future<Podcast> subscribe(
+    Uri feedUrl, {
+    FeedCredentials? credentials,
+    FeedUpdated? previewFeed,
+  });
 
   /// Removes the subscription for [feedUrl]; unknown feeds are ignored.
   Future<void> unsubscribe(Uri feedUrl);
