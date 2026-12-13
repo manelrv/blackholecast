@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../domain/listening_stats.dart';
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
+import 'change_watch.dart';
 import 'sync_keys.dart';
 
 export '../../domain/listening_stats.dart';
@@ -96,16 +97,12 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
     StatsRange range, {
     StatsBucket bucket = StatsBucket.day,
   }) => _db
-      .customSelect(
-        'SELECT 1',
-        readsFrom: {
-          _db.listeningStats,
-          _db.podcasts,
-          _db.listeningHistory,
-          _db.episodeStates,
-        },
-      )
-      .watch()
+      .watchChanges('listening_stats_changed', {
+        _db.listeningStats,
+        _db.podcasts,
+        _db.listeningHistory,
+        _db.episodeStates,
+      })
       .asyncMap((_) => _read(range, bucket));
 
   Future<ListeningStats> _read(StatsRange range, StatsBucket bucket) async {

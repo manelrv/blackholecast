@@ -1,4 +1,5 @@
 import 'package:blackholecast/data/database/app_database.dart';
+import 'package:blackholecast/data/database/drift_episode_state_repository.dart';
 import 'package:blackholecast/data/database/drift_listening_stats_repository.dart';
 import 'package:blackholecast/data/database/sync_keys.dart';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
@@ -497,6 +498,32 @@ void main() {
       await pumpEventQueue();
       expect(seen.first, Duration.zero);
       expect(seen.last, s(30));
+    });
+
+    test('emits after a change that no episode state watcher sees, while one '
+        'is already listening', () async {
+      // Drift shares change streams by SQL: this one must not ride on the
+      // episode state watcher's stream (it reads other tables).
+      final states = DriftEpisodeStateRepository(db)
+          .watchPodcast(Uri.parse(feedA))
+          .listen((_) {});
+      addTearDown(states.cancel);
+      await pumpEventQueue();
+      final seen = <Duration>[];
+      final sub = stats
+          .watch(StatsRange.all)
+          .listen((r) => seen.add(r.total.listened));
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      await stats.add([
+        StatsIncrement(
+          day: '2026-05-01',
+          feedUrl: Uri.parse(feedA),
+          listened: s(30),
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(seen, [Duration.zero, s(30)]);
     });
   });
 }
