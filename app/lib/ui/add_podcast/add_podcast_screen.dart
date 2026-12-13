@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/feed/feed_fetcher.dart';
+import '../../data/search/feed_choice.dart';
 import '../../domain/discover.dart' show DiscoverPodcast;
 import '../../domain/discover_ranking.dart' show ForYouReason;
 import '../../domain/feed_submission.dart';
@@ -208,10 +209,16 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
       _error = null;
     });
     try {
-      final feed = await ref
-          .read(feedPageFinderProvider)
-          .resolveIvoox(result.feedUrl);
-      final podcast = await ref.read(podcastRepositoryProvider).subscribe(feed);
+      // The same choice as the preview: the candidate with the newest
+      // episode, and its fetch is reused by the subscribe.
+      final chosen = await chooseFeed(
+        ref.read(feedFetcherProvider),
+        result,
+        resolve: ref.read(feedPageFinderProvider).resolveIvoox,
+      );
+      final podcast = await ref
+          .read(podcastRepositoryProvider)
+          .subscribe(chosen.feedUrl, previewFeed: chosen.updated);
       if (mounted) _done(podcast);
     } on FeedFetchException catch (e) {
       if (mounted) {
