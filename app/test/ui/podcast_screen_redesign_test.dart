@@ -10,6 +10,7 @@ import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:blackholecast/ui/theme/bhc_colors.dart';
 import 'package:blackholecast/ui/theme/bhc_tokens.dart';
 import 'package:blackholecast/ui/widgets/cover_image.dart';
@@ -491,7 +492,13 @@ void main() {
         inRow('half', find.byType(LinearProgressIndicator)),
       );
       expect(bar.value, closeTo(52 / 120, 0.001));
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(PodcastScreen),
+          matching: find.byType(LinearProgressIndicator),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('played: muted title and a check in a muted colour, not '

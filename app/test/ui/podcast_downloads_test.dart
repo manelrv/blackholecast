@@ -2,6 +2,7 @@ import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
+import 'package:blackholecast/ui/podcast/podcast_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -419,7 +420,13 @@ void main() {
         expect(tester.takeException(), isNull);
         // Queue marker and play control are on screen (a started row is
         // still in the Unplayed tab).
-        expect(find.byIcon(Icons.queue_music), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(PodcastScreen),
+            matching: find.byIcon(Icons.queue_music),
+          ),
+          findsOneWidget,
+        );
         final tile = tester.getRect(find.byType(ListTile));
         expect(tile.right, lessThanOrEqualTo(320));
         final play = tester.getRect(find.byKey(const ValueKey('play-E1')));
