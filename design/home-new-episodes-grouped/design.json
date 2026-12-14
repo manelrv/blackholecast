@@ -1,0 +1,41 @@
+{
+  "title": "Nuevos episodios agrupados (I37)",
+  "brief": "Inicio › Nuevos episodios agrupados por podcast (I37): un programa que sube 4-5 piezas al día (p. ej. El Partidazo de COPE) tapa a los demás porque Inicio muestra 5 filas cronológicas. El maintainer pidió ver antes cómo quedaría. 00 es el estado actual; 01-03 son tres estructuras distintas. Sistema Event edition, oscuro, móvil 390×844, interfaz en español.",
+  "artboards": [
+    {
+      "file": "00-actual.html",
+      "title": "00 · Actual (referencia)",
+      "tradeoff": "Lo que hay hoy: simple y cronológico, pero 5 piezas de un podcast llenan las 5 filas de Inicio y esconden al resto tras «Ver los 12»",
+      "width": 1320,
+      "height": 1130
+    },
+    {
+      "file": "01-agrupado-por-podcast.html",
+      "title": "01 · Agrupado por podcast",
+      "tradeoff": "Más claro de quién es cada cosa y reparte el espacio, con «Ver los 5» en el sitio; pierde el orden cronológico estricto y las etiquetas Hoy/Ayer, y los bloques crecen en alto",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "01b-bloques-plegables.html",
+      "title": "01b · Bloques plegables",
+      "tradeoff": "Más podcasts a la vista (5 en la primera pantalla, cada bloque en 2 filas) y un toque en la cabecera despliega el resto; esconde piezas hasta tocar, la cabecera ya no abre el podcast y hay que recordar que se despliega",
+      "width": 2130,
+      "height": 1130
+    },
+    {
+      "file": "02-lista-con-tope-por-podcast.html",
+      "title": "02 · Lista con tope por podcast",
+      "tradeoff": "El cambio más pequeño: sigue siendo la lista de hoy con sus días y filas; una fila plegada resuelve el atasco, pero oculta piezas tras un toque y no resume de qué podcasts hay novedades",
+      "width": 1720,
+      "height": 1130
+    },
+    {
+      "file": "03-hero-y-tarjetas-por-podcast.html",
+      "title": "03 · Hero + tarjetas por podcast",
+      "tradeoff": "Mejor panorama (todos los podcasts con novedades de un vistazo) y la última pieza a un toque; para escuchar el resto hace falta entrar en una pantalla y Play ya no está en cada fila de Inicio",
+      "width": 1720,
+      "height": 1130
+    }
+  ]
+}
