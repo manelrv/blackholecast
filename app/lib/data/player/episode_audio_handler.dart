@@ -389,6 +389,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     await _flush();
   }
 
+  /// Android: the app was swiped away from recents (or "close all"). The
+  /// sound stops, as a force quit does on iOS (inbox I37, D48).
+  @override
+  Future<void> onTaskRemoved() => stop();
+
   @override
   Future<void> seek(Duration position) => _player.seek(position);
 

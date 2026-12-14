@@ -457,6 +457,15 @@ void main() {
       expect(flushes, 1);
     });
 
+    test('removing the app from recents pauses and flushes', () async {
+      // I37.3: swiping the app away (or "close all") stops the sound, as a
+      // force quit does on iOS. The position is saved like any stop.
+      await player.play(podcast, episode);
+      await handler.onTaskRemoved();
+      expect(player.pauseCalls, 1);
+      expect(flushes, 1);
+    });
+
     test('headset click toggles play and pause', () async {
       await player.play(podcast, episode);
       await pumpEventQueue();
