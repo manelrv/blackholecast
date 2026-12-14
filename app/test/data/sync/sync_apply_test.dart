@@ -172,6 +172,29 @@ void main() {
       },
     );
 
+    test('a remote title with raw HTML entities is stored decoded (I33), for '
+        'a new subscription and for an existing one', () async {
+      server.seedSubscription(
+        'u1',
+        feedUrl: other,
+        title: 'Horizonte &#8211; Iker',
+        updatedAt: t0 + 10,
+        deviceId: 'dev-x',
+      );
+      await device.engine.run();
+      expect((await podcast(other))!.title, 'Horizonte \u2013 Iker');
+      server.seedSubscription(
+        'u1',
+        feedUrl: other,
+        title: 'Tom &amp; Jerry',
+        updatedAt: t0 + 20,
+        deviceId: 'dev-x',
+      );
+      await device.engine.run();
+      expect((await podcast(other))!.title, 'Tom & Jerry');
+      expect(await device.outbox(), isEmpty);
+    });
+
     test('a remote resubscribe over a tombstone fetches it again', () async {
       await device.podcasts.subscribe(feed);
       await device.podcasts.unsubscribe(feed);

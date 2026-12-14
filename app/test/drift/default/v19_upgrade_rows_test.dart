@@ -51,15 +51,15 @@ void main() {
     }
   });
 
-  test('a true blank database creates the full v21 schema', () async {
+  test('a true blank database creates the full v22 schema', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 21);
+    await verifier.migrateAndValidate(db, 22);
     expect(
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      21,
+      22,
     );
   });
 }

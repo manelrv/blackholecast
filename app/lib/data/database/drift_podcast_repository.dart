@@ -768,6 +768,22 @@ class DriftPodcastRepository implements PodcastRepository {
                 .get())
           st.guid,
       };
+      // Transcript text the listener opened or generated outlives the audio
+      // (a deleted download keeps it), so its episode stays too, or
+      // reindexEpisodes would prune the lines. A refused entry is no data.
+      final transcribed = {
+        for (final r
+            in await _db
+                .customSelect(
+                  "SELECT guid FROM transcript_indexed WHERE feed_url = ?1 "
+                  "AND source <> 'refused' UNION "
+                  "SELECT guid FROM generated_transcripts WHERE feed_url = ?1 "
+                  "AND removed = 0",
+                  variables: [Variable.withString(key)],
+                )
+                .get())
+          r.read<String>('guid'),
+      };
       final previous =
           await (_db.select(_db.episodes)
                 ..where((e) => e.feedUrl.equals(key))
@@ -792,7 +808,8 @@ class DriftPodcastRepository implements PodcastRepository {
           if (!inFeed.contains(e.guid) &&
               (downloaded.contains(e.guid) ||
                   queued.contains(e.guid) ||
-                  started.contains(e.guid)))
+                  started.contains(e.guid) ||
+                  transcribed.contains(e.guid)))
             e,
       ];
       await (_db.delete(
