@@ -736,7 +736,6 @@
   "navHome": "Inicio",
   "homeNewEpisodes": "Nuevos episodios",
   "homeNewEpisodesWindow": "Últimos 7 días",
-  "homeEarlier": "Antes",
   "homeSeeAll": "{count, plural, =1{Ver 1} other{Ver los {count}}}",
   "homeNewCount": "{count, plural, =1{1 nuevo} other{{count} nuevos}}",
   "homeNewBlockLabel": "{podcast}, {count, plural, =1{1 nuevo} other{{count} nuevos}}, último {when}",

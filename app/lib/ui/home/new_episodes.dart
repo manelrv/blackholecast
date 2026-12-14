@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/episode_list.dart';
 import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
@@ -134,7 +135,7 @@ class NewEpisodesBlock extends ConsumerWidget {
 ///
 /// Which blocks are open lives in this widget's state: kept while the screen
 /// that holds it lives (Home, or the full list), gone with a new visit.
-class NewEpisodeGroups extends StatefulWidget {
+class NewEpisodeGroups extends ConsumerStatefulWidget {
   const NewEpisodeGroups({
     super.key,
     required this.groups,
@@ -147,10 +148,10 @@ class NewEpisodeGroups extends StatefulWidget {
   final int? limit;
 
   @override
-  State<NewEpisodeGroups> createState() => _NewEpisodeGroupsState();
+  ConsumerState<NewEpisodeGroups> createState() => _NewEpisodeGroupsState();
 }
 
-class _NewEpisodeGroupsState extends State<NewEpisodeGroups> {
+class _NewEpisodeGroupsState extends ConsumerState<NewEpisodeGroups> {
   /// Feed URLs of the open blocks.
   final _open = <String>{};
 
@@ -158,15 +159,35 @@ class _NewEpisodeGroupsState extends State<NewEpisodeGroups> {
     if (!_open.remove(feed)) _open.add(feed);
   });
 
+  /// [group] with its episodes in the podcast's effective order (see
+  /// [newEpisodesSort]); the first is the row under the block's header.
+  NewEpisodeGroup _inPodcastOrder(NewEpisodeGroup group, EpisodeSort global) {
+    if (group.episodes.length == 1) return group;
+    final podcast = group.podcast;
+    final own = ref
+        .watch(podcastPlaybackSettingsProvider(podcast.feedUrl))
+        .value
+        ?.episodeSort;
+    final sort = newEpisodesSort(podcast.type, own: own, globalDefault: global);
+    return NewEpisodeGroup(
+      podcast,
+      sortEpisodesBy(group.episodes, podcast.type, sort),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = widget.now;
+    final globalSort =
+        ref.watch(playbackSettingsProvider).value?.defaultEpisodeSort ??
+        EpisodeSort.newest;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final group in widget.groups.take(
-          widget.limit ?? widget.groups.length,
-        ))
+        for (final group
+            in widget.groups
+                .take(widget.limit ?? widget.groups.length)
+                .map((g) => _inPodcastOrder(g, globalSort)))
           if (group.episodes.length == 1)
             NewEpisodeRow(
               key: _rowKey(group.podcast, group.episodes.single),
@@ -278,11 +299,11 @@ class _BlockHeader extends StatelessWidget {
     final shapes = BhcShapes.of(context);
     final podcast = group.podcast;
     final count = l10n.homeNewCount(group.episodes.length);
-    final when = newEpisodeWhen(
-      context,
-      group.episodes.first.publishedAt!,
-      now,
-    );
+    // The time of the newest, whatever order the block is in.
+    final newest = group.episodes
+        .map((e) => e.publishedAt!)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final when = newEpisodeWhen(context, newest, now);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.lg),
       child: Semantics(

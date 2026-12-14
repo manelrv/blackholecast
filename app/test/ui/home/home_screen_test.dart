@@ -2,10 +2,13 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:blackholecast/domain/bookmark.dart';
 import 'package:blackholecast/domain/download.dart';
 import 'package:blackholecast/domain/episode_player.dart';
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/podcast_playback_settings.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/bookmarks/bookmarks_screen.dart';
@@ -23,6 +26,8 @@ import '../../support/fake_episode_player.dart';
 import '../../support/fake_episode_state_repository.dart';
 import '../../support/fake_history_repository.dart';
 import '../../support/fake_listening_stats_repository.dart';
+import '../../support/fake_playback_settings_repository.dart';
+import '../../support/fake_podcast_playback_settings_repository.dart';
 import '../../support/fake_podcast_repository.dart';
 import '../../support/fake_queue_repository.dart';
 import '../../support/pump_app.dart';
@@ -48,6 +53,8 @@ Future<void> _pump(
   FakeBookmarkRepository? bookmarks,
   FakeHistoryRepository? history,
   FakeListeningStatsRepository? stats,
+  FakePlaybackSettingsRepository? settings,
+  FakePodcastPlaybackSettingsRepository? podcastPlayback,
 }) => pumpApp(
   tester,
   FakePodcastRepository(podcasts),
@@ -60,6 +67,8 @@ Future<void> _pump(
   bookmarks: bookmarks,
   history: history,
   stats: stats,
+  settings: settings,
+  podcastPlayback: podcastPlayback,
   overrides: [homeClockProvider.overrideWithValue(() => now)],
 );
 
@@ -183,7 +192,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Alpha'), findsOneWidget);
-      expect(find.text(l10n.homeEarlier), findsNothing);
+      expect(find.text('Earlier'), findsNothing);
       // Collapsed: only the newest row, under its header.
       expect(_rows, findsOneWidget);
       expect(_row(alpha, 'Fresh'), findsOneWidget);
@@ -547,6 +556,192 @@ void main() {
       });
     });
 
+    group('the order inside a block (D45)', () {
+      // Three new episodes a0 (newest), a1, a2 (oldest) with these lengths.
+      Podcast show(
+        String title, {
+        PodcastType type = PodcastType.episodic,
+        bool lengths = false,
+      }) => podcastOf(
+        title,
+        type: type,
+        episodes: [
+          for (var i = 0; i < 3; i++)
+            episodeOf(
+              '${title[0]}$i',
+              publishedAt: _today.subtract(Duration(hours: i)),
+              season: type == PodcastType.serial ? 1 : null,
+              number: type == PodcastType.serial ? (3 - i).toDouble() : null,
+              duration: lengths
+                  ? Duration(minutes: 10 + (i == 1 ? 50 : i))
+                  : null,
+            ),
+        ],
+      );
+      // A second podcast so "See all" always exists and COPE-like blocks sit
+      // beside another.
+      final other = _show('Zeta', {
+        'z0': _today.subtract(const Duration(days: 3)),
+        'z1': _today.subtract(const Duration(days: 3, hours: 1)),
+      });
+
+      for (final full in [false, true]) {
+        final where = full ? 'the full list' : 'Home';
+
+        Future<void> open(
+          WidgetTester tester,
+          Podcast podcast, {
+          FakePlaybackSettingsRepository? settings,
+          FakePodcastPlaybackSettingsRepository? own,
+        }) async {
+          await _pump(
+            tester,
+            [podcast, other],
+            settings: settings,
+            podcastPlayback: own,
+          );
+          if (full) {
+            final all = find.byKey(const ValueKey('home-new-episodes-all'));
+            await _reveal(tester, all);
+            await tester.tap(all);
+            await tester.pumpAndSettle();
+            expect(find.byType(NewEpisodesScreen), findsOneWidget);
+          }
+        }
+
+        /// The guids of [podcast]'s rows, top to bottom, header closed then
+        /// open.
+        Future<List<List<String>>> shown(
+          WidgetTester tester,
+          Podcast podcast,
+        ) async {
+          List<String> rows() {
+            final found =
+                [
+                  for (final e in podcast.episodes)
+                    if (_row(podcast, e.guid).evaluate().isNotEmpty) e.guid,
+                ]..sort(
+                  (a, b) => _y(
+                    tester,
+                    _row(podcast, a),
+                  ).compareTo(_y(tester, _row(podcast, b))),
+                );
+            return found;
+          }
+
+          final closed = rows();
+          await _toggle(tester, podcast);
+          return [closed, rows()];
+        }
+
+        testWidgets('$where: a serial podcast shows the oldest first', (
+          tester,
+        ) async {
+          final serial = show('Serial', type: PodcastType.serial);
+          await open(tester, serial);
+          // number 1 is S2, the oldest.
+          expect(await shown(tester, serial), [
+            ['S2'],
+            ['S2', 'S1', 'S0'],
+          ]);
+        });
+
+        testWidgets('$where: its own "oldest" order applies', (tester) async {
+          final p = show('Alpha');
+          final own = FakePodcastPlaybackSettingsRepository()
+            ..seed(
+              p.feedUrl,
+              const PodcastPlaybackSettings(episodeSort: EpisodeSort.oldest),
+            );
+          await open(tester, p, own: own);
+          expect(await shown(tester, p), [
+            ['A2'],
+            ['A2', 'A1', 'A0'],
+          ]);
+        });
+
+        testWidgets('$where: with no order of its own it follows the global '
+            'default', (tester) async {
+          final p = show('Alpha');
+          await open(tester, p);
+          expect(await shown(tester, p), [
+            ['A0'],
+            ['A0', 'A1', 'A2'],
+          ]);
+        });
+
+        testWidgets('$where: the global default "oldest" applies', (
+          tester,
+        ) async {
+          final p = show('Alpha');
+          await open(
+            tester,
+            p,
+            settings: FakePlaybackSettingsRepository(
+              const PlaybackSettings(defaultEpisodeSort: EpisodeSort.oldest),
+            ),
+          );
+          expect(await shown(tester, p), [
+            ['A2'],
+            ['A2', 'A1', 'A0'],
+          ]);
+        });
+
+        testWidgets('$where: a podcast set to longest falls back to newest', (
+          tester,
+        ) async {
+          final p = show('Alpha', lengths: true);
+          final own = FakePodcastPlaybackSettingsRepository()
+            ..seed(
+              p.feedUrl,
+              const PodcastPlaybackSettings(episodeSort: EpisodeSort.longest),
+            );
+          await open(tester, p, own: own);
+          expect(await shown(tester, p), [
+            ['A0'],
+            ['A0', 'A1', 'A2'],
+          ]);
+        });
+
+        testWidgets('$where: changing the order updates the block', (
+          tester,
+        ) async {
+          final p = show('Alpha');
+          final own = FakePodcastPlaybackSettingsRepository();
+          final settings = FakePlaybackSettingsRepository();
+          await open(tester, p, own: own, settings: settings);
+          expect(await shown(tester, p), [
+            ['A0'],
+            ['A0', 'A1', 'A2'],
+          ]);
+          own.seed(
+            p.feedUrl,
+            const PodcastPlaybackSettings(episodeSort: EpisodeSort.oldest),
+          );
+          await tester.pumpAndSettle();
+          expect(_row(p, 'A2'), findsOneWidget);
+          expect(_row(p, 'A0'), findsOneWidget);
+          expect(
+            _y(tester, _row(p, 'A2')),
+            lessThan(_y(tester, _row(p, 'A0'))),
+          );
+          // Back to the default, and the default changes.
+          own.seed(p.feedUrl, const PodcastPlaybackSettings());
+          await tester.pumpAndSettle();
+          expect(
+            _y(tester, _row(p, 'A0')),
+            lessThan(_y(tester, _row(p, 'A2'))),
+          );
+          await settings.setDefaultEpisodeSort(EpisodeSort.oldest);
+          await tester.pumpAndSettle();
+          expect(
+            _y(tester, _row(p, 'A2')),
+            lessThan(_y(tester, _row(p, 'A0'))),
+          );
+        });
+      }
+    });
+
     group('the full list (See all)', () {
       final cope = _show('COPE', {
         for (var i = 0; i < 4; i++)
@@ -581,7 +776,7 @@ void main() {
         expect(_rows, findsNWidgets(7));
         expect(_row(cope, 'c0'), findsOneWidget);
         expect(_row(cope, 'c1'), findsNothing);
-        expect(find.text(l10n.homeEarlier), findsNothing);
+        expect(find.text('Earlier'), findsNothing);
         expect(find.text(l10n.historyYesterday), findsNothing);
         expect(
           find.descendant(

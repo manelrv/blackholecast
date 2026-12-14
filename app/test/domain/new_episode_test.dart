@@ -1,3 +1,4 @@
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/new_episode.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -19,6 +20,29 @@ Podcast _pod(List<Episode> episodes) => Podcast(
 );
 
 void main() {
+  test('newEpisodesSort is the podcast screen order, durations as newest', () {
+    EpisodeSort? sort(PodcastType t, EpisodeSort? own, EpisodeSort g) =>
+        newEpisodesSort(t, own: own, globalDefault: g);
+    const episodic = PodcastType.episodic;
+    const serial = PodcastType.serial;
+    expect(sort(episodic, null, EpisodeSort.newest), EpisodeSort.newest);
+    expect(sort(episodic, null, EpisodeSort.oldest), EpisodeSort.oldest);
+    expect(
+      sort(episodic, EpisodeSort.oldest, EpisodeSort.newest),
+      EpisodeSort.oldest,
+    );
+    expect(sort(episodic, null, EpisodeSort.longest), EpisodeSort.newest);
+    expect(
+      sort(episodic, EpisodeSort.shortest, EpisodeSort.oldest),
+      EpisodeSort.newest,
+    );
+    // A serial podcast keeps its listening order unless it chose one.
+    expect(sort(serial, null, EpisodeSort.newest), isNull);
+    expect(
+      sort(serial, EpisodeSort.newest, EpisodeSort.oldest),
+      EpisodeSort.newest,
+    );
+  });
   _newestEpisodeTests();
   _groupTests();
   test('an episode brought back by Load more is never new; an ordinary one '
