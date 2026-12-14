@@ -618,9 +618,9 @@ void main() {
       expect(
         container.read(audioHandlerProvider).playbackState.value.controls,
         [
-          audio.MediaControl.rewind,
+          skipBackControl,
           audio.MediaControl.pause,
-          audio.MediaControl.fastForward,
+          skipForwardControl,
         ],
       );
     });

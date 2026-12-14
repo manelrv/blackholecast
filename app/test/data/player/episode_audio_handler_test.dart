@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/browse_tree.dart';
@@ -173,12 +175,28 @@ void main() {
       expect(p.processingState, audio.AudioProcessingState.ready);
       expect(p.playing, isFalse);
       expect(p.controls, [
-        audio.MediaControl.rewind,
+        skipBackControl,
         audio.MediaControl.play,
-        audio.MediaControl.fastForward,
+        skipForwardControl,
       ]);
       expect(p.updatePosition, s(30));
       expect(p.speed, 1.0);
+    });
+
+    test('rewind and fast-forward show seek icons, not previous/next', () {
+      // I37.2: audio_service's default icons are double triangles, read as
+      // previous and next episode. Same actions, circular seek arrows.
+      final controls = playbackStateFor(stateWith()).controls;
+      expect(controls.first.action, audio.MediaAction.rewind);
+      expect(controls.first.androidIcon, 'drawable/ic_notification_skip_back');
+      expect(controls[2].action, audio.MediaAction.fastForward);
+      expect(controls[2].androidIcon, 'drawable/ic_notification_skip_forward');
+      for (final icon in ['skip_back', 'skip_forward']) {
+        final file = File(
+          'android/app/src/main/res/drawable/ic_notification_$icon.xml',
+        );
+        expect(file.existsSync(), isTrue, reason: file.path);
+      }
     });
 
     test('reports the playback speed', () {
@@ -190,9 +208,9 @@ void main() {
       final p = playbackStateFor(stateWith(playing: true));
       expect(p.playing, isTrue);
       expect(p.controls, [
-        audio.MediaControl.rewind,
+        skipBackControl,
         audio.MediaControl.pause,
-        audio.MediaControl.fastForward,
+        skipForwardControl,
       ]);
     });
 
@@ -209,9 +227,9 @@ void main() {
     test('the next-track control comes after fast-forward when asked', () {
       final p = playbackStateFor(stateWith(), nextControl: true);
       expect(p.controls.take(3), [
-        audio.MediaControl.rewind,
+        skipBackControl,
         audio.MediaControl.play,
-        audio.MediaControl.fastForward,
+        skipForwardControl,
       ]);
       expect(p.controls, hasLength(4));
       expect(isNextEpisodeControl(p.controls.last), isTrue);
@@ -592,9 +610,9 @@ void main() {
             isNot(contains(audio.MediaControl.skipToNext)),
           );
           expect(handler.playbackState.value.controls.take(3), [
-            audio.MediaControl.rewind,
+            skipBackControl,
             audio.MediaControl.pause,
-            audio.MediaControl.fastForward,
+            skipForwardControl,
           ]);
         },
       );
@@ -619,9 +637,9 @@ void main() {
         () async {
           await build();
           expect(handler.playbackState.value.controls, [
-            audio.MediaControl.rewind,
+            skipBackControl,
             audio.MediaControl.pause,
-            audio.MediaControl.fastForward,
+            skipForwardControl,
           ]);
           expect(handler.playbackState.value.systemActions, {
             audio.MediaAction.seek,
@@ -814,9 +832,9 @@ void main() {
     test('a custom Bookmark control is the last one while playing', () async {
       await build();
       expect(controls().take(3), [
-        audio.MediaControl.rewind,
+        skipBackControl,
         audio.MediaControl.pause,
-        audio.MediaControl.fastForward,
+        skipForwardControl,
       ]);
       final last = controls().last;
       expect(last.action, audio.MediaAction.custom);
@@ -833,9 +851,9 @@ void main() {
     test('without the flag (iOS) the controls stay as before', () async {
       await build(control: false);
       expect(controls(), [
-        audio.MediaControl.rewind,
+        skipBackControl,
         audio.MediaControl.pause,
-        audio.MediaControl.fastForward,
+        skipForwardControl,
       ]);
     });
 
