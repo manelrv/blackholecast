@@ -19,7 +19,6 @@ import '../widgets/cover_image.dart';
 import '../widgets/download_control.dart';
 import '../widgets/download_request.dart';
 import '../widgets/format_duration.dart';
-import '../widgets/group_label.dart';
 import '../widgets/screen_header.dart';
 import '../widgets/readable_width.dart';
 
@@ -56,34 +55,17 @@ List<NewEpisodeItem>? watchNewEpisodes(WidgetRef ref, DateTime now) {
 }
 
 /// The "New episodes" block of Home: the new episodes of every subscription
-/// grouped by podcast, newest podcast first, at most [homeNewEpisodesLimit]
-/// podcasts and a "See all" button when there are more. A podcast with several
-/// new episodes is a block (a header button and its newest episode; a tap on
-/// the header opens the rest in place), one with a single new episode is a
-/// plain row. Nothing when there are none.
-///
-/// Which blocks are open lives in this widget's state: kept while Home lives
-/// (coming back from an episode), gone with a new visit.
-class NewEpisodesBlock extends ConsumerStatefulWidget {
+/// grouped by podcast (see [NewEpisodeGroups]), at most [homeNewEpisodesLimit]
+/// podcasts and a "See all" button when there are more or a block hides
+/// episodes. Nothing when there are none.
+class NewEpisodesBlock extends ConsumerWidget {
   const NewEpisodesBlock({super.key, required this.clock});
 
   final DateTime Function() clock;
 
   @override
-  ConsumerState<NewEpisodesBlock> createState() => _NewEpisodesBlockState();
-}
-
-class _NewEpisodesBlockState extends ConsumerState<NewEpisodesBlock> {
-  /// Feed URLs of the open blocks.
-  final _open = <String>{};
-
-  void _toggle(String feed) => setState(() {
-    if (!_open.remove(feed)) _open.add(feed);
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final now = widget.clock();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = clock();
     final items = watchNewEpisodes(ref, now);
     if (items == null || items.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
@@ -120,7 +102,71 @@ class _NewEpisodesBlockState extends ConsumerState<NewEpisodesBlock> {
             ],
           ),
         ),
-        for (final group in groups.take(homeNewEpisodesLimit))
+        NewEpisodeGroups(groups: groups, now: now, limit: homeNewEpisodesLimit),
+        // Whenever Home does not show every new episode, judged on the
+        // collapsed layout so opening a block never removes the button: a
+        // block hides its older episodes, and podcasts past the limit hide.
+        if (groups.length > homeNewEpisodesLimit ||
+            groups.any((g) => g.episodes.length > 1))
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.sm),
+            child: TextButton(
+              key: const ValueKey('home-new-episodes-all'),
+              onPressed: () => unawaited(
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => NewEpisodesScreen(clock: clock),
+                  ),
+                ),
+              ),
+              child: Text(l10n.homeSeeAll(items.length)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// [groups] (see [groupNewEpisodes]) as collapsible blocks, the first [limit]
+/// of them (all when null). A podcast with several new episodes is a block (a
+/// header button and its newest episode; a tap on the header opens the rest in
+/// place), one with a single new episode is a plain row.
+///
+/// Which blocks are open lives in this widget's state: kept while the screen
+/// that holds it lives (Home, or the full list), gone with a new visit.
+class NewEpisodeGroups extends StatefulWidget {
+  const NewEpisodeGroups({
+    super.key,
+    required this.groups,
+    required this.now,
+    this.limit,
+  });
+
+  final List<NewEpisodeGroup> groups;
+  final DateTime now;
+  final int? limit;
+
+  @override
+  State<NewEpisodeGroups> createState() => _NewEpisodeGroupsState();
+}
+
+class _NewEpisodeGroupsState extends State<NewEpisodeGroups> {
+  /// Feed URLs of the open blocks.
+  final _open = <String>{};
+
+  void _toggle(String feed) => setState(() {
+    if (!_open.remove(feed)) _open.add(feed);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final now = widget.now;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final group in widget.groups.take(
+          widget.limit ?? widget.groups.length,
+        ))
           if (group.episodes.length == 1)
             NewEpisodeRow(
               key: _rowKey(group.podcast, group.episodes.single),
@@ -138,25 +184,6 @@ class _NewEpisodesBlockState extends ConsumerState<NewEpisodesBlock> {
               open: _open.contains(group.podcast.feedUrl.toString()),
               onToggle: () => _toggle(group.podcast.feedUrl.toString()),
             ),
-        // Whenever Home does not show every new episode, judged on the
-        // collapsed layout so opening a block never removes the button: a
-        // block hides its older episodes, and podcasts past the limit hide.
-        if (groups.length > homeNewEpisodesLimit ||
-            groups.any((g) => g.episodes.length > 1))
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: BhcSpacing.sm),
-            child: TextButton(
-              key: const ValueKey('home-new-episodes-all'),
-              onPressed: () => unawaited(
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => NewEpisodesScreen(clock: widget.clock),
-                  ),
-                ),
-              ),
-              child: Text(l10n.homeSeeAll(items.length)),
-            ),
-          ),
       ],
     );
   }
@@ -339,38 +366,8 @@ class _BlockHeader extends StatelessWidget {
   }
 }
 
-/// [items] (newest first) as rows under Today / Yesterday / Earlier labels.
-List<Widget> newEpisodeGroups(
-  BuildContext context,
-  List<NewEpisodeItem> items,
-  DateTime now,
-) {
-  final l10n = AppLocalizations.of(context);
-  final widgets = <Widget>[];
-  NewEpisodeDay? current;
-  for (final item in items) {
-    final day = newEpisodeDay(item.episode.publishedAt!, now);
-    if (day != current) {
-      current = day;
-      widgets.add(
-        GroupLabel(switch (day) {
-          NewEpisodeDay.today => l10n.historyToday,
-          NewEpisodeDay.yesterday => l10n.historyYesterday,
-          NewEpisodeDay.earlier => l10n.homeEarlier,
-        }),
-      );
-    }
-    widgets.add(
-      NewEpisodeRow(
-        key: ValueKey('${item.podcast.feedUrl}\n${item.episode.guid}'),
-        item: item,
-      ),
-    );
-  }
-  return widgets;
-}
-
-/// Every new episode, grouped by day (Home's "See all").
+/// Every new episode (Home's "See all"): the same collapsible blocks as
+/// Home, for every podcast, collapsed to begin with.
 class NewEpisodesScreen extends ConsumerWidget {
   const NewEpisodesScreen({super.key, required this.clock});
 
@@ -389,7 +386,7 @@ class NewEpisodesScreen extends ConsumerWidget {
             padding: inset.add(const EdgeInsets.only(bottom: BhcSpacing.xl)),
             children: [
               ScreenHeader(title: l10n.homeNewEpisodes),
-              ...newEpisodeGroups(context, items, now),
+              NewEpisodeGroups(groups: groupNewEpisodes(items), now: now),
             ],
           ),
         ),
@@ -402,19 +399,18 @@ class NewEpisodesScreen extends ConsumerWidget {
 /// trailing Play control starts it like the podcast's episode list (adding it
 /// to Up Next is in the long-press menu).
 ///
-/// On Home, [when] (see [newEpisodeWhen]) says when it came out, since the
-/// day labels are gone; [inBlock] is a row under a podcast's header, which
+/// [when] (see [newEpisodeWhen]) says when it came out; [inBlock] is a row under a podcast's header, which
 /// already names the podcast and shows its cover, so the row drops both.
 class NewEpisodeRow extends ConsumerWidget {
   const NewEpisodeRow({
     super.key,
     required this.item,
-    this.when,
+    required this.when,
     this.inBlock = false,
   });
 
   final NewEpisodeItem item;
-  final String? when;
+  final String when;
   final bool inBlock;
 
   @override
@@ -437,12 +433,10 @@ class NewEpisodeRow extends ConsumerWidget {
     final length = duration != null && duration > Duration.zero
         ? formatDuration(duration)
         : null;
-    // Lines under the title: podcast and length (the full list), or, on
-    // Home, the podcast (not in a block) and when · length.
+    // Lines under the title: the podcast (not in a block) and when · length.
     final metaLines = [
-      if (when == null) [item.podcast.title, ?length].join(' · '),
-      if (when != null && !inBlock) item.podcast.title,
-      if (when != null) [when!, ?length].join(' · '),
+      if (!inBlock) item.podcast.title,
+      [when, ?length].join(' · '),
     ];
     return EpisodeMenuRegion(
       podcast: item.podcast,

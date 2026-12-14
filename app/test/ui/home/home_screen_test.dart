@@ -535,13 +535,142 @@ void main() {
           ),
           findsOneWidget,
         );
-        // The full screen is unchanged: every episode, flat, by day.
-        expect(_rows, findsNWidgets(14));
-        expect(_header(many[0]), findsNothing);
+        // The full screen has the same collapsible blocks, collapsed: the
+        // newest row of each of the 3 podcasts that have several, and every
+        // podcast (no limit of 5).
+        expect(_header(many[0]), findsOneWidget);
+        expect(_rows, findsNWidgets(many.length));
         await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('home-title')), findsOneWidget);
         expect(_rows, findsNWidgets(5));
+      });
+    });
+
+    group('the full list (See all)', () {
+      final cope = _show('COPE', {
+        for (var i = 0; i < 4; i++)
+          'c$i': _today.subtract(Duration(minutes: i)),
+      });
+      final singles = [
+        for (var i = 0; i < 6; i++)
+          _show('Single $i', {'s$i': _today.subtract(Duration(hours: 2 + i))}),
+      ];
+
+      Future<void> openAll(
+        WidgetTester tester, {
+        FakeEpisodeStateRepository? states,
+        FakeEpisodePlayer? player,
+      }) async {
+        await _pump(tester, [cope, ...singles], states: states, player: player);
+        final all = find.byKey(const ValueKey('home-new-episodes-all'));
+        await _reveal(tester, all);
+        await tester.tap(all);
+        await tester.pumpAndSettle();
+        expect(find.byType(NewEpisodesScreen), findsOneWidget);
+      }
+
+      testWidgets('blocks for several, plain rows for one, every podcast, '
+          'collapsed, no day labels', (tester) async {
+        await openAll(tester);
+        expect(_header(cope), findsOneWidget);
+        for (final s in singles) {
+          expect(_header(s), findsNothing);
+        }
+        // 1 newest row of COPE + 6 single rows: all 7 podcasts, not 5.
+        expect(_rows, findsNWidgets(7));
+        expect(_row(cope, 'c0'), findsOneWidget);
+        expect(_row(cope, 'c1'), findsNothing);
+        expect(find.text(l10n.homeEarlier), findsNothing);
+        expect(find.text(l10n.historyYesterday), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(NewEpisodesScreen),
+            matching: find.text(l10n.historyToday),
+          ),
+          findsNothing,
+        );
+      });
+
+      testWidgets('the header opens and closes the block, with semantics', (
+        tester,
+      ) async {
+        await openAll(tester);
+        final semantics = tester.ensureSemantics();
+        bool expanded() =>
+            tester
+                .getSemantics(_header(cope))
+                .flagsCollection
+                .isExpanded
+                .index ==
+            1;
+        expect(expanded(), isFalse);
+        await _toggle(tester, cope);
+        expect(_rows, findsNWidgets(10));
+        expect(expanded(), isTrue);
+        await _toggle(tester, cope);
+        expect(_rows, findsNWidgets(7));
+        expect(expanded(), isFalse);
+        semantics.dispose();
+      });
+
+      testWidgets('the open state is kept while the screen lives and reset '
+          'when it is opened again', (tester) async {
+        await openAll(tester);
+        await _toggle(tester, cope);
+        await tester.tap(_row(cope, 'c1'));
+        await tester.pumpAndSettle();
+        expect(find.byType(EpisodeDetailScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(_rows, findsNWidgets(10));
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        final all = find.byKey(const ValueKey('home-new-episodes-all'));
+        await _reveal(tester, all);
+        await tester.tap(all);
+        await tester.pumpAndSettle();
+        expect(_rows, findsNWidgets(7));
+      });
+
+      testWidgets('Play on a row starts it', (tester) async {
+        final player = FakeEpisodePlayer();
+        await openAll(tester, player: player);
+        await _toggle(tester, cope);
+        await tester.tap(find.byKey(const ValueKey('play-c2')));
+        await tester.pump();
+        expect(player.playCalls.map((c) => c.$2.guid), ['c2']);
+      });
+
+      testWidgets('playing the newest of a block keeps the block in place '
+          'and the counter follows', (tester) async {
+        final states = FakeEpisodeStateRepository();
+        await openAll(tester, states: states);
+        await states.savePosition(
+          cope.feedUrl,
+          'c0',
+          const Duration(seconds: 5),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: _header(cope),
+            matching: find.textContaining(l10n.homeNewCount(3)),
+          ),
+          findsOneWidget,
+        );
+        expect(_row(cope, 'c1'), findsOneWidget);
+        // Still the first block, above the single rows.
+        expect(
+          _y(tester, _header(cope)),
+          lessThan(_y(tester, _row(singles[0], 's0'))),
+        );
+        await states.markPlayed(cope.feedUrl, 'c1');
+        await states.markPlayed(cope.feedUrl, 'c2');
+        await tester.pumpAndSettle();
+        // One left: a plain row.
+        expect(_header(cope), findsNothing);
+        expect(_row(cope, 'c3'), findsOneWidget);
       });
     });
 
