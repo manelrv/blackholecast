@@ -8,6 +8,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../../domain/account_repository.dart';
+import '../../domain/plain_text.dart' show decodeHtmlEntities;
 import '../../domain/playback_settings.dart';
 import '../../domain/bookmark.dart';
 import '../../domain/episode_list.dart' show parseEpisodeSort;
@@ -1789,7 +1790,7 @@ class SyncEngine implements SyncRunner {
           .insert(
             PodcastsCompanion.insert(
               feedUrl: feedUrl,
-              title: s.title,
+              title: decodeHtmlEntities(s.title),
               type: PodcastType.episodic.name,
               addedAt: _time(s.addedAt),
               removed: Value(s.removed),
@@ -1802,7 +1803,9 @@ class SyncEngine implements SyncRunner {
         _db.podcasts,
       )..where((p) => p.feedUrl.equals(feedUrl))).write(
         PodcastsCompanion(
-          title: s.removed ? const Value.absent() : Value(s.title),
+          title: s.removed
+              ? const Value.absent()
+              : Value(decodeHtmlEntities(s.title)),
           addedAt: Value(_time(s.addedAt)),
           removed: Value(s.removed),
           updatedAt: Value(_time(s.updatedAt)),

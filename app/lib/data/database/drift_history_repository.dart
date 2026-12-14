@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/listening_history.dart';
 import '../../domain/podcast.dart';
+import '../../domain/plain_text.dart' show decodeHtmlEntities;
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
 import 'row_mapping.dart';
@@ -71,8 +72,10 @@ class DriftHistoryRepository implements HistoryRepository {
     feedUrl: Uri.parse(row.feedUrl),
     guid: row.guid,
     listenedAt: row.listenedAt.toUtc(),
-    episodeTitle: row.episodeTitle,
-    podcastTitle: row.podcastTitle,
+    // The snapshot is never rewritten: titles stored before entity decoding
+    // (I33) are decoded when read.
+    episodeTitle: decodeHtmlEntities(row.episodeTitle),
+    podcastTitle: decodeHtmlEntities(row.podcastTitle),
     enclosureUrl: Uri.parse(row.enclosureUrl),
     imageUrl: row.imageUrl.isEmpty ? null : Uri.tryParse(row.imageUrl),
     duration: row.durationMs > 0

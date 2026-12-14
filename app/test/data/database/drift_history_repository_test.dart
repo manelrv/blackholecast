@@ -50,6 +50,31 @@ void main() {
     expect(await outbox(), isEmpty);
   });
 
+  test('a snapshot stored with raw HTML entities reads decoded (I33), the '
+      'stored row is not rewritten', () async {
+    await db
+        .into(db.listeningHistory)
+        .insert(
+          ListeningHistoryCompanion.insert(
+            feedUrl: feedKey,
+            guid: 'g1',
+            listenedAt: now,
+            episodeTitle: 'One &#8211; Two &amp; Three',
+            podcastTitle: 'Horizonte &#8211; Iker',
+            enclosureUrl: 'https://cdn.example.com/g1.mp3',
+            updatedAt: now,
+            deviceId: 'dev-1',
+          ),
+        );
+    final e = (await entries()).single;
+    expect(e.episodeTitle, 'One \u2013 Two & Three');
+    expect(e.podcastTitle, 'Horizonte \u2013 Iker');
+    final row = await db.select(db.listeningHistory).getSingle();
+    expect(row.podcastTitle, 'Horizonte &#8211; Iker');
+    expect(row.episodeTitle, 'One &#8211; Two &amp; Three');
+    expect(await outbox(), isEmpty);
+  });
+
   test('record stores one entry with its snapshot and queues it', () async {
     await history.record(podcast, episode('g1'));
     final e = (await entries()).single;

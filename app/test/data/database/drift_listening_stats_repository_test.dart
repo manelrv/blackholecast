@@ -374,6 +374,42 @@ void main() {
       expect([for (final p in r.podcasts) p.title], ['Alpha', 'Zulu']);
     });
 
+    test('a title stored with raw HTML entities reads decoded (I33)', () async {
+      await other('2026-05-01', feedA, listened: 2000);
+      await other('2026-05-01', feedB, listened: 1000);
+      await db
+          .into(db.podcasts)
+          .insert(
+            PodcastsCompanion.insert(
+              feedUrl: feedA,
+              title: 'Horizonte &#8211; Iker',
+              type: 'episodic',
+              addedAt: DateTime.utc(2026),
+              updatedAt: DateTime.utc(2026),
+              deviceId: 'dev-2',
+            ),
+          );
+      await db
+          .into(db.listeningHistory)
+          .insert(
+            ListeningHistoryCompanion.insert(
+              feedUrl: feedB,
+              guid: 'g',
+              listenedAt: DateTime.utc(2026, 5, 1),
+              episodeTitle: 'E',
+              podcastTitle: 'Tom &amp; Jerry',
+              enclosureUrl: 'https://cdn.example.com/g.mp3',
+              updatedAt: DateTime.utc(2026, 5, 1),
+              deviceId: 'dev-2',
+            ),
+          );
+      final r = await read(StatsRange.all);
+      expect(
+        {for (final p in r.podcasts) p.feedUrl.toString(): p.title},
+        {feedA: 'Horizonte \u2013 Iker', feedB: 'Tom & Jerry'},
+      );
+    });
+
     test('the title and cover come from the subscription, else the history, '
         'else the host', () async {
       await other('2026-05-01', feedA, listened: 3000);

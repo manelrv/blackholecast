@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/listening_stats.dart';
+import '../../domain/plain_text.dart' show decodeHtmlEntities;
 import '../../domain/podcast_repository.dart';
 import 'app_database.dart';
 import 'change_watch.dart';
@@ -243,12 +244,15 @@ class DriftListeningStatsRepository implements ListeningStatsRepository {
             ]);
             return PodcastStats(
               feedUrl: uri,
-              title:
-                  firstNonEmpty([
-                    subscribed[feed]?.title,
-                    snapshots[feed]?.podcastTitle,
-                  ]) ??
-                  (uri.host.isEmpty ? feed : uri.host),
+              // Decoded when read: a title stored before entity decoding
+              // (I33) keeps its raw entities until its feed is stored again.
+              title: decodeHtmlEntities(
+                firstNonEmpty([
+                      subscribed[feed]?.title,
+                      snapshots[feed]?.podcastTitle,
+                    ]) ??
+                    (uri.host.isEmpty ? feed : uri.host),
+              ),
               imageUrl: image == null ? null : Uri.tryParse(image),
               listened: t.listened,
               speedSaved: t.speedSaved,
