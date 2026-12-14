@@ -139,7 +139,7 @@ const widgetProgressInterval = Duration(seconds: 15);
 /// Failures of the widget side are ignored; a publish that failed is retried
 /// at the next state change. While no widget is installed nothing is
 /// downloaded or stored: the installation is checked again at each publish
-/// and, while none exists, every [progressInterval].
+/// (no timer polls) and when the app resumes ([onAppResumed]).
 class WidgetPublisher {
   WidgetPublisher({
     required EpisodePlayer player,
@@ -206,7 +206,6 @@ class WidgetPublisher {
   String? _artworkPath;
   var _artworkLoad = 0;
   var _artworkStarted = false;
-  Timer? _recheck;
   var _disposed = false;
   Future<void> _writes = Future.value();
 
@@ -324,16 +323,10 @@ class WidgetPublisher {
     _writes = _writes.then((_) async {
       try {
         if (_disposed) return;
-        if (!await sink.hasWidgets()) {
-          // Nothing to feed: look again later (a widget may be added).
-          _recheck?.cancel();
-          _recheck = Timer(progressInterval, () {
-            if (_disposed) return;
-            _published = null;
-            _changed();
-          });
-          return;
-        }
+        // Nothing to feed: no timer looks again. The next publish asks the
+        // system anew (a state change, progress while playing) and so does
+        // [onAppResumed].
+        if (!await sink.hasWidgets()) return;
         _startArtwork();
         await sink.save(stamped);
         if (reload) {
@@ -379,9 +372,18 @@ class WidgetPublisher {
     await _writes;
   }
 
+  /// Asks the system again whether a widget exists and, when one does,
+  /// publishes the current state. A widget is added from the launcher, so the
+  /// app is in the background and then resumes; this is the trigger for a
+  /// widget added while nothing was playing.
+  void onAppResumed() {
+    if (_disposed) return;
+    _published = null;
+    _changed();
+  }
+
   Future<void> dispose() async {
     _disposed = true;
-    _recheck?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }
