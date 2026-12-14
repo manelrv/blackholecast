@@ -214,7 +214,7 @@ void main() {
         FakePodcastRepository([alpha, beta]),
         episodeStates: states,
       );
-      await tester.tap(find.text('Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(l10n.moreOptions));
       await tester.pumpAndSettle();
@@ -253,7 +253,7 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, FakePodcastRepository([alpha]));
-      await tester.tap(find.text('Alpha'));
+      await tester.tap(libraryPodcast('Alpha'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(l10n.moreOptions));
       await tester.pumpAndSettle();

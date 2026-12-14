@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../episode/episode_actions_menu.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
+import '../../domain/podcast.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../queue/queue_screen.dart';
@@ -18,7 +19,8 @@ import '../widgets/hairline_rule.dart';
 import 'player_screen.dart';
 import 'playback_error_text.dart';
 
-/// Compact player for the bottom of a screen; empty while nothing is loaded.
+/// Compact player for the bottom of a screen. With nothing loaded it offers
+/// the first Continue listening episode ([_ResumeBar]), else it is empty.
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
 
@@ -38,13 +40,110 @@ class MiniPlayer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playbackStructureProvider);
     final episode = state.episode;
-    if (episode == null) return const SizedBox.shrink();
+    if (episode == null) return const _ResumeBar();
     final l10n = AppLocalizations.of(context);
     final player = ref.read(episodePlayerProvider);
     final notice = ref.watch(playbackNoticeProvider);
-    final subtitle = notice != null
-        ? playbackErrorText(l10n, notice)
-        : state.podcast?.title ?? '';
+    final theme = Theme.of(context);
+    final colors = BhcColors.of(context);
+    return _MiniBar(
+      podcastTitle: state.podcast?.title ?? '',
+      episode: episode,
+      imageUrl: episode.imageUrl ?? state.podcast?.imageUrl,
+      subtitle: notice != null
+          ? playbackErrorText(l10n, notice)
+          : state.podcast?.title ?? '',
+      semanticsLabel: l10n.playerOpen,
+      onTap: () => Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => const PlayerScreen())),
+      menu: (bar) => _menu(state, bar),
+      speed: state.speed == 1.0
+          ? null
+          : Text(
+              l10n.playerSpeedValue(state.speed),
+              style: theme.textTheme.labelLarge?.copyWith(color: colors.muted),
+            ),
+      playButton: PlayPauseButton(state: state, player: player),
+      progress: _MiniProgress(duration: state.duration),
+    );
+  }
+}
+
+/// The mini player when the app opens with nothing loaded (inbox I40): the
+/// first Continue listening episode (what the Resume shortcut plays), at the
+/// position it was left. Nothing loads until Play or a tap on the bar, which
+/// play it as the Continue listening row does; then the player takes over.
+/// Empty when there is nothing to continue.
+class _ResumeBar extends ConsumerWidget {
+  const _ResumeBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(continueListeningProvider);
+    if (items.isEmpty) return const SizedBox.shrink();
+    final item = items.first;
+    final l10n = AppLocalizations.of(context);
+    void resume() => ref.read(episodeTapProvider)(item.podcast, item.episode);
+    final total = item.episode.duration;
+    return _MiniBar(
+      podcastTitle: item.podcast.title,
+      episode: item.episode,
+      imageUrl: item.episode.imageUrl ?? item.podcast.imageUrl,
+      subtitle: item.podcast.title,
+      semanticsLabel: l10n.continueListeningTitle,
+      onTap: resume,
+      menu: (bar) => EpisodeMenuRegion(
+        podcast: item.podcast,
+        episode: item.episode,
+        child: bar,
+      ),
+      playButton: IconButton(
+        tooltip: l10n.playerPlay,
+        icon: const Icon(Icons.play_arrow),
+        onPressed: resume,
+      ),
+      progress: LinearProgressIndicator(
+        value: total == null || total.inMilliseconds == 0
+            ? 0.0
+            : (item.position.inMilliseconds / total.inMilliseconds).clamp(
+                0.0,
+                1.0,
+              ),
+        minHeight: 2,
+      ),
+    );
+  }
+}
+
+/// The layout both mini player states share.
+class _MiniBar extends StatelessWidget {
+  const _MiniBar({
+    required this.podcastTitle,
+    required this.episode,
+    required this.imageUrl,
+    required this.subtitle,
+    required this.semanticsLabel,
+    required this.onTap,
+    required this.menu,
+    required this.playButton,
+    required this.progress,
+    this.speed,
+  });
+
+  final String podcastTitle;
+  final Episode episode;
+  final Uri? imageUrl;
+  final String subtitle;
+  final String semanticsLabel;
+  final VoidCallback onTap;
+  final Widget Function(Widget bar) menu;
+  final Widget? speed;
+  final Widget playButton;
+  final Widget progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
     final shapes = BhcShapes.of(context);
@@ -61,15 +160,12 @@ class MiniPlayer extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const HairlineRule(),
-            _menu(
-              state,
+            menu(
               Semantics(
                 button: true,
-                label: l10n.playerOpen,
+                label: semanticsLabel,
                 child: InkWell(
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(builder: (_) => const PlayerScreen()),
-                  ),
+                  onTap: onTap,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -77,11 +173,7 @@ class MiniPlayer extends ConsumerWidget {
                     ),
                     child: Row(
                       children: [
-                        CoverImage(
-                          url: episode.imageUrl ?? state.podcast?.imageUrl,
-                          size: 40,
-                          radius: BhcShapes.of(context).row,
-                        ),
+                        CoverImage(url: imageUrl, size: 40, radius: shapes.row),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -89,7 +181,7 @@ class MiniPlayer extends ConsumerWidget {
                             children: [
                               Text(
                                 displayEpisodeTitle(
-                                  state.podcast?.title ?? '',
+                                  podcastTitle,
                                   episode.title,
                                 ),
                                 maxLines: 1,
@@ -108,15 +200,10 @@ class MiniPlayer extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        if (state.speed != 1.0)
+                        if (speed case final speed?)
                           Padding(
                             padding: const EdgeInsets.only(left: 8),
-                            child: Text(
-                              l10n.playerSpeedValue(state.speed),
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: colors.muted,
-                              ),
-                            ),
+                            child: speed,
                           ),
                         IconButton(
                           tooltip: l10n.queueOpen,
@@ -127,14 +214,14 @@ class MiniPlayer extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        PlayPauseButton(state: state, player: player),
+                        playButton,
                       ],
                     ),
                   ),
                 ),
               ),
             ),
-            _MiniProgress(duration: state.duration),
+            progress,
           ],
         ),
       ),
