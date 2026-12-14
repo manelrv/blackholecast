@@ -13,6 +13,10 @@
 // the installed app is not read or written. The run still installs this
 // profile build over the app with the same package id.
 //
+// Semantics: off (a listener without a screen reader never builds the
+// semantics tree). Baselines saved before this was added include its cost and
+// read higher; take a new baseline after this change.
+//
 // Orientation: the run locks the app to portrait, so a phone lying sideways
 // still builds the compact layout (bottom navigation bar) the phases and the
 // baselines of previous runs assume.
@@ -329,6 +333,10 @@ void main() {
         'summary': summary,
       };
     },
+    // testWidgets builds the semantics tree by default; a listener without a
+    // screen reader has none, and flushing it was ~27 % of the frame work in
+    // the loading-covers scroll (timeline on the emulator).
+    semanticsEnabled: false,
     timeout: const Timeout(Duration(minutes: 90)),
   );
 }
