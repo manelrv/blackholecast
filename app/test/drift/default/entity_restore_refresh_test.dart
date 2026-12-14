@@ -313,6 +313,27 @@ void main() {
     );
   });
 
+  test('refused, removed and other-feed transcripts do not retain an '
+      'episode', () async {
+    await db.customStatement(
+      "INSERT INTO transcript_indexed (feed_url, guid, source, line_count, "
+      "file_stamp) VALUES (?, 'gone-x', 'refused', 0, '')",
+      [feedKey],
+    );
+    await db.customStatement(
+      "INSERT INTO generated_transcripts (id, feed_url, guid, size, sha256, "
+      "created_at, removed, updated_at, device_id) VALUES "
+      "('dead', ?, 'gone-x', 1, 'x', '$t', 1, '$t', 'dev-1'), "
+      "('other', 'https://other.example.com/feed', 'gone-x', 1, 'x', '$t', 0, "
+      "'$t', 'dev-1')",
+      [feedKey],
+    );
+    final ledger = (await userTables())['generated_transcripts'];
+    expect((await podcasts.refreshAll()).failed, 0);
+    expect((await episodes()).containsKey('gone-x'), isFalse);
+    expect((await userTables())['generated_transcripts'], ledger);
+  });
+
   test('a changed feed keeps an episode that owns transcript data, '
       'opened or generated', () async {
     await db.customStatement(
