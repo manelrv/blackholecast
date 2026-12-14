@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import '../../domain/credential_store.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/feed_refresh.dart';
+import '../../domain/plain_text.dart' show decodeHtmlEntities;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
@@ -813,7 +814,12 @@ class DriftPodcastRepository implements PodcastRepository {
           for (var i = 0; i < kept.length; i++)
             kept[i]
                 .toCompanion(true)
-                .copyWith(feedIndex: Value(podcast.episodes.length + i)),
+                .copyWith(
+                  feedIndex: Value(podcast.episodes.length + i),
+                  // Stored before entity decoding (I33): no feed lists it any
+                  // more, so only this re-store can decode the title.
+                  title: Value(decodeHtmlEntities(kept[i].title)),
+                ),
         ], mode: InsertMode.insertOrReplace);
       });
       // The full-text index follows the episodes, in the same transaction
