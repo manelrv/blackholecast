@@ -158,8 +158,15 @@ void main() {
     expect(await hits('viejo'), 1);
     expect(await hits('nuevo'), 1);
     await expectFtsInStep();
+    // g2 left the feed but owns transcript text: a refresh keeps it.
     body = xml(['g1']);
     await refresh();
+    expect(await hits('viejo'), 1);
+    expect(await hits('nuevo'), 1);
+    await expectFtsInStep();
+    // Removing the episode row itself prunes the text and the index follows.
+    await db.customStatement("DELETE FROM episodes WHERE guid = 'g2'");
+    await db.pruneTranscripts(key);
     expect(await hits('viejo'), 0);
     expect(await hits('nuevo'), 1);
     await expectFtsInStep();
@@ -238,7 +245,7 @@ void main() {
     expect((await rows()).keys, ['g1', 'g2']);
   });
 
-  test('a refresh retries what was refused, and drops the entries of '
+  test('a refresh retries what was refused, and keeps the entries of '
       'episodes that are gone', () async {
     body = xml(['g1', 'g2']);
     await repository.subscribe(feed);
@@ -258,9 +265,13 @@ void main() {
     expect((await index.entry(feed, 'g1'))!.lineCount, 0);
     body = xml(['g2']);
     await refresh();
-    expect(await index.entry(feed, 'g1'), isNull);
+    expect(await index.entry(feed, 'g1'), isNotNull);
     expect((await rows()).keys, ['g2']);
     expect(await index.entry(feed, 'g2'), isNotNull);
+    // Only an episode row that no longer exists loses its entry.
+    await db.customStatement("DELETE FROM episodes WHERE guid = 'g1'");
+    await db.pruneTranscripts(key);
+    expect(await index.entry(feed, 'g1'), isNull);
   });
 
   test('every statement that runs per episode or per refresh is an index '
@@ -359,18 +370,19 @@ void main() {
     });
   });
 
-  test(
-    'a refresh that drops an episode drops its lines, the others stay',
-    () async {
-      body = xml(['g1', 'g2']);
-      await repository.subscribe(feed);
-      await index.replace(feed, 'g1', transcript(['uno']));
-      await index.replace(feed, 'g2', transcript(['dos']));
-      body = xml(['g2', 'g3']);
-      await refresh();
-      expect((await rows()).keys, ['g2']);
-    },
-  );
+  test('a refresh that drops an episode keeps its lines; a missing episode row '
+      'drops them', () async {
+    body = xml(['g1', 'g2']);
+    await repository.subscribe(feed);
+    await index.replace(feed, 'g1', transcript(['uno']));
+    await index.replace(feed, 'g2', transcript(['dos']));
+    body = xml(['g2', 'g3']);
+    await refresh();
+    expect((await rows()).keys, ['g1', 'g2']);
+    await db.customStatement("DELETE FROM episodes WHERE guid = 'g1'");
+    await db.pruneTranscripts(key);
+    expect((await rows()).keys, ['g2']);
+  });
 
   test('an episode the feed dropped but the app keeps (started) keeps its '
       'lines', () async {

@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import '../../domain/credential_store.dart';
 import '../../domain/download_manager.dart';
 import '../../domain/feed_refresh.dart';
-import '../../domain/plain_text.dart' show decodeHtmlEntities;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart';
 import '../feed/feed_fetcher.dart';
@@ -769,6 +768,22 @@ class DriftPodcastRepository implements PodcastRepository {
                 .get())
           st.guid,
       };
+      // Transcript text the listener opened or generated outlives the audio
+      // (a deleted download keeps it), so its episode stays too, or
+      // reindexEpisodes would prune the lines. A refused entry is no data.
+      final transcribed = {
+        for (final r
+            in await _db
+                .customSelect(
+                  "SELECT guid FROM transcript_indexed WHERE feed_url = ?1 "
+                  "AND source <> 'refused' UNION "
+                  "SELECT guid FROM generated_transcripts WHERE feed_url = ?1 "
+                  "AND removed = 0",
+                  variables: [Variable.withString(key)],
+                )
+                .get())
+          r.read<String>('guid'),
+      };
       final previous =
           await (_db.select(_db.episodes)
                 ..where((e) => e.feedUrl.equals(key))
@@ -793,7 +808,8 @@ class DriftPodcastRepository implements PodcastRepository {
           if (!inFeed.contains(e.guid) &&
               (downloaded.contains(e.guid) ||
                   queued.contains(e.guid) ||
-                  started.contains(e.guid)))
+                  started.contains(e.guid) ||
+                  transcribed.contains(e.guid)))
             e,
       ];
       await (_db.delete(
@@ -814,12 +830,7 @@ class DriftPodcastRepository implements PodcastRepository {
           for (var i = 0; i < kept.length; i++)
             kept[i]
                 .toCompanion(true)
-                .copyWith(
-                  feedIndex: Value(podcast.episodes.length + i),
-                  // Stored before entity decoding (I33): no feed lists it any
-                  // more, so only this re-store can decode the title.
-                  title: Value(decodeHtmlEntities(kept[i].title)),
-                ),
+                .copyWith(feedIndex: Value(podcast.episodes.length + i)),
         ], mode: InsertMode.insertOrReplace);
       });
       // The full-text index follows the episodes, in the same transaction

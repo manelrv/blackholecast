@@ -141,6 +141,14 @@ void main() {
       INSERT INTO setting_stamps (key, updated_at, device_id)
       VALUES ('playback_speed','$t','dev-1');
       INSERT INTO settings (key, value) VALUES ('playback_speed','1.25');
+      INSERT INTO transcript_indexed (feed_url, guid, source, line_count,
+        file_stamp) VALUES ('$feedKey','p','opened',1,'');
+      INSERT INTO transcript_lines (feed_url, guid, text)
+      VALUES ('$feedKey','p','seedline');
+      INSERT INTO generated_transcripts (id, feed_url, guid, language, model,
+        size, sha256, created_at, removed, updated_at, device_id,
+        origin_device_id, downloaded) VALUES
+        ('g1','$feedKey','p','en','m',10,'abc','$t',0,'$t','dev-1','dev-1',1);
     ''');
     db = AppDatabase(schema.newConnection());
     await verifier.migrateAndValidate(db, 22);
@@ -265,20 +273,95 @@ void main() {
   });
 
   test('a feed that no longer lists a downloaded or a started episode keeps '
-      'it, with a decoded title', () async {
+      'it, with its stored title', () async {
     served = body(['p', 'a']);
     final summary = await podcasts.refreshAll();
     expect(summary.newEpisodes, isEmpty);
     final after = await episodes();
     // Listed: p, a. Kept: downloaded (d, gone-d), started (s, gone-s), queued (q).
     expect(after.keys.toSet(), {'p', 'a', 'd', 's', 'q', 'gone-d', 'gone-s'});
-    expect(after.containsKey('gone-d'), isTrue, reason: 'downloaded');
-    expect(after.containsKey('gone-s'), isTrue, reason: 'started');
     expect(after.containsKey('gone-x'), isFalse, reason: 'nothing needs it');
-    expect(after['gone-d']!['title'], 'Gone – d');
-    expect(after['gone-s']!['title'], 'Gone – s');
+    expect(after['gone-d']!['title'], 'Gone &#8211; d');
     expect(after['gone-d']!['first_seen_at'], firstSeen);
     expect(await userTables(), before);
     expect(downloaded.existsSync(), isTrue);
+  });
+
+  test('unchanged refresh retains an opened transcript after audio '
+      'deletion', () async {
+    await db.customStatement(
+      "INSERT INTO transcript_indexed (feed_url, guid, source, line_count, "
+      "file_stamp) VALUES (?, 'gone-x', 'opened', 1, '')",
+      [feedKey],
+    );
+    await db.customStatement(
+      "INSERT INTO transcript_lines (feed_url, guid, text) "
+      "VALUES (?, 'gone-x', 'distinctneedle')",
+      [feedKey],
+    );
+    final original = await userTables();
+    expect((await podcasts.refreshAll()).newEpisodes, isEmpty);
+    expect(await userTables(), original);
+    expect(
+      await db
+          .customSelect(
+            "SELECT rowid FROM transcript_search "
+            "WHERE transcript_search MATCH 'distinctneedle'",
+          )
+          .get(),
+      hasLength(1),
+    );
+  });
+
+  test('a changed feed keeps an episode that owns transcript data, '
+      'opened or generated', () async {
+    await db.customStatement(
+      "INSERT INTO transcript_indexed (feed_url, guid, source, line_count, "
+      "file_stamp) VALUES (?, 'gone-x', 'opened', 1, '')",
+      [feedKey],
+    );
+    await db.customStatement(
+      "INSERT INTO transcript_lines (feed_url, guid, text) "
+      "VALUES (?, 'gone-x', 'distinctneedle')",
+      [feedKey],
+    );
+    // Generated text whose index rows are absent: the row alone owns it.
+    await db.customStatement(
+      "INSERT INTO episodes (feed_url, guid, feed_index, title, "
+      "enclosure_url, type, transcripts, first_seen_at) VALUES "
+      "(?, 'gone-g', 9, 'Gone g', 'https://cdn.example.com/gg.mp3', 'full', "
+      "'[]', '$firstSeen')",
+      [feedKey],
+    );
+    await db.customStatement(
+      "INSERT INTO generated_transcripts (id, feed_url, guid, size, sha256, "
+      "created_at, removed, updated_at, device_id) "
+      "VALUES ('g2', ?, 'gone-g', 1, 'x', '$t', 0, '$t', 'dev-1')",
+      [feedKey],
+    );
+    final original = await userTables();
+    served = body(['p', 'a']);
+    expect((await podcasts.refreshAll()).newEpisodes, isEmpty);
+    expect((await episodes()).keys, containsAll(['gone-x', 'gone-g']));
+    expect(await userTables(), original);
+    expect(
+      await db
+          .customSelect(
+            "SELECT rowid FROM transcript_search "
+            "WHERE transcript_search MATCH 'distinctneedle'",
+          )
+          .get(),
+      hasLength(1),
+    );
+  });
+
+  test('re-store does not decode an already-parsed kept title again', () async {
+    const title = 'HTML lesson: type &amp;';
+    await db.customStatement(
+      "UPDATE episodes SET title = ? WHERE guid = 'gone-d'",
+      [title],
+    );
+    await podcasts.refreshAll();
+    expect((await episodes())['gone-d']!['title'], title);
   });
 }
