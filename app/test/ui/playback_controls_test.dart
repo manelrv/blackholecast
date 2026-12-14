@@ -100,6 +100,9 @@ void main() {
       expect(find.byTooltip('Back 15 seconds'), findsOneWidget);
       expect(find.byTooltip('Forward 30 seconds'), findsOneWidget);
       await tester.tap(find.byTooltip('Back 15 seconds'));
+      // Skips go from the position now (the seek moved it): put it back.
+      rig.player.emit(playing());
+      await tester.pump();
       await tester.tap(find.byTooltip('Forward 30 seconds'));
       expect(rig.player.seekCalls, [
         const Duration(minutes: 9, seconds: 45),
@@ -143,6 +146,9 @@ void main() {
       expect(find.byTooltip('Forward 90 seconds'), findsOneWidget);
       expect(find.byTooltip('Back 15 seconds'), findsNothing);
       await tester.tap(find.byTooltip('Back 45 seconds'));
+      // Skips go from the position now (the seek moved it): put it back.
+      rig.player.emit(playing());
+      await tester.pump();
       await tester.tap(find.byTooltip('Forward 90 seconds'));
       expect(rig.player.seekCalls, [
         const Duration(minutes: 9, seconds: 15),

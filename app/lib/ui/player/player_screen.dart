@@ -74,7 +74,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
+    final state = ref.watch(playbackStructureProvider);
     final notice = ref.watch(playbackNoticeProvider);
     final bookmarks = state.episode == null || state.podcast == null
         ? const <Bookmark>[]
@@ -92,17 +92,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         ref.watch(sleepTimerStateProvider).value ??
         ref.read(sleepTimerProvider).state;
     final episode = state.episode;
-    final duration = state.duration;
-    final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
-    final shownMs = PlayerSeekBar.shownMs(state, _dragging);
     final entry = ref.watch(transcriptEntryProvider);
     final colors = BhcColors.of(context);
-    final progress = totalMs > 0 ? (shownMs / totalMs).clamp(0.0, 1.0) : 0.0;
-    final cover = PlayerCover(
-      url: episode?.imageUrl ?? state.podcast?.imageUrl,
-      progress: progress,
-      position: state.position,
-    );
+    final cover = PlayerRing(state: state, dragging: _dragging);
     // From medium windows up (not a phone): cover, title and controls as one
     // centred block.
     final large =
@@ -375,25 +367,34 @@ class _SheetCard extends StatelessWidget {
 
 /// Chapter navigation (S8): previous chapter, the current chapter's name
 /// (opens the chapter list) and next chapter.
-class _ChapterBar extends StatelessWidget {
+class _ChapterBar extends ConsumerWidget {
   const _ChapterBar({required this.state, required this.player});
 
+  /// The player state without its progress: the chapter and the next
+  /// target are selected from the live state, so this bar rebuilds only
+  /// when the chapter changes, not on every position tick.
   final PlaybackState state;
   final EpisodePlayer player;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final chapters = state.chapters;
-    final index = state.chapterIndex;
-    final next = nextChapterTarget(chapters, state.position);
+    final (index, next) = ref.watch(
+      playbackStateProvider.select((s) {
+        final live = s.value;
+        if (live == null) return (-1, null);
+        return (live.chapterIndex, nextChapterTarget(chapters, live.position));
+      }),
+    );
     return Row(
       children: [
         IconButton(
           tooltip: l10n.playerPreviousChapter,
           icon: const Icon(Icons.keyboard_double_arrow_left),
-          onPressed: () =>
-              player.seek(previousChapterTarget(chapters, state.position)),
+          onPressed: () => player.seek(
+            previousChapterTarget(chapters, ref.read(playbackPositionProvider)),
+          ),
         ),
         Expanded(
           child: Tooltip(

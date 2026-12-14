@@ -1457,6 +1457,46 @@ final playbackStateProvider = StreamProvider<PlaybackState>((ref) async* {
   yield* player.states;
 });
 
+/// [playbackStateProvider] without its progress: [PlaybackState.position],
+/// `skipped` and `trimmed` are always zero here. It notifies only when
+/// something else changes, so a widget that does not show the position is
+/// not rebuilt by the position ticks (about 5 Hz). What shows the position
+/// watches [playbackPositionProvider] (or selects from
+/// [playbackStateProvider]) in a small leaf widget.
+final playbackStructureProvider = Provider<PlaybackState>((ref) {
+  return ref
+      .watch(
+        playbackStateProvider.select(
+          (s) => _PlaybackStructure(
+            (s.value ?? PlaybackState.idle).withoutProgress(),
+          ),
+        ),
+      )
+      .state;
+});
+
+/// The playback position alone: notifies at every tick.
+final playbackPositionProvider = Provider<Duration>(
+  (ref) => ref.watch(
+    playbackStateProvider.select((s) => s.value?.position ?? Duration.zero),
+  ),
+);
+
+/// A [PlaybackState.withoutProgress] state compared by [sameStructure], the
+/// key that lets [playbackStructureProvider] skip progress-only changes.
+class _PlaybackStructure {
+  const _PlaybackStructure(this.state);
+
+  final PlaybackState state;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PlaybackStructure && state.sameStructure(other.state);
+
+  @override
+  int get hashCode => Object.hash(state.episode, state.loadId, state.playing);
+}
+
 /// Called when the user taps an episode of [podcast]: starts playing it. A
 /// queued episode leaves the queue; the episode it interrupts is not queued.
 final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
