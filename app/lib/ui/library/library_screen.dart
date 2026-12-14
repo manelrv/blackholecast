@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart'
+    show SliverConstraints, SliverGridLayout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -340,6 +342,48 @@ class _NewFolderButton extends ConsumerWidget {
   }
 }
 
+/// Square cells with [textHeight] under each: [minColumns] columns, more when
+/// the cells would grow past [maxCell].
+///
+/// The columns come from the grid's width here, in the layout, and not from a
+/// `SliverLayoutBuilder` around the grid: that one runs its builder on every
+/// scroll offset change (the sliver constraints include it), which rebuilt
+/// every cell on screen on every scrolled frame.
+class _CoverGridDelegate extends SliverGridDelegate {
+  const _CoverGridDelegate({
+    required this.minColumns,
+    required this.maxCell,
+    required this.textHeight,
+  });
+
+  final int minColumns;
+  final double maxCell;
+  final double textHeight;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    final columns = _columnsFor(
+      constraints.crossAxisExtent,
+      minColumns,
+      maxCell,
+    );
+    final cell =
+        (constraints.crossAxisExtent - _gridGap * (columns - 1)) / columns;
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: columns,
+      crossAxisSpacing: _gridGap,
+      mainAxisSpacing: BhcSpacing.lg,
+      mainAxisExtent: cell + textHeight,
+    ).getLayout(constraints);
+  }
+
+  @override
+  bool shouldRelayout(_CoverGridDelegate oldDelegate) =>
+      minColumns != oldDelegate.minColumns ||
+      maxCell != oldDelegate.maxCell ||
+      textHeight != oldDelegate.textHeight;
+}
+
 /// The folder cards, two to a row.
 class _FolderGrid extends StatelessWidget {
   const _FolderGrid({required this.entries, this.now});
@@ -355,28 +399,16 @@ class _FolderGrid extends StatelessWidget {
       BhcSpacing.edge,
       BhcSpacing.sm,
     ),
-    sliver: SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final columns = _columnsFor(
-          constraints.crossAxisExtent,
-          2,
-          _maxFolderCell,
-        );
-        final cell =
-            (constraints.crossAxisExtent - _gridGap * (columns - 1)) / columns;
-        return SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: _gridGap,
-            mainAxisSpacing: BhcSpacing.lg,
-            mainAxisExtent: cell + FolderCard.textHeight(context),
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (context, i) => FolderCard(entry: entries[i], now: now),
-            childCount: entries.length,
-          ),
-        );
-      },
+    sliver: SliverGrid(
+      gridDelegate: _CoverGridDelegate(
+        minColumns: 2,
+        maxCell: _maxFolderCell,
+        textHeight: FolderCard.textHeight(context),
+      ),
+      delegate: SliverChildBuilderDelegate(
+        (context, i) => FolderCard(entry: entries[i], now: now),
+        childCount: entries.length,
+      ),
     ),
   );
 }
@@ -396,29 +428,16 @@ class SliverPodcastGrid extends StatelessWidget {
       BhcSpacing.edge,
       BhcSpacing.xl,
     ),
-    sliver: SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final columns = _columnsFor(
-          constraints.crossAxisExtent,
-          _gridColumns,
-          _maxCoverCell,
-        );
-        final cell =
-            (constraints.crossAxisExtent - _gridGap * (columns - 1)) / columns;
-        final textHeight = MediaQuery.textScalerOf(context).scale(14 * 1.2);
-        return SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: _gridGap,
-            mainAxisSpacing: BhcSpacing.lg,
-            mainAxisExtent: cell + 8 + textHeight + 2,
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (context, i) => _SubscriptionCell(podcast: podcasts[i], now: now),
-            childCount: podcasts.length,
-          ),
-        );
-      },
+    sliver: SliverGrid(
+      gridDelegate: _CoverGridDelegate(
+        minColumns: _gridColumns,
+        maxCell: _maxCoverCell,
+        textHeight: 8 + MediaQuery.textScalerOf(context).scale(14 * 1.2) + 2,
+      ),
+      delegate: SliverChildBuilderDelegate(
+        (context, i) => _SubscriptionCell(podcast: podcasts[i], now: now),
+        childCount: podcasts.length,
+      ),
     ),
   );
 }

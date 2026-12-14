@@ -128,4 +128,62 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('new-episode-dot')), findsNothing);
   });
+
+  testWidgets('scrolling does not rebuild the cells that stay on screen', (
+    tester,
+  ) async {
+    final now = DateTime.utc(2026, 11, 24, 12);
+    final podcasts = [
+      for (var i = 0; i < 60; i++)
+        podcastOf(
+          'Podcast $i',
+          episodes: [
+            episodeOf('e', publishedAt: now.subtract(const Duration(days: 1))),
+          ],
+        ),
+    ];
+    // The grid calls `now` once per cell build (see the first test).
+    var builds = 0;
+    DateTime clock() {
+      builds++;
+      return now;
+    }
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          coverCacheManagerProvider.overrideWithValue(FakeCoverCacheManager()),
+          podcastRepositoryProvider.overrideWithValue(FakePodcastRepository()),
+          episodeStateRepositoryProvider.overrideWithValue(
+            FakeEpisodeStateRepository(),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: BhcTheme.dark(),
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [SliverPodcastGrid(podcasts: podcasts, now: clock)],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final onScreen = builds;
+    expect(onScreen, greaterThan(6));
+
+    // A few pixels: at most one new row (3 cells) comes in; the cells that
+    // were already built keep their widgets.
+    final before = builds;
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -8));
+    await tester.pump();
+    expect(builds - before, lessThanOrEqualTo(3));
+  });
 }
