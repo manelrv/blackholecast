@@ -3340,6 +3340,30 @@
       }
     }
   },
+  "homeNewCount": "{count, plural, =1{1 new} other{{count} new}}",
+  "@homeNewCount": {
+    "description": "Header of a podcast's block in the Home New episodes section: how many of its episodes are new.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeNewBlockLabel": "{podcast}, {count, plural, =1{1 new} other{{count} new}}, latest {when}",
+  "@homeNewBlockLabel": {
+    "description": "Screen reader label of the header button of a podcast's block in Home New episodes: podcast name, how many new episodes and when the newest came out (for example Today 09:05). Whether the block is open is announced separately.",
+    "placeholders": {
+      "podcast": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "homeActivity": "Your activity",
   "@homeActivity": {
     "description": "Header of the Home block with shortcuts to History, Downloads, Bookmarks and Statistics."

@@ -738,6 +738,8 @@
   "homeNewEpisodesWindow": "Darrers 7 dies",
   "homeEarlier": "Abans",
   "homeSeeAll": "{count, plural, =1{Veure'n 1} other{Veure'ls tots {count}}}",
+  "homeNewCount": "{count, plural, =1{1 nou} other{{count} nous}}",
+  "homeNewBlockLabel": "{podcast}, {count, plural, =1{1 nou} other{{count} nous}}, darrer {when}",
   "homeActivity": "La teva activitat",
   "homeNothingYet": "Res encara",
   "homeBookmarkCount": "{count, plural, =1{1 marcador} other{{count} marcadors}}",

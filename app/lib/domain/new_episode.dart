@@ -135,6 +135,32 @@ List<NewEpisodeItem> newEpisodes(
   return items;
 }
 
+/// The new episodes of one podcast, newest first.
+class NewEpisodeGroup {
+  const NewEpisodeGroup(this.podcast, this.episodes);
+
+  final Podcast podcast;
+  final List<Episode> episodes;
+}
+
+/// [items] (newest first, as [newEpisodes] returns them) grouped by podcast
+/// (by feed URL), the groups in order of each podcast's newest episode and the
+/// episodes of a group newest first.
+List<NewEpisodeGroup> groupNewEpisodes(List<NewEpisodeItem> items) {
+  final byFeed = <String, List<Episode>>{};
+  final podcasts = <String, Podcast>{};
+  for (final item in items) {
+    final key = item.podcast.feedUrl.toString();
+    podcasts[key] = item.podcast;
+    (byFeed[key] ??= []).add(item.episode);
+  }
+  // Map keeps insertion order: the order of each podcast's first (newest)
+  // episode in [items].
+  return [
+    for (final e in byFeed.entries) NewEpisodeGroup(podcasts[e.key]!, e.value),
+  ];
+}
+
 /// The day group of a new episode on Home.
 enum NewEpisodeDay { today, yesterday, earlier }
 
