@@ -297,6 +297,98 @@ void main() {
       expect(_rows, findsOneWidget);
     });
 
+    for (final played in ['p3', 'p0']) {
+      testWidgets('playing $played keeps the open block open with the rest', (
+        tester,
+      ) async {
+        final partidazo = _show('El Partidazo', {
+          for (var i = 0; i < 5; i++)
+            'p$i': _today.subtract(Duration(minutes: i)),
+        });
+        final player = FakeEpisodePlayer();
+        final states = FakeEpisodeStateRepository();
+        tester.view.physicalSize =
+            const Size(390, 844) * tester.view.devicePixelRatio;
+        addTearDown(tester.view.resetPhysicalSize);
+        await _pump(
+          tester,
+          [
+            for (var i = 0; i < 3; i++)
+              _show('Other $i', {'o$i': _today.add(Duration(minutes: 5 + i))}),
+            partidazo,
+          ],
+          player: player,
+          states: states,
+        );
+        await _toggle(tester, partidazo);
+        await _reveal(tester, _row(partidazo, played));
+        expect(_rows, findsNWidgets(8));
+        await tester.tap(
+          find.descendant(
+            of: _row(partidazo, played),
+            matching: find.byKey(ValueKey('play-$played')),
+          ),
+        );
+        await tester.pump();
+        // What playing does: the player has it, and it is started.
+        player.emit(
+          PlaybackState(
+            podcast: partidazo,
+            episode: partidazo.episodes.firstWhere((e) => e.guid == played),
+            playing: true,
+          ),
+        );
+        await states.savePosition(
+          partidazo.feedUrl,
+          played,
+          const Duration(seconds: 5),
+        );
+        await tester.pumpAndSettle();
+        expect(_rows, findsNWidgets(7));
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('home-new-episodes')),
+            matching: _row(partidazo, played),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: _header(partidazo),
+            matching: find.textContaining(l10n.homeNewCount(4)),
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('playing the newest episode of a block keeps its place on '
+        'Home among six podcasts', (tester) async {
+      final cope = _show('COPE', {
+        'c0': _today,
+        'c1': _today.subtract(const Duration(hours: 20)),
+        'c2': _today.subtract(const Duration(hours: 21)),
+      });
+      final others = [
+        for (var i = 0; i < 5; i++)
+          _show('Other $i', {'o$i': _today.subtract(Duration(hours: 2 + i))}),
+      ];
+      final states = FakeEpisodeStateRepository();
+      await _pump(tester, [...others, cope], states: states);
+      expect(_header(cope), findsOneWidget);
+      await states.savePosition(cope.feedUrl, 'c0', const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(_header(cope), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _header(cope),
+          matching: find.textContaining(l10n.homeNewCount(2)),
+        ),
+        findsOneWidget,
+      );
+      expect(_row(cope, 'c1'), findsOneWidget);
+    });
+
     testWidgets('the count follows played, and a block that empties goes', (
       tester,
     ) async {

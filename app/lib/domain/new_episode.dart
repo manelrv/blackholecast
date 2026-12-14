@@ -144,8 +144,11 @@ class NewEpisodeGroup {
 }
 
 /// [items] (newest first, as [newEpisodes] returns them) grouped by podcast
-/// (by feed URL), the groups in order of each podcast's newest episode and the
-/// episodes of a group newest first.
+/// (by feed URL), the episodes of a group newest first. The groups are in
+/// order of each podcast's latest publication, played, started and archived
+/// episodes included (not of its newest new one), so a block stays in place
+/// while the listener works through it; ties keep the order of the podcasts'
+/// newest new episodes.
 List<NewEpisodeGroup> groupNewEpisodes(List<NewEpisodeItem> items) {
   final byFeed = <String, List<Episode>>{};
   final podcasts = <String, Podcast>{};
@@ -154,11 +157,18 @@ List<NewEpisodeGroup> groupNewEpisodes(List<NewEpisodeItem> items) {
     podcasts[key] = item.podcast;
     (byFeed[key] ??= []).add(item.episode);
   }
-  // Map keeps insertion order: the order of each podcast's first (newest)
-  // episode in [items].
-  return [
+  final groups = [
     for (final e in byFeed.entries) NewEpisodeGroup(podcasts[e.key]!, e.value),
   ];
+  DateTime latest(NewEpisodeGroup g) =>
+      newestEpisode(g.podcast.episodes)?.publishedAt ??
+      g.episodes.first.publishedAt!;
+  final order = {for (final (i, g) in groups.indexed) g: i};
+  groups.sort((a, b) {
+    final byTime = latest(b).compareTo(latest(a));
+    return byTime != 0 ? byTime : order[a]!.compareTo(order[b]!);
+  });
+  return groups;
 }
 
 /// The day group of a new episode on Home.

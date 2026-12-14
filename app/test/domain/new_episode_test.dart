@@ -218,6 +218,32 @@ void _groupTests() {
       expect(groups[2].episodes.map((e) => e.guid), ['b1']);
     });
 
+    test('the order follows the latest publication, played ones included, '
+        'so a block stays in place while you listen', () {
+      final cope = show('cope', {'c1': 1, 'c2': 30, 'c3': 31});
+      final others = [
+        for (var i = 0; i < 5; i++) show('o$i', {'o$i': 10 + i}),
+      ];
+      final podcasts = [...others, cope];
+      for (final leaving in const [
+        EpisodeState(played: true),
+        EpisodeState(position: Duration(seconds: 5)),
+        EpisodeState(archived: true),
+      ]) {
+        final states = {EpisodeRef(cope.feedUrl, 'c1'): leaving};
+        final groups = groupNewEpisodes(newEpisodes(podcasts, states, _now));
+        expect(groups.first.episodes.map((e) => e.guid), ['c2', 'c3']);
+        expect(groups.map((g) => g.podcast.title), [
+          'cope',
+          'o0',
+          'o1',
+          'o2',
+          'o3',
+          'o4',
+        ]);
+      }
+    });
+
     test('groups are by feed, so equal titles stay apart', () {
       final one = show('same', {'x': 1});
       final two = Podcast(
