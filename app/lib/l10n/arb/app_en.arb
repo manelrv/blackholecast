@@ -3327,16 +3327,36 @@
   "@homeNewEpisodesWindow": {
     "description": "Muted line next to the New episodes header: how far back the block looks."
   },
-  "homeEarlier": "Earlier",
-  "@homeEarlier": {
-    "description": "Day group of the new episodes published before yesterday (within the last 7 days)."
-  },
   "homeSeeAll": "{count, plural, =1{See 1} other{See all {count}}}",
   "@homeSeeAll": {
     "description": "Button under a Home block that opens its full list; count is the number of items in it.",
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "homeNewCount": "{count, plural, =1{1 new} other{{count} new}}",
+  "@homeNewCount": {
+    "description": "Header of a podcast's block in the Home New episodes section: how many of its episodes are new.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeNewBlockLabel": "{podcast}, {count, plural, =1{1 new} other{{count} new}}, latest {when}",
+  "@homeNewBlockLabel": {
+    "description": "Screen reader label of the header button of a podcast's block in Home New episodes: podcast name, how many new episodes and when the newest came out (for example Today 09:05). Whether the block is open is announced separately.",
+    "placeholders": {
+      "podcast": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
       }
     }
   },

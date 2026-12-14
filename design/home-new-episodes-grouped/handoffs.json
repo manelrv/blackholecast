@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "01b-bloques-plegables.html",
+  "handoffs": {
+    "01b-bloques-plegables.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-14T10:43:23.587Z",
+      "startedAt": "2026-12-14T10:43:54.784Z",
+      "implementedAt": null,
+      "note": "Worker implementing on feat/home-new-grouped (odd/tasks/home-new-grouped.md T1)."
+    }
+  }
+}

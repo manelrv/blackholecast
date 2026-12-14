@@ -2,6 +2,7 @@
 /// block of Home.
 library;
 
+import 'episode_list.dart';
 import 'episode_state_repository.dart';
 import 'podcast.dart';
 
@@ -133,6 +134,60 @@ List<NewEpisodeItem> newEpisodes(
     return byTime != 0 ? byTime : order[a]!.compareTo(order[b]!);
   });
   return items;
+}
+
+/// The new episodes of one podcast, newest first.
+class NewEpisodeGroup {
+  const NewEpisodeGroup(this.podcast, this.episodes);
+
+  final Podcast podcast;
+  final List<Episode> episodes;
+}
+
+/// [items] (newest first, as [newEpisodes] returns them) grouped by podcast
+/// (by feed URL), the episodes of a group newest first. The groups are in
+/// order of each podcast's latest publication, played, started and archived
+/// episodes included (not of its newest new one), so a block stays in place
+/// while the listener works through it; ties keep the order of the podcasts'
+/// newest new episodes.
+List<NewEpisodeGroup> groupNewEpisodes(List<NewEpisodeItem> items) {
+  final byFeed = <String, List<Episode>>{};
+  final podcasts = <String, Podcast>{};
+  for (final item in items) {
+    final key = item.podcast.feedUrl.toString();
+    podcasts[key] = item.podcast;
+    (byFeed[key] ??= []).add(item.episode);
+  }
+  final groups = [
+    for (final e in byFeed.entries) NewEpisodeGroup(podcasts[e.key]!, e.value),
+  ];
+  DateTime latest(NewEpisodeGroup g) =>
+      newestEpisode(g.podcast.episodes)?.publishedAt ??
+      g.episodes.first.publishedAt!;
+  final order = {for (final (i, g) in groups.indexed) g: i};
+  groups.sort((a, b) {
+    final byTime = latest(b).compareTo(latest(a));
+    return byTime != 0 ? byTime : order[a]!.compareTo(order[b]!);
+  });
+  return groups;
+}
+
+/// The order to sort the new episodes of a block by, for [sortEpisodesBy]:
+/// the podcast's effective episode order as its screen computes it
+/// ([episodeSortFor], D45: its [own] order, else [globalDefault] for an
+/// episodic podcast, else null, the listening order, for a serial one), except
+/// that a duration order (longest, shortest) says nothing about what is new
+/// and counts as newest first.
+EpisodeSort? newEpisodesSort(
+  PodcastType type, {
+  EpisodeSort? own,
+  required EpisodeSort globalDefault,
+}) {
+  final sort = episodeSortFor(type, own: own, globalDefault: globalDefault);
+  return switch (sort) {
+    EpisodeSort.longest || EpisodeSort.shortest => EpisodeSort.newest,
+    _ => sort,
+  };
 }
 
 /// The day group of a new episode on Home.

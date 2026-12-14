@@ -1,3 +1,4 @@
+import 'package:blackholecast/domain/episode_list.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/new_episode.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -19,7 +20,31 @@ Podcast _pod(List<Episode> episodes) => Podcast(
 );
 
 void main() {
+  test('newEpisodesSort is the podcast screen order, durations as newest', () {
+    EpisodeSort? sort(PodcastType t, EpisodeSort? own, EpisodeSort g) =>
+        newEpisodesSort(t, own: own, globalDefault: g);
+    const episodic = PodcastType.episodic;
+    const serial = PodcastType.serial;
+    expect(sort(episodic, null, EpisodeSort.newest), EpisodeSort.newest);
+    expect(sort(episodic, null, EpisodeSort.oldest), EpisodeSort.oldest);
+    expect(
+      sort(episodic, EpisodeSort.oldest, EpisodeSort.newest),
+      EpisodeSort.oldest,
+    );
+    expect(sort(episodic, null, EpisodeSort.longest), EpisodeSort.newest);
+    expect(
+      sort(episodic, EpisodeSort.shortest, EpisodeSort.oldest),
+      EpisodeSort.newest,
+    );
+    // A serial podcast keeps its listening order unless it chose one.
+    expect(sort(serial, null, EpisodeSort.newest), isNull);
+    expect(
+      sort(serial, EpisodeSort.newest, EpisodeSort.oldest),
+      EpisodeSort.newest,
+    );
+  });
   _newestEpisodeTests();
+  _groupTests();
   test('an episode brought back by Load more is never new; an ordinary one '
       'seen just now still is (D43)', () {
     final at = _now.subtract(const Duration(days: 1));
@@ -187,6 +212,85 @@ void _newestEpisodeTests() {
         isTrue,
       );
       expect(hasNewEpisode(p, const {}, _now), isTrue);
+    });
+  });
+}
+
+void _groupTests() {
+  group('groupNewEpisodes', () {
+    Podcast show(String name, Map<String, int> hoursAgo) => Podcast(
+      feedUrl: Uri.parse('https://example.com/$name.xml'),
+      title: name,
+      episodes: [
+        for (final e in hoursAgo.entries)
+          _ep(e.key, _now.subtract(Duration(hours: e.value))),
+      ],
+    );
+
+    List<NewEpisodeGroup> group(List<Podcast> podcasts) =>
+        groupNewEpisodes(newEpisodes(podcasts, const {}, _now));
+
+    test('one group per podcast, in order of its newest episode', () {
+      final a = show('a', {'a1': 5, 'a2': 1, 'a3': 9});
+      final b = show('b', {'b1': 3});
+      final c = show('c', {'c1': 2, 'c2': 4});
+      final groups = group([a, b, c]);
+      expect(groups.map((g) => g.podcast.title), ['a', 'c', 'b']);
+      // Newest first inside a group.
+      expect(groups[0].episodes.map((e) => e.guid), ['a2', 'a1', 'a3']);
+      expect(groups[1].episodes.map((e) => e.guid), ['c1', 'c2']);
+      expect(groups[2].episodes.map((e) => e.guid), ['b1']);
+    });
+
+    test('the order follows the latest publication, played ones included, '
+        'so a block stays in place while you listen', () {
+      final cope = show('cope', {'c1': 1, 'c2': 30, 'c3': 31});
+      final others = [
+        for (var i = 0; i < 5; i++) show('o$i', {'o$i': 10 + i}),
+      ];
+      final podcasts = [...others, cope];
+      for (final leaving in const [
+        EpisodeState(played: true),
+        EpisodeState(position: Duration(seconds: 5)),
+        EpisodeState(archived: true),
+      ]) {
+        final states = {EpisodeRef(cope.feedUrl, 'c1'): leaving};
+        final groups = groupNewEpisodes(newEpisodes(podcasts, states, _now));
+        expect(groups.first.episodes.map((e) => e.guid), ['c2', 'c3']);
+        expect(groups.map((g) => g.podcast.title), [
+          'cope',
+          'o0',
+          'o1',
+          'o2',
+          'o3',
+          'o4',
+        ]);
+      }
+    });
+
+    test('groups are by feed, so equal titles stay apart', () {
+      final one = show('same', {'x': 1});
+      final two = Podcast(
+        feedUrl: Uri.parse('https://other.example.com/same.xml'),
+        title: 'same',
+        episodes: [_ep('y', _now.subtract(const Duration(hours: 2)))],
+      );
+      expect(group([one, two]), hasLength(2));
+    });
+
+    test('nothing new, nothing grouped; leaving episodes shrink a group', () {
+      expect(groupNewEpisodes(const []), isEmpty);
+      final a = show('a', {'a1': 1, 'a2': 2});
+      final states = {
+        EpisodeRef(a.feedUrl, 'a1'): const EpisodeState(played: true),
+      };
+      final groups = groupNewEpisodes(newEpisodes([a], states, _now));
+      expect(groups.single.episodes.map((e) => e.guid), ['a2']);
+      final none = {
+        for (final e in a.episodes)
+          EpisodeRef(a.feedUrl, e.guid): const EpisodeState(archived: true),
+      };
+      expect(groupNewEpisodes(newEpisodes([a], none, _now)), isEmpty);
     });
   });
 }
