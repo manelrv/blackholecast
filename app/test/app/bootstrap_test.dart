@@ -617,11 +617,7 @@ void main() {
       await pumpEventQueue();
       expect(
         container.read(audioHandlerProvider).playbackState.value.controls,
-        [
-          audio.MediaControl.rewind,
-          audio.MediaControl.pause,
-          audio.MediaControl.fastForward,
-        ],
+        [skipBackControl, audio.MediaControl.pause, skipForwardControl],
       );
     });
 

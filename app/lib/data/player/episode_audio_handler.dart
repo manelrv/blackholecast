@@ -14,6 +14,24 @@ import '../../domain/podcast.dart';
 import '../../domain/queue_advancer.dart';
 import 'browse_media_items.dart';
 
+/// The rewind control: audio_service's [audio.MediaControl.rewind] with a
+/// circular seek-back arrow. The default double triangle reads as "previous
+/// episode" in the notification (inbox I37). No number in the icon: the
+/// seconds follow the user's setting.
+const skipBackControl = audio.MediaControl(
+  androidIcon: 'drawable/ic_notification_skip_back',
+  label: 'Rewind',
+  action: audio.MediaAction.rewind,
+);
+
+/// The fast-forward control, with a circular seek-forward arrow; see
+/// [skipBackControl].
+const skipForwardControl = audio.MediaControl(
+  androidIcon: 'drawable/ic_notification_skip_forward',
+  label: 'Fast Forward',
+  action: audio.MediaAction.fastForward,
+);
+
 /// Name of the custom action behind the Android "next episode" control.
 const nextEpisodeActionName = 'nextEpisode';
 
@@ -113,9 +131,9 @@ audio.PlaybackState playbackStateFor(
       processingState == audio.AudioProcessingState.loading;
   return audio.PlaybackState(
     controls: [
-      audio.MediaControl.rewind,
+      skipBackControl,
       if (playing) audio.MediaControl.pause else audio.MediaControl.play,
-      audio.MediaControl.fastForward,
+      skipForwardControl,
       if (nextControl) nextEpisodeControl,
       if (bookmarkControl) bookmarkMediaControl,
     ],
@@ -370,6 +388,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     await _player.pause();
     await _flush();
   }
+
+  /// Android: the app was swiped away from recents (or "close all"). The
+  /// sound stops, as a force quit does on iOS (inbox I37, D48).
+  @override
+  Future<void> onTaskRemoved() => stop();
 
   @override
   Future<void> seek(Duration position) => _player.seek(position);
