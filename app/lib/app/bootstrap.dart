@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:blackholecast_audio_engine/blackholecast_audio_engine.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
@@ -328,6 +329,9 @@ Future<List<Override>> bootstrapAudio({
             directory: ios ? appGroupDirectory : null,
           ),
     );
+    // A widget is added from the launcher: look for it when the app returns.
+    final publisher = widgetPublisher;
+    AppLifecycleListener(onResume: publisher.onAppResumed);
   }
 
   // Lazy: opening the cache needs the platform's folders, and only a cover

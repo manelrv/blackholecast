@@ -36,18 +36,11 @@ class MiniPlayer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
+    final state = ref.watch(playbackStructureProvider);
     final episode = state.episode;
     if (episode == null) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final player = ref.read(episodePlayerProvider);
-    final duration = state.duration;
-    final progress = duration == null || duration.inMilliseconds == 0
-        ? 0.0
-        : (state.position.inMilliseconds / duration.inMilliseconds).clamp(
-            0.0,
-            1.0,
-          );
     final notice = ref.watch(playbackNoticeProvider);
     final subtitle = notice != null
         ? playbackErrorText(l10n, notice)
@@ -141,11 +134,29 @@ class MiniPlayer extends ConsumerWidget {
                 ),
               ),
             ),
-            LinearProgressIndicator(value: progress, minHeight: 2),
+            _MiniProgress(duration: state.duration),
           ],
         ),
       ),
     );
+  }
+}
+
+/// The bar under the mini player: the one part of it that follows the
+/// position, so the ticks rebuild this and not the whole player.
+class _MiniProgress extends ConsumerWidget {
+  const _MiniProgress({required this.duration});
+
+  final Duration? duration;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final position = ref.watch(playbackPositionProvider);
+    final total = duration;
+    final progress = total == null || total.inMilliseconds == 0
+        ? 0.0
+        : (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+    return LinearProgressIndicator(value: progress, minHeight: 2);
   }
 }
 

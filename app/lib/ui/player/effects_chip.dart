@@ -30,9 +30,9 @@ class EffectsChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final state = ref.watch(playbackStateProvider).value;
-    final episode = state?.episode;
-    final feed = state?.podcast?.feedUrl;
+    final state = ref.watch(playbackStructureProvider);
+    final episode = state.episode;
+    final feed = state.podcast?.feedUrl;
     if (episode == null || feed == null) return const SizedBox.shrink();
     final chosen = ref.watch(episodeEffectsProvider);
     final sponsors =
@@ -40,7 +40,7 @@ class EffectsChip extends ConsumerWidget {
         false;
     final parts = <String>[
       if (chosen.active)
-        if (state!.effectsUnavailable)
+        if (state.effectsUnavailable)
           l10n.playerEffectsPaused
         else if (state.effectsApplied) ...[
           if (chosen.trim != TrimLevel.off)
@@ -114,7 +114,7 @@ class _EffectsSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final feed = ref.watch(playbackStateProvider).value?.podcast?.feedUrl;
+    final feed = ref.watch(playbackStructureProvider).podcast?.feedUrl;
     final own = feed == null
         ? null
         : ref.watch(podcastPlaybackSettingsProvider(feed)).value ??

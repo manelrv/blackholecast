@@ -299,6 +299,38 @@ void main() {
     expect(sink.current[WidgetKeys.artworkPath], '/data/widget_artwork.png');
   });
 
+  test('no widget installed: no polling while nothing happens', () async {
+    await publisher.dispose();
+    sink.installed = false;
+    publisher = WidgetPublisher(
+      player: player,
+      queue: queue.stream,
+      skipForward: skip.stream,
+      sink: sink,
+      artwork: artwork,
+      now: () => clock,
+      progressInterval: const Duration(milliseconds: 20),
+    );
+    await player.play(podcast, episode('A'));
+    await settle();
+    final checks = sink.checks;
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(sink.checks, checks);
+  });
+
+  test('a widget added later is found when the app resumes', () async {
+    sink.installed = false;
+    await player.play(podcast, episode('A'));
+    player.emit(player.state.copyWith(playing: false));
+    await settle();
+    sink.installed = true;
+    publisher.onAppResumed();
+    await settle();
+    expect(sink.current[WidgetKeys.title], 'Title A');
+    expect(sink.current[WidgetKeys.playing], false);
+    expect(artwork.fetched, hasLength(1));
+  });
+
   test('a failed publish is retried on the next state change', () async {
     sink.failing = true;
     await player.play(podcast, episode('A'));

@@ -195,6 +195,38 @@ class PlaybackState {
     return index < 0 ? null : chapters[index];
   }
 
+  /// This state with the fields that move on their own while playing
+  /// ([position] and the growing [skipped] and [trimmed]) cleared, so two
+  /// states that differ only in progress compare equal through
+  /// [sameStructure].
+  PlaybackState withoutProgress() => copyWith(
+    position: Duration.zero,
+    skipped: Duration.zero,
+    trimmed: Duration.zero,
+  );
+
+  /// Whether [other] differs from this state in nothing but progress (see
+  /// [withoutProgress]; apply it to both first).
+  bool sameStructure(PlaybackState other) =>
+      podcast == other.podcast &&
+      episode == other.episode &&
+      playing == other.playing &&
+      loading == other.loading &&
+      duration == other.duration &&
+      error == other.error &&
+      completed == other.completed &&
+      seekCount == other.seekCount &&
+      loadId == other.loadId &&
+      speed == other.speed &&
+      chapters == other.chapters &&
+      effectsUnavailable == other.effectsUnavailable &&
+      effectsApplied == other.effectsApplied &&
+      sponsorSkip == other.sponsorSkip &&
+      audioStarted == other.audioStarted &&
+      waitingForNetwork == other.waitingForNetwork &&
+      streaming == other.streaming &&
+      stalled == other.stalled;
+
   PlaybackState copyWith({
     Podcast? podcast,
     Episode? episode,

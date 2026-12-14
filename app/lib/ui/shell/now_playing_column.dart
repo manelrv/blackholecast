@@ -15,7 +15,6 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
 import '../player/transcript_card.dart' show TranscriptIconButton;
 import '../player/player_controls.dart';
-import '../player/player_cover.dart';
 import '../player/playback_error_text.dart';
 import '../player/player_screen.dart';
 import '../queue/queue_row.dart';
@@ -95,7 +94,7 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
-    final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
+    final state = ref.watch(playbackStructureProvider);
     final notice = ref.watch(playbackNoticeProvider);
     final episode = state.episode;
     if (episode == null) return const SizedBox.shrink();
@@ -112,14 +111,8 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                   )
                   .value ??
               const <Bookmark>[];
-    final duration = state.duration;
-    final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
-    final progress = totalMs > 0
-        ? (PlayerSeekBar.shownMs(state, _dragging) / totalMs).clamp(0.0, 1.0)
-        : 0.0;
     Map<String, EpisodeState> statesOf(Podcast p) =>
         ref.watch(episodeStatesProvider(p.feedUrl)).value ?? const {};
-    final left = progressLeft(state);
     return Material(
       color: theme.scaffoldBackgroundColor,
       child: DecoratedBox(
@@ -196,12 +189,9 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                                   child: SizedBox.square(
                                     dimension: NowPlayingColumn.ringSize,
                                     child: FittedBox(
-                                      child: PlayerCover(
-                                        url:
-                                            episode.imageUrl ??
-                                            state.podcast?.imageUrl,
-                                        progress: progress,
-                                        position: state.position,
+                                      child: PlayerRing(
+                                        state: state,
+                                        dragging: _dragging,
                                       ),
                                     ),
                                   ),
@@ -224,16 +214,24 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
                         if (state.podcast != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              left == null
-                                  ? state.podcast!.title
-                                  : '${state.podcast!.title} · $left',
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.muted,
-                              ),
+                            child: Consumer(
+                              builder: (context, ref, _) {
+                                final left = progressLeft(
+                                  state,
+                                  ref.watch(playbackPositionProvider),
+                                );
+                                return Text(
+                                  left == null
+                                      ? state.podcast!.title
+                                      : '${state.podcast!.title} · $left',
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                );
+                              },
                             ),
                           ),
                         if (notice != null)
@@ -338,8 +336,8 @@ class _NowPlayingColumnState extends ConsumerState<NowPlayingColumn> {
 
   /// "25 min left" for the line under the title; null when the length is
   /// unknown.
-  String? progressLeft(PlaybackState state) {
+  String? progressLeft(PlaybackState state, Duration position) {
     final duration = state.duration ?? state.episode?.duration;
-    return timeLeftText(AppLocalizations.of(context), duration, state.position);
+    return timeLeftText(AppLocalizations.of(context), duration, position);
   }
 }

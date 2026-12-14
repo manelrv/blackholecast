@@ -91,7 +91,7 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
-    final state = ref.watch(playbackStateProvider).value ?? PlaybackState.idle;
+    final state = ref.watch(playbackStructureProvider);
     final episode = state.episode;
     if (episode == null) return const SizedBox.shrink();
     final player = ref.read(episodePlayerProvider);
@@ -126,10 +126,6 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
     final sleep =
         ref.watch(sleepTimerStateProvider).value ??
         ref.read(sleepTimerProvider).state;
-    final totalMs = state.duration?.inMilliseconds.toDouble() ?? 0;
-    final progress = totalMs > 0
-        ? (PlayerSeekBar.shownMs(state, _dragging) / totalMs).clamp(0.0, 1.0)
-        : 0.0;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -296,12 +292,9 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                           child: FittedBox(
                                             child: _menu(
                                               state,
-                                              PlayerCover(
-                                                url:
-                                                    episode.imageUrl ??
-                                                    state.podcast?.imageUrl,
-                                                progress: progress,
-                                                position: state.position,
+                                              PlayerRing(
+                                                state: state,
+                                                dragging: _dragging,
                                               ),
                                             ),
                                           ),

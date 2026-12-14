@@ -14,6 +14,7 @@ import '../podcast/podcast_screen.dart' show formatDuration;
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_typography.dart';
 import 'mini_player.dart' show PlayPauseButton;
+import 'player_cover.dart';
 import 'player_scrubber.dart';
 import 'sleep_timer_sheet.dart';
 import 'speed_sheet.dart';
@@ -31,6 +32,8 @@ class PlayerSeekBar extends ConsumerWidget {
     required this.onDragEnd,
   });
 
+  /// The player state without its progress (`playbackStructureProvider`):
+  /// the position is watched here, so only this bar rebuilds on a tick.
   final PlaybackState state;
   final List<Duration> bookmarks;
 
@@ -55,9 +58,10 @@ class PlayerSeekBar extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = BhcColors.of(context);
+    final live = state.copyWith(position: ref.watch(playbackPositionProvider));
     final duration = state.duration;
     final totalMs = duration?.inMilliseconds.toDouble() ?? 0;
-    final shown = shownMs(state, dragging);
+    final shown = shownMs(live, dragging);
     final style = theme.textTheme.bodySmall?.copyWith(
       fontFamily: BhcTypography.of(context).display,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -68,7 +72,7 @@ class PlayerSeekBar extends ConsumerWidget {
         PlayerScrubber(
           chapters: state.chapters,
           duration: duration,
-          currentIndex: state.chapterIndex,
+          currentIndex: live.chapterIndex,
           bookmarks: bookmarks,
           slider: Slider(
             // A different widget per interactivity: a slider that goes from
@@ -109,6 +113,8 @@ class PlayerTransport extends ConsumerWidget {
     this.episodeSkips = true,
   });
 
+  /// The player state without its progress (`playbackStructureProvider`);
+  /// the skips read the position when pressed.
   final PlaybackState state;
   final bool episodeSkips;
 
@@ -138,7 +144,11 @@ class PlayerTransport extends ConsumerWidget {
           seconds: settings.skipBack,
           forward: false,
           onPressed: () => player.seek(
-            skipBy(state.position, -settings.skipBackDuration, duration),
+            skipBy(
+              ref.read(playbackPositionProvider),
+              -settings.skipBackDuration,
+              duration,
+            ),
           ),
         ),
         PlayPauseButton(state: state, player: player, primary: true),
@@ -147,7 +157,11 @@ class PlayerTransport extends ConsumerWidget {
           seconds: settings.skipForward,
           forward: true,
           onPressed: () => player.seek(
-            skipBy(state.position, settings.skipForwardDuration, duration),
+            skipBy(
+              ref.read(playbackPositionProvider),
+              settings.skipForwardDuration,
+              duration,
+            ),
           ),
         ),
         if (episodeSkips)
@@ -160,6 +174,33 @@ class PlayerTransport extends ConsumerWidget {
                 : null,
           ),
       ],
+    );
+  }
+}
+
+/// The cover with the progress ring, the one part of the player's picture
+/// that moves with the position: it watches the position itself, so the
+/// rest of the player is not rebuilt by the ticks. [state] is the player
+/// state without its progress (`playbackStructureProvider`).
+class PlayerRing extends ConsumerWidget {
+  const PlayerRing({super.key, required this.state, required this.dragging});
+
+  final PlaybackState state;
+
+  /// Slider value in milliseconds while the user drags; null otherwise.
+  final double? dragging;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final live = state.copyWith(position: ref.watch(playbackPositionProvider));
+    final totalMs = live.duration?.inMilliseconds.toDouble() ?? 0;
+    final progress = totalMs > 0
+        ? (PlayerSeekBar.shownMs(live, dragging) / totalMs).clamp(0.0, 1.0)
+        : 0.0;
+    return PlayerCover(
+      url: state.episode?.imageUrl ?? state.podcast?.imageUrl,
+      progress: progress,
+      position: live.position,
     );
   }
 }
