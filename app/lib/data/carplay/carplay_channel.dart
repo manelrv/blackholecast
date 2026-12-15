@@ -1,0 +1,99 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart' as audio;
+import 'package:flutter/services.dart';
+
+import '../player/browse_media_items.dart' show completionPercentageExtra;
+import '../player/episode_audio_handler.dart';
+
+/// The Dart side of the CarPlay UI's `blackholecast/carplay` channel (iOS).
+///
+/// The native templates (`CPListTemplate`) ask for the same tree Android Auto
+/// shows and play from it; this class only translates between the channel and
+/// the handler's browse methods, so ids, limits, texts and the playing path
+/// are the Android Auto ones. Nothing here throws across the channel.
+///
+/// Native to Dart:
+/// - `children` `{parentId}` -> list of `{id, title, subtitle?, playable,
+///   artUri?, durationMs?, completion?}`; empty for an unknown node.
+/// - `play` `{id}` -> `true` when the id is a node of the tree and playback
+///   was asked for (`playFromMediaId`), `false` otherwise.
+///
+/// Dart to native: `changed` `{parentId}`, once per visited node whose items
+/// changed (the handler's debounced `subscribeToChildren` mechanism).
+class CarPlayChannel {
+  CarPlayChannel(this._handler, {MethodChannel? channel})
+    : _channel = channel ?? const MethodChannel('blackholecast/carplay') {
+    _channel.setMethodCallHandler(_onCall);
+  }
+
+  final EpisodeAudioHandler _handler;
+  final MethodChannel _channel;
+  final _watching = <String, StreamSubscription<void>>{};
+
+  Future<Object?> _onCall(MethodCall call) async {
+    try {
+      final args = call.arguments;
+      final map = args is Map ? args : const <Object?, Object?>{};
+      switch (call.method) {
+        case 'children':
+          final parent = map['parentId'];
+          return parent is String ? await _children(parent) : const [];
+        case 'play':
+          final id = map['id'];
+          return id is String && await _play(id);
+      }
+    } catch (_) {
+      // A car command must not throw across the channel.
+    }
+    return call.method == 'play' ? false : const [];
+  }
+
+  Future<List<Map<String, Object?>>> _children(String parent) async {
+    final items = await _handler.getChildren(parent);
+    _watch(parent);
+    return [for (final i in items) _json(i)];
+  }
+
+  Future<bool> _play(String id) async {
+    if (await _handler.getMediaItem(id) == null) return false;
+    await _handler.playFromMediaId(id);
+    return true;
+  }
+
+  /// Tells the native side when [parent]'s items change; one listener per node.
+  void _watch(String parent) {
+    _watching.putIfAbsent(
+      parent,
+      () => _handler.subscribeToChildren(parent).listen((_) async {
+        try {
+          await _channel.invokeMethod<void>('changed', {'parentId': parent});
+        } catch (_) {
+          // No native side (or it is gone): nothing to refresh.
+        }
+      }, onError: (Object _) {}),
+    );
+  }
+
+  static Map<String, Object?> _json(audio.MediaItem item) => {
+    'id': item.id,
+    'title': item.title,
+    'subtitle': ?item.displaySubtitle,
+    'playable': item.playable ?? false,
+    // `browseArtUri` already drops file: URIs and secrets; iOS also blocks
+    // plain http (App Transport Security), so only https goes to CarPlay.
+    'artUri': ?(item.artUri?.isScheme('https') ?? false
+        ? item.artUri.toString()
+        : null),
+    'durationMs': ?item.duration?.inMilliseconds,
+    'completion': ?item.extras?[completionPercentageExtra],
+  };
+
+  void dispose() {
+    _channel.setMethodCallHandler(null);
+    for (final sub in _watching.values) {
+      unawaited(sub.cancel());
+    }
+    _watching.clear();
+  }
+}

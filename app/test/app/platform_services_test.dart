@@ -19,6 +19,7 @@ void main() {
         unifiedTitleBar: false,
         onDeviceTranscription: true,
         openedFiles: true,
+        carPlay: true,
       );
       expect(platformServicesFor(TargetPlatform.iOS), s);
     });
@@ -141,6 +142,16 @@ void main() {
         final own = p == TargetPlatform.linux || p == TargetPlatform.windows;
         expect(services.clientDecorations, own, reason: '$p');
         expect(services.ctrlShortcuts, own, reason: '$p');
+      }
+    });
+
+    test('the CarPlay channel exists only on iOS', () {
+      for (final p in TargetPlatform.values) {
+        expect(
+          platformServicesFor(p).carPlay,
+          p == TargetPlatform.iOS,
+          reason: '$p',
+        );
       }
     });
 

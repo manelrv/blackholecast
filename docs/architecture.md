@@ -591,6 +591,15 @@ The app is an Android Auto media app through audio_service's `MediaBrowserServic
 - **Controls.** Play/pause, the user's skip back and forward seconds, the Next episode custom action and the Bookmark custom action are the existing controls of the media session; the car shows what it supports.
 - **Not verified without a car.** Tabs, list style, the completion marks, art loading, voice search and notification of changes are verified on the Desktop Head Unit or a car only; see `odd/tasks/android-auto.md` T2.
 
+### CarPlay (S1, S2): the Dart channel
+
+The CarPlay UI is native (T3/T4 of `odd/tasks/carplay.md`); it shows the Android Auto tree through the method channel `blackholecast/carplay`, served by `CarPlayChannel` (`app/lib/data/carplay/carplay_channel.dart`). It is a thin translation over the handler's `getChildren`, `getMediaItem`, `playFromMediaId` and `subscribeToChildren`, so the tabs, ids, limits (10 and 100 items, 50 episodes per podcast), texts, playing path (`QueueAdvancer.playNow`, saved position, podcast settings) and change debounce are the Android Auto ones; there is no second copy of the tree. Created in `bootstrapAudio` only when `PlatformServices.carPlay` (iOS) and the handler exists; tests inject the channel.
+
+- `children` `{parentId: String}` (native to Dart) returns a list of `{id, title, subtitle?, playable, artUri?, durationMs?, completion?}`. `parentId` is `root` (the four tabs: Up Next, Continue listening, Library, Lists) or the id of any node of the tree. `playable` false is a node to open; true is an episode. `artUri` is https only (`browseArtUri` already drops `file:` URIs and URLs with a login or token; plain http is dropped too, App Transport Security blocks it). `completion` is 0 to 1. An unknown node or bad arguments return an empty list. The first `children` of a node also starts watching it.
+- `play` `{id: String}` (native to Dart) returns `true` when `id` is a node of the tree and the handler was asked to play it (`playFromMediaId`: an episode plays, a podcast or list plays its first episode), `false` for an unknown or stale id or bad arguments (nothing plays).
+- `changed` `{parentId: String}` (Dart to native): sent once, after the handler's one-second debounce, when a node the native side has opened (`children`) differs in id, title, subtitle or playback status. The native side calls `children` again; no payload beyond the id.
+- Nothing throws across the channel: errors return the empty list or `false`, and a missing native side makes `changed` a no-op.
+
 ## Account and sync (S16–S20)
 
 Status: designed 2026-11-20 (D14), built: server accounts (email-code auth, Postgres storage, account deletion), `POST /v1/sync`, the app's account screens and token storage, and the sync client (see Client sync below). The account is optional (S16): without one nothing changes and no user data leaves the device (feeds are fetched from their hosts; search goes to our server or iTunes). The device database stays the source of truth; the server stores each user's state and merges changes.
