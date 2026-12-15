@@ -378,6 +378,8 @@ Future<List<Override>> bootstrapAudio({
     CarPlayChannel(
       handler,
       channel: carPlayChannel ?? const MethodChannel('blackholecast/carplay'),
+      // Stored thumbnails only: a miss never waits for a download here.
+      coverFile: (remote) => coverCache.cachedCoverUri(remote, fetch: false),
     );
   }
   // The widget buttons (iOS 17+): an App Intent in this process sends them.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/data/carplay/carplay_channel.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/browse_tree.dart';
@@ -246,6 +248,110 @@ void main() {
       expect(a, startsWith('https://'));
       expect(a, isNot(contains('SECRET')));
     }
+  });
+
+  group('artPath (cached cover file)', () {
+    final art = Uri.parse('https://img.test/a.jpg');
+    final art2 = Uri.parse('https://img.test/b.jpg');
+
+    /// Replaces the channel with one that has [lookup], and returns the
+    /// `artPath`/`artUri` of the items by title.
+    Future<Map<Object?, Map>> itemsWith(
+      Future<Uri?> Function(Uri remote) lookup, {
+      Duration timeout = const Duration(milliseconds: 100),
+    }) async {
+      carPlay.dispose();
+      final podcast = Podcast(
+        feedUrl: Uri.parse('https://show.test/feed'),
+        title: 'Show',
+        episodes: [
+          _ep('1', image: art),
+          _ep('2', image: art2),
+          _ep('3', image: Uri.parse('http://img.test/c.jpg')),
+          _ep('4'),
+        ],
+      );
+      source.data = BrowseData(subscriptions: [podcast]);
+      carPlay = CarPlayChannel(
+        handler,
+        channel: channel,
+        coverFile: lookup,
+        coverLookupTimeout: timeout,
+      );
+      final items = await fromNative('children', {
+        'parentId': browsePodcastId(podcast.feedUrl),
+      }) as List;
+      return {for (final i in items) (i as Map)['title']: i};
+    }
+
+    test('is the cached file of the cover, next to the artUri', () async {
+      final asked = <Uri>[];
+      final items = await itemsWith((remote) async {
+        asked.add(remote);
+        return Uri.file('/var/mobile/Containers/cache/a.jpg');
+      });
+      expect(
+        items['Title 1']!['artPath'],
+        '/var/mobile/Containers/cache/a.jpg',
+      );
+      expect(items['Title 1']!['artUri'], '$art');
+      expect(items['Title 2']!['artPath'], isNotNull);
+      expect(asked, containsAll([art, art2]));
+      // Only https covers are looked up and sent.
+      expect(asked, hasLength(2));
+      expect(items['Title 3']!.containsKey('artPath'), isFalse);
+      expect(items['Title 4']!.containsKey('artPath'), isFalse);
+    });
+
+    test('is omitted for a miss, keeping the artUri', () async {
+      final items = await itemsWith(
+        (remote) async => remote == art ? Uri.file('/c/a.jpg') : null,
+      );
+      expect(items['Title 1']!['artPath'], '/c/a.jpg');
+      expect(items['Title 2']!.containsKey('artPath'), isFalse);
+      expect(items['Title 2']!['artUri'], '$art2');
+    });
+
+    test('is omitted when the lookup throws; the rest still answers', () async {
+      final items = await itemsWith((remote) async {
+        if (remote == art) throw StateError('disk');
+        return Uri.file('/c/b.jpg');
+      });
+      expect(items['Title 1']!.containsKey('artPath'), isFalse);
+      expect(items['Title 1']!['artUri'], '$art');
+      expect(items['Title 2']!['artPath'], '/c/b.jpg');
+    });
+
+    test('is omitted when the lookup exceeds the timeout', () async {
+      final never = Completer<Uri?>();
+      final watch = Stopwatch()..start();
+      final items = await itemsWith(
+        (remote) => never.future,
+        timeout: const Duration(milliseconds: 50),
+      );
+      expect(items['Title 1']!.containsKey('artPath'), isFalse);
+      expect(items['Title 1']!['artUri'], '$art');
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+
+    test('is never sent for a URI that is not a file: URI', () async {
+      final items = await itemsWith(
+        (remote) async => remote == art
+            ? Uri.parse('https://evil.test/a.jpg')
+            : Uri.parse('content://media/a.jpg'),
+      );
+      expect(items['Title 1']!.containsKey('artPath'), isFalse);
+      expect(items['Title 2']!.containsKey('artPath'), isFalse);
+    });
+
+    test('without a lookup no artPath is sent', () async {
+      final items = await fromNative('children', {
+        'parentId': browsePodcastId(show.feedUrl),
+      }) as List;
+      for (final i in items) {
+        expect((i as Map).containsKey('artPath'), isFalse);
+      }
+    });
   });
 
   test('completion and duration are sent when known', () async {

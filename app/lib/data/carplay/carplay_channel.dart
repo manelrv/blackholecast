@@ -15,7 +15,11 @@ import '../player/episode_audio_handler.dart';
 ///
 /// Native to Dart:
 /// - `children` `{parentId}` -> list of `{id, title, subtitle?, playable,
-///   artUri?, durationMs?, completion?}`; empty for an unknown node.
+///   artUri?, artPath?, durationMs?, completion?}`; empty for an unknown node.
+///   `artPath` is the absolute path of the app's cached thumbnail of the
+///   `artUri` cover (from the handler's cover lookup), sent only when the
+///   file is known within [coverLookupTimeout]; native prefers it over the
+///   network.
 /// - `play` `{id}` -> `true` when the id is a node of the tree and playback
 ///   was asked for (`playFromMediaId`), `false` otherwise.
 ///
@@ -26,14 +30,26 @@ import '../player/episode_audio_handler.dart';
 /// - `changed` `{parentId}`, once per visited node whose items changed (the
 ///   handler's debounced `subscribeToChildren` mechanism).
 class CarPlayChannel {
-  CarPlayChannel(this._handler, {MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel('blackholecast/carplay') {
+  CarPlayChannel(
+    this._handler, {
+    MethodChannel? channel,
+    this._coverFile,
+    this.coverLookupTimeout = const Duration(seconds: 1),
+  }) : _channel = channel ?? const MethodChannel('blackholecast/carplay') {
     _channel.setMethodCallHandler(_onCall);
     unawaited(_announceReady());
   }
 
   final EpisodeAudioHandler _handler;
   final MethodChannel _channel;
+
+  /// The cover cache's lookup (the handler's own: a `file:` URI of the stored
+  /// thumbnail, null on a miss).
+  final Future<Uri?> Function(Uri remote)? _coverFile;
+
+  /// All the lookups of one `children` answer share this deadline; a cover
+  /// not found by then is sent without `artPath`.
+  final Duration coverLookupTimeout;
   final _watching = <String, StreamSubscription<void>>{};
 
   Future<void> _announceReady() async {
@@ -65,7 +81,22 @@ class CarPlayChannel {
   Future<List<Map<String, Object?>>> _children(String parent) async {
     final items = await _handler.getChildren(parent);
     _watch(parent);
-    return [for (final i in items) _json(i)];
+    final paths = await Future.wait([for (final i in items) _artPath(i)]);
+    return [for (var n = 0; n < items.length; n++) _json(items[n], paths[n])];
+  }
+
+  /// The cached cover file of [item]'s https art, or null (no lookup, a miss,
+  /// an error, a timeout or anything but a `file:` URI).
+  Future<String?> _artPath(audio.MediaItem item) async {
+    final lookup = _coverFile;
+    final art = item.artUri;
+    if (lookup == null || art == null || !art.isScheme('https')) return null;
+    try {
+      final file = await lookup(art).timeout(coverLookupTimeout);
+      return file != null && file.isScheme('file') ? file.toFilePath() : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<bool> _play(String id) async {
@@ -88,7 +119,7 @@ class CarPlayChannel {
     );
   }
 
-  static Map<String, Object?> _json(audio.MediaItem item) => {
+  static Map<String, Object?> _json(audio.MediaItem item, String? artPath) => {
     'id': item.id,
     'title': item.title,
     'subtitle': ?item.displaySubtitle,
@@ -98,6 +129,7 @@ class CarPlayChannel {
     'artUri': ?(item.artUri?.isScheme('https') ?? false
         ? item.artUri.toString()
         : null),
+    'artPath': ?artPath,
     'durationMs': ?item.duration?.inMilliseconds,
     'completion': ?item.extras?[completionPercentageExtra],
   };

@@ -54,6 +54,9 @@ void main() {
     expect(bridge, contains('"changed"'));
     expect(bridge, contains('"children"'));
     expect(bridge, contains('"play"'));
+    // T7: the cached cover file is read from disk, newest download first.
+    expect(bridge, contains('"artPath"'));
+    expect(bridge, contains('queued.removeLast()'));
     final app = File('ios/Runner/AppDelegate.swift').readAsStringSync();
     expect(app, contains('CarPlayBridge.shared.attach(messenger:'));
     final scene = File('ios/Runner/CarPlaySceneDelegate.swift')

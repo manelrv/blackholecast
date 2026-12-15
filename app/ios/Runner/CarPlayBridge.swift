@@ -10,6 +10,9 @@ struct CarPlayItem {
   let playable: Bool
   /// https only (the Dart side drops the rest).
   let artUri: URL?
+  /// The app's cached thumbnail of the cover: an absolute path inside the
+  /// app's container, when Dart knew the file. Preferred over `artUri`.
+  let artPath: String?
   /// 0.0 to 1.0.
   let completion: Double?
 
@@ -22,6 +25,7 @@ struct CarPlayItem {
     artUri = (map["artUri"] as? String).flatMap(URL.init(string:)).flatMap {
       $0.scheme == "https" ? $0 : nil
     }
+    artPath = (map["artPath"] as? String).flatMap(CarPlayBridge.containerFile)
     completion = (map["completion"] as? NSNumber)?.doubleValue
   }
 }
@@ -53,6 +57,7 @@ final class CarPlayBridge {
   /// Artwork downloads waiting for a free slot. A list asks for all its
   /// covers at once; dozens of parallel requests to one CDN (iVoox) made it
   /// drop the connection (NSURLErrorNetworkConnectionLost) and lose them all.
+  /// Newest first: the list on screen loads before older lists' leftovers.
   private var queued: [(URL, CGSize)] = []
   private var running = 0
   private static let maxDownloads = 4
@@ -109,23 +114,56 @@ final class CarPlayBridge {
 
   /// The artwork at `url`, scaled to `size` points, delivered on the main
   /// thread (at once when cached). Never blocks; a failed load never calls
-  /// back, so the caller keeps its placeholder.
-  func image(at url: URL, size: CGSize, completion: @escaping (UIImage) -> Void) {
+  /// back, so the caller keeps its placeholder. With `path` (the app's cached
+  /// thumbnail) the file is read from disk off the main thread and the network
+  /// is not used; if it cannot be read, `url` is downloaded as usual.
+  func image(
+    at url: URL, path: String? = nil, size: CGSize, completion: @escaping (UIImage) -> Void
+  ) {
     if let cached = images.object(forKey: url as NSURL) { return completion(cached) }
     if loading[url] != nil {
       loading[url]?.append(completion)
       return
     }
     loading[url] = [completion]
+    guard let path else { return enqueueDownload(url, size: size) }
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let scaled = UIImage(contentsOfFile: path).map { CarPlayBridge.scaled($0, to: size) }
+      DispatchQueue.main.async {
+        guard let self else { return }
+        guard let scaled else { return self.enqueueDownload(url, size: size) }
+        self.finish(url, with: scaled)
+      }
+    }
+  }
+
+  /// `path` when it is a readable file inside the app's container (Dart only
+  /// sends cache files; anything else is ignored), else nil.
+  static func containerFile(_ path: String) -> String? {
+    let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path + "/"
+    guard file.path.hasPrefix(home), FileManager.default.isReadableFile(atPath: file.path) else {
+      return nil
+    }
+    return file.path
+  }
+
+  private func enqueueDownload(_ url: URL, size: CGSize) {
     queued.append((url, size))
     startDownloads()
+  }
+
+  /// Caches `image` for `url` and hands it to everyone waiting (main thread).
+  private func finish(_ url: URL, with image: UIImage) {
+    images.setObject(image, forKey: url as NSURL)
+    (loading.removeValue(forKey: url) ?? []).forEach { $0(image) }
   }
 
   /// Starts queued downloads while fewer than `maxDownloads` run (main
   /// thread).
   private func startDownloads() {
     while running < CarPlayBridge.maxDownloads, !queued.isEmpty {
-      let (url, size) = queued.removeFirst()
+      let (url, size) = queued.removeLast()
       running += 1
       download(url, size: size, retry: true)
     }
@@ -142,21 +180,25 @@ final class CarPlayBridge {
       if let data, (response as? HTTPURLResponse)?.statusCode == 200,
         let image = UIImage(data: data)
       {
-        scaled = UIGraphicsImageRenderer(size: size).image { _ in
-          image.draw(in: CarPlayBridge.aspectFill(image.size, in: size))
-        }
+        scaled = CarPlayBridge.scaled(image, to: size)
       }
       DispatchQueue.main.async {
         guard let self else { return }
         self.running -= 1
-        let callbacks = self.loading.removeValue(forKey: url) ?? []
         if let scaled {
-          self.images.setObject(scaled, forKey: url as NSURL)
-          callbacks.forEach { $0(scaled) }
+          self.finish(url, with: scaled)
+        } else {
+          self.loading.removeValue(forKey: url)
         }
         self.startDownloads()
       }
     }.resume()
+  }
+
+  private static func scaled(_ image: UIImage, to size: CGSize) -> UIImage {
+    UIGraphicsImageRenderer(size: size).image { _ in
+      image.draw(in: aspectFill(image.size, in: size))
+    }
   }
 
   private static func aspectFill(_ source: CGSize, in target: CGSize) -> CGRect {

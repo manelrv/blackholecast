@@ -179,7 +179,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
       }
     }
     if let url = node.artUri {
-      CarPlayBridge.shared.image(at: url, size: size) { [weak item] image in
+      CarPlayBridge.shared.image(at: url, path: node.artPath, size: size) { [weak item] image in
         item?.setImage(image)
       }
     }
