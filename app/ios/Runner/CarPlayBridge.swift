@@ -30,17 +30,21 @@ struct CarPlayItem {
 /// lib/data/carplay/carplay_channel.dart) and the artwork loader of the
 /// CarPlay templates. Main thread only.
 ///
-/// The channel lives on the main engine's messenger, which AppDelegate hands
-/// over in `attach`. The CarPlay scene may connect before that (the car can
-/// launch the app): `whenReady` runs its block at once when the channel
-/// exists, otherwise when `attach` is called. Until then nothing touches
-/// Flutter, so a scene without Flutter shows empty templates and never crashes.
+/// The channel lives on the app's single engine's messenger, which
+/// AppDelegate.startEngine hands over in `attach` (the CarPlay scene starts
+/// the engine when a car launches the app). `whenReady` runs its block at once
+/// when the channel exists, otherwise when `attach` is called, so a scene
+/// never touches Flutter before it exists. Dart's `ready` call (`onDartReady`)
+/// tells the scene when Dart answers `children`.
 final class CarPlayBridge {
   static let shared = CarPlayBridge()
 
   /// Set by the visible CarPlay scene: Dart says the items of `parentId`
   /// changed.
   var onChanged: ((String) -> Void)?
+  /// Set by the visible CarPlay scene: Dart registered its side of the channel
+  /// and sent `ready`.
+  var onDartReady: (() -> Void)?
 
   private var channel: FlutterMethodChannel?
   private var waiting: [() -> Void] = []
@@ -61,6 +65,11 @@ final class CarPlayBridge {
     let channel = FlutterMethodChannel(
       name: "blackholecast/carplay", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "ready" {
+        DispatchQueue.main.async { self?.onDartReady?() }
+        result(nil)
+        return
+      }
       guard call.method == "changed", let args = call.arguments as? [String: Any],
         let parentId = args["parentId"] as? String
       else {

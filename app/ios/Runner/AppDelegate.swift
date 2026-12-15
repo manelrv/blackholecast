@@ -7,7 +7,9 @@ import flutter_secure_storage_darwin
 import workmanager_apple
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate {
+  /// The one Flutter engine of the app (see `startEngine`).
+  private var engine: FlutterEngine?
   /// `blackholecast/storage`: free space and backup exclusion for the
   /// on-device transcription models (lib/data/transcription/device_storage.dart).
   private var storageChannel: FlutterMethodChannel?
@@ -39,7 +41,7 @@ import workmanager_apple
     // WorkmanagerPlugin is not registered either: its register(with:) would
     // overwrite the main binary messenger. The UI engine still registers
     // everything through GeneratedPluginRegistrant (see
-    // didInitializeImplicitFlutterEngine). path_provider, sqlite3 and drift
+    // startEngine). path_provider, sqlite3 and drift
     // need no registration (FFI / native assets).
     WorkmanagerPlugin.setPluginRegistrantCallback { registry in
       if let registrar = registry.registrar(forPlugin: "FlutterSecureStorageDarwinPlugin") {
@@ -54,22 +56,57 @@ import workmanager_apple
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  /// The app's single Flutter engine, created and started on first use.
+  /// Both UI scenes call this when they connect: the phone's window scene
+  /// (SceneDelegate) and the CarPlay scene (CarPlaySceneDelegate). A car
+  /// launch has no window scene, so the CarPlay scene must be able to start
+  /// Dart (main, bootstrapAudio, the audio handler, the CarPlay channel); the
+  /// phone's window scene, opened later, attaches its FlutterViewController to
+  /// the same engine.
+  ///
+  /// `run()` comes first: in Flutter 3.50 a message handler set before the
+  /// shell exists is not installed (FlutterEngine.mm, setMessageHandler), and
+  /// audio_service registers through that path. Plugins and bridges are then
+  /// registered synchronously on the main thread, with no async hop: the
+  /// platform and UI runners are merged and the Dart VM queues the entry
+  /// point, so registration is done before `main()` runs. Registered once, so
+  /// audio_service binds to this engine and never to another (see the
+  /// workmanager comment in `didFinishLaunchingWithOptions`).
+  ///
+  /// It is not started in `didFinishLaunchingWithOptions`: a background launch
+  /// (BGTask refresh, workmanager) connects no scene and must not run the UI's
+  /// `main()`. There is no storyboard-created (implicit) engine: Info.plist has
+  /// no storyboard, because an implicit engine would be a second one.
+  ///
+  /// Returns nil when the engine fails to run. A failed engine is not kept, so
+  /// the next scene that connects tries again; callers show a fallback.
+  /// Main thread only.
+  func startEngine() -> FlutterEngine? {
+    if let engine { return engine }
+    let engine = FlutterEngine(name: "blackholecast", project: nil, allowHeadlessExecution: true)
+    guard engine.run() else {
+      os_log("Flutter engine failed to start", type: .error)
+      engine.destroyContext()
+      return nil
+    }
+    self.engine = engine
+    GeneratedPluginRegistrant.register(with: engine)
+    let messenger = engine.binaryMessenger
     // Siri / Shortcuts App Intents (D29); see ShortcutBridge.swift.
-    ShortcutBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
+    ShortcutBridge.shared.attach(messenger: messenger)
     // Widget buttons (iOS 17+ App Intents); see WidgetCommandBridge.swift.
-    WidgetCommandBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
+    WidgetCommandBridge.shared.attach(messenger: messenger)
     // iPadOS 26 window controls inset; see WindowControlsBridge.swift.
-    WindowControlsBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
-    // CarPlay lists and playback (S1, S2); see CarPlayBridge.swift. The scene
-    // may have connected first: the bridge runs its queued work here.
-    CarPlayBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
-    attachStorageChannel(messenger: engineBridge.applicationRegistrar.messenger())
-    attachThermalChannel(messenger: engineBridge.applicationRegistrar.messenger())
-    attachLogChannel(messenger: engineBridge.applicationRegistrar.messenger())
+    WindowControlsBridge.shared.attach(messenger: messenger)
+    // CarPlay lists and playback (S1, S2); see CarPlayBridge.swift. A scene
+    // that connected first has queued work; the bridge runs it here.
+    CarPlayBridge.shared.attach(messenger: messenger)
+    attachStorageChannel(messenger: messenger)
+    attachThermalChannel(messenger: messenger)
+    attachLogChannel(messenger: messenger)
     // Opened .opml files; see OpmlOpenBridge below and SceneDelegate.swift.
-    OpmlOpenBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
+    OpmlOpenBridge.shared.attach(messenger: messenger)
+    return engine
   }
 
   private func attachLogChannel(messenger: FlutterBinaryMessenger) {

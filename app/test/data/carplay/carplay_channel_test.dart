@@ -197,7 +197,25 @@ void main() {
     await fromNative('children', {'parentId': parent});
     source.change(BrowseData(subscriptions: [show]));
     await pumpEventQueue();
-    expect(sent, isEmpty);
+    expect(sent.where((c) => c.method == 'changed'), isEmpty);
+  });
+
+  test('ready is sent once, after the handler answers', () async {
+    await pumpEventQueue();
+    final ready = sent.where((c) => c.method == 'ready').toList();
+    expect(ready, hasLength(1));
+    expect(ready.single.arguments, isNull);
+    // What native asks right after "ready" is answered.
+    final items = await fromNative('children', {'parentId': 'root'}) as List;
+    expect(items, hasLength(4));
+  });
+
+  test('ready without a native side does not throw', () async {
+    carPlay.dispose();
+    messenger.setMockMethodCallHandler(channel, null);
+    carPlay = CarPlayChannel(handler, channel: channel);
+    await pumpEventQueue();
+    expect(await fromNative('children', {'parentId': 'root'}), isNotEmpty);
   });
 
   test('artUri is https only and never carries a file or a secret', () async {

@@ -10,18 +10,48 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
   /// The templates on screen by node id, to refresh them on `changed`. Weak:
   /// a popped template drops out by itself.
   private let templates = NSMapTable<NSString, CPListTemplate>.strongToWeakObjects()
+  /// The tab bar is on screen; stops the retries of `loadRoot`.
+  private var rootLoaded = false
+  /// Changes on every connect and disconnect: a reply for an older connection
+  /// is dropped.
+  private var connection = 0
+  /// A root request (or the tab bar being set) is running: at most one.
+  private var rootInFlight = false
+  /// "ready" arrived while a request was running: ask again at once if its
+  /// answer is empty.
+  private var askAgain = false
+  /// The next timed retry; cancelled on disconnect and on "ready".
+  private var retry: DispatchWorkItem?
 
   func templateApplicationScene(
     _ templateApplicationScene: CPTemplateApplicationScene,
     didConnect interfaceController: CPInterfaceController
   ) {
     self.interfaceController = interfaceController
-    // Empty until Dart answers; the engine may not exist yet.
+    connection += 1
+    resetRootLoading()
+    // Empty until Dart answers.
     let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ""
     interfaceController.setRootTemplate(
       CPListTemplate(title: name, sections: []), animated: false, completion: nil)
+    // A car launch has no phone window scene: start the app's engine (and with
+    // it Dart) from here when nothing has yet. Same engine the window scene
+    // uses later (AppDelegate.startEngine). If it cannot start, the placeholder
+    // stays; the next connection tries again.
+    guard (UIApplication.shared.delegate as? AppDelegate)?.startEngine() != nil else { return }
     CarPlayBridge.shared.onChanged = { [weak self] id in self?.refresh(id) }
-    CarPlayBridge.shared.whenReady { [weak self] in self?.loadRoot(attempt: 1) }
+    // Dart says "ready" once its side of the channel exists: ask for the root
+    // then. The timed retries of `loadRoot` stay as a bounded fallback.
+    let token = connection
+    CarPlayBridge.shared.onDartReady = { [weak self] in
+      guard let self, self.connection == token else { return }
+      self.retry?.cancel()
+      if self.rootInFlight { self.askAgain = true } else { self.loadRoot(attempt: 1, token: token) }
+    }
+    CarPlayBridge.shared.whenReady { [weak self] in
+      guard let self, self.connection == token else { return }
+      self.loadRoot(attempt: 1, token: token)
+    }
   }
 
   func templateApplicationScene(
@@ -29,21 +59,39 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     didDisconnect interfaceController: CPInterfaceController
   ) {
     self.interfaceController = nil
+    connection += 1
+    resetRootLoading()
     CarPlayBridge.shared.onChanged = nil
+    CarPlayBridge.shared.onDartReady = nil
     templates.removeAllObjects()
   }
 
   // MARK: Templates
 
-  /// Dart registers its side of the channel after the engine starts, so an
-  /// empty answer means "not yet": ask again a few times.
-  private func loadRoot(attempt: Int) {
+  private func resetRootLoading() {
+    retry?.cancel()
+    retry = nil
+    rootLoaded = false
+    rootInFlight = false
+    askAgain = false
+  }
+
+  /// Dart registers its side of the channel after the engine starts and then
+  /// sends "ready" (`onDartReady`), so an empty answer means "not yet": ask
+  /// again every 1.5 s, 20 times at most, in case "ready" never comes. One
+  /// request at a time; replies of an older connection are dropped (`token`);
+  /// the root counts as loaded only once the tab bar is on screen.
+  private func loadRoot(attempt: Int, token: Int) {
+    guard token == connection, !rootLoaded, !rootInFlight else { return }
+    rootInFlight = true
+    askAgain = false
     CarPlayBridge.shared.children(of: "root") { [weak self] tabs in
-      guard let self, let controller = self.interfaceController else { return }
+      guard let self, self.connection == token, let controller = self.interfaceController else {
+        return
+      }
       guard !tabs.isEmpty else {
-        if attempt < 20 {
-          DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.loadRoot(attempt: attempt + 1) }
-        }
+        self.rootInFlight = false
+        self.scheduleRetry(after: attempt, token: token)
         return
       }
       let lists = tabs.map { tab -> CPListTemplate in
@@ -52,8 +100,32 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         template.tabImage = UIImage(systemName: Self.symbol(for: tab.id)) ?? UIImage()
         return template
       }
-      controller.setRootTemplate(CPTabBarTemplate(templates: lists), animated: false, completion: nil)
+      controller.setRootTemplate(CPTabBarTemplate(templates: lists), animated: false) {
+        [weak self] success, _ in
+        DispatchQueue.main.async {
+          guard let self, self.connection == token else { return }
+          self.rootInFlight = false
+          if success {
+            self.rootLoaded = true
+          } else {
+            self.scheduleRetry(after: attempt, token: token)
+          }
+        }
+      }
     }
+  }
+
+  /// After attempt `attempt` found nothing: at once when "ready" came meanwhile,
+  /// else in 1.5 s; none after 20 attempts.
+  private func scheduleRetry(after attempt: Int, token: Int) {
+    guard attempt < 20 else { return }
+    if askAgain { return loadRoot(attempt: attempt + 1, token: token) }
+    retry?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      self?.loadRoot(attempt: attempt + 1, token: token)
+    }
+    retry = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
   }
 
   private static func symbol(for tabId: String) -> String {

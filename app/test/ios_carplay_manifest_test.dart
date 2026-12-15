@@ -64,4 +64,35 @@ void main() {
         .readAsStringSync();
     expect(pbxproj, contains('CarPlayBridge.swift in Sources'));
   });
+
+  test('one engine: no storyboard (implicit engine), both scenes start it', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    // A storyboard FlutterViewController would create a second, implicit
+    // engine that registers audio_service again.
+    expect(plist, isNot(contains('UISceneStoryboardFile')));
+    expect(plist, isNot(contains('UIMainStoryboardFile')));
+    final app = File('ios/Runner/AppDelegate.swift').readAsStringSync();
+    expect(app, isNot(contains('FlutterImplicitEngineDelegate')));
+    expect(app, contains('func startEngine()'));
+    // run() before registration (Flutter 3.50 drops handlers set before it).
+    expect(
+      app.indexOf('engine.run()'),
+      lessThan(app.indexOf('GeneratedPluginRegistrant.register(with: engine)')),
+    );
+    expect(
+      File('ios/Runner/SceneDelegate.swift').readAsStringSync(),
+      allOf(
+        contains('FlutterViewController(engine: engine'),
+        contains('loadDefaultSplashScreenView()'),
+      ),
+    );
+    expect(
+      File('ios/Runner/CarPlaySceneDelegate.swift').readAsStringSync(),
+      contains('.startEngine()'),
+    );
+    expect(
+      File('ios/Runner/CarPlayBridge.swift').readAsStringSync(),
+      contains('"ready"'),
+    );
+  });
 }

@@ -19,17 +19,30 @@ import '../player/episode_audio_handler.dart';
 /// - `play` `{id}` -> `true` when the id is a node of the tree and playback
 ///   was asked for (`playFromMediaId`), `false` otherwise.
 ///
-/// Dart to native: `changed` `{parentId}`, once per visited node whose items
-/// changed (the handler's debounced `subscribeToChildren` mechanism).
+/// Dart to native:
+/// - `ready`, once, as soon as the handlers above are registered: the native
+///   side may then ask for `root` (a car launch starts Dart after the CarPlay
+///   scene connected, so there is nothing to ask before this).
+/// - `changed` `{parentId}`, once per visited node whose items changed (the
+///   handler's debounced `subscribeToChildren` mechanism).
 class CarPlayChannel {
   CarPlayChannel(this._handler, {MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('blackholecast/carplay') {
     _channel.setMethodCallHandler(_onCall);
+    unawaited(_announceReady());
   }
 
   final EpisodeAudioHandler _handler;
   final MethodChannel _channel;
   final _watching = <String, StreamSubscription<void>>{};
+
+  Future<void> _announceReady() async {
+    try {
+      await _channel.invokeMethod<void>('ready');
+    } catch (_) {
+      // No native side (it asks on its own when it connects): nothing to do.
+    }
+  }
 
   Future<Object?> _onCall(MethodCall call) async {
     try {

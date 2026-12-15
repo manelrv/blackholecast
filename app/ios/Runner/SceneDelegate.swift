@@ -10,11 +10,44 @@ class SceneDelegate: FlutterSceneDelegate {
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
+    // The window is built here, not from a storyboard, so it shows the app's
+    // single engine (AppDelegate.startEngine), which a CarPlay launch may have
+    // started already. Before `super`, which needs the root view controller.
+    if let windowScene = scene as? UIWindowScene {
+      let window = UIWindow(windowScene: windowScene)
+      window.rootViewController = Self.rootViewController()
+      self.window = window
+      window.makeKeyAndVisible()
+    }
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     for context in connectionOptions.urlContexts {
       OpmlOpenBridge.shared.open(url: context.url)
       WidgetLink.open(context.url)
     }
+  }
+
+  /// The Flutter view on the app's engine. `FlutterViewController(engine:)`
+  /// does not load the launch-screen overlay the implicit initializer did, so
+  /// it is loaded here, before the view. When the engine cannot start, a plain
+  /// view with a warning symbol (no text: UI strings live in
+  /// ARB files) keeps the window from being blank.
+  private static func rootViewController() -> UIViewController {
+    guard let engine = (UIApplication.shared.delegate as? AppDelegate)?.startEngine() else {
+      let failed = UIViewController()
+      failed.view.backgroundColor = .systemBackground
+      let image = UIImageView(image: UIImage(systemName: "exclamationmark.triangle"))
+      image.tintColor = .secondaryLabel
+      image.translatesAutoresizingMaskIntoConstraints = false
+      failed.view.addSubview(image)
+      NSLayoutConstraint.activate([
+        image.centerXAnchor.constraint(equalTo: failed.view.centerXAnchor),
+        image.centerYAnchor.constraint(equalTo: failed.view.centerYAnchor),
+      ])
+      return failed
+    }
+    let controller = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    controller.loadDefaultSplashScreenView()
+    return controller
   }
 
   override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
