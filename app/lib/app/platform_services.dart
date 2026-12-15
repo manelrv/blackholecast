@@ -24,6 +24,7 @@ class PlatformServices {
     required this.unifiedTitleBar,
     required this.onDeviceTranscription,
     this.autoTranscription = false,
+    this.lowBatteryGate = false,
     this.clientDecorations = false,
     this.ctrlShortcuts = false,
     this.openedFiles = false,
@@ -78,6 +79,12 @@ class PlatformServices {
   /// elsewhere the queue is inert.
   final bool autoTranscription;
 
+  /// The automatic queue waits while the battery is low (D50): under 20 %
+  /// and not charging, or Low Power Mode. macOS only, the one platform with a
+  /// reader (`blackholecast/battery`); Linux and Windows never wait, and the
+  /// phones have no automatic transcription.
+  final bool lowBatteryGate;
+
   /// Client-side decorations (Linux, S4, and Windows, S10, of
   /// `odd/tasks/desktop-windows-linux.md`): the native window has no title
   /// bar, so the top bar draws the ☰ app menu and the minimize, maximize and
@@ -113,6 +120,7 @@ class PlatformServices {
       other.unifiedTitleBar == unifiedTitleBar &&
       other.onDeviceTranscription == onDeviceTranscription &&
       other.autoTranscription == autoTranscription &&
+      other.lowBatteryGate == lowBatteryGate &&
       other.clientDecorations == clientDecorations &&
       other.ctrlShortcuts == ctrlShortcuts &&
       other.openedFiles == openedFiles;
@@ -131,6 +139,7 @@ class PlatformServices {
     unifiedTitleBar,
     onDeviceTranscription,
     autoTranscription,
+    lowBatteryGate,
     clientDecorations,
     ctrlShortcuts,
     openedFiles,
@@ -159,6 +168,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     onDeviceTranscription:
         ios || android || platform == TargetPlatform.macOS || pcDesktop,
     autoTranscription: platform == TargetPlatform.macOS || pcDesktop,
+    lowBatteryGate: platform == TargetPlatform.macOS,
     clientDecorations: pcDesktop,
     ctrlShortcuts: pcDesktop,
     openedFiles: ios || android || platform == TargetPlatform.macOS,

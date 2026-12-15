@@ -10,7 +10,7 @@ import '../theme/bhc_tokens.dart';
 /// What the queue of this Mac is doing, as one line; null when it is not
 /// wanted ([enabled] false: the general switch is off and no podcast is on
 /// Always, S14; nothing to say). Paused says why (signed out, quota full, no
-/// model).
+/// model, low battery).
 String? autoTranscriptionStatusText(
   AppLocalizations l10n, {
   required bool enabled,
@@ -25,6 +25,8 @@ String? autoTranscriptionStatusText(
       AutoTranscriptionPauseReason.quotaFull => l10n.autoTranscribePausedQuota,
       AutoTranscriptionPauseReason.modelNotReady =>
         l10n.autoTranscribePausedModel,
+      AutoTranscriptionPauseReason.lowBattery =>
+        l10n.autoTranscribeWaitingBattery,
     },
     AutoTranscriptionWorking(:final episode) =>
       l10n.autoTranscribeStatusWorking(

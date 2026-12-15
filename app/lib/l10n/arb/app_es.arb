@@ -903,6 +903,7 @@
   "autoTranscribePausedSignedOut": "En pausa · sin sesión iniciada",
   "autoTranscribePausedQuota": "En pausa · espacio de transcripciones lleno en el servidor",
   "autoTranscribePausedModel": "En pausa · primero descarga el modelo de transcripción",
+  "autoTranscribeWaitingBattery": "Esperando batería",
   "autoTranscribeReadOnlyTitle": "Las transcripciones las hace tu Mac y aparecen aquí solas.",
   "autoTranscribeReadOnlyTitleComputer": "Las transcripciones las hace tu ordenador y aparecen aquí solas.",
   "autoTranscribeReadOnlyBody": "Se activa en los ajustes de BlackholeCast en tu Mac. Aquí solo eliges por podcast, en los ajustes de cada podcast.",

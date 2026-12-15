@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/fake_account_repository.dart';
 import '../../support/fake_auto_transcription_support.dart';
 import '../../support/fake_download_manager.dart';
+import '../../support/fake_low_battery_status.dart';
 import '../../support/fake_model_manager.dart';
 import '../../support/fake_podcast_playback_settings_repository.dart';
 import '../../support/fake_podcast_repository.dart';
@@ -72,6 +73,7 @@ class Harness {
       models: models,
       modelPreferences: FakeTranscriptionModelPreferences(),
       manualRequested: manual.stream,
+      lowBattery: battery.watch(),
       deviceLanguage: () => locale,
       settingsStamp: (feed) async* {
         yield _stamps[feed];
@@ -93,6 +95,7 @@ class Harness {
   final jobs = FakeTranscriptionJobs();
   final models = FakeModelManager();
   final manual = StreamController<bool>.broadcast();
+  final battery = FakeLowBatteryStatus();
   final _stamps = <Uri, DateTime>{};
   final _stampChanges = StreamController<Uri>.broadcast();
   late final EngineAutoTranscriptionQueue queue;
@@ -782,6 +785,133 @@ void main() {
         expect(
           (h.queue.state as AutoTranscriptionPaused).reason,
           AutoTranscriptionPauseReason.quotaFull,
+        );
+      },
+    );
+  });
+
+  group('low battery (D50)', () {
+    Harness oneEpisode({bool low = true}) {
+      final harness = Harness(
+        podcasts: [
+          pod('p', [
+            ep('a'),
+            ep('b', published: DateTime.utc(2026, 12, 1, 12)),
+          ]),
+        ],
+        on: enabledAt,
+      );
+      harness.battery.set(low);
+      return harness;
+    }
+
+    test('S2: while low nothing starts, the status says why; it resumes by '
+        'itself when the condition clears', () async {
+      h = oneEpisode();
+      await settle();
+      expect(
+        (h.queue.state as AutoTranscriptionPaused).reason,
+        AutoTranscriptionPauseReason.lowBattery,
+      );
+      expect(h.queue.pending, hasLength(2));
+      expect(h.downloads.enqueueCalls, isEmpty);
+      expect(h.jobs.starts, isEmpty);
+
+      h.battery.set(false);
+      await settle();
+      expect(h.downloads.enqueueCalls, hasLength(1));
+      expect(h.queue.state, isA<AutoTranscriptionWorking>());
+    });
+
+    test('S2: already low when the queue starts: nothing starts', () async {
+      final low = FakeLowBatteryStatus(true);
+      expect(await low.watch().first, isTrue);
+      h = oneEpisode(low: true);
+      await settle();
+      expect(h.downloads.enqueueCalls, isEmpty);
+    });
+
+    test('S2: an episode already running finishes (a job cannot be paused '
+        'and resumed without losing its chunks); the next one waits for '
+        'the battery', () async {
+      h = oneEpisode(low: false);
+      await settle();
+      h.finishDownload('p', 'a');
+      await settle();
+      expect(h.queue.state, isA<AutoTranscriptionWorking>());
+
+      h.battery.set(true);
+      await settle();
+      expect(h.queue.state, isA<AutoTranscriptionWorking>());
+      expect(h.jobs.cancels, isEmpty);
+
+      h.jobDone('p', 'a');
+      await settle();
+      expect(h.downloads.enqueueCalls, hasLength(1));
+      expect(
+        (h.queue.state as AutoTranscriptionPaused).reason,
+        AutoTranscriptionPauseReason.lowBattery,
+      );
+      expect(h.queue.pending, hasLength(1));
+
+      h.battery.set(false);
+      await settle();
+      expect(h.downloads.enqueueCalls, hasLength(2));
+    });
+
+    test('S2: nothing pending while low is idle, not paused', () async {
+      h = Harness(podcasts: [pod('p', [])], on: enabledAt);
+      h.battery.set(true);
+      await settle();
+      expect(h.queue.state, isA<AutoTranscriptionIdle>());
+    });
+
+    test('S3: a transcription the user asks for runs while low, and the '
+        'queue neither cancels nor waits on it', () async {
+      h = oneEpisode();
+      await settle();
+      final episode = ep('manual');
+      final result = await h.jobs.start(
+        h.feed('p'),
+        episode,
+        modelId: TranscriptionModelId.standard,
+        language: 'es',
+      );
+      await settle();
+      expect(result, TranscriptionStart.started);
+      expect(h.jobs.stateOf(h.feed('p'), 'manual').isActive, isTrue);
+      expect(h.jobs.cancels, isEmpty);
+      expect(h.downloads.enqueueCalls, isEmpty);
+    });
+
+    test(
+      'the other pause reasons keep their priority over the battery',
+      () async {
+        h = Harness(
+          podcasts: [
+            pod('p', [ep('a')]),
+          ],
+          on: enabledAt,
+          account: const SignedOut(),
+        );
+        h.battery.set(true);
+        await settle();
+        expect(
+          (h.queue.state as AutoTranscriptionPaused).reason,
+          AutoTranscriptionPauseReason.notSignedIn,
+        );
+        h.accounts.emit(const SignedIn(email: 'a@b.c'));
+        h.transcripts.setQuotaFull(true);
+        await settle();
+        expect(
+          (h.queue.state as AutoTranscriptionPaused).reason,
+          AutoTranscriptionPauseReason.quotaFull,
+        );
+        h.transcripts.setQuotaFull(false);
+        await settle();
+        expect(
+          (h.queue.state as AutoTranscriptionPaused).reason,
+          AutoTranscriptionPauseReason.lowBattery,
         );
       },
     );

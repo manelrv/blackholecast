@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import IOKit.ps
 import ServiceManagement
 
 /// The main window (T3b): title, minimum and first-launch size, the remembered
@@ -19,6 +20,9 @@ class MainFlutterWindow: NSWindow {
 
   /// The frame to go back to when player-only mode ends (nil outside it).
   private var savedFrame: NSRect?
+
+  /// The `blackholecast/battery` stream (below); kept for the window's life.
+  private let batteryStream = BatteryStreamHandler()
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -86,6 +90,14 @@ class MainFlutterWindow: NSWindow {
       @unknown default: result(-1)
       }
     }
+
+    // `blackholecast/battery`: battery level, charging and Low Power Mode,
+    // which make the automatic transcription queue wait (D50,
+    // lib/data/transcription/platform_low_battery_status.dart).
+    FlutterEventChannel(
+      name: "blackholecast/battery",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setStreamHandler(batteryStream)
 
     // `blackholecast/login_item`: opening the app at login (S14), the app's
     // own login item (`SMAppService.mainApp`, macOS 13+). `isEnabled` and the
@@ -228,5 +240,69 @@ extension MainFlutterWindow: NSDraggingDestination {
 
   func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     return OpmlOpenBridge.shared.drop(urls: droppedURLs(sender))
+  }
+}
+
+/// The power state for `blackholecast/battery`: a map with `percent` (the
+/// internal battery's charge, 0 to 100; null on a Mac without one),
+/// `charging` (on AC power or charging) and `lowPowerMode`. It is sent when
+/// listening starts and whenever the power source changes (IOKit's run loop
+/// source) or Low Power Mode is switched (`NSProcessInfoPowerStateDidChange`),
+/// so no polling is needed. Whether that counts as low is Dart's rule.
+final class BatteryStreamHandler: NSObject, FlutterStreamHandler {
+  private var sink: FlutterEventSink?
+  private var source: CFRunLoopSource?
+  private var observer: NSObjectProtocol?
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    sink = events
+    observer = NotificationCenter.default.addObserver(
+      forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
+    ) { [weak self] _ in self?.send() }
+    let context = Unmanaged.passUnretained(self).toOpaque()
+    if let created = IOPSNotificationCreateRunLoopSource({ context in
+      guard let context = context else { return }
+      Unmanaged<BatteryStreamHandler>.fromOpaque(context).takeUnretainedValue().send()
+    }, context)?.takeRetainedValue() {
+      source = created
+      CFRunLoopAddSource(CFRunLoopGetMain(), created, .commonModes)
+    }
+    send()
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    if let observer = observer { NotificationCenter.default.removeObserver(observer) }
+    observer = nil
+    if let source = source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+    source = nil
+    sink = nil
+    return nil
+  }
+
+  fileprivate func send() {
+    guard let sink = sink else { return }
+    var percent: Int?
+    var charging = false
+    let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+    let sources = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
+    for item in sources {
+      guard let description = IOPSGetPowerSourceDescription(info, item)?.takeUnretainedValue() as? [String: Any],
+        description[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
+      else { continue }
+      if let current = description[kIOPSCurrentCapacityKey] as? Int,
+        let maximum = description[kIOPSMaxCapacityKey] as? Int, maximum > 0
+      {
+        percent = current * 100 / maximum
+      }
+      charging =
+        description[kIOPSIsChargingKey] as? Bool == true
+        || description[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
+    }
+    sink([
+      "percent": percent as Any? ?? NSNull(),
+      "charging": charging,
+      "lowPowerMode": ProcessInfo.processInfo.isLowPowerModeEnabled,
+    ])
   }
 }

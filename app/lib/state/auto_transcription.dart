@@ -10,7 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/database/app_database.dart';
 import '../data/transcription/auto_transcription_preferences.dart';
 import '../data/transcription/auto_transcription_queue.dart';
+import '../data/transcription/platform_low_battery_status.dart';
 import '../domain/auto_transcription.dart';
+import '../domain/low_battery.dart';
 import '../domain/podcast.dart';
 import '../domain/podcast_playback_settings.dart';
 import '../domain/podcast_repository.dart' show normalizeFeedUrl;
@@ -29,6 +31,14 @@ final autoTranscriptionSettingProvider =
     StreamProvider<AutoTranscriptionSetting>(
       (ref) => ref.watch(autoTranscriptionPreferencesProvider).watch(),
     );
+
+/// Whether the battery is low (D50). The real reader on macOS, never low
+/// elsewhere. Tests override it.
+final lowBatteryStatusProvider = Provider<LowBatteryStatus>(
+  (ref) => ref.watch(platformServicesProvider).lowBatteryGate
+      ? ChannelLowBatteryStatus()
+      : const NeverLowBattery(),
+);
 
 /// The automatic transcription queue of this device (D35, S7, S12). Inert
 /// unless `PlatformServices.autoTranscription` is true. It runs for as long
@@ -59,6 +69,7 @@ final autoTranscriptionQueueProvider = Provider<AutoTranscriptionQueue>((ref) {
     models: ref.watch(transcriptionModelManagerProvider),
     modelPreferences: ref.watch(transcriptionModelPreferencesProvider),
     manualRequested: manualRequested(),
+    lowBattery: ref.watch(lowBatteryStatusProvider).watch(),
     deviceLanguage: () => ref.read(deviceLanguageProvider),
     settingsStamp: (feed) =>
         _watchSettingsStamp(ref.watch(databaseProvider), feed),
