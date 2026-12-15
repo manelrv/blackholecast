@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "03-integrado-en-el-reproductor.html",
+  "handoffs": {
+    "03-integrado-en-el-reproductor.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-11-30T12:53:19.837Z",
+      "startedAt": "2026-11-30T12:53:37.142Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/on-device-transcription.md",
+      "note": "Entry from the player card (03); model choice, progress and result in the transcript sheet (01)."
+    }
+  }
+}

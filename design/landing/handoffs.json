@@ -3,13 +3,14 @@
   "chosen": "04-combined.html",
   "handoffs": {
     "04-combined.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-12-04T11:14:11.657Z",
       "startedAt": "2026-12-04T11:15:34.077Z",
-      "implementedAt": null,
+      "implementedAt": "2026-12-04T11:31:54.446Z",
       "feature": "odd/tasks/mobile-launch.md",
-      "note": "Building static site in site/ (en/es/ca) on branch feat/landing-site"
+      "note": "Static site in site/ (en /, es /es/, ca /ca/) + privacy policy; branch feat/landing-site, not pushed.",
+      "previewUrl": "http://127.0.0.1:8765/es/"
     }
   }
 }
