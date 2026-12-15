@@ -62,6 +62,9 @@ import workmanager_apple
     WidgetCommandBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
     // iPadOS 26 window controls inset; see WindowControlsBridge.swift.
     WindowControlsBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
+    // CarPlay lists and playback (S1, S2); see CarPlayBridge.swift. The scene
+    // may have connected first: the bridge runs its queued work here.
+    CarPlayBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
     attachStorageChannel(messenger: engineBridge.applicationRegistrar.messenger())
     attachThermalChannel(messenger: engineBridge.applicationRegistrar.messenger())
     attachLogChannel(messenger: engineBridge.applicationRegistrar.messenger())

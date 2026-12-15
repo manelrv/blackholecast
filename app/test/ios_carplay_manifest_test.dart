@@ -47,4 +47,21 @@ void main() {
         .readAsStringSync();
     expect(pbxproj, contains('CarPlaySceneDelegate.swift in Sources'));
   });
+
+  test('the CarPlay bridge uses the channel, handles changed and is built', () {
+    final bridge = File('ios/Runner/CarPlayBridge.swift').readAsStringSync();
+    expect(bridge, contains('"blackholecast/carplay"'));
+    expect(bridge, contains('"changed"'));
+    expect(bridge, contains('"children"'));
+    expect(bridge, contains('"play"'));
+    final app = File('ios/Runner/AppDelegate.swift').readAsStringSync();
+    expect(app, contains('CarPlayBridge.shared.attach(messenger:'));
+    final scene = File('ios/Runner/CarPlaySceneDelegate.swift')
+        .readAsStringSync();
+    expect(scene, contains('CPNowPlayingTemplate.shared'));
+    expect(scene, contains('updateSections'));
+    final pbxproj = File('ios/Runner.xcodeproj/project.pbxproj')
+        .readAsStringSync();
+    expect(pbxproj, contains('CarPlayBridge.swift in Sources'));
+  });
 }

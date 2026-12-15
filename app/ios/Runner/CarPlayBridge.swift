@@ -1,0 +1,132 @@
+import Flutter
+import UIKit
+
+/// One node of the browse tree, as `children` returns it (see
+/// docs/architecture.md, "CarPlay (S1, S2): the Dart channel").
+struct CarPlayItem {
+  let id: String
+  let title: String
+  let subtitle: String?
+  let playable: Bool
+  /// https only (the Dart side drops the rest).
+  let artUri: URL?
+  /// 0.0 to 1.0.
+  let completion: Double?
+
+  init?(_ map: [String: Any]) {
+    guard let id = map["id"] as? String, let title = map["title"] as? String else { return nil }
+    self.id = id
+    self.title = title
+    subtitle = map["subtitle"] as? String
+    playable = map["playable"] as? Bool ?? false
+    artUri = (map["artUri"] as? String).flatMap(URL.init(string:)).flatMap {
+      $0.scheme == "https" ? $0 : nil
+    }
+    completion = (map["completion"] as? NSNumber)?.doubleValue
+  }
+}
+
+/// The native end of the `blackholecast/carplay` method channel (Dart side:
+/// lib/data/carplay/carplay_channel.dart) and the artwork loader of the
+/// CarPlay templates. Main thread only.
+///
+/// The channel lives on the main engine's messenger, which AppDelegate hands
+/// over in `attach`. The CarPlay scene may connect before that (the car can
+/// launch the app): `whenReady` runs its block at once when the channel
+/// exists, otherwise when `attach` is called. Until then nothing touches
+/// Flutter, so a scene without Flutter shows empty templates and never crashes.
+final class CarPlayBridge {
+  static let shared = CarPlayBridge()
+
+  /// Set by the visible CarPlay scene: Dart says the items of `parentId`
+  /// changed.
+  var onChanged: ((String) -> Void)?
+
+  private var channel: FlutterMethodChannel?
+  private var waiting: [() -> Void] = []
+  private let images = NSCache<NSURL, UIImage>()
+  private var loading: [URL: [(UIImage) -> Void]] = [:]
+
+  private init() {}
+
+  /// Registers the channel on the app's engine (AppDelegate) and runs the
+  /// work queued by a scene that connected first.
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "blackholecast/carplay", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "changed", let args = call.arguments as? [String: Any],
+        let parentId = args["parentId"] as? String
+      else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      DispatchQueue.main.async { self?.onChanged?(parentId) }
+      result(nil)
+    }
+    self.channel = channel
+    let queued = waiting
+    waiting = []
+    queued.forEach { $0() }
+  }
+
+  /// Runs `work` once the channel exists.
+  func whenReady(_ work: @escaping () -> Void) {
+    if channel != nil { work() } else { waiting.append(work) }
+  }
+
+  /// The children of `parentId`; empty on any error (never throws).
+  func children(of parentId: String, completion: @escaping ([CarPlayItem]) -> Void) {
+    guard let channel else { return completion([]) }
+    channel.invokeMethod("children", arguments: ["parentId": parentId]) { reply in
+      let maps = reply as? [[String: Any]] ?? []
+      completion(maps.compactMap(CarPlayItem.init))
+    }
+  }
+
+  /// Asks Dart to play `id`; false when it did not start.
+  func play(_ id: String, completion: @escaping (Bool) -> Void) {
+    guard let channel else { return completion(false) }
+    channel.invokeMethod("play", arguments: ["id": id]) { reply in
+      completion(reply as? Bool ?? false)
+    }
+  }
+
+  /// The artwork at `url`, scaled to `size` points, delivered on the main
+  /// thread (at once when cached). Never blocks; a failed load never calls
+  /// back, so the caller keeps its placeholder.
+  func image(at url: URL, size: CGSize, completion: @escaping (UIImage) -> Void) {
+    if let cached = images.object(forKey: url as NSURL) { return completion(cached) }
+    if loading[url] != nil {
+      loading[url]?.append(completion)
+      return
+    }
+    loading[url] = [completion]
+    URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
+      var scaled: UIImage?
+      if let data, (response as? HTTPURLResponse)?.statusCode == 200,
+        let image = UIImage(data: data)
+      {
+        scaled = UIGraphicsImageRenderer(size: size).image { _ in
+          image.draw(in: CarPlayBridge.aspectFill(image.size, in: size))
+        }
+      }
+      DispatchQueue.main.async {
+        guard let self else { return }
+        let callbacks = self.loading.removeValue(forKey: url) ?? []
+        guard let scaled else { return }
+        self.images.setObject(scaled, forKey: url as NSURL)
+        callbacks.forEach { $0(scaled) }
+      }
+    }.resume()
+  }
+
+  private static func aspectFill(_ source: CGSize, in target: CGSize) -> CGRect {
+    guard source.width > 0, source.height > 0 else { return CGRect(origin: .zero, size: target) }
+    let scale = max(target.width / source.width, target.height / source.height)
+    let size = CGSize(width: source.width * scale, height: source.height * scale)
+    return CGRect(
+      x: (target.width - size.width) / 2, y: (target.height - size.height) / 2,
+      width: size.width, height: size.height)
+  }
+}
