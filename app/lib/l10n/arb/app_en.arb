@@ -3786,6 +3786,8 @@
   "autoTranscribePausedQuota": "Paused · the transcript space on the server is full",
   "autoTranscribePausedModel": "Paused · download the transcription model first",
   "@autoTranscribePausedModel": {"description": "Mac automatic transcription status when the default model is not downloaded."},
+  "autoTranscribeWaitingBattery": "Waiting for battery",
+  "@autoTranscribeWaitingBattery": {"description": "Queue status line of the Mac automatic transcription while the battery is low (under 20 % and not charging, or Low Power Mode); it resumes by itself."},
   "@autoTranscribePausedQuota": {"description": "Queue status line when paused because the server quota is full."},
   "autoTranscribeReadOnlyTitle": "Your Mac makes the transcripts and they appear here by themselves.",
   "@autoTranscribeReadOnlyTitle": {"description": "Read-only status on devices that are not the Mac."},

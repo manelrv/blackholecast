@@ -60,9 +60,21 @@ void main() {
         unifiedTitleBar: true,
         onDeviceTranscription: true,
         autoTranscription: true,
+        lowBatteryGate: true,
         openedFiles: true,
       );
       expect(platformServicesFor(TargetPlatform.macOS), s);
+    });
+
+    test('the low-battery gate of automatic transcription is real on macOS '
+        'only (D50): never on Linux, Windows or the phones', () {
+      for (final p in TargetPlatform.values) {
+        expect(
+          platformServicesFor(p).lowBatteryGate,
+          p == TargetPlatform.macOS,
+          reason: '$p',
+        );
+      }
     });
 
     test('automatic transcription is on for the desktops (macOS, Linux, '

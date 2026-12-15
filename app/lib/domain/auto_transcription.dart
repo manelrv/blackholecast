@@ -70,6 +70,11 @@ enum AutoTranscriptionPauseReason {
   /// Something is waiting to be transcribed (the general setting is on or a
   /// podcast is on Always) but the default model is not ready.
   modelNotReady,
+
+  /// The battery is low (D50: under 20 % and not charging, or Low Power
+  /// Mode; macOS only). Nothing new starts; it resumes when it clears. A job
+  /// already running finishes.
+  lowBattery,
 }
 
 sealed class AutoTranscriptionState {
@@ -131,7 +136,8 @@ class AutoTranscriptionWorking extends AutoTranscriptionState {
 /// podcast is on Always (S14: Always rules over the general setting). Wanted
 /// without a ready default model: [AutoTranscriptionPaused] with
 /// [AutoTranscriptionPauseReason.modelNotReady], no pending. Active: paused
-/// when signed out or the transcript quota is full. Not wanted: idle, no
+/// when signed out, when the transcript quota is full or while the battery is
+/// low (D50; new jobs only, a running one finishes). Not wanted: idle, no
 /// pending.
 /// Never preempts a manual transcription: it waits for it.
 abstract interface class AutoTranscriptionQueue {

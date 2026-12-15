@@ -1,7 +1,9 @@
 import 'package:blackholecast/app/platform_services.dart';
 import 'package:blackholecast/data/database/app_database.dart';
 import 'package:blackholecast/domain/account_repository.dart';
+import 'package:blackholecast/data/transcription/platform_low_battery_status.dart';
 import 'package:blackholecast/domain/auto_transcription.dart';
+import 'package:blackholecast/domain/low_battery.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/state/auto_transcription.dart';
@@ -15,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_account_repository.dart';
 import '../support/fake_auto_transcription_support.dart';
 import '../support/fake_download_manager.dart';
+import '../support/fake_low_battery_status.dart';
 import '../support/fake_model_manager.dart';
 import '../support/fake_podcast_playback_settings_repository.dart';
 import '../support/fake_podcast_repository.dart';
@@ -53,7 +56,10 @@ void main() {
   });
   tearDown(() => db.close());
 
-  ProviderContainer container(TargetPlatform platform) {
+  ProviderContainer container(
+    TargetPlatform platform, {
+    LowBatteryStatus? battery,
+  }) {
     final models = FakeModelManager()
       ..set(TranscriptionModelId.standard, const ModelStatus.ready());
     final c = ProviderContainer(
@@ -79,6 +85,8 @@ void main() {
           FakeTranscriptionModelPreferences(),
         ),
         deviceLanguageProvider.overrideWithValue('en-US'),
+        if (battery != null)
+          lowBatteryStatusProvider.overrideWithValue(battery),
       ],
     );
     addTearDown(c.dispose);
@@ -86,12 +94,42 @@ void main() {
   }
 
   test('on macOS the provider runs the queue', () async {
-    final c = container(TargetPlatform.macOS);
+    final c = container(TargetPlatform.macOS, battery: FakeLowBatteryStatus());
     c.listen(autoTranscriptionStateProvider, (_, _) {});
     await settle();
     expect(downloads.enqueueCalls, hasLength(1));
     expect(downloads.temporaryKeys, hasLength(1));
     expect(c.read(autoTranscriptionQueueProvider).pending, hasLength(1));
+  });
+
+  test('D50: on macOS a low battery makes the queue wait', () async {
+    final battery = FakeLowBatteryStatus(true);
+    final c = container(TargetPlatform.macOS, battery: battery);
+    c.listen(autoTranscriptionStateProvider, (_, _) {});
+    await settle();
+    expect(downloads.enqueueCalls, isEmpty);
+    expect(
+      c.read(autoTranscriptionQueueProvider).state,
+      const AutoTranscriptionPaused(AutoTranscriptionPauseReason.lowBattery),
+    );
+    battery.set(false);
+    await settle();
+    expect(downloads.enqueueCalls, hasLength(1));
+  });
+
+  test('D50: the real reader is macOS only; elsewhere never low', () {
+    for (final p in TargetPlatform.values) {
+      final status = container(p).read(lowBatteryStatusProvider);
+      expect(
+        status is ChannelLowBatteryStatus,
+        p == TargetPlatform.macOS,
+        reason: '$p',
+      );
+    }
+    expect(
+      container(TargetPlatform.linux).read(lowBatteryStatusProvider).watch(),
+      emits(false),
+    );
   });
 
   test('on iOS the queue is inert', () async {
@@ -109,7 +147,10 @@ void main() {
   test(
     'a "transcribe when downloaded" request of the user goes first',
     () async {
-      final c = container(TargetPlatform.macOS);
+      final c = container(
+        TargetPlatform.macOS,
+        battery: FakeLowBatteryStatus(),
+      );
       c
           .read(pendingTranscriptionsProvider.notifier)
           .add(_podcast, _podcast.episodes.single);

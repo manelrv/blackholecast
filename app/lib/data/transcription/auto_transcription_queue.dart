@@ -26,6 +26,7 @@ import '../../domain/transcription_model.dart';
 class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
   /// [platformEnabled] is `PlatformServices.autoTranscription`; when false
   /// nothing is listened to and the queue stays idle and empty.
+  /// [lowBattery] is whether the battery is low (D50).
   /// [manualRequested] says whether the user has a transcription waiting for
   /// its download (that one goes first, like a running manual job).
   EngineAutoTranscriptionQueue({
@@ -40,6 +41,7 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
     required this._models,
     required TranscriptionModelPreferences modelPreferences,
     required Stream<bool> manualRequested,
+    required Stream<bool> lowBattery,
     required this._deviceLanguage,
     required this._settingsStamp,
   }) : _podcastSettingsRepository = podcastSettings {
@@ -71,6 +73,10 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
         _manual = requested;
         _poke();
       }),
+      lowBattery.listen((low) {
+        _lowBattery = low;
+        _poke();
+      }),
     ]);
     _poke();
   }
@@ -99,6 +105,7 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
   var _podcasts = const <Podcast>[];
   var _defaultModel = TranscriptionModelId.standard;
   var _manual = false;
+  var _lowBattery = false;
 
   AutoTranscriptionState _state = const AutoTranscriptionIdle();
   List<AutoTranscriptionItem> _pending = const [];
@@ -253,6 +260,14 @@ class EngineAutoTranscriptionQueue implements AutoTranscriptionQueue {
     if (_quotaFull) {
       _setState(
         const AutoTranscriptionPaused(AutoTranscriptionPauseReason.quotaFull),
+      );
+      return;
+    }
+    if (_lowBattery) {
+      // D50: no new job while the battery is low. A running one finished
+      // above (`_current != null` returns early); a manual one is not ours.
+      _setState(
+        const AutoTranscriptionPaused(AutoTranscriptionPauseReason.lowBattery),
       );
       return;
     }
