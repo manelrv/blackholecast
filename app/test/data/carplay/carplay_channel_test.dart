@@ -296,10 +296,12 @@ void main() {
       );
       expect(items['Title 1']!['artUri'], '$art');
       expect(items['Title 2']!['artPath'], isNotNull);
-      expect(asked, containsAll([art, art2]));
-      // Only https covers are looked up and sent.
-      expect(asked, hasLength(2));
-      expect(items['Title 3']!.containsKey('artPath'), isFalse);
+      // http covers are looked up too: the cached file is local, so App
+      // Transport Security does not apply; their http artUri is never sent.
+      final http = Uri.parse('http://img.test/c.jpg');
+      expect(asked, unorderedEquals([art, art2, http]));
+      expect(items['Title 3']!['artPath'], isNotNull);
+      expect(items['Title 3']!.containsKey('artUri'), isFalse);
       expect(items['Title 4']!.containsKey('artPath'), isFalse);
     });
 

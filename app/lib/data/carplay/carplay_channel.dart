@@ -85,12 +85,15 @@ class CarPlayChannel {
     return [for (var n = 0; n < items.length; n++) _json(items[n], paths[n])];
   }
 
-  /// The cached cover file of [item]'s https art, or null (no lookup, a miss,
-  /// an error, a timeout or anything but a `file:` URI).
+  /// The cached cover file of [item]'s http(s) art, or null (no lookup, a
+  /// miss, an error, a timeout or anything but a `file:` URI). Plain http
+  /// covers are looked up too: the file is local, so App Transport Security
+  /// does not apply (only their http artUri is withheld, see [_json]).
   Future<String?> _artPath(audio.MediaItem item) async {
     final lookup = _coverFile;
     final art = item.artUri;
-    if (lookup == null || art == null || !art.isScheme('https')) return null;
+    final web = art != null && (art.isScheme('https') || art.isScheme('http'));
+    if (lookup == null || !web) return null;
     try {
       final file = await lookup(art).timeout(coverLookupTimeout);
       return file != null && file.isScheme('file') ? file.toFilePath() : null;
