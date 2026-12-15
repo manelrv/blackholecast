@@ -46,6 +46,12 @@ final class CarPlayBridge {
   private var waiting: [() -> Void] = []
   private let images = NSCache<NSURL, UIImage>()
   private var loading: [URL: [(UIImage) -> Void]] = [:]
+  /// Artwork downloads waiting for a free slot. A list asks for all its
+  /// covers at once; dozens of parallel requests to one CDN (iVoox) made it
+  /// drop the connection (NSURLErrorNetworkConnectionLost) and lose them all.
+  private var queued: [(URL, CGSize)] = []
+  private var running = 0
+  private static let maxDownloads = 4
 
   private init() {}
 
@@ -102,7 +108,27 @@ final class CarPlayBridge {
       return
     }
     loading[url] = [completion]
-    URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
+    queued.append((url, size))
+    startDownloads()
+  }
+
+  /// Starts queued downloads while fewer than `maxDownloads` run (main
+  /// thread).
+  private func startDownloads() {
+    while running < CarPlayBridge.maxDownloads, !queued.isEmpty {
+      let (url, size) = queued.removeFirst()
+      running += 1
+      download(url, size: size, retry: true)
+    }
+  }
+
+  /// One download; a dropped connection is retried once.
+  private func download(_ url: URL, size: CGSize, retry: Bool) {
+    URLSession.shared.dataTask(with: url) { [weak self] data, response, error in
+      if retry, (error as? URLError)?.code == .networkConnectionLost {
+        DispatchQueue.main.async { self?.download(url, size: size, retry: false) }
+        return
+      }
       var scaled: UIImage?
       if let data, (response as? HTTPURLResponse)?.statusCode == 200,
         let image = UIImage(data: data)
@@ -113,10 +139,13 @@ final class CarPlayBridge {
       }
       DispatchQueue.main.async {
         guard let self else { return }
+        self.running -= 1
         let callbacks = self.loading.removeValue(forKey: url) ?? []
-        guard let scaled else { return }
-        self.images.setObject(scaled, forKey: url as NSURL)
-        callbacks.forEach { $0(scaled) }
+        if let scaled {
+          self.images.setObject(scaled, forKey: url as NSURL)
+          callbacks.forEach { $0(scaled) }
+        }
+        self.startDownloads()
       }
     }.resume()
   }
