@@ -41,12 +41,13 @@ import '../player/episode_audio_handler.dart';
 ///   player runs at (the loaded episode's, else the default) change. `speeds`
 ///   is [speedPresets], the app's speed picker shortcuts. The native side
 ///   labels the skip buttons and the rate button with them; a speed chosen in
-///   the car arrives as the system's change-rate command (the handler's
-///   `setSpeed`), not through this channel.
+///   the car is applied by Dart through `cycleSpeed` (below).
 ///
 /// Native to Dart, besides the two above: `nowPlayingPodcast` (no arguments)
 /// -> `{id, title}` of the browse-tree podcast node of the loaded episode, or
-/// null when nothing is loaded.
+/// null when nothing is loaded; `cycleSpeed` (no arguments) -> the new speed
+/// (`nextSpeedPreset` of the current one, the Android Auto speed action's
+/// rule) after asking the handler's `setSpeed`, or null on failure.
 class CarPlayChannel {
   CarPlayChannel(
     this._handler, {
@@ -160,6 +161,8 @@ class CarPlayChannel {
         case 'play':
           final id = map['id'];
           return id is String && await _play(id);
+        case 'cycleSpeed':
+          return await _cycleSpeed();
         case 'nowPlayingPodcast':
           final now = _handler.nowPlayingPodcast;
           return now == null ? null : {'id': now.id, 'title': now.title};
@@ -167,7 +170,24 @@ class CarPlayChannel {
     } catch (_) {
       // A car command must not throw across the channel.
     }
-    return call.method == 'play' ? false : const [];
+    return switch (call.method) {
+      'play' => false,
+      'cycleSpeed' => null,
+      _ => const [],
+    };
+  }
+
+  /// The rate button: the next of [speedPresets] after the speed the player
+  /// runs at (the one `playbackOptions` reports), through the handler's
+  /// `setSpeed` (the system's path). The options are resent by the player's
+  /// state change, which updates the native side and the button.
+  Future<double> _cycleSpeed() async {
+    final current = _playerState.episode != null
+        ? _playerState.speed
+        : _current.speed;
+    final next = nextSpeedPreset(current);
+    await _handler.setSpeed(next);
+    return next;
   }
 
   Future<List<Map<String, Object?>>> _children(String parent) async {

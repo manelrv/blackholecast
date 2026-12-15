@@ -77,17 +77,16 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
 
   /// One observer per connection (removed on disconnect). The SDK has no
   /// "rate button enabled" flag: the rate button is a
-  /// `CPNowPlayingPlaybackRateButton`. The system cycles it through
-  /// `changePlaybackRateCommand.supportedPlaybackRates` and sends the chosen
-  /// rate to the command center (audio_service's `setSpeed`), so its handler
-  /// has nothing to do.
+  /// `CPNowPlayingPlaybackRateButton`. The system does not cycle the rates
+  /// itself (device check), so its handler asks Dart for the next speed
+  /// (`cycleSpeed`); the label follows the playback rate the player publishes.
   private func configureNowPlaying() {
     let template = CPNowPlayingTemplate.shared
     template.remove(self)
     template.add(self)
     template.isUpNextButtonEnabled = true
     template.isAlbumArtistButtonEnabled = true
-    template.updateNowPlayingButtons([CPNowPlayingPlaybackRateButton { _ in }])
+    template.updateNowPlayingButtons([CPNowPlayingPlaybackRateButton { _ in CarPlayBridge.shared.cycleSpeed { _ in } }])
   }
 
   func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {

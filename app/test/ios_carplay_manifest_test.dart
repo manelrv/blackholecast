@@ -114,11 +114,15 @@ void main() {
     expect(scene, contains('nowPlayingTemplateUpNextButtonTapped'));
     expect(scene, contains('nowPlayingTemplateAlbumArtistButtonTapped'));
     expect(scene, contains('CPNowPlayingPlaybackRateButton'));
+    // The rate button asks Dart for the next speed; the system does not cycle.
+    expect(scene, isNot(contains('CPNowPlayingPlaybackRateButton { _ in }')));
+    expect(scene, contains('CarPlayBridge.shared.cycleSpeed'));
     expect(scene, contains('isUpNextButtonEnabled = true'));
     expect(scene, contains('isAlbumArtistButtonEnabled = true'));
     final bridge = File('ios/Runner/CarPlayBridge.swift').readAsStringSync();
     expect(bridge, contains('"playbackOptions"'));
     expect(bridge, contains('"nowPlayingPodcast"'));
+    expect(bridge, contains('"cycleSpeed"'));
     expect(bridge, contains('"skipBackSeconds"'));
     expect(bridge, contains('"skipForwardSeconds"'));
     expect(bridge, contains('skipBackwardCommand.preferredIntervals'));

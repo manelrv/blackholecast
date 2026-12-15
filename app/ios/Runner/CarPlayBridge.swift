@@ -136,6 +136,16 @@ final class CarPlayBridge {
     }
   }
 
+  /// Asks Dart to move to the next speed preset (the rule lives in Dart, the
+  /// same as Android Auto's speed action); the new speed, or nil on failure.
+  /// `playbackOptions` follows and refreshes `speed` and the button.
+  func cycleSpeed(completion: @escaping (Double?) -> Void) {
+    guard let channel else { return completion(nil) }
+    channel.invokeMethod("cycleSpeed", arguments: nil) { reply in
+      completion((reply as? NSNumber)?.doubleValue)
+    }
+  }
+
   /// Runs `work` once the channel exists.
   func whenReady(_ work: @escaping () -> Void) {
     if channel != nil { work() } else { waiting.append(work) }

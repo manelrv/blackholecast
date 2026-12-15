@@ -483,6 +483,53 @@ void main() {
     });
   });
 
+  group('cycleSpeed (T10)', () {
+    Future<void> load(double speed) async {
+      player.emit(
+        PlaybackState(podcast: show, episode: show.episodes[0], speed: speed),
+      );
+      await pumpEventQueue();
+    }
+
+    Future<Object?> cycle() => fromNative('cycleSpeed', null);
+
+    test('moves to the next preset and answers it', () async {
+      await load(1.0);
+      expect(await cycle(), 1.2);
+      expect(player.speedCalls, [1.2]);
+    });
+
+    test('wraps around after the last preset', () async {
+      await load(speedPresets.last);
+      expect(await cycle(), speedPresets.first);
+      expect(player.speedCalls, [speedPresets.first]);
+    });
+
+    test('a speed between presets goes up to the next one', () async {
+      await load(1.3);
+      expect(await cycle(), 1.5);
+      expect(player.speedCalls, [1.5]);
+    });
+
+    test('idle, it cycles from the stored default speed', () async {
+      await settings.setSpeed(1.5);
+      await pumpEventQueue();
+      expect(await cycle(), 2.0);
+      expect(player.speedCalls, [2.0]);
+    });
+
+    test('playbackOptions is resent with the new speed', () async {
+      await load(1.0);
+      await pumpEventQueue();
+      sent.clear();
+      await cycle();
+      await pumpEventQueue();
+      final options = sent.where((c) => c.method == 'playbackOptions');
+      expect(options, hasLength(1));
+      expect((options.single.arguments as Map)['speed'], 1.2);
+    });
+  });
+
   group('nowPlayingPodcast (T9)', () {
     test('is the podcast node and title of the loaded episode', () async {
       player.emit(PlaybackState(podcast: show, episode: show.episodes[0]));
