@@ -103,4 +103,29 @@ void main() {
       contains('"ready"'),
     );
   });
+
+  test('T10: Now Playing observer per connection, options set the remote '
+      'command intervals', () {
+    final scene = File('ios/Runner/CarPlaySceneDelegate.swift')
+        .readAsStringSync();
+    expect(scene, contains('CPNowPlayingTemplateObserver'));
+    expect(scene, contains('template.add(self)'));
+    expect(scene, contains('CPNowPlayingTemplate.shared.remove(self)'));
+    expect(scene, contains('nowPlayingTemplateUpNextButtonTapped'));
+    expect(scene, contains('nowPlayingTemplateAlbumArtistButtonTapped'));
+    expect(scene, contains('CPNowPlayingPlaybackRateButton'));
+    expect(scene, contains('isUpNextButtonEnabled = true'));
+    expect(scene, contains('isAlbumArtistButtonEnabled = true'));
+    final bridge = File('ios/Runner/CarPlayBridge.swift').readAsStringSync();
+    expect(bridge, contains('"playbackOptions"'));
+    expect(bridge, contains('"nowPlayingPodcast"'));
+    expect(bridge, contains('"skipBackSeconds"'));
+    expect(bridge, contains('"skipForwardSeconds"'));
+    expect(bridge, contains('skipBackwardCommand.preferredIntervals'));
+    expect(bridge, contains('skipForwardCommand.preferredIntervals'));
+    expect(
+      bridge,
+      contains('changePlaybackRateCommand.supportedPlaybackRates'),
+    );
+  });
 }
