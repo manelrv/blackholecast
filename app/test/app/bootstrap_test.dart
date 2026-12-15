@@ -112,6 +112,8 @@ void main() {
     Future<void> Function(EpisodePlayer)? setUpSession,
     bool? nextTrackControl,
     bool? bookmarkControl,
+    bool? speedControl,
+    bool? queueInSession,
     BackgroundRefreshScheduler? scheduler,
     Duration? initTimeout,
     WidgetSink? widgetSink,
@@ -129,6 +131,8 @@ void main() {
     setUpSession: setUpSession ?? (_) async => sessions++,
     nextTrackControl: nextTrackControl,
     bookmarkControl: bookmarkControl,
+    speedControl: speedControl,
+    queueInSession: queueInSession,
     refreshScheduler: scheduler ?? FakeBackgroundRefreshScheduler(),
     initTimeout: initTimeout,
     widgetSink: widgetSink,
@@ -272,6 +276,28 @@ void main() {
     final items =
         const StandardMethodCodec().decodeEnvelope(reply!) as List<Object?>;
     expect(items, hasLength(4));
+  });
+
+  test('CarPlay gets the stored playback options', () async {
+    const channel = MethodChannel('blackholecast/carplay_options_test');
+    final sent = <MethodCall>[];
+    TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          sent.add(call);
+          return null;
+        });
+    addTearDown(
+      () => TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+    await boot(
+      initService: (builder) async => builder(),
+      carPlayChannel: channel,
+    );
+    await pumpEventQueue();
+    final options = sent.firstWhere((c) => c.method == 'playbackOptions');
+    expect((options.arguments as Map)['skipBackSeconds'], defaultSkipBack);
+    expect((options.arguments as Map)['speeds'], speedPresets);
   });
 
   test('no CarPlay channel on a platform without one', () async {
@@ -526,6 +552,8 @@ void main() {
         nextTrackControl: nextTrackControl,
         // Tests run as Android by default; these cases are about the queue.
         bookmarkControl: false,
+        speedControl: false,
+        queueInSession: false,
       );
       final container = ProviderContainer(overrides: overrides);
       addTearDown(container.dispose);
@@ -604,6 +632,7 @@ void main() {
         final overrides = await boot(
           initService: (builder) async => builder(),
           bookmarkControl: true,
+          speedControl: false,
         );
         final container = ProviderContainer(overrides: overrides);
         addTearDown(container.dispose);
@@ -626,6 +655,53 @@ void main() {
         expect(saved.single.position, const Duration(seconds: 75));
         expect(saved.single.note, '');
         expect((await db.select(db.bookmarks).get()), hasLength(1));
+      },
+    );
+
+    test('the speed control and the session queue are on when asked', () async {
+      final overrides = await boot(
+        initService: (builder) async => builder(),
+        speedControl: true,
+        queueInSession: true,
+      );
+      final container = ProviderContainer(overrides: overrides);
+      addTearDown(container.dispose);
+      await player.play(alpha, alpha.episodes[0]);
+      await pumpEventQueue();
+      final handler = container.read(audioHandlerProvider);
+      expect(
+        handler.playbackState.value.controls.last.customAction?.name,
+        speedActionName,
+      );
+      expect(handler.playbackState.value.androidCompactActionIndices, [
+        0,
+        1,
+        2,
+      ]);
+      expect(
+        handler.playbackState.value.systemActions,
+        contains(audio.MediaAction.skipToQueueItem),
+      );
+    });
+
+    test(
+      'without the flags (iOS) there is no speed control or queue',
+      () async {
+        final container = await bootWithQueue();
+        await player.play(bravo, bravo.episodes[1]);
+        await pumpEventQueue();
+        final handler = container.read(audioHandlerProvider);
+        expect(
+          handler.playbackState.value.controls.any(
+            (c) => c.customAction?.name == speedActionName,
+          ),
+          isFalse,
+        );
+        expect(
+          handler.playbackState.value.systemActions,
+          isNot(contains(audio.MediaAction.skipToQueueItem)),
+        );
+        expect(handler.queue.value, isEmpty);
       },
     );
 

@@ -5,6 +5,8 @@ import 'package:audio_service/audio_service.dart' as audio;
 import 'package:flutter/services.dart';
 
 import '../../domain/browse_tree.dart';
+import '../../domain/episode_player.dart' show PlaybackState;
+import '../../domain/playback_settings.dart';
 import '../player/browse_media_items.dart'
     show browseStringsFor, completionPercentageExtra;
 import '../player/episode_audio_handler.dart';
@@ -34,11 +36,24 @@ import '../player/episode_audio_handler.dart';
 ///   scene connected, so there is nothing to ask before this).
 /// - `changed` `{parentId}`, once per visited node whose items changed (the
 ///   handler's debounced `subscribeToChildren` mechanism).
+/// - `playbackOptions` `{skipBackSeconds, skipForwardSeconds, speeds, speed}`
+///   once after `ready` and again whenever the skip intervals or the speed the
+///   player runs at (the loaded episode's, else the default) change. `speeds`
+///   is [speedPresets], the app's speed picker shortcuts. The native side
+///   labels the skip buttons and the rate button with them; a speed chosen in
+///   the car is applied by Dart through `cycleSpeed` (below).
+///
+/// Native to Dart, besides the two above: `nowPlayingPodcast` (no arguments)
+/// -> `{id, title}` of the browse-tree podcast node of the loaded episode, or
+/// null when nothing is loaded; `cycleSpeed` (no arguments) -> the new speed
+/// (`nextSpeedPreset` of the current one, the Android Auto speed action's
+/// rule) after asking the handler's `setSpeed`, or null on failure.
 class CarPlayChannel {
   CarPlayChannel(
     this._handler, {
     MethodChannel? channel,
     this._coverFile,
+    this._settings,
     BrowseStrings Function()? browseStrings,
     this.coverLookupTimeout = const Duration(seconds: 1),
   }) : _channel = channel ?? const MethodChannel('blackholecast/carplay'),
@@ -46,10 +61,43 @@ class CarPlayChannel {
            browseStrings ??
            (() => browseStringsFor(PlatformDispatcher.instance.locale)) {
     _channel.setMethodCallHandler(_onCall);
+    _playerState = _handler.playerState;
+    _playerSub = _handler.playerStates.listen((s) {
+      _playerState = s;
+      _sendOptions();
+    });
+    final settings = _settings;
+    if (settings == null) {
+      _settingsKnown = true;
+    } else {
+      _settingsSub = settings.watch().listen(
+        (s) {
+          _current = s;
+          _settingsKnown = true;
+          _sendOptions();
+        },
+        onError: (Object _) {
+          // The defaults stay: the options are still sent.
+          _settingsKnown = true;
+          _sendOptions();
+        },
+      );
+    }
     unawaited(_announceReady());
   }
 
   final EpisodeAudioHandler _handler;
+
+  /// The settings whose skip intervals and speed go to native; without them
+  /// the defaults are sent.
+  final PlaybackSettingsRepository? _settings;
+  StreamSubscription<PlaybackSettings>? _settingsSub;
+  StreamSubscription<PlaybackState>? _playerSub;
+  var _current = const PlaybackSettings();
+  var _settingsKnown = false;
+  late PlaybackState _playerState;
+  var _ready = false;
+  Map<String, Object>? _lastOptions;
   final MethodChannel _channel;
 
   /// The tree's texts (the handler's language rule), for `emptyTitle`.
@@ -70,6 +118,36 @@ class CarPlayChannel {
     } catch (_) {
       // No native side (it asks on its own when it connects): nothing to do.
     }
+    _ready = true;
+    _sendOptions();
+  }
+
+  /// Sends `playbackOptions` when the channel is ready, the settings are
+  /// known and the options differ from the last ones sent.
+  void _sendOptions() {
+    if (!_ready || !_settingsKnown) return;
+    final loaded = _playerState.episode != null;
+    final options = <String, Object>{
+      'skipBackSeconds': _current.skipBack,
+      'skipForwardSeconds': _current.skipForward,
+      'speeds': speedPresets,
+      'speed': loaded ? _playerState.speed : _current.speed,
+    };
+    final last = _lastOptions;
+    if (last != null &&
+        [for (final k in options.keys) last[k] == options[k]].every((s) => s)) {
+      return;
+    }
+    _lastOptions = options;
+    unawaited(_invokeQuietly('playbackOptions', options));
+  }
+
+  Future<void> _invokeQuietly(String method, Object? arguments) async {
+    try {
+      await _channel.invokeMethod<void>(method, arguments);
+    } catch (_) {
+      // No native side (or it is gone): nothing to update.
+    }
   }
 
   Future<Object?> _onCall(MethodCall call) async {
@@ -83,11 +161,33 @@ class CarPlayChannel {
         case 'play':
           final id = map['id'];
           return id is String && await _play(id);
+        case 'cycleSpeed':
+          return await _cycleSpeed();
+        case 'nowPlayingPodcast':
+          final now = _handler.nowPlayingPodcast;
+          return now == null ? null : {'id': now.id, 'title': now.title};
       }
     } catch (_) {
       // A car command must not throw across the channel.
     }
-    return call.method == 'play' ? false : const [];
+    return switch (call.method) {
+      'play' => false,
+      'cycleSpeed' => null,
+      _ => const [],
+    };
+  }
+
+  /// The rate button: the next of [speedPresets] after the speed the player
+  /// runs at (the one `playbackOptions` reports), through the handler's
+  /// `setSpeed` (the system's path). The options are resent by the player's
+  /// state change, which updates the native side and the button.
+  Future<double> _cycleSpeed() async {
+    final current = _playerState.episode != null
+        ? _playerState.speed
+        : _current.speed;
+    final next = nextSpeedPreset(current);
+    await _handler.setSpeed(next);
+    return next;
   }
 
   Future<List<Map<String, Object?>>> _children(String parent) async {
@@ -165,6 +265,8 @@ class CarPlayChannel {
   };
 
   void dispose() {
+    unawaited(_settingsSub?.cancel());
+    unawaited(_playerSub?.cancel());
     _channel.setMethodCallHandler(null);
     for (final sub in _watching.values) {
       unawaited(sub.cancel());

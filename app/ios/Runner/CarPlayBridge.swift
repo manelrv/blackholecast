@@ -1,4 +1,5 @@
 import Flutter
+import MediaPlayer
 import UIKit
 
 /// One node of the browse tree, as `children` returns it (see
@@ -53,6 +54,11 @@ final class CarPlayBridge {
   /// and sent `ready`.
   var onDartReady: (() -> Void)?
 
+  /// The latest "playbackOptions" from Dart (speeds and current speed; the
+  /// skip intervals go straight to the remote command center).
+  private(set) var speeds: [Double] = []
+  private(set) var speed: Double = 1
+
   private var channel: FlutterMethodChannel?
   private var waiting: [() -> Void] = []
   private let images = NSCache<NSURL, UIImage>()
@@ -78,6 +84,12 @@ final class CarPlayBridge {
         result(nil)
         return
       }
+      if call.method == "playbackOptions" {
+        let args = call.arguments as? [String: Any]
+        DispatchQueue.main.async { self?.apply(playbackOptions: args) }
+        result(nil)
+        return
+      }
       guard call.method == "changed", let args = call.arguments as? [String: Any],
         let parentId = args["parentId"] as? String
       else {
@@ -91,6 +103,47 @@ final class CarPlayBridge {
     let queued = waiting
     waiting = []
     queued.forEach { $0() }
+  }
+
+  /// Applies "playbackOptions" (main thread): the skip intervals the car and
+  /// the lock screen show, and the speeds the rate button cycles. Malformed
+  /// arguments are ignored.
+  private func apply(playbackOptions args: [String: Any]?) {
+    guard let args else { return }
+    let center = MPRemoteCommandCenter.shared()
+    if let back = (args["skipBackSeconds"] as? NSNumber)?.intValue, back > 0 {
+      center.skipBackwardCommand.preferredIntervals = [NSNumber(value: back)]
+    }
+    if let forward = (args["skipForwardSeconds"] as? NSNumber)?.intValue, forward > 0 {
+      center.skipForwardCommand.preferredIntervals = [NSNumber(value: forward)]
+    }
+    if let list = args["speeds"] as? [NSNumber], !list.isEmpty {
+      speeds = list.map { $0.doubleValue }
+      center.changePlaybackRateCommand.supportedPlaybackRates = list
+    }
+    if let current = (args["speed"] as? NSNumber)?.doubleValue { speed = current }
+  }
+
+  /// The browse-tree podcast node of the loaded episode, or nil when nothing
+  /// is loaded (or on any error).
+  func nowPlayingPodcast(completion: @escaping ((id: String, title: String)?) -> Void) {
+    guard let channel else { return completion(nil) }
+    channel.invokeMethod("nowPlayingPodcast", arguments: nil) { reply in
+      guard let map = reply as? [String: Any], let id = map["id"] as? String,
+        let title = map["title"] as? String
+      else { return completion(nil) }
+      completion((id, title))
+    }
+  }
+
+  /// Asks Dart to move to the next speed preset (the rule lives in Dart, the
+  /// same as Android Auto's speed action); the new speed, or nil on failure.
+  /// `playbackOptions` follows and refreshes `speed` and the button.
+  func cycleSpeed(completion: @escaping (Double?) -> Void) {
+    guard let channel else { return completion(nil) }
+    channel.invokeMethod("cycleSpeed", arguments: nil) { reply in
+      completion((reply as? NSNumber)?.doubleValue)
+    }
   }
 
   /// Runs `work` once the channel exists.

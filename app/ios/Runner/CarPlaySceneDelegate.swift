@@ -5,7 +5,9 @@ import UIKit
 /// tree (S2). Titles, items and artwork come from Dart through
 /// `CarPlayBridge` (`blackholecast/carplay`); tapping an episode plays it and
 /// opens Now Playing (S1).
-class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
+class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
+  CPNowPlayingTemplateObserver
+{
   private var interfaceController: CPInterfaceController?
   /// The templates on screen by node id, to refresh them on `changed`. Weak:
   /// a popped template drops out by itself.
@@ -22,6 +24,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
   private var askAgain = false
   /// The next timed retry; cancelled on disconnect and on "ready".
   private var retry: DispatchWorkItem?
+  /// The Up Next tab's title (Dart's text), for the Now Playing button.
+  private var upNextTitle: String?
+  private static let upNextId = "tab:up_next"
 
   func templateApplicationScene(
     _ templateApplicationScene: CPTemplateApplicationScene,
@@ -30,6 +35,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     self.interfaceController = interfaceController
     connection += 1
     resetRootLoading()
+    configureNowPlaying()
     // Empty until Dart answers.
     let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ""
     interfaceController.setRootTemplate(
@@ -63,7 +69,50 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     resetRootLoading()
     CarPlayBridge.shared.onChanged = nil
     CarPlayBridge.shared.onDartReady = nil
+    CPNowPlayingTemplate.shared.remove(self)
     templates.removeAllObjects()
+  }
+
+  // MARK: Now Playing
+
+  /// One observer per connection (removed on disconnect). The SDK has no
+  /// "rate button enabled" flag: the rate button is a
+  /// `CPNowPlayingPlaybackRateButton`. The system does not cycle the rates
+  /// itself (device check), so its handler asks Dart for the next speed
+  /// (`cycleSpeed`); the label follows the playback rate the player publishes.
+  private func configureNowPlaying() {
+    let template = CPNowPlayingTemplate.shared
+    template.remove(self)
+    template.add(self)
+    template.isUpNextButtonEnabled = true
+    template.isAlbumArtistButtonEnabled = true
+    template.updateNowPlayingButtons([CPNowPlayingPlaybackRateButton { _ in CarPlayBridge.shared.cycleSpeed { _ in } }])
+  }
+
+  func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+    let title = upNextTitle ?? ""
+    push(id: Self.upNextId, title: title, register: false)
+  }
+
+  func nowPlayingTemplateAlbumArtistButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+    CarPlayBridge.shared.nowPlayingPodcast { [weak self] podcast in
+      guard let self, let podcast else { return }
+      self.push(id: podcast.id, title: podcast.title, register: true)
+    }
+  }
+
+  /// Pushes the list of node `id` once its items arrive.
+  private func push(id: String, title: String, register: Bool) {
+    // CarPlay allows five templates in the stack.
+    guard let controller = interfaceController, controller.templates.count < 5 else { return }
+    CarPlayBridge.shared.children(of: id) { [weak self] items in
+      guard let self, let controller = self.interfaceController, controller.templates.count < 5
+      else { return }
+      let template = CPListTemplate(title: title, sections: self.sections(for: items))
+      // The Up Next tab is already registered for refresh; keep that entry.
+      if register { self.templates.setObject(template, forKey: id as NSString) }
+      controller.pushTemplate(template, animated: true, completion: nil)
+    }
   }
 
   // MARK: Templates
@@ -94,6 +143,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         self.scheduleRetry(after: attempt, token: token)
         return
       }
+      self.upNextTitle = tabs.first { $0.id == Self.upNextId }?.title
+      CPNowPlayingTemplate.shared.upNextTitle = self.upNextTitle ?? ""
       let lists = tabs.map { tab -> CPListTemplate in
         let template = self.listTemplate(for: tab.id, title: tab.title)
         if let empty = tab.emptyTitle, !empty.isEmpty {

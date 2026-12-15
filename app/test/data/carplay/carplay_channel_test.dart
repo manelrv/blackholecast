@@ -5,6 +5,8 @@ import 'package:blackholecast/data/carplay/carplay_channel.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/browse_tree.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
+import 'package:blackholecast/domain/episode_player.dart' show PlaybackState;
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
@@ -53,10 +55,12 @@ void main() {
   late CarPlayChannel carPlay;
   late List<MethodCall> sent;
   late Podcast show;
+  late FakePlaybackSettingsRepository settings;
   var carStrings = browseStringsFor(const Locale('en'));
 
   Future<void> setUpAll0([Podcast? podcast]) async {
     show = podcast ?? _show();
+    settings = FakePlaybackSettingsRepository();
     player = FakeEpisodePlayer();
     source = FakeBrowseSource(BrowseData(subscriptions: [show]));
     advancer = QueueAdvancer(
@@ -83,6 +87,7 @@ void main() {
     carPlay = CarPlayChannel(
       handler,
       channel: channel,
+      settings: settings,
       browseStrings: () => carStrings,
     );
   }
@@ -412,5 +417,133 @@ void main() {
     final one =
         items.firstWhere((i) => (i as Map)['title'] == 'Title 1') as Map;
     expect(one['completion'], 1.0);
+  });
+
+  group('playbackOptions (T9)', () {
+    List<MethodCall> options() =>
+        sent.where((c) => c.method == 'playbackOptions').toList();
+
+    Map<Object?, Object?> last() => options().last.arguments as Map;
+
+    test('sent once the channel is ready, after "ready"', () async {
+      await pumpEventQueue();
+      final methods = [for (final c in sent) c.method];
+      expect(
+        methods.indexOf('playbackOptions'),
+        greaterThan(methods.indexOf('ready')),
+      );
+      expect(options(), hasLength(1));
+      expect(last(), {
+        'skipBackSeconds': defaultSkipBack,
+        'skipForwardSeconds': defaultSkipForward,
+        'speeds': speedPresets,
+        'speed': defaultSpeed,
+      });
+    });
+
+    test('sent again when a skip interval changes', () async {
+      await pumpEventQueue();
+      await settings.setSkipBack(30);
+      await pumpEventQueue();
+      expect(options(), hasLength(2));
+      expect(last()['skipBackSeconds'], 30);
+      await settings.setSkipForward(45);
+      await pumpEventQueue();
+      expect(options(), hasLength(3));
+      expect(last()['skipForwardSeconds'], 45);
+    });
+
+    test('sent again when the speed changes, idle or playing', () async {
+      await pumpEventQueue();
+      await settings.setSpeed(1.5);
+      await pumpEventQueue();
+      expect(last()['speed'], 1.5);
+      // Playing, the speed is the player's own (a podcast may have its own).
+      player.emit(
+        PlaybackState(podcast: show, episode: show.episodes[0], speed: 2.0),
+      );
+      await pumpEventQueue();
+      expect(last()['speed'], 2.0);
+      expect(options(), hasLength(3));
+    });
+
+    test('a change of anything else sends nothing', () async {
+      await pumpEventQueue();
+      await settings.setAutoplayQueue(false);
+      player.emit(PlaybackState(podcast: show, episode: show.episodes[0]));
+      player.emit(
+        PlaybackState(
+          podcast: show,
+          episode: show.episodes[0],
+          position: const Duration(seconds: 5),
+        ),
+      );
+      await pumpEventQueue();
+      expect(options(), hasLength(1));
+    });
+  });
+
+  group('cycleSpeed (T10)', () {
+    Future<void> load(double speed) async {
+      player.emit(
+        PlaybackState(podcast: show, episode: show.episodes[0], speed: speed),
+      );
+      await pumpEventQueue();
+    }
+
+    Future<Object?> cycle() => fromNative('cycleSpeed', null);
+
+    test('moves to the next preset and answers it', () async {
+      await load(1.0);
+      expect(await cycle(), 1.2);
+      expect(player.speedCalls, [1.2]);
+    });
+
+    test('wraps around after the last preset', () async {
+      await load(speedPresets.last);
+      expect(await cycle(), speedPresets.first);
+      expect(player.speedCalls, [speedPresets.first]);
+    });
+
+    test('a speed between presets goes up to the next one', () async {
+      await load(1.3);
+      expect(await cycle(), 1.5);
+      expect(player.speedCalls, [1.5]);
+    });
+
+    test('idle, it cycles from the stored default speed', () async {
+      await settings.setSpeed(1.5);
+      await pumpEventQueue();
+      expect(await cycle(), 2.0);
+      expect(player.speedCalls, [2.0]);
+    });
+
+    test('playbackOptions is resent with the new speed', () async {
+      await load(1.0);
+      await pumpEventQueue();
+      sent.clear();
+      await cycle();
+      await pumpEventQueue();
+      final options = sent.where((c) => c.method == 'playbackOptions');
+      expect(options, hasLength(1));
+      expect((options.single.arguments as Map)['speed'], 1.2);
+    });
+  });
+
+  group('nowPlayingPodcast (T9)', () {
+    test('is the podcast node and title of the loaded episode', () async {
+      player.emit(PlaybackState(podcast: show, episode: show.episodes[0]));
+      expect(await fromNative('nowPlayingPodcast', null), {
+        'id': browsePodcastId(show.feedUrl),
+        'title': 'Show',
+      });
+    });
+
+    test('is null when nothing is loaded', () async {
+      expect(await fromNative('nowPlayingPodcast', null), isNull);
+      player.emit(PlaybackState(podcast: show, episode: show.episodes[0]));
+      player.emit(PlaybackState.idle);
+      expect(await fromNative('nowPlayingPodcast', null), isNull);
+    });
   });
 }
