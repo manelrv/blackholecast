@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
+import 'package:flutter/services.dart'
+    show MethodCall, MethodChannel, StandardMethodCodec;
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -115,6 +116,7 @@ void main() {
     Duration? initTimeout,
     WidgetSink? widgetSink,
     WidgetCommandSource? widgetCommands,
+    MethodChannel? carPlayChannel,
   }) => bootstrapAudio(
     database: db,
     createPlayer: (_, localFiles, _) {
@@ -131,6 +133,7 @@ void main() {
     initTimeout: initTimeout,
     widgetSink: widgetSink,
     widgetCommands: widgetCommands,
+    carPlayChannel: carPlayChannel,
     widgetArtwork: _NoArtwork(),
     createClient: () => MockClient((_) async => http.Response('', 200)),
   );
@@ -248,6 +251,43 @@ void main() {
     // The test platform (macOS or Linux host) has no App Intents.
     await boot(initService: (builder) async => builder());
     await pumpEventQueue();
+  });
+
+  test('serves CarPlay through the injected channel', () async {
+    const channel = MethodChannel('blackholecast/carplay_test');
+    await boot(
+      initService: (builder) async => builder(),
+      carPlayChannel: channel,
+    );
+    final reply = await TestWidgetsFlutterBinding
+        .instance
+        .defaultBinaryMessenger
+        .handlePlatformMessage(
+          channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('children', {'parentId': 'root'}),
+          ),
+          null,
+        );
+    final items =
+        const StandardMethodCodec().decodeEnvelope(reply!) as List<Object?>;
+    expect(items, hasLength(4));
+  });
+
+  test('no CarPlay channel on a platform without one', () async {
+    // The test host is not iOS: nothing registers `blackholecast/carplay`.
+    await boot(initService: (builder) async => builder());
+    final reply = await TestWidgetsFlutterBinding
+        .instance
+        .defaultBinaryMessenger
+        .handlePlatformMessage(
+          'blackholecast/carplay',
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('children', {'parentId': 'root'}),
+          ),
+          null,
+        );
+    expect(reply, isNull);
   });
 
   test('registers the background refresh once at start', () async {

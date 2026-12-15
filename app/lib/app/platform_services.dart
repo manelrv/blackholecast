@@ -28,6 +28,7 @@ class PlatformServices {
     this.clientDecorations = false,
     this.ctrlShortcuts = false,
     this.openedFiles = false,
+    this.carPlay = false,
   });
 
   /// The local Swift audio engine (iOS): effects on downloaded episodes.
@@ -101,6 +102,10 @@ class PlatformServices {
   /// macOS, Android).
   final bool openedFiles;
 
+  /// The CarPlay browse channel (`blackholecast/carplay`, iOS only): the
+  /// native CarPlay templates read the Android Auto tree through it.
+  final bool carPlay;
+
   /// Whether an audio engine applies silence trimming and voice boost (iOS
   /// and Android); elsewhere the rows that set them are not shown.
   bool get hasAudioEffects => nativeAudioEngine || androidEffects;
@@ -123,7 +128,8 @@ class PlatformServices {
       other.lowBatteryGate == lowBatteryGate &&
       other.clientDecorations == clientDecorations &&
       other.ctrlShortcuts == ctrlShortcuts &&
-      other.openedFiles == openedFiles;
+      other.openedFiles == openedFiles &&
+      other.carPlay == carPlay;
 
   @override
   int get hashCode => Object.hash(
@@ -143,6 +149,7 @@ class PlatformServices {
     clientDecorations,
     ctrlShortcuts,
     openedFiles,
+    carPlay,
   );
 }
 
@@ -172,6 +179,7 @@ PlatformServices platformServicesFor(TargetPlatform platform) {
     clientDecorations: pcDesktop,
     ctrlShortcuts: pcDesktop,
     openedFiles: ios || android || platform == TargetPlatform.macOS,
+    carPlay: ios,
   );
 }
 

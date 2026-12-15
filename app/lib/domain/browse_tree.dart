@@ -74,6 +74,7 @@ class BrowseStrings {
     required this.library,
     required this.lists,
     required this.episodeCount,
+    this.emptyTitles = const {},
   });
 
   final String upNext;
@@ -83,6 +84,10 @@ class BrowseStrings {
 
   /// "3 episodes" (an ICU plural).
   final String Function(int count) episodeCount;
+
+  /// What an empty tab says on a car screen (CarPlay); a missing tab has no
+  /// text. Android Auto does not use it.
+  final Map<BrowseTab, String> emptyTitles;
 }
 
 /// A smart list with its evaluated episodes, in list order.

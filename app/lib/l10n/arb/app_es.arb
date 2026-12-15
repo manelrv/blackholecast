@@ -479,6 +479,7 @@
   "aboutLicenses": "Licencias de código abierto",
   "aboutPrivacy": "Sin anuncios, rastreadores ni analíticas. Tus datos se quedan en este dispositivo salvo que inicies sesión para sincronizar.",
   "smartListsHeader": "Listas",
+  "carListsEmpty": "Todavía no tienes listas",
   "smartListNewCard": "Nueva lista",
   "smartListColourMist": "Niebla",
   "smartListColourSky": "Cielo",

@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:blackholecast_audio_engine/blackholecast_audio_engine.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:http/http.dart' as http;
@@ -21,6 +22,7 @@ import '../data/network/platform_http_client.dart';
 import '../data/database/drift_bookmark_repository.dart';
 import '../data/database/drift_episode_state_repository.dart';
 import '../data/database/drift_history_repository.dart';
+import '../data/carplay/carplay_channel.dart';
 import '../data/database/drift_browse_source.dart';
 import '../data/database/drift_listening_stats_repository.dart';
 import '../data/database/drift_playback_settings_repository.dart';
@@ -244,6 +246,7 @@ Future<List<Override>> bootstrapAudio({
   WidgetCommandSource? widgetCommands,
   Duration? initTimeout,
   http.Client Function()? createClient,
+  MethodChannel? carPlayChannel,
 }) async {
   final db = database ?? openDeviceDatabase();
   // One OS-stack client for chapters, feeds and the widget artwork (the
@@ -368,6 +371,16 @@ Future<List<Override>> bootstrapAudio({
         .timeout(initTimeout ?? audioServiceInitTimeout);
   } catch (e) {
     debugPrint('Background audio unavailable (${e.runtimeType}).');
+  }
+  // CarPlay (iOS): its native templates browse and play through the handler.
+  if (handler != null &&
+      (carPlayChannel != null || currentPlatformServices.carPlay)) {
+    CarPlayChannel(
+      handler,
+      channel: carPlayChannel ?? const MethodChannel('blackholecast/carplay'),
+      // Stored thumbnails only: a miss never waits for a download here.
+      coverFile: (remote) => coverCache.cachedCoverUri(remote, fetch: false),
+    );
   }
   // The widget buttons (iOS 17+): an App Intent in this process sends them.
   if (widgetCommands != null || currentPlatformServices.appIntents) {
