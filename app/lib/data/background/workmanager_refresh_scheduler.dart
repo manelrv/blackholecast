@@ -13,7 +13,8 @@ const backgroundRefreshTask = 'com.blackholecast.app.refresh';
 const backgroundRefreshFrequency = Duration(hours: 1);
 
 /// [BackgroundRefreshScheduler] over `workmanager`: a periodic WorkManager job
-/// on Android (needs a network connection) and a BGAppRefreshTask on iOS.
+/// on Android (needs a network connection and a battery that is not low) and a
+/// BGAppRefreshTask on iOS (the system weighs the battery by itself).
 class WorkmanagerRefreshScheduler implements BackgroundRefreshScheduler {
   WorkmanagerRefreshScheduler({Workmanager? workmanager})
     : _workmanager = workmanager ?? Workmanager();
@@ -25,15 +26,20 @@ class WorkmanagerRefreshScheduler implements BackgroundRefreshScheduler {
     await _workmanager.initialize(backgroundRefreshDispatcher);
     // Registered on every start, with no "already scheduled" check: the iOS
     // adapter does not support `isScheduledByUniqueName` (it throws). Android
-    // keeps the existing job (`keep`); iOS replaces the pending request with
-    // the same identifier, which moves its earliest-begin date forward. An
-    // app that is opened often refreshes in the foreground anyway.
+    // updates the existing job (`update`: new constraints reach jobs scheduled
+    // by older versions, and the period is not restarted); iOS replaces the
+    // pending request with the same identifier, which moves its
+    // earliest-begin date forward. An app that is opened often refreshes in
+    // the foreground anyway.
     await _workmanager.registerPeriodicTask(
       backgroundRefreshTask,
       backgroundRefreshTask,
       frequency: backgroundRefreshFrequency,
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      constraints: Constraints(networkType: NetworkType.connected),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+        requiresBatteryNotLow: true,
+      ),
     );
   }
 }
