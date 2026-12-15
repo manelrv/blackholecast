@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Locale;
 
 import 'package:blackholecast/data/carplay/carplay_channel.dart';
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
@@ -7,6 +8,8 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/podcast.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
+import 'package:blackholecast/data/player/browse_media_items.dart'
+    show browseStringsFor;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,6 +53,7 @@ void main() {
   late CarPlayChannel carPlay;
   late List<MethodCall> sent;
   late Podcast show;
+  var carStrings = browseStringsFor(const Locale('en'));
 
   Future<void> setUpAll0([Podcast? podcast]) async {
     show = podcast ?? _show();
@@ -76,7 +80,11 @@ void main() {
       sent.add(call);
       return null;
     });
-    carPlay = CarPlayChannel(handler, channel: channel);
+    carPlay = CarPlayChannel(
+      handler,
+      channel: channel,
+      browseStrings: () => carStrings,
+    );
   }
 
   /// A call from the native side, as the platform would make it.
@@ -90,7 +98,10 @@ void main() {
     return const StandardMethodCodec().decodeEnvelope(reply);
   }
 
-  setUp(setUpAll0);
+  setUp(() async {
+    carStrings = browseStringsFor(const Locale('en'));
+    await setUpAll0();
+  });
 
   tearDown(() async {
     carPlay.dispose();
@@ -110,6 +121,40 @@ void main() {
       ['tab:up_next', 'tab:continue', 'tab:library', 'tab:lists'],
     );
     expect(items.every((i) => (i as Map)['playable'] == false), isTrue);
+  });
+
+  test('the root tabs carry their localized empty-state title', () async {
+    final items = await fromNative('children', {'parentId': 'root'}) as List;
+    expect(
+      [for (final i in items) (i as Map)['emptyTitle']],
+      [
+        'The queue is empty',
+        'Nothing in progress',
+        'Your podcasts will appear here.',
+        'You have no lists yet',
+      ],
+    );
+  });
+
+  test('the empty-state titles follow the language', () async {
+    carStrings = browseStringsFor(const Locale('es'));
+    final items = await fromNative('children', {'parentId': 'root'}) as List;
+    expect(
+      [for (final i in items) (i as Map)['emptyTitle']],
+      [
+        'La cola está vacía',
+        'Nada en curso',
+        'Tus podcasts aparecerán aquí.',
+        'Todavía no tienes listas',
+      ],
+    );
+  });
+
+  test('items below the root have no emptyTitle', () async {
+    final items = await fromNative('children', {
+      'parentId': browsePodcastId(show.feedUrl),
+    }) as List;
+    expect(items.every((i) => !(i as Map).containsKey('emptyTitle')), isTrue);
   });
 
   test('a list node returns its items with the tree ids', () async {

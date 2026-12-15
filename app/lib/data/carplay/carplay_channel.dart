@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:flutter/services.dart';
 
-import '../player/browse_media_items.dart' show completionPercentageExtra;
+import '../../domain/browse_tree.dart';
+import '../player/browse_media_items.dart'
+    show browseStringsFor, completionPercentageExtra;
 import '../player/episode_audio_handler.dart';
 
 /// The Dart side of the CarPlay UI's `blackholecast/carplay` channel (iOS).
@@ -15,11 +18,13 @@ import '../player/episode_audio_handler.dart';
 ///
 /// Native to Dart:
 /// - `children` `{parentId}` -> list of `{id, title, subtitle?, playable,
-///   artUri?, artPath?, durationMs?, completion?}`; empty for an unknown node.
+///   artUri?, artPath?, durationMs?, completion?, emptyTitle?}`; empty for an unknown node.
 ///   `artPath` is the absolute path of the app's cached thumbnail of the
 ///   `artUri` cover (from the handler's cover lookup), sent only when the
 ///   file is known within [coverLookupTimeout]; native prefers it over the
 ///   network.
+///   `emptyTitle` is only on the four tabs of `root`: the localized text a
+///   tab shows while it has no items.
 /// - `play` `{id}` -> `true` when the id is a node of the tree and playback
 ///   was asked for (`playFromMediaId`), `false` otherwise.
 ///
@@ -34,14 +39,21 @@ class CarPlayChannel {
     this._handler, {
     MethodChannel? channel,
     this._coverFile,
+    BrowseStrings Function()? browseStrings,
     this.coverLookupTimeout = const Duration(seconds: 1),
-  }) : _channel = channel ?? const MethodChannel('blackholecast/carplay') {
+  }) : _channel = channel ?? const MethodChannel('blackholecast/carplay'),
+       _browseStrings =
+           browseStrings ??
+           (() => browseStringsFor(PlatformDispatcher.instance.locale)) {
     _channel.setMethodCallHandler(_onCall);
     unawaited(_announceReady());
   }
 
   final EpisodeAudioHandler _handler;
   final MethodChannel _channel;
+
+  /// The tree's texts (the handler's language rule), for `emptyTitle`.
+  final BrowseStrings Function() _browseStrings;
 
   /// The cover cache's lookup (the handler's own: a `file:` URI of the stored
   /// thumbnail, null on a miss).
@@ -82,7 +94,14 @@ class CarPlayChannel {
     final items = await _handler.getChildren(parent);
     _watch(parent);
     final paths = await Future.wait([for (final i in items) _artPath(i)]);
-    return [for (var n = 0; n < items.length; n++) _json(items[n], paths[n])];
+    final empty = parent == browseRootId ? _browseStrings().emptyTitles : null;
+    return [
+      for (var n = 0; n < items.length; n++)
+        {
+          ..._json(items[n], paths[n]),
+          'emptyTitle': ?_emptyTitle(empty, items[n].id),
+        },
+    ];
   }
 
   /// The cached cover file of [item]'s http(s) art, or null (no lookup, a
@@ -120,6 +139,14 @@ class CarPlayChannel {
         }
       }, onError: (Object _) {}),
     );
+  }
+
+  static String? _emptyTitle(Map<BrowseTab, String>? titles, String id) {
+    if (titles == null) return null;
+    for (final tab in BrowseTab.values) {
+      if (browseTabId(tab) == id) return titles[tab];
+    }
+    return null;
   }
 
   static Map<String, Object?> _json(audio.MediaItem item, String? artPath) => {

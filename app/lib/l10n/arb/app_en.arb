@@ -2399,6 +2399,10 @@
   "@smartListsHeader": {
     "description": "Section header of the smart lists in the library."
   },
+  "carListsEmpty": "You have no lists yet",
+  "@carListsEmpty": {
+    "description": "Empty-state title of the Lists tab on the car screen (CarPlay); no instructions, the car cannot create lists."
+  },
   "smartListNewCard": "New list",
   "@smartListNewCard": {
     "description": "Label of the card that creates a smart list."

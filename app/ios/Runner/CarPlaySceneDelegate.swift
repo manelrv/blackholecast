@@ -96,6 +96,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
       }
       let lists = tabs.map { tab -> CPListTemplate in
         let template = self.listTemplate(for: tab.id, title: tab.title)
+        if let empty = tab.emptyTitle, !empty.isEmpty {
+          template.emptyViewTitleVariants = [empty]
+        }
         template.tabTitle = tab.title
         template.tabImage = UIImage(systemName: Self.symbol(for: tab.id)) ?? UIImage()
         return template

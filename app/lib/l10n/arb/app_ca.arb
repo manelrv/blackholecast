@@ -479,6 +479,7 @@
   "aboutLicenses": "Llicències de codi obert",
   "aboutPrivacy": "Sense anuncis, rastrejadors ni analítiques. Les teves dades es queden en aquest dispositiu tret que iniciïs sessió per sincronitzar.",
   "smartListsHeader": "Llistes",
+  "carListsEmpty": "Encara no tens llistes",
   "smartListNewCard": "Nova llista",
   "smartListColourMist": "Boira",
   "smartListColourSky": "Cel",

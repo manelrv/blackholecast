@@ -15,6 +15,8 @@ struct CarPlayItem {
   let artPath: String?
   /// 0.0 to 1.0.
   let completion: Double?
+  /// What an empty tab shows (root tabs only).
+  let emptyTitle: String?
 
   init?(_ map: [String: Any]) {
     guard let id = map["id"] as? String, let title = map["title"] as? String else { return nil }
@@ -27,6 +29,7 @@ struct CarPlayItem {
     }
     artPath = (map["artPath"] as? String).flatMap(CarPlayBridge.containerFile)
     completion = (map["completion"] as? NSNumber)?.doubleValue
+    emptyTitle = map["emptyTitle"] as? String
   }
 }
 

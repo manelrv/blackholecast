@@ -62,5 +62,11 @@ BrowseStrings browseStringsFor(Locale locale) {
     library: l10n.libraryTitle,
     lists: l10n.smartListsHeader,
     episodeCount: l10n.episodeCount,
+    emptyTitles: {
+      BrowseTab.upNext: l10n.queueEmpty,
+      BrowseTab.continueListening: l10n.podcastEmptyInProgress,
+      BrowseTab.library: l10n.homeEmptyLibrary,
+      BrowseTab.lists: l10n.carListsEmpty,
+    },
   );
 }
