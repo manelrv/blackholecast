@@ -209,6 +209,11 @@ const audioServiceInitTimeout = Duration(seconds: 10);
 /// (S4a); by default only on Android, for the same reason. Its action saves a
 /// bookmark at the current position in the device database.
 ///
+/// [speedControl] adds the Speed control (cycles the speed presets) to the
+/// Android media session, and [queueInSession] exposes Up Next as its queue
+/// (Android Auto's queue button); by default only on Android, for the same
+/// reason (S6).
+///
 /// Also builds the download manager over [downloader] (the real
 /// `background_downloader` by default), shares it with the player (downloaded
 /// episodes play from their file) and starts it in the background: a failure
@@ -240,6 +245,8 @@ Future<List<Override>> bootstrapAudio({
   Future<void> Function(EpisodePlayer player)? setUpSession,
   bool? nextTrackControl,
   bool? bookmarkControl,
+  bool? speedControl,
+  bool? queueInSession,
   BackgroundRefreshScheduler? refreshScheduler,
   WidgetSink? widgetSink,
   WidgetArtwork? widgetArtwork,
@@ -351,6 +358,10 @@ Future<List<Override>> bootstrapAudio({
           nextTrackControl ?? defaultTargetPlatform == TargetPlatform.android,
       bookmarkControl:
           bookmarkControl ?? defaultTargetPlatform == TargetPlatform.android,
+      speedControl:
+          speedControl ?? defaultTargetPlatform == TargetPlatform.android,
+      queueInSession:
+          queueInSession ?? defaultTargetPlatform == TargetPlatform.android,
       onBookmark: () async {
         await bookmarkNow(player, bookmarks);
       },
@@ -378,6 +389,7 @@ Future<List<Override>> bootstrapAudio({
     CarPlayChannel(
       handler,
       channel: carPlayChannel ?? const MethodChannel('blackholecast/carplay'),
+      settings: settings,
       // Stored thumbnails only: a miss never waits for a download here.
       coverFile: (remote) => coverCache.cachedCoverUri(remote, fetch: false),
     );

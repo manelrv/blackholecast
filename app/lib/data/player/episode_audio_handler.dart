@@ -8,6 +8,7 @@ import 'package:rxdart/rxdart.dart' show BehaviorSubject, ValueStream;
 
 import '../../domain/browse_source.dart';
 import '../../domain/browse_tree.dart';
+import '../../domain/episode_list.dart' show displayEpisodeTitle;
 import '../../domain/episode_player.dart';
 import '../../domain/playback_settings.dart';
 import '../../domain/podcast.dart';
@@ -68,29 +69,63 @@ final bookmarkMediaControl = audio.MediaControl.custom(
   name: bookmarkActionName,
 );
 
+/// Name of the custom action behind the Android "speed" control.
+const speedActionName = 'cycleSpeed';
+
+/// The Android control that cycles the playback speed through
+/// [speedPresets] (S6: the car's Now Playing speed button on CarPlay, the same
+/// on Android Auto). A custom action, so it reaches the media session that
+/// Android Auto reads; it is never part of the compact notification view. The
+/// label (the accessibility text) shows [speed] and the next press moves on.
+/// English like the other custom controls.
+audio.MediaControl speedMediaControl(double speed) {
+  final text = speed.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+  return audio.MediaControl.custom(
+    androidIcon: 'drawable/ic_speed_notification',
+    label: 'Speed ${text}x',
+    name: speedActionName,
+  );
+}
+
+/// The speed after [current] in [speedPresets]: the first preset above it, the
+/// first preset when none is.
+double nextSpeedPreset(double current) {
+  for (final preset in speedPresets) {
+    if (preset > current + 0.001) return preset;
+  }
+  return speedPresets.first;
+}
+
 /// The system media item for [state]; null while nothing is loaded.
 ///
 /// The id is the episode's browse id (`browseEpisodeId`: no URL, so no token
 /// reaches the system), the album the podcast title and the artist the
-/// podcast author. The art is the episode image, else the podcast cover
-/// (`browseArtUri`: none when its URL carries a login or a token). The
-/// title is the episode's; while a chapter with a title plays (S8) it is
-/// "Chapter \u2014 Episode". The chapter's own image is not used: the art would
-/// flicker on every chapter.
+/// podcast author, left out when it is empty or the podcast title again (the
+/// system shows album and artist on separate lines). The art is the episode
+/// image, else the podcast cover (`browseArtUri`: none when its URL carries a
+/// login or a token). The title is the episode's with a leading podcast name
+/// dropped, as in the lists (`displayEpisodeTitle`); while a chapter with a
+/// title plays (S8) it is "Chapter \u2014 Episode". The chapter's own image is
+/// not used: the art would flicker on every chapter.
 audio.MediaItem? mediaItemFor(PlaybackState state) {
   final episode = state.episode;
   if (episode == null) return null;
   final podcast = state.podcast;
   final chapter = state.chapter;
+  final title = displayEpisodeTitle(podcast?.title ?? '', episode.title);
+  final author = podcast?.author?.trim();
+  final repeatsPodcast =
+      author != null &&
+      author.toLowerCase() == podcast?.title.trim().toLowerCase();
   return audio.MediaItem(
     // The browse id of the episode (Android Auto marks the playing item by
     // it), never the enclosure URL, which may carry a token.
     id: browseEpisodeId(podcast?.feedUrl ?? Uri(), episode.guid),
     title: chapter == null || chapter.title.isEmpty
-        ? episode.title
-        : '${chapter.title} \u2014 ${episode.title}',
+        ? title
+        : '${chapter.title} \u2014 $title',
     album: podcast?.title,
-    artist: podcast?.author,
+    artist: author == null || author.isEmpty || repeatsPodcast ? null : author,
     artUri: browseArtUri(episode.imageUrl ?? podcast?.imageUrl),
     duration: state.duration,
   );
@@ -100,13 +135,21 @@ audio.MediaItem? mediaItemFor(PlaybackState state) {
 /// and position. Nothing loaded is idle, without controls.
 ///
 /// With [nextControl] the [nextEpisodeControl] (a custom action) follows
-/// fast-forward. With [bookmarkControl] the [bookmarkMediaControl] comes last.
-/// Both are for Android's notification only: on iOS a control turns into a
-/// lock-screen command, and the lock screen stays on ±seconds.
+/// fast-forward. With [bookmarkControl] the [bookmarkMediaControl] follows and
+/// with [speedControl] the [speedMediaControl] is last. All are Android only:
+/// on iOS a control turns into a lock-screen command, and the lock screen
+/// stays on ±seconds. With [queueControl] the session accepts
+/// skip-to-queue-item (the Android Auto queue); it adds no button.
+///
+/// The system may always ask for a speed ([audio.MediaAction.setSpeed]): on
+/// iOS that enables `changePlaybackRateCommand`, which CarPlay's Now Playing
+/// speed button drives; Android adds no button for it.
 audio.PlaybackState playbackStateFor(
   PlaybackState state, {
   bool nextControl = false,
   bool bookmarkControl = false,
+  bool speedControl = false,
+  bool queueControl = false,
 }) {
   if (state.episode == null) {
     return audio.PlaybackState(
@@ -136,11 +179,14 @@ audio.PlaybackState playbackStateFor(
       skipForwardControl,
       if (nextControl) nextEpisodeControl,
       if (bookmarkControl) bookmarkMediaControl,
+      if (speedControl) speedMediaControl(state.speed),
     ],
-    systemActions: const {
+    systemActions: {
       audio.MediaAction.seek,
       audio.MediaAction.seekBackward,
       audio.MediaAction.seekForward,
+      audio.MediaAction.setSpeed,
+      if (queueControl) audio.MediaAction.skipToQueueItem,
     },
     androidCompactActionIndices: const [0, 1, 2],
     processingState: processingState,
@@ -180,6 +226,15 @@ audio.PlaybackState playbackStateFor(
 /// [onBookmark], which saves a bookmark at the current position. A failure is
 /// swallowed: a system button must not throw.
 ///
+/// With [speedControl] (Android only) the media session also carries the
+/// [speedMediaControl]; its custom action ([speedActionName]) moves the speed
+/// to the next of [speedPresets]. A speed asked by the system ([setSpeed]:
+/// CarPlay's rate button) goes to the player as is.
+///
+/// With [queueInSession] (Android only, needs a [browse] source) the media
+/// session's queue is the Up Next node (Android Auto shows its queue button),
+/// and [skipToQueueItem] plays the chosen item like [playFromMediaId].
+///
 /// With [coverFile] the item's art becomes the cached cover file (`file:` URI)
 /// as soon as the lookup answers, so the lock screen and notification show it
 /// without a network fetch; until then, and when it answers null, the remote
@@ -204,6 +259,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     this._queue,
     this._nextTrackControl = false,
     this._bookmarkControl = false,
+    this._speedControl = false,
+    this._queueInSession = false,
     this._onBookmark,
     this._browse,
     this._coverFile,
@@ -215,6 +272,13 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     _publish(_player.state);
     _sub = _player.states.listen(_publish);
     _queueSub = _queue?.hasNextChanges.listen((_) => _publish(_player.state));
+    if (_queueInSession && _browse != null) {
+      _sessionQueueSub = _browse.changes.listen(
+        (_) => _scheduleSessionQueue(),
+        onError: (Object _) {},
+      );
+      _scheduleSessionQueue();
+    }
   }
 
   final EpisodePlayer _player;
@@ -223,6 +287,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final QueueAdvancer? _queue;
   final bool _nextTrackControl;
   final bool _bookmarkControl;
+  final bool _speedControl;
+  final bool _queueInSession;
   final Future<void> Function()? _onBookmark;
   final BrowseSource? _browse;
   final Future<Uri?> Function(Uri remote)? _coverFile;
@@ -230,6 +296,9 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final Duration _browseDebounce;
   late final StreamSubscription<PlaybackState> _sub;
   StreamSubscription<bool>? _queueSub;
+  StreamSubscription<void>? _sessionQueueSub;
+  Timer? _sessionQueueTimer;
+  String _sessionQueueSignature = '';
   StreamSubscription<void>? _browseSub;
   Timer? _browseTimer;
   String? _nowKey;
@@ -256,6 +325,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     if (episodeChanged) {
       _nowKey = key;
       _scheduleBrowseRefresh();
+      if (_queueInSession) _scheduleSessionQueue();
     }
     var item = mediaItemFor(state);
     final remote = item?.artUri;
@@ -274,6 +344,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
       state,
       nextControl: _nextTrackControl && _queued,
       bookmarkControl: _bookmarkControl,
+      speedControl: _speedControl,
+      queueControl: _queueInSession,
     );
     if (episodeChanged || _worthPublishing(playbackState.value, next)) {
       playbackState.add(next);
@@ -340,7 +412,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   static List<String> _controlKeys(audio.PlaybackState s) => [
-    for (final c in s.controls) '${c.action.name}/${c.customAction?.name}',
+    for (final c in s.controls)
+      '${c.action.name}/${c.customAction?.name}/${c.label}',
   ];
 
   static bool _sameList<T>(List<T>? a, List<T>? b) {
@@ -364,6 +437,8 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   /// Stops mirroring the player.
   Future<void> dispose() async {
     _browseTimer?.cancel();
+    _sessionQueueTimer?.cancel();
+    await _sessionQueueSub?.cancel();
     await _sub.cancel();
     await _queueSub?.cancel();
     await _browseSub?.cancel();
@@ -374,6 +449,20 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   bool get _loaded => _player.state.episode != null;
+
+  /// What the player is doing now and every change (CarPlay's playback
+  /// options follow its speed).
+  PlaybackState get playerState => _player.state;
+  Stream<PlaybackState> get playerStates => _player.states;
+
+  /// The browse-tree podcast node of the loaded episode (its id and title);
+  /// null while nothing is loaded.
+  ({String id, String title})? get nowPlayingPodcast {
+    final state = _player.state;
+    final podcast = state.podcast;
+    if (state.episode == null || podcast == null) return null;
+    return (id: browsePodcastId(podcast.feedUrl), title: podcast.title);
+  }
 
   @override
   Future<void> play() async {
@@ -472,6 +561,12 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   ]) async {
     if (name == nextEpisodeActionName) {
       await _nextEpisode();
+    } else if (name == speedActionName) {
+      try {
+        await _player.setSpeed(nextSpeedPreset(_player.state.speed));
+      } catch (_) {
+        // A system button must not throw; the speed just stayed.
+      }
     } else if (name == bookmarkActionName) {
       try {
         await _onBookmark?.call();
@@ -481,7 +576,38 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     }
   }
 
+  /// A speed asked by the system (CarPlay's rate button, a transport control).
+  @override
+  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+
   // ---- Android Auto (S2) ----
+
+  void _scheduleSessionQueue() {
+    _sessionQueueTimer?.cancel();
+    _sessionQueueTimer = Timer(
+      _browseDebounce,
+      () => unawaited(_refreshSessionQueue()),
+    );
+  }
+
+  /// Publishes the Up Next node as the session queue when it changed.
+  Future<void> _refreshSessionQueue() async {
+    final items = (await _tree())?.children(browseTabId(BrowseTab.upNext));
+    if (items == null) return;
+    final signature = _signature(items);
+    if (signature == _sessionQueueSignature) return;
+    _sessionQueueSignature = signature;
+    queue.add([for (final i in items) browseMediaItem(i)]);
+  }
+
+  /// Android Auto's queue button: plays the chosen item of [queue] by the same
+  /// path as a tap in the tree.
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    final items = queue.value;
+    if (index < 0 || index >= items.length) return;
+    await playFromMediaId(items[index].id);
+  }
 
   Future<BrowseTree?> _tree() async {
     final source = _browse;

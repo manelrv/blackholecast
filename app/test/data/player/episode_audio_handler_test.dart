@@ -155,6 +155,86 @@ void main() {
       expect(item.duration, const Duration(minutes: 42));
     });
 
+    group('clean title, album and artist (T8)', () {
+      PlaybackState show({
+        required String podcastTitle,
+        String? author,
+        required String episodeTitle,
+        List<Chapter> chapters = const [],
+      }) => PlaybackState(
+        podcast: Podcast(
+          feedUrl: Uri.parse('https://x.test/f'),
+          title: podcastTitle,
+          author: author,
+        ),
+        episode: Episode(
+          guid: 'g',
+          title: episodeTitle,
+          enclosure: Enclosure(url: Uri.parse('https://cdn.test/e.mp3')),
+        ),
+        chapters: chapters,
+      );
+
+      test('a leading podcast name is dropped from the title', () {
+        final item = mediaItemFor(
+          show(
+            podcastTitle: 'Batseñales',
+            author: 'Batseñales',
+            episodeTitle: "Batseñales - T04E31 ('Vengadores...')",
+          ),
+        )!;
+        expect(item.title, "T04E31 ('Vengadores...')");
+        expect(item.album, 'Batseñales');
+      });
+
+      test('the author shows as the artist when it differs', () {
+        final item = mediaItemFor(
+          show(
+            podcastTitle: 'Batseñales',
+            author: 'Radio Nova',
+            episodeTitle: 'Batseñales - T04E31',
+          ),
+        )!;
+        expect(item.artist, 'Radio Nova');
+        expect(item.album, 'Batseñales');
+      });
+
+      test('an author equal to the podcast title is not repeated', () {
+        final item = mediaItemFor(
+          show(
+            podcastTitle: 'Batseñales',
+            author: ' batseñales ',
+            episodeTitle: 'T04E31',
+          ),
+        )!;
+        expect(item.artist, isNull);
+        expect(item.album, 'Batseñales');
+      });
+
+      test('an empty or missing author is no artist', () {
+        for (final author in [null, '', '  ']) {
+          final item = mediaItemFor(
+            show(podcastTitle: 'Show', author: author, episodeTitle: 'E'),
+          )!;
+          expect(item.artist, isNull, reason: 'author: "$author"');
+        }
+      });
+
+      test(
+        'the chapter rule keeps "Chapter \u2014 Episode" on the clean title',
+        () {
+          final item = mediaItemFor(
+            show(
+              podcastTitle: 'Batseñales',
+              episodeTitle: 'Batseñales - T04E31',
+              chapters: const [Chapter(start: Duration.zero, title: 'Intro')],
+            ),
+          )!;
+          expect(item.title, 'Intro \u2014 T04E31');
+        },
+      );
+    });
+
     test('art falls back to the podcast cover; duration may be unknown', () {
       final item = mediaItemFor(stateWith())!;
       expect(item.artUri, cover);
@@ -214,12 +294,13 @@ void main() {
       ]);
     });
 
-    test('system actions are seek, seekBackward and seekForward', () {
+    test('system actions are seek, seekBackward, seekForward and setSpeed', () {
       final p = playbackStateFor(stateWith());
       expect(p.systemActions, {
         audio.MediaAction.seek,
         audio.MediaAction.seekBackward,
         audio.MediaAction.seekForward,
+        audio.MediaAction.setSpeed,
       });
       expect(p.androidCompactActionIndices, [0, 1, 2]);
     });
@@ -654,6 +735,7 @@ void main() {
             audio.MediaAction.seek,
             audio.MediaAction.seekBackward,
             audio.MediaAction.seekForward,
+            audio.MediaAction.setSpeed,
           });
         },
       );
