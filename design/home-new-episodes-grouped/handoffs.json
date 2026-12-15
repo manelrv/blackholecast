@@ -3,12 +3,12 @@
   "chosen": "01b-bloques-plegables.html",
   "handoffs": {
     "01b-bloques-plegables.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-12-14T10:43:23.587Z",
       "startedAt": "2026-12-14T10:43:54.784Z",
-      "implementedAt": null,
-      "note": "Worker implementing on feat/home-new-grouped (odd/tasks/home-new-grouped.md T1)."
+      "implementedAt": "2026-12-14T11:45:27.142Z",
+      "note": "Merged in PR #223 (build 14): Home and the See all list, blocks ordered by latest publication, episodes inside a block in the podcast's own order (D45). Device-checked on iPhone."
     }
   }
 }
