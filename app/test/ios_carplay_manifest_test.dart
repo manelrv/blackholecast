@@ -57,6 +57,11 @@ void main() {
     // T7: the cached cover file is read from disk, newest download first.
     expect(bridge, contains('"artPath"'));
     expect(bridge, contains('queued.removeLast()'));
+    // A cached file alone loads (http covers come without artUri).
+    expect(
+      File('ios/Runner/CarPlaySceneDelegate.swift').readAsStringSync(),
+      contains('node.artUri ?? node.artPath'),
+    );
     final app = File('ios/Runner/AppDelegate.swift').readAsStringSync();
     expect(app, contains('CarPlayBridge.shared.attach(messenger:'));
     final scene = File('ios/Runner/CarPlaySceneDelegate.swift')

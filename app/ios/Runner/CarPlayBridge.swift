@@ -134,7 +134,11 @@ final class CarPlayBridge {
       let scaled = UIImage(contentsOfFile: path).map { CarPlayBridge.scaled($0, to: size) }
       DispatchQueue.main.async {
         guard let self else { return }
-        guard let scaled else { return self.enqueueDownload(url, size: size) }
+        guard let scaled else {
+          // No network for a local key (an http cover known only by its file).
+          if url.isFileURL { self.loading.removeValue(forKey: url); return }
+          return self.enqueueDownload(url, size: size)
+        }
         self.finish(url, with: scaled)
       }
     }

@@ -181,7 +181,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         self.open(node, done: done)
       }
     }
-    if let url = node.artUri {
+    // A cached file alone is enough: plain-http covers come with artPath but
+    // no artUri (App Transport Security), and the file is local.
+    if let url = node.artUri ?? node.artPath.map({ URL(fileURLWithPath: $0) }) {
       CarPlayBridge.shared.image(at: url, path: node.artPath, size: size) { [weak item] image in
         item?.setImage(image)
       }
