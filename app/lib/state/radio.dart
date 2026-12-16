@@ -41,14 +41,19 @@ RadioApi buildRadioApi(http.Client client) {
 /// (`radioFavouritesProvider`'s data); featured are the ones of the chosen
 /// country (else the device's, as `radioCountryProvider` decides) in the app
 /// language, asked from the server only when the car opens Destacadas or
-/// plays one of them. [language] is the app language code.
-RadioBrowseSource buildRadioBrowseSource({
+/// plays one of them. [language] is the app language code. Null without a
+/// configured radio catalogue ([UnconfiguredRadioApi]): the car's Library is
+/// then the podcasts alone. [api] is the catalogue (default: the app's).
+RadioBrowseSource? buildRadioBrowseSource({
   required AppDatabase db,
   required http.Client client,
   required String Function() language,
+  RadioApi? api,
 }) {
+  api ??= buildRadioApi(client);
+  if (api is UnconfiguredRadioApi) return null;
+  final catalogue = api;
   final favourites = DriftRadioFavouritesRepository(db);
-  final api = buildRadioApi(client);
   final store = SettingsRadioCountryStore(db);
   return DefaultRadioBrowseSource(
     favourites: () async => [
@@ -62,7 +67,7 @@ RadioBrowseSource buildRadioBrowseSource({
             PlatformDispatcher.instance.locale.countryCode,
             lang,
           );
-      return api.featured(country: country, language: lang);
+      return catalogue.featured(country: country, language: lang);
     },
     changes: favourites.watchAll().map((_) {}),
   );

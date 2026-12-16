@@ -138,4 +138,11 @@ void main() {
       contains('changePlaybackRateCommand.supportedPlaybackRates'),
     );
   });
+
+  test('CarPlay keeps the section headers of a single section', () {
+    final scene = File('ios/Runner/CarPlaySceneDelegate.swift')
+        .readAsStringSync();
+    expect(scene, isNot(contains('groups.count > 1')));
+    expect(scene, contains('groups.allSatisfy({ \$0.header != nil })'));
+  });
 }

@@ -195,10 +195,11 @@ void main() {
     },
   );
 
-  test('a podcast never publishes the live key', () async {
+  test('a podcast never publishes live as true', () async {
     await player.play(podcast, episode);
     await settle();
-    expect(sink.saved.any((m) => m.containsKey(WidgetKeys.live)), isFalse);
+    expect(sink.saved.any((m) => m[WidgetKeys.live] == true), isFalse);
+    expect(sink.current.containsKey(WidgetKeys.live), isFalse);
   });
 
   test('the widget skip button does nothing for a station', () async {
@@ -214,4 +215,87 @@ void main() {
     await runner.run(WidgetCommand.togglePlayPause);
     expect(player.pauseCalls, 1);
   });
+
+  group('a podcast clears a stored live flag', () {
+    const station = RadioStation(
+      id: 's',
+      name: 'Station',
+      streamUrl: 'https://radio.example/s',
+    );
+    final show = Podcast(
+      feedUrl: Uri.parse('https://pod.example/feed'),
+      title: 'Pod',
+    );
+    final episode = Episode(
+      guid: 'e',
+      title: 'Episode',
+      enclosure: Enclosure(url: Uri.parse('https://pod.example/e')),
+    );
+
+    test('when the station save is still in flight', () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final blocking = _BlockingSink(started, release);
+      final p = WidgetPublisher(
+        player: player,
+        queue: const Stream.empty(),
+        skipForward: const Stream.empty(),
+        sink: blocking,
+        artwork: artwork,
+      );
+      addTearDown(p.dispose);
+      await player.playStation(station);
+      await started.future;
+      await player.play(show, episode);
+      await pumpEventQueue();
+      release.complete();
+      await p.settled();
+      expect(blocking.current['title'], 'Episode');
+      expect(blocking.current.containsKey('live'), isFalse);
+    });
+
+    test('after an app restart (the native prefs outlive it)', () async {
+      final shared = _Sink();
+      final first = FakeEpisodePlayer();
+      final old = WidgetPublisher(
+        player: first,
+        queue: const Stream.empty(),
+        skipForward: const Stream.empty(),
+        sink: shared,
+        artwork: artwork,
+      );
+      await first.playStation(station);
+      await old.settled();
+      await old.dispose();
+      final next = FakeEpisodePlayer();
+      final p = WidgetPublisher(
+        player: next,
+        queue: const Stream.empty(),
+        skipForward: const Stream.empty(),
+        sink: shared,
+        artwork: artwork,
+      );
+      addTearDown(p.dispose);
+      await next.play(show, episode);
+      await p.settled();
+      expect(shared.current['title'], 'Episode');
+      expect(shared.current.containsKey('live'), isFalse);
+    });
+  });
+}
+
+/// Holds the save of the station until released.
+class _BlockingSink extends _Sink {
+  _BlockingSink(this.started, this.release);
+  final Completer<void> started;
+  final Completer<void> release;
+
+  @override
+  Future<void> save(Map<String, Object?> values) async {
+    if (values['title'] == 'Station') {
+      started.complete();
+      await release.future;
+    }
+    await super.save(values);
+  }
 }

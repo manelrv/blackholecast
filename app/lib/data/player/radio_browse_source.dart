@@ -45,10 +45,19 @@ class DefaultRadioBrowseSource implements RadioBrowseSource {
   @override
   Future<List<RadioStation>> favourites() => _favourites();
 
+  /// The lookup in flight, shared by every caller meanwhile.
+  Future<List<RadioStation>>? _lookup;
+
   @override
-  Future<List<RadioStation>> featured() async {
+  Future<List<RadioStation>> featured() {
     final at = _keptAt;
-    if (at != null && _now().difference(at) < featuredTtl) return _kept;
+    if (at != null && _now().difference(at) < featuredTtl) {
+      return Future.value(_kept);
+    }
+    return _lookup ??= _fetchFeatured().whenComplete(() => _lookup = null);
+  }
+
+  Future<List<RadioStation>> _fetchFeatured() async {
     try {
       final stations = await _featured().timeout(featuredTimeout);
       if (stations.isNotEmpty) {
@@ -57,7 +66,7 @@ class DefaultRadioBrowseSource implements RadioBrowseSource {
       }
       return stations;
     } catch (_) {
-      return _kept;
+      return const [];
     }
   }
 

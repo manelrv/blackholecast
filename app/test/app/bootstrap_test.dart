@@ -257,6 +257,18 @@ void main() {
     await pumpEventQueue();
   });
 
+  test(
+    'without a configured radio API the car Library is the podcasts',
+    () async {
+      final overrides = await boot(initService: (builder) async => builder());
+      final container = ProviderContainer(overrides: overrides);
+      addTearDown(container.dispose);
+      final handler = container.read(audioHandlerProvider);
+      expect(await handler.getChildren('radios:featured'), isEmpty);
+      expect(await handler.getChildren('tab:library'), isEmpty);
+    },
+  );
+
   test('serves CarPlay through the injected channel', () async {
     const channel = MethodChannel('blackholecast/carplay_test');
     await boot(

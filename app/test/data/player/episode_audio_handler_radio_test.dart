@@ -223,6 +223,45 @@ void main() {
     expect(player.stationCalls, isEmpty);
   });
 
+  test('ICY changes while Destacadas is being asked do not delay Library '
+      'nor start more lookups', () async {
+    var asks = 0;
+    final pending = Completer<List<RadioStation>>();
+    var now = DateTime.utc(2026);
+    player = FakeEpisodePlayer();
+    handler = EpisodeAudioHandler(
+      player,
+      flush: () async {},
+      browse: FakeBrowseSource(BrowseData(subscriptions: [show])),
+      radio: DefaultRadioBrowseSource(
+        favourites: () async => [st(1)],
+        featured: () => ++asks == 1 ? Future.value([st(2)]) : pending.future,
+        changes: const Stream.empty(),
+        now: () => now,
+      ),
+      browseStrings: () => strings,
+      browseDebounce: Duration.zero,
+    );
+    addTearDown(() {
+      if (!pending.isCompleted) pending.complete([]);
+    });
+    await player.playStation(st(1));
+    await handler.getChildren(libraryId);
+    await handler.getChildren(browseFeaturedId);
+    var reloads = 0;
+    handler.subscribeToChildren(libraryId).listen((_) => reloads++);
+    handler.subscribeToChildren(browseFeaturedId);
+    await pumpEventQueue();
+    final before = reloads;
+    now = now.add(const Duration(minutes: 15));
+    for (var i = 0; i < 3; i++) {
+      player.emit(player.state.copyWith(liveTitle: 'Song $i'));
+      await pumpEventQueue();
+    }
+    expect(asks, lessThanOrEqualTo(2));
+    expect(reloads, greaterThan(before));
+  });
+
   test('the root keeps the four tabs', () async {
     await setUpHandler();
     final items = await handler.getChildren(audio.AudioService.browsableRootId);

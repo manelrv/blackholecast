@@ -739,12 +739,24 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     _browseTimer = Timer(_browseDebounce, () => unawaited(_refreshBrowse()));
   }
 
-  /// Tells the car to reload every visited node whose items changed.
+  /// Tells the car to reload every visited node whose items changed. The
+  /// Destacadas node waits for its network lookup; no other node waits for it.
   Future<void> _refreshBrowse() async {
     if (_children.isEmpty) return;
-    final tree = await _tree(featured: _children.containsKey(browseFeaturedId));
+    final tree = await _tree();
     if (tree == null) return;
+    _notifyChanged(tree, (id) => id != browseFeaturedId);
+    if (_children.containsKey(browseFeaturedId)) {
+      final withFeatured = await _tree(featured: true);
+      if (withFeatured != null) {
+        _notifyChanged(withFeatured, (id) => id == browseFeaturedId);
+      }
+    }
+  }
+
+  void _notifyChanged(BrowseTree tree, bool Function(String id) visit) {
     for (final entry in _children.entries.toList()) {
+      if (!visit(entry.key)) continue;
       final items = tree.children(entry.key) ?? const <BrowseItem>[];
       final signature = _signature(items);
       if (_signatures[entry.key] == signature) continue;

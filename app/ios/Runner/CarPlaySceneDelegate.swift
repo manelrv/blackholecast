@@ -233,7 +233,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
         groups.append((item.section, [item]))
       }
     }
-    guard groups.count > 1, groups.count <= CPListTemplate.maximumSectionCount,
+    guard groups.count <= CPListTemplate.maximumSectionCount,
       groups.allSatisfy({ $0.header != nil })
     else {
       return [CPListSection(items: capped.map(listItem))]

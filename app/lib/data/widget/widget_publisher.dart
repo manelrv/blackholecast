@@ -206,8 +206,10 @@ class WidgetPublisher {
   int? _skip;
   AppLocalizations? _l10n;
 
-  /// The widget holds `live` (the last publish that reached it set it).
-  var _liveStored = false;
+  /// The widget may hold `live`: the last save that reached it set it, or a
+  /// previous run of the app did (the native prefs outlive the process), so it
+  /// starts true. Decided when the write runs, not when it is queued.
+  var _liveStored = true;
 
   Map<String, Object?>? _published;
   DateTime? _publishedAt;
@@ -244,12 +246,7 @@ class WidgetPublisher {
   }
 
   Map<String, Object?> _content() {
-    final content = {..._episodeContent(), ..._labels()};
-    // The widget still holds `live` from the last publish: remove it.
-    if (_liveStored && content[WidgetKeys.live] != true) {
-      content[WidgetKeys.live] = null;
-    }
-    return content;
+    return {..._episodeContent(), ..._labels()};
   }
 
   Map<String, Object?> _episodeContent() {
@@ -349,13 +346,17 @@ class WidgetPublisher {
   void _publish(Map<String, Object?> content, {required bool reload}) {
     _published = content;
     _publishedAt = _now();
-    final stamped = {
-      ...content,
-      WidgetKeys.publishedAtMs: _publishedAt!.millisecondsSinceEpoch,
-    };
+    final publishedAtMs = _publishedAt!.millisecondsSinceEpoch;
     _writes = _writes.then((_) async {
       try {
         if (_disposed) return;
+        final stamped = {
+          ...content,
+          WidgetKeys.publishedAtMs: publishedAtMs,
+          // The widget may still hold `live`: remove it.
+          if (_liveStored && content[WidgetKeys.live] != true)
+            WidgetKeys.live: null,
+        };
         // Nothing to feed: no timer looks again. The next publish asks the
         // system anew (a state change, progress while playing) and so does
         // [onAppResumed].

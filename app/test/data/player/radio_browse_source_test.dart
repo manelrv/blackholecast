@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:blackholecast/data/player/radio_browse_source.dart';
 import 'package:blackholecast/domain/radio_station.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,12 +48,26 @@ void main() {
     expect(asks, 2);
   });
 
-  test('a failure after a good answer keeps the last stations', () async {
+  test('a failure after the keeping time is an empty list', () async {
     final s = source();
     await s.featured();
-    clock = clock.add(const Duration(hours: 1));
     featured = () async => throw StateError('offline');
+    clock = clock.add(const Duration(minutes: 14, seconds: 59));
     expect(await s.featured(), [a]);
+    clock = clock.add(const Duration(seconds: 1));
+    expect(await s.featured(), isEmpty);
+  });
+
+  test('asks in flight share one lookup', () async {
+    final pending = Completer<List<RadioStation>>();
+    featured = () => pending.future;
+    final s = source();
+    final first = s.featured();
+    final second = s.featured();
+    expect(asks, 1);
+    pending.complete([a]);
+    expect(await first, [a]);
+    expect(await second, [a]);
   });
 
   test('a slow server does not hold the car', () async {
