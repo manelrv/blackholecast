@@ -287,4 +287,13 @@ abstract final class SyncedSettings {
     headsetButtons,
     defaultEpisodeSort,
   };
+
+  /// The station that played last (live radio D52, S4.8.1): synced, but kept
+  /// out of [keys] because it is not a playback setting the user chose (the
+  /// data export neither writes nor reads it). The stored value is JSON text:
+  /// `null` (an episode played after it, or nothing) or the station.
+  static const lastStation = 'last_station';
+
+  /// Every key the sync engine sends and applies: [keys] and [lastStation].
+  static const syncedKeys = {...keys, lastStation};
 }

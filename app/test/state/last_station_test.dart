@@ -92,6 +92,19 @@ void main() {
     expect(store.value!.playedAt, at);
   });
 
+  test('a station or a clear that arrives from elsewhere (a sync) replaces '
+      'what is shown, in both directions', () async {
+    final c = launch();
+    await c.read(lastStationProvider.future);
+    expect(c.read(resumeStationProvider), isNull);
+    store.changedElsewhere(LastStation(_other, DateTime.now()));
+    await settle();
+    expect(c.read(resumeStationProvider), _other);
+    store.changedElsewhere(null);
+    await settle();
+    expect(c.read(resumeStationProvider), isNull);
+  });
+
   test('no station ever: the episode stays (D49)', () async {
     items = [ContinueItem(_podcast, _episode, Duration.zero)];
     final c = launch();
@@ -141,6 +154,9 @@ class _GatedStore implements LastStationStore {
 
   @override
   Future<LastStation?> read() => ready.future;
+
+  @override
+  Stream<void> get changes => const Stream.empty();
 
   @override
   Future<void> write(LastStation last) async {

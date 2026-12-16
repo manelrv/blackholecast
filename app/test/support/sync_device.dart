@@ -13,6 +13,7 @@ import 'package:blackholecast/data/database/drift_podcast_repository.dart';
 import 'package:blackholecast/data/database/drift_queue_repository.dart';
 import 'package:blackholecast/data/database/drift_smart_list_repository.dart';
 import 'package:blackholecast/data/feed/feed_fetcher.dart';
+import 'package:blackholecast/data/radio/last_station_store.dart';
 import 'package:blackholecast/data/sync/sync_engine.dart';
 import 'package:blackholecast/domain/account_repository.dart';
 import 'package:blackholecast/data/sync/sync_transport.dart';
@@ -84,6 +85,7 @@ class SyncDevice {
     bookmarks = DriftBookmarkRepository(db, clock: () => now);
     folders = DriftFolderRepository(db, clock: () => now);
     radio = DriftRadioFavouritesRepository(db, clock: () => now);
+    lastStation = SettingsLastStationStore(db, clock: () => now);
     transcripts = DriftGeneratedTranscripts(
       db,
       clock: () => now,
@@ -172,6 +174,7 @@ class SyncDevice {
   late final DriftBookmarkRepository bookmarks;
   late final DriftFolderRepository folders;
   late final DriftRadioFavouritesRepository radio;
+  late final SettingsLastStationStore lastStation;
   late final DriftGeneratedTranscripts transcripts;
   late final SyncEngine engine;
 

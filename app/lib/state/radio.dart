@@ -199,9 +199,10 @@ final lastStationStoreProvider = Provider<LastStationStore>(
   (ref) => const NoLastStationStore(),
 );
 
-/// The station that played last (D49, S4.8), kept on the device; null when
-/// none, when the stored value is not a valid snapshot, or when the store
-/// cannot be read.
+/// The station that played last (D49, S4.8), the synced setting
+/// `last_station` (S4.8.1): a station that played on another device shows here
+/// once it syncs; null when none, when the stored value is not a valid
+/// snapshot, or when the store cannot be read.
 final lastStationProvider =
     AsyncNotifierProvider<LastStationNotifier, LastStation?>(
       LastStationNotifier.new,
@@ -210,12 +211,26 @@ final lastStationProvider =
 class LastStationNotifier extends AsyncNotifier<LastStation?> {
   @override
   Future<LastStation?> build() async {
+    final store = ref.watch(lastStationStoreProvider);
+    // A change the store did not come from here (a sync pulled another
+    // device's station or clear): read it again, in order with the rest.
+    final sub = store.changes.listen((_) => unawaited(_reload(store)));
+    ref.onDispose(sub.cancel);
     try {
-      return await ref.watch(lastStationStoreProvider).read();
+      return await store.read();
     } on Object {
       return null;
     }
   }
+
+  Future<void> _reload(LastStationStore store) => _enqueue(() async {
+    await future;
+    try {
+      state = AsyncData(await store.read());
+    } on Object {
+      // Keeps what it shows.
+    }
+  });
 
   // Record and clear run one after another, each against the state the ones
   // before it left, so a read still pending never decides a later change.
@@ -236,10 +251,11 @@ class LastStationNotifier extends AsyncNotifier<LastStation?> {
     }
   });
 
-  /// Forgets the station: an episode played after it.
+  /// Forgets the station: an episode played after it. Always asks the store,
+  /// which stamps a fresh clear each time (it must also beat a station another
+  /// device recorded that this one has not pulled yet).
   Future<void> clear() => _enqueue(() async {
     await future;
-    if (state.value == null) return;
     state = const AsyncData(null);
     try {
       await ref.read(lastStationStoreProvider).clear();
@@ -265,14 +281,26 @@ final lastStationTrackerProvider = Provider<void>((ref) {
   (int, String)? seen;
   (int, String)? keyOf(PlaybackState s) {
     final episode = s.episode;
-    return episode == null ? null : (s.loadId, '${s.live}:${episode.guid}');
+    return episode == null
+        ? null
+        : (s.loadId, '${s.live}:${s.podcast?.feedUrl}:${episode.guid}');
   }
 
   seen = keyOf(player.state);
   final sub = player.states.listen((s) {
     final key = keyOf(s);
     if (key == null || key == seen) return;
+    final previous = seen;
     seen = key;
+    // An automatic podcast reconnect reloads the same episode under a new
+    // loadId, with waitingForNetwork set (a user load never sets it): not a
+    // new load, so nothing is recorded.
+    if (s.waitingForNetwork &&
+        s.station == null &&
+        previous != null &&
+        previous.$2 == key.$2) {
+      return;
+    }
     final station = s.station;
     if (station != null) {
       unawaited(notifier.record(station));

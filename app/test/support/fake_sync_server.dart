@@ -285,7 +285,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
   void seedSetting(
     String userId, {
     required String key,
-    required Object value,
+    required Object? value,
     required int updatedAt,
     String deviceId = 'other-device',
   }) => _store(userId, {
@@ -504,6 +504,17 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
   /// was sent: an app that waits for the capability sends none.
   int unsupportedRadioReceived = 0;
 
+  /// Whether this server stores the `last_station` setting and says so
+  /// (`capabilities`). False plays a server from before it: it refuses the key
+  /// with a `400` (the whole request fails) and advertises nothing about it.
+  /// The settings it was sent anyway are counted in
+  /// [unsupportedLastStationReceived].
+  bool supportsLastStation = true;
+
+  /// How many `last_station` settings a server that does not support it was
+  /// sent: an app that waits for the capability sends none.
+  int unsupportedLastStationReceived = 0;
+
   /// Stores [item] as it is, even a malformed one (a server from outside our
   /// contract): the answer carries it as such.
   void seedRawPodcastSettings(String userId, Map<String, Object?> item) =>
@@ -536,6 +547,17 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
           unsupportedSortsReceived++;
           throw const SyncException(SyncFailureKind.invalidRequest);
         }
+      }
+    }
+    for (final s in (changes['settings'] as List?) ?? const []) {
+      final item = s as Map;
+      if (item['key'] != 'last_station') continue;
+      if (!supportsLastStation) {
+        unsupportedLastStationReceived++;
+        throw const SyncException(SyncFailureKind.invalidRequest);
+      }
+      if (!_validLastStation(item['value'])) {
+        throw const SyncException(SyncFailureKind.invalidRequest);
       }
     }
     if (!supportsRadioFavourite) {
@@ -671,10 +693,11 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       'server_time': (serverTimeOverride ?? _serverNow)(),
       'more': items.length > page.length,
       'changes': out,
-      if (supportsEpisodeSort || supportsRadioFavourite)
+      if (supportsEpisodeSort || supportsRadioFavourite || supportsLastStation)
         'capabilities': [
           if (supportsEpisodeSort) 'episode_sort',
           if (supportsRadioFavourite) 'radio_favourite',
+          if (supportsLastStation) 'last_station',
         ],
     };
     return decodeSyncResponse(
@@ -936,6 +959,34 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
   /// and name of 1 to 128 and 1 to 200 characters, http(s) URLs without
   /// credentials, a null or upper-case two-letter country, at most ten
   /// languages, a position from 0 to 2^53-1, a flag and a stamp.
+  /// The `last_station` value rules of the server: null, or a station with
+  /// the limits of a favourite and `played_at`.
+  static bool _validLastStation(Object? raw) {
+    if (raw == null) return true;
+    if (raw is! Map) return false;
+    bool text(Object? v, int max) =>
+        v is String && v.isNotEmpty && v.runes.length <= max;
+    bool url(Object? v) =>
+        v is String &&
+        v.length <= 2048 &&
+        (v.startsWith('http://') || v.startsWith('https://')) &&
+        !v.contains('@');
+    final languages = raw['languages'];
+    final playedAt = raw['played_at'];
+    return text(raw['id'], 128) &&
+        text(raw['name'], 200) &&
+        url(raw['stream_url']) &&
+        (raw['favicon'] == null || url(raw['favicon'])) &&
+        (raw['country_code'] == null ||
+            RegExp(r'^[A-Z]{2}$').hasMatch('${raw['country_code']}')) &&
+        languages is List &&
+        languages.length <= 10 &&
+        languages.every((l) => text(l, 32)) &&
+        raw['hls'] is bool &&
+        playedAt is int &&
+        playedAt >= 0;
+  }
+
   static bool _validRadioFavourite(Object? raw) {
     if (raw is! Map) return false;
     final id = raw['station_id'];

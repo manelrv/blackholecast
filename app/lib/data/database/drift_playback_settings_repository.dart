@@ -102,11 +102,15 @@ class DriftPlaybackSettingsRepository implements PlaybackSettingsRepository {
     return value != null && options.contains(value) ? value : fallback;
   }
 
+  /// Writes [value] under [key] like the setters below, for a setting that
+  /// has its own owner (the last station).
+  Future<void> put(String key, String value) => _put(key, value);
+
   /// Writes [value]. A synced setting (D14) is also stamped (corrected clock,
   /// this installation) and recorded in the sync outbox, in the same
   /// transaction; the device-local ones are only stored.
   Future<void> _put(String key, String value) async {
-    if (!SyncedSettings.keys.contains(key)) {
+    if (!SyncedSettings.syncedKeys.contains(key)) {
       await _db
           .into(_db.settings)
           .insertOnConflictUpdate(

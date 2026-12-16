@@ -177,7 +177,7 @@ func TestSyncEmptyResponseShape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := e.syncCall(tok, body)
-			want := fmt.Sprintf(`{"cursor":"0","server_time":%d,"more":false,"capabilities":["episode_sort","radio_favourite"],"changes":{"subscriptions":[],"episode_states":[],"queue":null,"settings":[],"podcast_settings":[],"history":[],"listening_stats":[],"episode_archive":[],"smart_list":[],"bookmark":[],"folder":[],"podcast_folder":[],"generated_transcript":[],"episode_sort":[],"radio_favourite":[]}}`+"\n", nowMS)
+			want := fmt.Sprintf(`{"cursor":"0","server_time":%d,"more":false,"capabilities":["episode_sort","radio_favourite","last_station"],"changes":{"subscriptions":[],"episode_states":[],"queue":null,"settings":[],"podcast_settings":[],"history":[],"listening_stats":[],"episode_archive":[],"smart_list":[],"bookmark":[],"folder":[],"podcast_folder":[],"generated_transcript":[],"episode_sort":[],"radio_favourite":[]}}`+"\n", nowMS)
 			if rec.Code != 200 || rec.Body.String() != want {
 				t.Errorf("= %d %q\nwant %q", rec.Code, rec.Body, want)
 			}
