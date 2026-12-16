@@ -45,10 +45,14 @@ class EpisodeState {
 
 /// A started episode: position above zero, not played, not archived.
 class StartedEpisode {
-  const StartedEpisode(this.ref, this.position);
+  const StartedEpisode(this.ref, this.position, {this.updatedAt});
 
   final EpisodeRef ref;
   final Duration position;
+
+  /// When the state last changed (what orders the list); null when the
+  /// source does not know.
+  final DateTime? updatedAt;
 }
 
 /// An episode, by normalized feed URL (see `normalizeFeedUrl`) and GUID.

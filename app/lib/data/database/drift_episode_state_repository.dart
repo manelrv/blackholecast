@@ -390,6 +390,7 @@ class DriftEpisodeStateRepository implements EpisodeStateRepository {
           StartedEpisode(
             EpisodeRef(Uri.parse(r.read(s.feedUrl)!), r.read(s.guid)!),
             Duration(milliseconds: r.read(s.positionMs)!),
+            updatedAt: r.read(s.updatedAt),
           ),
       ],
     );

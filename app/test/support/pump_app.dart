@@ -1,5 +1,6 @@
 import 'package:blackholecast/app/app.dart';
 import 'package:blackholecast/data/images/cover_cache_manager.dart';
+import 'package:blackholecast/data/radio/last_station_store.dart';
 import 'package:blackholecast/domain/auto_downloader.dart';
 import 'package:blackholecast/domain/auto_transcription.dart';
 import 'package:blackholecast/domain/background_refresh.dart';
@@ -121,6 +122,7 @@ Future<void> pumpApp(
   RadioFavouritesRepository? radioFavourites,
   RadioCountryStore? radioCountryStore,
   LibrarySectionStore? librarySectionStore,
+  LastStationStore? lastStationStore,
   String? deviceRegion = 'ES',
   // The synced transcript ledger, the "server transcript quota is full" flag,
   // the sync stamp of the podcast settings and the Mac's general setting:
@@ -247,6 +249,9 @@ Future<void> pumpApp(
         ),
         librarySectionStoreProvider.overrideWithValue(
           librarySectionStore ?? MemoryLibrarySectionStore(),
+        ),
+        lastStationStoreProvider.overrideWithValue(
+          lastStationStore ?? MemoryLastStationStore(),
         ),
         deviceRegionProvider.overrideWithValue(deviceRegion),
         radioSearchDebounceProvider.overrideWithValue(Duration.zero),
