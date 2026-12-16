@@ -738,6 +738,7 @@ void main() {
           SyncKeys.accountId,
           SyncKeys.lastSyncedAt,
           SyncKeys.historyPulled,
+          SyncKeys.radioPulled,
           AppDatabase.deviceIdKey,
         }),
         isEmpty,

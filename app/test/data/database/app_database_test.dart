@@ -6,10 +6,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('schema version is 22', () async {
+  test('schema version is 23', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 22);
+    expect(db.schemaVersion, 23);
   });
 
   test('device id is 128-bit lower-case hex', () async {

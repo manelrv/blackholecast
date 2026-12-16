@@ -13,6 +13,7 @@ import 'sync_listening_stat.dart';
 import 'sync_podcast_folder.dart';
 import 'sync_podcast_settings.dart';
 import 'sync_queue.dart';
+import 'sync_radio_favourite.dart';
 import 'sync_setting.dart';
 import 'sync_smart_list.dart';
 import 'sync_subscription.dart';
@@ -40,6 +41,7 @@ class SyncChanges {
     this.folder,
     this.podcastFolder,
     this.episodeSort,
+    this.radioFavourite,
     this.generatedTranscript,
     this.additionalProperties = const {},
   });
@@ -107,6 +109,13 @@ class SyncChanges {
   final List<SyncEpisodeSort>? episodeSort;
 
   @JsonKey(
+    name: "radio_favourite",
+    disallowNullValue: true,
+    includeIfNull: false,
+  )
+  final List<SyncRadioFavourite>? radioFavourite;
+
+  @JsonKey(
     name: "generated_transcript",
     disallowNullValue: true,
     includeIfNull: false,
@@ -127,6 +136,7 @@ class SyncChanges {
     "folder",
     "podcast_folder",
     "episode_sort",
+    "radio_favourite",
     "generated_transcript",
   };
 

@@ -39,6 +39,9 @@ abstract final class SyncKind {
   /// Key: the normalized feed URL of the podcast (D45).
   static const episodeSort = 'episode_sort';
 
+  /// Key: the station id (live radio, D52).
+  static const radioFavourite = 'radio_favourite';
+
   /// Key: the transcript id ([generatedTranscriptId]).
   static const generatedTranscript = 'generated_transcript';
 }
@@ -145,6 +148,22 @@ abstract final class SyncKeys {
   /// then lowers [historyPulled] so the next run replays again, and clears
   /// this.
   static const episodeSortReplayDirty = 'sync_episode_sort_replay_dirty';
+
+  /// Present once a full pull (a replay) of this installation reached its last
+  /// page with every page answered by a server that lists the `radio_favourite`
+  /// capability, and no later answer lacked it (a rollback deletes it). A
+  /// server without the capability does not return favourites and the cursor
+  /// moves past those another device wrote (an older build of this app, or a
+  /// server that was rolled back, never saw them), so the first answer that
+  /// lists the capability while this is absent lowers [historyPulled] to `9`:
+  /// the next run pulls everything once.
+  static const radioPulled = 'sync_radio_favourite_pulled';
+
+  /// Set when a page of a replay came from a server that did not list the
+  /// `radio_favourite` capability: the replay does not count as complete, so
+  /// its last page lowers [historyPulled] again instead of setting
+  /// [radioPulled].
+  static const radioReplayDirty = 'sync_radio_favourite_replay_dirty';
 }
 
 /// `settings` keys that never sync and belong to no other feature: they

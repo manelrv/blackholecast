@@ -40,6 +40,7 @@ export 'models/sync_podcast_settings_auto_transcribe.dart';
 export 'models/sync_podcast_settings_trim_level.dart';
 export 'models/sync_queue.dart';
 export 'models/sync_queue_entry.dart';
+export 'models/sync_radio_favourite.dart';
 export 'models/sync_request.dart';
 export 'models/sync_response.dart';
 export 'models/sync_setting.dart';

@@ -493,6 +493,17 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
   /// capability sends none.
   int unsupportedSortsReceived = 0;
 
+  /// Whether this server stores the `radio_favourite` kind and says so
+  /// (`capabilities`). False plays a server from before live radio (or one
+  /// rolled back): it ignores the kind, answers 200 and advertises nothing
+  /// about it (what it stored stays stored). The items it was sent anyway are
+  /// counted in [unsupportedRadioReceived].
+  bool supportsRadioFavourite = true;
+
+  /// How many `radio_favourite` items a server that does not support the kind
+  /// was sent: an app that waits for the capability sends none.
+  int unsupportedRadioReceived = 0;
+
   /// Stores [item] as it is, even a malformed one (a server from outside our
   /// contract): the answer carries it as such.
   void seedRawPodcastSettings(String userId, Map<String, Object?> item) =>
@@ -527,6 +538,10 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         }
       }
     }
+    if (!supportsRadioFavourite) {
+      unsupportedRadioReceived +=
+          ((changes['radio_favourite'] as List?) ?? const []).length;
+    }
     var count = 0;
     for (final k in [
       'subscriptions',
@@ -541,6 +556,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       'folder',
       'podcast_folder',
       'episode_sort',
+      'radio_favourite',
       'generated_transcript',
     ]) {
       count += ((changes[k] as List?) ?? const []).length;
@@ -583,6 +599,11 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
         throw const SyncException(SyncFailureKind.invalidRequest);
       }
     }
+    for (final raw in (changes['radio_favourite'] as List?) ?? const []) {
+      if (supportsRadioFavourite && !_validRadioFavourite(raw)) {
+        throw const SyncException(SyncFailureKind.invalidRequest);
+      }
+    }
     _store(userId, changes);
 
     final items = <(int seq, String kind, Map<String, Object?> json)>[
@@ -614,6 +635,9 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       if (supportsEpisodeSort)
         for (final e in user.episodeSorts.values)
           if (e.seq > from) (e.seq, 'episode_sort', e.json),
+      if (supportsRadioFavourite)
+        for (final e in user.radioFavourites.values)
+          if (e.seq > from) (e.seq, 'radio_favourite', e.json),
       for (final e in user.transcripts.values)
         if (e.seq > from) (e.seq, 'generated_transcript', e.json),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -632,6 +656,7 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       'folder': <Object?>[],
       'podcast_folder': <Object?>[],
       if (supportsEpisodeSort) 'episode_sort': <Object?>[],
+      if (supportsRadioFavourite) 'radio_favourite': <Object?>[],
       'generated_transcript': <Object?>[],
     };
     for (final (_, kind, json) in page) {
@@ -646,7 +671,11 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       'server_time': (serverTimeOverride ?? _serverNow)(),
       'more': items.length > page.length,
       'changes': out,
-      if (supportsEpisodeSort) 'capabilities': ['episode_sort'],
+      if (supportsEpisodeSort || supportsRadioFavourite)
+        'capabilities': [
+          if (supportsEpisodeSort) 'episode_sort',
+          if (supportsRadioFavourite) 'radio_favourite',
+        ],
     };
     return decodeSyncResponse(
       jsonDecode(jsonEncode(response)) as Map<String, Object?>,
@@ -766,6 +795,19 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
       final key = item['feed_url']! as String;
       final stored = put(item, user.episodeSorts[key]);
       if (stored != null) user.episodeSorts[key] = stored;
+    }
+    // A server from before live radio ignores the kind.
+    for (final raw
+        in supportsRadioFavourite
+            ? (changes['radio_favourite'] as List?) ?? const []
+            : const []) {
+      final item = Map<String, Object?>.of(raw as Map<String, Object?>);
+      // The server always sends these keys: an omitted one is null.
+      item.putIfAbsent('favicon', () => null);
+      item.putIfAbsent('country_code', () => null);
+      final key = item['station_id']! as String;
+      final stored = put(item, user.radioFavourites[key]);
+      if (stored != null) user.radioFavourites[key] = stored;
     }
     for (final raw in (changes['generated_transcript'] as List?) ?? const []) {
       final item = raw as Map<String, Object?>;
@@ -889,6 +931,92 @@ class FakeSyncServer implements SyncTransport, TranscriptTransport {
   /// An episode sort item as stored, null when the server has none.
   Map<String, Object?>? episodeSort(String userId, String feedUrl) =>
       _user(userId).episodeSorts[feedUrl]?.json;
+
+  /// The strict part of the real server's check of a favourite station: id
+  /// and name of 1 to 128 and 1 to 200 characters, http(s) URLs without
+  /// credentials, a null or upper-case two-letter country, at most ten
+  /// languages, a position from 0 to 2^53-1, a flag and a stamp.
+  static bool _validRadioFavourite(Object? raw) {
+    if (raw is! Map) return false;
+    final id = raw['station_id'];
+    final name = raw['name'];
+    final stream = raw['stream_url'];
+    final favicon = raw['favicon'];
+    final country = raw['country_code'];
+    final languages = raw['languages'];
+    final position = raw['position'];
+    final url = RegExp(r'^https?://[^\s@]+$');
+    return id is String &&
+        id.isNotEmpty &&
+        id.runes.length <= 128 &&
+        name is String &&
+        name.isNotEmpty &&
+        name.runes.length <= 200 &&
+        stream is String &&
+        stream.length <= 2048 &&
+        url.hasMatch(stream) &&
+        (favicon == null ||
+            (favicon is String &&
+                favicon.length <= 2048 &&
+                url.hasMatch(favicon))) &&
+        (country == null ||
+            (country is String && RegExp(r'^[A-Z]{2}$').hasMatch(country))) &&
+        languages is List &&
+        languages.length <= 10 &&
+        languages.every(
+          (l) => l is String && l.isNotEmpty && l.runes.length <= 32,
+        ) &&
+        raw['hls'] is bool &&
+        raw['removed'] is bool &&
+        position is int &&
+        position >= 0 &&
+        position <= 9007199254740991 &&
+        raw['updated_at'] is int &&
+        raw['device_id'] is String &&
+        (raw['device_id']! as String).isNotEmpty;
+  }
+
+  /// Seeds a favourite station item as another device stored it.
+  void seedRadioFavourite(
+    String userId, {
+    required String stationId,
+    String name = 'Seeded',
+    String streamUrl = 'https://radio.example/seeded',
+    String? favicon,
+    String? countryCode,
+    List<String> languages = const [],
+    bool hls = false,
+    int position = 0,
+    bool removed = false,
+    required int updatedAt,
+    String deviceId = 'other-device',
+  }) => _store(userId, {
+    'radio_favourite': [
+      {
+        'station_id': stationId,
+        'name': name,
+        'stream_url': streamUrl,
+        'favicon': favicon,
+        'country_code': countryCode,
+        'languages': languages,
+        'hls': hls,
+        'position': position,
+        'removed': removed,
+        'updated_at': updatedAt,
+        'device_id': deviceId,
+      },
+    ],
+  });
+
+  /// Stores [item] as it is, even a malformed one: the answer carries it.
+  void seedRawRadioFavourite(String userId, Map<String, Object?> item) =>
+      _store(userId, {
+        'radio_favourite': [item],
+      });
+
+  /// A favourite station item as stored, null when the server has none.
+  Map<String, Object?>? radioFavourite(String userId, String stationId) =>
+      _user(userId).radioFavourites[stationId]?.json;
 
   /// Seeds a folder item as another device stored it.
   void seedFolder(
@@ -1053,6 +1181,7 @@ class _User {
   final folders = <String, _Item>{};
   final podcastFolders = <String, _Item>{};
   final episodeSorts = <String, _Item>{};
+  final radioFavourites = <String, _Item>{};
   final transcripts = <String, _Item>{};
   final blobs = <String, _Blob>{};
   _Item? queue;

@@ -36,8 +36,13 @@ abstract interface class TranscriptTransport {
 /// before it sends no list, and the app sends it neither of them.
 const episodeSortCapability = 'episode_sort';
 
+/// The entry of `capabilities` of a server that stores the favourite radio
+/// stations (the `radio_favourite` kind). A server from before it sends no such
+/// entry, ignores the kind and answers 200, so the app sends it none.
+const radioFavouriteCapability = 'radio_favourite';
+
 /// A sync answer from its decoded JSON. The `podcast_settings`, `smart_list`,
-/// `bookmark`, `folder`, `podcast_folder` and `generated_transcript` entries are decoded one by one: an entry that does not parse
+/// `bookmark`, `folder`, `podcast_folder`, `episode_sort`, `radio_favourite` and `generated_transcript` entries are decoded one by one: an entry that does not parse
 /// (a fractional number where an integer is required, a wrong type, a colour,
 /// icon or sort this build does not know) is dropped, so one bad item never rejects
 /// the page and its valid siblings still apply. Every other part of the
@@ -53,6 +58,7 @@ SyncResponse decodeSyncResponse(Map<String, Object?> json) {
       ('folder', _parsesAsFolder),
       ('podcast_folder', _parsesAsPodcastFolder),
       ('episode_sort', _parsesAsEpisodeSort),
+      ('radio_favourite', _parsesAsRadioFavourite),
       ('generated_transcript', _parsesAsGeneratedTranscript),
     ]) {
       if (changes[key] is List) {
@@ -120,6 +126,15 @@ bool _parsesAsPodcastFolder(Object? item) {
 bool _parsesAsEpisodeSort(Object? item) {
   try {
     SyncEpisodeSort.fromJson(item! as Map<String, Object?>);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _parsesAsRadioFavourite(Object? item) {
+  try {
+    SyncRadioFavourite.fromJson(item! as Map<String, Object?>);
     return true;
   } catch (_) {
     return false;

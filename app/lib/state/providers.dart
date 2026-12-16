@@ -61,6 +61,7 @@ import '../data/database/drift_bookmark_repository.dart';
 import '../data/database/drift_discovery_repository.dart';
 import '../data/database/drift_generated_transcripts.dart';
 import '../data/database/drift_folder_repository.dart';
+import '../data/database/drift_radio_favourites_repository.dart';
 import '../data/database/drift_smart_list_repository.dart';
 import '../data/database/sync_keys.dart' show LocalSettings;
 import '../data/downloads/background_downloader.dart';
@@ -1868,6 +1869,23 @@ final playMomentProvider = Provider<void Function(Podcast, Episode, Duration)>((
     }
   };
 });
+
+// --- favourite radio stations (live radio, D52) ----------------------------------
+
+/// The favourite radio stations, synced as the `radio_favourite` kind.
+final radioFavouritesRepositoryProvider = Provider<RadioFavouritesRepository>(
+  (ref) => DriftRadioFavouritesRepository(ref.watch(databaseProvider)),
+);
+
+/// The favourite stations in the user's order.
+final radioFavouritesProvider = StreamProvider<List<FavouriteStation>>(
+  (ref) => ref.watch(radioFavouritesRepositoryProvider).watchAll(),
+);
+
+/// The ids of the favourite stations, for a favourite toggle.
+final radioFavouriteIdsProvider = StreamProvider<Set<String>>(
+  (ref) => ref.watch(radioFavouritesRepositoryProvider).watchIds(),
+);
 
 // --- folders (D24) ---------------------------------------------------------------
 
