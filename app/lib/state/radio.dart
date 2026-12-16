@@ -281,14 +281,26 @@ final lastStationTrackerProvider = Provider<void>((ref) {
   (int, String)? seen;
   (int, String)? keyOf(PlaybackState s) {
     final episode = s.episode;
-    return episode == null ? null : (s.loadId, '${s.live}:${episode.guid}');
+    return episode == null
+        ? null
+        : (s.loadId, '${s.live}:${s.podcast?.feedUrl}:${episode.guid}');
   }
 
   seen = keyOf(player.state);
   final sub = player.states.listen((s) {
     final key = keyOf(s);
     if (key == null || key == seen) return;
+    final previous = seen;
     seen = key;
+    // An automatic podcast reconnect reloads the same episode under a new
+    // loadId, with waitingForNetwork set (a user load never sets it): not a
+    // new load, so nothing is recorded.
+    if (s.waitingForNetwork &&
+        s.station == null &&
+        previous != null &&
+        previous.$2 == key.$2) {
+      return;
+    }
     final station = s.station;
     if (station != null) {
       unawaited(notifier.record(station));
