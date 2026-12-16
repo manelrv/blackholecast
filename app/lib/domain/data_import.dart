@@ -56,6 +56,7 @@ enum DataImportType {
   queue,
   smartLists,
   folders,
+  radio,
   settings,
   transcripts,
 }

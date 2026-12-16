@@ -18,6 +18,8 @@ import 'package:drift/drift.dart';
 import '../../domain/data_export.dart';
 import '../../domain/generated_transcript_sync.dart' show generatedTranscriptId;
 import '../database/app_database.dart';
+import '../database/drift_radio_favourites_repository.dart'
+    show DriftRadioFavouritesRepository;
 import '../database/sync_keys.dart';
 
 /// ISO 8601 in UTC, milliseconds (`2026-11-01T10:00:00.123Z`).
@@ -175,6 +177,12 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
   final episodeSorts = await (db.select(
     db.podcastEpisodeSorts,
   )..orderBy([(e) => OrderingTerm.asc(e.feedUrl)])).get();
+  final radioFavourites =
+      await (db.select(db.radioFavourites)..orderBy([
+            (f) => OrderingTerm.asc(f.position),
+            (f) => OrderingTerm.asc(f.stationId),
+          ]))
+          .get();
   final stampsByKey = {
     for (final row in await db.select(db.settingStamps).get()) row.key: row,
   };
@@ -317,6 +325,28 @@ Future<Map<String, Map<String, Object?>>> buildExportDocuments(
             'folderId': m.folderId,
             'updatedAt': _iso(m.updatedAt),
             'deviceId': m.deviceId,
+          },
+      ],
+    }),
+    // The favourite radio stations (D52), tombstones included, with the
+    // snapshot of each station.
+    'radio.json': _doc(now, {
+      'radioFavourites': [
+        for (final f in radioFavourites)
+          {
+            'stationId': f.stationId,
+            'name': f.name,
+            'streamUrl': stripUserInfo(f.streamUrl),
+            'favicon': f.favicon == null ? null : stripUserInfo(f.favicon!),
+            'countryCode': f.countryCode,
+            'languages':
+                DriftRadioFavouritesRepository.decodeLanguages(f.languages) ??
+                const <String>[],
+            'hls': f.hls,
+            'position': f.position,
+            'removed': f.removed,
+            'updatedAt': _iso(f.updatedAt),
+            'deviceId': f.deviceId,
           },
       ],
     }),

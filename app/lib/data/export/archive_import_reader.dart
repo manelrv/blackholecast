@@ -71,6 +71,10 @@ const _jsonFiles = [
   'transcripts/index.json',
 ];
 
+/// Files an archive may lack (older exports): without one, nothing of its kind
+/// is merged.
+const _optionalJsonFiles = ['radio.json'];
+
 final _transcriptFile = RegExp(r'^transcripts/[0-9a-f]{64}\.vtt$');
 final _hex64 = RegExp(r'^[0-9a-f]{64}$');
 
@@ -172,7 +176,7 @@ ReadArchive readDataArchive(
         name != 'transcripts/index.json') {
       // Only `<id>.vtt` and the index live there.
       throw DataImportException(DataImportFailure.malformed, name);
-    } else if (_jsonFiles.contains(name)) {
+    } else if (_jsonFiles.contains(name) || _optionalJsonFiles.contains(name)) {
       contents[name] = bytes;
     }
   }
@@ -184,9 +188,13 @@ ReadArchive readDataArchive(
     }
     documents[name] = _parseDocument(name, bytes);
   }
+  for (final name in _optionalJsonFiles) {
+    final bytes = contents[name];
+    if (bytes != null) documents[name] = _parseDocument(name, bytes);
+  }
   // Versions before shapes: a newer file may well have a shape this reader
   // does not know.
-  for (final name in _jsonFiles) {
+  for (final name in documents.keys) {
     final version = documents[name]!['formatVersion'];
     if (version is! int || version < 1) {
       throw DataImportException(DataImportFailure.malformed, name);
@@ -373,6 +381,29 @@ ReadArchive readDataArchive(
             };
           }, SyncEpisodeSort.fromJson)
         : const <Map<String, Object?>>[],
+    // An archive from before D52 has no `radio.json`: the local favourites
+    // are kept.
+    'radio_favourite': documents['radio.json'] == null
+        ? const <Map<String, Object?>>[]
+        : r.list(
+            'radio.json',
+            documents['radio.json']!,
+            'radioFavourites',
+            (i) => {
+              'station_id': i.str('stationId'),
+              'name': i.str('name'),
+              'stream_url': i.str('streamUrl'),
+              'favicon': i.strOrNull('favicon'),
+              'country_code': i.strOrNull('countryCode'),
+              'languages': i.strings('languages'),
+              'hls': i.boolean('hls'),
+              'position': i.integer('position'),
+              'removed': i.boolean('removed'),
+              'updated_at': i.time('updatedAt'),
+              'device_id': i.str('deviceId'),
+            },
+            SyncRadioFavourite.fromJson,
+          ),
   };
 
   // Transcripts: each indexed file is read, checked and staged.
@@ -818,6 +849,12 @@ class _Item {
     final v = map[key];
     if (v != null && v is! bool) throw bad();
     return v as bool?;
+  }
+
+  List<String> strings(String key) {
+    final v = map[key];
+    if (v is! List || v.any((e) => e is! String)) throw bad();
+    return v.cast<String>();
   }
 
   Map<String, Object?> object(String key) {
