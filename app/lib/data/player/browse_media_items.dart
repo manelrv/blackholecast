@@ -77,6 +77,7 @@ BrowseStrings browseStringsFor(Locale locale) {
     stations: l10n.carStationsSection,
     podcasts: l10n.carPodcastsSection,
     featured: l10n.radioFeaturedHeader,
+    allStations: l10n.carAllStationsFolder,
     emptyTitles: {
       BrowseTab.upNext: l10n.queueEmpty,
       BrowseTab.continueListening: l10n.podcastEmptyInProgress,

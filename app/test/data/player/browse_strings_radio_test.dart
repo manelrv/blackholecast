@@ -23,6 +23,21 @@ void main() {
     );
   });
 
+  test('the all-stations folder per language', () {
+    expect(
+      browseStringsFor(const Locale('en')).allStations,
+      'All your stations',
+    );
+    expect(
+      browseStringsFor(const Locale('es')).allStations,
+      'Todas tus emisoras',
+    );
+    expect(
+      browseStringsFor(const Locale('ca')).allStations,
+      'Totes les teves emissores',
+    );
+  });
+
   test('a language without translation falls back to English', () {
     expect(browseLanguage(const Locale('fr')), 'en');
     expect(browseLanguage(const Locale('ca', 'ES')), 'ca');

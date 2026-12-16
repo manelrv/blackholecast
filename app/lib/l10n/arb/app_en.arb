@@ -2415,6 +2415,10 @@
   "@carPodcastsSection": {
     "description": "Header of the podcasts section of the Library tab on the car screen, under the stations."
   },
+  "carAllStationsFolder": "All your stations",
+  "@carAllStationsFolder": {
+    "description": "Folder of the car's Library tab (Android Auto, CarPlay) that lists every favourite station; shown when there are more favourites than the few listed directly."
+  },
   "smartListNewCard": "New list",
   "@smartListNewCard": {
     "description": "Label of the card that creates a smart list."

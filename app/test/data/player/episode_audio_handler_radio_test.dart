@@ -44,6 +44,7 @@ const strings = BrowseStrings(
   stations: 'Emisoras',
   podcasts: 'Podcasts',
   featured: 'Destacadas',
+  allStations: 'Todas tus emisoras',
 );
 
 String _count(int n) => '$n episodes';
@@ -105,6 +106,22 @@ void main() {
     final items = await handler.getChildren(libraryId);
     expect([for (final i in items) i.title], ['Destacadas', 'Show']);
   });
+
+  test(
+    'with more than 5 favourites the folder lists them all and plays one',
+    () async {
+      await setUpHandler();
+      radio.favs = [for (var i = 1; i <= 7; i++) st(i)];
+      final lib = await handler.getChildren(libraryId);
+      expect(lib.map((i) => i.title), contains('Todas tus emisoras'));
+      final all = await handler.getChildren(browseAllStationsId);
+      expect(all.length, 7);
+      expect(all.every((i) => i.playable == true), isTrue);
+      await handler.playFromMediaId(all.last.id);
+      expect(player.stationCalls.map((s) => s.id), ['id-7']);
+      expect(radio.featuredAsks, 0);
+    },
+  );
 
   test('Destacadas children are the featured stations', () async {
     await setUpHandler();

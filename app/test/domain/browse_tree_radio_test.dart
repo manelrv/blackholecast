@@ -15,6 +15,7 @@ const strings = BrowseStrings(
   stations: 'Emisoras',
   podcasts: 'Podcasts',
   featured: 'Destacadas',
+  allStations: 'Todas tus emisoras',
 );
 
 String _count(int n) => '$n episodes';
@@ -93,20 +94,99 @@ void main() {
     expect(items.single.subtitle, '1 episodes');
   });
 
-  test('at most 20 favourites show; Destacadas and podcasts stay in 100', () {
+  List<RadioStation> favs(int n) => [for (var i = 0; i < n; i++) station(i)];
+
+  test('up to 5 favourites are inline and there is no folder', () {
+    final items = tree(stations: favs(5)).children(library)!;
+    expect(
+      [for (final i in items) i.title],
+      [
+        'Radio 0',
+        'Radio 1',
+        'Radio 2',
+        'Radio 3',
+        'Radio 4',
+        'Destacadas',
+        'Show',
+      ],
+    );
+    expect(items.any((i) => i.id == browseAllStationsId), isFalse);
+  });
+
+  test(
+    'more than 5 favourites: 5 inline, the folder, Destacadas, Podcasts',
+    () {
+      final items = tree(stations: favs(6)).children(library)!;
+      expect(
+        [for (final i in items) i.title],
+        [
+          'Radio 0',
+          'Radio 1',
+          'Radio 2',
+          'Radio 3',
+          'Radio 4',
+          'Todas tus emisoras',
+          'Destacadas',
+          'Show',
+        ],
+      );
+      final folder = items[5];
+      expect(folder.id, browseAllStationsId);
+      expect(folder.playable, isFalse);
+      expect(folder.group, 'Emisoras');
+      expect(items[6].id, browseFeaturedId);
+      expect(items[7].group, 'Podcasts');
+    },
+  );
+
+  test('100 podcasts with 20 favourites keep 93 podcasts in the node', () {
     final podcasts = [
-      for (var i = 0; i < 120; i++)
+      for (var i = 0; i < 100; i++)
         Podcast(feedUrl: Uri.parse('https://p.test/$i'), title: 'P$i'),
     ];
     final items = tree(
-      stations: [for (var i = 0; i < 30; i++) station(i)],
+      stations: favs(20),
       podcasts: podcasts,
     ).children(library)!;
     expect(items.length, browseNodeLimit);
-    expect(items.where((i) => i.id.startsWith('radio:')).length, 20);
-    expect(items[19].title, 'Radio 19');
-    expect(items[20].id, browseFeaturedId);
-    expect(items[21].group, 'Podcasts');
+    expect(items.where((i) => i.group == 'Podcasts').length, 93);
+    expect(items.where((i) => i.id.startsWith('radio:')).length, 5);
+  });
+
+  test('the folder lists every favourite in order, playable', () {
+    final items = tree(stations: favs(30)).children(browseAllStationsId)!;
+    expect(items.length, 30);
+    expect([for (final i in items) i.title].take(3), [
+      'Radio 0',
+      'Radio 1',
+      'Radio 2',
+    ]);
+    expect(items.last.title, 'Radio 29');
+    expect(items.every((i) => i.playable && i.id.startsWith('radio:')), isTrue);
+    expect(items.every((i) => i.group == null), isTrue);
+  });
+
+  test('the folder is cut at the node limit', () {
+    expect(
+      tree(stations: favs(130)).children(browseAllStationsId)!.length,
+      browseNodeLimit,
+    );
+  });
+
+  test(
+    'the folder item resolves, and a station beyond the inline five too',
+    () {
+      final t = tree(stations: favs(8));
+      expect(t.item(browseAllStationsId)!.title, 'Todas tus emisoras');
+      expect(t.station(radioMediaId('id-7')), isNotNull);
+      expect(t.item(radioMediaId('id-7'))!.playable, isTrue);
+    },
+  );
+
+  test('without radio the folder id is unknown', () {
+    final t = tree(radio: false, stations: favs(8));
+    expect(t.children(browseAllStationsId), isNull);
+    expect(t.item(browseAllStationsId), isNull);
   });
 
   test('Destacadas lists the featured stations as playable items', () {
