@@ -1,3 +1,4 @@
+import 'radio_station.dart';
 import 'smart_list.dart' show hasControlCharacter, isSyncableFeedUrl;
 
 /// Limits of a favourite station: the ones the server checks (`radio_favourite`
@@ -37,6 +38,18 @@ class FavouriteStation {
     this.position = 0,
   });
 
+  /// The snapshot of [station] to keep as a favourite (the position is set by
+  /// the repository on add).
+  factory FavouriteStation.of(RadioStation station) => FavouriteStation(
+    id: station.id,
+    name: station.name,
+    streamUrl: station.streamUrl,
+    favicon: station.favicon,
+    countryCode: station.countryCode,
+    languages: station.languages,
+    hls: station.hls,
+  );
+
   final String id;
   final String name;
   final String streamUrl;
@@ -66,6 +79,19 @@ class FavouriteStation {
   };
 
   bool get isValid => issues.isEmpty;
+
+  /// The station this snapshot plays as: what the snapshot keeps (a station
+  /// from the curated list has a `curated:` id).
+  RadioStation toStation() => RadioStation(
+    id: id,
+    name: name,
+    streamUrl: streamUrl,
+    favicon: favicon,
+    countryCode: countryCode,
+    languages: languages,
+    hls: hls,
+    curated: id.startsWith('curated:'),
+  );
 
   FavouriteStation copyWith({int? position}) => FavouriteStation(
     id: id,
