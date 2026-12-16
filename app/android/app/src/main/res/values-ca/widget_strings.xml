@@ -11,4 +11,5 @@
     <string name="widget_pause">Pausa</string>
     <string name="widget_skip_forward">Avança %1$d segons</string>
     <string name="widget_artwork">Caràtula de l\'episodi</string>
+    <string name="widget_live">En directe</string>
 </resources>

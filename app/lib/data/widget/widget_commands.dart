@@ -135,7 +135,9 @@ class WidgetCommandRunner {
           }
           await effect;
         case WidgetCommand.skipForward:
-          if (state.episode == null) return;
+          // A station has nothing to skip in (the widget hides the button; an
+          // iOS intent can still arrive from an old widget).
+          if (state.episode == null || state.live) return;
           final effect = _effect(command, state);
           await skipForward();
           await effect;

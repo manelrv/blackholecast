@@ -36,6 +36,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
     connection += 1
     resetRootLoading()
     configureNowPlaying()
+    CarPlayBridge.shared.onLiveChanged = { [weak self] _ in self?.configureNowPlaying() }
     // Empty until Dart answers.
     let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ""
     interfaceController.setRootTemplate(
@@ -69,6 +70,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
     resetRootLoading()
     CarPlayBridge.shared.onChanged = nil
     CarPlayBridge.shared.onDartReady = nil
+    CarPlayBridge.shared.onLiveChanged = nil
     CPNowPlayingTemplate.shared.remove(self)
     templates.removeAllObjects()
   }
@@ -80,13 +82,19 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
   /// `CPNowPlayingPlaybackRateButton`. The system does not cycle the rates
   /// itself (device check), so its handler asks Dart for the next speed
   /// (`cycleSpeed`); the label follows the playback rate the player publishes.
+  /// A live station (D52) has no speed, no queue and no podcast: Dart says so
+  /// in "playbackOptions" and Now Playing shows none of those three buttons.
+  /// (The skip and rate remote commands are already off: audio_service enables
+  /// them from the actions the live state has none of.)
   private func configureNowPlaying() {
+    let live = CarPlayBridge.shared.live
     let template = CPNowPlayingTemplate.shared
     template.remove(self)
     template.add(self)
-    template.isUpNextButtonEnabled = true
-    template.isAlbumArtistButtonEnabled = true
-    template.updateNowPlayingButtons([CPNowPlayingPlaybackRateButton { _ in CarPlayBridge.shared.cycleSpeed { _ in } }])
+    template.isUpNextButtonEnabled = !live
+    template.isAlbumArtistButtonEnabled = !live
+    template.updateNowPlayingButtons(
+      live ? [] : [CPNowPlayingPlaybackRateButton { _ in CarPlayBridge.shared.cycleSpeed { _ in } }])
   }
 
   func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
@@ -211,9 +219,28 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
   }
 
   private func sections(for items: [CarPlayItem]) -> [CPListSection] {
-    // One section, capped at what this head unit accepts at run time.
+    // Capped at what this head unit accepts at run time.
     guard CPListTemplate.maximumSectionCount >= 1 else { return [] }
-    return [CPListSection(items: items.prefix(CPListTemplate.maximumItemCount).map(listItem))]
+    let capped = Array(items.prefix(CPListTemplate.maximumItemCount))
+    // Consecutive items with the same `section` header form one section (the
+    // Library tab: Emisoras, Podcasts). A head unit that takes fewer sections
+    // than there are gets one without headers, as every other list has.
+    var groups: [(header: String?, items: [CarPlayItem])] = []
+    for item in capped {
+      if let last = groups.last, last.header == item.section {
+        groups[groups.count - 1].items.append(item)
+      } else {
+        groups.append((item.section, [item]))
+      }
+    }
+    guard groups.count > 1, groups.count <= CPListTemplate.maximumSectionCount,
+      groups.allSatisfy({ $0.header != nil })
+    else {
+      return [CPListSection(items: capped.map(listItem))]
+    }
+    return groups.map {
+      CPListSection(items: $0.items.map(listItem), header: $0.header, sectionIndexTitle: nil)
+    }
   }
 
   private func listItem(_ node: CarPlayItem) -> CPListItem {

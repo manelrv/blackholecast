@@ -81,7 +81,14 @@ object WidgetRenderer {
         }
 
         views.setTextViewText(R.id.widget_title, title)
-        views.setTextViewText(R.id.widget_subtitle, prefs.getString("podcast", "") ?: "")
+        // A live station (D52): the station name over the stream's title, else
+        // "Live"; play and pause only, no skip, progress or next episode.
+        val live = prefs.getBoolean("live", false)
+        val subtitle = prefs.getString("podcast", "") ?: ""
+        views.setTextViewText(
+            R.id.widget_subtitle,
+            if (live && subtitle.isEmpty()) context.getString(R.string.widget_live) else subtitle,
+        )
         bindArtwork(views, prefs.getString("artwork_path", null))
 
         val storedPlaying = prefs.getBoolean("playing", false)
@@ -105,21 +112,28 @@ object WidgetRenderer {
             mediaButton(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
         )
 
-        // audio_service maps KEYCODE_MEDIA_FAST_FORWARD to the handler's
-        // fastForward, which skips by the user's skip-forward seconds.
-        val skip = number(prefs, "skip_forward_s")?.toInt() ?: DEFAULT_SKIP_SECONDS
-        views.setViewVisibility(R.id.widget_skip, View.VISIBLE)
-        views.setTextViewText(R.id.widget_skip_label, skip.toString())
-        views.setContentDescription(
-            R.id.widget_skip,
-            context.getString(R.string.widget_skip_forward, skip),
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_skip,
-            mediaButton(context, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
-        )
+        if (live) {
+            views.setViewVisibility(R.id.widget_skip, View.GONE)
+        } else {
+            // audio_service maps KEYCODE_MEDIA_FAST_FORWARD to the handler's
+            // fastForward, which skips by the user's skip-forward seconds.
+            val skip = number(prefs, "skip_forward_s")?.toInt() ?: DEFAULT_SKIP_SECONDS
+            views.setViewVisibility(R.id.widget_skip, View.VISIBLE)
+            views.setTextViewText(R.id.widget_skip_label, skip.toString())
+            views.setContentDescription(
+                R.id.widget_skip,
+                context.getString(R.string.widget_skip_forward, skip),
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_skip,
+                mediaButton(context, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
+            )
+        }
 
-        if (large) {
+        if (large && live) {
+            views.setViewVisibility(R.id.widget_progress, View.INVISIBLE)
+            views.setViewVisibility(R.id.widget_next, View.GONE)
+        } else if (large) {
             val duration = number(prefs, "duration_ms")?.toLong() ?: 0L
             val position = number(prefs, "position_ms")?.toLong() ?: 0L
             if (duration > 0) {

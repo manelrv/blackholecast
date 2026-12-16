@@ -19,6 +19,8 @@ enum WidgetKeys {
   static let skipForwardSeconds = "skip_forward_s"
   static let artworkPath = "artwork_path"
   static let publishedAtMs = "published_at_ms"
+  /// A live radio station is loaded (D52): play and pause only.
+  static let live = "live"
 
   static let labelNothingPlaying = "label_nothing_playing"
   static let labelOpenApp = "label_open_app"
@@ -88,6 +90,8 @@ struct PlayerSnapshot: Equatable {
   /// entry's timer ends at the same date even when the position is clamped at
   /// the end of the episode. Nil: derived from `publishedAt` and `position`.
   var start: Date? = nil
+  /// A live station: no skip forward, no elapsed or remaining time.
+  var live: Bool = false
 
   /// A playing state older than this is drawn as paused. The app saves the
   /// position every 15 s while it plays and reloads the widget at least every
@@ -181,7 +185,8 @@ struct PlayerSnapshot: Equatable {
       skipSeconds: Int(number(WidgetKeys.skipForwardSeconds) ?? 30),
       artworkPath: has ? artwork : nil,
       publishedAt: published,
-      labels: labels)
+      labels: labels,
+      live: has && (d?.bool(forKey: WidgetKeys.live) ?? false))
   }
 
   /// What the widget gallery shows: a sample drawn redacted (the strings are

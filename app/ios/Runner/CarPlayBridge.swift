@@ -16,6 +16,9 @@ struct CarPlayItem {
   let artPath: String?
   /// 0.0 to 1.0.
   let completion: Double?
+  /// The header of the section the item sits under (the Library tab's
+  /// Emisoras and Podcasts); nil for no section.
+  let section: String?
   /// What an empty tab shows (root tabs only).
   let emptyTitle: String?
 
@@ -30,6 +33,7 @@ struct CarPlayItem {
     }
     artPath = (map["artPath"] as? String).flatMap(CarPlayBridge.containerFile)
     completion = (map["completion"] as? NSNumber)?.doubleValue
+    section = map["section"] as? String
     emptyTitle = map["emptyTitle"] as? String
   }
 }
@@ -58,6 +62,11 @@ final class CarPlayBridge {
   /// skip intervals go straight to the remote command center).
   private(set) var speeds: [Double] = []
   private(set) var speed: Double = 1
+  /// A live station is loaded ("live" in "playbackOptions"): Now Playing has
+  /// no rate button and no Up Next or album button.
+  private(set) var live = false
+  /// Set by the visible CarPlay scene: `live` changed (main thread).
+  var onLiveChanged: ((Bool) -> Void)?
 
   private var channel: FlutterMethodChannel?
   private var waiting: [() -> Void] = []
@@ -110,6 +119,11 @@ final class CarPlayBridge {
   /// arguments are ignored.
   private func apply(playbackOptions args: [String: Any]?) {
     guard let args else { return }
+    let isLive = args["live"] as? Bool ?? false
+    if isLive != live {
+      live = isLive
+      onLiveChanged?(isLive)
+    }
     let center = MPRemoteCommandCenter.shared()
     if let back = (args["skipBackSeconds"] as? NSNumber)?.intValue, back > 0 {
       center.skipBackwardCommand.preferredIntervals = [NSNumber(value: back)]
