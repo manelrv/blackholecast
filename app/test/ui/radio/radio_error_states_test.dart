@@ -9,6 +9,7 @@ import 'package:blackholecast/domain/search_service.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/state/radio.dart';
+import 'package:blackholecast/ui/radio/country_names.dart';
 import 'package:blackholecast/ui/shell/search_panel.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -181,7 +182,10 @@ void main() {
         await tester.tap(key('radio-retry'));
         await tester.pumpAndSettle();
         expect(calls, 2);
-        expect(find.text(en.radioFeaturedEmpty('BZ')), findsOneWidget);
+        expect(
+          find.text(en.radioFeaturedEmpty(radioCountryName('BZ', 'en'))),
+          findsOneWidget,
+        );
         expect(find.text('Local FM'), findsOneWidget);
         blocked.complete(http.Response('{"stations":[]}', 200));
         expect(tester.takeException(), isNull);
