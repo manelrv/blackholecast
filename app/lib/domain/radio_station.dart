@@ -23,6 +23,10 @@ const liveReconnectDelays = [
 /// keeps using up the attempts.
 const liveStableAfter = Duration(seconds: 30);
 
+/// The longest now-playing title kept (characters): the text comes from the
+/// stream, which nobody vouches for.
+const liveTitleMaxLength = 200;
+
 class RadioStation {
   const RadioStation({
     required this.id,

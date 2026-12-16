@@ -287,6 +287,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   Timer? _liveStable;
   StreamSubscription<String?>? _icySub;
 
+  /// The last title the stream sent, and the one a new station must not take
+  /// over from it (see [_onIcyTitle]).
+  String? _icyLast;
+  String? _icyStale;
+
   @override
   PlaybackState get state => _state;
 
@@ -1055,6 +1060,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _confirmedDuration = null;
     _wantPlaying = true;
     _station = station;
+    _icyStale = reconnecting ? null : _icyLast;
     if (!reconnecting) {
       _liveAttempt = 0;
       _releasePin();
@@ -1080,7 +1086,10 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     try {
       await _reconcileSpeed();
       if (generation != _generation) return;
-      final url = await _streamResolver.resolve(station.streamUrl);
+      final url = await _streamResolver.resolve(
+        station.streamUrl,
+        hls: station.hls,
+      );
       if (generation != _generation) return;
       final engine = _engine;
       if (engine is! LiveStreamEngine) {
@@ -1125,9 +1134,14 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
         _liveStable = null;
         _liveAttempt = 0;
       });
-    } else if (s.loading && _liveDeadline == null) {
-      // Rebuffering: it has [audioStartTimeout] to come back.
-      _armLiveDeadline(_generation);
+    } else {
+      // Only continuous steady playback earns the attempts back.
+      _liveStable?.cancel();
+      _liveStable = null;
+      if (s.loading && _liveDeadline == null) {
+        // Rebuffering: it has [audioStartTimeout] to come back.
+        _armLiveDeadline(_generation);
+      }
     }
   }
 
@@ -1141,7 +1155,21 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
 
   void _onIcyTitle(String? title) {
     if (_station == null || !_sourceLoading) return;
-    final text = title?.trim();
+    // The text comes from the stream: no control characters, bounded length.
+    var text = title
+        ?.replaceAll(RegExp(r'[\u0000-\u001F\u007F-\u009F]'), '')
+        .trim();
+    if (text != null && text.runes.length > liveTitleMaxLength) {
+      text = String.fromCharCodes(text.runes.take(liveTitleMaxLength)).trim();
+    }
+    // The engine replays the last title to a new listener: the one of the
+    // station before is not this station's until its stream sends another.
+    final stale = _icyStale;
+    if (stale != null) {
+      if (text == stale) return;
+      _icyStale = null;
+    }
+    _icyLast = text;
     _update(
       (s) => text == null || text.isEmpty
           ? s.copyWith(clearLiveTitle: true)

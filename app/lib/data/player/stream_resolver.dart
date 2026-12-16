@@ -31,8 +31,10 @@ class StreamResolver {
   final int maxHops;
   http.Client? _client;
 
-  /// The URL to play for [url].
-  Future<String> resolve(String url) async {
+  /// The URL to play for [url]. A station flagged [hls] names a manifest the
+  /// player's HLS reader opens itself: it is never unwrapped.
+  Future<String> resolve(String url, {bool hls = false}) async {
+    if (hls) return url;
     var current = Uri.parse(url);
     for (var hop = 0; hop <= maxHops; hop++) {
       if (!isPlaylistUrl(current)) return current.toString();
@@ -43,12 +45,45 @@ class StreamResolver {
     throw const FormatException('Too many nested playlists');
   }
 
-  /// The stream [playlist] names; null when the URL serves audio itself.
-  Future<Uri?> _read(Uri playlist) async {
+  /// The stream [playlist] names; null when the URL serves audio itself. The
+  /// whole read (answer and body) has [timeout] in total.
+  Future<Uri?> _read(Uri playlist) {
+    final done = Completer<Uri?>();
+    StreamSubscription<List<int>>? body;
+    final deadline = Timer(timeout, () {
+      unawaited(body?.cancel());
+      if (!done.isCompleted) {
+        done.completeError(
+          TimeoutException('Playlist read timed out', timeout),
+        );
+      }
+    });
+    _fetch(playlist, (sub) => body = sub).then<void>(
+      (stream) {
+        if (!done.isCompleted) done.complete(stream);
+      },
+      onError: (Object error, StackTrace trace) {
+        if (!done.isCompleted) done.completeError(error, trace);
+      },
+    );
+    return done.future.whenComplete(deadline.cancel);
+  }
+
+  Future<Uri?> _fetch(
+    Uri playlist,
+    void Function(StreamSubscription<List<int>>) onBody,
+  ) async {
     final client = _client ??= _createClient();
     final request = http.Request('GET', playlist)
       ..headers['User-Agent'] = userAgent;
-    final response = await client.send(request).timeout(timeout);
+    final response = await client.send(request);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      unawaited(response.stream.listen((_) {}).cancel());
+      throw http.ClientException(
+        'Playlist answered ${response.statusCode}',
+        playlist,
+      );
+    }
     final type = (response.headers['content-type'] ?? '').toLowerCase();
     // audio/x-mpegurl, audio/mpegurl and audio/x-scpls are playlists; other
     // audio is the stream.
@@ -62,22 +97,31 @@ class StreamResolver {
       return null;
     }
     final bytes = <int>[];
-    await for (final chunk in response.stream.timeout(timeout)) {
-      bytes.addAll(chunk);
-      if (bytes.length >= maxBytes) break;
-    }
-    if (bytes.length > maxBytes) bytes.length = maxBytes;
-    if (response.statusCode != 200) {
-      throw http.ClientException(
-        'Playlist answered ${response.statusCode}',
-        playlist,
-      );
-    }
-    final body = utf8.decode(bytes, allowMalformed: true);
-    final stream = firstStreamOfPlaylist(
-      body,
-      response.request?.url ?? playlist,
+    final read = Completer<void>();
+    final sub = response.stream.listen(
+      (chunk) {
+        // The cap is enforced before the chunk is kept.
+        final room = maxBytes - bytes.length;
+        bytes.addAll(chunk.length > room ? chunk.sublist(0, room) : chunk);
+        if (bytes.length >= maxBytes && !read.isCompleted) read.complete();
+      },
+      onError: (Object error, StackTrace trace) {
+        if (!read.isCompleted) read.completeError(error, trace);
+      },
+      onDone: () {
+        if (!read.isCompleted) read.complete();
+      },
+      cancelOnError: true,
     );
+    onBody(sub);
+    await read.future;
+    unawaited(sub.cancel());
+    final body = utf8.decode(bytes, allowMalformed: true);
+    // After redirects the final URL is the base of relative entries.
+    final base = response is http.BaseResponseWithUrl
+        ? (response as http.BaseResponseWithUrl).url
+        : response.request?.url ?? playlist;
+    final stream = firstStreamOfPlaylist(body, base);
     if (stream == null) {
       throw const FormatException('The playlist names no stream');
     }

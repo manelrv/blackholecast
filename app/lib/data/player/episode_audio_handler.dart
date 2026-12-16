@@ -624,8 +624,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   }
 
   /// A speed asked by the system (CarPlay's rate button, a transport control).
+  /// A live stream has no speed: the command is dropped, not kept for the next
+  /// podcast.
   @override
-  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  Future<void> setSpeed(double speed) =>
+      _live ? Future.value() : _player.setSpeed(speed);
 
   // ---- Android Auto (S2) ----
 

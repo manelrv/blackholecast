@@ -8,6 +8,7 @@ import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/episode_player.dart' show PlaybackState;
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/radio_station.dart';
 import 'package:blackholecast/domain/queue_advancer.dart';
 import 'package:blackholecast/domain/sleep_timer.dart';
 import 'package:blackholecast/data/player/browse_media_items.dart'
@@ -528,6 +529,19 @@ void main() {
       expect(options, hasLength(1));
       expect((options.single.arguments as Map)['speed'], 1.2);
     });
+  });
+
+  test('cycleSpeed on a live station changes nothing', () async {
+    const station = RadioStation(
+      id: 'a',
+      name: 'A',
+      streamUrl: 'https://radio.test/a',
+    );
+    final (radio, item) = liveItemOf(station);
+    player.emit(PlaybackState(podcast: radio, episode: item, station: station));
+    await pumpEventQueue();
+    expect(await fromNative('cycleSpeed', null), 1.0);
+    expect(player.speedCalls, isEmpty);
   });
 
   group('nowPlayingPodcast (T9)', () {

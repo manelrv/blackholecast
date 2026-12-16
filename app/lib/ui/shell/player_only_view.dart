@@ -187,7 +187,7 @@ class _PlayerOnlyViewState extends ConsumerState<PlayerOnlyView> {
                                       'player-only-transcript',
                                     ),
                                   ),
-                                  if (state.podcast != null)
+                                  if (state.podcast != null && !state.live)
                                     IconButton(
                                       key: const ValueKey('player-bookmark'),
                                       tooltip: l10n.bookmarkAdd,
