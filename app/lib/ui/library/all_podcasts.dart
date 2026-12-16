@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/library_view.dart';
 import '../../domain/podcast.dart';
 import 'folder_sheets.dart';
+import 'login_unreadable_marker.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../podcast/podcast_screen.dart';
 import '../../state/providers.dart';
@@ -237,6 +238,8 @@ class _PodcastRow extends ConsumerWidget {
                 ],
               ),
             ),
+            // Same cue as the grid tile: the saved login cannot be read.
+            LoginUnreadableMarker(feedUrl: podcast.feedUrl),
             if (unplayed > 0) ...[
               const SizedBox(width: BhcSpacing.sm),
               Semantics(
