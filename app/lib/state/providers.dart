@@ -127,6 +127,7 @@ import '../ui/theme/bhc_bundled_themes.dart';
 import '../ui/theme/bhc_theme_file.dart';
 import '../domain/recent_searches.dart';
 import '../domain/queue_repository.dart';
+import '../domain/radio_station.dart';
 import '../domain/search_repository.dart';
 import '../domain/search_service.dart';
 import '../domain/sleep_timer.dart';
@@ -1506,6 +1507,19 @@ final episodeTapProvider = Provider<void Function(Podcast, Episode)>((ref) {
   ref.watch(playbackSettingsSyncProvider);
   final advancer = ref.watch(queueAdvancerProvider);
   return (podcast, episode) => unawaited(advancer.playNow(podcast, episode));
+});
+
+/// Called when the user taps a radio station: plays it live, replacing the
+/// loaded item (D52). The Up Next queue is not touched, and the episode it
+/// interrupts keeps its position and is not queued.
+final stationTapProvider = Provider<void Function(RadioStation)>((ref) {
+  ref.watch(listeningProgressProvider);
+  ref.watch(listeningHistoryRecorderProvider);
+  ref.watch(listeningStatsAccumulatorProvider);
+  ref.watch(playbackSettingsSyncProvider);
+  ref.watch(queueAdvancerProvider);
+  final player = ref.watch(episodePlayerProvider);
+  return (station) => unawaited(player.playStation(station));
 });
 
 /// Called when the user taps a time in the episode notes and that episode is

@@ -4,7 +4,7 @@ import 'package:blackholecast/data/player/playback_engine.dart';
 
 /// [PlaybackEngine] with no audio: loads finish at once with [duration], and
 /// the tests drive the streams.
-class FakePlaybackEngine implements PlaybackEngine {
+class FakePlaybackEngine implements LiveStreamEngine {
   FakePlaybackEngine(this.name, {this.duration = const Duration(minutes: 10)});
 
   final String name;
@@ -22,6 +22,14 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   /// ('file' | 'url', path or url, start).
   final loads = <(String, String, Duration?)>[];
+
+  final icyCtl = StreamController<String?>.broadcast();
+
+  /// (url, hls) of every [loadLive].
+  final liveLoads = <(String, bool)>[];
+
+  /// Thrown by [loadLive] when set (after recording the load).
+  Object? loadLiveError;
 
   /// Called at the start of every load.
   void Function()? onLoad;
@@ -50,6 +58,18 @@ class FakePlaybackEngine implements PlaybackEngine {
   Stream<Object> get errors => errorCtl.stream;
   @override
   Stream<Duration> get trimmed => trimmedCtl.stream;
+
+  @override
+  Stream<String?> get icyTitles => icyCtl.stream;
+
+  @override
+  Future<void> loadLive(String url, {bool hls = false}) async {
+    onLoad?.call();
+    liveLoads.add((url, hls));
+    await loadGate;
+    final error = loadLiveError;
+    if (error != null) throw error;
+  }
 
   @override
   Future<Duration?> loadFile(String path, {Duration? start}) async {

@@ -4,6 +4,7 @@ import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:blackholecast/domain/podcast.dart';
+import 'package:blackholecast/domain/radio_station.dart';
 
 /// Player double for widget tests: records calls, plays no audio.
 ///
@@ -21,6 +22,7 @@ class FakeEpisodePlayer implements EpisodePlayer {
   final _changes = StreamController<PlaybackState>.broadcast();
 
   final playCalls = <(Podcast, Episode)>[];
+  final stationCalls = <RadioStation>[];
   var pauseCalls = 0;
   var resumeCalls = 0;
   final seekCalls = <Duration>[];
@@ -65,6 +67,22 @@ class FakeEpisodePlayer implements EpisodePlayer {
         duration: episode.duration,
         loadId: ++_loads,
         speed: _speed,
+      ),
+    );
+  }
+
+  @override
+  Future<void> playStation(RadioStation station) async {
+    stationCalls.add(station);
+    final (podcast, episode) = liveItemOf(station);
+    emit(
+      PlaybackState(
+        podcast: podcast,
+        episode: episode,
+        station: station,
+        playing: true,
+        loadId: ++_loads,
+        streaming: true,
       ),
     );
   }

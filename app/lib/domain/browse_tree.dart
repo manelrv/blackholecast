@@ -75,6 +75,7 @@ class BrowseStrings {
     required this.lists,
     required this.episodeCount,
     this.emptyTitles = const {},
+    this.live = 'Live',
   });
 
   final String upNext;
@@ -88,6 +89,9 @@ class BrowseStrings {
   /// What an empty tab says on a car screen (CarPlay); a missing tab has no
   /// text. Android Auto does not use it.
   final Map<BrowseTab, String> emptyTitles;
+
+  /// What a station with no title of its own says it is doing: "Live".
+  final String live;
 }
 
 /// A smart list with its evaluated episodes, in list order.

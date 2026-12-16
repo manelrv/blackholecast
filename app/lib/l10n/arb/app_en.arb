@@ -341,6 +341,10 @@
   "@playerConnectionLost": {
     "description": "Playback stopped after the stream lost its network connection."
   },
+  "playerLive": "Live",
+  "@playerLive": {
+    "description": "Shown in place of the progress bar while a live radio station plays, and as the station's now-playing line when it sends no title."
+  },
   "playerConnectError": "Couldn't connect to the audio server.",
   "@playerConnectError": {
     "description": "Error shown when a streamed episode has not started playing 30 seconds after the play request; tapping play tries again."
