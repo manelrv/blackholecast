@@ -63,7 +63,7 @@ void main() {
   });
 
   test('writing again replaces it; clear records that none played last '
-      '(so the clear syncs), once', () async {
+      '(so the clear syncs), with a fresh stamp every time', () async {
     await store.write(LastStation(station, playedAt));
     const other = RadioStation(
       id: 'o',
@@ -80,9 +80,10 @@ void main() {
     final generation = queued.single.enqueuedAt;
 
     await store.clear();
+    expect(await rowValue(), 'null');
     expect(
       (await db.select(db.syncOutbox).get()).single.enqueuedAt,
-      generation,
+      greaterThan(generation),
     );
   });
 

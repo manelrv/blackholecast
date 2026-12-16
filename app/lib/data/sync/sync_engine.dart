@@ -628,11 +628,11 @@ class SyncEngine implements SyncRunner {
         final chunk = chunks[next++];
         cursor = await exchange(chunk);
         await _clearSentRows(chunk);
-        // An answer without the capability (a rollback during this run): the
-        // chunks still to send were built with favourites in them. Plan again
-        // so the favourites wait, and the other kinds still go in this run.
-        if (!_radioAllowed &&
-            chunks.skip(next).any((c) => c.radioFavourites.isNotEmpty)) {
+        // An answer without a capability (a rollback during this run): the
+        // chunks still to send were built with items that need it (favourite
+        // stations, orders, the last station). Plan again so those wait, and
+        // the other kinds still go in this run.
+        if (chunks.skip(next).any(_holdsGatedItem)) {
           chunks = await _plan(uploaded);
           next = 0;
         }
@@ -671,6 +671,17 @@ class SyncEngine implements SyncRunner {
                         r.itemKey == SyncedSettings.defaultEpisodeSort)))
         r,
   ]);
+
+  /// Whether [chunk] carries an item whose capability the last answer lacked.
+  bool _holdsGatedItem(_Chunk chunk) => chunk.rows.any(
+    (r) =>
+        (!_radioAllowed && r.kind == SyncKind.radioFavourite) ||
+        (!_lastStationAllowed && _isLastStationRow(r.kind, r.itemKey)) ||
+        (!_sortsAllowed &&
+            (r.kind == SyncKind.episodeSort ||
+                (r.kind == SyncKind.setting &&
+                    r.itemKey == SyncedSettings.defaultEpisodeSort))),
+  );
 
   static bool _isLastStationRow(String kind, String itemKey) =>
       kind == SyncKind.setting && itemKey == SyncedSettings.lastStation;

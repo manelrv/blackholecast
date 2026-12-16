@@ -122,17 +122,20 @@ void main() {
       expect(await b.lastStation.read(), isNull);
     });
 
-    test('a clear is recorded once, not on every episode', () async {
-      await b.lastStation.clear();
-      await b.sync();
-      expect(sent(), hasLength(1));
-      await b.lastStation.clear();
-      expect(await b.outbox(), isEmpty);
-      await b.lastStation.write(last(flaix, b));
-      b.now = b.now.add(const Duration(minutes: 1));
-      await b.lastStation.clear();
-      expect(await b.outbox(), {(SyncKind.setting, key)});
-    });
+    test(
+      'every episode load stamps a fresh clear, even over a stored clear',
+      () async {
+        await b.lastStation.clear();
+        await b.sync();
+        expect(sent(), hasLength(1));
+        b.now = b.now.add(const Duration(minutes: 1));
+        await b.lastStation.clear();
+        expect(await b.outbox(), {(SyncKind.setting, key)});
+        await b.sync();
+        expect(sent(), hasLength(2));
+        expect(server.setting('u1', key)!['updated_at'], ms(b.now));
+      },
+    );
 
     test('last writer wins: an older remote loses, a newer one wins, the '
         'greater device id breaks a tie', () async {

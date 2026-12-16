@@ -19,8 +19,9 @@ abstract interface class LastStationStore {
 
   Future<void> write(LastStation last);
 
-  /// Records that no station played last (an episode played after it). Does
-  /// nothing when that is already recorded.
+  /// Records that no station played last (an episode played after it), with a
+  /// fresh stamp every time, even when a clear is already stored: it must
+  /// beat a station another device recorded since.
   Future<void> clear();
 }
 
@@ -82,9 +83,9 @@ class SettingsLastStationStore implements LastStationStore {
 
   @override
   Future<void> clear() async {
-    // Written even when no station was ever stored here: the clear must beat
-    // a station another device recorded earlier and this one has not pulled.
-    if (await _text() == _noStation) return;
+    // Written every time, whatever is stored here: the clear must beat a
+    // station another device recorded earlier and this one has not pulled,
+    // and an older stored clear would lose to it.
     await _settings.put(key, _noStation);
   }
 }

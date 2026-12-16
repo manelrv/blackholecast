@@ -252,8 +252,8 @@ class LastStationNotifier extends AsyncNotifier<LastStation?> {
   });
 
   /// Forgets the station: an episode played after it. Always asks the store,
-  /// which records the clear once (it must also beat a station another device
-  /// recorded that this one has not pulled yet).
+  /// which stamps a fresh clear each time (it must also beat a station another
+  /// device recorded that this one has not pulled yet).
   Future<void> clear() => _enqueue(() async {
     await future;
     state = const AsyncData(null);
