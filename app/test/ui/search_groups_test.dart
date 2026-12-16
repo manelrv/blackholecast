@@ -300,7 +300,7 @@ void main() {
       );
     });
 
-    testWidgets('Episodes shows only episodes, all of them', (tester) async {
+    testWidgets('Episodes shows its episodes, all of them, and your bookmarks', (tester) async {
       await open(tester, serviceOf(episodes: 7));
       await typeAndSearch(tester, 'alpha');
       await tester.tap(find.byKey(const ValueKey('search-filter-episodes')));
@@ -308,7 +308,8 @@ void main() {
 
       expect(groupLabel('episodes'), findsOneWidget);
       expect(groupLabel('podcasts'), findsNothing);
-      expect(groupLabel('bookmarks'), findsNothing);
+      expect(groupLabel('bookmarks'), findsOneWidget);
+      expect(top('bookmarks'), lessThan(top('episodes')));
       expect(find.text('Zeta'), findsNothing);
       for (var i = 1; i <= 7; i++) {
         expect(
@@ -321,15 +322,15 @@ void main() {
       expect(find.textContaining('See all'), findsNothing);
     });
 
-    testWidgets('Podcasts shows Following (yours, with your bookmarks) then '
-        'Discover new (the directory), nothing else', (tester) async {
+    testWidgets('Podcasts shows Following then Discover new (the directory), '
+        'nothing else', (tester) async {
       tester0 = tester;
       await open(tester, serviceOf());
       await typeAndSearch(tester, 'alpha');
       await tester.tap(find.byKey(const ValueKey('search-filter-podcasts')));
       await tester.pumpAndSettle();
       expect(groupLabel('podcasts'), findsOneWidget);
-      expect(groupLabel('bookmarks'), findsOneWidget);
+      expect(groupLabel('bookmarks'), findsNothing);
       expect(groupLabel('discover'), findsOneWidget);
       expect(groupLabel('episodes'), findsNothing);
       expect(find.text(l10n.searchGroupPodcasts), findsOneWidget);
@@ -340,7 +341,7 @@ void main() {
     });
 
     testWidgets('Following and Discover new are adjacent under Podcasts and '
-        'All, with bookmarks after them', (tester) async {
+        'All, with bookmarks after them under All', (tester) async {
       tester0 = tester;
       await open(tester, serviceOf());
       await typeAndSearch(tester, 'alpha');
@@ -348,8 +349,8 @@ void main() {
         await tester.tap(find.byKey(ValueKey('search-filter-$filter')));
         await tester.pumpAndSettle();
         expect(top('podcasts'), lessThan(top('discover')), reason: filter);
-        expect(top('discover'), lessThan(top('bookmarks')), reason: filter);
         if (filter == 'all') {
+          expect(top('discover'), lessThan(top('bookmarks')));
           expect(top('bookmarks'), lessThan(top('episodes')));
         }
         // Nothing between the two podcast groups but the directory rows.

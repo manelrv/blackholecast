@@ -13,8 +13,9 @@ import '../theme/bhc_tokens.dart';
 /// [podcasts] shows two groups: Following (the followed podcasts) and then
 /// Discover new (the directory). Transcript matches show under [all] and
 /// [episodes] (they are episodes found by what is said in them). Bookmarks are
-/// the listener's own, so they show under [all] and [podcasts]; the link card
-/// shows under every filter (it is the one result of a pasted link).
+/// moments inside an episode, so they show under [all] and [episodes]; the
+/// link card shows under every filter (it is the one result of a pasted
+/// link).
 enum SearchFilter {
   all,
   podcasts,
@@ -26,7 +27,7 @@ enum SearchFilter {
 
   /// "In transcripts" (transcripts S3) belongs to [all] and [episodes].
   bool get showsTranscripts => this == all || this == episodes;
-  bool get showsBookmarks => this == all || this == podcasts;
+  bool get showsBookmarks => this == all || this == episodes;
 
   /// The directory group ("Discover new") belongs to the podcasts.
   bool get showsDiscover => this == all || this == podcasts;

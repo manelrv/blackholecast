@@ -38,47 +38,76 @@ const int searchPanelFilteredLimit = 8;
 /// One selectable row of the panel, in the order the keyboard walks them.
 sealed class PanelItem {
   const PanelItem();
+
+  /// Identifies the row across rebuilds (feed URL, guid, bookmark id, action
+  /// id), so the keyboard highlight can follow it when rows come or go before
+  /// it (the directory's reply arrives after the local rows).
+  String get id;
 }
 
 class PanelLink extends PanelItem {
   const PanelLink(this.uri);
   final Uri uri;
+
+  @override
+  String get id => 'link:$uri';
 }
 
 /// An app action or place (T3, S6); the group comes first.
 class PanelAction extends PanelItem {
   const PanelAction(this.action);
   final SearchAction action;
+
+  @override
+  String get id => 'action:${action.kind.name}:${action.targetId ?? ''}';
 }
 
 class PanelPodcast extends PanelItem {
   const PanelPodcast(this.podcast);
   final Podcast podcast;
+
+  @override
+  String get id => 'podcast:${podcast.feedUrl}';
 }
 
 class PanelEpisode extends PanelItem {
   const PanelEpisode(this.hit);
   final EpisodeHit hit;
+
+  @override
+  String get id => 'episode:${hit.podcast.feedUrl}|${hit.episode.guid}';
 }
 
 class PanelTranscript extends PanelItem {
   const PanelTranscript(this.hit);
   final TranscriptHit hit;
+
+  @override
+  String get id => 'transcript:${hit.podcast.feedUrl}|${hit.episode.guid}';
 }
 
 class PanelBookmark extends PanelItem {
   const PanelBookmark(this.hit);
   final BookmarkHit hit;
+
+  @override
+  String get id => 'bookmark:${hit.bookmark.id}';
 }
 
 class PanelDiscover extends PanelItem {
   const PanelDiscover(this.result);
   final SearchResult result;
+
+  @override
+  String get id => 'discover:${result.feedUrl}';
 }
 
 /// The last row: opens the Search destination with the query.
 class PanelSeeAll extends PanelItem {
   const PanelSeeAll();
+
+  @override
+  String get id => 'see-all';
 }
 
 SearchGroup? _groupOf(PanelItem item) => switch (item) {

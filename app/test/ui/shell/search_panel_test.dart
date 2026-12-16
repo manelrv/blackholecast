@@ -286,8 +286,8 @@ void main() {
       expect(find.descendant(of: panel, matching: find.text('Zeta')), findsOne);
     });
 
-    test('the keyboard walk is the podcasts, the bookmarks, then the '
-        'directory rows, under All and under Podcasts', () {
+    test('the keyboard walk follows the visible order under every filter: '
+        'bookmarks belong to All and Episodes', () {
       final results = SearchResults(
         query: 'alpha',
         podcasts: SearchHits([alpha], 1),
@@ -310,7 +310,7 @@ void main() {
       Type kind(PanelItem i) => i.runtimeType;
       expect(
         [for (final i in panelItems(results, SearchFilter.podcasts)) kind(i)],
-        [PanelPodcast, PanelDiscover, PanelBookmark, PanelSeeAll],
+        [PanelPodcast, PanelDiscover, PanelSeeAll],
       );
       expect(
         [for (final i in panelItems(results, SearchFilter.all)) kind(i)],
@@ -318,18 +318,34 @@ void main() {
       );
       expect(
         [for (final i in panelItems(results, SearchFilter.episodes)) kind(i)],
-        [PanelEpisode, PanelSeeAll],
+        [PanelBookmark, PanelEpisode, PanelSeeAll],
       );
     });
 
+    testWidgets('Podcasts has no bookmarks; Episodes has them before its '
+        'episodes', (tester) async {
+      await pump(tester);
+      await typeInBar(tester, 'alpha');
+      await choose(tester, 'podcasts');
+      expect(find.byKey(const ValueKey('panel-group-bookmarks')), findsNothing);
+      await choose(tester, 'episodes');
+      expect(
+        find.byKey(const ValueKey('panel-group-bookmarks')),
+        findsOneWidget,
+      );
+      expect(top(tester, 'bookmarks'), lessThan(top(tester, 'episodes')));
+    });
+
     testWidgets('Following and Discover new are adjacent under Podcasts and '
-        'All, with bookmarks after them', (tester) async {
+        'All, with bookmarks after them under All', (tester) async {
       await pump(tester);
       await typeInBar(tester, 'alpha');
       for (final filter in ['all', 'podcasts']) {
         await choose(tester, filter);
         expect(top(tester, 'podcasts'), lessThan(top(tester, 'discover')));
-        expect(top(tester, 'discover'), lessThan(top(tester, 'bookmarks')));
+        if (filter == 'all') {
+          expect(top(tester, 'discover'), lessThan(top(tester, 'bookmarks')));
+        }
         for (final other in ['episodes', 'transcripts', 'radio']) {
           final label = find.byKey(ValueKey('panel-group-$other'));
           if (label.evaluate().isEmpty) continue;
