@@ -617,9 +617,20 @@ class SyncEngine implements SyncRunner {
     // goes now.
     if ((_sortsAllowed && _sortsGated > 0) ||
         (_radioAllowed && _radioGated > 0)) {
-      for (final chunk in await _plan(uploaded)) {
+      var chunks = await _plan(uploaded);
+      var next = 0;
+      while (next < chunks.length) {
+        final chunk = chunks[next++];
         cursor = await exchange(chunk);
         await _clearSentRows(chunk);
+        // An answer without the capability (a rollback during this run): the
+        // chunks still to send were built with favourites in them. Plan again
+        // so the favourites wait, and the other kinds still go in this run.
+        if (!_radioAllowed &&
+            chunks.skip(next).any((c) => c.radioFavourites.isNotEmpty)) {
+          chunks = await _plan(uploaded);
+          next = 0;
+        }
       }
     }
   }
