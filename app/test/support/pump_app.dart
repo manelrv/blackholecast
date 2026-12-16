@@ -30,6 +30,7 @@ import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/domain/transcription_speed.dart';
 import 'package:blackholecast/state/auto_transcription.dart';
 import 'package:blackholecast/data/radio/radio_api.dart';
+import 'package:blackholecast/data/radio/library_section_store.dart';
 import 'package:blackholecast/data/radio/radio_country_store.dart';
 import 'package:blackholecast/domain/radio_favourites.dart';
 import 'package:blackholecast/state/discover.dart';
@@ -118,6 +119,7 @@ Future<void> pumpApp(
   RadioApi? radioApi,
   RadioFavouritesRepository? radioFavourites,
   RadioCountryStore? radioCountryStore,
+  LibrarySectionStore? librarySectionStore,
   String? deviceRegion = 'ES',
   // The synced transcript ledger, the "server transcript quota is full" flag,
   // the sync stamp of the podcast settings and the Mac's general setting:
@@ -241,6 +243,9 @@ Future<void> pumpApp(
         ),
         radioCountryStoreProvider.overrideWithValue(
           radioCountryStore ?? MemoryRadioCountryStore(),
+        ),
+        librarySectionStoreProvider.overrideWithValue(
+          librarySectionStore ?? MemoryLibrarySectionStore(),
         ),
         deviceRegionProvider.overrideWithValue(deviceRegion),
         radioSearchDebounceProvider.overrideWithValue(Duration.zero),

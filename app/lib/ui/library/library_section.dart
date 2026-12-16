@@ -1,11 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/radio/library_section_store.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_tokens.dart';
 
-/// What the Library shows (S4.1 of `odd/tasks/live-radio.md`): the
-/// subscriptions or the radio stations.
-enum LibrarySection { podcasts, radio }
+export '../../data/radio/library_section_store.dart' show LibrarySection;
 
 /// The "Podcasts | Radio" switch under the Library header; like the Library's
 /// view selector it is full width on a phone and at most 480 dp on wide

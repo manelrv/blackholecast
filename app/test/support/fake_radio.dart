@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:blackholecast/data/radio/radio_api.dart';
+import 'package:blackholecast/data/radio/library_section_store.dart';
 import 'package:blackholecast/data/radio/radio_country_store.dart';
 import 'package:blackholecast/domain/radio_favourites.dart';
 import 'package:blackholecast/domain/radio_station.dart';
@@ -65,6 +66,23 @@ class MemoryRadioCountryStore implements RadioCountryStore {
 
   @override
   Future<void> write(String code) async => value = code;
+}
+
+/// In-memory [LibrarySectionStore]; [value] is the stored text.
+class MemoryLibrarySectionStore implements LibrarySectionStore {
+  MemoryLibrarySectionStore([this.value]);
+
+  String? value;
+  final writes = <LibrarySection>[];
+
+  @override
+  Future<LibrarySection?> read() async => parseLibrarySection(value);
+
+  @override
+  Future<void> write(LibrarySection section) async {
+    writes.add(section);
+    value = section.name;
+  }
 }
 
 /// In-memory [RadioFavouritesRepository] with the rules of the real one that

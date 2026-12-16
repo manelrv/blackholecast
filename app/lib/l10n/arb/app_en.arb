@@ -26,7 +26,7 @@
   "@searchOrPasteUrl": {
     "description": "Title of the search screen, label of its text field."
   },
-  "searchHint": "Type a podcast name, or paste a feed URL.",
+  "searchHint": "Type a podcast or station name, or paste a feed URL.",
   "@searchHint": {
     "description": "Shown under the search field while it is empty."
   },
@@ -42,7 +42,7 @@
   "@searchRetry": {
     "description": "Button that repeats a failed search."
   },
-  "searchFieldHint": "Podcasts, or paste a feed URL",
+  "searchFieldHint": "Podcasts, stations, or paste a feed URL",
   "@searchFieldHint": {
     "description": "Hint of the search field on the Search tab."
   },

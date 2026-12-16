@@ -20,6 +20,7 @@ import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
 import '../radio/radio_library.dart';
 import '../../state/providers.dart';
+import '../../state/radio.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_effects.dart';
 import '../theme/bhc_typography.dart';
@@ -104,11 +105,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _search = TextEditingController();
   String _query = '';
 
-  /// Podcasts or Radio; kept while the tab lives (not stored).
-  LibrarySection _section = LibrarySection.podcasts;
-
   void _setSection(LibrarySection section) =>
-      setState(() => _section = section);
+      ref.read(librarySectionProvider.notifier).choose(section);
 
   DateTime Function()? get now => widget.now ?? ref.read(libraryClockProvider);
 
@@ -162,19 +160,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       date: now?.call() ?? DateTime.now(),
       dateKey: const ValueKey('library-date-line'),
     );
+    // Podcasts or Radio, the one left open (kept on the device); until it is
+    // read the tab shows what a loading library shows, so it never flickers.
+    final stored = ref.watch(librarySectionProvider);
+    final section = stored.value ?? LibrarySection.podcasts;
     final sectionSwitch = LibrarySectionSwitch(
-      section: _section,
+      section: section,
       onChanged: _setSection,
     );
     final Widget body;
-    if (_section == LibrarySection.radio) {
+    if (section == LibrarySection.radio) {
       body = RadioLibraryBody(
         leading: [
           SliverToBoxAdapter(child: header),
           SliverToBoxAdapter(child: sectionSwitch),
         ],
       );
-    } else if (loading) {
+    } else if (loading || stored.isLoading) {
       body = Column(
         children: [
           header,

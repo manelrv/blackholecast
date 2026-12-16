@@ -8,6 +8,7 @@ import '../app/app_info.dart';
 import '../data/database/app_database.dart';
 import '../data/database/drift_radio_favourites_repository.dart';
 import '../data/player/radio_browse_source.dart';
+import '../data/radio/library_section_store.dart';
 import '../data/radio/radio_api.dart';
 import '../data/radio/radio_country_store.dart';
 import '../data/radio/server_radio_api.dart';
@@ -109,6 +110,31 @@ class RadioCountryNotifier extends AsyncNotifier<String> {
     if (!isCountryCode(code)) return;
     state = AsyncData(code);
     await ref.read(radioCountryStoreProvider).write(code);
+  }
+}
+
+/// Where the last Library section is kept: the device's settings table.
+final librarySectionStoreProvider = Provider<LibrarySectionStore>(
+  (ref) => SettingsLibrarySectionStore(ref.watch(databaseProvider)),
+);
+
+/// The Library section (Podcasts | Radio): the one the user left open (kept on
+/// the device), Podcasts when none or an unknown value is stored.
+final librarySectionProvider =
+    AsyncNotifierProvider<LibrarySectionNotifier, LibrarySection>(
+      LibrarySectionNotifier.new,
+    );
+
+class LibrarySectionNotifier extends AsyncNotifier<LibrarySection> {
+  @override
+  Future<LibrarySection> build() async =>
+      await ref.watch(librarySectionStoreProvider).read() ??
+      LibrarySection.podcasts;
+
+  /// Shows [section] and keeps it.
+  Future<void> choose(LibrarySection section) async {
+    state = AsyncData(section);
+    await ref.read(librarySectionStoreProvider).write(section);
   }
 }
 
