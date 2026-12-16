@@ -96,4 +96,39 @@ void main() {
     await FakePlaybackEngine.pumpMicrotasks();
     expect(p.state.liveTitle, isNull);
   });
+
+  test('a fresh title of the next station equal to the last one is shown', () async {
+    final e = FakePlaybackEngine('icy');
+    final p = JustAudioEpisodePlayer(engine: e);
+    addTearDown(p.dispose);
+    await p.playStation(a);
+    e.icyCtl.add('News');
+    await FakePlaybackEngine.pumpMicrotasks();
+    await p.playStation(b);
+    e.icyCtl.add('News');
+    await FakePlaybackEngine.pumpMicrotasks();
+    expect(p.state.liveTitle, 'News');
+  });
+
+  test(
+    'station B rejects station A title replayed after B reconnects',
+    () => fakeAsync((clock) {
+      final e = ReplayIcy();
+      final p = JustAudioEpisodePlayer(engine: e);
+      unawaited(p.playStation(a));
+      clock.flushMicrotasks();
+      e.titles.add('Station A only');
+      clock.flushMicrotasks();
+      unawaited(p.playStation(b));
+      clock.flushMicrotasks();
+      e.statusCtl.add(ended);
+      clock.elapse(const Duration(seconds: 1));
+      expect(e.liveLoads.map((load) => load.$1), [
+        a.streamUrl,
+        b.streamUrl,
+        b.streamUrl,
+      ]);
+      expect(p.state.liveTitle, isNull);
+    }),
+  );
 }

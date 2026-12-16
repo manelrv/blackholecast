@@ -58,7 +58,7 @@ class StreamResolver {
         );
       }
     });
-    _fetch(playlist, (sub) => body = sub).then<void>(
+    _fetch(playlist, (sub) => body = sub, () => done.isCompleted).then<void>(
       (stream) {
         if (!done.isCompleted) done.complete(stream);
       },
@@ -72,11 +72,17 @@ class StreamResolver {
   Future<Uri?> _fetch(
     Uri playlist,
     void Function(StreamSubscription<List<int>>) onBody,
+    bool Function() abandoned,
   ) async {
     final client = _client ??= _createClient();
     final request = http.Request('GET', playlist)
       ..headers['User-Agent'] = userAgent;
     final response = await client.send(request);
+    if (abandoned()) {
+      // The caller gave up (deadline) before the answer came: drop it.
+      unawaited(response.stream.listen((_) {}).cancel());
+      return null;
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       unawaited(response.stream.listen((_) {}).cancel());
       throw http.ClientException(

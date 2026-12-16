@@ -143,4 +143,28 @@ void main() {
       'https://radio.test/path/next.m3u8',
     );
   });
+
+  test(
+    'headers arriving after the deadline are discarded, body never listened',
+    () => fakeAsync((clock) {
+      final headers = Completer<http.StreamedResponse>();
+      final r = StreamResolver(
+        createClient: () => MockClient.streaming((_, _) => headers.future),
+      );
+      final body = StreamController<List<int>>();
+      Object? error;
+      unawaited(
+        r
+            .resolve('https://radio.test/a.m3u')
+            .then<void>((_) {}, onError: (Object e) => error = e),
+      );
+      clock.elapse(const Duration(seconds: 10));
+      expect(error, isA<TimeoutException>());
+      headers.complete(http.StreamedResponse(body.stream, 200));
+      clock.flushMicrotasks();
+      expect(body.hasListener, isFalse);
+      unawaited(body.close());
+      r.dispose();
+    }),
+  );
 }

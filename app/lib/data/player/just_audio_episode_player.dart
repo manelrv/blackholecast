@@ -287,10 +287,11 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   Timer? _liveStable;
   StreamSubscription<String?>? _icySub;
 
-  /// The last title the stream sent, and the one a new station must not take
-  /// over from it (see [_onIcyTitle]).
-  String? _icyLast;
-  String? _icyStale;
+  /// True from the creation of [_icySub] until the microtasks queued with it
+  /// have run: a title delivered then is the engine replaying its last value
+  /// to a new listener (just_audio does), not one of this load's stream.
+  bool _icyReplaying = false;
+  int _icyListen = 0;
 
   @override
   PlaybackState get state => _state;
@@ -1060,7 +1061,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     _confirmedDuration = null;
     _wantPlaying = true;
     _station = station;
-    _icyStale = reconnecting ? null : _icyLast;
     if (!reconnecting) {
       _liveAttempt = 0;
       _releasePin();
@@ -1107,7 +1107,16 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
       }
       _sourceLoading = true;
       _stopIcy();
+      // A title only counts when this load's stream sends it: whatever the
+      // engine replays on subscription is dropped, so a title is never
+      // carried over from the previous station, nor from before a reconnect
+      // (the title stays cleared until the stream sends a new one).
+      final listen = ++_icyListen;
+      _icyReplaying = true;
       _icySub = engine.icyTitles.listen(_onIcyTitle, onError: (Object _) {});
+      scheduleMicrotask(() {
+        if (listen == _icyListen) _icyReplaying = false;
+      });
       await engine.loadLive(url, hls: station.hls);
       if (generation != _generation) return;
       _sourceLoadedOnce = true;
@@ -1154,7 +1163,7 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
   }
 
   void _onIcyTitle(String? title) {
-    if (_station == null || !_sourceLoading) return;
+    if (_station == null || !_sourceLoading || _icyReplaying) return;
     // The text comes from the stream: no control characters, bounded length.
     var text = title
         ?.replaceAll(RegExp(r'[\u0000-\u001F\u007F-\u009F]'), '')
@@ -1162,14 +1171,6 @@ class JustAudioEpisodePlayer implements EpisodePlayer {
     if (text != null && text.runes.length > liveTitleMaxLength) {
       text = String.fromCharCodes(text.runes.take(liveTitleMaxLength)).trim();
     }
-    // The engine replays the last title to a new listener: the one of the
-    // station before is not this station's until its stream sends another.
-    final stale = _icyStale;
-    if (stale != null) {
-      if (text == stale) return;
-      _icyStale = null;
-    }
-    _icyLast = text;
     _update(
       (s) => text == null || text.isEmpty
           ? s.copyWith(clearLiveTitle: true)
