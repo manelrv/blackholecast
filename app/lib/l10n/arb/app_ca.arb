@@ -481,6 +481,8 @@
   "aboutPrivacy": "Sense anuncis, rastrejadors ni analítiques. Les teves dades es queden en aquest dispositiu tret que iniciïs sessió per sincronitzar.",
   "smartListsHeader": "Llistes",
   "carListsEmpty": "Encara no tens llistes",
+  "carStationsSection": "Emissores",
+  "carPodcastsSection": "Podcasts",
   "smartListNewCard": "Nova llista",
   "smartListColourMist": "Boira",
   "smartListColourSky": "Cel",

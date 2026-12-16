@@ -2407,6 +2407,14 @@
   "@carListsEmpty": {
     "description": "Empty-state title of the Lists tab on the car screen (CarPlay); no instructions, the car cannot create lists."
   },
+  "carStationsSection": "Stations",
+  "@carStationsSection": {
+    "description": "Header of the radio section of the Library tab on the car screen (Android Auto, CarPlay): the favourite stations and Featured."
+  },
+  "carPodcastsSection": "Podcasts",
+  "@carPodcastsSection": {
+    "description": "Header of the podcasts section of the Library tab on the car screen, under the stations."
+  },
   "smartListNewCard": "New list",
   "@smartListNewCard": {
     "description": "Label of the card that creates a smart list."

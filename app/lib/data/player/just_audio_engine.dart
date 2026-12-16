@@ -66,6 +66,11 @@ class JustAudioEngine implements LiveStreamEngine {
   var _trimActive = false;
   var _disposed = false;
 
+  /// The loaded source is a live stream (D52): silence trimming is off for it
+  /// (it would drop live audio, and there is no timeline to shorten); voice
+  /// boost stays as set.
+  var _live = false;
+
   /// Applies the effects in force; calls queue up, so the last one wins.
   Future<void> _applyEffects() {
     final android = _android;
@@ -73,7 +78,7 @@ class JustAudioEngine implements LiveStreamEngine {
     return _applying = _applying.then((_) async {
       if (_disposed) return;
       final wanted = _effects!.current;
-      final params = SkipSilenceParameters.forLevel(wanted.trim);
+      final params = _live ? null : SkipSilenceParameters.forLevel(wanted.trim);
       try {
         if (_boostApplied != wanted.boost) {
           await android.setBoost(wanted.boost);
@@ -224,6 +229,7 @@ class JustAudioEngine implements LiveStreamEngine {
 
   @override
   Future<Duration?> loadFile(String path, {Duration? start}) {
+    _live = false;
     if (_android == null) {
       return _audio.setFilePath(path, initialPosition: start);
     }
@@ -240,6 +246,7 @@ class JustAudioEngine implements LiveStreamEngine {
     Map<String, String>? headers,
     Duration? start,
   }) {
+    _live = false;
     if (_android == null) {
       return _audio.setUrl(url, headers: headers, initialPosition: start);
     }
@@ -259,6 +266,7 @@ class JustAudioEngine implements LiveStreamEngine {
     Future<Duration?> load() => hls
         ? _audio.setAudioSource(HlsAudioSource(Uri.parse(url)))
         : _audio.setUrl(url);
+    _live = true;
     if (_android == null) return load();
     final stops = _stops;
     return _prepareLoad().then((_) async {

@@ -8,7 +8,12 @@
 /// root
 /// ├─ tab:up_next        the playing episode, then the queue
 /// ├─ tab:continue       started episodes (continue listening)
-/// ├─ tab:library        subscribed podcasts
+/// ├─ tab:library        subscribed podcasts; with radio on, two sections
+/// │   │                 (D52, S5): "Emisoras" (up to [browseFavouriteLimit]
+/// │   │                 favourite stations, then the Destacadas node) above
+/// │   │                 "Podcasts"
+/// │   ├─ radio:<id>     a station; plays (live)
+/// │   ├─ radios:featured  the featured stations of the country
 /// │   └─ podcast:<key>  its newest 50 episodes, unplayed first
 /// └─ tab:lists          smart lists
 ///     └─ list:<id>      the episodes of the list
@@ -36,6 +41,7 @@ import 'episode_order.dart';
 import 'episode_state_repository.dart';
 import 'podcast.dart';
 import 'podcast_repository.dart' show normalizeFeedUrl;
+import 'radio_station.dart';
 import 'queue_repository.dart';
 import 'smart_list.dart';
 
@@ -44,6 +50,13 @@ const browseRootId = 'root';
 
 /// The most items a node returns.
 const browseNodeLimit = 100;
+
+/// The most favourite stations the Library tab shows (in the user's order), so
+/// the Destacadas node and the podcasts always fit in [browseNodeLimit].
+const browseFavouriteLimit = 20;
+
+/// The id of the Destacadas node (featured stations).
+const browseFeaturedId = 'radios:featured';
 
 /// The most episodes a podcast node lists.
 const browsePodcastEpisodeLimit = 50;
@@ -76,6 +89,9 @@ class BrowseStrings {
     required this.episodeCount,
     this.emptyTitles = const {},
     this.live = 'Live',
+    this.stations = 'Stations',
+    this.podcasts = 'Podcasts',
+    this.featured = 'Featured',
   });
 
   final String upNext;
@@ -92,6 +108,11 @@ class BrowseStrings {
 
   /// What a station with no title of its own says it is doing: "Live".
   final String live;
+
+  /// The section headers of the Library tab, and the Destacadas node.
+  final String stations;
+  final String podcasts;
+  final String featured;
 }
 
 /// A smart list with its evaluated episodes, in list order.
@@ -111,6 +132,11 @@ class BrowseData {
     this.states = const {},
     this.smartLists = const [],
     this.nowPlaying,
+    this.radio = false,
+    this.stations = const [],
+    this.featured = const [],
+    this.playingStation,
+    this.liveTitle,
   });
 
   /// Subscribed podcasts with their episodes.
@@ -129,6 +155,19 @@ class BrowseData {
   /// The loaded episode, if any.
   final (Podcast, Episode)? nowPlaying;
 
+  /// Radio is on (D52): the Library tab has the sections Emisoras and
+  /// Podcasts. Off, the tab is the podcasts alone, as before radio.
+  final bool radio;
+
+  /// The favourite stations in the user's order, and the featured ones of the
+  /// country (empty until asked for).
+  final List<RadioStation> stations;
+  final List<RadioStation> featured;
+
+  /// The station that plays now and the title its stream sends, if any.
+  final RadioStation? playingStation;
+  final String? liveTitle;
+
   /// This data with [nowPlaying] set.
   BrowseData withNowPlaying((Podcast, Episode)? nowPlaying) => BrowseData(
     subscriptions: subscriptions,
@@ -137,6 +176,31 @@ class BrowseData {
     states: states,
     smartLists: smartLists,
     nowPlaying: nowPlaying,
+    radio: radio,
+    stations: stations,
+    featured: featured,
+    playingStation: playingStation,
+    liveTitle: liveTitle,
+  );
+
+  /// This data with the radio sections on.
+  BrowseData withRadio({
+    required List<RadioStation> stations,
+    List<RadioStation> featured = const [],
+    RadioStation? playing,
+    String? liveTitle,
+  }) => BrowseData(
+    subscriptions: subscriptions,
+    queue: queue,
+    started: started,
+    states: states,
+    smartLists: smartLists,
+    nowPlaying: nowPlaying,
+    radio: true,
+    stations: stations,
+    featured: featured,
+    playingStation: playing,
+    liveTitle: liveTitle,
   );
 }
 
@@ -152,6 +216,7 @@ class BrowseItem {
     this.duration,
     this.playbackStatus,
     this.completion,
+    this.group,
   });
 
   final String id;
@@ -174,6 +239,10 @@ class BrowseItem {
 
   /// 0 to 1 once started and the length is known; 1 when completed.
   final double? completion;
+
+  /// The section header the item sits under (Android Auto's group title,
+  /// CarPlay's section header); null for no section.
+  final String? group;
 }
 
 /// What a media id points at.
@@ -201,6 +270,16 @@ class BrowseListRef extends BrowseRef {
   const BrowseListRef(this.listId);
 
   final String listId;
+}
+
+class BrowseStationRef extends BrowseRef {
+  const BrowseStationRef(this.stationId);
+
+  final String stationId;
+}
+
+class BrowseFeaturedRef extends BrowseRef {
+  const BrowseFeaturedRef();
 }
 
 class BrowseEpisodeRef extends BrowseRef {
@@ -259,6 +338,10 @@ BrowseRef? parseBrowseId(String id) {
         return null;
       case 'podcast':
         return _key.hasMatch(rest) ? BrowsePodcastRef(rest) : null;
+      case 'radio':
+        return rest.isEmpty ? null : BrowseStationRef(rest);
+      case 'radios':
+        return rest == 'featured' ? const BrowseFeaturedRef() : null;
       case 'list':
         return rest.isEmpty ? null : BrowseListRef(Uri.decodeComponent(rest));
       case 'episode':
@@ -385,12 +468,13 @@ class BrowseTree {
     );
   }
 
-  BrowseItem _podcast(Podcast p) => BrowseItem(
+  BrowseItem _podcast(Podcast p, {String? group}) => BrowseItem(
     id: browsePodcastId(p.feedUrl),
     title: p.title,
     subtitle: strings.episodeCount(p.episodes.length),
     playable: false,
     artUri: browseArtUri(p.imageUrl),
+    group: group,
   );
 
   BrowseItem _tab(BrowseTab tab) => BrowseItem(
@@ -403,6 +487,42 @@ class BrowseTree {
     },
     playable: false,
   );
+
+  /// A station: plays; says "En directo" or, for the playing one, the title
+  /// its stream sends.
+  BrowseItem _station(RadioStation s, {String? group}) {
+    final playing = data.playingStation?.id == s.id;
+    final favicon = Uri.tryParse(s.favicon ?? '');
+    return BrowseItem(
+      id: radioMediaId(s.id),
+      title: s.name,
+      subtitle: playing ? (data.liveTitle ?? strings.live) : strings.live,
+      playable: true,
+      artUri: browseArtUri(favicon),
+      group: group,
+    );
+  }
+
+  BrowseItem _featuredNode({String? group}) => BrowseItem(
+    id: browseFeaturedId,
+    title: strings.featured,
+    playable: false,
+    group: group,
+  );
+
+  /// The station with [id]: a favourite, a featured one or the playing one.
+  RadioStation? station(String id) {
+    final ref = parseBrowseId(id);
+    if (!data.radio || ref is! BrowseStationRef) return null;
+    for (final s in [
+      ...data.stations,
+      ...data.featured,
+      ?data.playingStation,
+    ]) {
+      if (s.id == ref.stationId) return s;
+    }
+    return null;
+  }
 
   BrowseItem _list(BrowseList l) => BrowseItem(
     id: browseListId(l.list.id),
@@ -485,6 +605,12 @@ class BrowseTree {
                   EpisodeState(position: c.position),
             ),
         ],
+        BrowseTab.library when data.radio => [
+          for (final s in data.stations.take(browseFavouriteLimit))
+            _station(s, group: strings.stations),
+          _featuredNode(group: strings.stations),
+          for (final p in _library) _podcast(p, group: strings.podcasts),
+        ],
         BrowseTab.library => [for (final p in _library) _podcast(p)],
         BrowseTab.lists => [for (final l in _lists) _list(l)],
       },
@@ -493,6 +619,10 @@ class BrowseTree {
         null => null,
       },
       BrowseListRef(:final listId) => _listItems(listId),
+      BrowseFeaturedRef() when data.radio => [
+        for (final s in data.featured) _station(s),
+      ],
+      BrowseFeaturedRef() || BrowseStationRef() => null,
       BrowseEpisodeRef() || null => null,
     };
     return items?.take(browseNodeLimit).toList();
@@ -527,6 +657,11 @@ class BrowseTree {
           if (l.list.id == listId) return _list(l);
         }
         return null;
+      case BrowseFeaturedRef():
+        return data.radio ? _featuredNode() : null;
+      case BrowseStationRef():
+        final s = station(id);
+        return s == null ? null : _station(s);
       case BrowseEpisodeRef():
         final found = resolve(id);
         return found == null ? null : _episode(found.$1, found.$2);

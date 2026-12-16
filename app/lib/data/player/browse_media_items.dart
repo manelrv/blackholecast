@@ -15,6 +15,11 @@ const playbackStatusExtra = 'android.media.extra.PLAYBACK_STATUS';
 const completionPercentageExtra =
     'androidx.media.MediaItem.Extras.COMPLETION_PERCENTAGE';
 
+/// `CONTENT_STYLE_GROUP_TITLE_HINT`: items of one node with the same value are
+/// shown together under that header (Android Auto). CarPlay's channel sends
+/// the same text as the section header.
+const groupTitleExtra = 'android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT';
+
 /// Root hints for Android Auto (`androidBrowsableRootExtras`): content style
 /// is supported and both nodes and episodes are shown as lists, and the
 /// search button is offered. The root's four children show as tabs.
@@ -25,8 +30,9 @@ const browseRootExtras = <String, dynamic>{
   'android.media.browse.SEARCH_SUPPORTED': true,
 };
 
-/// The system media item of [item]. A node is browsable, an episode playable
-/// with its completion status. The art is the http(s) URL the car loads
+/// The system media item of [item]. A node is browsable, an episode or a
+/// station playable (an episode with its completion status; an item in a
+/// section carries its header in [groupTitleExtra]). The art is the http(s) URL the car loads
 /// itself: audio_service hands an `artUri` of a browse item to Android
 /// unchanged, and offers no content provider for `file://` art (only the
 /// notification of the item that plays caches art to a file).
@@ -44,18 +50,23 @@ audio.MediaItem browseMediaItem(BrowseItem item) => audio.MediaItem(
         item.playbackStatus,
     ?(item.completion == null ? null : completionPercentageExtra):
         item.completion,
+    ?(item.group == null ? null : groupTitleExtra): item.group,
   },
 );
+
+/// The language code of [locale] the app has a translation for (`en` for any
+/// other): the car's texts and the language the featured stations rank first.
+String browseLanguage(Locale locale) =>
+    AppLocalizations.supportedLocales.any(
+      (l) => l.languageCode == locale.languageCode,
+    )
+    ? locale.languageCode
+    : 'en';
 
 /// The tree's texts in the language of [locale] (English for a language the
 /// app has no translation for).
 BrowseStrings browseStringsFor(Locale locale) {
-  final supported = AppLocalizations.supportedLocales.any(
-    (l) => l.languageCode == locale.languageCode,
-  );
-  final l10n = lookupAppLocalizations(
-    supported ? Locale(locale.languageCode) : const Locale('en'),
-  );
+  final l10n = lookupAppLocalizations(Locale(browseLanguage(locale)));
   return BrowseStrings(
     upNext: l10n.queueTitle,
     continueListening: l10n.continueListeningTitle,
@@ -63,6 +74,9 @@ BrowseStrings browseStringsFor(Locale locale) {
     lists: l10n.smartListsHeader,
     episodeCount: l10n.episodeCount,
     live: l10n.playerLive,
+    stations: l10n.carStationsSection,
+    podcasts: l10n.carPodcastsSection,
+    featured: l10n.radioFeaturedHeader,
     emptyTitles: {
       BrowseTab.upNext: l10n.queueEmpty,
       BrowseTab.continueListening: l10n.podcastEmptyInProgress,

@@ -2,8 +2,12 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
 import '../app/app_info.dart';
+import '../data/database/app_database.dart';
+import '../data/database/drift_radio_favourites_repository.dart';
+import '../data/player/radio_browse_source.dart';
 import '../data/radio/radio_api.dart';
 import '../data/radio/radio_country_store.dart';
 import '../data/radio/server_radio_api.dart';
@@ -13,18 +17,55 @@ import 'providers.dart';
 /// The radio catalogue behind our server (`BLACKHOLECAST_API_URL`); without
 /// one, every call fails as not configured and the shelves say radio is not
 /// available.
-final radioApiProvider = Provider<RadioApi>((ref) {
+final radioApiProvider = Provider<RadioApi>(
+  (ref) => buildRadioApi(ref.watch(httpClientProvider)),
+);
+
+/// The radio catalogue over [client]; see [radioApiProvider].
+RadioApi buildRadioApi(http.Client client) {
   final server = Uri.tryParse(searchApiUrl.trim());
   if (server == null || server.host.isEmpty) {
     return const UnconfiguredRadioApi();
   }
   return ServerRadioApi(
     baseUrl: server,
-    client: ref.watch(httpClientProvider),
+    client: client,
     userAgent: userAgent,
     appToken: searchAppToken,
   );
-});
+}
+
+/// The stations of the car's Library tab (D52, S5), outside Riverpod: the
+/// audio handler is built before the container. Favourites are the user's
+/// (`radioFavouritesProvider`'s data); featured are the ones of the chosen
+/// country (else the device's, as `radioCountryProvider` decides) in the app
+/// language, asked from the server only when the car opens Destacadas or
+/// plays one of them. [language] is the app language code.
+RadioBrowseSource buildRadioBrowseSource({
+  required AppDatabase db,
+  required http.Client client,
+  required String Function() language,
+}) {
+  final favourites = DriftRadioFavouritesRepository(db);
+  final api = buildRadioApi(client);
+  final store = SettingsRadioCountryStore(db);
+  return DefaultRadioBrowseSource(
+    favourites: () async => [
+      for (final f in await favourites.watchAll().first) f.toStation(),
+    ],
+    featured: () async {
+      final lang = language();
+      final country =
+          await store.read() ??
+          defaultRadioCountry(
+            PlatformDispatcher.instance.locale.countryCode,
+            lang,
+          );
+      return api.featured(country: country, language: lang);
+    },
+    changes: favourites.watchAll().map((_) {}),
+  );
+}
 
 /// The region of the device (`ES`), null when it has none. Tests override it.
 final deviceRegionProvider = Provider<String?>(

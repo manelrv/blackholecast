@@ -481,6 +481,8 @@
   "aboutPrivacy": "Sin anuncios, rastreadores ni analíticas. Tus datos se quedan en este dispositivo salvo que inicies sesión para sincronizar.",
   "smartListsHeader": "Listas",
   "carListsEmpty": "Todavía no tienes listas",
+  "carStationsSection": "Emisoras",
+  "carPodcastsSection": "Podcasts",
   "smartListNewCard": "Nueva lista",
   "smartListColourMist": "Niebla",
   "smartListColourSky": "Cielo",
