@@ -10,18 +10,19 @@ import 'podcast_repository.dart' show normalizeFeedUrl;
 
 /// How the Podcasts section of the Library shows the subscriptions.
 enum LibraryView {
-  /// Folder cards, then the podcasts in no folder.
-  folders,
-
   /// Every subscription in one list, ignoring folders.
-  all;
+  all,
 
-  /// The stored [name]; null or an unknown value reads as [folders].
-  static LibraryView parse(String? value) {
+  /// Folder cards, then the podcasts in no folder.
+  folders;
+
+  /// The stored [name]; null (never chosen) or an unknown value reads as
+  /// null, so [LibraryPreferences.viewFor] picks the default.
+  static LibraryView? parse(String? value) {
     for (final view in values) {
       if (view.name == value) return view;
     }
-    return folders;
+    return null;
   }
 }
 
@@ -54,13 +55,16 @@ enum PodcastSort {
 
 /// The remembered choices of the Library (device only, never synced).
 class LibraryPreferences {
-  const LibraryPreferences({
-    this.view = LibraryView.folders,
-    this.sort = PodcastSort.latestEpisode,
-  });
+  const LibraryPreferences({this.view, this.sort = PodcastSort.latestEpisode});
 
-  final LibraryView view;
+  /// What the user picked; null until they do (nothing is stored then).
+  final LibraryView? view;
   final PodcastSort sort;
+
+  /// The view to show: the stored choice, else Folders when the user has at
+  /// least one folder and All when not.
+  LibraryView viewFor({required bool hasFolders}) =>
+      view ?? (hasFolders ? LibraryView.folders : LibraryView.all);
 
   LibraryPreferences copyWith({LibraryView? view, PodcastSort? sort}) =>
       LibraryPreferences(view: view ?? this.view, sort: sort ?? this.sort);

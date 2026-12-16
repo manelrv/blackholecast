@@ -11,6 +11,7 @@ import 'package:blackholecast/domain/download_manager.dart';
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/episode_state_repository.dart';
 import 'package:blackholecast/domain/folder.dart';
+import 'package:blackholecast/domain/library_view.dart';
 import 'package:blackholecast/domain/listening_history.dart';
 import 'package:blackholecast/domain/listening_stats.dart';
 import 'package:blackholecast/domain/playback_settings.dart';
@@ -267,6 +268,18 @@ Future<void> pumpApp(
         // (`macSeen`, or an override).
         macLastSeenProvider.overrideWithValue(macSeen),
         desktopSignsLoadedProvider.overrideWith((ref) async {}),
+        // Most screen tests open a podcast from the Library's cover grid (the
+        // Folders view). The default without a stored choice and without
+        // folders is All, so they pin Folders here; the default itself is
+        // tested in all_podcasts_test.dart, which overrides this.
+        if (!overrides.any(
+          (o) => o.origin == libraryPreferencesRepositoryProvider,
+        ))
+          libraryPreferencesRepositoryProvider.overrideWithValue(
+            InMemoryLibraryPreferences(
+              const LibraryPreferences(view: LibraryView.folders),
+            ),
+          ),
         ...overrides,
         if (onEpisodeTap != null)
           episodeTapProvider.overrideWithValue(onEpisodeTap),

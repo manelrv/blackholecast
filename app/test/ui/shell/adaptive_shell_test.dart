@@ -1,6 +1,5 @@
 import 'package:blackholecast/domain/episode_player.dart';
 import 'package:blackholecast/domain/folder.dart';
-import 'package:blackholecast/domain/library_view.dart';
 import 'package:blackholecast/domain/screen_preferences.dart';
 import 'package:blackholecast/l10n/generated/app_localizations.dart';
 import 'package:blackholecast/state/providers.dart';
@@ -295,13 +294,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('sidebar-all')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+      // The list view: its search field, and the view button names All.
+      expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
       expect(
-        tester
-            .widget<SegmentedButton<LibraryView>>(
-              find.byType(SegmentedButton<LibraryView>),
-            )
-            .selected,
-        {LibraryView.all},
+        find.byTooltip(
+          lookupAppLocalizations(const Locale('en')).libraryViewTooltip('All'),
+        ),
+        findsOneWidget,
       );
     });
   });

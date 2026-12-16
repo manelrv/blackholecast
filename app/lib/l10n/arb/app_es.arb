@@ -721,7 +721,7 @@
   "linkGuideFeed": "También puedes pegar la dirección del feed RSS del podcast.",
   "linkGuideSubmitToIndex": "Cuando añades un podcast que aún no está en el índice abierto de podcasts, BlackholeCast puede añadirlo allí para que otras personas también lo encuentren.",
   "submitThanks": "Gracias: ahora otras personas también pueden encontrar este podcast.",
-  "libraryViewLabel": "Vista de podcasts",
+  "libraryViewTooltip": "Vista de podcasts: {view}. Toca para cambiar",
   "libraryViewFolders": "Carpetas",
   "libraryViewAll": "Todos",
   "librarySearchHint": "Buscar en tus podcasts",

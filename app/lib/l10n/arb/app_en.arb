@@ -3242,17 +3242,22 @@
   "@submitThanks": {
     "description": "Quiet SnackBar after a podcast added by link was also submitted to the open podcast index."
   },
-  "libraryViewLabel": "Podcasts view",
-  "@libraryViewLabel": {
-    "description": "Accessibility label of the Folders | All selector of the library."
+  "libraryViewTooltip": "Podcasts view: {view}. Tap to change",
+  "@libraryViewTooltip": {
+    "description": "Tooltip and accessibility label of the compact view button in the Subscriptions row of the library; names the current view (All or Folders) and the action.",
+    "placeholders": {
+      "view": {
+        "type": "String"
+      }
+    }
   },
   "libraryViewFolders": "Folders",
   "@libraryViewFolders": {
-    "description": "Segment of the library selector: folder cards and loose podcasts."
+    "description": "Item of the library view menu: folder cards and loose podcasts."
   },
   "libraryViewAll": "All",
   "@libraryViewAll": {
-    "description": "Segment of the library selector: every subscription in one list."
+    "description": "Item of the library view menu: every subscription in one list."
   },
   "librarySearchHint": "Search your podcasts",
   "@librarySearchHint": {

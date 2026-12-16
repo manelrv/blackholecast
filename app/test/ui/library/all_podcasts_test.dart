@@ -107,16 +107,123 @@ Future<void> _pickSort(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+const _newsId = '11111111-1111-4111-8111-111111111111';
+
+FakeFolderRepository _oneFolder() => FakeFolderRepository(
+  folders: const [
+    Folder(
+      id: _newsId,
+      name: 'News',
+      colour: SmartListColour.sky,
+      icon: FolderIcon.news,
+      position: 0,
+    ),
+  ],
+  memberships: {_nadie.feedUrl.toString(): _newsId},
+);
+
+final _viewButton = find.byKey(const ValueKey('library-view'));
+
+Future<void> _openViewMenu(WidgetTester tester) async {
+  await tester.tap(_viewButton);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pickView(WidgetTester tester, String label) async {
+  await _openViewMenu(tester);
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
+/// The Podcasts view control: the old full-width selector is gone.
 void main() {
-  testWidgets('Folders is the default: folder cards, no search or list rows', (
+  testWidgets('no stored view and no folder: All (list rows, search)', (
     tester,
   ) async {
-    await _open(tester, initial: const LibraryPreferences());
-    expect(find.text(_en.libraryViewFolders), findsOneWidget);
-    expect(find.text(_en.libraryViewAll), findsOneWidget);
+    final o = await _open(tester, initial: const LibraryPreferences());
+    expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
+    expect(_row(_nadie), findsOneWidget);
+    // Opening the Library chose nothing for the user: nothing is stored.
+    expect((await o.prefs.watch().first).view, isNull);
+  });
+
+  testWidgets('no stored view and a folder: Folders (cards, no list rows)', (
+    tester,
+  ) async {
+    final o = await _open(
+      tester,
+      initial: const LibraryPreferences(),
+      folders: _oneFolder(),
+    );
+    expect(find.text('News'), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-search')), findsNothing);
+    expect(_row(_nadie), findsNothing);
+    expect((await o.prefs.watch().first).view, isNull);
+  });
+
+  testWidgets('a stored All stays All even with folders', (tester) async {
+    await _open(tester, folders: _oneFolder());
+    expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
+    expect(_row(_nadie), findsOneWidget);
+  });
+
+  testWidgets('a stored Folders without folders is the plain grid, as before', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      initial: const LibraryPreferences(view: LibraryView.folders),
+    );
     expect(find.byKey(const ValueKey('library-search')), findsNothing);
     expect(_row(_nadie), findsNothing);
     expect(libraryPodcast('Nadie Sabe Nada'), findsOneWidget);
+    expect(find.text(_en.librarySubscriptionsHeader(3)), findsOneWidget);
+  });
+
+  testWidgets('the view control sits in the Subscriptions row, no full-width '
+      'selector', (tester) async {
+    await _open(tester, initial: const LibraryPreferences());
+    expect(find.byType(SegmentedButton<LibraryView>), findsNothing);
+    final header = find.byKey(const ValueKey('subscriptions-header'));
+    expect(find.descendant(of: header, matching: _viewButton), findsOneWidget);
+    expect(
+      find.descendant(
+        of: header,
+        matching: find.byKey(const ValueKey('folder-new')),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.getSize(_viewButton), const Size(48, 48));
+    // Only Podcasts | Radio stays full width.
+    expect(find.byKey(const ValueKey('library-section')), findsOneWidget);
+  });
+
+  testWidgets('the view control has a tooltip and semantics naming the view '
+      'and the action', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _open(tester, initial: const LibraryPreferences());
+    expect(
+      find.byTooltip(_en.libraryViewTooltip(_en.libraryViewAll)),
+      findsOneWidget,
+    );
+    final data = tester
+        .getSemantics(
+          find.byTooltip(_en.libraryViewTooltip(_en.libraryViewAll)),
+        )
+        .getSemanticsData();
+    expect(data.tooltip, _en.libraryViewTooltip(_en.libraryViewAll));
+    expect(data.flagsCollection.isButton, isTrue);
+    handle.dispose();
+  });
+
+  testWidgets('the menu lists All before Folders and marks the current one', (
+    tester,
+  ) async {
+    await _open(tester, initial: const LibraryPreferences());
+    await _openViewMenu(tester);
+    final all = tester.getTopLeft(find.text(_en.libraryViewAll).last);
+    final folders = tester.getTopLeft(find.text(_en.libraryViewFolders).last);
+    expect(all.dy, lessThan(folders.dy));
   });
 
   testWidgets('Folders mode still shows folder cards and loose podcasts', (
@@ -148,9 +255,11 @@ void main() {
   testWidgets('choosing All shows the list and remembers it for the next run', (
     tester,
   ) async {
-    final o = await _open(tester, initial: const LibraryPreferences());
-    await tester.tap(find.text(_en.libraryViewAll));
-    await tester.pumpAndSettle();
+    final o = await _open(
+      tester,
+      initial: const LibraryPreferences(view: LibraryView.folders),
+    );
+    await _pickView(tester, _en.libraryViewAll);
     expect(_row(_nadie), findsOneWidget);
     expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
     expect((await o.prefs.watch().first).view, LibraryView.all);
@@ -160,8 +269,7 @@ void main() {
     await _open(tester, prefs: o.prefs);
     expect(_row(_nadie), findsOneWidget);
 
-    await tester.tap(find.text(_en.libraryViewFolders));
-    await tester.pumpAndSettle();
+    await _pickView(tester, _en.libraryViewFolders);
     expect(_row(_nadie), findsNothing);
     expect((await o.prefs.watch().first).view, LibraryView.folders);
   });
@@ -350,10 +458,19 @@ void main() {
     expect(find.byType(PodcastScreen), findsOneWidget);
   });
 
-  testWidgets('Spanish: Carpetas | Todos and the sort label', (tester) async {
+  testWidgets('Spanish: Todos | Carpetas and the sort label', (tester) async {
     await _open(tester, locale: 'es');
-    expect(find.text(_es.libraryViewFolders), findsOneWidget);
+    await _openViewMenu(tester);
     expect(find.text(_es.libraryViewAll), findsOneWidget);
+    expect(find.text(_es.libraryViewFolders), findsOneWidget);
+    expect(_es.libraryViewAll, 'Todos');
+    expect(_es.libraryViewFolders, 'Carpetas');
+    expect(
+      tester.getTopLeft(find.text(_es.libraryViewAll)).dy,
+      lessThan(tester.getTopLeft(find.text(_es.libraryViewFolders)).dy),
+    );
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     expect(
       find.text(_es.sortButton(_es.librarySortLatestEpisode)),
       findsOneWidget,
