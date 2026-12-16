@@ -312,10 +312,21 @@ class SearchPanel extends ConsumerWidget {
             compact: true,
           ),
       ] else if (filter == SearchFilter.radio && (radio?.hasError ?? false))
-        _status(
-          context,
-          radioErrorMessage(l10n, offline: offline),
-          key: const ValueKey('panel-radio-error'),
+        Row(
+          children: [
+            Expanded(
+              child: _status(
+                context,
+                radioErrorMessage(l10n, offline: offline),
+                key: const ValueKey('panel-radio-error'),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('panel-radio-retry'),
+              onPressed: () => ref.invalidate(radioSearchProvider(r!.query)),
+              child: Text(l10n.searchRetry),
+            ),
+          ],
         ),
       if (discoverPending) ...[
         if (current != SearchGroup.discover)
