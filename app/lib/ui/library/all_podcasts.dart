@@ -19,59 +19,43 @@ import '../widgets/filled_search_field.dart';
 import '../widgets/relative_date.dart';
 import '../widgets/sort_menu_button.dart';
 
-/// The "Folders | All" selector of the Podcasts section; the choice is kept
-/// on the device.
-class LibraryViewSelector extends ConsumerWidget {
-  const LibraryViewSelector({super.key, required this.view});
+/// The compact view control of the Subscriptions header row: an icon showing
+/// the current view (All or Folders) that opens a two-item menu, All first;
+/// the choice is kept on the device.
+class LibraryViewButton extends ConsumerWidget {
+  const LibraryViewButton({super.key, required this.view});
 
   final LibraryView view;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        BhcSpacing.edge,
-        BhcSpacing.lg,
-        BhcSpacing.edge,
-        0,
+    String name(LibraryView v) => switch (v) {
+      LibraryView.all => l10n.libraryViewAll,
+      LibraryView.folders => l10n.libraryViewFolders,
+    };
+    return PopupMenuButton<LibraryView>(
+      key: const ValueKey('library-view'),
+      tooltip: l10n.libraryViewTooltip(name(view)),
+      initialValue: view,
+      icon: Icon(
+        view == LibraryView.all
+            ? Icons.grid_view_outlined
+            : Icons.folder_outlined,
       ),
-      child: Semantics(
-        container: true,
-        label: l10n.libraryViewLabel,
-        // Full width on a phone, at most 480 dp on wide windows.
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<LibraryView>(
-                key: const ValueKey('library-view'),
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: LibraryView.folders,
-                    icon: const Icon(Icons.folder_outlined),
-                    label: Text(l10n.libraryViewFolders),
-                  ),
-                  ButtonSegment(
-                    value: LibraryView.all,
-                    icon: const Icon(Icons.grid_view_outlined),
-                    label: Text(l10n.libraryViewAll),
-                  ),
-                ],
-                selected: {view},
-                onSelectionChanged: (choice) => unawaited(
-                  ref
-                      .read(libraryPreferencesRepositoryProvider)
-                      .setView(choice.first),
-                ),
-              ),
-            ),
+      // 48 dp on every platform (desktop density would shrink the default).
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+      onSelected: (choice) => unawaited(
+        ref.read(libraryPreferencesRepositoryProvider).setView(choice),
+      ),
+      itemBuilder: (context) => [
+        for (final v in LibraryView.values)
+          CheckedPopupMenuItem<LibraryView>(
+            value: v,
+            checked: v == view,
+            child: Text(name(v)),
           ),
-        ),
-      ),
+      ],
     );
   }
 }

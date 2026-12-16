@@ -153,6 +153,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         const LibraryPreferences();
     final layout = ref.watch(libraryLayoutProvider);
     final hasFolders = layout.folders.isNotEmpty;
+    final view = prefs.viewFor(hasFolders: hasFolders);
+    // The Subscriptions row: the view control next to New folder.
+    final subscriptionsHeader = _SectionHeader(
+      key: const ValueKey('subscriptions-header'),
+      title: l10n.librarySubscriptionsHeader(podcasts.length),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          LibraryViewButton(view: view),
+          const _NewFolderButton(),
+        ],
+      ),
+    );
     final loading = subscriptions.isLoading && subscriptions.value == null;
     final header = ScreenHeader(
       title: l10n.libraryTitle,
@@ -208,26 +221,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             SliverToBoxAdapter(child: header),
             const SliverToBoxAdapter(child: RefreshProgressLine()),
             SliverToBoxAdapter(child: sectionSwitch),
-            SliverToBoxAdapter(child: LibraryViewSelector(view: prefs.view)),
-            if (prefs.view == LibraryView.all)
+            SliverToBoxAdapter(child: subscriptionsHeader),
+            if (view == LibraryView.all)
               ..._allPodcasts(prefs.sort, podcasts)
-            else if (!hasFolders) ...[
-              SliverToBoxAdapter(
-                child: _SectionHeader(
-                  title: l10n.librarySubscriptionsHeader(podcasts.length),
-                  trailing: const _NewFolderButton(),
-                ),
-              ),
-              SliverPodcastGrid(podcasts: podcasts, now: now),
-            ] else ...[
-              SliverToBoxAdapter(
-                // The view selector already says "Folders": no title, only
-                // the New folder button.
-                child: _SectionHeader(
-                  key: const ValueKey('folders-header'),
-                  trailing: const _NewFolderButton(),
-                ),
-              ),
+            else if (!hasFolders)
+              SliverPodcastGrid(podcasts: podcasts, now: now)
+            else ...[
               _FolderGrid(entries: layout.folders, now: now),
               if (layout.loose.isNotEmpty) ...[
                 SliverToBoxAdapter(

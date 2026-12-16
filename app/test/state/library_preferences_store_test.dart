@@ -20,11 +20,15 @@ void main() {
     expect(SyncedSettings.keys, isNot(contains(LocalSettings.librarySort)));
   });
 
-  test('nothing stored: folders and latest episode, nothing written', () async {
-    final repo = await SettingsLibraryPreferences.load(db);
-    expect(await repo.watch().first, const LibraryPreferences());
-    expect(await db.select(db.settings).get(), isEmpty);
-  });
+  test(
+    'nothing stored: no view choice and latest episode, nothing written',
+    () async {
+      final repo = await SettingsLibraryPreferences.load(db);
+      expect(await repo.watch().first, const LibraryPreferences());
+      expect((await repo.watch().first).view, isNull);
+      expect(await db.select(db.settings).get(), isEmpty);
+    },
+  );
 
   test('view and sort round trip, stored by name, no outbox entry', () async {
     final repo = await SettingsLibraryPreferences.load(db);
