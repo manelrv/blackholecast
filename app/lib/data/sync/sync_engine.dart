@@ -32,6 +32,8 @@ import '../database/drift_smart_list_repository.dart'
     show DriftSmartListRepository;
 import '../database/episode_search_index.dart';
 import '../database/sync_keys.dart';
+import '../radio/last_station_store.dart'
+    show decodeStoredLastStation, lastStationToJson, storedLastStation;
 import 'queue_projection.dart';
 import 'sync_transport.dart';
 
@@ -520,7 +522,7 @@ class SyncEngine implements SyncRunner {
         (SyncKind.queue, ''),
       for (final s in await (_db.select(
         _db.settings,
-      )..where((r) => r.key.isIn(SyncedSettings.keys))).get())
+      )..where((r) => r.key.isIn(SyncedSettings.syncedKeys))).get())
         (SyncKind.setting, s.key),
       for (final s in await _db.select(_db.podcastPlaybackSettings).get())
         (SyncKind.podcastSettings, s.feedUrl),
@@ -605,6 +607,8 @@ class SyncEngine implements SyncRunner {
     _sortsGated = 0;
     _radioAllowed = false;
     _radioGated = 0;
+    _lastStationAllowed = false;
+    _lastStationGated = 0;
     for (final chunk in await _plan(uploaded)) {
       cursor = await exchange(chunk);
       await _clearSentRows(chunk);
@@ -616,7 +620,8 @@ class SyncEngine implements SyncRunner {
     // waited for it (episode orders, the default order, favourite stations)
     // goes now.
     if ((_sortsAllowed && _sortsGated > 0) ||
-        (_radioAllowed && _radioGated > 0)) {
+        (_radioAllowed && _radioGated > 0) ||
+        (_lastStationAllowed && _lastStationGated > 0)) {
       var chunks = await _plan(uploaded);
       var next = 0;
       while (next < chunks.length) {
@@ -667,6 +672,9 @@ class SyncEngine implements SyncRunner {
         r,
   ]);
 
+  static bool _isLastStationRow(String kind, String itemKey) =>
+      kind == SyncKind.setting && itemKey == SyncedSettings.lastStation;
+
   /// Whether the last answer of this run listed the `episode_sort`
   /// capability. Episode orders and the default order are only sent from
   /// then on: a server from before it would drop the orders yet answer 200 (so
@@ -687,6 +695,16 @@ class SyncEngine implements SyncRunner {
 
   /// How many queued favourite stations the last plan held back.
   int _radioGated = 0;
+
+  /// Whether the last answer of this run listed the `last_station`
+  /// capability. The `last_station` setting is only sent from then on: a
+  /// server from before it refuses the key, and with it the whole request;
+  /// until an answer lists it the value waits in the outbox and the other
+  /// kinds and settings go as always.
+  bool _lastStationAllowed = false;
+
+  /// How many queued `last_station` settings the last plan held back.
+  int _lastStationGated = 0;
 
   /// Sends [changes] with [cursor], then pulls page after page until `more`
   /// is false; every page is applied and its cursor stored in one transaction.
@@ -714,9 +732,12 @@ class SyncEngine implements SyncRunner {
           response.capabilities?.contains(episodeSortCapability) ?? false;
       final radio =
           response.capabilities?.contains(radioFavouriteCapability) ?? false;
+      final lastStation =
+          response.capabilities?.contains(lastStationCapability) ?? false;
       await _applyPage(response, chunk, replay, capable, radio);
       _sortsAllowed = capable;
       _radioAllowed = radio;
+      _lastStationAllowed = lastStation;
       if (sending != null) {
         _answeredCapable = capable;
         _answeredRadio = radio;
@@ -803,6 +824,11 @@ class SyncEngine implements SyncRunner {
       // Favourite stations go only to a server that lists `radio_favourite`.
       if (!_radioAllowed && row.kind == SyncKind.radioFavourite) {
         _radioGated++;
+        continue;
+      }
+      // The last station goes only to a server that lists `last_station`.
+      if (!_lastStationAllowed && _isLastStationRow(row.kind, row.itemKey)) {
+        _lastStationGated++;
         continue;
       }
       // A live transcript goes out only with the hash whose bytes this run
@@ -987,10 +1013,21 @@ class SyncEngine implements SyncRunner {
       _validFeedUrl(feedUrl) && _validGuid(feedUrl, guid);
 
   Future<Object?> _settingOf(String name, String deviceId) async {
-    if (!SyncedSettings.keys.contains(name)) return null;
+    if (!SyncedSettings.syncedKeys.contains(name)) return null;
     final raw = await _get(name);
-    final value = raw == null ? null : typedSetting(name, raw);
-    if (value == null) return null;
+    if (raw == null) return null;
+    final Object? value;
+    if (name == SyncedSettings.lastStation) {
+      // null is a value here (nothing played last): only an unreadable text
+      // is dropped.
+      final stored = decodeStoredLastStation(raw);
+      if (stored == null) return null;
+      final station = stored.station;
+      value = station == null ? null : lastStationToJson(station);
+    } else {
+      value = typedSetting(name, raw);
+      if (value == null) return null;
+    }
     final stamp = await (_db.select(
       _db.settingStamps,
     )..where((s) => s.key.equals(name))).getSingleOrNull();
@@ -2120,8 +2157,12 @@ class SyncEngine implements SyncRunner {
     SyncSetting s,
     bool Function(String, String, String) adopt,
   ) async {
-    if (!SyncedSettings.keys.contains(s.key)) return MergeOutcome.skipped;
-    final stored = _storedSetting(s.key, s.value);
+    if (!SyncedSettings.syncedKeys.contains(s.key)) {
+      return MergeOutcome.skipped;
+    }
+    final stored = s.key == SyncedSettings.lastStation
+        ? storedLastStation(s.value)
+        : _storedSetting(s.key, s.value);
     if (stored == null) return MergeOutcome.skipped;
     final stamp = await (_db.select(
       _db.settingStamps,

@@ -75,9 +75,20 @@ class MemoryLastStationStore implements LastStationStore {
   MemoryLastStationStore([this.value]);
 
   LastStation? value;
+  final _changes = StreamController<void>.broadcast();
+
+  /// What a sync that pulled another device's value does: stores [last] (null
+  /// for a clear) and announces it, as the real store's [changes] does.
+  void changedElsewhere(LastStation? last) {
+    value = last;
+    _changes.add(null);
+  }
 
   @override
   Future<LastStation?> read() async => value;
+
+  @override
+  Stream<void> get changes => _changes.stream;
 
   @override
   Future<void> write(LastStation last) async => value = last;

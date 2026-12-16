@@ -127,7 +127,7 @@ void main() {
           .into(db.settings)
           .insert(
             SettingsCompanion(
-              key: const Value('radio_last_station'),
+              key: const Value('last_station'),
               value: const Value('{"id":'),
             ),
           );
@@ -141,6 +141,10 @@ void main() {
     });
     expect(find.textContaining('Last'), findsOneWidget);
     expect(find.byKey(const ValueKey('live-badge')), findsNothing);
+    // Let go of the store's change stream before the database closes.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(db.close);
   });
 
   testWidgets('a loaded item replaces the ready station', (tester) async {

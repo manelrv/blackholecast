@@ -41,6 +41,11 @@ const episodeSortCapability = 'episode_sort';
 /// entry, ignores the kind and answers 200, so the app sends it none.
 const radioFavouriteCapability = 'radio_favourite';
 
+/// The entry of `capabilities` of a server that stores the `last_station`
+/// setting. A server from before it refuses the key (and with it the whole
+/// request), so the app sends it only after an answer that lists this.
+const lastStationCapability = 'last_station';
+
 /// A sync answer from its decoded JSON. The `podcast_settings`, `smart_list`,
 /// `bookmark`, `folder`, `podcast_folder`, `episode_sort`, `radio_favourite` and `generated_transcript` entries are decoded one by one: an entry that does not parse
 /// (a fractional number where an integer is required, a wrong type, a colour,
