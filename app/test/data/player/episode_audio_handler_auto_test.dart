@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart' as audio;
 import 'package:blackholecast/data/player/episode_audio_handler.dart';
 import 'package:blackholecast/domain/browse_tree.dart';
@@ -95,7 +97,7 @@ void main() {
         bookmarkActionName,
         speedActionName,
       ]);
-      expect(controls().last.androidIcon, 'drawable/ic_speed_notification');
+      expect(controls().last.androidIcon, 'drawable/ic_speed_1x');
       expect(handler.playbackState.value.androidCompactActionIndices, [
         0,
         1,
@@ -109,6 +111,39 @@ void main() {
       await player.setSpeed(1.5);
       await pumpEventQueue();
       expect(controls().last.label, 'Speed 1.5x');
+    });
+
+    test('its icon shows the current speed and follows it', () async {
+      final icons = {
+        0.8: 'ic_speed_0_8x',
+        1.0: 'ic_speed_1x',
+        1.2: 'ic_speed_1_2x',
+        1.5: 'ic_speed_1_5x',
+        2.0: 'ic_speed_2x',
+      };
+      expect(icons.keys.toList(), speedPresets);
+      for (final entry in icons.entries) {
+        expect(
+          speedMediaControl(entry.key).androidIcon,
+          'drawable/${entry.value}',
+        );
+        final file = File(
+          'android/app/src/main/res/drawable/${entry.value}.xml',
+        );
+        expect(file.existsSync(), isTrue, reason: file.path);
+      }
+      expect(
+        speedMediaControl(1.3).androidIcon,
+        'drawable/ic_speed_notification',
+      );
+      await build(speedControl: true);
+      expect(controls().last.androidIcon, 'drawable/ic_speed_1x');
+      await player.setSpeed(1.5);
+      await pumpEventQueue();
+      expect(controls().last.androidIcon, 'drawable/ic_speed_1_5x');
+      await player.setSpeed(1.3);
+      await pumpEventQueue();
+      expect(controls().last.androidIcon, 'drawable/ic_speed_notification');
     });
 
     test('the action cycles the presets and wraps around', () async {
