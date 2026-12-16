@@ -768,6 +768,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             break;
         }
         prepareResult = result;
+        // BlackholeCast patch: ICY state belongs to one load; the previous
+        // stream's title and headers must not be published with the new one.
+        icyInfo = null;
+        icyHeaders = null;
         updatePosition();
         processingState = ProcessingState.loading;
         errorCode = null;

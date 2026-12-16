@@ -1,4 +1,5 @@
-> **Vendored from just_audio 0.10.6 (MIT) with patch:** Android only. The
+> **Vendored from just_audio 0.10.6 (MIT) with two patches.** First patch,
+> Android only: the
 > ExoPlayer audio sink is built with our own audio processor chain
 > (`android/src/main/java/com/ryanheise/just_audio/SilenceSkipping.java`) whose
 > silence-skipping processor takes adjustable parameters
@@ -6,6 +7,16 @@
 > silence to keep) and counts the silence it removed (`getSkippedSilenceUs`),
 > both on the method channel `com.blackholecast.just_audio.silence`
 > (registered by `JustAudioPlugin.java`; `AudioPlayer.java` builds the sink).
+> Second patch, all platforms: ICY metadata belongs to one load (live radio).
+> Upstream keeps the last title and headers across loads, so a new stream
+> could show the previous one's title, and a first title equal to the last one
+> was swallowed by the de-duplication. A load now clears it: Android
+> (`AudioPlayer.java`, `load()` resets `icyInfo` and `icyHeaders`), iOS and
+> macOS (`darwin/.../AudioPlayer.m`, `load:` resets `_icyMetadata`) and Dart
+> (`lib/just_audio.dart`, `_clearIcyMetadata()` drops the last metadata from
+> the player event before the platform loads). Tested in
+> `test/data/player/just_audio_icy_reset_test.dart`; the native parts are
+> checked on devices.
 > Everything else is the upstream package unchanged. The LICENSE file is the
 > upstream one.
 
