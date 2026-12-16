@@ -217,8 +217,15 @@ class LastStationNotifier extends AsyncNotifier<LastStation?> {
     }
   }
 
+  // Record and clear run one after another, each against the state the ones
+  // before it left, so a read still pending never decides a later change.
+  Future<void> _queue = Future<void>.value();
+
+  Future<void> _enqueue(Future<void> Function() operation) =>
+      _queue = _queue.then((_) => operation());
+
   /// Keeps [station] as the one that played last, as of now.
-  Future<void> record(RadioStation station) async {
+  Future<void> record(RadioStation station) => _enqueue(() async {
     await future;
     final last = LastStation(station, DateTime.now());
     state = AsyncData(last);
@@ -227,32 +234,27 @@ class LastStationNotifier extends AsyncNotifier<LastStation?> {
     } on Object {
       // Kept in memory; the next play tries again.
     }
-  }
+  });
 
   /// Forgets the station: an episode played after it.
-  Future<void> clear() async {
-    if (await future == null) return;
+  Future<void> clear() => _enqueue(() async {
+    await future;
+    if (state.value == null) return;
     state = const AsyncData(null);
     try {
       await ref.read(lastStationStoreProvider).clear();
     } on Object {
-      // The stored time is older than the episode's, so it stays outvoted.
+      // Stored but not shown; the next launch offers it again.
     }
-  }
+  });
 }
 
 /// The station the mini player offers when nothing is loaded (S4.8): the
-/// last one played when it played after the episode D49 would offer
-/// ([resumeStation]); null otherwise, and then D49 shows its episode.
-final resumeStationProvider = Provider<RadioStation?>((ref) {
-  final last = ref.watch(lastStationProvider).value;
-  final items = ref.watch(continueListeningProvider);
-  return resumeStation(
-    last,
-    hasEpisode: items.isNotEmpty,
-    episodeChangedAt: items.isEmpty ? null : items.first.updatedAt,
-  );
-});
+/// last one played, when a station was the last item playing (an episode that
+/// loads after it clears it); null otherwise, and then D49 shows its episode.
+final resumeStationProvider = Provider<RadioStation?>(
+  (ref) => ref.watch(lastStationProvider).value?.station,
+);
 
 /// Keeps [lastStationProvider] current: a station that loads becomes the last
 /// item played; an episode that loads after it replaces it. Watched by the

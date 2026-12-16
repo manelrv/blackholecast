@@ -74,8 +74,8 @@ void main() {
     await tester.pump();
   }
 
-  MemoryLastStationStore kexpStore([DateTime? at]) =>
-      MemoryLastStationStore(LastStation(_kexp, at ?? _noon));
+  MemoryLastStationStore kexpStore() =>
+      MemoryLastStationStore(LastStation(_kexp, _noon));
 
   testWidgets('the station that played last is ready, live, nothing loaded', (
     tester,
@@ -105,35 +105,16 @@ void main() {
     expect(player.stationCalls, [_kexp]);
   });
 
-  testWidgets('a station played after the episode wins', (tester) async {
+  testWidgets('a stored station wins over the Continue listening episode', (
+    tester,
+  ) async {
     await pump(
       tester,
-      store: kexpStore(_noon.add(const Duration(minutes: 1))),
-      items: [
-        ContinueItem(_podcast, _episode, Duration.zero, updatedAt: _noon),
-      ],
+      store: kexpStore(),
+      items: [ContinueItem(_podcast, _episode, const Duration(minutes: 10))],
     );
     expect(find.text('KEXP'), findsOneWidget);
     expect(find.textContaining('Last'), findsNothing);
-  });
-
-  testWidgets('an episode played after the station wins', (tester) async {
-    await pump(
-      tester,
-      store: kexpStore(_noon.subtract(const Duration(minutes: 1))),
-      items: [
-        ContinueItem(
-          _podcast,
-          _episode,
-          const Duration(minutes: 10),
-          updatedAt: _noon,
-        ),
-      ],
-    );
-    expect(find.textContaining('Last'), findsOneWidget);
-    expect(find.text('KEXP'), findsNothing);
-    await tester.tap(find.byTooltip('Play'));
-    expect(taps, [(_podcast, _episode)]);
   });
 
   testWidgets('a corrupt stored snapshot falls back to the episode', (
@@ -153,9 +134,7 @@ void main() {
       await pump(
         tester,
         store: SettingsLastStationStore(db),
-        items: [
-          ContinueItem(_podcast, _episode, Duration.zero, updatedAt: _noon),
-        ],
+        items: [ContinueItem(_podcast, _episode, Duration.zero)],
       );
       await Future<void>.delayed(const Duration(milliseconds: 50));
       await tester.pump();

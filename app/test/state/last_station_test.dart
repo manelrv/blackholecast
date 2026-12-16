@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:blackholecast/data/radio/last_station_store.dart';
 import 'package:blackholecast/domain/continue_listening.dart';
 import 'package:blackholecast/domain/last_station.dart';
 import 'package:blackholecast/domain/podcast.dart';
@@ -14,6 +17,11 @@ const _kexp = RadioStation(
   id: 'kexp',
   name: 'KEXP',
   streamUrl: 'https://radio.test/kexp',
+);
+const _other = RadioStation(
+  id: 'other',
+  name: 'Other',
+  streamUrl: 'https://radio.test/other',
 );
 final _podcast = Podcast(feedUrl: Uri.parse('https://x.test/f'), title: 'P');
 final _episode = Episode(
@@ -91,17 +99,58 @@ void main() {
     expect(c.read(resumeStationProvider), isNull);
   });
 
-  test('a station played after the episode wins; before it, loses', () async {
-    final at = DateTime.utc(2026, 12, 16, 12);
-    items = [ContinueItem(_podcast, _episode, Duration.zero, updatedAt: at)];
-    store.value = LastStation(_kexp, at.add(const Duration(minutes: 1)));
-    final newer = launch();
-    await newer.read(lastStationProvider.future);
-    expect(newer.read(resumeStationProvider), _kexp);
-
-    store.value = LastStation(_kexp, at.subtract(const Duration(minutes: 1)));
-    final older = launch();
-    await older.read(lastStationProvider.future);
-    expect(older.read(resumeStationProvider), isNull);
+  test('a stored station wins over the Continue listening episode', () async {
+    items = [ContinueItem(_podcast, _episode, Duration.zero)];
+    store.value = LastStation(_kexp, DateTime.utc(2026, 12, 16, 12));
+    final c = launch();
+    await c.read(lastStationProvider.future);
+    expect(c.read(resumeStationProvider), _kexp);
   });
+
+  for (final last in [null, _other]) {
+    test(
+      'station, episode, then ${last?.id} while the first read is pending',
+      () async {
+        final gated = _GatedStore();
+        final c = ProviderContainer(
+          overrides: [
+            episodePlayerProvider.overrideWithValue(player),
+            lastStationStoreProvider.overrideWithValue(gated),
+          ],
+        );
+        addTearDown(c.dispose);
+        c.read(lastStationTrackerProvider);
+        await player.playStation(_kexp);
+        await player.play(_podcast, _episode);
+        if (last != null) await player.playStation(last);
+        await settle();
+        expect(gated.actions, isEmpty);
+        gated.ready.complete(null);
+        await settle();
+        expect(gated.value?.station, last);
+        expect(gated.actions, ['kexp', 'clear', ?last?.id]);
+      },
+    );
+  }
+}
+
+class _GatedStore implements LastStationStore {
+  final ready = Completer<LastStation?>();
+  LastStation? value;
+  final actions = <String>[];
+
+  @override
+  Future<LastStation?> read() => ready.future;
+
+  @override
+  Future<void> write(LastStation last) async {
+    actions.add(last.station.id);
+    value = last;
+  }
+
+  @override
+  Future<void> clear() async {
+    actions.add('clear');
+    value = null;
+  }
 }
