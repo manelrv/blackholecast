@@ -42,4 +42,15 @@ void main() {
     final text = entries.single.paragraphs.map((p) => p.text).join('\n');
     expect(text, contains('MIT License'));
   });
+
+  test('the Unicode CLDR licence of the country names is registered', () async {
+    registerFontLicenses();
+    final entries = await LicenseRegistry.licenses
+        .where((e) => e.packages.contains('Unicode CLDR'))
+        .toList();
+    expect(entries, hasLength(1));
+    final text = entries.single.paragraphs.map((p) => p.text).join('\n');
+    expect(text, contains('Unicode License v3'));
+    expect(text, contains('Permission is hereby granted, free of charge'));
+  });
 }
