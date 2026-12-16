@@ -17,7 +17,8 @@ enum SearchFilter {
   all,
   podcasts,
   episodes,
-  discover;
+  discover,
+  radio;
 
   bool get showsPodcasts => this == all || this == podcasts;
   bool get showsEpisodes => this == all || this == episodes;
@@ -27,6 +28,9 @@ enum SearchFilter {
   bool get showsBookmarks => this == all || this == podcasts;
   bool get showsDiscover => this == all || this == discover;
 
+  /// Radio stations (live radio, S4.1) show under [all] and [radio].
+  bool get showsRadio => this == all || this == radio;
+
   /// Actions (T3, S6) show under All only.
   bool get showsActions => this == all;
 
@@ -35,6 +39,7 @@ enum SearchFilter {
     podcasts => l10n.searchFilterPodcasts,
     episodes => l10n.searchFilterEpisodes,
     discover => l10n.searchFilterDiscover,
+    radio => l10n.searchFilterRadio,
   };
 }
 
@@ -52,7 +57,7 @@ class SearchFilterNotifier extends Notifier<SearchFilter> {
   void choose(SearchFilter filter) => state = filter;
 }
 
-/// The row of filter chips: All · My podcasts · Episodes · Discover.
+/// The row of filter chips: All · My podcasts · Episodes · Discover · Radio.
 class SearchFilterChips extends ConsumerWidget {
   const SearchFilterChips({
     super.key,

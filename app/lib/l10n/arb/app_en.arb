@@ -4258,5 +4258,105 @@
   "@widgetRemaining": {
     "description": "Widget (iOS) time left of the episode; time is formatted by the system, like \"38 min\".",
     "placeholders": {"time": {"type": "String"}}
+  },
+  "librarySectionLabel": "Library section",
+  "@librarySectionLabel": {
+    "description": "Accessibility label of the Podcasts | Radio selector of the library."
+  },
+  "librarySectionPodcasts": "Podcasts",
+  "@librarySectionPodcasts": {
+    "description": "Option of the library selector that shows the subscriptions."
+  },
+  "librarySectionRadio": "Radio",
+  "@librarySectionRadio": {
+    "description": "Option of the library selector that shows live radio stations."
+  },
+  "radioFavouritesHeader": "{count, plural, one{1 favourite station} other{{count} favourite stations}}",
+  "@radioFavouritesHeader": {
+    "description": "Section header above the favourite radio stations, with their number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "radioFeaturedHeader": "Featured",
+  "@radioFeaturedHeader": {
+    "description": "Section header above the featured radio stations of the chosen country."
+  },
+  "radioCountryChange": "Change country",
+  "@radioCountryChange": {
+    "description": "Tooltip and accessibility label of the button that opens the country picker of the radio shelves."
+  },
+  "radioCountryTitle": "Country",
+  "@radioCountryTitle": {
+    "description": "Title of the country picker of the radio shelves."
+  },
+  "radioCountrySearchHint": "Search countries",
+  "@radioCountrySearchHint": {
+    "description": "Hint of the search field of the country picker."
+  },
+  "radioCountryNone": "No country matches.",
+  "@radioCountryNone": {
+    "description": "Shown in the country picker when the search text matches no country."
+  },
+  "radioFavouriteAdd": "Add {name} to favourites",
+  "@radioFavouriteAdd": {
+    "description": "Tooltip and accessibility label of the heart that makes a radio station a favourite.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "radioFavouriteRemove": "Remove {name} from favourites",
+  "@radioFavouriteRemove": {
+    "description": "Tooltip and accessibility label of the heart that removes a radio station from the favourites.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "radioFavouriteSaveFailed": "Couldn't save this station.",
+  "@radioFavouriteSaveFailed": {
+    "description": "Snack bar shown when a radio station cannot be saved as a favourite."
+  },
+  "radioUnavailable": "Radio isn't available right now.",
+  "@radioUnavailable": {
+    "description": "Shown when the server could not give radio stations (switched off or the catalogue did not answer)."
+  },
+  "radioOffline": "You're offline. Your favourite stations are still here.",
+  "@radioOffline": {
+    "description": "Shown in the radio shelves when the device has no connection."
+  },
+  "radioRetry": "Try again",
+  "@radioRetry": {
+    "description": "Button that asks for the radio stations again after a failure."
+  },
+  "radioFeaturedEmpty": "No featured stations for {country} yet.",
+  "@radioFeaturedEmpty": {
+    "description": "Shown when the chosen country has no featured radio stations.",
+    "placeholders": {
+      "country": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStationsTitle": "Your stations",
+  "@homeStationsTitle": {
+    "description": "Title of the Home row with the favourite radio stations."
+  },
+  "searchGroupRadio": "Radio",
+  "@searchGroupRadio": {
+    "description": "Heading of the search results group with radio stations."
+  },
+  "searchFilterRadio": "Radio",
+  "@searchFilterRadio": {
+    "description": "Quick filter of the search: radio stations."
+  },
+  "importTypeRadio": "Radio stations",
+  "@importTypeRadio": {
+    "description": "Data type name in the import summary."
   }
 }

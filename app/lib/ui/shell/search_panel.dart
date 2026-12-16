@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/network_status.dart';
 import '../../domain/podcast.dart';
+import '../../domain/radio_station.dart';
 import '../../domain/search_repository.dart';
 import '../../domain/search_service.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -10,6 +11,9 @@ import '../search/search_action_ui.dart';
 import '../search/search_actions.dart';
 import '../search/search_filter.dart';
 import '../../state/providers.dart';
+import '../../state/radio.dart';
+import '../radio/radio_library.dart' show radioErrorMessage;
+import '../radio/station_row.dart';
 import '../search/search_groups_view.dart'
     show SearchGroup, searchDirectoryMessage;
 import '../search/search_rows.dart';
@@ -168,6 +172,16 @@ class SearchPanel extends ConsumerWidget {
     final offline = ref.watch(networkTypeProvider).value == NetworkType.none;
     final now = ref.read(homeClockProvider)();
     final r = results;
+    // Stations (live radio, S4.1): not keyboard rows (the bar's keyboard walks
+    // [items]); a click or tap plays one.
+    final radio = r == null || r.link != null || !filter.showsRadio
+        ? null
+        : ref.watch(radioSearchProvider(r.query));
+    final stations = (radio?.value ?? const <RadioStation>[]).take(
+      filter == SearchFilter.all
+          ? searchPanelGroupLimit
+          : searchPanelFilteredLimit,
+    );
     final titles = {
       SearchGroup.actions: l10n.searchGroupActions,
       SearchGroup.podcasts: l10n.searchGroupPodcasts,
@@ -175,6 +189,7 @@ class SearchPanel extends ConsumerWidget {
       SearchGroup.transcripts: l10n.searchGroupTranscripts,
       SearchGroup.bookmarks: l10n.searchGroupBookmarks,
       SearchGroup.discover: l10n.searchGroupDiscover,
+      SearchGroup.radio: l10n.searchGroupRadio,
     };
     final rows = <Widget>[];
     SearchGroup? current;
@@ -279,6 +294,29 @@ class SearchPanel extends ConsumerWidget {
         (r.directory == DirectoryStatus.loading ||
             r.directory == DirectoryStatus.failed);
     final tail = <Widget>[
+      if (stations.isNotEmpty) ...[
+        GroupLabel(
+          l10n.searchGroupRadio,
+          key: const ValueKey('panel-group-radio'),
+          padding: const EdgeInsets.fromLTRB(
+            BhcSpacing.md,
+            BhcSpacing.md,
+            BhcSpacing.md,
+            BhcSpacing.xs,
+          ),
+        ),
+        for (final station in stations)
+          StationRow(
+            key: ValueKey('panel-station-${station.id}'),
+            station: station,
+            compact: true,
+          ),
+      ] else if (filter == SearchFilter.radio && (radio?.hasError ?? false))
+        _status(
+          context,
+          radioErrorMessage(l10n, offline: offline),
+          key: const ValueKey('panel-radio-error'),
+        ),
       if (discoverPending) ...[
         if (current != SearchGroup.discover)
           GroupLabel(
@@ -326,7 +364,12 @@ class SearchPanel extends ConsumerWidget {
       ],
     ];
     final hasHits = items.any((i) => i is! PanelSeeAll);
-    if (r != null && !hasHits && !discoverPending) {
+    if (r != null &&
+        !hasHits &&
+        !discoverPending &&
+        stations.isEmpty &&
+        !(radio?.isLoading ?? false) &&
+        !(filter == SearchFilter.radio && (radio?.hasError ?? false))) {
       tail.add(
         _status(
           context,

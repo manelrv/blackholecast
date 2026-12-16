@@ -13,12 +13,15 @@ import '../../domain/network_status.dart';
 import '../../domain/search_service.dart' show DirectoryStatus;
 import '../../domain/podcast.dart';
 import '../../domain/podcast_repository.dart' show normalizeFeedUrl;
+import '../../domain/radio_station.dart' show RadioStation;
 import '../../domain/recent_searches.dart';
 import '../../domain/search_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../../state/radio.dart';
 import '../podcast/podcast_preview_screen.dart';
 import '../podcast/podcast_screen.dart';
+import '../radio/radio_library.dart' show radioErrorMessage;
 import '../discover/discover_labels.dart';
 import '../discover/discover_shelves.dart';
 import '../search/search_filter.dart';
@@ -391,7 +394,12 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     );
   }
 
-  Widget _status(BuildContext context, String message, {bool retry = false}) {
+  Widget _status(
+    BuildContext context,
+    String message, {
+    bool retry = false,
+    VoidCallback? onRetry,
+  }) {
     final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -407,7 +415,10 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
                 ?.copyWith(color: BhcColors.of(context).muted),
           ),
           if (retry)
-            TextButton(onPressed: _search.retry, child: Text(l10n.searchRetry)),
+            TextButton(
+              onPressed: onRetry ?? _search.retry,
+              child: Text(l10n.searchRetry),
+            ),
         ],
       ),
     );
@@ -544,10 +555,16 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
     final actions = results == null || results.link != null
         ? const <SearchAction>[]
         : searchActionsFor(ref, l10n, query);
+    // The radio stations that match (live radio, S4.1): asked after the
+    // debounce; a link or a filter without radio asks nothing.
+    final radio = results == null || results.link != null || !filter.showsRadio
+        ? null
+        : ref.watch(radioSearchProvider(results.query));
+    final stations = radio?.value ?? const <RadioStation>[];
     final Widget body;
     if (results == null) {
       body = const SizedBox.shrink();
-    } else if (SearchGroupsView.hasRows(results, filter, actions)) {
+    } else if (SearchGroupsView.hasRows(results, filter, actions, stations)) {
       body = Column(
         children: [
           SearchGroupsView(
@@ -559,6 +576,7 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
             directoryMessage: (kind) => _directoryMessage(l10n, kind),
             now: ref.read(homeClockProvider)(),
             actions: actions,
+            radio: stations,
             onAction: (a) => runSearchAction(context, ref, a),
             onPodcast: (p) => _opener.podcast(p, query: query),
             onEpisode: (h) => _opener.episode(h, query: query),
@@ -591,6 +609,20 @@ class _AddPodcastScreenState extends ConsumerState<AddPodcastScreen> {
         context,
         _directoryMessage(l10n, kind),
         retry: kind != SearchErrorKind.invalidQuery,
+      );
+    } else if (radio != null && radio.isLoading) {
+      // Nothing else was found and the stations are still coming: not "no
+      // results" yet.
+      body = const SearchSkeleton(key: ValueKey('search-skeleton'));
+    } else if (filter == SearchFilter.radio && radio != null && radio.hasError) {
+      body = _status(
+        context,
+        radioErrorMessage(
+          l10n,
+          offline: ref.read(networkTypeProvider).value == NetworkType.none,
+        ),
+        retry: true,
+        onRetry: () => ref.invalidate(radioSearchProvider(results.query)),
       );
     } else {
       body = Column(

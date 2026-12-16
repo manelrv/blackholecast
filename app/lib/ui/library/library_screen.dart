@@ -14,9 +14,11 @@ import '../../domain/new_episode.dart';
 import '../../domain/podcast.dart';
 import 'folder_card.dart';
 import 'folder_sheets.dart';
+import 'library_section.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../opml/opml_flows.dart';
 import '../podcast/podcast_screen.dart';
+import '../radio/radio_library.dart';
 import '../../state/providers.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_effects.dart';
@@ -102,6 +104,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _search = TextEditingController();
   String _query = '';
 
+  /// Podcasts or Radio; kept while the tab lives (not stored).
+  LibrarySection _section = LibrarySection.podcasts;
+
+  void _setSection(LibrarySection section) =>
+      setState(() => _section = section);
+
   DateTime Function()? get now => widget.now ?? ref.read(libraryClockProvider);
 
   @override
@@ -154,8 +162,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       date: now?.call() ?? DateTime.now(),
       dateKey: const ValueKey('library-date-line'),
     );
+    final sectionSwitch = LibrarySectionSwitch(
+      section: _section,
+      onChanged: _setSection,
+    );
     final Widget body;
-    if (loading) {
+    if (_section == LibrarySection.radio) {
+      body = RadioLibraryBody(
+        leading: [
+          SliverToBoxAdapter(child: header),
+          SliverToBoxAdapter(child: sectionSwitch),
+        ],
+      );
+    } else if (loading) {
       body = Column(
         children: [
           header,
@@ -166,6 +185,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       body = Column(
         children: [
           header,
+          sectionSwitch,
           Expanded(
             child: EmptyState(
               icon: Icons.library_music_outlined,
@@ -185,6 +205,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           slivers: [
             SliverToBoxAdapter(child: header),
             const SliverToBoxAdapter(child: RefreshProgressLine()),
+            SliverToBoxAdapter(child: sectionSwitch),
             SliverToBoxAdapter(child: LibraryViewSelector(view: prefs.view)),
             if (prefs.view == LibraryView.all)
               ..._allPodcasts(prefs.sort, podcasts)

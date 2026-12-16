@@ -29,7 +29,11 @@ import 'package:blackholecast/domain/transcription_jobs.dart';
 import 'package:blackholecast/domain/transcription_model.dart';
 import 'package:blackholecast/domain/transcription_speed.dart';
 import 'package:blackholecast/state/auto_transcription.dart';
+import 'package:blackholecast/data/radio/radio_api.dart';
+import 'package:blackholecast/data/radio/radio_country_store.dart';
+import 'package:blackholecast/domain/radio_favourites.dart';
 import 'package:blackholecast/state/discover.dart';
+import 'package:blackholecast/state/radio.dart';
 import 'package:blackholecast/state/providers.dart';
 import 'package:blackholecast/ui/shell/app_shell.dart'
     show ShellTab, shellTabIcons;
@@ -63,6 +67,7 @@ import 'fake_new_episode_notifier.dart';
 import 'fake_podcast_download_settings_repository.dart';
 import 'fake_podcast_playback_settings_repository.dart';
 import 'fake_queue_repository.dart';
+import 'fake_radio.dart';
 import 'fake_recent_searches_repository.dart';
 import 'fake_transcript_preferences.dart';
 import 'fake_search_repository.dart';
@@ -108,6 +113,12 @@ Future<void> pumpApp(
   // a test brings its own, so no test reaches the network or the database.
   DiscoverRepository? discover,
   SearchService? searchService,
+  // Live radio: no stations, no favourites, the device in Spain and no wait
+  // before a search, unless a test brings its own.
+  RadioApi? radioApi,
+  RadioFavouritesRepository? radioFavourites,
+  RadioCountryStore? radioCountryStore,
+  String? deviceRegion = 'ES',
   // The synced transcript ledger, the "server transcript quota is full" flag,
   // the sync stamp of the podcast settings and the Mac's general setting:
   // database reads in production, so never real here.
@@ -224,6 +235,15 @@ Future<void> pumpApp(
               searchService ??
               FakeSearchService(directory: ref.watch(searchRepositoryProvider)),
         ),
+        radioApiProvider.overrideWithValue(radioApi ?? FakeRadioApi()),
+        radioFavouritesRepositoryProvider.overrideWithValue(
+          radioFavourites ?? FakeRadioFavouritesRepository(),
+        ),
+        radioCountryStoreProvider.overrideWithValue(
+          radioCountryStore ?? MemoryRadioCountryStore(),
+        ),
+        deviceRegionProvider.overrideWithValue(deviceRegion),
+        radioSearchDebounceProvider.overrideWithValue(Duration.zero),
         // The synced transcript ledger and the quota flag are database reads:
         // none here unless a test brings its own.
         generatedTranscriptEntriesProvider.overrideWith(

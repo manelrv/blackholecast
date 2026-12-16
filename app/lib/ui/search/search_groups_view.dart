@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/bookmark.dart';
 import '../../domain/podcast.dart';
+import '../../domain/radio_station.dart';
 import '../../domain/search_repository.dart';
 import '../../domain/search_service.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_tokens.dart';
+import '../radio/station_row.dart';
 import '../widgets/group_label.dart';
 import 'search_action_ui.dart';
 import 'search_actions.dart';
@@ -21,6 +23,7 @@ enum SearchGroup {
   transcripts,
   bookmarks,
   discover,
+  radio,
 }
 
 /// The line for a directory that did not answer: [kind] says why (the text
@@ -45,6 +48,10 @@ const searchScreenGroupLimit = 5;
 /// ([expanded], [onExpand]). A filter other than [SearchFilter.all] shows
 /// only its groups, in full.
 ///
+/// Radio stations ([radio], from `radioSearchProvider`, asked by the screen)
+/// are the last group; their loading and failure are the screen's, so the group
+/// only shows stations.
+///
 /// Discover also shows its own status under the local groups: a small
 /// loading line while the directory answers, the failure line when it did
 /// not ([directoryMessage], with Retry through [onRetry]).
@@ -66,6 +73,7 @@ class SearchGroupsView extends StatelessWidget {
     required this.bookmarkPlayable,
     this.actions = const [],
     this.onAction,
+    this.radio = const [],
   });
 
   final SearchResults results;
@@ -91,14 +99,19 @@ class SearchGroupsView extends StatelessWidget {
   final List<SearchAction> actions;
   final ValueChanged<SearchAction>? onAction;
 
+  /// The stations that match, under [SearchFilter.showsRadio].
+  final List<RadioStation> radio;
+
   /// Whether [results] has any row to show under [filter] (the screen shows
   /// its loading, failure or empty state otherwise).
   static bool hasRows(
     SearchResults results,
     SearchFilter filter, [
     List<SearchAction> actions = const [],
+    List<RadioStation> radio = const [],
   ]) =>
       (filter.showsActions && actions.isNotEmpty) ||
+      (filter.showsRadio && radio.isNotEmpty) ||
       (filter.showsPodcasts && results.podcasts.items.isNotEmpty) ||
       (filter.showsEpisodes && results.episodes.items.isNotEmpty) ||
       (filter.showsTranscripts && results.transcripts.items.isNotEmpty) ||
@@ -269,6 +282,14 @@ class SearchGroupsView extends StatelessWidget {
             l10n.searchGroupDiscover,
             _deduped(results.discover),
             discoverRow,
+          ),
+        if (filter.showsRadio)
+          ..._group<RadioStation>(
+            context,
+            SearchGroup.radio,
+            l10n.searchGroupRadio,
+            SearchHits(radio, radio.length),
+            (s) => StationRow(key: ValueKey('search-station-${s.id}'), station: s),
           ),
         if (discover) ...[
           if (results.discover.items.isEmpty)
