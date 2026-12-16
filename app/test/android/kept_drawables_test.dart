@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:blackholecast/data/player/episode_audio_handler.dart';
+import 'package:blackholecast/domain/playback_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Drawables audio_service draws for its standard controls, looked up by name
@@ -28,7 +30,12 @@ void main() {
       for (final m in RegExp(r'@drawable/([\w*]+)').allMatches(keep))
         RegExp('^${m.group(1)!.replaceAll('*', r'\w*')}\$'),
     ];
-    final referenced = <String>{..._pluginControlIcons};
+    final referenced = <String>{
+      ..._pluginControlIcons,
+      // Built from the speed, so not a literal in the source.
+      for (final speed in [...speedPresets, 1.3])
+        speedMediaControl(speed).androidIcon.replaceFirst('drawable/', ''),
+    };
     for (final file in Directory('lib').listSync(recursive: true)) {
       if (file is! File || !file.path.endsWith('.dart')) continue;
       for (final m in RegExp(
