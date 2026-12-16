@@ -46,6 +46,9 @@ class FakeBrowseSource implements BrowseSource {
   @override
   Stream<void> get changes => _changes.stream;
 
+  /// Whether anything listens to [changes].
+  bool get watched => _changes.hasListener;
+
   void change(BrowseData next) {
     data = next;
     _changes.add(null);

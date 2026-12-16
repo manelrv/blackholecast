@@ -30,6 +30,7 @@ void main() {
     bool queueInSession = false,
     List<(Podcast, Episode)> queued = const [],
     bool load = true,
+    bool carVisit = true,
   }) async {
     player = FakeEpisodePlayer();
     source = FakeBrowseSource(
@@ -61,6 +62,9 @@ void main() {
     );
     if (load) {
       await player.play(show, show.episodes[0]);
+    }
+    if (carVisit) {
+      handler.subscribeToChildren(audio.AudioService.browsableRootId);
     }
     await pumpEventQueue();
   }
@@ -172,6 +176,28 @@ void main() {
       expect(
         [for (final i in handler.queue.value) i.id],
         [idOf(show, '1'), idOf(show, '3')],
+      );
+    });
+
+    test('a phone that never meets a car does not load or watch the '
+        'library', () async {
+      await build(queueInSession: true, queued: queued, carVisit: false);
+      expect(source.watched, isFalse);
+      expect(source.loads, 0);
+      expect(handler.queue.value, isEmpty);
+      await player.play(show, show.episodes[2]);
+      await pumpEventQueue();
+      expect(source.loads, 0);
+    });
+
+    test('the first visit of the car publishes the queue', () async {
+      await build(queueInSession: true, queued: queued, carVisit: false);
+      handler.subscribeToChildren(audio.AudioService.browsableRootId);
+      await pumpEventQueue();
+      expect(source.watched, isTrue);
+      expect(
+        [for (final i in handler.queue.value) i.id],
+        [idOf(show, '1'), idOf(show, '2'), idOf(show, '3')],
       );
     });
 

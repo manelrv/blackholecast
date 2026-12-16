@@ -272,13 +272,6 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     _publish(_player.state);
     _sub = _player.states.listen(_publish);
     _queueSub = _queue?.hasNextChanges.listen((_) => _publish(_player.state));
-    if (_queueInSession && _browse != null) {
-      _sessionQueueSub = _browse.changes.listen(
-        (_) => _scheduleSessionQueue(),
-        onError: (Object _) {},
-      );
-      _scheduleSessionQueue();
-    }
   }
 
   final EpisodePlayer _player;
@@ -296,7 +289,6 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   final Duration _browseDebounce;
   late final StreamSubscription<PlaybackState> _sub;
   StreamSubscription<bool>? _queueSub;
-  StreamSubscription<void>? _sessionQueueSub;
   Timer? _sessionQueueTimer;
   String _sessionQueueSignature = '';
   StreamSubscription<void>? _browseSub;
@@ -325,7 +317,7 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
     if (episodeChanged) {
       _nowKey = key;
       _scheduleBrowseRefresh();
-      if (_queueInSession) _scheduleSessionQueue();
+      _scheduleSessionQueue();
     }
     var item = mediaItemFor(state);
     final remote = item?.artUri;
@@ -438,7 +430,6 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   Future<void> dispose() async {
     _browseTimer?.cancel();
     _sessionQueueTimer?.cancel();
-    await _sessionQueueSub?.cancel();
     await _sub.cancel();
     await _queueSub?.cancel();
     await _browseSub?.cancel();
@@ -582,7 +573,11 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
 
   // ---- Android Auto (S2) ----
 
+  /// Like the tree, the session queue starts with the first visit of the car
+  /// (`_browseSub`): loading the library on every database change would cost
+  /// a phone that never meets a car (it slowed a large import 2.5x).
   void _scheduleSessionQueue() {
+    if (!_queueInSession || _browseSub == null) return;
     _sessionQueueTimer?.cancel();
     _sessionQueueTimer = Timer(
       _browseDebounce,
@@ -668,10 +663,13 @@ class EpisodeAudioHandler extends audio.BaseAudioHandler
   ValueStream<Map<String, dynamic>> subscribeToChildren(String parentMediaId) {
     // Watching the database starts with the first visit of the car, not with
     // the app: a phone that never meets a car pays nothing.
-    _browseSub ??= _browse?.changes.listen(
-      (_) => _scheduleBrowseRefresh(),
-      onError: (Object _) {},
-    );
+    if (_browseSub == null && _browse != null) {
+      _browseSub = _browse.changes.listen((_) {
+        _scheduleBrowseRefresh();
+        _scheduleSessionQueue();
+      }, onError: (Object _) {});
+      _scheduleSessionQueue();
+    }
     return _children.putIfAbsent(parentMediaId, BehaviorSubject.new);
   }
 
