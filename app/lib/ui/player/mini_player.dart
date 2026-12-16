@@ -23,8 +23,8 @@ import 'player_screen.dart';
 import 'playback_error_text.dart';
 
 /// Compact player for the bottom of a screen. With nothing loaded it offers
-/// the first Continue listening episode ([_ResumeBar]), or the station that
-/// played after it (S4.8), else it is empty.
+/// the station that played last (S4.8), else the first Continue listening
+/// episode ([_ResumeBar]), else it is empty.
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
 
