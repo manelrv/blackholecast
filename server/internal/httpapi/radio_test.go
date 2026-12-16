@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -318,6 +319,27 @@ func TestRadioFeaturedLanguageRanksTheAppLanguageFirstInEachPart(t *testing.T) {
 	}
 }
 
+func TestRadioFeaturedEmptyIsEmptyArray(t *testing.T) {
+	h := newRadioHandler(&fakeRadio{}, &testClock{t: t0})
+	rec := do(h, "/v1/radio/featured?country=VA", "")
+	if rec.Code != 200 || rec.Body.String() != "{\"stations\":[]}\n" {
+		t.Errorf("got %d %s, want 200 {\"stations\":[]}", rec.Code, rec.Body)
+	}
+}
+
+func TestRadioFeaturedLanguageNameRanksLikeTheCode(t *testing.T) {
+	h := newRadioHandler(&fakeRadio{popular: []radiobrowser.Station{
+		st("french", "French", "https://a.example/fr", "fr"),
+		st("catalan", "Catalan", "https://a.example/ca", "ca"),
+	}}, &testClock{t: t0})
+	for _, lang := range []string{"ca", "catalan"} {
+		rec := do(h, "/v1/radio/featured?country=FR&limit=1&language="+lang, "")
+		if got := ids(decodeStations(t, rec)); !idsEqual(got, []string{"catalan"}) {
+			t.Errorf("language=%s: %s, want catalan first", lang, rec.Body)
+		}
+	}
+}
+
 func TestRadioFeaturedForACountryWithoutCuratedStations(t *testing.T) {
 	f := &fakeRadio{popular: []radiobrowser.Station{
 		st("p1", "Pop 1", "https://a.example/s", "english"),
@@ -439,6 +461,50 @@ func TestRadioWithoutSourceAnswers503(t *testing.T) {
 		if rec.Code != 503 || errorCode(t, rec) != "radio_unavailable" {
 			t.Errorf("%s: status = %d body = %s", target, rec.Code, rec.Body)
 		}
+	}
+}
+
+func TestRadioDisabledAnswers503EvenForACuratedStationDetail(t *testing.T) {
+	h := httpapi.NewHandler(httpapi.WithClock((&testClock{t: t0}).now))
+	for _, id := range []string{idRAC1, "curated:no-such-station"} {
+		rec := do(h, "/v1/radio/stations/"+id, "")
+		want := "{\"error\":{\"code\":\"radio_unavailable\",\"message\":\"radio is not available on this server\"}}\n"
+		if rec.Code != 503 || rec.Body.String() != want {
+			t.Errorf("%s: %d %s, want 503 radio_unavailable", id, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestRadioSearchFailsOverWhenUpstreamAnswersANonArray(t *testing.T) {
+	for _, first := range []string{"{}", "null"} {
+		t.Run(first, func(t *testing.T) {
+			var firstCalls, nextCalls atomic.Int32
+			bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				firstCalls.Add(1)
+				_, _ = w.Write([]byte(first))
+			}))
+			defer bad.Close()
+			good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				nextCalls.Add(1)
+				q := r.URL.Query()
+				if r.URL.Path != "/json/stations/search" || q.Get("name") != "Jazzy FM" || q.Get("countrycode") != "US" ||
+					q.Get("language") != "english" || q.Get("tag") != "jazz" {
+					t.Errorf("unexpected upstream %s %s", r.Method, r.URL)
+				}
+				_, _ = w.Write([]byte(`[{"stationuuid":"11111111-1111-4111-8111-111111111111","name":"Jazzy FM","url":"https://a.example/live","countrycode":"US","lastcheckok":1}]`))
+			}))
+			defer good.Close()
+			h := newRadioHandler(radiobrowser.New(radiobrowser.WithBaseURLs(bad.URL, good.URL)), &testClock{t: t0})
+			for _, q := range []string{"Jazzy+FM", "jazzy+++FM"} { // the second is a cache hit
+				rec := do(h, "/v1/radio/search?q="+q+"&country=us&language=en&tag=jazz&limit=1", "")
+				if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"name":"Jazzy FM"`) {
+					t.Errorf("response: %d %s", rec.Code, rec.Body)
+				}
+			}
+			if firstCalls.Load() != 1 || nextCalls.Load() != 1 {
+				t.Errorf("upstream calls: first=%d next=%d, want 1 and 1 (answer cached once)", firstCalls.Load(), nextCalls.Load())
+			}
+		})
 	}
 }
 

@@ -37,6 +37,8 @@ func TestParseCuratedRadioRejectsABadList(t *testing.T) {
 		"not json":            `nope`,
 		"not a list":          `{}`,
 		"trailing data":       "[" + good + "] []",
+		"null":                `null`,
+		"extra bracket":       "[" + good + "]]",
 		"unknown field":       with(`"name":"A"`, `"name":"A","stationuuid":"x"`),
 		"id missing":          with(`"id":"curated:a",`, ``),
 		"id no prefix":        with(`"curated:a"`, `"a"`),

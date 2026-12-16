@@ -279,7 +279,8 @@ func (c *Client) once(ctx context.Context, base, path string, query url.Values) 
 		return nil, &Error{category: "network"}
 	}
 	var out []rawStation
-	if len(body) > maxResponseBytes || json.Unmarshal(body, &out) != nil {
+	// null unmarshals without error to a nil slice: only an array is an answer.
+	if len(body) > maxResponseBytes || json.Unmarshal(body, &out) != nil || out == nil {
 		return nil, &Error{category: "decode"}
 	}
 	return out, nil

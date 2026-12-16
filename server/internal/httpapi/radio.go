@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -82,6 +83,15 @@ type radioStationsResponse struct {
 	Stations []radioStation `json:"stations"`
 }
 
+// stationsBody is the answer of the list endpoints: stations is always an
+// array, never null.
+func stationsBody(v []radioStation) radioStationsResponse {
+	if v == nil {
+		v = []radioStation{}
+	}
+	return radioStationsResponse{Stations: v}
+}
+
 func toRadioStation(s radiobrowser.Station) radioStation {
 	return radioStation{
 		ID: s.ID, Name: s.Name, StreamURL: s.StreamURL, Homepage: s.Homepage, Favicon: s.Favicon,
@@ -119,7 +129,10 @@ func parseCuratedRadio(data []byte) ([]radioStation, error) {
 	if err := dec.Decode(&entries); err != nil {
 		return nil, err
 	}
-	if dec.More() {
+	if entries == nil {
+		return nil, errors.New("the list must be a JSON array, not null")
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, errors.New("trailing data after the list")
 	}
 	seen := map[string]bool{}
@@ -322,7 +335,7 @@ func (h *radioHandler) serveSearch(w http.ResponseWriter, r *http.Request, query
 		out = dedupeStreams(out)
 		return out[:min(len(out), limit)], radioSearchCacheTTL, nil
 	})
-	respondRadio(h, w, r, v, stale, err, func(v []radioStation) any { return radioStationsResponse{Stations: v} })
+	respondRadio(h, w, r, v, stale, err, func(v []radioStation) any { return stationsBody(v) })
 }
 
 // withCurated returns the curated entry when the station is one of them, so
@@ -387,7 +400,7 @@ func (h *radioHandler) serveFeatured(w http.ResponseWriter, r *http.Request, que
 		out = append(out, rankByLanguage(rest, language)...)
 	}
 	out = out[:min(len(out), limit)]
-	respondRadio(h, w, r, out, stale, nil, func(v []radioStation) any { return radioStationsResponse{Stations: v} })
+	respondRadio(h, w, r, out, stale, nil, func(v []radioStation) any { return stationsBody(v) })
 }
 
 func (h *radioHandler) serveStation(w http.ResponseWriter, r *http.Request, _ url.Values) {
@@ -398,15 +411,15 @@ func (h *radioHandler) serveStation(w http.ResponseWriter, r *http.Request, _ ur
 		badRequest(w, "id must be a station id")
 		return
 	}
+	if !h.ready(w) {
+		return
+	}
 	if c, ok := h.curatedByID[id]; ok {
 		writeJSON(w, http.StatusOK, c)
 		return
 	}
 	if !radioUUID.MatchString(id) { // an unknown curated: id
 		writeError(w, http.StatusNotFound, "not_found", "unknown station")
-		return
-	}
-	if !h.ready(w) {
 		return
 	}
 	v, stale, err := h.byID.do(r.Context(), id, func(ctx context.Context) (*radioStation, time.Duration, error) {

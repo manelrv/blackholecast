@@ -215,6 +215,7 @@ func TestFailsOverToTheNextServer(t *testing.T) {
 		"status 500": func(t *testing.T) *upstream { return newUpstream(t, fail(500)) },
 		"bad body":   func(t *testing.T) *upstream { return newUpstream(t, serve("not json")) },
 		"not a list": func(t *testing.T) *upstream { return newUpstream(t, serve(`{"error":"x"}`)) },
+		"null":       func(t *testing.T) *upstream { return newUpstream(t, serve(`null`)) },
 		"redirect": func(t *testing.T) *upstream {
 			return newUpstream(t, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "http://127.0.0.1:1/", 302) })
 		},
@@ -382,6 +383,9 @@ func TestLanguageHelpers(t *testing.T) {
 		{[]string{"english"}, "es", false},
 		{[]string{}, "es", false},
 		{[]string{"klingon"}, "klingon", true},
+		{[]string{"ca"}, "catalan", true}, // a language name matches the stored code
+		{[]string{"catalán"}, "Catalan", true},
+		{[]string{"fr"}, "catalan", false},
 	} {
 		if got := radiobrowser.HasLanguage(tc.langs, tc.code); got != tc.want {
 			t.Errorf("HasLanguage(%v, %s) = %v, want %v", tc.langs, tc.code, got, tc.want)

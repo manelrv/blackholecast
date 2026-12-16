@@ -32,10 +32,19 @@ func LanguageName(code string) string {
 }
 
 // HasLanguage reports whether a station's languages (as in Station.Languages:
-// codes when radio-browser has them, else names) include the language code.
+// codes when radio-browser has them, else names) include the language, given
+// as a code (ca) or a name (catalan).
 func HasLanguage(stationLanguages []string, code string) bool {
 	code = strings.ToLower(strings.TrimSpace(code))
 	l, known := languages[code]
+	if !known { // a language name (catalan) stands for its code (ca)
+		for c, entry := range languages {
+			if entry.name == code {
+				code, l, known = c, entry, true
+				break
+			}
+		}
+	}
 	for _, s := range stationLanguages {
 		if s == code {
 			return true
