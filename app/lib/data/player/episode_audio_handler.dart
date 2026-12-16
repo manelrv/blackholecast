@@ -76,16 +76,26 @@ const speedActionName = 'cycleSpeed';
 /// [speedPresets] (S6: the car's Now Playing speed button on CarPlay, the same
 /// on Android Auto). A custom action, so it reaches the media session that
 /// Android Auto reads; it is never part of the compact notification view. The
-/// label (the accessibility text) shows [speed] and the next press moves on.
-/// English like the other custom controls.
+/// icon draws [speed] when it is a preset (Android Auto and the notification
+/// never draw the label), the plain gauge otherwise; the label (the
+/// accessibility text) shows [speed] and the next press moves on. English like
+/// the other custom controls.
 audio.MediaControl speedMediaControl(double speed) {
   final text = speed.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+  final preset = speedPresets.where((p) => (p - speed).abs() <= 0.001);
+  final icon = preset.isEmpty
+      ? 'ic_speed_notification'
+      : 'ic_speed_${_speedIconName(preset.first)}';
   return audio.MediaControl.custom(
-    androidIcon: 'drawable/ic_speed_notification',
+    androidIcon: 'drawable/$icon',
     label: 'Speed ${text}x',
     name: speedActionName,
   );
 }
+
+/// "1x", "1_5x": the drawable name part of a preset (`ic_speed_1_5x`).
+String _speedIconName(double preset) =>
+    '${preset.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', '_')}x';
 
 /// The speed after [current] in [speedPresets]: the first preset above it, the
 /// first preset when none is.
