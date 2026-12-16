@@ -426,6 +426,26 @@ void main() {
       );
     });
 
+    testWidgets('the picker finds a country whatever the accents', (
+      tester,
+    ) async {
+      await _open(tester, locale: 'es');
+      await tester.tap(find.byKey(const ValueKey('radio-country')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('radio-country-search')),
+        'ÅLAND',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('radio-country-AX')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('radio-country-search')),
+        'turquia',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('radio-country-TR')), findsOneWidget);
+    });
+
     testWidgets('the picker finds a country by its accent-free name and says '
         'when none matches', (tester) async {
       await _open(tester, locale: 'ca');

@@ -44,9 +44,9 @@ class _CountrySheetState extends State<_CountrySheet> {
     final language = Localizations.localeOf(context).languageCode;
     final codes = {...radioCountryCodes, widget.current};
     final named = [
-      for (final code in codes)
+      for (final code in sortRadioCountryCodes(codes, language))
         (code: code, name: radioCountryName(code, language)),
-    ]..sort((a, b) => foldForSearch(a.name).compareTo(foldForSearch(b.name)));
+    ];
     final query = foldForSearch(_query.trim());
     final shown = [
       for (final c in named)
