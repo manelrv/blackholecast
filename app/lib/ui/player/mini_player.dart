@@ -8,8 +8,10 @@ import '../episode/episode_actions_menu.dart';
 import '../../domain/episode_list.dart';
 import '../../domain/episode_player.dart';
 import '../../domain/podcast.dart';
+import '../../domain/radio_station.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/providers.dart';
+import '../../state/radio.dart';
 import '../queue/queue_screen.dart';
 import '../theme/bhc_colors.dart';
 import '../theme/bhc_effects.dart';
@@ -21,7 +23,8 @@ import 'player_screen.dart';
 import 'playback_error_text.dart';
 
 /// Compact player for the bottom of a screen. With nothing loaded it offers
-/// the first Continue listening episode ([_ResumeBar]), else it is empty.
+/// the first Continue listening episode ([_ResumeBar]), or the station that
+/// played after it (S4.8), else it is empty.
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
 
@@ -87,6 +90,8 @@ class _ResumeBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final station = ref.watch(resumeStationProvider);
+    if (station != null) return _StationResumeBar(station);
     final items = ref.watch(continueListeningProvider);
     if (items.isEmpty) return const SizedBox.shrink();
     final item = items.first;
@@ -119,6 +124,38 @@ class _ResumeBar extends ConsumerWidget {
               ),
         minHeight: 2,
       ),
+    );
+  }
+}
+
+/// The mini player with nothing loaded when a station played last (S4.8): its
+/// name and logo and "Live", no position. Nothing loads until Play or a tap
+/// on the bar, which play it live, as a tap on the station does.
+class _StationResumeBar extends ConsumerWidget {
+  const _StationResumeBar(this.station);
+
+  final RadioStation station;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final (podcast, episode) = liveItemOf(station);
+    void resume() => ref.read(stationTapProvider)(station);
+    return _MiniBar(
+      podcastTitle: podcast.title,
+      episode: episode,
+      imageUrl: episode.imageUrl,
+      subtitle: '',
+      liveSubtitle: true,
+      semanticsLabel: l10n.playerPlay,
+      onTap: resume,
+      menu: (bar) => bar,
+      playButton: IconButton(
+        tooltip: l10n.playerPlay,
+        icon: const Icon(Icons.play_arrow),
+        onPressed: resume,
+      ),
+      progress: const SizedBox(height: 2),
     );
   }
 }

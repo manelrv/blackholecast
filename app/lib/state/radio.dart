@@ -8,10 +8,13 @@ import '../app/app_info.dart';
 import '../data/database/app_database.dart';
 import '../data/database/drift_radio_favourites_repository.dart';
 import '../data/player/radio_browse_source.dart';
+import '../data/radio/last_station_store.dart';
 import '../data/radio/library_section_store.dart';
 import '../data/radio/radio_api.dart';
 import '../data/radio/radio_country_store.dart';
 import '../data/radio/server_radio_api.dart';
+import '../domain/episode_player.dart' show PlaybackState;
+import '../domain/last_station.dart';
 import '../domain/radio_station.dart';
 import 'providers.dart';
 
@@ -188,3 +191,92 @@ final radioSearchProvider = FutureProvider.autoDispose
       if (dropped) return const [];
       return ref.read(radioApiProvider).search(text);
     }, retry: _noRetry);
+
+/// Where the last station played is kept. Nothing is kept by default (so a
+/// widget that only shows the mini player opens no database); `bootstrapAudio`
+/// overrides it with the device's settings table.
+final lastStationStoreProvider = Provider<LastStationStore>(
+  (ref) => const NoLastStationStore(),
+);
+
+/// The station that played last (D49, S4.8), kept on the device; null when
+/// none, when the stored value is not a valid snapshot, or when the store
+/// cannot be read.
+final lastStationProvider =
+    AsyncNotifierProvider<LastStationNotifier, LastStation?>(
+      LastStationNotifier.new,
+    );
+
+class LastStationNotifier extends AsyncNotifier<LastStation?> {
+  @override
+  Future<LastStation?> build() async {
+    try {
+      return await ref.watch(lastStationStoreProvider).read();
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Keeps [station] as the one that played last, as of now.
+  Future<void> record(RadioStation station) async {
+    await future;
+    final last = LastStation(station, DateTime.now());
+    state = AsyncData(last);
+    try {
+      await ref.read(lastStationStoreProvider).write(last);
+    } on Object {
+      // Kept in memory; the next play tries again.
+    }
+  }
+
+  /// Forgets the station: an episode played after it.
+  Future<void> clear() async {
+    if (await future == null) return;
+    state = const AsyncData(null);
+    try {
+      await ref.read(lastStationStoreProvider).clear();
+    } on Object {
+      // The stored time is older than the episode's, so it stays outvoted.
+    }
+  }
+}
+
+/// The station the mini player offers when nothing is loaded (S4.8): the
+/// last one played when it played after the episode D49 would offer
+/// ([resumeStation]); null otherwise, and then D49 shows its episode.
+final resumeStationProvider = Provider<RadioStation?>((ref) {
+  final last = ref.watch(lastStationProvider).value;
+  final items = ref.watch(continueListeningProvider);
+  return resumeStation(
+    last,
+    hasEpisode: items.isNotEmpty,
+    episodeChangedAt: items.isEmpty ? null : items.first.updatedAt,
+  );
+});
+
+/// Keeps [lastStationProvider] current: a station that loads becomes the last
+/// item played; an episode that loads after it replaces it. Watched by the
+/// shell.
+final lastStationTrackerProvider = Provider<void>((ref) {
+  final player = ref.watch(episodePlayerProvider);
+  final notifier = ref.read(lastStationProvider.notifier);
+  (int, String)? seen;
+  (int, String)? keyOf(PlaybackState s) {
+    final episode = s.episode;
+    return episode == null ? null : (s.loadId, '${s.live}:${episode.guid}');
+  }
+
+  seen = keyOf(player.state);
+  final sub = player.states.listen((s) {
+    final key = keyOf(s);
+    if (key == null || key == seen) return;
+    seen = key;
+    final station = s.station;
+    if (station != null) {
+      unawaited(notifier.record(station));
+    } else {
+      unawaited(notifier.clear());
+    }
+  });
+  ref.onDispose(sub.cancel);
+});

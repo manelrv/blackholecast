@@ -10,11 +10,19 @@ const continueListeningLimit = 10;
 
 /// A started episode with its podcast and where the listener left it.
 class ContinueItem {
-  const ContinueItem(this.podcast, this.episode, this.position);
+  const ContinueItem(
+    this.podcast,
+    this.episode,
+    this.position, {
+    this.updatedAt,
+  });
 
   final Podcast podcast;
   final Episode episode;
   final Duration position;
+
+  /// When the listening state last changed; null when unknown.
+  final DateTime? updatedAt;
 }
 
 /// The episodes to continue: [started] (already ordered, most recently
@@ -34,7 +42,9 @@ List<ContinueItem> continueListening(
     if (podcast == null) continue;
     for (final episode in podcast.episodes) {
       if (episode.guid == s.ref.guid) {
-        items.add(ContinueItem(podcast, episode, s.position));
+        items.add(
+          ContinueItem(podcast, episode, s.position, updatedAt: s.updatedAt),
+        );
         break;
       }
     }
